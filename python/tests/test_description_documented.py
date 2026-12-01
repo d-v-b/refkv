@@ -6,22 +6,20 @@ profiles that return one is kept anywhere else: this test reads the registry and
 import json
 import re
 from functools import cache
-from pathlib import Path
 
+import paths
 import pytest
 from helpers import accepted_fixtures
 
 from refkv import _core
 
-ROOT = Path(__file__).parents[2]
-SPEC = ROOT / "spec" / "zarrify"
 HEADING = re.compile(r"^#{2,4} [\d.]+ The description$", re.MULTILINE)
 PROFILES = sorted(e["name"] for e in json.loads(_core.registry()))
 
 
 def documented(profile: str) -> bool:
     """Whether the profile's document has a section titled "The description"."""
-    doc = SPEC / f"{profile}.md"
+    doc = paths.of(profile).spec
     return doc.is_file() and HEADING.search(doc.read_text()) is not None
 
 
@@ -45,8 +43,8 @@ def test_description_is_documented(profile):
         'titled "The description"')
 
 
-@pytest.mark.parametrize("schema", sorted(SPEC.glob("*/description.json")), ids=lambda p: p.parent.name)
-def test_schema_has_section(schema):
-    assert documented(schema.parent.name), (
-        f'{schema.relative_to(ROOT)} has no section titled "The description" in '
-        f"spec/zarrify/{schema.parent.name}.md")
+@pytest.mark.parametrize(("profile", "schema"), paths.each("description").items(),
+                         ids=list(paths.each("description")))
+def test_schema_has_section(profile, schema):
+    assert documented(profile), (
+        f'{paths.rel(schema)} has no section titled "The description" in {paths.template("spec", profile)}')

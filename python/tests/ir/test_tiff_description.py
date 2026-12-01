@@ -25,16 +25,16 @@ from unittest import mock
 import imagecodecs
 import jsonschema
 import numpy as np
+import paths
 import pytest
 import tifffile
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
 # files the profiles reject, whose names do not say so
 REJECTED = {"mm_split_MMStack_Pos0_1.ome.tif", "unsupported_predictor_2_float.tif"}
 FILES = sorted(
-    p for d in ("tiff", "qptiff", "ndpi") for p in (FIXTURES / d).iterdir()
+    p for d in ("tiff", "qptiff", "ndpi") for p in paths.of(d).fixtures.iterdir()
     if p.is_file() and "reject" not in p.name and p.name not in REJECTED
 )
 # the tags of TIFF's and QPTIFF's tables (spec/zarrify/tiff.md §2
@@ -50,7 +50,7 @@ RATIONALS = {282, 283, 286, 287}
 # NDPI's high tables, OffsetHighBytes, ByteCountHighBytes and McuStartsHighBytes (spec/zarrify/ndpi.md §7
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)
 HIGH_TABLES = {65324, 65325, 65432}
-SCHEMAS = {p: json.loads((ROOT / "spec" / "zarrify" / d / "description.json").read_text())
+SCHEMAS = {p: json.loads(paths.of(d).description.read_text())
            for p, d in (("tiff", "tiff"), ("qptiff", "tiff"), ("ndpi", "ndpi"))}
 # members a description never has: the output's decisions (spec/zarrify/tiff.md §7.6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>)

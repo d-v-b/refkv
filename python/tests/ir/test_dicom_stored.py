@@ -28,10 +28,10 @@ from pathlib import Path
 
 import imagecodecs
 import numpy as np
+import paths
 import pydicom
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 from pydicom.datadict import dictionary_has_tag, dictionary_VR
 from pydicom.dataelem import RawDataElement
 from pydicom.dataset import Dataset, FileMetaDataset
@@ -49,7 +49,7 @@ from pydicom.uid import (
 
 from refkv.ir.stored import Each, ElementPlace, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "dicom").glob("*.dcm") if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("dicom").fixtures.glob("*.dcm") if "reject" not in p.name)
 PIXEL_DATA, FRAMES, TRANSFER_SYNTAX = 0x7FE00010, 0x00280008, 0x00020010
 # the attributes that declare what a Pixel Data's elements are, after the transfer syntax
 DECLARING = (0x00280004, 0x00280100, 0x00280101, 0x00280102, 0x00280103, 0x00280120, 0x00280121, 0x00281101, 0x00281102,
@@ -494,9 +494,9 @@ def check_palette(d: Described, ks: list[int], ds: Dataset, places: list[Held], 
         if (a.shape, a.item_bits, a.index) != ((entries,), 8 * size, None):
             said.append(f"table {c}: shape {a.shape} of {a.item_bits} bits, pydicom {entries} entries of {size} bytes")
             continue
-        paths = [d.ir.path(p.element) for p in a.declarations if isinstance(p, ElementPlace)]
-        if paths != ["meta/00020010", f"dataset/{0x00281101 + c:08X}"] or a.fill is not None or a.axes is not None:
-            said.append(f"table {c}: declarations {paths}, a fill value or axes")
+        declared = [d.ir.path(p.element) for p in a.declarations if isinstance(p, ElementPlace)]
+        if declared != ["meta/00020010", f"dataset/{0x00281101 + c:08X}"] or a.fill is not None or a.axes is not None:
+            said.append(f"table {c}: declarations {declared}, a fill value or axes")
         rows = d.rows.get(k, [])
         if big and size == 1 and ds[0x00281201 + c].VR == "OW":
             # 16-bit words, which Explicit VR Big Endian swaps: the entries are not in order
@@ -734,11 +734,11 @@ def with_icons(path: Path, *icons: Dataset, syntax: str = ExplicitVRLittleEndian
     return saved(path, ds, syntax)
 
 
-def saw(paths: list[Path]) -> dict[str, int]:
-    """What the comparison saw of the files at `paths`, none of which differs from pydicom's
+def saw(files: list[Path]) -> dict[str, int]:
+    """What the comparison saw of the files at `files`, none of which differs from pydicom's
     reading."""
     seen: Counter = Counter()
-    for path in paths:
+    for path in files:
         said, counts = compared(path)
         assert said == (), path.name
         seen += counts
@@ -776,7 +776,7 @@ def test_arrays_no_fixture_holds_are_described_as_pydicom_reads_them(tmp_path):
     ds["IconImageSequence"].is_undefined_length = True
     loose = saved(tmp_path / "loose.dcm", ds)
     # a native icon beside JPEG frames
-    ds = pydicom.dcmread(FIXTURES / "dicom" / "dicom_jpeg_mono_bot.dcm")
+    ds = pydicom.dcmread(paths.of("dicom").fixtures / "dicom_jpeg_mono_bot.dcm")
     ds.IconImageSequence = Sequence([filled(image(2, 2))])
     beside = tmp_path / "beside.dcm"
     ds.save_as(beside)
@@ -821,7 +821,7 @@ def test_arrays_no_fixture_holds_are_described_as_pydicom_reads_them(tmp_path):
 def test_pydicom_gives_one_frame_no_axis():
     """pydicom drops the frames' axis of a file whose Number of Frames is 1; the description keeps
     the axis the attribute declares."""
-    path = FIXTURES / "dicom" / "dicom_gathered_bounds.dcm"
+    path = paths.of("dicom").fixtures / "dicom_gathered_bounds.dcm"
     ds = pydicom.dcmread(path)
     assert ds.NumberOfFrames == 1
     assert pixel_array(ds, raw=True).shape == (2, 2)
@@ -834,7 +834,7 @@ def test_jpeg2k_frames_of_half_width_chroma_have_no_grid():
     are not an array of the image's shape, and decoders do not agree on what to make of them
     (OpenJPEG, through imagecodecs, upsamples and converts to RGB; pydicom's Pillow decoder gives
     other values). The description keeps the shape and the sample size, and has no grid."""
-    path = FIXTURES / "dicom" / "dicom_j2k_ybr_422.dcm"
+    path = paths.of("dicom").fixtures / "dicom_j2k_ybr_422.dcm"
     d = described(path)
     (a,) = d.stored.arrays
     assert (a.shape, a.item_bits, a.grid, a.chains, d.rows) == ((2, 240, 240, 3), 8, None, (), {})
@@ -869,7 +869,7 @@ def test_lossless_jpeg_of_a_precision_below_bits_allocated_is_in_a_jpeg_chain(tm
 def test_htj2k_frames_are_in_a_source_chain():
     """The list's `jpeg2k` is a codestream of ISO/IEC 15444-1, which an HTJ2K one is not: its
     frames are `source`, by the transfer syntax, each a unit at its place."""
-    path = FIXTURES / "dicom" / "dicom_htj2k_mono16_bot.dcm"
+    path = paths.of("dicom").fixtures / "dicom_htj2k_mono16_bot.dcm"
     d = described(path)
     (a,) = d.stored.arrays
     (chain,) = (d.stored.chains[c] for c in a.chains)
@@ -896,12 +896,12 @@ def test_an_item_whose_attributes_do_not_give_its_frames_has_no_grid(tmp_path):
 
     icons = [without("Rows"), without("Columns"), without("SamplesPerPixel"), without("PlanarConfiguration"),
              without("BitsAllocated"), given("Rows", 0), given("NumberOfFrames", "0"), given("NumberOfFrames", "-2")]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths) == {"pixel data": 8, "chain empty": 8, "units": 8, "units decoded to pydicom's values": 8,
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files) == {"pixel data": 8, "chain empty": 8, "units": 8, "units decoded to pydicom's values": 8,
                           "pixel data of items": 8, "no grid: an item's attributes do not give the frames": 8}
-    shapes = [described(p).stored.arrays[0].shape for p in paths]
+    shapes = [described(p).stored.arrays[0].shape for p in files]
     assert shapes == [None, None, None, None, (2, 2, 3), None, None, None]
-    assert [described(p).stored.arrays[0].item_bits for p in paths] == [8, 8, 8, 8, None, 8, 8, 8]
+    assert [described(p).stored.arrays[0].item_bits for p in files] == [8, 8, 8, 8, None, 8, 8, 8]
 
 
 def test_an_items_fragments_have_no_grid(tmp_path):
@@ -911,7 +911,7 @@ def test_an_items_fragments_have_no_grid(tmp_path):
     icon.add_new(PIXEL_DATA, "OB", encapsulate([ramp(10)]))
     icon[PIXEL_DATA].is_undefined_length = True
     plain = with_icons(tmp_path / "plain.dcm", icon)
-    ds = pydicom.dcmread(FIXTURES / "dicom" / "dicom_rle_rgb16.dcm")
+    ds = pydicom.dcmread(paths.of("dicom").fixtures / "dicom_rle_rgb16.dcm")
     ds.IconImageSequence = Sequence([icon])
     rle = tmp_path / "rle.dcm"
     ds.save_as(rle)
@@ -923,9 +923,9 @@ def test_an_item_of_a_sample_size_the_profile_does_not_read_has_no_grid(tmp_path
     """An item's native Pixel Data has a grid for Bits Allocated 8, 16 and 32, and 1 with one
     sample: none for 12 or 64, or for three samples of 1 bit."""
     icons = [filled(image(2, 2, bits=12)), filled(image(2, 2, bits=64)), filled(image(2, 4, samples=3, bits=1))]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's samples of a size the profile does not read"] == 3
-    assert [described(p).stored.arrays[0].item_bits for p in paths] == [12, 64, 1]
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's samples of a size the profile does not read"] == 3
+    assert [described(p).stored.arrays[0].item_bits for p in files] == [12, 64, 1]
 
 
 def test_an_item_of_colors_the_profile_does_not_read_has_no_grid(tmp_path):
@@ -936,25 +936,25 @@ def test_an_item_of_colors_the_profile_does_not_read_has_no_grid(tmp_path):
     del bare.PhotometricInterpretation
     icons = [filled(image(2, 2, samples=3, photometric="YBR_FULL_422")),
              filled(image(2, 2, samples=4, photometric="ARGB")), bare]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's samples of colors the profile does not read"] == 3
-    assert [described(p).stored.arrays[0].shape for p in paths] == [(2, 2, 3), (2, 2, 4), (2, 2, 3)]
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's samples of colors the profile does not read"] == 3
+    assert [described(p).stored.arrays[0].shape for p in files] == [(2, 2, 3), (2, 2, 4), (2, 2, 3)]
 
 
 def test_an_item_shorter_than_its_frames_has_no_grid(tmp_path):
     """An item's native Pixel Data whose value does not hold its frames has no grid, of whole
     frames and of 1-bit frames that are one unit together."""
     icons = [filled(image(2, 2, frames=3), less=1), filled(image(5, 3, bits=1, frames=4), less=2)]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's value shorter than its frames"] == 2
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's value shorter than its frames"] == 2
 
 
 def test_an_items_bytes_under_big_endian_have_no_grid(tmp_path):
     """Under Explicit VR Big Endian a VR of OW swaps the bytes of samples of 8 bits or 1, and the
     parser does not read an item's Pixel Data's VR: such an item has no grid, of either VR."""
     icons = [filled(image(2, 2)), filled(image(2, 2), "OW"), filled(image(4, 4, bits=1))]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon, syntax=ExplicitVRBigEndian) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's bytes under Explicit VR Big Endian"] == 3
+    files = [with_icons(tmp_path / f"{k}.dcm", icon, syntax=ExplicitVRBigEndian) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's bytes under Explicit VR Big Endian"] == 3
 
 
 def test_lookup_tables_of_bytes_in_big_endian_words_have_no_grid(tmp_path):

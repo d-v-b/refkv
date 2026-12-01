@@ -1,8 +1,24 @@
 """The cross-format blocks the documentation site renders (blocks.py)."""
 
+import posixpath
+import sys
+from pathlib import Path
+
 import blocks
 import profiles
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+HUB = paths.rel(paths.ZARRIFY_HUB)
+CONVENTIONS = paths.rel(paths.CONVENTIONS_HUB)
+TIFF = paths.template("spec", "tiff")
+
+
+def rel(target: str, page: str) -> str:
+    """The relative link from the document at `page` to `target`, both paths of the repository."""
+    return posixpath.relpath(target, posixpath.dirname(page))
 
 
 def test_every_document_renders():
@@ -20,10 +36,10 @@ def test_every_document_renders():
 def test_the_shared_types_keep_their_anchors():
     """The shared-types block lists every shared type a document states, in its section 1 (the
     CMO's) or its general rules, under its anchor."""
-    shown = blocks.shared_types(profiles.load(), blocks.linker("spec/conventions.md"))
+    shown = blocks.shared_types(profiles.load(), blocks.linker(CONVENTIONS))
     for anchor in ("type-conventionmetadata", "type-arraydocument", "table-source", "type-integer"):
         assert f'<a id="{anchor}"></a>' in shown, anchor
-    assert "zarrify/czi.md#1-declaration" in shown
+    assert f"{rel(paths.template('spec', 'czi'), CONVENTIONS)}#1-declaration" in shown
 
 
 def test_blocks_render_from_where_they_are():
@@ -32,16 +48,18 @@ def test_blocks_render_from_where_they_are():
     entries = profiles.load()
     doc = "Before.\n\n<!-- profiles:{} -->\nOn GitHub.\n<!-- /profiles -->\n\nAfter."
     for block, page, want in (
-        ("spec-table", "spec/zarrify.md", "| [TIFF](zarrify/tiff.md#part-2-the-profile) | file |"),
-        ("spec-table", "docs/a.md", "| [TIFF](../spec/zarrify/tiff.md#part-2-the-profile) | file |"),
-        ("conventions-table", "spec/conventions.md", "([§9](#9-dataset-layouts))"),
-        ("conventions-table", "docs/a.md", "([§9](../spec/conventions.md#9-dataset-layouts))"),
-        ("beside-table", "spec/zarrify.md", "| TIFF file | [tiff.md §7.4](zarrify/tiff.md#74-several-files) |"),
-        ("docs-table", "docs/zarrify/README.md", "| [tiff](tiff/README.md) |"),
+        ("spec-table", HUB, f"| [TIFF]({rel(TIFF, HUB)}#part-2-the-profile) | file |"),
+        ("spec-table", "docs/a.md", f"| [TIFF]({rel(TIFF, 'docs/a.md')}#part-2-the-profile) | file |"),
+        ("conventions-table", CONVENTIONS, "([§9](#9-dataset-layouts))"),
+        ("conventions-table", "docs/a.md", f"([§9]({rel(CONVENTIONS, 'docs/a.md')}#9-dataset-layouts))"),
+        ("beside-table", HUB, f"| TIFF file | [tiff.md §7.4]({rel(TIFF, HUB)}#74-several-files) |"),
+        ("docs-table", "docs/zarrify/README.md",
+         f"| [tiff]({rel(paths.template('docs', 'tiff') + '/README.md', 'docs/zarrify/README.md')}) |"),
         ("stored-arrays", "spec/stored-array.md", "### TIFF: stored arrays"),
         ("stored-arrays", "spec/stored-array.md", "([stored-array.md](stored-array.md))"),
-        ("stored-arrays", "spec/stored-array.md", "[the TIFF profile](zarrify/tiff.md)"),
-        ("descriptions", "docs/build.md", "[tiff/description.json](../spec/zarrify/tiff/description.json)"),
+        ("stored-arrays", "spec/stored-array.md", f"[the TIFF profile]({rel(TIFF, 'spec/stored-array.md')})"),
+        ("descriptions", "docs/build.md",
+         f"[tiff/description.json]({rel(paths.template('description', 'tiff'), 'docs/build.md')})"),
     ):
         out = blocks.render(doc.format(block), page, entries)
         assert want in out, (block, page)
@@ -63,10 +81,10 @@ def test_a_missing_heading_is_an_error():
     tiff = next(e for e in entries if e["name"] == "tiff")
     tiff["store_run"] = {**tiff["store_run"], "section": "99-nowhere"}
     with pytest.raises(ValueError, match="no heading with the anchor '99-nowhere'"):
-        blocks.beside_table(entries, blocks.linker("spec/zarrify.md"))
+        blocks.beside_table(entries, blocks.linker(HUB))
 
 
 def test_a_block_no_document_marks_is_an_error():
     texts = profiles.documents()
-    texts["spec/zarrify.md"] = texts["spec/zarrify.md"].replace("<!-- profiles:spec-table -->\n", "")
+    texts[HUB] = texts[HUB].replace("<!-- profiles:spec-table -->\n", "")
     assert blocks.check(texts) == ["no document marks the block 'spec-table'"]

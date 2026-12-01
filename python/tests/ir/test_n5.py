@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+import paths
 import pytest
 from ir_helpers import LEGACY_SOURCE, as_current, current_names, unreferenced
 from refkv_reference import virtualize as frozen
@@ -26,7 +27,7 @@ from refkv.ir.store import StoreIrOutput, zarrify_store
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "n5"
+FIXTURES = paths.of("n5").fixtures
 STORES = sorted(p for p in FIXTURES.iterdir() if p.is_dir())
 URL = "https://data.test/n5/{}/"
 
@@ -120,7 +121,7 @@ def n5_probes(tmp_path_factory) -> Path:
     """The hostile N5 stores at the tests' sizes (python/tests/ir/gen_n5_probes.py --small)."""
     out = tmp_path_factory.mktemp("n5_probes")
     subprocess.run([sys.executable, "python/tests/ir/gen_n5_probes.py", str(out), "--small"],
-                   cwd=Path(__file__).parents[3], check=True, capture_output=True)
+                   cwd=paths.ROOT, check=True, capture_output=True)
     return out
 
 

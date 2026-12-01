@@ -18,13 +18,14 @@ from unittest import mock
 import jsonschema
 import nrrd
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import Ref, read
 
-FILES = sorted(p for p in (FIXTURES / "nrrd").iterdir() if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "nrrd" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("nrrd").fixtures.iterdir()
+               if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
+SCHEMA = json.loads(paths.of("nrrd").description.read_text())
 # members a description never has: the output's decisions (spec/zarrify/nrrd.md §8.7
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>)
 DECISIONS = {"data_type", "axes", "own", "orientation", "declared_by", "copy_threshold", "copied", "array"}

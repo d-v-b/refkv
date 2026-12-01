@@ -8,9 +8,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { zarrifyImage } from "../../src/zarrify/index.ts";
+import { fixture } from "../../src/paths_node.ts";
 
 async function zarrifyFixture(name: string) {
-  const bytes = new Uint8Array(fs.readFileSync(new URL(`../../../fixtures/ndpi/${name}`, import.meta.url)));
+  const bytes = new Uint8Array(fs.readFileSync(fixture(`ndpi/${name}`)));
   return zarrifyImage(`https://data.test/${name}`, async (o, n) => bytes.subarray(o, o + n), bytes.length);
 }
 

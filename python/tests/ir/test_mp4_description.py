@@ -18,13 +18,13 @@ from typing import Any
 
 import av
 import jsonschema
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "mp4").iterdir() if p.is_file() and "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "mp4" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
+SCHEMA = json.loads(paths.of("mp4").description.read_text())
 # ffmpeg's pixel formats by (chroma_format_idc, bit depth)
 PIXEL_FORMATS = {"gray": (0, 8), "gray10le": (0, 10), "gray12le": (0, 12), "yuv420p": (1, 8), "yuv420p10le": (1, 10),
                  "yuv420p12le": (1, 12), "yuv422p": (2, 8), "yuv422p10le": (2, 10), "yuv422p12le": (2, 12),
@@ -137,7 +137,7 @@ def test_the_fixtures_reach_every_case():
 
 
 def test_the_description_holds_no_decision():
-    d, _ = described(FIXTURES / "mp4" / "mp4_h264_aac.mp4")
+    d, _ = described(paths.of("mp4").fixtures / "mp4_h264_aac.mp4")
     assert not DECISIONS & set(d)
     for t in d["tracks"]:
         assert not DECISIONS & set(t)

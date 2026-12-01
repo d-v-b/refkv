@@ -6,9 +6,10 @@ indexes and configurations); the reads; and the references to every object of th
 
 import json
 
+import paths
 import safetensors
 import zarr
-from ir_helpers import FIXTURES, unreferenced
+from ir_helpers import unreferenced
 from obstore.store import LocalStore
 from test_safetensors import expected, same_bits
 
@@ -17,7 +18,7 @@ import refkv.zarr
 from refkv._narrow import mapping, ndarray, sequence, string
 from refkv.ir.store import zarrify_store
 
-STORES = FIXTURES / "safetensors"
+STORES = paths.of("safetensors").fixtures
 
 
 def zarrified(name: str, tmp_path):

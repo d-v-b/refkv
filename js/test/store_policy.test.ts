@@ -9,14 +9,15 @@ import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, before, test } from "node:test";
 import { checkAddress, type Policy, RefkvError } from "../src/archive.ts";
 import { resolver } from "../src/net_node.ts";
+import { fixture } from "../src/paths_node.ts";
 import { zarrifyStore } from "../src/zarrify/index.ts";
 import { openHttpStore, storeFetch } from "../src/zarrify/store.ts";
 
-const STORE = path.join(import.meta.dirname, "..", "..", "fixtures", "zarr2", "zarr2_hierarchy");
+const STORE = fileURLToPath(fixture("zarr2/zarr2_hierarchy"));
 const OBJECTS = new Map<string, Uint8Array>();
 for (const rel of fs.readdirSync(STORE, { recursive: true, encoding: "utf8" })) {
   const full = path.join(STORE, rel);

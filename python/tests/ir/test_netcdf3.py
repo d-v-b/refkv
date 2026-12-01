@@ -16,11 +16,11 @@ from typing import Literal
 
 import netCDF4
 import numpy as np
+import paths
 import pytest
 import scipy.io
 import xarray as xr
 import zarr
-from ir_helpers import FIXTURES
 from netcdf3_oracle import array, attrs, own, problems, same
 
 import refkv.zarr
@@ -28,7 +28,7 @@ from refkv.pb import parts
 from refkv.zarrify import zarrify
 from refkv.zarrify.layouts import Layout
 
-NETCDF3 = FIXTURES / "netcdf3"
+NETCDF3 = paths.of("netcdf3").fixtures
 # the fixtures netCDF-C reads: the unpresented one's names are not UTF-8, and the streaming one's
 # record count it cannot read
 UNREAD = ("netcdf3_unpresented", "netcdf3_streaming")

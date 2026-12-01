@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { virtualizeImage } from "../../../conformance/zarrify/reference/ts/index.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = new URL("../../../fixtures/ims/", import.meta.url);
+const FIXTURES = fixtures("ims");
 
 /**
  * The paths of the object table (spec/zarrify/ims.md §5.7

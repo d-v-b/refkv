@@ -47,23 +47,23 @@ import numpy as np
 import zarr
 from zarr.storage import LocalStore
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
-from proxy import Proxy  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers n5_default and zlib)
-from refkv._narrow import ndarray  # noqa: E402
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
+from proxy import Proxy
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store; registers n5_default and zlib
+from refkv._narrow import ndarray
+
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run
 
 # The other objects' check is the Zarr v2 verifier's (spec/zarrify/n5.md §6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects> is
 # spec/zarrify/zarr2.md §5
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
-_spec = importlib.util.spec_from_file_location("zarr2_verify", HERE.parent / "zarr2" / "verify.py")
+_spec = importlib.util.spec_from_file_location("zarr2_verify", paths.of("zarr2").js_tests / "verify.py")
 assert _spec is not None
 assert _spec.loader is not None
 zarr2_verify = importlib.util.module_from_spec(_spec)
@@ -127,17 +127,17 @@ def zarr_n5_read(store_dir: Path, path: str) -> np.ndarray | None:
 def arrays_of(out: Path) -> list[str]:
     """The arrays of the hierarchy (none under refkv_source/, which holds the source's bytes)."""
     z = zipfile.ZipFile(out)
-    paths = []
+    files = []
     for name in z.namelist():
         if name.startswith("refkv_source/"):
             continue
         if name.endswith("zarr.json") and json.loads(z.read(name)).get("node_type") == "array":
-            paths.append(name[: -len("zarr.json")].rstrip("/"))
-    return sorted(paths)
+            files.append(name[: -len("zarr.json")].rstrip("/"))
+    return sorted(files)
 
 
 def zarrify(url: str, out: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts", url,
+    return subprocess.run(["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts", url,
                            str(out)], capture_output=True, text=True, check=False)
 
 
@@ -201,14 +201,14 @@ def remote(store_url: str, path: str) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return remote(argv[1], argv[2])
-    stores = [Path(a) for a in argv] or sorted(d for d in (FIXTURES / "n5").iterdir() if d.is_dir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    stores = [Path(a) for a in argv] or sorted(d for d in paths.of("n5").fixtures.iterdir() if d.is_dir())
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
 
     def check(store_dir: Path, out: Path, _) -> tuple[list, str]:
         problems = check_store(store_dir, out) + zarr2_verify.objects_problems(store_dir, out)
         return problems[:3], f"({len(arrays_of(out))} arrays)"
 
-    return run(stores, check, url=lambda d: proxy.local_store(d.resolve().relative_to(FIXTURES.resolve()).as_posix()),
+    return run(stores, check, url=lambda d: proxy.local_store(paths.fixture_key(d.resolve())),
                width=40)
 
 

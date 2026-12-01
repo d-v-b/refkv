@@ -15,6 +15,7 @@ from typing import Any, cast
 import h5py
 import netCDF4
 import numpy as np
+import paths
 import pytest
 import scipy.io
 import zarr
@@ -27,10 +28,9 @@ from refkv.ir.stored import Value as ParamValue
 from refkv.zarrify.coding import NoCodec, npy_array_type
 from refkv.zarrify.layouts import dump
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-NPY = sorted(p for p in (FIXTURES / "npy").iterdir() if p.suffix in (".npy", ".npz") and "reject" not in p.name)
-NETCDF3 = sorted(p for p in (FIXTURES / "netcdf3").iterdir() if p.suffix == ".nc" and "reject" not in p.name)
-HDF5 = sorted(p for p in (FIXTURES / "hdf5").iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
+NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if p.suffix in (".npy", ".npz") and "reject" not in p.name)
+NETCDF3 = sorted(p for p in paths.of("netcdf3").fixtures.iterdir() if p.suffix == ".nc" and "reject" not in p.name)
+HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 # h5py's layout classes (H5D_COMPACT, H5D_CONTIGUOUS, H5D_CHUNKED, H5D_VIRTUAL) by the description's names
 LAYOUTS = {"compact": 0, "contiguous": 1, "chunked": 2, "virtual": 3}
 # h5py's link types (H5L_TYPE_HARD, H5L_TYPE_SOFT, H5L_TYPE_EXTERNAL; h5py.h5l, which has no stubs)
@@ -108,7 +108,7 @@ def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypat
 def test_a_parsed_numpy_file_describes_what_its_parser_found():
     """`Parsed.description` is the NumPy parser's: the source metadata, and each presented array's
     path, header text and stored array's key; a copy."""
-    with read(FIXTURES / "npy" / "npy_c_float64.npy") as parsed:
+    with read(paths.of("npy").fixtures / "npy_c_float64.npy") as parsed:
         description: Any = parsed.description
         [entry] = description["arrays"]
         assert set(description) == {"own", "arrays"}
@@ -135,7 +135,7 @@ def test_npy_array_type_refuses_text_that_is_no_header():
 
 
 def test_stored_array_refuses_a_position_the_ir_does_not_describe():
-    with read(FIXTURES / "npy" / "npy_c_float64.npy") as parsed, pytest.raises(ValueError, match="no stored array 7"):
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed, pytest.raises(ValueError, match="no stored array 7"):
         stored_array(parsed, 7, "float64")
 
 
@@ -152,7 +152,7 @@ def test_stored_array_refuses_an_array_whose_storage_the_ir_does_not_model():
 
 
 def test_stored_array_refuses_elements_that_are_not_whole_bytes():
-    with read(FIXTURES / "tiff" / "bilevel_tiled.tif") as parsed:
+    with read(paths.of("tiff").fixtures / "bilevel_tiled.tif") as parsed:
         bits = [k for k, a in enumerate(parsed.ir.stored_arrays().arrays) if a.item_bits == 1]
         with pytest.raises(ValueError, match="not whole bytes"):
             stored_array(parsed, bits[0], "bool")
@@ -161,7 +161,7 @@ def test_stored_array_refuses_elements_that_are_not_whole_bytes():
 def test_stored_array_refuses_a_unit_in_a_member_of_a_run():
     """An ND2 file's frames fold into a run: each unit names the run's first member's element and
     its own position among the members, which `stored_array` does not place yet."""
-    for path in sorted((FIXTURES / "nd2").glob("*.nd2")):
+    for path in sorted(paths.of("nd2").fixtures.glob("*.nd2")):
         with read(path) as parsed:
             stored = parsed.ir.stored_arrays()
             for k, a in enumerate(stored.arrays):
@@ -175,7 +175,7 @@ def test_stored_array_refuses_a_unit_in_a_member_of_a_run():
 
 def test_stored_array_refuses_a_chain_it_has_no_codecs_for():
     """HDF5's Fletcher-32 checksum, which numcodecs does not frame as HDF5 does."""
-    with read(FIXTURES / "hdf5" / "hdf5_filters.h5") as parsed:
+    with read(paths.of("hdf5").fixtures / "hdf5_filters.h5") as parsed:
         stored = parsed.ir.stored_arrays()
         encoded = [k for k, a in enumerate(stored.arrays)
                    if a.grid is not None and [c.name for c in stored.chains[a.chains[0]]] == ["h5_fletcher32"]]
@@ -202,7 +202,7 @@ def test_a_deflated_members_stream_is_the_bytes_its_elements_are_derived_from():
     """A deflated `.npz` member's header and data are elements of what its stream inflates to:
     the description keys its stored array, whose one unit is the `data` element there, and
     `Parsed.encoded` gives the stream, which inflates to the preamble, the header and the data."""
-    path = FIXTURES / "npy" / "npz_compressed.npz"
+    path = paths.of("npy").fixtures / "npz_compressed.npz"
     with read(path) as parsed:
         description: Any = parsed.description
         position = {a.element: k for k, a in enumerate(parsed.ir.stored_arrays().arrays)}
@@ -234,13 +234,13 @@ def test_a_deflated_members_stream_is_the_bytes_its_elements_are_derived_from():
 
 
 def test_stored_array_refuses_a_unit_in_a_derived_space():
-    with read(FIXTURES / "npy" / "npz_compressed.npz") as parsed, \
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed, \
             pytest.raises(ValueError, match="lies in what 'entries/0/data' decodes to"):
         stored_array(parsed, 0, "float64", endian="little")
 
 
 def test_encoded_refuses_an_element_that_is_not_derived():
-    with read(FIXTURES / "npy" / "npz_compressed.npz") as parsed, \
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed, \
             pytest.raises(ValueError, match="'entries/0/data/header' is not an element derived from bytes"):
         parsed.encoded(parsed.ir.index("entries/0/data/header"))
 
@@ -250,7 +250,7 @@ def test_a_parsed_fits_file_describes_its_hdus_as_their_headers_declare_them():
     output's decisions: its index, kind, `BITPIX` and `NAXISn` as astropy reads them, and the IR
     element of its header, which keys its stored arrays."""
     astropy_fits = pytest.importorskip("astropy.io.fits")
-    path = FIXTURES / "fits" / "fits_mef_sci_err_dq.fits"
+    path = paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits"
     with read(path) as parsed, astropy_fits.open(path) as hdul:
         description: Any = parsed.description
         assert set(description) == {"hdus"}
@@ -386,7 +386,7 @@ def test_a_parsed_hdf5_file_describes_every_object_and_no_decision():
     """`Parsed.description` of an HDF5 file holds its objects and none of the hierarchy's
     decisions: an object the hierarchy does not present is described as any other, and no array
     has a Zarr data type."""
-    with read(FIXTURES / "hdf5" / "hdf5_netcdf4.h5") as parsed:
+    with read(paths.of("hdf5").fixtures / "hdf5_netcdf4.h5") as parsed:
         description: Any = parsed.description
         assert set(description) == {"superblock", "user_block", "objects"}
         hidden = [o for o in description["objects"]
@@ -503,7 +503,7 @@ def test_a_parsed_netcdf3_file_describes_every_variable_and_no_decision():
     """`Parsed.description` of a netCDF3 file holds every variable and attribute, those the
     hierarchy does not present among them, and none of the hierarchy's decisions: no node name, no
     Zarr data type, fill value, codec or chunk."""
-    with read(FIXTURES / "netcdf3" / "netcdf3_unpresented.nc") as parsed:
+    with read(paths.of("netcdf3").fixtures / "netcdf3_unpresented.nc") as parsed:
         description: Any = parsed.description
         assert set(description) == {"version", "numrecs", "records", "recsize", "header", "dimensions", "attributes",
                                     "variables", "elements"}
@@ -517,7 +517,7 @@ def test_a_parsed_netcdf3_file_describes_every_variable_and_no_decision():
         assert parsed.ir.path(description["elements"]["header"]) == "header"
 
 
-ZARR = sorted(p for d in ("zarr2", "zarr3") for p in (FIXTURES / d).iterdir() if "reject" not in p.name)
+ZARR = sorted(p for d in ("zarr2", "zarr3") for p in paths.of(d).fixtures.iterdir() if "reject" not in p.name)
 
 
 def zarr_node(path: Path, array: StoredArray) -> str:
@@ -658,7 +658,7 @@ def test_a_parsed_zarr_stores_description_is_its_documents_as_json_reads_them():
     the hierarchy's decisions (no `zarr.json` written, no source metadata, no chunk grid), and an
     array the profile leaves out is described as any other."""
     seen = dict.fromkeys(("json", "error", "unread", "zip", "ome-zarr", "zarr2 left out", "zarr3 left out"), 0)
-    for path in [*ZARR, *sorted(p for p in (FIXTURES / "ome-zarr").iterdir() if "reject" not in p.name)]:
+    for path in [*ZARR, *sorted(p for p in paths.of("ome-zarr").fixtures.iterdir() if "reject" not in p.name)]:
         with read(path) as parsed:
             description: Any = parsed.description
             assert description is not None, path.name
@@ -683,8 +683,8 @@ def test_a_parsed_zarr_stores_description_is_its_documents_as_json_reads_them():
             assert arrays == {z.parent.relative_to(path).as_posix() for z in path.rglob(".zarray")}, path.name
             seen["zarr2 left out"] += 1
         if path.name == "zarr3_left_out":  # every candidate is described, those left out and below them
-            paths = {c["path"] for c in description["candidates"]}
+            candidates = {c["path"] for c in description["candidates"]}
             found = {"" if z.parent == path else z.parent.relative_to(path).as_posix() for z in path.rglob("zarr.json")}
-            assert paths == found, path.name
+            assert candidates == found, path.name
             seen["zarr3 left out"] += 1
     assert all(seen.values()), seen

@@ -36,8 +36,10 @@ def pinned_gzip(data: bytes, level: int = 9) -> bytes:
     out[9] = 255
     return bytes(out)
 
-HERE = Path(__file__).parent
-OUT = HERE.parents[1] / "czi"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths  # noqa: E402
+
+OUT = paths.of("czi").fixtures
 TYPES = {0: ("u1", 1), 1: ("<u2", 1), 2: ("<f4", 1), 3: ("u1", 3), 4: ("<u2", 3), 8: ("<f4", 3), 9: ("u1", 4),
          10: ("<c8", 1), 11: ("<c8", 3), 12: ("<i4", 1), 13: ("<f8", 1)}
 WIC = bytes.fromhex("24C3DD6F034EFE4BB1853D77768DC9")

@@ -19,6 +19,8 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { fixture } from "../js/src/paths_node.ts";
 
 // playwright is a development dependency of js/, beside this directory
 const { chromium } = createRequire(new URL("../js/package.json", import.meta.url))("playwright");
@@ -40,7 +42,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
   let file;
   if (url.pathname === "/data/fixture.tif") {
-    file = path.join(here, "../fixtures/tiff/rgb_planar_jpeg2000_bigtiff_be.ome.tif");
+    file = fileURLToPath(fixture("tiff/rgb_planar_jpeg2000_bigtiff_be.ome.tif"));
   } else if (url.pathname.startsWith("/vzip-demo/image-to-zarr/")) {
     file = path.join(dist, url.pathname.slice("/vzip-demo/image-to-zarr/".length) || "index.html");
   } else if (url.pathname === "/vzip-demo/vzip-sw.js" && retired) {

@@ -16,13 +16,13 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import pytest
-from ir_helpers import ROOT
 from test_safe_stored import INPUTS, METADATA, band_files, rasterio_does, read_jp2
 
 from refkv.build import read
 
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "safe" / "description.json").read_text())
+SCHEMA = json.loads(paths.of("safe").description.read_text())
 MARKER = "_$folder$"
 MAX_HELD_XML = 1 << 16
 # members a description never has: the output's decisions (spec/zarrify/safe.md §8.11

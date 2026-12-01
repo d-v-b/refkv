@@ -19,7 +19,10 @@ from pathlib import Path
 from packaging.requirements import Requirement
 from packaging.version import Version
 
-PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+PYPROJECT = paths.PYPROJECT
 
 
 def requirements() -> list[Requirement]:

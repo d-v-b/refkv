@@ -26,6 +26,7 @@ import imagecodecs.numcodecs
 import netCDF4
 import numcodecs
 import numpy as np
+import paths
 import pytest
 import virtualizarr.parsers
 import zarr
@@ -52,7 +53,6 @@ pytest.importorskip("virtualizarr", minversion="2.8.0")
 from virtualizarr.parsers.fits import _attributes, _hdu_names
 
 imagecodecs.numcodecs.register_codecs(verbose=False)  # VirtualiZarr's lzf arrays
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 NAME = "refkv.virtualizarr"
 PHONY = re.compile(r"phony_dim_[0-9]+")
 ALLOWED = frozenset({"json"})  # the check codes the module's docstring names
@@ -202,7 +202,8 @@ def envi_float(path: Path, data_type: int, dtype: str, ignore: str) -> Path:
 def _netcdf3_writer():
     """refkv's netCDF3 fixture writer (fixtures/generators/netcdf3/write_fixtures.py), which writes
     what netCDF4-python refuses to: a `_FillValue` of another type than its variable's."""
-    spec = importlib.util.spec_from_file_location("netcdf3_writer", FIXTURES / "generators/netcdf3/write_fixtures.py")
+    writer = paths.of("netcdf3").generators / "write_fixtures.py"
+    spec = importlib.util.spec_from_file_location("netcdf3_writer", writer)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -311,7 +312,7 @@ CASES: list[tuple[str, frozenset[str]]] = [
                                                  "netcdf3_empty", "netcdf3_nothing", "netcdf3_streaming"]),
     ("netcdf3/netcdf3_chunked.nc", frozenset({"big"})),
     ("attributes.nc", frozenset()),
-    *((f"envi/{p.name}", frozenset()) for p in sorted((FIXTURES / "envi").glob("envi_*"))
+    *((f"envi/{p.name}", frozenset()) for p in sorted(paths.of("envi").fixtures.glob("envi_*"))
       if p.suffix.lower() == ".hdr" and "reject" not in p.name and p.name != "envi_gzip_header_offset.hdr"),
     ("fields.hdr", frozenset()),
     ("float32.hdr", frozenset()),
@@ -343,7 +344,7 @@ DEFECTS = [
 
 
 def _input(name: str, tmp_path: Path) -> str:
-    return str(GENERATED[name](tmp_path / name) if name in GENERATED else FIXTURES / name)
+    return str(GENERATED[name](tmp_path / name) if name in GENERATED else paths.fixture(name))
 
 
 # ---- VirtualiZarr's presentation
@@ -510,7 +511,7 @@ def zero_scaled_fits(path: Path) -> Path:
     return path
 
 
-COMPRESSED = sorted(p.name for p in (FIXTURES / "fits").glob("fits_comp_*.fits")
+COMPRESSED = sorted(p.name for p in paths.of("fits").fixtures.glob("fits_comp_*.fits")
                     if p.name not in ("fits_comp_hand_no_ztile.fits", "fits_comp_hand_absent_tile.fits"))
 
 
@@ -520,7 +521,7 @@ def test_a_tile_compressed_fits_image_reads_as_astropy_reads_it(tmp_path, name):
     presents refkv's decoded image under FITSParser's name, with the image header astropy
     reconstructs as its attributes and its axes named as FITSParser names them, and astropy's
     values (BSCALE and BZERO applied, in float64)."""
-    path = zero_scaled_fits(tmp_path / name) if name == "zero_scaled.fits" else FIXTURES / "fits" / name
+    path = zero_scaled_fits(tmp_path / name) if name == "zero_scaled.fits" else paths.of("fits").fixtures / name
     store = zarrify(str(path), layout=Layout(NAME))
     group = zarr.open_group(refkv.zarr.store(store), mode="r")
     with fits.open(path) as hdus:
@@ -545,7 +546,7 @@ def test_a_tile_compressed_fits_image_reads_as_astropy_reads_it(tmp_path, name):
 def test_a_fits_file_compressed_whole_reads_as_the_file_does(tmp_path, name, compression):
     """FITSParser does not read a gzip or bzip2 file; the layout presents it as the file itself,
     each array behind the decompressing codecs of refkv's own output, with the file's values."""
-    plain = FIXTURES / "fits" / name
+    plain = paths.of("fits").fixtures / name
     packed = tmp_path / f"{name}.{compression}"
     opener = gzip.open if compression == "gz" else bz2.open
     with opener(packed, "wb") as f:
@@ -569,7 +570,7 @@ def test_a_binary_table_is_refkv_s_group_under_its_name():
     """FITSParser refuses a binary table; the layout keeps refkv's group for it, under the HDU's
     name and placed as refkv places it, so that the root reads as FITSParser's with the table
     skipped."""
-    path = str(FIXTURES / "fits/fits_bintable.fits")
+    path = str(paths.fixture("fits/fits_bintable.fits"))
     with read(path) as parsed:
         out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
         kept = project(parsed).entries("1/", declarations=False)
@@ -661,7 +662,7 @@ def test_a_fits_file_of_many_hdus_asks_for_its_description_once(monkeypatch):
         return description.fget(self)  # type: ignore[union-attr]
 
     monkeypatch.setattr(Parsed, "description", property(counted))
-    with read(str(FIXTURES / "fits/fits_many_hdus.fits")) as parsed:
+    with read(str(paths.fixture("fits/fits_many_hdus.fits"))) as parsed:
         VirtualiZarr().write([parsed], {"nonfinite": "token"})
         hdus = len(description.fget(parsed)["hdus"])  # type: ignore[union-attr,index]
     assert hdus > 10
@@ -684,7 +685,7 @@ sys.stdout.buffer.write(encode_entries(store.mapping) + "|".join(sorted(store.re
 def test_the_layout_is_deterministic(name):
     """Another process, with another hash seed, writes the same output: the same entries, sealed,
     and the same keys read at open."""
-    path = str(FIXTURES / name)
+    path = str(paths.fixture(name))
     env = {**os.environ, "PYTHONHASHSEED": "12345"}
     run = subprocess.run([sys.executable, "-c", OUTPUT, path], env=env, capture_output=True, check=True)
     with read(path) as parsed:
@@ -720,7 +721,7 @@ def test_a_zarr_v2_root_array_is_its_chunks_alone():
     """A Zarr v2 store whose root is an array, which ZarrParser does not open as a group: the
     array's own chunks, not the keys under `refkv_source` beside them, and it reads as refkv's default
     layout's."""
-    path = str(FIXTURES / "zarr2/zarr2_root_array_objects")
+    path = str(paths.fixture("zarr2/zarr2_root_array_objects"))
     with read(path) as parsed:
         out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
         assert not [k for k in out if k.startswith("refkv_source/")]
@@ -761,17 +762,17 @@ def test_a_data_ignore_value_not_of_the_data_type_is_its_text(tmp_path):
 
 def test_an_unknown_option_is_a_usage_error():
     with pytest.raises(LayoutUsageError, match="unknown options"):
-        zarrify(str(FIXTURES / "hdf5/hdf5_netcdf4.h5"), layout=Layout(NAME, {"mirror": True}))
+        zarrify(str(paths.fixture("hdf5/hdf5_netcdf4.h5")), layout=Layout(NAME, {"mirror": True}))
 
 
 def test_a_nonfinite_option_not_token_or_text_is_a_usage_error():
     with pytest.raises(LayoutUsageError, match="nonfinite is token or text"):
-        zarrify(str(FIXTURES / "hdf5/hdf5_netcdf4.h5"), layout=Layout(NAME, {"nonfinite": "null"}))
+        zarrify(str(paths.fixture("hdf5/hdf5_netcdf4.h5")), layout=Layout(NAME, {"nonfinite": "null"}))
 
 
 def test_a_format_virtualizarr_does_not_parse_is_rejected():
     with pytest.raises(LayoutRejected):
-        zarrify(str(FIXTURES / "tiff/strips_uint8.tif"), layout=Layout(NAME))
+        zarrify(str(paths.fixture("tiff/strips_uint8.tif")), layout=Layout(NAME))
 
 
 def test_an_image_with_bscale_zero_is_rejected(tmp_path):

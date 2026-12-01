@@ -13,6 +13,7 @@ import zlib
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
@@ -27,10 +28,10 @@ from refkv_reference.legacy import Output
 
 from refkv.zarrify import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "ims"
+FIXTURES = paths.of("ims").fixtures
 
 
-def paths(out) -> list[str]:
+def table_paths(out) -> list[str]:
     """The paths of the object table (spec/zarrify/ims.md §5.7
     <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#57-the-object-table>) of a
     virtualized file."""
@@ -264,7 +265,7 @@ def test_source_node_holds_the_hdf5_tree():
         channel = doc("DataSet/ResolutionLevel 0/TimePoint 0/Channel 1/")["attributes"]["vzip_virtualized"]["ims"]
         assert channel["images"] == {"Data": {"level": 0, "t": 0, "c": 1, "shape": [2, 8, 8]}}
         extra = doc("Extra/")["attributes"]["vzip_virtualized"]["ims"]
-        assert extra["links"] == {"contiguous": {"hard": paths(out).index("/Extra/alias")},
+        assert extra["links"] == {"contiguous": {"hard": table_paths(out).index("/Extra/alias")},
                                   "soft": {"soft": "/Extra/contiguous"},
                                   "external": {"external": {"file": "other.h5", "path": "/data"}}}
         assert "unsupported" not in extra
@@ -326,7 +327,7 @@ def test_source_node_keeps_what_the_review_found():
         assert a["u64"]["value"] == ["18446744073709551615", "9007199254740992", 3]
         assert a["bits"]["datatype"]["class"] == "bitfield"
         assert a["null"] == {"datatype": {"class": "float", "size": 4, "order": "little"}, "shape": None}
-        table = paths(out)
+        table = table_paths(out)
         assert a["refs"]["value"] == [table.index("/DataSet"), table.index("/X"), None]
         assert a["typed"] == {"named": table.index("/X/zT"), "value": [0, 1]}
         assert a["n\u00c3A"]["name"] == {"latin1": "n\u00c3A"}
@@ -351,7 +352,7 @@ def test_source_node_keeps_what_the_review_found():
         assert doc("X/refs/")["data_type"] == "int32"
         assert doc("X/refs/")["shape"] == [4]
         refs = struct.unpack("<4i", out.bytes_entries["vzip_source/hdf5/X/refs/c/0"])
-        table = paths(out)
+        table = table_paths(out)
         assert [table[i] if i >= 0 else None for i in refs] == ["/DataSet", "/X", "/Z", None]
         assert source("X/shuffled/") == {"datatype": {"class": "integer", "size": 4, "order": "little", "signed": True},
                                          "attributes": {"kept": {"datatype": {"class": "variable-length", "size": 16,
@@ -428,7 +429,7 @@ def test_source_node_keeps_what_the_second_review_found():
         e = out.bytes_entries
         doc = lambda p, e=e: json.loads(e[f"vzip_source/hdf5/{p}zarr.json"])  # noqa: E731
         source = lambda p, doc=doc: doc(p)["attributes"]["vzip_virtualized"]["ims"]  # noqa: E731
-        table = paths(out)
+        table = table_paths(out)
         deep = "/Deep" + "".join(f"/{'n' * 200}{i}" for i in range(4))
         # A shared datatype is described once, in its entry of datatypes; its users name it.
         assert source("")["datatypes"]["T"]["datatype"]["class"] == "compound"
@@ -515,7 +516,7 @@ def test_source_node_keeps_what_the_third_review_found():
     e = out.bytes_entries
     doc = lambda p: json.loads(e[f"vzip_source/hdf5/{p}zarr.json"])  # noqa: E731
     source = lambda p: doc(p)["attributes"]["vzip_virtualized"]["ims"]  # noqa: E731
-    table = paths(out)
+    table = table_paths(out)
     d = table.index("/Deep" + "".join(f"/{'n' * 200}{i}" for i in range(4)) + "/d")
     selection = {"select": "hyperslab", "rank": 2, "start": [1, 2], "stride": [1, 2], "count": [1, 3], "block": [2, 1]}
     assert family(out, "hdf5/R/regions") == [canonical({"object": d, "selection": selection}).encode()] * 40

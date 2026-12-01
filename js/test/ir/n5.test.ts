@@ -18,8 +18,9 @@ import { zarrifyStore } from "../../src/zarrify/index.ts";
 import { StoreError } from "../../src/zarrify/store.ts";
 import type { ArchiveDesc } from "../../src/writer.ts";
 import { unreferenced } from "./compare.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/n5/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("n5"));
 const URL_OF = (name: string) => `https://data.test/n5/${name}/`;
 const STORES = fs.readdirSync(FIXTURES).filter((n) => fs.statSync(FIXTURES + n).isDirectory()).sort();
 

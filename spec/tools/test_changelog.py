@@ -3,6 +3,7 @@
 import subprocess
 
 import changelog
+import paths  # after changelog, which puts tools/ on the path
 import pytest
 
 HEAD = "# X\n\nIntro.\n\nConvention version: 0 · UUID: `u` ·\nSchema: [schema.json](x/schema.json)\n\n"
@@ -62,49 +63,47 @@ def test_a_malformed_document(text, problem):
 
 def test_a_change_with_no_file_added(tmp_path, monkeypatch):
     """A change outside the changelog, since the base, with no change file the base lacks."""
-    docs = tmp_path / "spec" / "zarrify"
-    (docs / "changes" / "x").mkdir(parents=True)
-    path = docs / "x.md"
+    changes = tmp_path / paths.template("changes", "x")
+    changes.mkdir(parents=True)
+    path = tmp_path / paths.template("spec", "x")
     run = lambda *a: subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
     run("init", "-q")
     path.write_text(doc(POINTER, ADDED), encoding="utf-8")
-    (docs / "changes" / "x" / "2026-10-31-x.md").write_text("Changed 2026-10-31: x.\n", encoding="utf-8")
+    (changes / "2026-10-31-x.md").write_text("Changed 2026-10-31: x.\n", encoding="utf-8")
     run("add", ".")
     run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
-    monkeypatch.setattr(changelog, "DOCS", docs)
     path.write_text(doc(POINTER, ADDED, body=BODY.replace("old", "new")), encoding="utf-8")
-    assert changelog.unrecorded("HEAD", path, path.read_text(encoding="utf-8")) is None
+    assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) is None
     path.write_text(doc(POINTER, ADDED, body=BODY + "More text.\n"), encoding="utf-8")
-    assert changelog.unrecorded("HEAD", path, path.read_text(encoding="utf-8")) == (
+    assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) == (
         "x.md: its text changed since HEAD, and no file was added to changes/x/")
-    (docs / "changes" / "x" / "2026-11-01-y.md").write_text("Changed 2026-11-01: y.\n", encoding="utf-8")
-    assert changelog.unrecorded("HEAD", path, path.read_text(encoding="utf-8")) is None
+    (changes / "2026-11-01-y.md").write_text("Changed 2026-11-01: y.\n", encoding="utf-8")
+    assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) is None
 
 
 def branch_behind_main(tmp_path, monkeypatch):
     """A repository whose branch `b` left `main` at a commit with document x.md; `main` has since
     changed x.md's text and added its change file. Returns the document's path, with `b` checked out."""
-    docs = tmp_path / "spec" / "zarrify"
-    (docs / "changes" / "x").mkdir(parents=True)
-    path = docs / "x.md"
+    changes = tmp_path / paths.template("changes", "x")
+    changes.mkdir(parents=True)
+    path = tmp_path / paths.template("spec", "x")
     run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,  # noqa: E731
                                     check=True, capture_output=True)
     run("init", "-q", "-b", "main")
-    for hub in ("zarrify.md", "conventions.md"):  # check reads them; their problems are not these tests'
-        (tmp_path / "spec" / hub).write_text("", encoding="utf-8")
+    for hub in (paths.ZARRIFY_HUB, paths.CONVENTIONS_HUB):  # check reads them; their problems are not these tests'
+        (tmp_path / paths.rel(hub)).write_text("", encoding="utf-8")
     path.write_text(doc(POINTER, ADDED), encoding="utf-8")
-    (docs / "changes" / "x" / "2026-10-31-x.md").write_text("Changed 2026-10-31: x.\n", encoding="utf-8")
+    (changes / "2026-10-31-x.md").write_text("Changed 2026-10-31: x.\n", encoding="utf-8")
     run("add", ".")
     run("commit", "-qm", "x")
     run("branch", "b")
     path.write_text(doc(POINTER, ADDED, body=BODY + "Main's text.\n"), encoding="utf-8")
-    (docs / "changes" / "x" / "2026-11-01-main.md").write_text("Changed 2026-11-01: main.\n", encoding="utf-8")
+    (changes / "2026-11-01-main.md").write_text("Changed 2026-11-01: main.\n", encoding="utf-8")
     run("add", ".")
     run("commit", "-qm", "main")
     run("checkout", "-q", "b")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
-    monkeypatch.setattr(changelog, "DOCS", docs)
     return path
 
 
@@ -127,22 +126,20 @@ def test_a_branch_behind_its_base_with_its_own_unrecorded_change(tmp_path, monke
 
 
 def test_a_hub_document_with_no_link(tmp_path, monkeypatch):
-    (tmp_path / "spec" / "zarrify" / "changes").mkdir(parents=True)
-    (tmp_path / "spec" / "conventions.md").write_text("# C\n\nNo link.\n", encoding="utf-8")
+    hub = paths.rel(paths.CONVENTIONS_HUB)
+    (tmp_path / paths.rel(paths.CHANGES)).mkdir(parents=True)
+    (tmp_path / hub).write_text("# C\n\nNo link.\n", encoding="utf-8")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
-    monkeypatch.setattr(changelog, "DOCS", tmp_path / "spec" / "zarrify")
-    assert changelog.hub_problems("conventions", "spec/conventions.md", None) == [
-        "spec/conventions.md: no link to zarrify/changes/conventions/"]
+    assert changelog.hub_problems("conventions", hub, None) == [f"{hub}: no link to zarrify/changes/conventions/"]
 
 
 def test_a_change_directory_of_no_document(tmp_path, monkeypatch):
-    docs = tmp_path / "spec" / "zarrify"
-    (docs / "changes" / "gone").mkdir(parents=True)
-    (docs / "changes" / "zarrify").mkdir()
-    (docs / "changes" / "conventions").mkdir()
-    (tmp_path / "spec" / "zarrify.md").write_text("Profiles version: 0\n\nx](zarrify/changes/zarrify/)\n",
-                                                  encoding="utf-8")
-    (tmp_path / "spec" / "conventions.md").write_text("x](zarrify/changes/conventions/)\n", encoding="utf-8")
+    (tmp_path / paths.template("changes", "gone")).mkdir(parents=True)
+    (tmp_path / paths.rel(paths.CHANGES) / "zarrify").mkdir(parents=True, exist_ok=True)
+    (tmp_path / paths.rel(paths.CHANGES) / "conventions").mkdir()
+    (tmp_path / paths.rel(paths.ZARRIFY_HUB)).write_text("Profiles version: 0\n\nx](zarrify/changes/zarrify/)\n",
+                                                         encoding="utf-8")
+    (tmp_path / paths.rel(paths.CONVENTIONS_HUB)).write_text("x](zarrify/changes/conventions/)\n",
+                                                             encoding="utf-8")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
-    monkeypatch.setattr(changelog, "DOCS", docs)
     assert changelog.check(None) == ["changes/gone/: no document gone"]

@@ -17,16 +17,16 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 from described import described
 from hdf4_oracle import NATIVE, values
-from ir_helpers import FIXTURES
 from pyhdf.error import HDF4Error
 from pyhdf.SD import SD, SDC
 
 from refkv.ir.stored import Each, ElementPlace, Given, Source, Value
 
-FILES = sorted(p for p in (FIXTURES / "hdf4").glob("*.hdf") if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("hdf4").fixtures.glob("*.hdf") if "reject" not in p.name)
 NDG = 720
 # the SD interface's value where a dataset has no data and no `_FillValue`: netCDF's default of
 # the number type's netCDF type, as `NC_arrayfill` writes it (spec/zarrify/hdf4.md §3

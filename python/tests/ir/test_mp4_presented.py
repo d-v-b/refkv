@@ -24,9 +24,9 @@ from pathlib import Path
 
 import av
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
@@ -34,7 +34,7 @@ from refkv.ir.stored import Source
 from refkv.zarrify import _zarrify
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "mp4").iterdir() if p.suffix in (".mp4", ".mov") and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov") and "reject" not in p.name)
 VIDEO = ("h264", "hevc", "av1", "vp9")
 # the most pictures a chunk holds, and the most bytes of its luma plane
 # (spec/zarrify/mp4.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>)

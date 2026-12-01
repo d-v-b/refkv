@@ -54,6 +54,7 @@ writes as text, outside its format's range, as that text (`with_exact_integers`)
 
 Usage: uv run python conformance/zarrify/compare.py <out dir>
            [--impl name=command ...] [--no-builtin web] [--quick] [--only <substring>]
+           [--local]  (only the fixture files and stores, without the public corpus)
            [--fixtures <dir>]  (only the fixture files and stores under <dir>, e.g. from mutate.py)
            [--large]  (also the py-only corpus inputs, without web)
            [--shard k/n]  (only every n-th input, from the k-th: one of n parallel runs)
@@ -87,12 +88,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE / "reference"))
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-sys.path.insert(0, str(ROOT / "conformance" / "impls" / "python"))
+sys.path.insert(0, str(paths.REFERENCE))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+sys.path.insert(0, str(paths.IMPLS / "python"))
 from corpus_hash import entries as corpus_entries  # noqa: E402
 from exact_integers import exact_integers  # noqa: E402
 from proxy import HUB, Proxy  # noqa: E402
@@ -117,9 +120,9 @@ BUILTIN = {
     # the inputs are served from 127.0.0.1, which the reader policy refuses by default
     # (spec/refkv.md §6.7
     # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>)
-    "ref": ("vzip", ["uv", "run", "python", str(HERE / "reference" / "cli.py"), "--allow-private-hosts"]),
+    "ref": ("vzip", ["uv", "run", "python", str(paths.REFERENCE / "cli.py"), "--allow-private-hosts"]),
     "py": ("vzip", ["uv", "run", "python", "-m", "refkv.zarrify", "--allow-private-hosts"]),
-    "web": ("vzip", ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"]),
+    "web": ("vzip", ["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts"]),
 }
 # The profiles whose shipped implementations reference the source's bytes under refkv_source, which
 # the frozen reference does not: every profile of the registry (formats/*/profile.json; a dataset
@@ -567,64 +570,71 @@ STORE_FORMATS = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("stor
 FILE_SUFFIXES = {string(s): e for e in REGISTRY for s in sequence(e["suffixes"])}
 
 
-def entry_of(path: Path, fixtures: Path):
-    """The registry entry of a fixture file: the profile of its directory, fixtures/<p>, when that
-    is a profile's (NIfTI and ENVI share `.hdr`, SAFE and Zarr v3 `.zip`, and ND2's expected arrays
-    are `.npz`, NumPy's); else, for a file outside them such as a mutant, the profile of the suffix
-    its name ends in (`.nii.gz` has two)."""
+def entry_of(key: str):
+    """The registry entry of the fixture file `key`: the profile of its directory, `<p>/...`, when
+    that is a profile's (NIfTI and ENVI share `.hdr`, SAFE and Zarr v3 `.zip`, and ND2's expected
+    arrays are `.npz`, NumPy's); else, for a file outside them such as a mutant, the profile of the
+    suffix its name ends in (`.nii.gz` has two)."""
     names = {string(e["name"]): e for e in REGISTRY}
-    if path.is_relative_to(fixtures) and (e := names.get(path.relative_to(fixtures).parts[0])) is not None:
+    if (e := names.get(key.partition("/")[0])) is not None:
         return e
-    return next(e for s, e in FILE_SUFFIXES.items() if path.name.endswith(s))
+    return next(e for s, e in FILE_SUFFIXES.items() if key.rpartition("/")[2].endswith(s))
 
 
-def store_fixtures(fixtures: Path) -> list[Path]:
-    """The synthetic stores: each directory directly under a store profile's <fixtures>/<p>."""
-    return sorted(d for f in STORE_FORMATS if (fixtures / f).is_dir() for d in (fixtures / f).iterdir() if d.is_dir())
+def store_fixtures(tree: paths.FixtureTree) -> list[str]:
+    """The synthetic stores, by key: each directory directly under a store profile's directory
+    `<p>/`."""
+    return sorted((key for f in STORE_FORMATS for key, _, is_dir in tree.walk(f)
+                   if is_dir and key.count("/") == 1), key=lambda k: k.split("/"))
 
 
-def hub_fixtures(stores: list[Path]) -> list[Path]:
+def hub_fixtures(tree: paths.FixtureTree, stores: list[str]) -> list[str]:
     """Of each store profile's synthetic stores, the one with the most files whose name does not
     say that the profile rejects it."""
-    largest: dict[str, tuple[int, str, Path]] = {}
+    largest: dict[str, tuple[int, str, str]] = {}
     for s in stores:
-        if "reject" not in s.name:
-            n = sum(1 for f in s.rglob("*") if f.is_file())
-            best = largest.get(s.parent.name)
-            if best is None or (-n, s.name) < (-best[0], best[1]):
-                largest[s.parent.name] = (n, s.name, s)
+        directory, _, name = s.partition("/")
+        if "reject" not in name:
+            n = len(tree.files(s))
+            best = largest.get(directory)
+            if best is None or (-n, name) < (-best[0], best[1]):
+                largest[directory] = (n, name, s)
     return [largest[k][2] for k in sorted(largest)]
 
 
-def corpus(proxy: Proxy, fixtures: Path, quick: bool, local_only: bool, large: bool = False,
+def corpus(proxy: Proxy, tree: paths.FixtureTree, quick: bool, local_only: bool, large: bool = False,
            idr_listing: str | None = None) -> list[tuple]:
-    stores = store_fixtures(fixtures)
-    files = [p for p in sorted(p for s in FILE_SUFFIXES for p in fixtures.rglob(f"*{s}"))
-             if not any(p.is_relative_to(s) for s in stores)]
+    stores = store_fixtures(tree)
+    entries = sorted(tree.walk(), key=lambda e: e[0].split("/"))  # as paths sort, by their parts
+    files = [key for key in sorted((key for s in FILE_SUFFIXES for key, _, _ in entries
+                                    if key.rpartition("/")[2].endswith(s)), key=lambda k: k.split("/"))
+             if not any(key == s or key.startswith(f"{s}/") for s in stores)]
     # a profile the frozen reference never had (its `reference` is null), and a fixture whose layout
     # changed after the freeze (REVISED), or a mutant of one: its files compare py with web alone
     # an input's name names its output files (check), and inputs run three at a time: a stem
     # that several files share (a generator's expected arrays, `.npy` like the NumPy profile's
     # inputs, beside its fixtures) names each by its path instead
-    stems = Counter(p.stem for p in files)
+    stems = Counter(Path(key).stem for key in files)
 
-    def name(p: Path) -> str:
-        return p.stem if stems[p.stem] == 1 else p.relative_to(fixtures).as_posix().replace("/", "__")
+    def name(key: str) -> str:
+        stem = Path(key).stem
+        return stem if stems[stem] == 1 else key.replace("/", "__")
 
-    items = [(f"fixture-{name(p)}", proxy.local(urllib.parse.quote(p.relative_to(fixtures).as_posix())),
-              *(["no-ref"] if entry_of(p, fixtures)["reference"] is None
-                or unmutated(p.name) in REVISED else []))
-             for p in files]
+    items = [(f"fixture-{name(key)}", proxy.local(urllib.parse.quote(key)),
+              *(["no-ref"] if entry_of(key)["reference"] is None
+                or unmutated(key.rpartition("/")[2]) in REVISED else []))
+             for key in files]
     registry = {string(e["name"]): e for e in REGISTRY}
-    items += [(f"fixture-{s.name}", proxy.local_store(s.relative_to(fixtures).as_posix()),
-               *(["no-ref"] if registry[s.parent.name]["reference"] is None or unmutated(s.name) in REVISED
-                 or (s.parent.name in REVISED_MUTANTS and unmutated(s.name) != s.name) else []))
-              for s in stores]
+    for s in stores:
+        directory, _, leaf = s.partition("/")
+        items.append((f"fixture-{leaf}", proxy.local_store(s),
+                      *(["no-ref"] if registry[directory]["reference"] is None or unmutated(leaf) in REVISED
+                        or (directory in REVISED_MUTANTS and unmutated(leaf) != leaf) else [])))
     # each store profile's largest synthetic store that it does not reject, listed the Hub's way
     # too (spec/zarrify.md §1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>),
     # which the frozen reference does not
-    items += [(f"fixture-hub-{s.name}", proxy.hub_fixture_store(s.relative_to(fixtures).as_posix()), "no-ref")
-              for s in hub_fixtures(stores)]
+    items += [(f"fixture-hub-{s.partition('/')[2]}", proxy.hub_fixture_store(s), "no-ref")
+              for s in hub_fixtures(tree, stores)]
     if local_only:
         return items
     listing = (Path(idr_listing).read_text() if idr_listing else
@@ -633,7 +643,7 @@ def corpus(proxy: Proxy, fixtures: Path, quick: bool, local_only: bool, large: b
     items += [(f"idr-{i:03d}", proxy.remote(IDR + n)) for i, n in enumerate(tiffs[:3] if quick else tiffs)]
     # each profile's public inputs, corpus_<p>.txt (NDPI's are in TIFF's), named <p>-<name>
     for e in REGISTRY:
-        corpus_file = HERE / f"corpus_{string(e['name']).replace('-', '_')}.txt"
+        corpus_file = paths.of(string(e["name"])).corpus
         if not corpus_file.is_file():
             continue
         prefix = f"{e['name']}-"
@@ -660,11 +670,13 @@ def main(argv: list[str]) -> int:
         if a == "--no-builtin":
             impls.pop(opts[i + 1], None)
     only = opts[opts.index("--only") + 1] if "--only" in opts else None
-    fixtures = Path(opts[opts.index("--fixtures") + 1]) if "--fixtures" in opts else ROOT / "fixtures"
-    proxy = Proxy(fixtures, Path("/tmp/vzip-proxy-cache"))  # noqa: S108 (the cache the runs share, by design)
+    tree = (paths.FixtureTree.under(Path(opts[opts.index("--fixtures") + 1])) if "--fixtures" in opts
+            else paths.fixture_tree())
+    proxy = Proxy(tree, Path("/tmp/vzip-proxy-cache"))  # noqa: S108 (the cache the runs share, by design)
     os.environ["HF_ENDPOINT"] = proxy.hub_endpoint  # the zarrifiers' Hub (spec/zarrify.md §1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>)
     listing = opts[opts.index("--idr-listing") + 1] if "--idr-listing" in opts else None
-    items = corpus(proxy, fixtures, "--quick" in opts, "--fixtures" in opts, "--large" in opts, listing)
+    local_only = "--local" in opts or "--fixtures" in opts
+    items = corpus(proxy, tree, "--quick" in opts, local_only, "--large" in opts, listing)
     if only:
         items = [c for c in items if only in c[0]]
     if "--shard" in opts:  # k/n: every n-th input from the k-th (1-based), for parallel CI jobs

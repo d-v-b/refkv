@@ -23,9 +23,12 @@ from refkv.policy import Policy
 from refkv.reader import Stats
 from refkv.vzip.store import VZipStore
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
 HERE = Path(__file__).resolve().parent
 # the workspace's target directory (rust/Cargo.toml), which `just phkv-bench` builds the example into
-BENCH = HERE.parents[1] / "target" / "release" / "examples" / ("bench.exe" if sys.platform == "win32" else "bench")
+BENCH = paths.TARGET / "release" / "examples" / ("bench.exe" if sys.platform == "win32" else "bench")
 
 
 def key(i: int) -> str:

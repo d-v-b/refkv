@@ -26,8 +26,10 @@ import zarr
 import refkv.zarr
 from refkv._narrow import at, mapping, sequence, string
 
-HERE = Path(__file__).parent
-spec = importlib.util.spec_from_file_location("tiff_verify", HERE.parent / "tiff" / "verify.py")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+spec = importlib.util.spec_from_file_location("tiff_verify", paths.of("tiff").js_tests / "verify.py")
 assert spec is not None
 assert spec.loader is not None
 tiff_verify = sys.modules["tiff_verify"] = importlib.util.module_from_spec(spec)
@@ -71,7 +73,7 @@ def jpegxr_problems(path: Path, out: Path) -> list[str]:
 
 
 def main() -> int:
-    fixtures = HERE.parents[2] / "fixtures" / "ndpi"
+    fixtures = paths.of("ndpi").fixtures
     failures = tiff_verify.main(fixtures)
     with tempfile.TemporaryDirectory() as tmp:
         for path in sorted(fixtures.glob("*.ndpi")):
