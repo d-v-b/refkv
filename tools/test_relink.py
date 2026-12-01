@@ -126,13 +126,13 @@ def test_moves_from():
 
 
 def test_placeholder_table():
-    table = relink.placeholder_table({"corpus": "c/corpus_{m}.txt", "same": "s/{p}", "dir": "fixtures/{p}/"},
+    table = relink.placeholder_table({"corpus": "c/corpus_{m}.txt", "same": "s/{p}", "dir": "fx/{p}/"},
                                      {"corpus": "f/{p}/corpus.txt", "same": "s/{p}", "dir": "f/{p}/fixtures"})
     assert table["c/corpus_<m>.txt"] == "f/<p>/corpus.txt"
     assert table["c/corpus_<p>.txt"] == "f/<p>/corpus.txt"
     assert table["c/corpus_{m}.txt"] == "f/{p}/corpus.txt"
     assert table["c/corpus_<format>.txt"] == "f/<format>/corpus.txt"
-    assert table["fixtures/<p>"] == "f/<p>/fixtures"
+    assert table["fx/<p>"] == "f/<p>/fixtures"
     assert not any(k.startswith("s/") for k in table)
 
 
@@ -146,6 +146,12 @@ def test_unresolvable_rename_map():
     renames = relink.parse_renames("R100\0a/x\0b/x\0R100\0c/x\0b/x\0")
     with pytest.raises(relink.RelinkError, match="unresolvable rename map: several files move to b/x"):
         relink.moves_from(renames, relink.with_parents(["a/x", "c/x"]), relink.with_parents(["b/x"]))
+
+
+def test_chained_rename_map():
+    renames = relink.parse_renames("R100\0d/a\0d/b\0R100\0d/b\0d/c\0")
+    with pytest.raises(relink.RelinkError, match="d/b both moves and is moved to"):
+        relink.moves_from(renames, relink.with_parents(["d/a", "d/b"]), relink.with_parents(["d/b", "d/c"]))
 
 
 def test_unreadable_rename_map():

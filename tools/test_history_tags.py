@@ -46,7 +46,8 @@ def repository(root: Path) -> list[str]:
                       "[two](../spec/history/archive/SPEC.r2.md#two-more) "
                       "[log](../spec/history/archive/REVISIONS.md) [dir](../spec/history/)\n"),
         # (written as two parts, so that a rewrite of the repository's own links leaves it)
-        "tool.py": f"# {URL}/main/spec/history/virtualize/VIRTUALIZE.r9.md#nine\n",
+        "tool.py": (f"# {URL}/main/spec/history/virtualize/VIRTUALIZE.r9.md#nine.\n"
+                    f"# {URL}/main/spec/history/archive/SPEC.r3.md.\n# {URL}/main/spec/history/archive/SPEC.r3.md#\n"),
     }, "records")
     c6 = commit(root, {"spec/history/archive/REVISIONS.md": "# Revisions\n\n## 3\n",
                        "design/conformance/virtualize/r1/rust.md": "# Notes\n\nMore.\n"}, "later")
@@ -91,7 +92,9 @@ def test_history_tags(tmp_path: Path):
     assert (tmp_path / "docs/x.md").read_text(encoding="utf-8") == (
         f"[one]({URL}/history/vzip-spec-r1/SPEC.md#one) [two]({URL}/history/vzip-spec-r2/SPEC.md#two-more) "
         f"[log]({URL}/history/vzip-revisions/spec/history/archive/REVISIONS.md) [dir](../spec/history/)\n")
-    assert (tmp_path / "tool.py").read_text(encoding="utf-8") == f"# {URL}/history/zarrify-r9/VIRTUALIZE.md#nine\n"
+    assert (tmp_path / "tool.py").read_text(encoding="utf-8") == (
+        f"# {URL}/history/zarrify-r9/VIRTUALIZE.md#nine.\n"
+        f"# {URL}/history/vzip-spec-r3/spec-archive.md.\n# {URL}/history/vzip-spec-r3/spec-archive.md#\n")
 
 
 def test_verify_missing_heading(tmp_path: Path):
@@ -122,6 +125,14 @@ def test_apply_tag_elsewhere(tmp_path: Path):
     git(tmp_path, "tag", "history/vzip-revisions", c1)
     with pytest.raises(history_tags.HistoryError, match=f"history/vzip-revisions: exists at {c1[:12]}"):
         history_tags.apply(tmp_path, history_tags.records(tmp_path, "HEAD"))
+
+
+def test_apply_tag_at_two_commits(tmp_path: Path):
+    repository(tmp_path)
+    rows = history_tags.records(tmp_path, "HEAD")
+    rows[1] = dataclasses.replace(rows[1], commit=rows[4].commit)
+    with pytest.raises(history_tags.HistoryError, match="history/zarrify-round-r1: at both"):
+        history_tags.apply(tmp_path, rows)
 
 
 def test_record_of_no_kind():

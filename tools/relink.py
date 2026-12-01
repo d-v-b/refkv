@@ -155,6 +155,8 @@ def moves_from(renames: dict[str, str], old: frozenset[str], new: frozenset[str]
             files[o] = home
     if clash := sorted(t for t, c in Counter(files.values()).items() if c > 1):
         raise RelinkError(f"unresolvable rename map: several files move to {clash[0]}")
+    if chain := sorted(set(files) & set(files.values())):
+        raise RelinkError(f"unresolvable rename map: {chain[0]} both moves and is moved to; move it in two commits")
     return Moves(files, dirs, old, new)
 
 

@@ -45,6 +45,7 @@ REVISION = re.compile(r"(?:^|/)(?P<name>[^/]+)\.r(?P<n>\d+(?:\.\d+)*)\.md$")
 ROUND = re.compile(r"(?:^|/)r(?P<n>\d+)/[^/]+$")
 LOG = re.compile(r"(?:^|/)REVISIONS\.md$")
 REVISION_LINE = re.compile(r"\brevision:?\s*(\d+(?:\.\d+)*)\b", re.IGNORECASE)
+ANCHOR = re.compile(r"#([\w.-]*[\w-])")  # a URL's anchor, without a sentence's punctuation after it
 HTML_ANCHOR = re.compile(r"""<a\s+(?:id|name)=["']([^"']+)["']""")
 ZERO = "0" * 40
 
@@ -83,7 +84,7 @@ class History:
 
     @classmethod
     def read(cls, root: Path, rev: str) -> History:
-        out = git(root, "log", "--raw", "--no-renames", "--no-abbrev", "--format=C %H", rev)
+        out = git(root, "-c", "log.showRoot=true", "log", "--raw", "--no-renames", "--no-abbrev", "--format=C %H", rev)
         commits: list[tuple[str, list[tuple[str, str]]]] = []
         for line in out.splitlines():
             if line.startswith("C "):
@@ -226,9 +227,13 @@ def inbound(here: str, text: str, by_file: dict[str, Record]) -> list[tuple[int,
             if (r := by_file.get(blocks.resolve(path, here))) is not None:
                 out.append((m.start(group), m.start(group) + len(path), r, anchor))
     for m in relink.MAIN_URL.finditer(text):
-        if (r := by_file.get(m.group("path"))) is not None:
-            rest = text[m.end() :]
-            anchor = rest[1:].split()[0].rstrip(">)]\"'`.,;:") if rest.startswith("#") else ""
+        path = m.group("path")
+        core = path.rstrip(".,;:!")  # a sentence's punctuation after the URL
+        if (r := by_file.get(core)) is not None:
+            if core != path:
+                out.append((m.start(), m.end() - len(path) + len(core), r, ""))
+                continue
+            anchor = a.group(1) if (a := ANCHOR.match(text, m.end())) else ""
             out.append((m.start(), m.end(), r, anchor))
     return sorted(out, key=lambda x: x[0])
 
@@ -265,7 +270,11 @@ def exists(root: Path, obj: str) -> bool:
 def apply(root: Path, rows: list[Record]) -> list[str]:
     """Create each record's tag at its commit, locally; the tags it created."""
     created = []
-    for tag, commit in {r.tag: r.commit for r in rows}.items():
+    tags: dict[str, str] = {}
+    for r in rows:
+        if tags.setdefault(r.tag, r.commit) != r.commit:
+            raise HistoryError(f"{r.tag}: at both {tags[r.tag][:12]} and {r.commit[:12]}")
+    for tag, commit in tags.items():
         if exists(root, f"refs/tags/{tag}"):
             have = git(root, "rev-parse", f"refs/tags/{tag}^{{commit}}").strip()
             if have != commit:
