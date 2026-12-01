@@ -622,7 +622,7 @@ cannot display N5 archives yet: it has no <code class="docutils literal notransl
 loads no data. zarr-python reads them, with refkv installed (whose entry points give zarr <code class="docutils literal notranslate"><span class="pre">n5_default</span></code>;
 zarr-n5’s <code class="docutils literal notranslate"><span class="pre">n5_default</span></code> reads them too). With both installed, zarr warns and picks one unless
 its config names one, which refkv leaves to you:
-<code class="docutils literal notranslate"><span class="pre">zarr.config.set({&quot;codecs.n5_default&quot;:</span> <span class="pre">&quot;refkv.zarr.codecs.n5_default.N5DefaultCodec&quot;})</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">zarr.config.set({&quot;codecs.n5_default&quot;:</span> <span class="pre">&quot;refkv.formats.n5.codecs.N5DefaultCodec&quot;})</span></code>, or
 <code class="docutils literal notranslate"><span class="pre">&quot;zarr_n5.codec.default.N5DefaultCodec&quot;</span></code> for zarr-n5’s.
 Neuroglancer’s own N5 data source (<code class="docutils literal notranslate"><span class="pre">&lt;url&gt;|n5:</span></code>), which the fork keeps,
 reads the original store directly, and is the way to view N5 data today.</p>

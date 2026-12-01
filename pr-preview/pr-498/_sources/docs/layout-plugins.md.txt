@@ -36,7 +36,8 @@ python -m refkv.zarrify ophys.nwb out.vzip --layout refkv.example.ome-zarr-06 \
 Beside the examples, refkv supports one layout, which it keeps working from release to release:
 
 - **`refkv.virtualizarr`**
-  ([refkv.layouts.virtualizarr](../python/src/refkv/layouts/virtualizarr/))
+  ([refkv.layouts.virtualizarr](../python/src/refkv/layouts/virtualizarr/), with each profile's
+  writer in its format's package, `refkv.formats.<m>.virtualizarr`)
   presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file as
   VirtualiZarr's own parsers (`HDFParser`, `NetCDF3Parser`, `FITSParser`, `ENVIParser`,
   `ZarrParser`, `ZippedZarrParser`) present it, so that code that selects variables and reads
@@ -115,10 +116,12 @@ A notebook or a test can skip the entry point: `Layout(Bare())`.
   `pr.entries("refkv_source/")` keeps the references to the source's bytes, from which a reader
   reads what the output does not present; `pr.elements(path)` says which IR elements an array's chunks read. refkv makes this
   output the first time a plugin asks, and not at all for one that never does.
-- **The routines** of `refkv.zarrify.coding` turn a format's coding parameters into the codecs and
-  data type refkv writes, by the code refkv's profiles call: `tiff_codecs(tiff_tags(parsed, i),
-  ...)` gives a TIFF IFD's codecs, predictors and packed samples included, so that a plugin does
-  not redo the step most likely to go silently wrong.
+- **The coding routines** turn a format's coding parameters into the codecs and data type refkv
+  writes, by the code refkv's profiles call: each format's in its routines module
+  (`refkv.formats.<m>.routines`), and those formats share, with `NoCodec`, in
+  `refkv.routines.coding`. `tiff_codecs(tiff_tags(parsed, i), ...)`
+  (`refkv.formats.tiff.routines`) gives a TIFF IFD's codecs, predictors and packed samples
+  included, so that a plugin does not redo the step most likely to go silently wrong.
 
 Every reference refkv writes is checked to lie within a source refkv opened.
 

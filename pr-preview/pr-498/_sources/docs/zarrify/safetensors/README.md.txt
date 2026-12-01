@@ -131,4 +131,4 @@ browser code. The inputs the profile rejects are listed with their messages in
 - Rust core: [rust/refkv-core/src/formats/safetensors/mod.rs](../../../rust/refkv-core/src/formats/safetensors/mod.rs),
   and the store form, [store.rs](../../../rust/refkv-core/src/formats/safetensors/store.rs)
 - Data types and codec: [python/src/refkv/zarr/dtypes.py](../../../python/src/refkv/zarr/dtypes.py),
-  [python/src/refkv/zarr/codecs/packbits.py](../../../python/src/refkv/zarr/codecs/packbits.py)
+  [python/src/refkv/codecs/packbits.py](../../../python/src/refkv/codecs/packbits.py)
