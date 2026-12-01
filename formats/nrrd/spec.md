@@ -10,7 +10,7 @@ profile, [Part 2](#part-2-the-profile) below. The format is Teem's
 "the NRRD definition".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `23e0c600-8da6-40f1-81e7-ab246e948e88` ·
-Schema: [schema.json](../../spec/zarrify/nrrd/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/nrrd/](../../spec/zarrify/changes/nrrd/), one file per change.
 
@@ -77,7 +77,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"23e0c600-8da6-40f1-81e7-ab246e948e88"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nrrd/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nrrd-v<N>/spec/zarrify/nrrd/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nrrd/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nrrd-v<N>/formats/nrrd/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nrrd/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nrrd-v<N>/formats/nrrd/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NRRD source zarrified by refkv, and the source's metadata"` |

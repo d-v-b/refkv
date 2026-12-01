@@ -8,7 +8,7 @@ them. The rules it shares with refkv's other conventions are stated for it in
 accepts, is the H5J profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `5bd31fac-d92d-452b-bcb6-15ca89c0f931` ·
-Schema: [schema.json](../../spec/zarrify/h5j/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/h5j/](../../spec/zarrify/changes/h5j/), one file per change.
 
@@ -81,7 +81,7 @@ The root and each channel's group declare the convention
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"5bd31fac-d92d-452b-bcb6-15ca89c0f931"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-h5j-v<N>/spec/zarrify/h5j/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-h5j-v<N>/formats/h5j/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-h5j-v<N>/formats/h5j/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a H5J source zarrified by refkv, and the source's metadata"` |

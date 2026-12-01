@@ -6,7 +6,7 @@ convention shares with refkv's other conventions are stated in
 from a listed store is the N5 profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `ad5d4c39-c69e-48f7-a3ef-4cc8c607d416` ·
-Schema: [schema.json](../../spec/zarrify/n5/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/n5/](../../spec/zarrify/changes/n5/), one file per change.
 
@@ -110,7 +110,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"ad5d4c39-c69e-48f7-a3ef-4cc8c607d416"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/n5/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-n5-v<N>/spec/zarrify/n5/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/n5/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-n5-v<N>/formats/n5/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/n5/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-n5-v<N>/formats/n5/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a N5 source zarrified by refkv, and the source's metadata"` |

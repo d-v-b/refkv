@@ -1159,7 +1159,7 @@ so too).
 The conventions of [conventions §2](conventions.md#2-attributes) are checked by `python/tests/test_zarrify_conventions.py`:
 it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention's
-JSON Schema (`spec/zarrify/<p>/schema.json`, written by
+JSON Schema (`formats/<p>/schema.json`, written by
 `tools/generate_schemas.py`), and checks that every node with source
 metadata declares it. After each merge to `main`, the workflow `tag-conventions`
 (`.github/workflows/tag-conventions.yml`; `just tag-conventions` does the same by hand, without

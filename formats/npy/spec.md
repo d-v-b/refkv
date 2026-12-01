@@ -7,7 +7,7 @@ shares with refkv's other conventions are stated in
 accepts, is the NumPy profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `62b1d1ba-8eb3-465c-a333-75e096fce519` ·
-Schema: [schema.json](../../spec/zarrify/npy/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/npy/](../../spec/zarrify/changes/npy/), one file per change.
 
@@ -77,7 +77,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"62b1d1ba-8eb3-465c-a333-75e096fce519"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-npy-v<N>/spec/zarrify/npy/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-npy-v<N>/formats/npy/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-npy-v<N>/formats/npy/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NumPy source zarrified by refkv, and the source's metadata"` |

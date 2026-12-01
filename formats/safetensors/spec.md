@@ -10,7 +10,7 @@ cited here as "the format"; where the README is silent, the library's reader
 (`safetensors/src/tensor.rs`, version 0.7) decides.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `15e7ce39-d4ca-4514-8144-6e19d2a0341b` ·
-Schema: [schema.json](../../spec/zarrify/safetensors/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/safetensors/](../../spec/zarrify/changes/safetensors/), one file per change.
 
@@ -84,7 +84,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"15e7ce39-d4ca-4514-8144-6e19d2a0341b"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safetensors-v<N>/spec/zarrify/safetensors/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safetensors-v<N>/formats/safetensors/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safetensors-v<N>/formats/safetensors/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a safetensors source zarrified by refkv, and the source's metadata"` |

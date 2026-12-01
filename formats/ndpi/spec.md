@@ -7,7 +7,7 @@ How refkv produces this layout as a reference store is the NDPI profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `6cac71ef-dbb2-4acd-b60c-00389aa4238a` ·
-Schema: [schema.json](../../spec/zarrify/ndpi/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/ndpi/](../../spec/zarrify/changes/ndpi/), one file per change.
 
@@ -80,7 +80,7 @@ root has a source metadata member when `S` of [§5](#5-source-metadata) is not e
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"6cac71ef-dbb2-4acd-b60c-00389aa4238a"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ndpi-v<N>/spec/zarrify/ndpi/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ndpi-v<N>/formats/ndpi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ndpi-v<N>/formats/ndpi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NDPI source zarrified by refkv, and the source's metadata"` |

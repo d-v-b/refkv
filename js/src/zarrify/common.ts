@@ -206,7 +206,7 @@ export function convention(profile: Profile): { [k: string]: string } {
     uuid,
     schema_url: version === 0
       ? `${site}/conventions/${profile}/schema.json`
-      : `https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/${tag}/spec/zarrify/${profile}/schema.json`,
+      : `https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/${tag}/formats/${profile}/schema.json`,
     spec_url: version === 0
       ? `${site}/conventions/${profile}/`
       : `https://github.com/d-v-b/refkv/blob/${tag}/formats/${profile}/spec.md`,

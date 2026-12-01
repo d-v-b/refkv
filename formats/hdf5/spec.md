@@ -10,7 +10,7 @@ this layout as a reference store, and the subset of HDF5 that it reads, is the H
 [design/plans/nwb.md](../../design/plans/nwb.md).
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `6c006834-424b-451b-b786-f8c502ec32af` ·
-Schema: [schema.json](../../spec/zarrify/hdf5/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/hdf5/](../../spec/zarrify/changes/hdf5/), one file per change.
 
@@ -77,7 +77,7 @@ source metadata ([§13](#13-the-sources-bytes)). Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"6c006834-424b-451b-b786-f8c502ec32af"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf5/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf5-v<N>/spec/zarrify/hdf5/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf5/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf5-v<N>/formats/hdf5/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf5/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-hdf5-v<N>/formats/hdf5/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a HDF5 source zarrified by refkv, and the source's metadata"` |

@@ -8,7 +8,7 @@ is the CZI profile, [Part 2](#part-2-the-profile) below, cited as
 "the profile §n".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `7a0733c7-d4be-4482-a64f-6904d9354ea5` ·
-Schema: [schema.json](../../spec/zarrify/czi/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/czi/](../../spec/zarrify/changes/czi/), one file per change.
 
@@ -109,7 +109,7 @@ source metadata, of an input read as a store ([§13](#13-the-sources-bytes)). It
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"7a0733c7-d4be-4482-a64f-6904d9354ea5"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-czi-v<N>/spec/zarrify/czi/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-czi-v<N>/formats/czi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-czi-v<N>/formats/czi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a CZI source zarrified by refkv, and the source's metadata"` |

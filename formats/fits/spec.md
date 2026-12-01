@@ -7,7 +7,7 @@ which files it accepts, is the FITS profile, [Part 2](#part-2-the-profile)
 below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `4b0d3a7e-1c52-4f6a-9b8e-2d7f0c6a1e93` ·
-Schema: [schema.json](../../spec/zarrify/fits/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/fits/](../../spec/zarrify/changes/fits/), one file per change.
 
@@ -106,7 +106,7 @@ and `heap` arrays have no attributes. Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"4b0d3a7e-1c52-4f6a-9b8e-2d7f0c6a1e93"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v<N>/spec/zarrify/fits/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v<N>/formats/fits/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-fits-v<N>/formats/fits/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a FITS source zarrified by refkv, and the source's metadata"` |

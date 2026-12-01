@@ -6,7 +6,7 @@ this one follows are stated for it in [Part 3](#part-3-the-conventions-general-r
 produces this layout as a reference store is the ND2 profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `59612f14-e314-4207-ba00-8f422ba71490` ·
-Schema: [schema.json](../../spec/zarrify/nd2/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/nd2/](../../spec/zarrify/changes/nd2/), one file per change.
 
@@ -83,7 +83,7 @@ metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has 
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"59612f14-e314-4207-ba00-8f422ba71490"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/spec/zarrify/nd2/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/formats/nd2/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nd2-v<N>/formats/nd2/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ND2 source zarrified by refkv, and the source's metadata"` |

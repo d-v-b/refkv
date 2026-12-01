@@ -8,7 +8,7 @@ refkv produces this layout as a reference store, and which files it accepts,
 is the MP3 profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b6cb0047-9448-4fdc-b03e-10dd3d6aa829` ·
-Schema: [schema.json](../../spec/zarrify/mp3/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/mp3/](../../spec/zarrify/changes/mp3/), one file per change.
 
@@ -74,7 +74,7 @@ metadata of [§5.1](#51-the-root) as the member `"mp3"`; `refkv_source` has no s
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"b6cb0047-9448-4fdc-b03e-10dd3d6aa829"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp3-v<N>/spec/zarrify/mp3/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp3-v<N>/formats/mp3/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp3-v<N>/formats/mp3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MP3 source zarrified by refkv, and the source's metadata"` |

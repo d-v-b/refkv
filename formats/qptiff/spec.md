@@ -10,7 +10,7 @@ How refkv produces this layout as a reference store is the QPTIFF profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `329ea136-2f55-4c27-b6f4-8e60ca2109b8` ·
-Schema: [schema.json](../../spec/zarrify/qptiff/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/qptiff/](../../spec/zarrify/changes/qptiff/), one file per change.
 
@@ -84,7 +84,7 @@ metadata of [§5](#5-source-metadata) as the member `"qptiff"`; `refkv_source` h
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"329ea136-2f55-4c27-b6f4-8e60ca2109b8"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-qptiff-v<N>/spec/zarrify/qptiff/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-qptiff-v<N>/formats/qptiff/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-qptiff-v<N>/formats/qptiff/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a QPTIFF source zarrified by refkv, and the source's metadata"` |

@@ -8,7 +8,7 @@ alone. How refkv produces this layout as a reference store is the SAFE profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `ef81346c-19e8-42ad-93b0-a279ccaf44c1` ·
-Schema: [schema.json](../../spec/zarrify/safe/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/safe/](../../spec/zarrify/changes/safe/), one file per change.
 
@@ -132,7 +132,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"ef81346c-19e8-42ad-93b0-a279ccaf44c1"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safe-v<N>/spec/zarrify/safe/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safe-v<N>/formats/safe/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safe-v<N>/formats/safe/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Sentinel-2 SAFE source zarrified by refkv, and the source's metadata"` |

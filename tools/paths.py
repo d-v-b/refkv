@@ -85,7 +85,7 @@ TEMPLATES: dict[str, str] = {
     "spec_dir": "spec/zarrify/{p}",  # the document's files, and the format's data tables
     "stored_arrays": "formats/{p}/stored-arrays.md",
     "description": "formats/{p}/description.json",
-    "schema": "spec/zarrify/{p}/schema.json",  # its source metadata's JSON Schema
+    "schema": "formats/{p}/schema.json",  # its source metadata's JSON Schema
     "source_metadata": "spec/source_metadata/{m}.py",  # what writes that schema
     "changes": "spec/zarrify/changes/{p}",
     "docs": "docs/zarrify/{p}",  # README.md, example.py

@@ -7,7 +7,7 @@ every refkv convention may follow that this one follows are stated for it in
 accepts, is the NIfTI profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `06e5809d-4d54-4b72-afd0-6bf61a7b4c85` ·
-Schema: [schema.json](../../spec/zarrify/nifti/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/nifti/](../../spec/zarrify/changes/nifti/), one file per change.
 
@@ -77,7 +77,7 @@ it has source metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"06e5809d-4d54-4b72-afd0-6bf61a7b4c85"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nifti-v<N>/spec/zarrify/nifti/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nifti-v<N>/formats/nifti/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nifti-v<N>/formats/nifti/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NIfTI source zarrified by refkv, and the source's metadata"` |

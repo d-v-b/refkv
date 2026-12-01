@@ -87,7 +87,7 @@ Shared changes:
   (`CZI`); `tools/generate_schemas.py`: `SOURCE_METADATA["czi"]`
   (root header, image `dimensions`, tile record, `vzip_source`
   attachments, the attachment arrays' `size`), then regenerate
-  `spec/zarrify/czi/schema.json`.
+  `formats/czi/schema.json`.
 
 Order of work:
 

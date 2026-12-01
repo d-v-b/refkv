@@ -5,7 +5,7 @@ and store.
 Every fixture is zarrified by both implementations (the browser one under
 Node, through js/conformance/documents.ts). In each accepted output, every
 node that declares the profile's convention validates against its JSON Schema
-(spec/zarrify/<profile>/schema.json): the root always declares it, with the
+(formats/<profile>/schema.json): the root always declares it, with the
 provenance members, and another node only when it has source metadata, with
 only that member. No node has any other attribute besides `ome` (but an HDF5 node, which holds the
 source's own). The inputs are every fixture of every profile of the registry

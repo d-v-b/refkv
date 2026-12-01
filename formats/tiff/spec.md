@@ -7,7 +7,7 @@ convention may follow that this one follows are stated for it in
 store is the TIFF profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `48e9ac4e-1156-4a62-955e-20467d9c2700` ·
-Schema: [schema.json](../../spec/zarrify/tiff/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/tiff/](../../spec/zarrify/changes/tiff/), one file per change.
 
@@ -82,7 +82,7 @@ has source metadata, of an input read as a store ([§13](#13-the-sources-bytes))
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"48e9ac4e-1156-4a62-955e-20467d9c2700"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-tiff-v<N>/spec/zarrify/tiff/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-tiff-v<N>/formats/tiff/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/formats/tiff/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a TIFF source zarrified by refkv, and the source's metadata"` |

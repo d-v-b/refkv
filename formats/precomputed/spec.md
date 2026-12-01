@@ -11,7 +11,7 @@ and its
 [compressed segmentation format](https://github.com/google/neuroglancer/blob/master/src/sliceview/compressed_segmentation/README.md).
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c499987a-9518-4b2b-a804-a70a8de1a911` ·
-Schema: [schema.json](../../spec/zarrify/precomputed/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/precomputed/](../../spec/zarrify/changes/precomputed/), one file per change.
 
@@ -102,7 +102,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"c499987a-9518-4b2b-a804-a70a8de1a911"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/precomputed/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-precomputed-v<N>/spec/zarrify/precomputed/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/precomputed/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-precomputed-v<N>/formats/precomputed/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/precomputed/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-precomputed-v<N>/formats/precomputed/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Neuroglancer precomputed source zarrified by refkv, and the source's metadata"` |

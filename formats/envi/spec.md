@@ -10,7 +10,7 @@ layout as a reference store, which files it reads and which inputs it rejects, i
 "the ENVI documentation".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `e9428528-2fe3-43f2-8c02-3850cfed2f62` ·
-Schema: [schema.json](../../spec/zarrify/envi/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/envi/](../../spec/zarrify/changes/envi/), one file per change.
 
@@ -77,7 +77,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"e9428528-2fe3-43f2-8c02-3850cfed2f62"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-envi-v<N>/spec/zarrify/envi/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-envi-v<N>/formats/envi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-envi-v<N>/formats/envi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ENVI source zarrified by refkv, and the source's metadata"` |

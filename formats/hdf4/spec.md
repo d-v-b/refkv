@@ -12,7 +12,7 @@ interfaces, `mfhdf/src` for the SD interface), cited here by its source files. T
 design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326)).
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `af66c29e-fc1a-44a4-bb71-1055ad5fdb0a` ·
-Schema: [schema.json](../../spec/zarrify/hdf4/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/hdf4/](../../spec/zarrify/changes/hdf4/), one file per change.
 
@@ -80,7 +80,7 @@ The root, every dataset's array and every group declare the convention
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"af66c29e-fc1a-44a4-bb71-1055ad5fdb0a"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf4-v<N>/spec/zarrify/hdf4/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf4-v<N>/formats/hdf4/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-hdf4-v<N>/formats/hdf4/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a HDF4 source zarrified by refkv, and the source's metadata"` |

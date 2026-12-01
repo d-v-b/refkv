@@ -47,7 +47,7 @@
     "spec_dir": "spec/zarrify/{p}",
     "stored_arrays": "formats/{p}/stored-arrays.md",
     "description": "formats/{p}/description.json",
-    "schema": "spec/zarrify/{p}/schema.json",
+    "schema": "formats/{p}/schema.json",
     "source_metadata": "spec/source_metadata/{m}.py",
     "changes": "spec/zarrify/changes/{p}",
     "docs": "docs/zarrify/{p}",

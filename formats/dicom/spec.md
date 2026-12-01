@@ -9,7 +9,7 @@ refkv produces this layout as a reference store is the DICOM profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `acf17198-e5a5-48d3-8187-22ec4bb40ea5` ·
-Schema: [schema.json](../../spec/zarrify/dicom/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/dicom/](../../spec/zarrify/changes/dicom/), one file per change.
 
@@ -85,7 +85,7 @@ metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` ha
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"acf17198-e5a5-48d3-8187-22ec4bb40ea5"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-dicom-v<N>/spec/zarrify/dicom/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-dicom-v<N>/formats/dicom/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-dicom-v<N>/formats/dicom/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a DICOM source zarrified by refkv, and the source's metadata"` |

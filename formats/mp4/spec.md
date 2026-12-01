@@ -9,7 +9,7 @@ and which files it accepts, is the MP4 profile, [Part 2](#part-2-the-profile)
 below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `bbe3f6b9-488d-4d8d-85ce-60a1649dd27e` ·
-Schema: [schema.json](../../spec/zarrify/mp4/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/mp4/](../../spec/zarrify/changes/mp4/), one file per change.
 
@@ -94,7 +94,7 @@ metadata of [§5.1](#51-the-root) as the member `"mp4"`; `refkv_source` has no s
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"bbe3f6b9-488d-4d8d-85ce-60a1649dd27e"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp4-v<N>/spec/zarrify/mp4/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp4-v<N>/formats/mp4/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp4/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp4-v<N>/formats/mp4/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MP4 source zarrified by refkv, and the source's metadata"` |

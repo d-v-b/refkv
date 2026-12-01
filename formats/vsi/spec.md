@@ -8,7 +8,7 @@ store, which files it reads and which inputs it rejects, is the VSI profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45` ·
-Schema: [schema.json](../../spec/zarrify/vsi/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/vsi/](../../spec/zarrify/changes/vsi/), one file per change.
 
@@ -90,7 +90,7 @@ metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-vsi-v<N>/spec/zarrify/vsi/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-vsi-v<N>/formats/vsi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-vsi-v<N>/formats/vsi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a VSI source zarrified by refkv, and the source's metadata"` |

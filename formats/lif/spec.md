@@ -8,7 +8,7 @@ for it in [Part 3](#part-3-the-conventions-general-rules). How refkv produces th
 [Part 2](#part-2-the-profile) below, cited as "the profile §n".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b099ab1f-f9d4-4276-9006-9ff1193a34b2` ·
-Schema: [schema.json](../../spec/zarrify/lif/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/lif/](../../spec/zarrify/changes/lif/), one file per change.
 
@@ -95,7 +95,7 @@ of a LAS X project ([§15](#15-the-sources-bytes)). Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"b099ab1f-f9d4-4276-9006-9ff1193a34b2"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-lif-v<N>/spec/zarrify/lif/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-lif-v<N>/formats/lif/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-lif-v<N>/formats/lif/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a LIF source zarrified by refkv, and the source's metadata"` |

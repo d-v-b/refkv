@@ -374,7 +374,7 @@ H.265 §7.4.2".
 
 Write the schema module, `spec/source_metadata/<p>.py`, alongside the
 document. `uv run python tools/generate_schemas.py` writes
-`spec/zarrify/<p>/schema.json` from it.
+`formats/<p>/schema.json` from it.
 
 Write `formats/<p>/stored-arrays.md`
 ([stored-array §7](../spec/stored-array.md#7-the-formats)). It names the

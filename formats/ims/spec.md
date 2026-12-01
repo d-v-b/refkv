@@ -7,7 +7,7 @@ refkv produces this layout as a reference store, and the subset of HDF5 that
 it reads, is the IMS profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `5067a535-8261-4b25-a93c-1985ed333bde` ·
-Schema: [schema.json](../../spec/zarrify/ims/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/ims/](../../spec/zarrify/changes/ims/), one file per change.
 
@@ -79,7 +79,7 @@ references ([§5](#5-source-metadata)). Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"5067a535-8261-4b25-a93c-1985ed333bde"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ims-v<N>/spec/zarrify/ims/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ims-v<N>/formats/ims/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ims-v<N>/formats/ims/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a IMS source zarrified by refkv, and the source's metadata"` |

@@ -1,4 +1,4 @@
-"""Writes spec/zarrify/<profile>/schema.json for each zarrification convention.
+"""Writes formats/<profile>/schema.json for each zarrification convention.
 
     uv run python tools/generate_schemas.py
 

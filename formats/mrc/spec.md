@@ -7,7 +7,7 @@ How refkv produces this layout as a reference store, and which files it
 accepts, is the MRC profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `2aacd010-2ed1-4748-bc3c-5dd5e840bbce` ·
-Schema: [schema.json](../../spec/zarrify/mrc/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/mrc/](../../spec/zarrify/changes/mrc/), one file per change.
 
@@ -74,7 +74,7 @@ metadata of [§5.1](#51-the-root) as the member `"mrc"`. Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"2aacd010-2ed1-4748-bc3c-5dd5e840bbce"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-v<N>/spec/zarrify/mrc/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-v<N>/formats/mrc/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-v<N>/formats/mrc/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MRC source zarrified by refkv, and the source's metadata"` |

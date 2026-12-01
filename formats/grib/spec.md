@@ -11,7 +11,7 @@ its number, as 3.30 (grid definition template 30), and an octet by its number in
 from 1.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c9bbe039-8dfa-49f9-a655-756f822a42d6` ·
-Schema: [schema.json](../../spec/zarrify/grib/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/grib/](../../spec/zarrify/changes/grib/), one file per change.
 
@@ -85,7 +85,7 @@ The root declares the convention
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"c9bbe039-8dfa-49f9-a655-756f822a42d6"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-grib-v<N>/spec/zarrify/grib/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-grib-v<N>/formats/grib/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-grib-v<N>/formats/grib/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a GRIB source zarrified by refkv, and the source's metadata"` |
