@@ -6,19 +6,18 @@
 //! listed. It holds none of an output's decisions.
 
 use crate::error::Error;
-use super::{bad, text_json, vars_of, Acc, ChunkedHeader, Fail, Pass, Rd, Special, Stored, Vg, Vh, ATTRIBUTE, NDG, NT, R, SD, SDD, VERSION, VS};
+use super::description::{self as d, Description, Storage, Text};
+use super::{bad, text_json, vars_of, Acc, ChunkedHeader, Fail, Logical, Pass, Rd, Special, Stored, Vg, Vh, ATTRIBUTE, NDG, NT, R, SD, SDD, VERSION, VS};
 use crate::formats::hdf5::file::hex;
-use serde_json::{json, Value as J};
+use serde_json::Value as J;
 use std::collections::{BTreeMap, HashSet};
 
 /// The description of the file whose Vgroups `vgs` and Vdata headers `vhs` the pass `p` read. It
 /// reads what each Vdata, dataset and chunk table names, each independent thing going on past a
 /// miss.
-pub(super) fn description(p: &mut Pass, vgs: &BTreeMap<u16, Vg>, vhs: &BTreeMap<u16, Vh>) -> R<J> {
-    let vgroups: Vec<J> = vgs.iter().map(|(&r, v)| {
-        json!({"ref": r, "name": text_json(&v.name), "class": text_json(&v.class), "version": v.version,
-               "members": v.members.iter().map(|m| json!([m.0, m.1])).collect::<Vec<_>>(),
-               "attributes": v.attrs.iter().map(|m| json!([m.0, m.1])).collect::<Vec<_>>()})
+pub(super) fn description(p: &mut Pass, vgs: &BTreeMap<u16, Vg>, vhs: &BTreeMap<u16, Vh>) -> R<Description> {
+    let vgroups: Vec<d::Vgroup> = vgs.iter().map(|(&r, v)| d::Vgroup {
+        rf: r, name: Text::of(&v.name), class: Text::of(&v.class), version: v.version, members: v.members.clone(), attributes: v.attrs.clone(),
     }).collect();
     let mut vdatas = Vec::with_capacity(vhs.len());
     let mut acc = Acc::default();
@@ -35,33 +34,33 @@ pub(super) fn description(p: &mut Pass, vgs: &BTreeMap<u16, Vg>, vhs: &BTreeMap<
     let mut datasets = Vec::with_capacity(vars.len());
     let mut acc = Acc::default();
     for var in &vars {
-        let read = (|| -> R<J> {
+        let read = (|| -> R<d::Dataset> {
             let number_type = match var.nt.and_then(|r| p.by.get(&(NT, r)).copied()) {
                 Some(i) => match p.header(i)?[..] {
-                    [version, ty, width, class, ..] => json!({"version": version, "type": ty, "width": width, "class": class}),
-                    _ => J::Null,
+                    [version, ty, width, class, ..] => Some(d::NumberType { version, ty, width, class }),
+                    _ => None,
                 },
-                None => J::Null,
+                None => None,
             };
             let sizes = match var.sdd.and_then(|r| p.by.get(&(SDD, r)).copied()) {
                 Some(i) => {
                     let b = p.header(i)?;
                     let mut r = Rd::new(&b);
                     let rank = r.u16().unwrap_or(0) as usize;
-                    (0..rank).map(|_| r.u32().map(|v| json!(v))).collect::<Option<Vec<J>>>().map_or(J::Null, J::Array)
+                    (0..rank).map(|_| r.u32()).collect::<Option<Vec<u32>>>()
                 }
-                None => J::Null,
+                None => None,
             };
             let data = match var.sd {
                 Some(r) => storage(p, SD, r, vhs)?,
-                None => J::Null,
+                None => None,
             };
-            Ok(json!({
-                "vgroup": var.vg, "name": text_json(&var.name),
-                "dimensions": var.dims.iter().map(|d| json!({"name": text_json(&d.0), "unlimited": d.1})).collect::<Vec<_>>(),
-                "attributes": var.attrs, "ndg": var.ndg, "sd": var.sd, "coordinate": var.marked,
-                "number_type": number_type, "dimension_sizes": sizes, "data": data,
-            }))
+            Ok(d::Dataset {
+                vgroup: var.vg, name: Text::of(&var.name),
+                dimensions: var.dims.iter().map(|d| d::Dimension { name: Text::of(&d.0), unlimited: d.1 }).collect(),
+                attributes: var.attrs.clone(), ndg: var.ndg, sd: var.sd, coordinate: var.marked,
+                number_type, dimension_sizes: sizes, data, element: None,
+            })
         })();
         if let Some(d) = acc.take(read) {
             datasets.push(d);
@@ -78,36 +77,36 @@ pub(super) fn description(p: &mut Pass, vgs: &BTreeMap<u16, Vg>, vhs: &BTreeMap<
             match (r.u32(), r.u32(), r.u32()) {
                 (Some(major), Some(minor), Some(release)) => {
                     let rest = &v[12..];
-                    json!({"major": major, "minor": minor, "release": release,
-                           "text": text_json(&rest[..rest.iter().position(|&c| c == 0).unwrap_or(rest.len())])})
+                    Some(d::Version { major, minor, release, text: Text::of(&rest[..rest.iter().position(|&c| c == 0).unwrap_or(rest.len())]) })
                 }
-                _ => J::Null,
+                _ => None,
             }
         }
-        None => J::Null,
+        None => None,
     };
     // the DFSD interface's datasets, which a file the SD interface did not write holds
     let ndgs: Vec<u16> = p.dds.iter().filter(|d| d.tag == NDG).map(|d| d.rf).collect();
-    Ok(json!({"descriptors": p.dds.len(), "version": version, "vgroups": vgroups, "vdatas": vdatas, "datasets": datasets, "ndgs": ndgs}))
+    Ok(Description { descriptors: p.dds.len(), version, vgroups, vdatas, datasets, ndgs })
 }
 
 /// The Vdata of ref `r`, header `h`: its header's fields and its records' storage; of an attribute
 /// (class `Attr0.0`), the bytes of its value and the value decoded, where the profile reads them.
-fn vdata(p: &mut Pass, r: u16, h: &Vh, vhs: &BTreeMap<u16, Vh>) -> R<J> {
-    let fields: Vec<J> = h.fields.iter().map(|(name, ty, isize, offset, order)| {
-        json!({"name": text_json(name), "type": ty, "size": isize, "offset": offset, "order": order})
+fn vdata(p: &mut Pass, r: u16, h: &Vh, vhs: &BTreeMap<u16, Vh>) -> R<d::Vdata> {
+    let fields = h.fields.iter().map(|(name, ty, isize, offset, order)| {
+        d::Field { name: Text::of(name), ty: *ty, size: *isize, offset: *offset, order: *order }
     }).collect();
-    let mut d = json!({
-        "ref": r, "name": text_json(&h.name), "class": text_json(&h.class), "version": h.version,
-        "interlace": h.interlace, "records": h.nvert, "record_size": h.ivsize, "fields": fields,
-        "attributes": h.attrs.iter().map(|a| json!([a.0, a.1, a.2])).collect::<Vec<_>>(),
-        "data": storage(p, VS, r, vhs)?,
-    });
+    let mut d = d::Vdata {
+        rf: r, name: Text::of(&h.name), class: Text::of(&h.class), version: h.version,
+        interlace: h.interlace, records: h.nvert, record_size: h.ivsize, fields,
+        attributes: h.attrs.clone(),
+        data: storage(p, VS, r, vhs)?,
+        bytes: None, value: None,
+    };
     if h.class == ATTRIBUTE
         && let Some((bytes, value)) = attribute_value(p, r, h)?
     {
-        d["bytes"] = json!(hex(&bytes));
-        d["value"] = value;
+        d.bytes = Some(hex(&bytes));
+        d.value = Some(value);
     }
     Ok(d)
 }
@@ -157,32 +156,35 @@ pub(super) fn attribute_raw(p: &mut Pass, r: u16, h: &Vh) -> R<Option<(u8, bool,
 
 /// How the element `tag` `rf` is stored, as the description gives it: null where no descriptor
 /// describes it.
-fn storage(p: &mut Pass, tag: u16, rf: u16, vhs: &BTreeMap<u16, Vh>) -> R<J> {
+fn storage(p: &mut Pass, tag: u16, rf: u16, vhs: &BTreeMap<u16, Vh>) -> R<Option<Storage>> {
     let plain = p.by.contains_key(&(tag, rf));
     let st = p.stored(tag, rf)?;
     stored_json(p, st, !plain, true, vhs)
 }
 
-fn stored_json(p: &mut Pass, st: Stored, linked: bool, chunks: bool, vhs: &BTreeMap<u16, Vh>) -> R<J> {
-    Ok(match st {
-        Stored::None => J::Null,
-        Stored::Plain(l) => json!({"kind": "plain", "length": l.len, "linked": linked, "segments": l.json()}),
-        Stored::Compressed { length, method, model, data } => {
-            json!({"kind": "compressed", "length": length, "method": method, "model": model, "segments": data.json()})
-        }
-        Stored::Chunked(i) if chunks => chunked(p, i, vhs)?,
-        Stored::Chunked(_) => json!({"kind": "chunked"}),
-        Stored::External => json!({"kind": "external"}),
-        Stored::Other(code) => json!({"kind": "special", "code": code}),
-    })
+fn stored_json(p: &mut Pass, st: Stored, linked: bool, chunks: bool, vhs: &BTreeMap<u16, Vh>) -> R<Option<Storage>> {
+    Ok(Some(match st {
+        Stored::None => return Ok(None),
+        Stored::Plain(l) => Storage::Plain { length: l.len, linked, segments: segments(&l) },
+        Stored::Compressed { length, method, model, data } => Storage::Compressed { length, method, model, segments: segments(&data) },
+        Stored::Chunked(i) if chunks => Storage::Chunked(Box::new(chunked(p, i, vhs)?)),
+        Stored::Chunked(_) => Storage::Unlisted,
+        Stored::External => Storage::External,
+        Stored::Other(code) => Storage::Special { code },
+    }))
+}
+
+/// A logical element's segments: each its offset in the file, or None for zeros, and its length.
+fn segments(l: &Logical) -> Vec<d::Segment> {
+    l.segs.iter().map(|&(d, o, n)| (d.map(|_| o), n)).collect()
 }
 
 /// A chunked element `i`: its header (its length, chunk table, dimensions and fill value) and every
 /// chunk its table places, each its coordinates in the grid and how it is stored.
-fn chunked(p: &mut Pass, i: usize, vhs: &BTreeMap<u16, Vh>) -> R<J> {
+fn chunked(p: &mut Pass, i: usize, vhs: &BTreeMap<u16, Vh>) -> R<d::Chunked> {
     let Special::Chunked(h) = p.special(i)? else { return Err(Fail::Bad(Error::internal("a chunked element's header is not one"))) };
     let what = p.what(i);
-    let dims: Vec<J> = h.dims.iter().map(|d| json!({"flag": d.0, "length": d.1, "chunk": d.2})).collect();
+    let dims = h.dims.iter().map(|d| d::ChunkDimension { flag: d.0, length: d.1, chunk: d.2 }).collect();
     let mut chunks = Vec::new();
     let mut acc = Acc::default();
     for (at, ct, cr) in chunk_rows(p, i, &h, vhs)? {
@@ -196,10 +198,10 @@ fn chunked(p: &mut Pass, i: usize, vhs: &BTreeMap<u16, Vh>) -> R<J> {
         if matches!(st, Stored::None) {
             return bad(format!("the chunk at {at:?} of {what} names tag {ct} ref {cr}, which no descriptor describes"));
         }
-        chunks.push(json!({"at": at, "tag": ct, "ref": cr, "data": stored_json(p, st, !plain, false, vhs)?}));
+        chunks.push(d::Chunk { at, tag: ct, rf: cr, data: stored_json(p, st, !plain, false, vhs)? });
     }
     acc.done()?;
-    Ok(json!({"kind": "chunked", "length": h.length, "table": h.table, "dimensions": dims, "fill": hex(&h.fill), "chunks": chunks}))
+    Ok(d::Chunked { length: h.length, table: h.table, dimensions: dims, fill: hex(&h.fill), chunks })
 }
 
 /// The rows of the chunk table of the chunked element `i` (header `h`): each chunk's coordinates in

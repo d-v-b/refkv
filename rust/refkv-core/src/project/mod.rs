@@ -257,14 +257,6 @@ fn translation(axes: &[&str], [x, y, z]: [J; 3]) -> J {
     }).collect())
 }
 
-/// A store projection's summary with refkv's plan's `counts` after its own members.
-fn with_counts(mut summary: J, plan: &J) -> J {
-    if let (Some(m), Some(c)) = (summary.as_object_mut(), plan["counts"].as_object()) {
-        m.extend(c.clone());
-    }
-    summary
-}
-
 /// A chunk key: `prefix` and the coordinates, joined by "/".
 fn key(prefix: &str, coords: impl IntoIterator<Item = u64>) -> String {
     let mut k = String::from(prefix);
