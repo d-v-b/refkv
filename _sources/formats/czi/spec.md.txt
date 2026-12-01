@@ -60,7 +60,7 @@ the tile arrays beside it:
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root ([§4.1](#41-the-hierarchy)) |
 | `zarr.json#/attributes/ome` | attribute | `{"version": "0.5", "bioformats2raw.layout": 3}` | when some series has an image ([§3.5](#35-regular-levels)); absent when none has (no subblock, or every placed subblock a tile, or none placed), and then there is no `OME` group |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"czi"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.9](#79-several-files)), `source.size` a file input's size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"czi"`, `version` the convention's version, `source.url` the file's URL (the named file's, for an input read as a store, [§7.9](#79-several-files)), `source.size` a file input's size |
 | `zarr.json#/attributes/refkv_zarrified/czi` | attribute | [`CziRoot`](#type-cziroot) | the root's source metadata, the file header ([§5.1](#51-the-root)) |
 | `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | when some series has an image: `series` `"0"`, `"1"`, ..., one per image |
 | `<k>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | image `k` ([§4.2](#42-images)) |
@@ -106,13 +106,15 @@ source metadata, of an input read as a store ([§13](#13-the-sources-bytes)). It
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"7a0733c7-d4be-4482-a64f-6904d9354ea5"`, the same at every version |
+| `uuid` | string | required | `"7a0733c7-d4be-4482-a64f-6904d9354ea5"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-czi-v<N>/formats/czi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-czi-v<N>/formats/czi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a CZI source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

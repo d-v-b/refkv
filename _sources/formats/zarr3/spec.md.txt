@@ -59,7 +59,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`Zarr3Node`](#type-zarr3node) | the root, when the store's root is a group ([§2](#2-nodes)) |
 | `zarr.json` | array | [`Zarr3Node`](#type-zarr3node) | the root, when the store's root is an array ([§3](#3-arrays)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C, …]`, `C` the CMO of [§1](#1-declaration), then the root's own CMOs, if it keeps them in place ([§4](#4-source-metadata)) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"zarr3"`, `version` `0`, `source.url` the store's URL, ending in `/`, or the zip file's URL, with `source.size` the zip file's size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"zarr3"`, `version` the convention's version, `source.url` the store's URL, ending in `/`, or the zip file's URL, with `source.size` the zip file's size |
 | `zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Source`](#type-zarr3source) | the root's source metadata ([§4](#4-source-metadata)), when it has any |
 | `<path>/zarr.json` | group | [`Zarr3Node`](#type-zarr3node) | every other group, implicit or not ([§2](#2-nodes)) |
 | `<path>/zarr.json` | array | [`Zarr3Node`](#type-zarr3node) | every other array that is presented ([§3](#3-arrays)) |
@@ -101,6 +101,7 @@ source metadata declares it with `{"zarr3": S}`. Its CMO is:
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"95203d0a-6586-426a-b920-3db2f4f1e97e"`, the same for every version |
@@ -108,6 +109,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr3-v<N>/formats/zarr3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Zarr v3 source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

@@ -867,7 +867,9 @@ Version 0 until release. A draft names what it covers and links its plan.</p></l
 <ul>
 <li><p>the unnumbered <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Layout</span></code> table of entries;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">1.</span> <span class="pre">Declaration</span></code>, with the exact convention metadata object, which
-<code class="docutils literal notranslate"><span class="pre">tools/profiles.py</span> <span class="pre">check</span></code> compares with the registry;</p></li>
+<code class="docutils literal notranslate"><span class="pre">tools/profiles.py</span> <span class="pre">check</span></code> compares with the registry, and the table of its type between
+the markers <code class="docutils literal notranslate"><span class="pre">&lt;!--</span> <span class="pre">generated:cmo-type</span> <span class="pre">--&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;!--</span> <span class="pre">/generated</span> <span class="pre">--&gt;</span></code>, which <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>
+writes from the registry (<code class="docutils literal notranslate"><span class="pre">tools/tables.py</span></code>);</p></li>
 <li><p>the source’s fields (a table of field, offset, type and meaning);</p></li>
 <li><p>data types;</p></li>
 <li><p>the arrays;</p></li>
@@ -927,7 +929,9 @@ code, the documentation site) reads it there, and the Python sdist carries a cop
 time (<code class="docutils literal notranslate"><span class="pre">python/tools/registry.py</span></code>).
 Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/pipeline/profile_classes.py</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
-and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>).</p>
+and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>), and the documents’ generated tables
+(<code class="docutils literal notranslate"><span class="pre">tools/tables.py</span></code>): a codec added to the core’s list, <code class="docutils literal notranslate"><span class="pre">array::CODECS</span></code>, gets its row of
+<a class="reference internal" href="../../spec/stored-array.html#the-list"><span class="std std-ref">stored-array §3.2</span></a>, whose prose cells you then write.</p>
 <p>Commit them. The profile tables of <code class="docutils literal notranslate"><span class="pre">spec/zarrify.md</span></code>, <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code> and
 <code class="docutils literal notranslate"><span class="pre">docs/zarrify/README.md</span></code>, the stored arrays of every format and the index of
 descriptions are not committed: the documentation site renders them from the

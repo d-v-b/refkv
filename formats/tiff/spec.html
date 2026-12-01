@@ -577,7 +577,7 @@ convention, and the profile rejects it.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="#type-rootproperty"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;tiff&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (the named file’s, for an input read as a store, <a class="reference internal" href="#several-files">§7.4</a>), <code class="docutils literal notranslate"><span class="pre">source.size</span></code> a file input’s size</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;tiff&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> the convention’s version, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (the named file’s, for an input read as a store, <a class="reference internal" href="#several-files">§7.4</a>), <code class="docutils literal notranslate"><span class="pre">source.size</span></code> a file input’s size</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/tiff</span></code></p></td>
 <td><p>attribute</p></td>
@@ -646,6 +646,7 @@ has source metadata, of an input read as a store (<a class="reference internal" 
 </pre></div>
 </div>
 <p><span id="type-conventionmetadata"></span><strong><code class="docutils literal notranslate"><span class="pre">ConventionMetadata</span></code></strong>, the CMO, with no other members:</p>
+<!-- generated:cmo-type -->
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -659,7 +660,7 @@ has source metadata, of an input read as a store (<a class="reference internal" 
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uuid</span></code></p></td>
 <td><p>string</p></td>
 <td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;48e9ac4e-1156-4a62-955e-20467d9c2700&quot;</span></code>, the same at every version</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;48e9ac4e-1156-4a62-955e-20467d9c2700&quot;</span></code>, the same for every version</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema_url</span></code></p></td>
 <td><p>string</p></td>
@@ -684,6 +685,7 @@ has source metadata, of an input read as a store (<a class="reference internal" 
 </tbody>
 </table>
 </div>
+<!-- /generated -->
 <p>The convention’s versions, and what the URLs of each name, are those of
 <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>, <strong>Conventions and versions</strong>.</p>
 </section>

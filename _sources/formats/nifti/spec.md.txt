@@ -42,7 +42,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.3](#43-scales-units-and-position), and `omero` as [§4.4](#44-channels) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nifti"`, `version` `0`, `source.url` the file's URL (of a pair, its header file's), and a file input's size as `source.size` |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nifti"`, `version` the convention's version, `source.url` the file's URL (of a pair, its header file's), and a file input's size as `source.size` |
 | `zarr.json#/attributes/refkv_zarrified/nifti` | attribute | [`NiftiRoot`](#type-niftiroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`NiftiArray`](#type-niftiarray) | the voxels ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`NiftiChunk`](#type-niftichunk) or [`NiftiGzipChunk`](#type-niftigzipchunk) | every chunk of the array ([§7.2](#72-chunks)), or the one chunk of a gzipped file ([§7.4](#74-gzipped-files)) |
@@ -74,13 +74,15 @@ it has source metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"06e5809d-4d54-4b72-afd0-6bf61a7b4c85"`, the same at every version |
+| `uuid` | string | required | `"06e5809d-4d54-4b72-afd0-6bf61a7b4c85"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nifti-v<N>/formats/nifti/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nifti-v<N>/formats/nifti/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NIfTI source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

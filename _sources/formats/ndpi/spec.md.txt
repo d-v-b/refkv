@@ -47,7 +47,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one multiscale, without a name, with the axes `c`, `y`, `x`, or `c`, `z`, `y`, `x` with focal planes ([§3](#3-levels)), one level per array with the scale and translation of [§4](#4-the-image); `omero` one [`OmeroChannel`](#type-omerochannel) per sample, as [§4](#4-the-image) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ndpi"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ndpi"`, `version` the convention's version, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/ndpi` | attribute | [`NdpiRoot`](#type-ndpiroot) | the root's source metadata ([§5](#5-source-metadata)), when `S` is not empty: the first image has one of the acquisition tags, with a value, a level has more than one plane, or an image is left out |
 | `<L>/zarr.json` | array | [`NdpiArray`](#type-ndpiarray) | level `L` ([§3](#3-levels), [§4](#4-the-image)) |
 | `<L>/c/0/<u>/<v>`, or `<L>/c/0/<k>/<u>/<v>` with focal planes | chunk | [`NdpiStripChunk`](#type-ndpistripchunk), [`NdpiMcuChunk`](#type-ndpimcuchunk) or [`NdpiJpegXrChunk`](#type-ndpijpegxrchunk) | the chunks of level `L` ([§4](#4-the-image)), of its plane `k`: of a JPEG image without McuStarts, its one chunk (`u` and `v` 0), an `NdpiStripChunk`; of a JPEG image with McuStarts, chunk `(u, v)`, an `NdpiMcuChunk`; of a JPEG XR image, each tile whose byte count is above 0, or its one strip, an `NdpiJpegXrChunk` ([§7](#7-ndpi-profile)) |
@@ -77,13 +77,15 @@ root has a source metadata member when `S` of [§5](#5-source-metadata) is not e
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"6cac71ef-dbb2-4acd-b60c-00389aa4238a"`, the same at every version |
+| `uuid` | string | required | `"6cac71ef-dbb2-4acd-b60c-00389aa4238a"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ndpi-v<N>/formats/ndpi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ndpi-v<N>/formats/ndpi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NDPI source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

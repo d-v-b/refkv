@@ -537,7 +537,7 @@ holds as the module <code class="docutils literal notranslate"><span class="pre"
 <code class="docutils literal notranslate"><span class="pre">refkv[images]</span></code> for the JPEG, JPEG 2000 and JPEG XR codecs that
 archives of image files use (imagecodecs-zarr’s) and the LZW one (refkv’s),
 <code class="docutils literal notranslate"><span class="pre">refkv[media]</span></code> for the decoders of the <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, which reads
-zarrified MP3, FLAC and MP4 files (ffmpeg’s, through PyAV),
+zarrified audio and video files (ffmpeg’s, through PyAV),
 <code class="docutils literal notranslate"><span class="pre">refkv[precomputed]</span></code> for the decoders of the <code class="docutils literal notranslate"><span class="pre">compresso</span></code>, <code class="docutils literal notranslate"><span class="pre">crackle</span></code>, <code class="docutils literal notranslate"><span class="pre">fpzip</span></code>
 and <code class="docutils literal notranslate"><span class="pre">kempressed</span></code> encodings of the <code class="docutils literal notranslate"><span class="pre">refkv.precomputed</span></code> codec,
 <code class="docutils literal notranslate"><span class="pre">refkv[virtualizarr]</span></code> for virtual datasets from VirtualiZarr (below; refkv
@@ -546,7 +546,7 @@ itself does not import xarray), and
 as <code class="docutils literal notranslate"><span class="pre">registry=</span></code> for <code class="docutils literal notranslate"><span class="pre">s3://</span></code>, <code class="docutils literal notranslate"><span class="pre">gs://</span></code> or <code class="docutils literal notranslate"><span class="pre">az://</span></code> sources (<code class="docutils literal notranslate"><span class="pre">refkv[virtualizarr]</span></code>
 includes it). <code class="docutils literal notranslate"><span class="pre">images</span></code>, <code class="docutils literal notranslate"><span class="pre">media</span></code> and <code class="docutils literal notranslate"><span class="pre">precomputed</span></code> include <code class="docutils literal notranslate"><span class="pre">zarr</span></code>.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"refkv[images]"</span><span class="w">   </span><span class="c1"># zarrify image files and read them with zarr-python</span>
-pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"refkv[media]"</span><span class="w">    </span><span class="c1"># the same for MP3, FLAC and MP4</span>
+pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"refkv[media]"</span><span class="w">    </span><span class="c1"># the same for audio and video files</span>
 </pre></div>
 </div>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/README.md">python/README.md</a> lists every extra and the platforms
