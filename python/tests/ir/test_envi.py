@@ -16,10 +16,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 from gdal_envi import gdal
-from ir_helpers import FIXTURES, ROOT, unreferenced
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray
@@ -31,10 +32,10 @@ from refkv.zarrify import _zarrify as zarrify
 from refkv.zarrify import zarrify as zarrify_named
 from refkv.zarrify.profile_classes import EnviSource
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-ENVI = FIXTURES / "envi"
+ENVI = paths.of("envi").fixtures
 INPUTS = sorted(p for p in ENVI.iterdir() if p.suffix in (".hdr", ".HDR") and "reject" not in p.name)
 # ENVI's data type codes, as NumPy names their types
 TYPES = {1: "u1", 2: "i2", 3: "i4", 4: "f4", 5: "f8", 6: "c8", 9: "c16", 12: "u2", 13: "u4", 14: "i8", 15: "u8"}

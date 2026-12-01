@@ -8,6 +8,8 @@ js/test/dicom/verify.py.
 import sys
 from pathlib import Path
 
+import paths
+
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
 
@@ -23,7 +25,7 @@ from refkv_reference.legacy import Output
 
 from refkv.zarrify import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "dicom"
+FIXTURES = paths.of("dicom").fixtures
 
 
 def _ome(out) -> dict:

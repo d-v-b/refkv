@@ -21,15 +21,15 @@ from pathlib import Path
 import av
 import h5py
 import numpy as np
+import paths
 import pytest
 from av.video.codeccontext import VideoCodecContext
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv._narrow import at, sequence
 from refkv.ir.stored import Source, Value
 
-FILES = sorted(p for p in (FIXTURES / "h5j").iterdir() if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
 
 
 def pictures(setup: bytes, units: list[bytes]) -> list[np.ndarray]:

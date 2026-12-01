@@ -185,6 +185,7 @@ search-path = [
     "rust/refkv-cli/tests",
     "spec",
     "spec/tools",
+    "tools",
 ]
 
 [tool.pyrefly.errors]

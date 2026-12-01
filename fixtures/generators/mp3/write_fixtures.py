@@ -32,7 +32,10 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "mp3"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("mp3").fixtures
 EXPECTED = OUT / "expected"
 
 # MPEG audio frame headers (spec/zarrify/mp3.md §2

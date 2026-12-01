@@ -7,8 +7,8 @@ from functools import cache
 from pathlib import Path
 
 import jsonschema
+import paths
 import pytest
-from ir_helpers import ROOT
 
 from refkv import _core
 from refkv.ir import Ir, Kind
@@ -19,7 +19,7 @@ from refkv.zarrify.common import Output
 
 pa = pytest.importorskip("pyarrow")
 
-SCHEMA = json.loads((ROOT / "spec" / "stored-array.json").read_text())
+SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 
 
 @dataclass(frozen=True)

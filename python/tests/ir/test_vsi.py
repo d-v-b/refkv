@@ -18,9 +18,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, unreferenced
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
@@ -32,10 +33,10 @@ from refkv.uri import path_reference
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-VSI = FIXTURES / "vsi"
+VSI = paths.of("vsi").fixtures
 SLIDES = sorted(p for p in VSI.glob("*.vsi") if not p.name.startswith(("vsi_reject", "vsi_left_out")))
 REJECTED = sorted(p for p in VSI.glob("vsi_reject_*.vsi"))
 URL = "https://data.test/slides/{}"

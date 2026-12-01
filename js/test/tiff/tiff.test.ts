@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { virtualizeImage } from "../../../conformance/zarrify/reference/ts/index.ts";
+import { fixture } from "../../src/paths_node.ts";
 
 async function zarrifyFixture(name: string) {
-  const bytes = new Uint8Array(fs.readFileSync(new URL(`../../../fixtures/tiff/${name}`, import.meta.url)));
+  const bytes = new Uint8Array(fs.readFileSync(fixture(`tiff/${name}`)));
   return virtualizeImage(`https://data.test/${name}`, async (o, n) => bytes.subarray(o, o + n), bytes.length);
 }
 

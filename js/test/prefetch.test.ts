@@ -7,13 +7,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { fixtures } from "../src/paths_node.ts";
 import { zarrifyStore } from "../src/zarrify/index.ts";
 import { objectUrl, openHttpStore, Prefetch } from "../src/zarrify/store.ts";
 import { ir } from "../src/zarrify/ir/wasm.ts";
 
 await ir(); // the store rules these tests call are the core's host rules
 
-const FIXTURES = path.join(import.meta.dirname, "../../fixtures");
 const URL = "http://h/b/s/";
 const LISTING = "http://h/b/?list-type=2&prefix=s%2F";
 const utf8 = new TextEncoder();
@@ -77,8 +78,8 @@ async function outcome(s3: FakeS3, concurrency: number): Promise<unknown[]> {
   }
 }
 
-const stores = ["n5", "zarr2", "ome-zarr"].flatMap((f) =>
-  fs.readdirSync(path.join(FIXTURES, f)).map((n) => path.join(FIXTURES, f, n)).filter((p) => fs.statSync(p).isDirectory())
+const stores = ["n5", "zarr2", "ome-zarr"].map((f) => fileURLToPath(fixtures(f))).flatMap((dir) =>
+  fs.readdirSync(dir).map((n) => path.join(dir, n)).filter((p) => fs.statSync(p).isDirectory())
 );
 for (const root of stores) {
   test(`concurrent reads give the same outcome, each document read once: ${path.basename(root)}`, async () => {

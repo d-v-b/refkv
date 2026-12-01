@@ -17,15 +17,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 
-import cases  # noqa: E402
-from model import Model  # noqa: E402
-from run import grade, run_read  # noqa: E402
-from validate import validate  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-CLI = ["node", str(ROOT / "js" / "conformance" / "cli.ts")]
+import cases
+from model import Model
+from run import grade, run_read
+from validate import validate
+
+CLI = ["node", str(paths.JS_CONFORMANCE / "cli.ts")]
 REF = ["uv", "run", "python", "-m", "refkv.vzip.cli"]
 
 

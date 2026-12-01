@@ -37,10 +37,10 @@ from pathlib import Path
 
 import jsonschema
 import numpy as np
+import paths
 import pytest
 import safetensors
 from described import SCHEMA, Described, described, object_keys
-from ir_helpers import FIXTURES
 from test_safetensors import TYPES, expected
 
 from refkv.ir import Ir, parse
@@ -50,8 +50,8 @@ from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Stored, Val
 
 pa = pytest.importorskip("pyarrow")
 
-FILES = sorted(p for p in (FIXTURES / "safetensors").iterdir() if p.is_file() and "reject" not in p.name)
-STORES = sorted(p for p in (FIXTURES / "safetensors").iterdir() if p.is_dir())
+FILES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
+STORES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_dir())
 SPACE = " \t\n\r"
 
 

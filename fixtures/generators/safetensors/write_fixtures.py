@@ -22,13 +22,17 @@ from __future__ import annotations
 import json
 import shutil
 import struct
+import sys
 from pathlib import Path
 
 import ml_dtypes
 import numpy as np
 import safetensors
 
-OUT = Path(__file__).parents[2] / "safetensors"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("safetensors").fixtures
 
 # a dtype's name in the header, its library name (None: the library cannot write it), its
 # NumPy type and its bits

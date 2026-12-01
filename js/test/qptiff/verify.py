@@ -25,8 +25,11 @@ import numpy as np
 import tifffile
 import zarr
 
-HERE = Path(__file__).parent
-spec = importlib.util.spec_from_file_location("tiff_verify", HERE.parent / "tiff" / "verify.py")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+FIXTURES = paths.of("qptiff").fixtures
+spec = importlib.util.spec_from_file_location("tiff_verify", paths.of("tiff").js_tests / "verify.py")
 assert spec is not None
 assert spec.loader is not None
 tiff_verify = sys.modules["tiff_verify"] = importlib.util.module_from_spec(spec)
@@ -65,7 +68,7 @@ def expected_levels(path: Path) -> list[np.ndarray]:
         return out
 
 
-def main(fixtures: Path = HERE.parents[2] / "fixtures" / "qptiff") -> int:
+def main(fixtures: Path = FIXTURES) -> int:
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         for path in sorted(fixtures.glob("*.qptiff")):

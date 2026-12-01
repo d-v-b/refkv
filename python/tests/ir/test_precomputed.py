@@ -12,10 +12,10 @@ import base64
 import importlib
 import json
 import struct
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
+import paths
 import pytest
 import tensorstore
 import zarr
@@ -34,8 +34,8 @@ from refkv.zarrify import zarrify_store
 if TYPE_CHECKING:
     from zarr.abc.store import ByteGetter
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "precomputed"
-URL = "https://example.test/precomputed/"
+FIXTURES = paths.of("precomputed").fixtures
+URL = "https://example.test/"
 
 
 def value(x, y, z, c=0):
@@ -66,7 +66,7 @@ def codec_of(array) -> PrecomputedCodec:
 def opened(name, tmp_path):
     """The fixture zarrified, its objects read from the fixtures through a registry."""
     zarrify_store(str(FIXTURES / name), f"{URL}{name}/").save(str(tmp_path / f"{name}.vzip"))
-    reader = refkv.open(str(tmp_path / f"{name}.vzip"), registry={"https://example.test": LocalStore(FIXTURES.parent)})
+    reader = refkv.open(str(tmp_path / f"{name}.vzip"), registry={URL: LocalStore(FIXTURES)})
     return reader, zarr.open_group(zarr_store(reader), mode="r")
 
 
@@ -302,7 +302,7 @@ def test_an_unknown_encoding_is_refused():
 
 def stream(name):
     """A chunk's stream, as its reference encoder wrote it."""
-    streams = json.loads((FIXTURES.parents[0] / "generators" / "precomputed" / "streams.json").read_text())
+    streams = json.loads((paths.of("precomputed").generators / "streams.json").read_text())
     return base64.b64decode(streams[name])
 
 

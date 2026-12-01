@@ -32,7 +32,10 @@ from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "flac"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("flac").fixtures
 
 STREAMINFO, PADDING, APPLICATION, SEEKTABLE, VORBIS_COMMENT, CUESHEET, PICTURE = range(7)
 # frame header codes (RFC 9639 §9.1.2 <https://www.rfc-editor.org/rfc/rfc9639#section-9.1.2>)

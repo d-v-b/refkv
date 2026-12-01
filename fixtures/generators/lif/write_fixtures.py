@@ -34,8 +34,10 @@ from xml.sax.saxutils import quoteattr
 import liffile
 import numpy as np
 
-HERE = Path(__file__).parent
-OUT = HERE.parents[1] / "lif"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("lif").fixtures
 TEST, MAGIC = 0x70, 0x2A
 # DimID by axis: x, y, z, t, emission wavelength, mosaic (spec/zarrify/lif.md §2.4
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#24-dimensions-and-channels>)

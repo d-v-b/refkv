@@ -11,11 +11,11 @@ import json
 import struct
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 import h5py
 import numpy as np
+import paths
 import pytest
 import tifffile
 
@@ -54,8 +54,6 @@ from refkv.zarrify.common import PAGE_SIZE
 
 # the module, which the package's `seal` function shadows as an attribute
 seal_module = importlib.import_module("refkv.build.seal")
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "fixtures"
 
 # a fixture or two of each file profile (and files read as stores), and whether the call asks for checksums
 CASES = [
@@ -93,7 +91,7 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
     """`seal` of `project`'s output is the store `zarrify` writes: the same source table, numbered
     by the core's one rule for both, and the same entries, the values the built-in projection made
     as values of the input's sources."""
-    path = str(FIXTURES / name) + ("/" if name.endswith("/") else "")
+    path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
     url = f"https://example.invalid/{name}" if name.endswith("/") else None  # a local store needs one
     with read(path, url, checksums=checksums) as p:
         pr = project(p)
@@ -108,7 +106,7 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
 def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
     """The reference to a whole file (`refkv_source/file`) is read in pieces to checksum it, never
     in one read, and its checksum is the file's CRC-32C."""
-    path = FIXTURES / "tiff" / "strips_uint8.tif"
+    path = paths.of("tiff").fixtures / "strips_uint8.tif"
     sealing = importlib.import_module("refkv.build.seal")  # the module: `refkv.build.seal` is its function
     monkeypatch.setattr(sealing, "range_crc32c", functools.partial(range_crc32c, block=1000))
     with read(str(path), checksums=True) as p:
@@ -134,7 +132,7 @@ def test_read_makes_no_output_and_project_makes_it_when_asked(name):
     """`read` parses and stops: the input's profile and its convention's version are the run's,
     not read from an output; `project` makes the built-in output when asked, once, and gives it
     again after the input is closed."""
-    path = str(FIXTURES / name) + ("/" if name.endswith("/") else "")
+    path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
     url = f"https://example.invalid/{name}" if name.endswith("/") else None
     with read(path, url) as p:
         first = project(p)
@@ -148,7 +146,7 @@ def test_read_makes_no_output_and_project_makes_it_when_asked(name):
 def test_project_asked_for_together_makes_one_output():
     """Callers that ask for an input's built-in output at once, from threads or from one loop, get
     the one output: the first makes it, with its reads, and the others wait for it."""
-    path = FIXTURES / "tiff" / "edge_aperio_position.tif"  # its built-in output reads a chunk
+    path = paths.of("tiff").fixtures / "edge_aperio_position.tif"  # its built-in output reads a chunk
     with read(path) as p, ThreadPoolExecutor(4) as pool:
         from_threads = list(pool.map(project, [p] * 4))
         assert all(dict(x.written) == dict(from_threads[0].written) for x in from_threads)
@@ -167,7 +165,7 @@ def test_a_cancelled_caller_of_project_leaves_the_others_their_output():
     two callers that ask together, whichever is cancelled, while a thread of the work is inside
     the run, stops waiting; the work goes on, once, the other gets the output, and it is there
     for a later call."""
-    path = FIXTURES / "tiff" / "edge_aperio_position.tif"
+    path = paths.of("tiff").fixtures / "edge_aperio_position.tif"
 
     async def two_callers(cancel: str) -> tuple[int, list[str]]:
         with read(path) as p:
@@ -206,7 +204,7 @@ def test_a_cancelled_caller_of_project_leaves_the_others_their_output():
 
 
 def test_a_failed_built_in_output_is_made_again_when_next_asked_for():
-    with read(FIXTURES / "npy" / "npy_c_float64.npy") as p:
+    with read(paths.of("npy").fixtures / "npy_c_float64.npy") as p:
         real, failures = cast("Any", p._parse), [OSError("the read failed")]
 
         class Failing:
@@ -234,7 +232,7 @@ def read_closing(path):
 
 
 def test_project_refuses_an_input_closed_before_its_output_was_asked_for():
-    p = read(FIXTURES / "npy" / "npy_c_float64.npy")
+    p = read(paths.of("npy").fixtures / "npy_c_float64.npy")
     p.close()
     with pytest.raises(ValueError, match="closed before its built-in output was asked for"):
         project(p)
@@ -278,7 +276,7 @@ def test_a_parsed_input_holds_its_file_until_it_is_closed(tmp_path):
     assert held.closed
 
     # a file read with the one beside it: both are released
-    with read(FIXTURES / "nrrd" / "nrrd_detached_raw.nhdr") as beside:
+    with read(paths.of("nrrd").fixtures / "nrrd_detached_raw.nhdr") as beside:
         files = cast("Any", beside._parse)._close.__self__.transports  # the files the run opened, by key
         assert len(files) == 2
         assert not any(t.data.closed for t in files.values())
@@ -624,7 +622,7 @@ def test_seal_fails_an_archive_past_its_limits_only_with_its_checksums(tmp_path)
 def test_seal_refuses_the_built_in_output_past_the_limit_with_its_checksums():
     """`read` with checksums reads an input whose built-in output passes the limit only with them,
     which `zarrify` fails: a caller may build another output, and `seal` refuses that one."""
-    with read(str(FIXTURES / "nd2" / "nd2_edge_tall_padded.nd2"), checksums=True) as p:
+    with read(str(paths.of("nd2").fixtures / "nd2_edge_tall_padded.nd2"), checksums=True) as p:
         assert seal(Written({"v": Ref(p, 0, 0, 16)}), [p]).sources[0].size == p.sources[0].size
         with pytest.raises(SealError) as e:
             seal(project(p).written, [p])
@@ -766,7 +764,7 @@ def test_seal_refuses_a_range_it_cannot_read_to_checksum(tmp_path, monkeypatch, 
 
 def test_a_store_named_by_a_url_is_read_where_it_was_opened(tmp_path):
     """A file read with its siblings, named under another URL, reads them where `read` opened them."""
-    for f in (FIXTURES / "nrrd").glob("nrrd_detached_raw.*"):
+    for f in paths.of("nrrd").fixtures.glob("nrrd_detached_raw.*"):
         (tmp_path / f.name).write_bytes(f.read_bytes())
     nhdr = tmp_path / "nrrd_detached_raw.nhdr"
     with read(nhdr, "https://example.invalid/data/nrrd_detached_raw.nhdr") as p:
@@ -908,17 +906,18 @@ def test_a_value_is_made_of_parts():
 
 
 def test_reference_refuses_an_alias_of_a_struct():
-    with read(FIXTURES / "tiff/edge_shared_tables.tif") as p, pytest.raises(ValueError, match="no bytes of its own"):
+    with (read(paths.fixture("tiff/edge_shared_tables.tif")) as p,
+          pytest.raises(ValueError, match="no bytes of its own")):
         p.reference(p.ir.index("ifds/2/strips"))
 
 
 def test_reference_refuses_a_chunk_whose_form_skips_filters():
-    with read(FIXTURES / "hdf5/hdf5_masks.h5") as p, pytest.raises(ValueError, match="skips filters"):
+    with read(paths.fixture("hdf5/hdf5_masks.h5")) as p, pytest.raises(ValueError, match="skips filters"):
         p.reference(p.ir.index("objects/2/chunks/0"))
 
 
 def test_bytes_refuses_an_element_in_a_derived_space():
-    with read(FIXTURES / "fits/fits_gzip_image.fits.gz") as p, pytest.raises(ValueError, match="derived space"):
+    with read(paths.fixture("fits/fits_gzip_image.fits.gz")) as p, pytest.raises(ValueError, match="derived space"):
         p.bytes(p.ir.index("stream/hdus/0/data"))  # in the inflated stream, its bytes not kept
 
 
@@ -940,7 +939,7 @@ def test_bytes_refuses_a_range_past_its_source(tmp_path):
 
 
 def test_reference_refuses_a_member_the_element_does_not_have():
-    with read(FIXTURES / "tiff/strips_uint8.tif") as p, pytest.raises(KeyError):
+    with read(paths.fixture("tiff/strips_uint8.tif")) as p, pytest.raises(KeyError):
         p.reference(p.ir.index("ifds/0/strips"), member=10**6)
 
 
@@ -966,13 +965,13 @@ def test_an_array_of_a_data_type_that_is_neither_a_name_nor_an_object():
 
 def test_read_refuses_an_input_whose_run_keeps_no_ir():
     with pytest.raises(ValueError, match="keeps no IR"):
-        read(str(min(p for p in (FIXTURES / "dicom_series").iterdir() if p.is_dir())) + "/",
+        read(str(min(p for p in paths.of("dicom_series").fixtures.iterdir() if p.is_dir())) + "/",
              "https://example.invalid/series/")
 
 
 def test_bytes_refuses_a_decoded_value_in_a_derived_space():
     """An element whose kept bytes are a decoded value (unescaped XML text), not its own, has no bytes."""
-    with read(FIXTURES / "nd2/nd2_streams.nd2") as p, pytest.raises(ValueError, match="derived space"):
+    with read(paths.fixture("nd2/nd2_streams.nd2")) as p, pytest.raises(ValueError, match="derived space"):
         p.bytes(p.ir.index("chunks/CustomDataVar|AppInfo_V1_0!/xml/variant/no_name/Version"))
 
 
@@ -983,7 +982,7 @@ def test_bytes_refuses_a_range_of_no_source(tmp_path):
 
 def test_source_of_refuses_an_element_in_no_object():
     url = "https://example.invalid/zarr2_codecs/"
-    with read(str(FIXTURES / "zarr2/zarr2_codecs") + "/", url) as p, pytest.raises(ValueError, match="no object"):
+    with read(str(paths.fixture("zarr2/zarr2_codecs")) + "/", url) as p, pytest.raises(ValueError, match="no object"):
         p.source_of(0)
 
 
@@ -1033,7 +1032,7 @@ def test_project_arrays_keep_their_documents(fixture, path, attributes, separato
     """An array of the built-in output, written again from `Projected.array`, keeps its attributes
     and its chunk key encoding, so its chunks keep their keys; a root array's chunks are its own."""
     url = f"https://example.invalid/{fixture}" if fixture.endswith("/") else None
-    with read(str(FIXTURES / fixture) + ("/" if url else ""), url) as p:
+    with read(str(paths.fixture(fixture)) + ("/" if url else ""), url) as p:
         pr = project(p)
         doc_key = f"{path}/zarr.json" if path else "zarr.json"
         original = json.loads(pr.written[doc_key])  # type: ignore[arg-type]

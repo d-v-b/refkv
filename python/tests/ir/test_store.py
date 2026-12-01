@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+import paths
 import pytest
 from ir_helpers import unreferenced
 
@@ -26,8 +27,7 @@ from refkv.ir.store import StoreIrOutput, zarrify_store
 from refkv.pb import decode_source_table
 from refkv.zarrify.common import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures"
-STORES = sorted(p for f in ("zarr2", "ome-zarr") for p in (FIXTURES / f).iterdir() if p.is_dir())
+STORES = sorted(p for f in ("zarr2", "ome-zarr") for p in paths.of(f).fixtures.iterdir() if p.is_dir())
 URL = "http://h/b/s/"
 LISTING = "http://h/b/?list-type=2&prefix=s%2F"
 DOCUMENTS = (".zarray", ".zgroup", ".zattrs")
@@ -136,7 +136,7 @@ def test_the_ignored_keys_are_refkv_source_s_member_ignored():
     """The listed keys the store reader ignores and records (spec/zarrify.md §1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) are the member
     `ignored` of refkv_source's source metadata, beside `ir`, in the order of their UTF-8 bytes."""
-    root = FIXTURES / "zarr2" / "zarr2_hierarchy"
+    root = paths.of("zarr2").fixtures / "zarr2_hierarchy"
     s3 = FakeS3({**directory(root), "z//y": b"1", "./x": b"2", "é/../w": b"3"})
     out, _, _ = zarrify_store(URL, opener=s3, workers=2)
     own = json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["zarr2"]

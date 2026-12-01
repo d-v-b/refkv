@@ -51,10 +51,13 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 import profiles
 
-ROOT = Path(__file__).resolve().parents[2]
-MANIFESTS = "conformance/outputs/manifests/"
+ROOT = paths.ROOT
+# an output manifest, of any fixture directory
+MANIFEST = re.compile(re.escape(paths.TEMPLATES["manifest"]).replace(r"\{p\}", "[^/]+"))
 CONVENTIONAL = re.compile(r"^[a-z]+(?:\(([^)]*)\))?!?: ")
 CENTRAL = ("a file of no format, and not shared on purpose: if it lists formats, split it into a file per format "
            "or state a rule that names none (docs/adding-a-format.md, section 8)")
@@ -64,11 +67,12 @@ CENTRAL = ("a file of no format, and not shared on purpose: if it lists formats,
 # not one more format added to a list. Keep it short; a file that lists the formats belongs in no
 # allowlist, but split into per-format files (#415).
 SHARED: dict[str, str] = {
-    "rust/refkv-core/src/project/mod.rs": "the projections' shared helpers",
-    "rust/refkv-core/src/run/mod.rs": "the run traits every parser implements",
-    "rust/refkv-core/src/array.rs": "the IR's array model",
-    "rust/refkv-core/src/ir/mod.rs": "the IR's element model",
-    "python/src/refkv/zarrify/profile_classes.py": "written whole from the registry by `just profiles` (#378 item 10)",
+    paths.rel(paths.CORE / "src" / "project" / "mod.rs"): "the projections' shared helpers",
+    paths.rel(paths.CORE / "src" / "run" / "mod.rs"): "the run traits every parser implements",
+    paths.rel(paths.CORE / "src" / "array.rs"): "the IR's array model",
+    paths.rel(paths.CORE / "src" / "ir" / "mod.rs"): "the IR's element model",
+    paths.rel(paths.PACKAGE / "zarrify" / "profile_classes.py"):
+        "written whole from the registry by `just profiles` (#378 item 10)",
 }
 
 
@@ -94,7 +98,10 @@ def named(component: str, names: list[str]) -> str | None:
 
 
 def owner(path: str, names: list[str]) -> str | None:
-    """The format a path belongs to: the one its first component naming a profile names."""
+    """The format a path belongs to: the one the name of the format's file it is (`paths.owner`)
+    names, else the one its first component naming a profile names."""
+    if (kind := paths.owner(path)) and (found := named(kind[1], names)):
+        return found
     for component in PurePosixPath(path).parts:
         if found := named(component, names):
             return found
@@ -103,7 +110,7 @@ def owner(path: str, names: list[str]) -> str | None:
 
 def directory(change: Change, row: tuple[str, str | None], names: list[str]) -> str | None:
     """The format of a manifest row's fixture directory."""
-    return owner(f"fixtures/{row[0]}", names) or owner(change.path, names)
+    return owner(paths.rel(paths.fixture(row[0])), names) or owner(change.path, names)
 
 
 def row_owners(change: Change, row: tuple[str, str | None], names: list[str]) -> set[str]:
@@ -116,9 +123,9 @@ def branch_formats(changes: list[Change], scopes: set[str] | None, names: list[s
     by their fixture directories unless their profile is one of the others."""
     if scopes:
         return scopes
-    paths = {f for c in changes if not c.rows if (f := owner(c.path, names))}
-    rows = {directory(c, r, names) for c in changes for r in c.rows if not row_owners(c, r, names) & paths}
-    return paths | {f for f in rows if f}
+    files = {f for c in changes if not c.rows if (f := owner(c.path, names))}
+    rows = {directory(c, r, names) for c in changes for r in c.rows if not row_owners(c, r, names) & files}
+    return files | {f for f in rows if f}
 
 
 def declared(subjects: list[str], names: list[str]) -> set[str] | None:
@@ -166,7 +173,7 @@ def changes(base: str, head: str) -> list[Change]:
             continue
         added, _, path = field.split("\t", 2)  # a binary file's counts are "-"
         rows: tuple[tuple[str, str | None], ...] = ()
-        if path.startswith(MANIFESTS) and path.endswith(".jsonl"):
+        if MANIFEST.fullmatch(path):
             rows = manifest_rows(git("diff", "-U0", "--no-renames", base, head, "--", path))
         out.append(Change(path, added != "0" and path not in deleted, rows))
     return out

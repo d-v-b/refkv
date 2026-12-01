@@ -34,14 +34,17 @@ import numpy as np
 import zarr
 from zarr.core.sync import sync
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+FIXTURES = paths.of("ims").fixtures
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, ndarray, sequence, string  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems  # noqa: E402
 
 # compiled modules that h5py loads but does not import in its __init__: no stub names them
@@ -685,12 +688,12 @@ def reference_check(path: Path, url: str, out: Path) -> list[str]:
     refkv_source (its root read at the current revision, compare.py's `at_revision`),
     its source metadata node must rebuild every HDF5 object (`tree_problems`), and the
     archive must reference the whole file, byte for byte."""
-    sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+    sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
     # compare puts the frozen reference's paths on sys.path: imported only here
     from compare import at_revision, differences, from_vzip, without_source  # noqa: PLC0415 (it edits sys.path)
 
     ref = out.with_suffix(".ref.vzip")
-    p = subprocess.run(["node", str(ROOT / "conformance" / "zarrify" / "reference" / "ts" / "virtualize.ts"), url,
+    p = subprocess.run(["node", str(paths.REFERENCE / "ts" / "virtualize.ts"), url,
                         str(ref)], capture_output=True, text=True, cwd=ROOT, check=False)
     if p.returncode:
         return [f"the reference failed: {(p.stderr or p.stdout)[-200:]}"]
@@ -731,8 +734,8 @@ def check(path: Path, out: Path, url: str) -> list[str]:
     return problems
 
 
-def main(paths: list[str]) -> int:
-    files = [Path(p) for p in paths] or sorted((ROOT / "fixtures" / "ims").rglob("ims_*.ims"))
+def main(argv: list[str]) -> int:
+    files = [Path(p) for p in argv] or sorted(FIXTURES.rglob("ims_*.ims"))
     url = serve(files)
     # VERIFY_PY=1 runs the reference implementation instead of the browser code.
     command = [sys.executable, "-m", "refkv.zarrify", "--allow-private-hosts"] if os.environ.get("VERIFY_PY") else None

@@ -20,14 +20,14 @@ from typing import Any, cast
 import jsonschema
 import mrcfile
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 from mrcfile.gzipmrcfile import GzipMrcFile
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "mrc").iterdir() if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "mrc" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
+SCHEMA = json.loads(paths.of("mrc").description.read_text())
 HEADER = 1024
 # the bits of a value of each mode (spec/zarrify/mrc.md §3
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>)

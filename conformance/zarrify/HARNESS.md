@@ -149,7 +149,8 @@ include:
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
 `mutate.py` writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
-`<p>` of the registry whose kind is `store` or `both`. `--large` adds the corpus
+`<p>` of the registry whose kind is `store` or `both`. `compare.py --local` compares only the
+repository's own fixtures, as CI does. `--large` adds the corpus
 inputs marked `py-only`, which every implementation but the browser's runs. A mutant of a
 fixture in [`revised/`](revised/README.md) compares as its fixture does: without the frozen reference.
 

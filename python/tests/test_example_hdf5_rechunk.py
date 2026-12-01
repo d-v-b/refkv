@@ -7,10 +7,10 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import h5py
 import numpy as np
+import paths
 import pytest
 import zarr
 
@@ -21,8 +21,7 @@ from refkv.zarrify.layouts import Layout, LayoutRejected, LayoutUsageError, enco
 from refkv.zarrify.layouts.examples.hdf5_rechunk import Hdf5Rechunk
 from refkv.zarrify.layouts.hierarchy import check
 
-ROOT = Path(__file__).resolve().parents[2]
-HDF5 = ROOT / "fixtures" / "hdf5"
+HDF5 = paths.of("hdf5").fixtures
 SOURCE = "refkv_source/"
 GENERATED = {  # name: (data, chunk shape asked for), each stored contiguous
     "i16": (np.arange(37 * 29, dtype="<i2").reshape(37, 29) - 500, [8, 8]),  # not a multiple
@@ -251,4 +250,4 @@ def test_a_tile_past_the_payload_limit_is_rejected(tmp_path):
 
 def test_an_input_of_another_profile_is_rejected():
     with pytest.raises(LayoutRejected, match="does not read the tiff"):
-        zarrify(str(ROOT / "fixtures" / "tiff" / "strips_uint8.tif"), layout=Layout(Hdf5Rechunk()))
+        zarrify(str(paths.of("tiff").fixtures / "strips_uint8.tif"), layout=Layout(Hdf5Rechunk()))

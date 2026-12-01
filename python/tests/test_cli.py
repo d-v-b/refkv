@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import paths
 import pytest
 
 import refkv
@@ -129,7 +130,7 @@ def test_format_phkv_writes_a_phkv_store(module, tmp_path):
     """`--format phkv` writes a phkv store, which `refkv.open` reads by its name; the default is vzip."""
     import refkv  # noqa: PLC0415
 
-    src = Path(__file__).resolve().parents[2] / "fixtures" / "npy" / "npy_c_float64.npy"
+    src = paths.of("npy").fixtures / "npy_c_float64.npy"
     outs = {}
     for fmt in ("phkv", "vzip"):
         out = tmp_path / f"o.{fmt}"

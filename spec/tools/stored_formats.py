@@ -15,24 +15,22 @@ import argparse
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 import profiles
-
-ROOT = Path(__file__).resolve().parents[2]
-ZARRIFY = ROOT / "spec" / "zarrify"
-NAME = "stored-arrays.md"
 
 
 def problems(names: list[str], specified: list[str]) -> list[str]:
     """Why the profiles `names` and the profiles with a stored-arrays file, `specified`, differ."""
-    out = [f"{name}: no spec/zarrify/{name}/{NAME}" for name in names if name not in specified]
-    out += [f"{name}: spec/zarrify/{name}/{NAME}, but no profile of the registry but a layout"
+    out = [f"{name}: no {paths.template('stored_arrays', name)}" for name in names if name not in specified]
+    out += [f"{name}: {paths.template('stored_arrays', name)}, but no profile of the registry but a layout"
             for name in specified if name not in names]
     return out
 
 
-def specified(root: Path = ZARRIFY) -> list[str]:
-    """The profiles that have a stored-arrays file, by name."""
-    return sorted(p.parent.name for p in root.glob(f"*/{NAME}"))
+def specified(root: Path = paths.ROOT) -> list[str]:
+    """The profiles that have a stored-arrays file under the repository's root `root`, by name."""
+    return list(paths.each("stored_arrays", root))
 
 
 def check() -> list[str]:

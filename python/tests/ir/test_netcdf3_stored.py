@@ -18,13 +18,13 @@ from pathlib import Path
 
 import netCDF4
 import numpy as np
+import paths
 import pytest
 from described import described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Each
 
-NETCDF3 = FIXTURES / "netcdf3"
+NETCDF3 = paths.of("netcdf3").fixtures
 FILES = sorted(p for p in NETCDF3.glob("*.nc") if "reject" not in p.name and p.stem != "netcdf3_unpresented")
 TYPES = {1: ">i1", 2: "S1", 3: ">i2", 4: ">i4", 5: ">f4", 6: ">f8", 7: ">u1", 8: ">u2", 9: ">u4", 10: ">i8", 11: ">u8"}
 

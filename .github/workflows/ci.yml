@@ -262,7 +262,7 @@ jobs:
       - run: just js::wasm
       - run: >-
           uv run python conformance/zarrify/compare.py conformance/results/fixtures
-          --fixtures fixtures --shard ${{ matrix.shard }}/4
+          --local --shard ${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

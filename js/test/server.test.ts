@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { HttpResolutionError } from "../src/http.ts";
+import { fixtures } from "../src/paths_node.ts";
 import { ARCHIVE_KEY, encodeId, ERROR_HEADER, makeHandler, PENDING_HEADER, type SavedArchives, WORKER_HEADER } from "../src/server.ts";
 
 const PREFIX = "https://viewer.test/vz/";
-const FIXTURES = new URL("../../fixtures/tiff/", import.meta.url);
+const FIXTURES = fixtures("tiff");
 const remote = (name: string) => `https://data.test/${name}`;
 const local = (url: string) => new Uint8Array(fs.readFileSync(new URL(url.slice("https://data.test/".length), FIXTURES)));
 
@@ -128,7 +129,7 @@ test("serves zarrified stores, and reports rejected ones", async () => {
   // A store whose listing (spec/zarrify.md §1.5
   // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>) and objects
   // come from the N5, Zarr v2 and SAFE fixtures, in the bucket "b".
-  const roots = ["n5", "zarr2", "safe"].map((f) => new URL(`../../fixtures/${f}/`, import.meta.url));
+  const roots = ["n5", "zarr2", "safe"].map((f) => fixtures(f));
   const rootOf = (rel: string) => roots.find((r) => fs.existsSync(new URL(rel.split("/")[0] + "/", r))) ?? roots[0];
   const root = roots[0];
   const file = (url: string) => {

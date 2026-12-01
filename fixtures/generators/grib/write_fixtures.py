@@ -90,6 +90,7 @@ from __future__ import annotations
 import io
 import json
 import struct
+import sys
 import tempfile
 import urllib.request
 import zlib
@@ -99,7 +100,10 @@ import eccodes as ec
 import numpy as np
 from PIL import Image
 
-OUT = Path(__file__).parents[2] / "grib"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("grib").fixtures
 EXPECTED = OUT / "expected"
 CACHE = Path("/tmp/vzip-fixture-cache/grib")  # noqa: S108 (a download cache, kept between runs)
 NI, NJ = 16, 12

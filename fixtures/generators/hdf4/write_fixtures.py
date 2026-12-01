@@ -45,6 +45,7 @@ from __future__ import annotations
 import ctypes
 import importlib.util
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +54,10 @@ import pyhdf.VS  # noqa: F401  (and HDF.vstart this one)
 from pyhdf.HDF import HC, HDF
 from pyhdf.SD import SD, SDC
 
-OUT = Path(__file__).parents[2] / "hdf4"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("hdf4").fixtures
 
 # ---- the HDF4 library, through pyhdf's own copy of it
 

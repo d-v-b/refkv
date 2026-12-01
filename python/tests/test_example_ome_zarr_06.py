@@ -9,11 +9,11 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
 import h5py
 import numpy as np
+import paths
 import pytest
 import zarr
 
@@ -24,7 +24,6 @@ from refkv.zarrify.layouts import SOURCE, Layout, LayoutRejected, encode_entries
 from refkv.zarrify.layouts.examples.ome_zarr_06 import OmeZarr06
 from refkv.zarrify.layouts.hierarchy import check
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 ALLOWED: frozenset[str] = frozenset()  # the check codes the module's docstring names: none
 
 Json = dict[str, Any]
@@ -79,7 +78,7 @@ print(json.dumps(out))
 @functools.cache
 def own_store(source: str) -> refkv.zarr.ZarrStore:
     """refkv's own output, as zarr reads it."""
-    return refkv.zarr.store(zarrify(str(FIXTURES / source)))
+    return refkv.zarr.store(zarrify(str(paths.fixture(source))))
 
 
 def read_array(store: refkv.zarr.ZarrStore, path: str) -> np.ndarray:
@@ -96,7 +95,7 @@ def ome(store: refkv.zarr.ZarrStore, path: str = "") -> Any:
 def elsewhere() -> list[list[Any]]:
     """Each case's entries as another process writes them, under another PYTHONHASHSEED."""
     seed = "1" if os.environ.get("PYTHONHASHSEED") != "1" else "2"
-    cases = [[str(FIXTURES / s), o, c] for s, o, c in CASES]
+    cases = [[str(paths.fixture(s)), o, c] for s, o, c in CASES]
     done = subprocess.run([sys.executable, "-c", SCRIPT, json.dumps(cases)], capture_output=True, text=True,
                           env={**os.environ, "PYTHONHASHSEED": seed}, check=True, timeout=600)
     return json.loads(done.stdout)
@@ -126,7 +125,7 @@ def test_the_output_is_an_ome_zarr_06_image_of_the_arrays_of_refkv_s_own_output(
     another process writes the same entries."""
     plugin = OmeZarr06()
     options = plugin.options(given)
-    with read(str(FIXTURES / source), checksums=checksums) as parsed:
+    with read(str(paths.fixture(source)), checksums=checksums) as parsed:
         entries = plugin.write([parsed], options)
         b = project(parsed)  # every level is a copy of an array of refkv's own output
         assert [p for p in check(entries, [parsed], bases=[b]) if p.code not in ALLOWED] == []
@@ -134,21 +133,21 @@ def test_the_output_is_an_ome_zarr_06_image_of_the_arrays_of_refkv_s_own_output(
         under_source = b.entries(f"{SOURCE}/")
     assert [list(entries), encode_entries(sealed.mapping).hex()] == elsewhere[CASES.index((source, given, checksums))]
 
-    store = zarrify(str(FIXTURES / source), layout=Layout(plugin, given), checksums=checksums)
+    store = zarrify(str(paths.fixture(source)), layout=Layout(plugin, given), checksums=checksums)
     assert store.mapping == sealed.mapping
     assert store.read_at_open == sealed.read_at_open
     assert isinstance(entries, Written)
     kept = {k: v for k, v in under_source.items() if entries.get(k) == v}
     assert kept == (dict(under_source) if options["source"] else {})
     if options["source"]:  # each kept entry placed as refkv's own output places it
-        own = zarrify(str(FIXTURES / source), checksums=checksums)
+        own = zarrify(str(paths.fixture(source)), checksums=checksums)
         opened = lambda s: {k for k in s.read_at_open if k.startswith(f"{SOURCE}/")}  # noqa: E731
         assert opened(store) == opened(own)
     out = refkv.zarr.store(store)
 
     if b.profile == "hdf5":
         assert zarr.open_group(out, mode="r").attrs.asdict() == {}
-        with h5py.File(FIXTURES / source) as f:
+        with h5py.File(paths.fixture(source)) as f:
             for image in options["images"]:
                 order = [image["dims"].index(d) for d in image["order"]]
                 got = read_array(out, f"{image['name']}/0")
@@ -272,13 +271,13 @@ def test_a_scale_that_is_not_positive_is_refused(scale):
 
 def test_an_hdf5_file_without_images_is_rejected():
     with pytest.raises(LayoutRejected, match="option images"):
-        zarrify(str(FIXTURES / "hdf5/nwb_ophys.nwb"), layout=Layout(OmeZarr06()))
+        zarrify(str(paths.fixture("hdf5/nwb_ophys.nwb")), layout=Layout(OmeZarr06()))
 
 
 def rejected(source: str, given: Json, match: str) -> None:
     """The plugin's `write` of the fixture `source` raises `Rejected`, its message matching."""
     plugin = OmeZarr06()
-    with read(str(FIXTURES / source)) as parsed, pytest.raises(Rejected, match=match):
+    with read(str(paths.fixture(source))) as parsed, pytest.raises(Rejected, match=match):
         plugin.write([parsed], plugin.options(given))
 
 
@@ -303,7 +302,7 @@ def test_an_array_of_strings_is_rejected():
 
 def test_a_format_it_does_not_read_is_rejected():
     with pytest.raises(LayoutRejected, match="does not read the mrc profile"):
-        zarrify(str(FIXTURES / "mrc/mrc_mode_int4_image.mrc"), layout=Layout(OmeZarr06()))
+        zarrify(str(paths.fixture("mrc/mrc_mode_int4_image.mrc")), layout=Layout(OmeZarr06()))
 
 
 @pytest.mark.parametrize(("source", "given", "checksums"), CASES, ids=[c[0] for c in CASES])
@@ -314,6 +313,6 @@ def test_it_never_asks_for_refkv_s_own_output(monkeypatch, source, given, checks
         raise AssertionError("refkv's own output was built")
 
     plugin = OmeZarr06()
-    with read(str(FIXTURES / source), checksums=checksums) as parsed:
+    with read(str(paths.fixture(source)), checksums=checksums) as parsed:
         monkeypatch.setattr(type(parsed), "_output_async", no_output)
         assert plugin.write([parsed], plugin.options(given))
