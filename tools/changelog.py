@@ -11,7 +11,9 @@ older than its changelog, the pointer to the history.
 With `--base`, a format's document whose text outside its changelog (and outside the blocks
 generated from the registry) differs from its text at the merge base of REF and HEAD must have a
 change file that the merge base does not: a change to a profile's normative text records itself.
-The merge base, not REF, so that a branch behind REF is not charged with REF's own changes. One
+The merge base, not REF, so that a branch behind REF is not charged with REF's own changes. A
+document that moved since is compared with its text at its old path, and a change file that moved
+is not one added, so that a move hides no change. One
 file per change, so that two PRs that change one document add two files rather than edit one
 paragraph.
 """
@@ -24,7 +26,6 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 
 import paths
 
@@ -160,47 +161,86 @@ def outside(text: str) -> str:
     return GENERATED.sub("", "\n".join(lines))
 
 
-def at(ref: str, path: Path) -> str | None:
-    rel = path.relative_to(ROOT).as_posix()
-    r = subprocess.run(["git", "show", f"{ref}:{rel}"], cwd=ROOT, capture_output=True, text=True, check=False)
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
+
+
+def at(ref: str, rel: str) -> str | None:
+    """The text of the file at `rel`, from the root, at `ref`, or None."""
+    r = git("show", f"{ref}:{rel}")
     return r.stdout if r.returncode == 0 else None
 
 
-def changes_at(ref: str, name: str) -> set[str]:
-    """The names of a document's change files at `ref`."""
-    r = subprocess.run(["git", "ls-tree", "--name-only", f"{ref}:{changes_dir(name)}"], cwd=ROOT,
-                       capture_output=True, text=True, check=False)
-    return set(r.stdout.split()) if r.returncode == 0 else set()
+@dataclass(frozen=True)
+class Since:
+    """A ref to compare the working tree with: the ref, the Markdown files it held, and each Markdown
+    file of the tree that git pairs with one the ref held elsewhere (its path, to its path then), so
+    that a document that moved since is compared with itself."""
+
+    ref: str
+    files: frozenset[str]
+    moved: dict[str, str]
+
+
+def since(ref: str) -> Since:
+    listed = git("ls-tree", "-r", "-z", "--name-only", ref)  # (ls-tree takes no `*.md` pathspec)
+    if listed.returncode != 0:
+        sys.exit(f"changelog: cannot list {ref}: {listed.stderr.strip()}")
+    status = git("diff", "-M", "-l0", "--name-status", "-z", ref, "--", "*.md")
+    if status.returncode != 0:
+        sys.exit(f"changelog: cannot compare the tree with {ref}: {status.stderr.strip()}")
+    fields, i = status.stdout.split("\0"), 0
+    moved: dict[str, str] = {}
+    while i + 1 < len(fields):
+        if fields[i].startswith("R"):
+            moved[fields[i + 2]] = fields[i + 1]
+            i += 3
+        else:
+            i += 3 if fields[i].startswith("C") else 2
+    return Since(ref, frozenset(f for f in listed.stdout.split("\0") if f.endswith(".md")), moved)
 
 
 def merge_base(ref: str) -> str:
     """The merge base of `ref` and HEAD: where the branch left `ref`, so what changed since it is the
     branch's own change."""
-    r = subprocess.run(["git", "merge-base", ref, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    r = git("merge-base", ref, "HEAD")
     if r.returncode != 0:
         sys.exit(f"changelog: no merge base of {ref} and HEAD (is the history shallow?): {r.stderr.strip()}")
     return r.stdout.strip()
 
 
-def unrecorded(ref: str, name: str, text: str, label: str | None = None) -> str | None:
-    """Why the change since `ref` (named `label` in the message) to the document of the format
-    `name`, whose text is now `text`, is not recorded, or None."""
-    old = at(ref, ROOT / paths.template("spec", name))
+def pointed(text: str, name: str, document: str) -> str | None:
+    """The change directory, from the root, that the pointer of the document of the format `name`
+    at `document` (with the text `text`) names, or None."""
+    m = re.search(rf"^{re.escape(POINTER)}\[changes/{re.escape(name)}/\]\(([^)\s]+)\)", text, re.MULTILINE)
+    return posixpath.normpath(posixpath.join(posixpath.dirname(document), m.group(1))) if m else None
+
+
+def unrecorded(base: Since, name: str, text: str, label: str | None = None) -> str | None:
+    """Why the change since `base` (named `label` in the message) to the document of the format
+    `name`, whose text is now `text`, is not recorded, or None. A document that moved since is
+    compared with its text at its old path, and its change files with the directory its pointer
+    named there (git's pairing of change files is no guide: they are short, so a move that rewrites
+    their links unpairs them, and many formats' directories hold a file of one name)."""
+    document = paths.template("spec", name)
+    was = base.moved.get(document, document)
+    old = at(base.ref, was)
     if old is None or outside(old) == outside(text):
         return None
-    if set(changes(name)) <= changes_at(ref, name):
-        return f"{name}.md: its text changed since {label or ref}, and no file was added to {changes_dir(name)}/"
+    there = pointed(old, name, was) or changes_dir(name)
+    if all(f"{there}/{f}" in base.files for f in changes(name)):  # no change file the base lacked
+        return f"{name}.md: its text changed since {label or base.ref}, and no file was added to {changes_dir(name)}/"
     return None
 
 
 def check(base: str | None) -> list[str]:
     out = []
-    since = merge_base(base) if base is not None else None
+    left = since(merge_base(base)) if base is not None else None
     documents = paths.each("spec", ROOT)
     for name, path in documents.items():
         text = path.read_text(encoding="utf-8")
         out += problems_of(name, text, changes(name))
-        if since is not None and (why := unrecorded(since, name, text, f"the merge base of {base} and HEAD")):
+        if left is not None and (why := unrecorded(left, name, text, f"the merge base of {base} and HEAD")):
             out.append(why)
     for name, (path, version) in HUBS.items():
         out += hub_problems(name, path, version)

@@ -5,7 +5,7 @@ import re
 import subprocess
 
 import changelog
-import paths  # after changelog, which puts tools/ on the path
+import paths
 import pytest
 
 HEAD = "# X\n\nIntro.\n\nConvention version: 0 · UUID: `u` ·\nSchema: [schema.json](x/schema.json)\n\n"
@@ -87,12 +87,40 @@ def test_a_change_with_no_file_added(tmp_path, monkeypatch):
     run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
     path.write_text(doc(POINTER, ADDED, body=BODY.replace("old", "new")), encoding="utf-8")
-    assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) is None
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
     path.write_text(doc(POINTER, ADDED, body=BODY + "More text.\n"), encoding="utf-8")
-    assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) == (
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) == (
         f"x.md: its text changed since HEAD, and no file was added to {paths.template('changes', 'x')}/")
     (changes / "2026-11-01-y.md").write_text("Changed 2026-11-01: y.\n", encoding="utf-8")
-    assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) is None
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
+
+
+def test_a_document_that_moved(tmp_path, monkeypatch):
+    """A document and its change files that moved since the base: compared with themselves there."""
+    run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,  # noqa: E731
+                                    check=True, capture_output=True)
+    run("init", "-q")
+    (tmp_path / "old" / "changes").mkdir(parents=True)
+    old_pointer = f"{changelog.POINTER}[changes/x/](changes/), one file per change."  # to old/changes/
+    (tmp_path / "old" / "x.md").write_text(doc(old_pointer, ADDED), encoding="utf-8")
+    for f in ("2026-10-30-shared.md", "2026-10-30-w.md", "2026-10-31-x.md"):
+        (tmp_path / "old" / "changes" / f).write_text(f"Changed 2026-10-30: {f}.\n", encoding="utf-8")
+    (tmp_path / "other").mkdir()  # another document's changes, every name x has and the one x's next one has
+    for f in ("2026-10-30-shared.md", "2026-10-30-w.md", "2026-10-31-x.md", "2026-11-01-y.md", "2026-11-02-z.md"):
+        (tmp_path / "other" / f).write_text(f"Changed 2026-10-30: {f}.\n", encoding="utf-8")
+    run("add", ".")
+    run("commit", "-qm", "x")
+    path, changes = tmp_path / paths.template("spec", "x"), tmp_path / paths.template("changes", "x")
+    for there, here in (("old/x.md", path), ("old/changes", changes)):
+        here.parent.mkdir(parents=True, exist_ok=True)
+        run("mv", there, here.relative_to(tmp_path).as_posix())
+    monkeypatch.setattr(changelog, "ROOT", tmp_path)
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
+    path.write_text(doc(POINTER, ADDED, body=BODY + "More text.\n"), encoding="utf-8")
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) == (
+        f"x.md: its text changed since HEAD, and no file was added to {paths.template('changes', 'x')}/")
+    (changes / "2026-11-01-y.md").write_text("Changed 2026-11-01: y.\n", encoding="utf-8")
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
 
 
 def branch_behind_main(tmp_path, monkeypatch):
