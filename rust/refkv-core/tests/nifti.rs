@@ -3,6 +3,8 @@
 mod common;
 
 use refkv_core::run::step::Step;
+use std::collections::BTreeMap;
+use std::path::Path;
 use refkv_core::formats::nifti::Nifti;
 use refkv_core::out::Part;
 use refkv_core::run::Format;
@@ -154,7 +156,7 @@ fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
     }
     assert!(reads.iter().all(|&(o, n)| o + n <= 1 << 16 || (o, n) == (size - 4, 4)), "{reads:?}");
     let facts = parser.finish().unwrap().description;
-    assert_eq!(facts["gzip"]["skip"], 352);
+    assert_eq!(facts.gzip.map(|g| g.skip), Some(352));
 }
 
 /// Every accepted fixture's description (spec/zarrify/nifti.md §7.6
@@ -200,4 +202,34 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         assert_eq!(s.map.element[0].map(u64::from), elements["voxels"].as_u64(), "{key}");
     }
     assert_eq!((single, gzipped, pairs), (70, 5, 9));
+}
+
+/// The keys a host's listing ignored reach the description as its last member, `ignored`, and
+/// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
+#[test]
+fn the_ignored_keys_are_the_descriptions_last_member() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nifti");
+    let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
+        .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
+    let key = "nifti_pair_edge_chunk.hdr";
+    let ignored = vec!["a/./b".to_string(), "c//".to_string()];
+    let mut run = StoreRun::new(StoreFormat::Nifti, vec![(key.to_string(), files[key].len() as u64)], 4).unwrap();
+    run.ignore(ignored.clone(), Vec::new()).unwrap();
+    while let Some(reqs) = run.poll().unwrap() {
+        if reqs.is_empty() {
+            for k in run.probes().to_vec() {
+                run.found(files.get(&k).map(|d| d.len() as u64)).unwrap();
+            }
+            continue;
+        }
+        for (k, q) in reqs.iter().enumerate() {
+            let data = &files[&q.key];
+            run.complete(k, q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect()).unwrap();
+        }
+    }
+    let parsed = run.finish().unwrap();
+    assert_eq!(parsed.description.unlisted().ignored, ignored);
+    let description = parsed.description.to_json().unwrap();
+    let (last, value) = description.as_object().unwrap().iter().last().unwrap();
+    assert_eq!((last.as_str(), value), ("ignored", &serde_json::json!(ignored)));
 }

@@ -13,6 +13,7 @@ use crate::error::Error;
 
 use super::vsi::object_url;
 use super::{key, n};
+use crate::formats::envi::description::Description;
 use crate::formats::envi::stored_axes;
 use crate::ir::Ir;
 use crate::out::{array_json, bytes_codec, gzip_codecs, image_ome, root_json, Out, Part};
@@ -22,9 +23,20 @@ use serde_json::{json, Map, Value as J};
 /// The image's axes, and the ENVI axis each is.
 const AXES: [(&str, &str); 3] = [("c", "band"), ("y", "line"), ("x", "sample")];
 
-/// The ENVI convention's image of a raster, decided from the parser's description.
+/// The ENVI convention's image of a raster, decided from the parser's description: refkv's plan
+/// of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Image {
+    /// the array's shape and chunk shape, along the image's axes `c`, `y`, `x`
+    pub shape: Vec<u64>,
+    pub chunk_shape: Vec<u64>,
+    /// the array's Zarr data type, the interleave and the compression (`gzip` or `none`), as the
+    /// root's source metadata names them
+    pub data_type: &'static str,
+    pub interleave: String,
+    pub compression: &'static str,
+    /// the data's (start, length) in the data file
+    pub data_range: (u64, u64),
     /// the root's source metadata (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#51-the-root>)
     pub own: J,
     /// the array's document, `0/zarr.json` (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>),
@@ -44,21 +56,21 @@ pub struct Image {
 /// type of the `data type` code (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#3-data-types>),
 /// the axes `c`, `y`, `x` stored in the interleave's order, the codecs, the chunk cut and the fill
 /// value. An error for a description no valid parse returns.
-pub fn image(d: &J) -> crate::error::Res<Image> {
+pub fn image(d: &Description) -> crate::error::Res<Image> {
     let rules = crate::rules::of("envi");
-    let code = n(&d["data_type"]);
+    let code = d.data_type;
     let spec = rules.entry("types", &code.to_string()).ok_or_else(|| Error::internal(format!("no ENVI data type {code}")))?;
     let data_type = spec["dtype"].as_str().ok_or_else(|| Error::internal("a data type of no Zarr data type"))?;
     let item = n(&spec["bytes"]);
-    let endian = if n(&d["byte_order"]) == 1 { "big" } else { "little" };
-    let interleave = d["interleave"].as_str().ok_or_else(|| Error::internal("no interleave"))?;
-    let gzip = n(&d["file_compression"]) == 1;
-    let offset = n(&d["header_offset"]);
-    let (start, length) = (n(&d["data_range"][0]), n(&d["data_range"][1]));
+    let endian = if d.byte_order == 1 { "big" } else { "little" };
+    let interleave = d.interleave.as_str();
+    let gzip = d.file_compression == 1;
+    let offset = d.header_offset;
+    let [start, length] = d.data_range;
     let size_of = |envi: &str| match envi {
-        "band" => n(&d["bands"]),
-        "line" => n(&d["lines"]),
-        _ => n(&d["samples"]),
+        "band" => d.bands,
+        "line" => d.lines,
+        _ => d.samples,
     };
 
     // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>):
@@ -96,23 +108,27 @@ pub fn image(d: &J) -> crate::error::Res<Image> {
         })
         .collect();
 
-    let data_key = d["data_file"]["key"].as_str().ok_or_else(|| Error::internal("no data file"))?.to_string();
+    let data_key = d.data_file.key.clone();
+    let compression = if gzip { "gzip" } else { "none" };
     let mut own = Map::new();
-    own.insert("fields".into(), d["fields"].clone());
-    own.insert("comments".into(), d["comments"].clone());
+    own.insert("fields".into(), d.fields.clone());
+    own.insert("comments".into(), d.comments.clone());
     own.insert("data_type".into(), json!(data_type));
     own.insert("interleave".into(), json!(interleave));
     if item > 1 {
         own.insert("byte_order".into(), json!(endian));
     }
-    own.insert("compression".into(), json!(if gzip { "gzip" } else { "none" }));
+    own.insert("compression".into(), json!(compression));
     own.insert("data_file".into(), json!(data_key));
-    let header_key = d["header_file"]["key"].as_str().ok_or_else(|| Error::internal("no header file"))?.to_string();
-    Ok(Image { own: J::Object(own), array, chunks, header_key, data_key })
+    let header_key = d.header_file.key.clone();
+    Ok(Image {
+        shape, chunk_shape, data_type, interleave: interleave.to_string(), compression, data_range: (start, length),
+        own: J::Object(own), array, chunks, header_key, data_key,
+    })
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let img = image(description)?;
+/// The output of the raster `img` is the image of (`image`).
+pub fn project(ir: &Ir, img: &Image, url: &str) -> crate::error::Res<Out> {
     let scales = json!([1, 1, 1]);
     let axes: Vec<&str> = AXES.iter().map(|x| x.0).collect();
     let ome = image_ome(&axes, &Map::new(), &[scales], None, None)?;
@@ -120,7 +136,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     out.json("zarr.json", &root_json(ome, "envi", &object_url(url, &img.header_key), Some(img.own.clone())));
     out.json("0/zarr.json", &img.array);
 
-    let (start, length) = (n(&description["data_range"][0]), n(&description["data_range"][1]));
+    let (start, length) = img.data_range;
     let mut refs = Refs::new(ir, out);
     for (coords, (offset, len)) in &img.chunks {
         refs.chunk(key("0/c/", *coords), start, length, 0, Some(vec![Part::Obj(img.data_key.clone(), *offset, *len)]))?;
@@ -129,17 +145,11 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     for k in out.entries.iter().map(|e| &e.0).chain(out.refs.iter().map(|r| &r.0)) {
         super::store::check_key(k)?;
     }
-    let shape = img.array["shape"].as_array().cloned().unwrap_or_default();
-    let sizes_by: Map<String, J> = axes.iter().zip(shape).map(|(x, s)| (x.to_string(), s)).collect();
+    let sizes_by: Map<String, J> = axes.iter().zip(&img.shape).map(|(x, s)| (x.to_string(), json!(s))).collect();
     out.summary = json!({
-        "sizes": sizes_by, "dataType": img.array["data_type"], "interleave": img.own["interleave"],
-        "compression": img.own["compression"], "dataFile": img.data_key,
-        "chunkShape": img.array["chunk_grid"]["configuration"]["chunk_shape"], "chunks": img.chunks.len(),
+        "sizes": sizes_by, "dataType": img.data_type, "interleave": img.interleave,
+        "compression": img.compression, "dataFile": img.data_key,
+        "chunkShape": img.chunk_shape, "chunks": img.chunks.len(),
     });
     Ok(out)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url)
 }

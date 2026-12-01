@@ -13,14 +13,13 @@ use crate::error::Error;
 
 use super::vsi::object_url;
 use super::{along, contiguous, header_json, image_axes, n, Copied};
-use crate::infra::gz;
 use crate::ir::Ir;
+use crate::formats::nifti::description::Description;
 use crate::formats::nifti::header;
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, GZIP_LEVEL, RGBA};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
-use std::borrow::Cow;
 
 /// The most bytes of a chunk of the image (spec/zarrify/nifti.md §4.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#41-the-array>).
@@ -51,6 +50,35 @@ struct Cut {
     chunks: Vec<(Vec<u64>, Chunk)>,
 }
 
+/// refkv's plan of a file or a pair: the voxel data's range (a pair's in its image file) and its
+/// cut, made once for `reads` and once for `project`.
+pub struct Plan {
+    /// the voxel data's (offset, length): in the IR's source, or a pair's image file
+    pub voxels: (u64, u64),
+    /// the array's axes
+    pub axes: Vec<&'static str>,
+    /// the voxels' axes in file order, and their sizes
+    pub stored: Vec<&'static str>,
+    pub shape: Vec<u64>,
+    /// the bytes of an element of the stored array
+    pub item: u64,
+    pub grid: Vec<u64>,
+    pub chunks: Vec<(Vec<u64>, Chunk)>,
+}
+
+/// refkv's plan of the input the description describes.
+pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let (raw, voxels) = parts(ir, description)?;
+    let h = header(raw, description.version);
+    // a store IR's offsets are virtual: a pair's voxels are given in the image file's
+    let (vox, length) = match description.data_key {
+        Some(_) => (description.voxels.offset, description.voxels.bytes),
+        None => (ir.start[voxels as usize], ir.len[voxels as usize]),
+    };
+    let Cut { axes, stored, shape, item, grid, chunks } = cut(&h, (vox, length), description.gzip.is_some(), chunking)?;
+    Ok(Plan { voxels: (vox, length), axes, stored, shape, item, grid, chunks })
+}
+
 fn cut(h: &Header, (vox, length): (u64, u64), gzipped: bool, chunking: &Chunking) -> crate::error::Res<Cut> {
     let dim: Vec<i64> = h.values("dim").iter().map(|x| x.i()).collect();
     let nd = dim[0];
@@ -78,13 +106,16 @@ fn cut(h: &Header, (vox, length): (u64, u64), gzipped: bool, chunking: &Chunking
 }
 
 /// The header's bytes (in the description, of a gzipped file) and the voxel data's element.
-fn parts<'a>(ir: &'a Ir, description: &J) -> crate::error::Res<(Cow<'a, [u8]>, u32)> {
-    let elements = &description["elements"];
-    let raw = match gz::head_of(description) {
-        Some(head) => Cow::Owned(head),
-        None => Cow::Borrowed(ir.value_bytes(n(&elements["header"]) as u32).ok_or_else(|| Error::internal("the header is not held"))?),
+fn parts<'a>(ir: &'a Ir, description: &'a Description) -> crate::error::Res<(&'a [u8], u32)> {
+    let elements = &description.elements;
+    let raw = match &description.gzip {
+        Some(g) => g.head.as_slice(),
+        None => {
+            let header = elements.header().ok_or_else(|| Error::internal("the header is not held"))?;
+            ir.value_bytes(header).ok_or_else(|| Error::internal("the header is not held"))?
+        }
     };
-    Ok((raw, n(&elements["voxels"]) as u32))
+    Ok((raw, elements.voxels()))
 }
 
 /// The image file's ranges of the edge chunks a pair's projection copies (§7.2
@@ -97,25 +128,18 @@ pub fn copy_ranges(h: &Header, vox: u64, chunking: &Chunking) -> crate::error::R
 
 /// The source's ranges of the edge chunks the projection copies (§7.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>).
-pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-    let (raw, voxels) = parts(ir, description)?;
-    let h = header(&raw, n(&description["version"]) as u8);
-    let c = cut(&h, (ir.start[voxels as usize], ir.len[voxels as usize]), description["gzip"].is_object(), chunking)?;
-    Ok(contiguous::copy_reads(&c.chunks).collect())
+pub fn reads(plan: &Plan) -> Vec<(u64, u64)> {
+    contiguous::copy_reads(&plan.chunks).collect()
 }
 
-/// The output of the input `description` describes; `description` also holds the run's options.
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+/// The output of the input `description` describes, as `plan` cuts it.
+pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let (raw, voxels) = parts(ir, description)?;
-    let version = n(&description["version"]) as u8;
-    let h = header(&raw, version);
+    let version = description.version;
+    let h = header(raw, version);
     let form = ir.form_id(voxels).ok_or_else(|| Error::internal("the voxels have no form"))?;
-    // a store IR's offsets are virtual: a pair's voxels are given in the image file's
-    let data_key = description["data_key"].as_str();
-    let (vox, length) = match data_key {
-        Some(_) => (n(&description["voxels"]["offset"]), n(&description["voxels"]["bytes"])),
-        None => (ir.start[voxels as usize], ir.len[voxels as usize]),
-    };
+    let data_key = description.data_key.as_deref();
+    let (vox, length) = plan.voxels;
     let dim: Vec<i64> = h.values("dim").iter().map(|x| x.i()).collect();
     let c = if dim[0] >= 5 { dim[5] as u64 } else { 1 };
     let spec = &crate::rules::of("nifti").table("datatypes")[h.get("datatype").i().to_string()];
@@ -200,7 +224,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     }
 
     // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#41-the-array>)
-    let Cut { axes, stored, shape: stored_shape, item, grid, chunks } = cut(&h, (vox, length), description["gzip"].is_object(), chunking)?;
+    let Plan { axes, stored, shape: stored_shape, item, grid, chunks, .. } = plan;
     let shape_of = |a: &str| stored_shape[stored.iter().position(|s| *s == a).unwrap()];
     let pos = |a: &str| stored.iter().position(|s| *s == a).unwrap();
     let chunk_shape: Vec<u64> = axes.iter().map(|a| grid[pos(a)]).collect();
@@ -224,14 +248,14 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     if let Some(a) = affine {
         own.insert("affine".into(), json!({"form": a, "applied": placed.is_some()}));
     }
-    let gzip = &description["gzip"];
-    if gzip.is_object() {
-        own.insert("gzip".into(), json!({"skip": gzip["skip"], "extender": description["extender"], "extensions": gzip["extensions"]}));
+    let gzip = description.gzip.as_ref();
+    if let Some(g) = gzip {
+        own.insert("gzip".into(), json!({"skip": g.skip, "extender": description.extender, "extensions": g.extensions}));
     }
     if let Some(key) = data_key {
         own.insert("data_file".into(), json!(key));
     }
-    let source_url = description["header_key"].as_str().map_or(url.to_string(), |k| object_url(url, k));
+    let source_url = description.header_key.as_deref().map_or(url.to_string(), |k| object_url(url, k));
     let mut out = Out::new(url);
     out.json("zarr.json", &root_json(ome, "nifti", &source_url, Some(J::Object(own))));
     let mut codecs = Vec::new();
@@ -240,8 +264,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
         codecs.push(json!({"name": "transpose", "configuration": {"order": order}}));
     }
     codecs.push(bytes_codec(item, endian));
-    if gzip.is_object() {
-        codecs.extend(gzip_codecs(n(&gzip["skip"]), GZIP_LEVEL));
+    if let Some(g) = gzip {
+        codecs.extend(gzip_codecs(g.skip, GZIP_LEVEL));
     }
     let mut array = array_json(&shape, data_type, json!(chunk_shape), J::Array(codecs), &axes);
     if complex {
@@ -258,7 +282,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let mut out = refs.out;
     let sizes: Map<String, J> = axes.iter().map(|a| (a.to_string(), json!(shape_of(a)))).collect();
     // whether the extender says extensions follow; a pair's header file may have none
-    let extended = description["extender"][0].as_u64().is_some_and(|b| b != 0);
+    let extended = description.extender.as_ref().and_then(|e| e.first()).is_some_and(|&b| b != 0);
     let mut summary = json!({
         "version": version, "byteOrder": endian, "sizes": sizes, "dataType": data_type, "color": color,
         "chunkShape": chunk_shape, "chunks": count,
@@ -268,7 +292,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     if let Some(key) = data_key {
         summary["dataFile"] = json!(key);
     }
-    if gzip.is_object() {
+    if gzip.is_some() {
         summary["gzip"] = json!(true);
     }
     out.summary = summary;
@@ -281,6 +305,6 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
 /// store URL `url`: the single file's, of the image file's voxels, with the header file's URL as its
 /// source's. `copied` holds the edge chunks the store run read, by their (offset, length) in the
 /// image file.
-pub fn store_project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url, copied, chunking)
+pub fn store_project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+    project(ir, description, plan, url, copied)
 }
