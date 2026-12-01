@@ -176,12 +176,12 @@ compares every dataset with h5py's values, every reference with h5py's
 dereferenced objects, and each NWB file read by `NWBZarrIO` with the same
 file read by `NWBHDF5IO`. The Rust tests check that every fixture's IR
 partitions the file (its leaves rebuild it byte for byte,
-[rust/refkv-ir/tests/partition.rs](../../../rust/refkv-ir/tests/partition.rs)); `test_zarrify_conventions.py` checks that the browser
+[rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)); `test_zarrify_conventions.py` checks that the browser
 implementation's output is the same. The public files of
 [corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt) were checked
 against h5py the same way.
 
 - Convention and profile: [spec/zarrify/hdf5.md](../../../spec/zarrify/hdf5.md)
-- Rust core: [rust/refkv-ir/src/hdf5/](../../../rust/refkv-ir/src/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-ir/src/project/hdf5.rs](../../../rust/refkv-ir/src/project/hdf5.rs)
+- Rust core: [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-core/src/formats/hdf5/project.rs](../../../rust/refkv-core/src/formats/hdf5/project.rs)
 - Fixtures: [fixtures/hdf5/](../../../fixtures/hdf5/)
 - Design: [design/plans/nwb.md](../../../design/plans/nwb.md)

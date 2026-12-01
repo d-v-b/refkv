@@ -1816,10 +1816,10 @@ chunks the root’s source metadata holds (<a class="reference internal" href="#
 the frames’ layout and data type, the loops’ order, the positions and frames, the calibration,
 scales, units and stage translations, and the channels are refkv’s <strong>plan</strong> of the file, made from
 the description alone by the function the convention’s projection calls, with the schema’s own
-derived quantities (<code class="docutils literal notranslate"><span class="pre">schema/nd2.json</span></code>’s <code class="docutils literal notranslate"><span class="pre">derive</span></code>); the projection makes the rest. A layout that
-wants another image makes its own from the description. The parser still checks the file with the
-same quantities (<a class="reference internal" href="#rejection">§7.2</a>), so a description it returns has a plan. The description is
-a JSON object:</p>
+derived quantities (<code class="docutils literal notranslate"><span class="pre">derive</span></code> in the source model, <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/nd2/schema.json</span></code>);
+the projection makes the rest. A layout that wants another image makes its own from the description.
+The parser still checks the file with the same quantities (<a class="reference internal" href="#rejection">§7.2</a>), so a description
+it returns has a plan. The description is a JSON object:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>

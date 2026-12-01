@@ -22,7 +22,7 @@ seconds (at spec/zarrify.md revision 16); the tiles are read from the IDR's serv
 for them.
 
 TIFF files are zarrified by refkv's Rust core,
-[rust/refkv-ir](../../../rust/refkv-ir/), the same code in Python and (built
+[rust/refkv-core](../../../rust/refkv-core/), the same code in Python and (built
 for WebAssembly) in the browser: it parses the file into an intermediate
 representation (IR), plans the range requests, and projects the IR onto the
 TIFF convention. Installing refkv builds it, which needs a Rust toolchain
@@ -325,8 +325,8 @@ frozen reference: the Python TIFF profile refkv shipped before the core.
 
 - Profile: [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile); convention:
   [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md)
-- Rust core: [rust/refkv-ir/src/tiff.rs](../../../rust/refkv-ir/src/tiff.rs)
-  (the parser) and [rust/refkv-ir/src/project/tiff.rs](../../../rust/refkv-ir/src/project/tiff.rs)
+- Rust core: [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/tiff/project.rs](../../../rust/refkv-core/src/formats/tiff/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

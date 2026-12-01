@@ -742,7 +742,7 @@ raising <code class="docutils literal notranslate"><span class="pre">max_get_byt
 </div>
 <p>In a clone of this repository, after <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code>, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">refkv</span> <span class="pre">zarrify</span> <span class="pre">&lt;url</span> <span class="pre">or</span> <span class="pre">path&gt;</span> <span class="pre">out.vzip</span></code> or <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">zarrify</span> <span class="pre">&lt;url</span> <span class="pre">or</span> <span class="pre">path&gt;</span> <span class="pre">out.vzip</span></code> runs the clone’s code.</p>
 <p>Every format is zarrified by refkv’s Rust core,
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-ir">rust/refkv-ir</a>, part of the refkv
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core">rust/refkv-core</a>, part of the refkv
 distribution: the wheels on PyPI hold it as the Python module <code class="docutils literal notranslate"><span class="pre">refkv._core</span></code>
 (a build from source, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> in a clone included, compiles it, which needs
 a Rust toolchain). The core parses the file into an intermediate representation (IR),
@@ -928,7 +928,7 @@ display. Of a hierarchy that is not an OME-Zarr image (an HDF5 file, a
 Zarr v2 or N5 store without one), the page shows the arrays Neuroglancer
 can: two or more axes, a data type it has (not <code class="docutils literal notranslate"><span class="pre">float64</span></code> or <code class="docutils literal notranslate"><span class="pre">int64</span></code>) and
 codecs the fork decodes; an HDF5 file’s images first. A local build of the demo (<code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">js::build</span> <span class="pre">&amp;&amp;</span> <span class="pre">node</span> <span class="pre">demo/serve.mjs</span> <span class="pre">8080</span></code>; the build compiles the Rust core
-to WebAssembly first, <code class="docutils literal notranslate"><span class="pre">dist/refkv_ir.wasm</span></code>, so it needs a Rust toolchain
+to WebAssembly first, <code class="docutils literal notranslate"><span class="pre">dist/refkv_core.wasm</span></code>, so it needs a Rust toolchain
 with the <code class="docutils literal notranslate"><span class="pre">wasm32</span></code> target) shows a change before it is deployed.</p></li>
 <li><p>The host must allow cross-origin reads (CORS), and so must the host of a
 shared archive. zenodo.org, ftp.ebi.ac.uk,
@@ -1124,7 +1124,7 @@ is <code class="docutils literal notranslate"><span class="pre">ref</span></code
 write. <code class="docutils literal notranslate"><span class="pre">py</span></code> and <code class="docutils literal notranslate"><span class="pre">web</span></code> are compared entirely, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included, which shows that the
 two hosts drive the core alike. The IR itself is internal and is not in the archive: the
 Rust core’s tests check that every IR’s leaves partition its source
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/tests/partition.rs">rust/refkv-ir/tests/partition.rs</a>;
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/tests/partition.rs">rust/refkv-core/tests/partition.rs</a>;
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/HARNESS.md">HARNESS.md</a>). The
 pixels are checked separately, per format, against an independent reader;
 each README says which.</p>

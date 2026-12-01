@@ -631,10 +631,10 @@ files of the bucket (two and four channels, padded and not, one and two
 keyframes) match the same way. <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_h5j_stored.py</span></code> checks the
 stored-array descriptions against h5py and ffmpeg’s demuxer and decoder. The
 Rust tests check that every fixture’s IR partitions the file (its leaves rebuild it byte for
-byte, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/tests/partition.rs">rust/refkv-ir/tests/partition.rs</a>).</p>
+byte, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/tests/partition.rs">rust/refkv-core/tests/partition.rs</a>).</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../../../spec/zarrify/h5j.html"><span class="std std-doc">spec/zarrify/h5j.md</span></a></p></li>
-<li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/src/h5j.rs">rust/refkv-ir/src/h5j.rs</a>, the HDF5 parser’s last phase, and the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/src/project/h5j.rs">rust/refkv-ir/src/project/h5j.rs</a></p></li>
+<li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/h5j/mod.rs">rust/refkv-core/src/formats/h5j/mod.rs</a>, the HDF5 parser’s last phase, and the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/h5j/project.rs">rust/refkv-core/src/formats/h5j/project.rs</a></p></li>
 <li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/h5j">fixtures/h5j/</a></p></li>
 <li><p>Design: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/plans/h5j.md">design/plans/h5j.md</a></p></li>
 </ul>

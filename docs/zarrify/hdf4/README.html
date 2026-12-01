@@ -662,11 +662,11 @@ does the same through the browser code; given a directory, it checks the files o
 datasets of GDAL’s 7 HDF4 samples and MO36’s <code class="docutils literal notranslate"><span class="pre">Calibration</span></code> table, and every SD
 dataset and table of the HDF4 library’s test files that pyhdf reads, match. The Rust tests check that every
 fixture’s IR partitions the file (its leaves rebuild it byte for byte,
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/tests/partition.rs">rust/refkv-ir/tests/partition.rs</a>) and parse
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/tests/partition.rs">rust/refkv-core/tests/partition.rs</a>) and parse
 thousands of corrupted copies without a panic.</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../../../spec/zarrify/hdf4.html"><span class="std std-doc">spec/zarrify/hdf4.md</span></a></p></li>
-<li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-ir/src/hdf4">rust/refkv-ir/src/hdf4/</a>, the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/src/project/hdf4.rs">rust/refkv-ir/src/project/hdf4.rs</a></p></li>
+<li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/hdf4">rust/refkv-core/src/formats/hdf4/</a>, the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/hdf4/project.rs">rust/refkv-core/src/formats/hdf4/project.rs</a></p></li>
 <li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/hdf4">fixtures/hdf4/</a></p></li>
 <li><p>Design: design/plans/hdf4.md (<a class="reference external" href="https://github.com/d-v-b/refkv/pull/326">#326</a>)</p></li>
 </ul>
