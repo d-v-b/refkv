@@ -151,6 +151,10 @@ def validate(entries: list[dict]) -> list[dict]:
         values = [e[key] for e in entries]
         if len(set(values)) != len(values):
             raise ValueError(f"two entries share a {key}")
+    # the Python classes and build.rs's variants join the name's words, so `hdf-5` would be `hdf5`'s
+    joined = [class_name(e["name"], "") for e in entries]
+    if len(set(joined)) != len(joined):
+        raise ValueError("two entries' names join to one class name (their words, capitalized)")
     return entries
 
 

@@ -34,14 +34,35 @@ def test_new_format_refuses_a_name_that_is_no_format_s(tmp_path: Path, name: str
     assert _tree(tmp_path) == []
 
 
-@pytest.mark.parametrize("name", ["3d", "type", "mod", "if", "async"])
+@pytest.mark.parametrize("name", ["3d", "type", "mod", "async", "def", "class", "lambda"])
 def test_new_format_refuses_a_name_no_module_can_have(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="its module's name"):
         new_format.create(name, tmp_path)
     assert _tree(tmp_path) == []
 
 
-@pytest.mark.parametrize("kind", ["profile", "core", "python", "core_tests", "fixtures"])
+def test_new_format_refuses_a_name_whose_words_join_as_a_format_s(tmp_path: Path) -> None:
+    planted = tmp_path / paths.template("profile", "hdf5")
+    planted.parent.mkdir(parents=True)
+    planted.touch()
+    with pytest.raises(ValueError, match="is the format hdf5's"):
+        new_format.create("hdf-5", tmp_path)
+    assert _tree(tmp_path) == ["formats/", "formats/hdf5/", "formats/hdf5/profile.json"]
+
+
+@pytest.mark.parametrize("module", ["rust/refkv-core/src/project/tiled.rs", "rust/refkv-core/tests/common/"])
+def test_new_format_refuses_a_name_a_core_module_beside_its_own_has(tmp_path: Path, module: str) -> None:
+    # a module of the core where the format's projection or integration test is mounted beside it
+    planted = tmp_path / module
+    planted.parent.mkdir(parents=True)
+    planted.mkdir() if module.endswith("/") else planted.touch()
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match="is a module's in"):
+        new_format.create(Path(module).stem, tmp_path)
+    assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("kind", ["profile", "core", "python", "binding", "fixtures"])
 def test_new_format_refuses_a_format_that_exists(tmp_path: Path, kind: str) -> None:
     # any of the format's homes or files
     planted = tmp_path / paths.template(kind, "my-fmt")

@@ -1,7 +1,7 @@
 """Create a new format's directories: `just new-format <p>`, or `python tools/new_format.py <p>`.
 
 A format's files have three homes (design/ARCHITECTURE.md §7
-<https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#7-layout>): `formats/<p>/`, its
+<https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#7-repository-layout>): `formats/<p>/`, its
 Rust module `rust/refkv-core/src/formats/<m>/`, and its Python package
 `python/src/refkv/formats/<m>/`. This creates the first two, and each directory below them that
 `paths.TEMPLATES` names (a template with no suffix names a directory, and one with a suffix a file,
@@ -14,8 +14,13 @@ local convenience until the files of docs/contributing/adding-a-format.md fill t
 package is not created: a format needs one only for Python code of its own, which most have none
 of.
 
-It refuses a name the registry would refuse (`profiles.NAME`), a name whose module (`<m>`) cannot
-name a Rust or Python module, and a format any of whose homes or files exist.
+It refuses a name the registry would refuse (`profiles.NAME`, and a name whose words join as an
+existing format's do, as its classes are named); a name whose module (`<m>`) Rust or Python cannot
+import, or that a module of the core already has where the format's are mounted beside it; and a
+format any of whose homes or files exist.
+
+A dataset layout (a registry entry of kind `layout`, such as `mrc-dataset`) has no Rust module:
+remove its directory.
 """
 
 from __future__ import annotations
@@ -45,8 +50,8 @@ LATER = {
 
 
 def homes(p: str) -> list[str]:
-    """The two homes of the format `p` that every format has, relative to the root: its directory
-    of everything that is not shipped code, and its Rust module's."""
+    """The two homes of the format `p` that every format but a dataset layout has, relative to the
+    root: its directory of everything that is not shipped code, and its Rust module's."""
     return [Path(paths.template("profile", p)).parent.as_posix(), paths.template("core", p)]
 
 
@@ -69,10 +74,18 @@ def refusal(p: str, root: Path = paths.ROOT) -> str | None:
     m = paths.module(p)
     if not m.isidentifier() or keyword.iskeyword(m) or m in RUST_KEYWORDS:
         return f"{p!r}: its module's name, {m!r}, is not one Rust and Python can import"
-    taken = sorted({*homes(p), paths.template("python", p), *(paths.template(kind, p) for kind in paths.TEMPLATES)})
-    if found := [t for t in taken if (root / t).exists()]:
-        more = f", and {len(found) - 1} more of its paths" if len(found) > 1 else ""
-        return f"{p}: the format exists ({found[0]}{more})"
+    if found := [h for h in (*homes(p), paths.template("python", p)) if (root / h).exists()]:
+        return f"{p}: the format exists ({', '.join(found)})"
+    joined = profiles.class_name(p, "")
+    if other := [n for n in paths.each("profile", root) if profiles.class_name(n, "") == joined]:
+        return f"{p}: its classes' and variants' name, {joined!r}, is the format {other[0]}'s"
+    # the core's modules beside which its own are mounted: a format's projection in `crate::project`,
+    # and its integration test beside the others (and their `common` module)
+    for d in (paths.rel(paths.CORE / "src" / "project"), Path(paths.template("core_tests", p)).parent.as_posix()):
+        if (root / d / f"{m}.rs").exists() or (root / d / m).is_dir():
+            return f"{p}: its module's name, {m!r}, is a module's in {d}"
+    if found := [t for kind in paths.TEMPLATES if (root / (t := paths.template(kind, p))).exists()]:
+        return f"{p}: the format exists ({', '.join(found)})"
     return None
 
 

@@ -43,7 +43,7 @@ and [§5](#5-how-to-test-the-proposal) are that review as it stood then.
 [§3](#3-proposal-an-intermediate-representation) and
 [§6](#6-open-questions) describe the design as built, and say where it departs
 from the proposal. [IR_NOTES.md](IR_NOTES.md) is the log of how it got there.
-[§7](#7-layout), added on 2026-12-01, describes the repository's layout as it is now.
+[§7](#7-repository-layout), added on 2026-12-01, describes the repository's layout as it is now.
 
 ## 1. Verdict
 
@@ -431,10 +431,11 @@ All four are decided; the first two were reversed on 2026-11-29.
    An object need not be referenced whole, as the question assumed: it may be held or
    described in place too ([§3.2](#32-the-ir)).
 
-## 7. Layout
+## 7. Repository layout
 
 Written 2026-12-01, when d-v-b/refkv#459 reorganized the repository by format. Unlike the
-rest of this document, this section describes the repository as it is, and is kept current.
+rest of this document, this section describes the repository as it is, and is kept current. (A
+"layout" elsewhere in refkv is an output's: a layout plugin, or the registry's kind `layout`.)
 
 **What refkv is for.** refkv presents files and chunked stores in many formats as Zarr
 hierarchies whose chunks are references to the source's bytes, and saves each as a small
@@ -450,15 +451,19 @@ three homes, each one directory:
 | home | what it holds |
 |---|---|
 | `formats/<p>/` | everything of the format that is not shipped code: its registry entry, document (`spec.md`), stored arrays, description, source metadata and source-model notes, changes, user docs, demo example, fixtures and their generators, conformance data (corpus, rejects, revised fixtures, output manifest), Python tests, JS tests and pixel check, and an optional plan |
-| `rust/refkv-core/src/formats/<m>/` | its Rust code: `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
+| `rust/refkv-core/src/formats/<m>/` | its Rust code (none for a dataset layout, such as `mrc-dataset`): `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
 | `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py` |
 
 The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES` is the one
 place that lists every kind of a format's file and where it goes, and every tool, test and script
-takes its paths from it (JS and the shell from the `tools/paths.json` it writes). Two of a
-format's files sit outside its homes, where their tools find them: the core's integration test,
-`rust/refkv-core/tests/<m>.rs` (Cargo finds integration tests only there), and, where it has one,
-its class in the Python bindings' crate, `rust/refkv-python/src/formats/<m>.rs`.
+takes its paths from it (JS and the shell from the `tools/paths.json` it writes), except the two
+`build.rs` scripts, which find the registry and the format's modules at the same places themselves.
+Two of its kinds sit outside the homes, where their tools find them: the core's integration test,
+`rust/refkv-core/tests/<m>.rs` (where Cargo discovers integration tests), and, where it has one,
+the format's class in the Python bindings' crate, `rust/refkv-python/src/formats/<m>.rs`. A few
+older files of single formats are still in shared places, such as Python tests in `python/tests/`
+named for a format and GRIB's tables in `spec/zarrify/grib/`; the moves of #459 left them there, and they belong in their formats' homes. The frozen
+reference (`conformance/zarrify/reference/`) keeps its own layout.
 
 There are three homes, not one, because the Python sdist ships the Rust core and the Python
 package as source, and each must stay inside its package: maturin and Cargo package a crate's
@@ -466,8 +471,8 @@ directory and the Python source directory, not files beside them. Data can live 
 sdist build stages a copy of what it needs, as `python/tools/registry.py` does for the registry.
 So the shipped code stays in the packages, and everything else lives with the format.
 
-`just new-format <p>` creates a new format's two homes that every format has, and the directories
-below them (`tools/new_format.py`); the [guide to adding a format](../docs/contributing/adding-a-format.md)
+`just new-format <p>` creates a new format's first two homes, and the directories below them
+(`tools/new_format.py`); the [guide to adding a format](../docs/contributing/adding-a-format.md)
 says what to write in each, in order.
 
 **Shared code, by role.** Code that serves every format names none, and lives by its role:

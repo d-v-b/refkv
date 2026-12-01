@@ -44,7 +44,7 @@ feasibility.
 2. **Research.** See [§2](../../../docs/contributing/adding-a-format.md#2-research-the-format-and-its-files).
    - Run `just new-format <p>`: it creates the format's directories, `formats/<p>/` and
      `rust/refkv-core/src/formats/<m>/`, and prints where each kind of file goes
-     ([design/ARCHITECTURE.md §7](../../../design/ARCHITECTURE.md#7-layout) says what each home holds).
+     ([design/ARCHITECTURE.md §7](../../../design/ARCHITECTURE.md#7-repository-layout) says what each home holds).
    - Read the reference implementations' source.
    - Survey real public files over range reads, with scripts in a scratch
      directory, before designing anything.
