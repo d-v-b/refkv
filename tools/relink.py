@@ -20,10 +20,11 @@ states (`EXCLUDED_DIRS`, `EXCLUDED_FILES`), it rewrites:
   templates (`--old-templates`, HEAD's tools/paths.json by default) to tools/paths.py's, and each
   `--placeholder OLD=NEW` (a kind's that is new has no old template);
 
-and redirects each moved Markdown file's old docname to its new one in the site's redirects
-(docs-site/moved.json). A path that still exists is not an old one, and a link a moved file already
-writes from its new place stays, so a second run changes nothing. It warns of a moved file's link
-that names no file from either place, or a different file from each.
+and redirects each moved Markdown file that the documentation site renders from its old docname to
+its new one (docs-site/moved.json, which docs-site/conf.py's `publish_moved` reads). A path that
+still exists is not an old one, and a link a moved file already writes from its new place stays, so
+a second run changes nothing. It warns of a moved file's link that names no file from either place,
+or a different file from each.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ import argparse
 import json
 import posixpath
 import re
+import runpy
 import subprocess
 import sys
 from collections import Counter
@@ -40,6 +42,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import paths
+from sphinx.util.matching import Matcher
 
 sys.path.insert(1, str(paths.ROOT / "spec" / "tools"))  # blocks.py's home, until it moves beside this file
 import blocks
@@ -298,10 +301,18 @@ def excluded(path: str) -> bool:
     return path.startswith(EXCLUDED_DIRS) or path in EXCLUDED_FILES
 
 
-def add_redirects(text: str | None, moves: Moves) -> str:
-    """docs-site/moved.json's text (None: no file yet) with each moved Markdown file's old docname
-    redirected to its new one, an older docname that led to it too (one redirect, not two), and none
-    from a docname that is a document again."""
+def site_pages() -> Callable[[str], bool]:
+    """Whether the documentation site renders a root-relative path: docs-site/conf.py's
+    `include_patterns`, less its `exclude_patterns`."""
+    conf = runpy.run_path(str(paths.DOCS_SITE / "conf.py"))
+    include, exclude = Matcher(conf["include_patterns"]), Matcher(conf["exclude_patterns"])
+    return lambda path: include(path) and not exclude(path)
+
+
+def add_redirects(text: str | None, moves: Moves, pages: Callable[[str], bool]) -> str:
+    """docs-site/moved.json's text (None: no file yet) with the old docname of each moved Markdown file
+    the site renders (`pages`) redirected to its new one, an older docname that led to it too (one
+    redirect, not two), and none from a docname that is a document again."""
     try:
         moved = json.loads("{}" if text is None else text)
     except json.JSONDecodeError as e:
@@ -309,14 +320,16 @@ def add_redirects(text: str | None, moves: Moves) -> str:
     if not (isinstance(moved, dict) and all(isinstance(v, str) for v in moved.values())):
         raise RelinkError(f"{MOVED}: not an object of old docname to new")
     now = {o.removesuffix(".md"): n.removesuffix(".md") for o, n in moves.files.items()
-           if o.endswith(".md") and n.endswith(".md")}
+           if o.endswith(".md") and n.endswith(".md") and pages(n)}
     redirects: dict[str, str] = {k: now.get(v, v) for k, v in moved.items()} | now
     return json.dumps({k: v for k, v in sorted(redirects.items()) if f"{k}.md" not in moves.new}, indent=2) + "\n"
 
 
-def relink(root: Path, table: dict[str, str], write: bool = True) -> tuple[list[str], list[str]]:
+def relink(root: Path, table: dict[str, str], pages: Callable[[str], bool],
+           write: bool = True) -> tuple[list[str], list[str]]:
     """Rewrite the working tree under `root` for the index's moves (`table`: the placeholder forms to
-    rewrite too): the files it changes (or would, with `write` False), and its warnings."""
+    rewrite too; `pages`: whether the site renders a path): the files it changes (or would, with
+    `write` False), and its warnings."""
     moves = read_moves(root)
     run = Relinker(moves, {o: n for o, n in moves.files.items() if o not in moves.new} | moves.dirs | table)
     was = {n: o for o, n in moves.files.items()}
@@ -339,7 +352,7 @@ def relink(root: Path, table: dict[str, str], write: bool = True) -> tuple[list[
                 f.write_bytes(new.encode("utf-8"))
     path = root / MOVED
     before = path.read_text(encoding="utf-8") if path.exists() else None
-    after = add_redirects(before, moves)
+    after = add_redirects(before, moves, pages)
     if after != (before or "{}\n"):
         changed.append(MOVED)
         if write:
@@ -374,7 +387,7 @@ def main(argv: list[str], stdin: Callable[[], str] = sys.stdin.read) -> int:
             old_text = git(paths.ROOT, "show", f"HEAD:{paths.rel(paths.PATHS_JSON)}")
         table = placeholder_table(read_templates(old_text), paths.TEMPLATES)
         table |= dict(map(placeholder, args.placeholder))
-        changed, warnings = relink(paths.ROOT, table, write=not args.check)
+        changed, warnings = relink(paths.ROOT, table, site_pages(), write=not args.check)
     except RelinkError as e:
         print(f"relink: {e}", file=sys.stderr)
         return 2
