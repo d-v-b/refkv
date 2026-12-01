@@ -46,11 +46,13 @@ def test_paths():
 def test_rendered():
     # the files of the kinds the site renders, as Sphinx matches its patterns (`**` crossing directories)
     patterns = Matcher([paths.template(kind, "*") + below for kind, below in paths.RENDERED.items()])
-    # the working tree's files, as the glob sees them: tracked or not (but ignored), and not deleted
+    # the working tree's files, tracked or not, but not deleted; an ignored file, which the glob
+    # sees too, is left out of both sides
     listed = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                             cwd=paths.ROOT, check=True, capture_output=True, text=True).stdout.split("\0")[:-1]
     files = {f for f in listed if (paths.ROOT / f).is_file()}
-    assert sorted(paths.rel(f) for f in paths.rendered()) == sorted(f for f in files if patterns(f))
+    rendered = {paths.rel(f) for f in paths.rendered()}
+    assert sorted(rendered & files) == sorted(f for f in files if patterns(f))
     assert paths.of("tiff").spec in paths.rendered()
 
 
