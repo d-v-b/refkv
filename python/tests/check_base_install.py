@@ -231,6 +231,7 @@ if mode == "base":
     expect_import_error("zarr", lambda: refkv.zarr)
     expect_import_error("zarr", lambda: importlib.import_module("refkv.zarr"))
     # and each codec's module imported directly, as zarr loads one through its entry point
+    assert codec_modules(), "no module of the install registers a codec"
     for module in codec_modules():
         expect_import_error("zarr", lambda module=module: importlib.import_module(module))
 expect_import_error(
