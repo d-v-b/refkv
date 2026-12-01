@@ -13,8 +13,10 @@ section's heading, never a bare "§n":
   (or, for a record of a past state, its URL at its tag).
 
 `check` fails on a bare reference outside the records of past states (EXCLUDED),
-and on a link (relative, or a full URL of this repository) to a document or
-heading that does not exist. A URL of a document at a tag of the records of past
+on a link (relative, or a full URL of this repository) to a document or
+heading that does not exist, and, outside those records, on a "§n" whose link names a
+numbered heading of another number (a link's text may name a range, `§2–§4`, of
+which one is the heading's). A URL of a document at a tag of the records of past
 states (`https://github.com/d-v-b/refkv/blob/history/<name>/<path>#anchor`) must
 name a tag design/HISTORY.md lists, and is checked against the tag (its path and
 its anchor) where the clone has it (CI's full clone has every pushed tag). A
@@ -571,6 +573,62 @@ def broken_tag_links(text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+# a Markdown link: its text, and its target
+MD_LINK_TEXT = re.compile(r"\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^()\s]+)(?:\s+\"[^\"]*\")?\)")
+# the URL of a heading of a document on main, in angle brackets after a "§n" in code
+URL_TARGET = re.compile(r"<" + re.escape(URL) + r"([^\s#<>()\[\]\"'`]+)#([\w\-]+)>")
+# a heading's label as a "§n" names it: its number, or an appendix's letter and number ("A.1")
+LABEL = re.compile(r"^(?:\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)(?=\.?\s)")
+
+
+def label(doc: str, anchor: str) -> str | None:
+    """The label of the heading of `doc` with `anchor`, which a "§n" linking it names: None for an
+    anchor that is not a heading's (an HTML anchor) or a heading with no number."""
+    for h in headings(doc):
+        if h.anchor == anchor:
+            m = LABEL.match(h.title)
+            return m.group(0) if m else None
+    return None
+
+
+def mislabeled(path: str, text: str) -> list[tuple[int, str, str]]:
+    """(line, "§n", the target's label) for each "§n" that links a numbered heading of a document of
+    this repository whose number is not n: in Markdown, a link whose text has one or more "§n" and
+    none the heading's; in code, a "§n" followed by its heading's URL."""
+    out = []
+
+    def line_of(i: int) -> int:
+        return text.count("\n", 0, i) + 1
+
+    if path.endswith(".md"):
+        prose = md_regions(text)
+        for m in MD_LINK_TEXT.finditer(blank_code_spans(text)):
+            if not any(r.start <= m.start() < r.end for r in prose):
+                continue
+            target = m.group(2)
+            if re.match(r"^[a-z][\w+.-]*:", target) or "#" not in target:
+                continue
+            numbers = [t.group("id") for t in TOKEN.finditer(m.group(1))]
+            if not numbers:
+                continue
+            file, anchor = target.split("#", 1)
+            doc = path if not file else "/".join(_normalize((PurePosixPath(path).parent / file).parts))
+            want = label(doc, anchor)
+            if want is not None and want not in numbers:
+                out.append((line_of(m.start()), "§" + numbers[-1], want))
+    for ref in find_refs(path, text):
+        if ref.kind == "md":
+            continue
+        after = URL_AFTER.match(text, ref.end)
+        url = URL_TARGET.match(text, text.rindex("<", 0, after.end())) if after else None
+        if url is None:
+            continue
+        want = label(url.group(1), url.group(2))
+        if want is not None and want != ref.number:
+            out.append((ref.line, "§" + ref.number, want))
+    return out
+
+
 def check_files(files: list[str]) -> list[str]:
     problems = []
     for path in files:
@@ -581,6 +639,7 @@ def check_files(files: list[str]) -> list[str]:
         if not excluded(path):
             problems += [f"{path}:{ref.line}: bare reference {text[ref.start : ref.end]!r}"
                          for ref in bare_refs(path, text)]
+            problems += [f"{path}:{line}: {ref} links §{want}" for line, ref, want in mislabeled(path, text)]
         for line, link, why in broken_links(path, text) + broken_tag_links(text):
             problems.append(f"{path}:{line}: broken link {link} ({why})")
     return problems
