@@ -678,7 +678,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in MRC's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[mrc/description.json](../../spec/zarrify/mrc/description.json). It holds none of an output's decisions: the data type
+[mrc/description.json](description.json). It holds none of an output's decisions: the data type
 of a mode ([§3](#3-data-types)), the kind of file, its axes and their order, the voxel size and the
 position ([§4](#4-the-image)), the chunks ([§8.2](#82-chunks)) and the root's source metadata
 ([§5](#5-source-metadata)) are the projection's.

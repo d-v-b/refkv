@@ -1,6 +1,6 @@
 """Every profile whose parser returns a description specifies it in its own document, in a section
 of Part 2 titled "The description" (`formats/<profile>/spec.md`), and every JSON Schema of a
-description, `spec/zarrify/<profile>/description.json`, has that section beside it. No list of the
+description, `formats/<profile>/description.json`, has that section beside it. No list of the
 profiles that return one is kept anywhere else: this test reads the registry and the fixtures."""
 
 import json

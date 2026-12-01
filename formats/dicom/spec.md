@@ -1305,7 +1305,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of its image, in DICOM's own
 terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[dicom/description.json](../../spec/zarrify/dicom/description.json). It holds none of an output's decisions: the axes,
+[dicom/description.json](description.json). It holds none of an output's decisions: the axes,
 shape, chunks and data type ([§3](#3-the-image), [§4](#4-output)), the frames' axis, the scales and
 units, the omero window, a whole-slide image's arrangement and the root's source metadata
 ([§5](#5-source-metadata)) are the projection's.

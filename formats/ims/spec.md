@@ -922,7 +922,7 @@ IR, the parser returns a **description** of the file: what the profile reads of 
 ([§2.2](#22-the-imaris-layout)) and its metadata ([§3](#3-metadata)), in Imaris's and HDF5's own
 terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[ims/description.json](../../spec/zarrify/ims/description.json). It holds none of an output's decisions: the data
+[ims/description.json](description.json). It holds none of an output's decisions: the data
 type, axes, shapes, chunks and codecs ([§2.2](#22-the-imaris-layout), [§4](#4-output)), the unit,
 extents and time step ([§3](#3-metadata)), the scales, translations, name and the `omero` channels'
 labels, colors and windows ([§4](#4-output)) are the projection's.

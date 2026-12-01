@@ -708,7 +708,7 @@ when it opens the archive ([the convention §9](#9-attributes)).
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the store: what it found of the source, in N5's own
 terms, for a projection to read with the IR. Its JSON Schema is
-[n5/description.json](../../spec/zarrify/n5/description.json). The parser describes no stored array
+[n5/description.json](description.json). The parser describes no stored array
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): a dataset's chunks are the listing's
 objects at the keys of its grid, which its document gives. The description holds none of an
 output's decisions: each dataset's `zarr.json` (its data type, codecs and chunk grid,

@@ -230,7 +230,7 @@ still there.
 
 The description of a format is its known structures, interpreted: specified
 in the profile's document beside the rules that interpret them, with a JSON
-Schema in `spec/zarrify/<format>/description.json`, versioned with the
+Schema in `formats/<format>/description.json`, versioned with the
 profile's source model (which today shares one version with its
 convention). It names a structure by its IR path where it has one
 ([TIFF's source model](../source-models/tiff.md#elements)), and gives its

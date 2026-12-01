@@ -824,7 +824,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser of a LIF, LOF or LIFEXT file returns a **description** of the file: what it found of
 the file's known structures, in Leica's own terms, for a projection to read with the IR and its
 stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[lif/description.json](../../spec/zarrify/lif/description.json). It holds none of an output's decisions: the data type
+[lif/description.json](description.json). It holds none of an output's decisions: the data type
 ([§3.1](#31-data-types)), the channels' order and colors ([§3.2](#32-channels), [§4.3](#43-image-arrays)),
 the axes and fields ([§3.3](#33-axes-and-fields)), the bands ([§3.4](#34-rows-and-bands)), the scales
 and units ([§4.3](#43-image-arrays)), the mosaic's tiles ([§4.4](#44-mosaics)), the series, the

@@ -132,7 +132,7 @@ class Parsed:
 
         Each profile specifies it in its own document, in the section of Part 2 titled "The
         description" (`formats/<profile>/spec.md`, with its JSON Schema beside it where it has one,
-        `spec/zarrify/<profile>/description.json`); python/tests/test_description_documented.py
+        `formats/<profile>/description.json`); python/tests/test_description_documented.py
         checks that every profile has that section."""
         return json.loads(json.dumps(self._description))
 

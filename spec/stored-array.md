@@ -523,7 +523,7 @@ neither, and compiles no Arrow code.
 ## 7. The formats
 
 Each profile but a layout specifies the stored arrays its parser describes in a file of its own,
-`spec/zarrify/<profile>/stored-arrays.md`: which structures are stored arrays, their keys, their
+`formats/<profile>/stored-arrays.md`: which structures are stored arrays, their keys, their
 declarations and shape, their units, codecs and fill value, and what is not described. A profile
 whose parser describes none yet says so there. `tools/stored_formats.py` checks that every
 profile of the registry but a layout has that file, and no profile that is not in the registry.

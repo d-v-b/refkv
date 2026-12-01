@@ -447,7 +447,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the header, in the format's
 own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), which give each tensor's bytes. Its
-JSON Schema is [safetensors/description.json](../../spec/zarrify/safetensors/description.json). It holds none of an
+JSON Schema is [safetensors/description.json](description.json). It holds none of an
 output's decisions: which tensors are presented and why the others are not, their paths and the
 groups they make ([§4.1](#41-paths)), each array's data type, fill value, chunks and codecs
 ([§3](#3-data-types), [§4.2](#42-the-arrays), [§8.3](#83-chunks)) and the source metadata
@@ -543,7 +543,7 @@ referenced whole).
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the store form's parser returns a **description** of the store, of the same JSON Schema
-([safetensors/description.json](../../spec/zarrify/safetensors/description.json), its definition `store`). It holds
+([safetensors/description.json](description.json), its definition `store`). It holds
 none of an output's decisions: which shards are presented and why the others are not
 ([§9.1](#91-the-hierarchy)), the groups their keys make, whether an index agrees with the shards
 ([§9.2](#92-source-metadata)), and which objects are referenced whole ([§9.4](#94-chunks-and-sources))

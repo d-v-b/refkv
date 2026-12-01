@@ -12,7 +12,7 @@ A document marks a block where the site renders one, by a pair of marker comment
 
 What the site writes in its place is made, at build time, from the profile registry
 (formats/<name>/profile.json) and each format's own files: its document
-(formats/<name>/spec.md), its stored arrays (spec/zarrify/<name>/stored-arrays.md) and its
+(formats/<name>/spec.md), its stored arrays (formats/<name>/stored-arrays.md) and its
 user's README (docs/zarrify/<name>/README.md). No list of formats is committed, so adding or
 changing a format edits only that format's files. `check` (and tools/test_blocks.py) renders
 every block of every document, so that a block the site would fail on fails `just sections` too,
@@ -138,7 +138,7 @@ def docs_table(entries: list[dict], link: Link) -> str:
 
 
 def stored_arrays(entries: list[dict], link: Link) -> str:
-    """Each profile's stored arrays (spec/zarrify/<p>/stored-arrays.md), whole, its headings two
+    """Each profile's stored arrays (formats/<p>/stored-arrays.md), whole, its headings two
     levels down, below a section of level 2, and its links made from here."""
     parts = []
     for e in profiles.profiles(entries):
@@ -151,7 +151,7 @@ def stored_arrays(entries: list[dict], link: Link) -> str:
 
 def descriptions(entries: list[dict], link: Link) -> str:
     """The profiles whose document has a section titled "The description", and the JSON Schema
-    of the description (spec/zarrify/<p>/description.json) where there is one."""
+    of the description (formats/<p>/description.json) where there is one."""
     items = []
     for e in profiles.profiles(entries):
         doc = document(e)

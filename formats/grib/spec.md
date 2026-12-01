@@ -673,7 +673,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the store run's parser returns a **description** of the file: what it found of its messages and
 fields, in the terms of [§2](#2-the-source), for a projection to read with the IR and its stored
 arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[grib/description.json](../../spec/zarrify/grib/description.json). It holds none of an output's decisions: which fields
+[grib/description.json](description.json). It holds none of an output's decisions: which fields
 are presented, for the convention's reasons `packing`, `bitmap` and `values`
 ([§2.6](#26-what-is-not-presented)), how they make variables, their names and coordinates
 ([§3](#3-the-hierarchy)), and the root's source metadata ([§5.1](#51-the-root)) are the projection's.

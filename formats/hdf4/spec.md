@@ -545,7 +545,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in HDF4's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[hdf4/description.json](../../spec/zarrify/hdf4/description.json). It holds none of an output's decisions: which
+[hdf4/description.json](description.json). It holds none of an output's decisions: which
 Vgroups are groups and which datasets and tables are arrays ([§2](#2-the-hierarchy),
 [§3](#3-datasets), [§4](#4-tables)), their paths ([§2.2](#22-paths)), data types, fill values,
 codecs and chunks ([§3.1](#31-data-types), [§3.2](#32-chunks), [§3.3](#33-text)), the attributes

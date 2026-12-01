@@ -697,7 +697,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the input: what it found of the file's known structures,
 in NIfTI's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[nifti/description.json](../../spec/zarrify/nifti/description.json). It holds none of an output's decisions: the data
+[nifti/description.json](description.json). It holds none of an output's decisions: the data
 type of a datatype code ([§3](#3-data-types)), the axes and their order, the scaling, the scales,
 units, affine and position ([§4](#4-the-image)), the chunks ([§7.2](#72-chunks)) and the root's
 source metadata ([§5](#5-source-metadata)) are the projection's.

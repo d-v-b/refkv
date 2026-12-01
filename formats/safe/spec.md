@@ -1209,7 +1209,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns, of either form, a **description** of the product: what it found of the
 product's known structures, in the terms of [§2](#2-the-source), for a projection to read with the
 IR and its stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON
-Schema is [safe/description.json](../../spec/zarrify/safe/description.json). It holds none of an output's decisions:
+Schema is [safe/description.json](description.json). It holds none of an output's decisions:
 the root's and each band's source metadata ([§6.2](#62-band-arrays), [§6.3](#63-the-source-metadata-node)),
 which objects `refkv_source/objects/` references ([§8.7](#87-other-objects)) and the summary's counts
 ([§8.9](#89-summary)) are the projection's. Those decisions are refkv's **plan** of the product,

@@ -1205,7 +1205,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in CZI's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[czi/description.json](../../spec/zarrify/czi/description.json). It holds none of an output's decisions: which subblocks
+[czi/description.json](description.json). It holds none of an output's decisions: which subblocks
 are placed ([§3.2](#32-conforming-and-unplaced-subblocks)), the series, layers and levels
 ([§3.3](#33-series)–[§3.5](#35-regular-levels)), the images and tile arrays with their axes, data
 types, codecs, chunks and row bands ([§4](#4-output)), the scales, units and position, the `omero`

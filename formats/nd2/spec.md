@@ -774,7 +774,7 @@ blocks, block `j` is the entry with coords ..., `j`, 0.
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file, for a projection to read with the IR and its
 stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[nd2/description.json](../../spec/zarrify/nd2/description.json). It holds none of an output's decisions: the number of
+[nd2/description.json](description.json). It holds none of an output's decisions: the number of
 positions and frames, the axes, the data type and codecs, the row blocks, the calibration, scales,
 units and stage translations, the channels and their window ([§4](#4-the-image)), and which decoded
 chunks the root's source metadata holds ([§5.1](#51-decoded-chunks)) are the projection's. Of those,

@@ -799,7 +799,7 @@ projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: which tracks are zarrified and each one's reason ([§8.2](#82-tracks)), and the arrays'
 data types, shapes, chunks and codecs ([§4](#4-the-layout)) are the projection's. Its JSON Schema
-is [`mp4/description.json`](../../spec/zarrify/mp4/description.json). It is a JSON object with these members:
+is [`mp4/description.json`](description.json). It is a JSON object with these members:
 
 | member | value |
 |---|---|

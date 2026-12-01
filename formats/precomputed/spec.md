@@ -562,7 +562,7 @@ No other entry is a reference, and the output has no data sources.
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the store: what it found of the source, for a
 projection to read with the IR. Its JSON Schema is
-[precomputed/description.json](../../spec/zarrify/precomputed/description.json). The parser describes no stored array
+[precomputed/description.json](description.json). The parser describes no stored array
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): the chunks are the listing's objects,
 whose names [§3.2](#32-chunk-objects) and [§4.2](#42-a-shard-is-a-box-of-chunks) place. The
 description holds none of an output's decisions: which scales are presented and why the others are

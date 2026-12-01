@@ -24,7 +24,7 @@ projection decides the output. Read these before designing a parser:
   the source stores, at the byte level. [§6](../../../spec/stored-array.md#6-in-the-ir)
   says when a parser builds the descriptions, and
   [§7](../../../spec/stored-array.md#7-the-formats) says each format specifies its stored
-  arrays in its own `spec/zarrify/<p>/stored-arrays.md`.
+  arrays in its own `formats/<p>/stored-arrays.md`.
 - [design/ARCHITECTURE.md §3](../../../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation):
   why the IR exists and what its invariants are.
 - [docs/build.md](../../../docs/build.md): `refkv.build`, which builds outputs other than
@@ -50,7 +50,7 @@ feasibility.
    Settle each decision there, with the spec section that governs it.
 4. **Write `formats/<p>/spec.md`** and `spec/source_metadata/<p>.py`. See
    [§4](../../../docs/adding-a-format.md#4-write-the-document).
-   - Write `spec/zarrify/<p>/stored-arrays.md`
+   - Write `formats/<p>/stored-arrays.md`
      ([stored-array §7](../../../spec/stored-array.md#7-the-formats)): the structures that
      are its stored arrays, how each is keyed, what its declarations are, and
      what is not described yet.

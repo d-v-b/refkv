@@ -651,7 +651,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the input: what it found of the header and its data, in
 NRRD's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[nrrd/description.json](../../spec/zarrify/nrrd/description.json). It holds none of an output's decisions: the Zarr
+[nrrd/description.json](description.json). It holds none of an output's decisions: the Zarr
 data type of a type ([§3](#3-data-types-and-encodings)), the axes' roles and the image's axes
 ([§4.1](#41-the-array)), the scales, units, position and orientation ([§4.3](#43-scales-units-and-position)),
 the channels ([§4.4](#44-channels)), the chunks ([§8.5](#85-chunks)) and the root's source metadata

@@ -583,7 +583,7 @@ projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: the frames of a chunk and the lead-ins ([§8.2](#82-chunks)), and the array's data type,
 shape, chunks and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
-[`mp3/description.json`](../../spec/zarrify/mp3/description.json). It is a JSON object with these members:
+[`mp3/description.json`](description.json). It is a JSON object with these members:
 
 | member | value |
 |---|---|

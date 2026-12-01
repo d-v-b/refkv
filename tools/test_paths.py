@@ -26,7 +26,7 @@ def test_paths():
     assert "dicom_series" in paths.fixture_dirs()
     assert "generators" not in paths.fixture_dirs()
     # a path's owner: the most specific kind, and only a known format or fixture directory
-    assert paths.owner("spec/zarrify/ome-zarr/stored-arrays.md") == ("stored_arrays", "ome-zarr")
+    assert paths.owner("formats/ome-zarr/stored-arrays.md") == ("stored_arrays", "ome-zarr")
     assert paths.owner("spec/zarrify/changes/tiff/x.md") == ("changes", "tiff")
     assert paths.owner("rust/refkv-core/src/formats/ome_zarr/mod.rs") == ("core", "ome-zarr")
     assert paths.owner("python/src/refkv/formats/ome_zarr/codecs.py") == ("python", "ome-zarr")

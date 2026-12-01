@@ -8,7 +8,8 @@ def test_every_profile_has_a_file(tmp_path):
     for name in ("czi", "npy"):
         (tmp_path / paths.template("stored_arrays", name)).parent.mkdir(parents=True)
         (tmp_path / paths.template("stored_arrays", name)).write_text("# x\n")
-    (tmp_path / paths.template("spec_dir", "flac")).mkdir()  # a format's directory with no stored-arrays file
+    # a format's directory with no stored-arrays file
+    (tmp_path / paths.template("stored_arrays", "flac")).parent.mkdir(parents=True)
     assert stored_formats.specified(tmp_path) == ["czi", "npy"]
     assert stored_formats.problems(["czi", "npy"], ["czi", "npy"]) == []
     assert stored_formats.check() == []

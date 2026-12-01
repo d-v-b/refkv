@@ -992,7 +992,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in TIFF's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[tiff/description.json](../../spec/zarrify/tiff/description.json). It holds none of an output's decisions: which IFDs
+[tiff/description.json](description.json). It holds none of an output's decisions: which IFDs
 are the levels and planes ([§4.1](#41-planes), [§4.2](#42-pyramid-levels)), the axes, sizes, data
 type and codecs ([§4.3](#43-data-types-and-codecs), [§4.4](#44-arrays)), how strips are joined,
 padded and sharded ([§4.5](#45-strips)), the scales and position ([§4.4](#44-arrays)), the `omero`

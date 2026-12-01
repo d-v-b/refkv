@@ -1095,7 +1095,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the slide: what it found of the `.vsi` file's and the
 tile files' known structures, in Olympus's own terms, for a projection to read with the IR and its
 stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[vsi/description.json](../../spec/zarrify/vsi/description.json). It holds none of an output's decisions: which stacks
+[vsi/description.json](description.json). It holds none of an output's decisions: which stacks
 and IFDs are images and in what order ([§4](#4-the-images)), and which IFD images are not presented
 ([§4.4](#44-ifd-images-that-are-not-presented)); the levels, axes, data types, fill values and codecs
 ([§4.1](#41-the-pyramid), [§4.3](#43-the-macro-image)); the channels' labels, colors and windows

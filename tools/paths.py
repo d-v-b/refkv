@@ -83,8 +83,8 @@ TEMPLATES: dict[str, str] = {
     "profile": "formats/{p}/profile.json",  # its registry entry
     "spec": "formats/{p}/spec.md",  # its format document
     "spec_dir": "spec/zarrify/{p}",  # the document's files, and the format's data tables
-    "stored_arrays": "spec/zarrify/{p}/stored-arrays.md",
-    "description": "spec/zarrify/{p}/description.json",
+    "stored_arrays": "formats/{p}/stored-arrays.md",
+    "description": "formats/{p}/description.json",
     "schema": "spec/zarrify/{p}/schema.json",  # its source metadata's JSON Schema
     "source_metadata": "spec/source_metadata/{m}.py",  # what writes that schema
     "changes": "spec/zarrify/changes/{p}",

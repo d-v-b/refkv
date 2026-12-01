@@ -604,7 +604,7 @@ as it is:
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file, for a projection to read with the IR and its
 stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[ndpi/description.json](../../spec/zarrify/ndpi/description.json). It holds none of an output's decisions: which images
+[ndpi/description.json](description.json). It holds none of an output's decisions: which images
 are levels and planes ([§3](#3-levels)), the chunk grids, the data type, the scales and position
 ([§4](#4-the-image)) and the root's source metadata ([§5](#5-source-metadata)) are the projection's.
 It is a JSON object with `byte_order` (`little`), `bigtiff` (false), `size` (the file's) and `ifds`,
