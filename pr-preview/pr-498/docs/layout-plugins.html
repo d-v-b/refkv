@@ -515,6 +515,10 @@ hierarchy that xarray opens. refkv parses the file as it always does, hands the 
 parsed, and writes exactly what the plugin returns. A plugin’s layout is a projection of the
 file’s IR, as refkv’s own layout is: refkv builds no output of its own for a plugin, unless the
 plugin asks for it. The rules are <a class="reference internal" href="../spec/layout.html"><span class="std std-doc">spec/layout.md</span></a>.</p>
+<p>refkv’s own layout is registered beside the plugins, under the entry-point group <code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code>
+as <code class="docutils literal notranslate"><span class="pre">refkv</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/layouts/convention.py">refkv.layouts.convention</a>), and <code class="docutils literal notranslate"><span class="pre">zarrify</span></code>
+writes it unless a call names a plugin. Unlike a plugin, it is given the parse itself, and writes
+the output the Rust core sealed as it projected it, which refkv makes the store as it is.</p>
 <p>refkv ships five plugins as examples, in
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/python/src/refkv/layouts/examples">refkv.layouts.examples</a>: <code class="docutils literal notranslate"><span class="pre">bare</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ome_zarr_06</span></code>, <code class="docutils literal notranslate"><span class="pre">tiff_pages</span></code>, <code class="docutils literal notranslate"><span class="pre">hdf5_rechunk</span></code> and <code class="docutils literal notranslate"><span class="pre">xarray_v2</span></code>. Each imports only refkv’s public API,
