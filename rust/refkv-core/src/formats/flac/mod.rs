@@ -836,12 +836,8 @@ crate::parser!(Flac, Description);
 /// The FLAC profile's file run (formats/flac/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    type Plan = crate::project::flac::Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::flac::plan(description, chunking)
-    }
     /// `fLaC`, after the ID3v2 tags at the start (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -853,8 +849,16 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = Description;
+    type Plan = crate::project::flac::Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::flac::plan(description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::flac::project(ir, description, &plan, url)
     }
 }

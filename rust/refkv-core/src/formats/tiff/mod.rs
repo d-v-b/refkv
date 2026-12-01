@@ -2779,12 +2779,8 @@ impl crate::Parser for Tiff {
 /// QPTIFF when its parser finds the file is one (`Parser::found`).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    type Plan = plan::TiffPlan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
-        plan::plan_tiff(description)
-    }
     /// A TIFF or BigTIFF header, in either byte order.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && [b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"].iter().any(|m| head[..4] == m[..])
@@ -2792,12 +2788,20 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Tiff>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = Description;
+    type Plan = plan::TiffPlan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
+        plan::plan_tiff(description)
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::tiff::project(ir, &plan, url, copied)
     }
     fn reads(&self, ir: &crate::ir::Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::tiff::reads(ir, &crate::run::FileProfile::plan(self, ir, description, chunking)?)
+        crate::project::tiff::reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
     }
 }
 
@@ -2843,22 +2847,27 @@ mod tests {
     }
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = description::FileSet;
-    type Plan = plan::TiffPlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+impl crate::layouts::Convention for Store {
+    type Description = description::FileSet;
+    type Plan = plan::TiffPlan;
     fn plan(&self, _: &crate::ir::Ir, description: &description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
         plan::plan_set(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::FileSet, url: &str, copied: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &description::FileSet, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::tiff::project_set(ir, &plan, url, copied)
     }
 }

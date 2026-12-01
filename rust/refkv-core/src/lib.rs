@@ -14,6 +14,7 @@ pub mod formats;
 pub mod host;
 pub mod infra;
 pub mod ir;
+pub mod layouts;
 pub mod out;
 pub mod parsed;
 pub mod project;

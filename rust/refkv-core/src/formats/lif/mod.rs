@@ -825,12 +825,8 @@ fn read_image(t: &Tree, n: u32) -> description::Image {
 /// The LIF profile's file run (formats/lif/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
     /// The test value at byte 0 and the magic byte at byte 8 (`detect`), or a LAS X document
     /// (`crate::formats::lif::xlef::detect`), whose file run finds that it is one and starts over as a store run.
     fn detect(&self, head: &[u8]) -> bool {
@@ -839,14 +835,21 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Lif>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::lif::project(ir, description, &plan, url)
     }
-    /// The projection reads nothing; refkv's plan is made here, so that a run rejects an input the
-    /// plan rejects before it is done (`plan::plan`).
-    fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::run::FileProfile::plan(self, ir, description, chunking).map(|_| Vec::new())
+    /// An input refkv's plan rejects (`plan::plan`), before the run is done.
+    fn admit(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
 }
 
@@ -855,22 +858,27 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
     Ok(Box::new(crate::formats::lif::xlef::Xlef::new(ir, objects, keys)?))
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = description::SetDescription;
-    type Plan = plan::SetPlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+impl crate::layouts::Convention for Store {
+    type Description = description::SetDescription;
+    type Plan = plan::SetPlan;
     fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::SetPlan> {
         plan::plan_set(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::lif::project_set(ir, description, &plan, url)
     }
 }

@@ -1741,12 +1741,8 @@ crate::parser!(Dicom, Description);
 /// The DICOM profile's file run (formats/dicom/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        Ok(plan::plan(description))
-    }
     /// `DICM` after the 128-byte preamble (tested first: a dual-personality file's preamble may
     /// hold a TIFF header).
     fn detect(&self, head: &[u8]) -> bool {
@@ -1755,8 +1751,16 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Dicom>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        Ok(plan::plan(description))
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::dicom::project(ir, description, &plan, url)
     }
 }

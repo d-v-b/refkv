@@ -1257,12 +1257,8 @@ crate::parser!(Fits, Description);
 /// The FITS profile's file run (formats/fits/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    type Plan = crate::project::fits::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::fits::plan(ir, description, chunking)
-    }
     /// `SIMPLE  =` and a fixed-format `T` in column 30 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -1270,12 +1266,20 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Fits>(size)
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = Description;
+    type Plan = crate::project::fits::Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::fits::plan(ir, description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::fits::project(ir, description, plan, url, copied)
     }
     fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::fits::reads(&crate::run::FileProfile::plan(self, ir, description, chunking)?))
+        Ok(crate::project::fits::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
     }
 }
 

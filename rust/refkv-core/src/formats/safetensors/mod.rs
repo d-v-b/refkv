@@ -364,12 +364,8 @@ crate::parser!(Safetensors, description::Description);
 /// The safetensors profile's file run (formats/safetensors/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
     /// A header length, then `{"` (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -377,12 +373,20 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Safetensors>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let planned = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::safetensors::project(ir, &planned, url, copied, chunking)
     }
     fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        let planned = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::safetensors::reads(&planned, chunking)
     }
 }
@@ -424,22 +428,27 @@ mod tests {
     }
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = description::StoreDescription;
-    type Plan = plan::StorePlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+impl crate::layouts::Convention for Store {
+    type Description = description::StoreDescription;
+    type Plan = plan::StorePlan;
     fn plan(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::StorePlan> {
         plan::plan_store(description, &crate::project::safetensors::listing(ir))
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, url: &str, _: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let planned = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::safetensors::project_store(ir, &planned, url)
     }
 }

@@ -639,13 +639,8 @@ fn find_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<tree::
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    /// none: a VSI file is never a file run (`parser` refuses it)
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
     /// A TIFF whose byte 8 starts its metadata tree (`detect`), tested before TIFF.
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -653,7 +648,16 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("a VSI file is zarrified as a store run, with its tile files")
     }
-    fn project(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = Description;
+    /// none: a VSI file is never a file run (`parser` refuses it)
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("a VSI input is zarrified as a store run"))
     }
 }
@@ -663,22 +667,27 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
     Ok(Box::new(Vsi::new(ir, objects, keys)?))
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = Description;
-    type Plan = plan::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+impl crate::layouts::Convention for Store {
+    type Description = Description;
+    type Plan = plan::Plan;
     fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
         plan::plan(description)
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::vsi::project(ir, description, &plan, url)
     }
 }

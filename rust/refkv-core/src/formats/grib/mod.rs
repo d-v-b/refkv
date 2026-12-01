@@ -681,13 +681,8 @@ impl StoreParser for Grib {
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = description::Description;
-    // a GRIB file's run parses nothing: refkv's plan is the store run's (`Store`)
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
     /// `GRIB` at byte 0 and edition 2 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -695,7 +690,16 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("a GRIB file is zarrified as a store run, with its index")
     }
-    fn project(&self, _: &Ir, _: &description::Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = description::Description;
+    // a GRIB file's run parses nothing: refkv's plan is the store run's (`Store`)
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &description::Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("a GRIB file is zarrified as a store run"))
     }
 }
@@ -725,22 +729,27 @@ mod tests {
     }
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = description::Description;
-    type Plan = crate::project::grib::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+impl crate::layouts::Convention for Store {
+    type Description = description::Description;
+    type Plan = crate::project::grib::Plan;
     fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
         crate::project::grib::plan(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::grib::project(description, &plan, url)
     }
 }

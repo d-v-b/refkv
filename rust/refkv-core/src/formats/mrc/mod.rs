@@ -304,12 +304,8 @@ fn describe(h: &Header, (offset, bytes): (u64, u64), elements: Elements, gzip: O
 /// The MRC profile's file run (formats/mrc/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    type Plan = crate::project::mrc::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::mrc::plan(ir, description, chunking)
-    }
     /// `MAP` at byte 208 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -322,16 +318,20 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Mrc>(size)
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::run::FileProfile::project_layouts(self, ir, description, url, copied, None, chunking)
+}
+
+impl crate::layouts::Convention for Profile {
+    type Description = Description;
+    type Plan = crate::project::mrc::Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::mrc::plan(ir, description, chunking)
     }
-    /// The dataset layout (`mrc-dataset`) is written unless `layouts` leaves it out.
-    fn project_layouts(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
-                       layouts: Option<&[String]>, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
-        crate::project::mrc::project(ir, description, plan, url, copied, layouts)
+    /// The image; the dataset beside it is a layout of its own (`crate::formats::mrc_dataset`).
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        crate::project::mrc::project(ir, description, plan, url, copied)
     }
     fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::mrc::reads(&crate::run::FileProfile::plan(self, ir, description, chunking)?))
+        Ok(crate::project::mrc::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
     }
 }

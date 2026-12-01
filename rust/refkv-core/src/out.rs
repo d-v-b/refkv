@@ -174,6 +174,41 @@ impl Out {
         taken
     }
 
+    /// Writes, after each bytes entry, the entries `after` gives of it (none, for most), in order:
+    /// a layout written into a hierarchy places its entries beside those it repeats. A key given
+    /// is not one the output has.
+    pub fn splice_entries(&mut self, mut after: impl FnMut(&str, &[u8]) -> Vec<(String, Vec<u8>)>) -> crate::error::Res<()> {
+        let mut entries = Vec::with_capacity(self.entries.len());
+        for (k, v) in std::mem::take(&mut self.entries) {
+            let more = after(&k, &v);
+            entries.push((k, v));
+            entries.extend(more);
+        }
+        self.entries = entries;
+        self.entry_at = self.entries.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
+        if self.entry_at.len() != self.entries.len() {
+            return Err(crate::error::Error::internal("an entry spliced in at a key the output has"));
+        }
+        Ok(())
+    }
+
+    /// Writes, after each reference, the references `after` gives of it, in order, as
+    /// `splice_entries` does entries. A key given is not one the output has.
+    pub fn splice_refs(&mut self, mut after: impl FnMut(&str, &[Part]) -> Vec<(String, Vec<Part>)>) -> crate::error::Res<()> {
+        let mut refs = Vec::with_capacity(self.refs.len());
+        for (k, v) in std::mem::take(&mut self.refs) {
+            let more = after(&k, &v);
+            refs.push((k, v));
+            refs.extend(more);
+        }
+        self.refs = refs;
+        self.ref_at = self.refs.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
+        if self.ref_at.len() != self.refs.len() {
+            return Err(crate::error::Error::internal("a reference spliced in at a key the output has"));
+        }
+        Ok(())
+    }
+
     /// A range of all of `value`, as a data source: added the first time it is used.
     pub fn shared(&mut self, value: &[u8]) -> Part {
         let i = match self.data_at.get(value) {

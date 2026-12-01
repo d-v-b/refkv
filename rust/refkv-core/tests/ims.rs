@@ -39,7 +39,9 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, Descrip
 #[test]
 fn past_the_walks_room_the_image_is_described_and_the_rest_is_gaps() {
     let project = |ir: &refkv_core::ir::Ir, facts: &Description| {
-        let out = refkv_core::project::project(refkv_core::run::Format::Ims, ir, facts, "u", &Default::default(), None, &Default::default()).unwrap();
+        let parse = refkv_core::layouts::Parse { source: refkv_core::layouts::Source::File(refkv_core::run::Format::Ims), ir, description: facts };
+        let options = refkv_core::layouts::Options { url: "u", copied: &Default::default(), chunking: Default::default() };
+        let out = refkv_core::layouts::write(&parse, &options, None).unwrap();
         out.refs.iter().map(|(k, p)| format!("{k}{p:?}")).collect::<Vec<_>>()
     };
     // dense links and attributes (fractal heaps, version 2 B-trees), huge attributes, and
