@@ -14,7 +14,7 @@ Changes: [changes/vsi/](changes/), one file per change.
 
 Added 2026-10-21.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -33,7 +33,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), a
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)), a
 bioformats2raw collection ([§12](#table-collection)) of the
 images of [§4](#4-the-images):
 
@@ -69,7 +69,7 @@ images of [§4](#4-the-images):
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the `.vsi`
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with the `.vsi`
 file's URL as `source.url` (the object URL of its key in the store,
 [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) and its source metadata
 of [§6.1](#61-the-root) as the member `"vsi"`, and so does `refkv_source` when it has source
@@ -1508,7 +1508,7 @@ ascending order of their UTF-8 bytes, present only when it is not empty. So ever
 referenced whole, in one range, by an entry, or named in `empty`.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

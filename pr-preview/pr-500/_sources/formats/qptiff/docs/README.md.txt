@@ -181,7 +181,7 @@ and images that do not follow the format's arrangement.
 
 ## How it's verified
 
-`formats/qptiff/tests/test_qptiff.py` and `js/test/qptiff/verify.py` zarrify
+`formats/qptiff/tests/test_qptiff.py` and `formats/qptiff/js/verify.py` zarrify
 the 15 synthetic QPTIFF files of [formats/qptiff/fixtures/](../fixtures/)
 (fluorescence scans in LZW tiles with stripped bottom levels, a JPEG and an
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,

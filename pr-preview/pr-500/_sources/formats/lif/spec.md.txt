@@ -14,7 +14,7 @@ Changes: [changes/lif/](changes/), one file per change.
 
 Added 2026-10-25.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -44,7 +44,7 @@ profile bounds ([the profile §7.3](#73-rejection)).
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), a
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)), a
 bioformats2raw collection ([§12](#12-images), whose
 [entries](#table-collection) these rows refine) of the images' fields, one
 series each:
@@ -76,7 +76,7 @@ series each:
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the source metadata of
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with the source metadata of
 [§5.1](#51-the-root) as the member `"lif"`, and so does `refkv_source` when it has source metadata,
 of a LAS X project ([§15](#15-the-sources-bytes)). Its CMO is:
 
@@ -1226,7 +1226,7 @@ specification. Which entries hold them depends on the input
   referenced whole, in one range, by an entry, or named in `empty`.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

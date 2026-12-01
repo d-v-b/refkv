@@ -184,7 +184,7 @@ Rejected:
 
 ## How it's verified
 
-`js/test/fits/verify.py` zarrifies the synthetic FITS files (including
+`formats/fits/js/verify.py` zarrifies the synthetic FITS files (including
 inputs to reject) with the browser code, reads them back through
 `python/src/refkv` and zarr-python, and compares every HDU's values and
 cards with astropy's. `formats/fits/tests/test_fits.py` does the same through
@@ -197,4 +197,4 @@ those files and on the public files of
 - Convention and profile: [formats/fits/spec.md](../../../formats/fits/spec.md)
 - Rust core: [rust/refkv-core/src/formats/fits/mod.rs](../../../rust/refkv-core/src/formats/fits/mod.rs), the codec [rust/refkv-core/src/formats/fits/codec.rs](../../../rust/refkv-core/src/formats/fits/codec.rs)
 - Fixtures: [formats/fits/fixtures/](../fixtures/)
-- Design: [design/plans/fits.md](../../../design/plans/fits.md)
+- Design: [formats/fits/plan.md](../plan.md)

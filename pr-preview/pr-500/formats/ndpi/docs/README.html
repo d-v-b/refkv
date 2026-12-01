@@ -194,19 +194,21 @@
   <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/README.html">refkv documentation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../docs/adding-a-format.html">Adding a file format</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/combining-stores.html">Combining stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../docs/format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/layout-plugins.html">Writing a layout plugin</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../docs/contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../docs/contributing/format-documents.html">Format documents</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../../spec/REVISIONS.html">Spec revision log</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../spec/TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../spec/conventions.html">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../spec/layout.html">Layouts written by plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../spec/provenance.html">refkv’s provenance convention</a></li>
@@ -723,7 +725,7 @@ requests.</p>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">js/test/ndpi/verify.py</span></code> zarrifies the synthetic NDPI files (including
+<p><code class="docutils literal notranslate"><span class="pre">formats/ndpi/js/verify.py</span></code> zarrifies the synthetic NDPI files (including
 inputs to reject) with the browser code, reads every level back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
 and zarr-python, compares the pixels with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference’s outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, on

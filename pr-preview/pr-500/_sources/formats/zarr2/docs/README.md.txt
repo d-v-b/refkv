@@ -189,7 +189,7 @@ data types and decoders, so some arrays are in the archive and are not shown:
 
 ## How it's verified
 
-`js/test/zarr2/verify.py` zarrifies the synthetic Zarr v2 stores in
+`formats/zarr2/js/verify.py` zarrifies the synthetic Zarr v2 stores in
 [formats/zarr2/fixtures/](../fixtures/) (including
 stores to reject) with the browser code and compares every array, read
 through `python/src/refkv` and zarr-python, with zarr-python's own Zarr v2 reader.

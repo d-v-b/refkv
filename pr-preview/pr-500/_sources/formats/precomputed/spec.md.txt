@@ -17,7 +17,7 @@ Changes: [changes/precomputed/](changes/), one file per change.
 
 Added 2026-11-03.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -55,7 +55,7 @@ store's listing alone: the profile reads no chunk and no shard.
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -80,7 +80,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source metadata
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with its source metadata
 ([§7](#7-source-metadata)) as the member `"precomputed"`, and so does `refkv_source` when it has
 source metadata ([§7.1](#71-the-source-metadata-node)). Each array declares it with
 `{"precomputed": S}`. Its CMO is:
@@ -96,7 +96,7 @@ source metadata ([§7.1](#71-the-source-metadata-node)). Each array declares it 
 ```
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
 | member | type | presence | value |
@@ -506,7 +506,7 @@ the offset in the reference.
 
 **Position in a literal, or a rectilinear grid.** A rectilinear grid would say a clipped chunk's
 shape without a header. It breaks the consumers that
-[docs/adding-a-format.md](../../docs/adding-a-format.md#3-decide-the-layout) lists, and does not give
+[docs/contributing/adding-a-format.md](../../docs/contributing/adding-a-format.md#3-decide-the-layout) lists, and does not give
 a shard's position, which a chunk's id needs.
 
 **Why not read a content coding from the header.** A profile that asked for each object's
@@ -881,7 +881,7 @@ of the store is referenced whole, in one range, by an entry, or named in `empty`
 is recovered from the hierarchy.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

@@ -17,7 +17,7 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -66,7 +66,7 @@ decode every chunk that [the Zarr v2 convention §3](../zarr2/spec.md#3-arrays) 
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), those of
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)), those of
 the [Zarr v2 convention's layout](../zarr2/spec.md#layout) with this convention's types, and its OME entries:
 
 | prefix | type | structure | description |
@@ -100,7 +100,7 @@ the [Zarr v2 convention's layout](../zarr2/spec.md#layout) with this convention'
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with its source
 metadata ([§8](#8-source-metadata)), if it has any, as the member `"ome-zarr"`, and so does
 `refkv_source` when it has source metadata ([§2](#2-hierarchy)). Every other node that has source
 metadata declares it with `{"ome-zarr": S}`. Its CMO is:
@@ -116,7 +116,7 @@ metadata declares it with `{"ome-zarr": S}`. Its CMO is:
 ```
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
 | member | type | presence | value |
@@ -907,7 +907,7 @@ is not empty. So every object of the store is referenced whole, in one range, by
 named in `empty`, and the listing is recovered from the hierarchy.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

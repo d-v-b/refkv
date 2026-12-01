@@ -159,7 +159,7 @@ Rejected:
 
 ## How it's verified
 
-`js/test/flac/verify.py` zarrifies the synthetic FLAC files (including
+`formats/flac/js/verify.py` zarrifies the synthetic FLAC files (including
 inputs to reject) with the browser code, reads them back through
 `python/src/refkv`, zarr-python's sharding codec and the `refkv.stream`
 codec, and checks the samples against STREAMINFO's MD5, libsndfile's

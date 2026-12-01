@@ -194,19 +194,21 @@
   <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/README.html">refkv documentation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../docs/adding-a-format.html">Adding a file format</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/combining-stores.html">Combining stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../docs/format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/layout-plugins.html">Writing a layout plugin</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/contributing/format-documents.html">Format documents</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/REVISIONS.html">Spec revision log</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/conventions.html">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/layout.html">Layouts written by plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/provenance.html">refkv’s provenance convention</a></li>
@@ -523,7 +525,7 @@ from 1.</p>
 Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/grib/schema.json">schema.json</a></p>
 <p>Changes: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/grib/changes">changes/grib/</a>, one file per change.</p>
 <p>Added 2026-10-30.</p>
-<p>This document has three parts (<a class="reference internal" href="../../docs/format-documents.html#parts"><span class="std std-ref">docs/format-documents.md §1</span></a>).</p>
+<p>This document has three parts (<a class="reference internal" href="../../docs/contributing/format-documents.html#parts"><span class="std std-ref">docs/contributing/format-documents.md §1</span></a>).</p>
 <p>Like MP3, HDF5 and NumPy, GRIB’s fields are not images: the hierarchy holds no OME-NGFF metadata.
 As with <a class="reference internal" href="../safe/spec.html"><span class="std std-doc">SAFE</span></a>, it is georeferenced with the GeoZarr conventions. The values stay in the
 file: each chunk is one field’s message, decoded by the codec <code class="docutils literal notranslate"><span class="pre">refkv.grib</span></code>
@@ -546,7 +548,7 @@ or must be reordered.</p></li>
 <h1>Part 1. The convention<a class="headerlink" href="#part-1-the-convention" title="Link to this heading">¶</a></h1>
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading">¶</a></h2>
-<p>The hierarchy’s entries (<a class="reference internal" href="../../docs/format-documents.html#layout-tables"><span class="std std-ref">docs/format-documents.md §5</span></a>):</p>
+<p>The hierarchy’s entries (<a class="reference internal" href="../../docs/contributing/format-documents.html#layout-tables"><span class="std std-ref">docs/contributing/format-documents.md §5</span></a>):</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -637,7 +639,7 @@ or must be reordered.</p></li>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
 <p>The root declares the convention
-(<a class="reference internal" href="../../docs/format-documents.html#declaration"><span class="std std-ref">docs/format-documents.md §2</span></a>), with the GRIB file’s object URL as
+(<a class="reference internal" href="../../docs/contributing/format-documents.html#declaration"><span class="std std-ref">docs/contributing/format-documents.md §2</span></a>), with the GRIB file’s object URL as
 <code class="docutils literal notranslate"><span class="pre">source.url</span></code> and its source metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;grib&quot;</span></code>, and so does
 <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has source metadata (<a class="reference internal" href="#the-source-s-bytes">§11</a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
@@ -1971,7 +1973,7 @@ metadata (<a class="reference internal" href="#attributes">§9</a>), in ascendin
 empty. So every object is referenced whole, in one range, by an entry, or named in <code class="docutils literal notranslate"><span class="pre">empty</span></code>, and the
 listing is recovered from the hierarchy.</p>
 <p><span id="table-source"></span><strong>The source’s entries</strong>, under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
-(<a class="reference internal" href="../../docs/format-documents.html#layout-tables"><span class="std std-ref">docs/format-documents.md §5</span></a>):</p>
+(<a class="reference internal" href="../../docs/contributing/format-documents.html#layout-tables"><span class="std std-ref">docs/contributing/format-documents.md §5</span></a>):</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>

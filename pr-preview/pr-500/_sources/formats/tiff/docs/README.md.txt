@@ -313,7 +313,7 @@ and 21 slices across two files, 4.7 GB, read with 26 MB of requests.
 
 ## How it's verified
 
-`js/test/tiff/verify.py` zarrifies each synthetic file with the browser
+`formats/tiff/js/verify.py` zarrifies each synthetic file with the browser
 code (the Rust core as WebAssembly), reads every level back through
 `python/src/refkv` and zarr-python, and compares it with tifffile. `compare.py` compares three zarrifiers
 ([overview](../../../docs/zarrify/README.md#the-implementations-agree)) on the 73 synthetic

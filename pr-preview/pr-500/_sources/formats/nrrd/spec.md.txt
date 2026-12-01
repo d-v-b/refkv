@@ -16,7 +16,7 @@ Changes: [changes/nrrd/](changes/), one file per change.
 
 Added 2026-10-25.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -35,7 +35,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -55,7 +55,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the header file's URL
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with the header file's URL
 as `source.url` (the object URL of its key in the store,
 [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) and its source metadata of
 [§5.1](#51-the-root) as the member `"nrrd"`. Its CMO is:
@@ -71,7 +71,7 @@ as `source.url` (the object URL of its key in the store,
 ```
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
 | member | type | presence | value |
@@ -1042,7 +1042,7 @@ listed, so `refkv_source` has no source metadata. So every object is referenced 
 range, by an entry.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

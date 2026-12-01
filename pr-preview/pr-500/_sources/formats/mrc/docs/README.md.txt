@@ -204,7 +204,7 @@ byte 208.
 
 ## How it's verified
 
-`js/test/mrc/verify.py` zarrifies the synthetic MRC files (including
+`formats/mrc/js/verify.py` zarrifies the synthetic MRC files (including
 inputs to reject) with the browser code, reads them back through
 `python/src/refkv` and zarr-python, and compares the values and every
 header field with mrcfile's. `formats/mrc/tests/test_mrc.py` does the same

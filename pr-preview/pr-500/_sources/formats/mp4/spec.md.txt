@@ -15,7 +15,7 @@ Changes: [changes/mp4/](changes/), one file per change.
 
 Added 2026-10-23.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 An MP4 file is not an image. The hierarchy holds each track it zarrifies
 as a group: an H.264, HEVC, AV1 or VP9 video track as the Y, U and V planes of its pictures
@@ -43,7 +43,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -76,7 +76,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"mp4"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
@@ -1057,7 +1057,7 @@ and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no 
 is 0.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

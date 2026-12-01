@@ -199,7 +199,7 @@ with more than one value, and a stack whose tile file is missing.
 
 ## How it's verified
 
-`js/test/vsi/verify.py` serves the synthetic slides (`formats/vsi/fixtures/`,
+`formats/vsi/js/verify.py` serves the synthetic slides (`formats/vsi/fixtures/`,
 including inputs to reject) with their tile files, zarrifies them with
 the browser code, reads them back through `python/src/refkv` and
 zarr-python, and compares every stack with the pixels the generator wrote,

@@ -194,19 +194,21 @@
   <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../docs/README.html">refkv documentation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../docs/adding-a-format.html">Adding a file format</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/combining-stores.html">Combining stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../docs/format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/layout-plugins.html">Writing a layout plugin</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../docs/contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/contributing/format-documents.html">Format documents</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="REVISIONS.html">Spec revision log</a></li>
-<li class="toctree-l1"><a class="reference internal" href="TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
 <li class="toctree-l1"><a class="reference internal" href="conventions.html">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="layout.html">Layouts written by plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="provenance.html">refkv’s provenance convention</a></li>
@@ -1939,7 +1941,7 @@ each convention’s JSON Schema does.</p></li>
 <p>The rules that every convention may follow (attributes, arrays, images, units, source metadata
 as JSON, source values as arrays, the source’s bytes, dataset layouts, coded streams) are stated
 in each format’s document, in its Part 3, for that format alone, so that each document reads alone
-(<a class="reference internal" href="../docs/format-documents.html"><span class="std std-doc">docs/format-documents.md</span></a> is the grammar of a document).</p>
+(<a class="reference internal" href="../docs/contributing/format-documents.html"><span class="std std-doc">docs/contributing/format-documents.md</span></a> is the grammar of a document).</p>
 <p><strong>Changelogs and profile revisions.</strong> Each format’s document records its own changes, one file
 per change, in its <strong>changelog</strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;name&gt;/changes/</span></code>, which the paragraph after its
 version line points to. A change’s file is named <code class="docutils literal notranslate"><span class="pre">&lt;date&gt;-&lt;slug&gt;.md</span></code>, and holds one paragraph:
@@ -2015,7 +2017,7 @@ is a Hub endpoint too, under <code class="docutils literal notranslate"><span cl
 runs): the synthetic stores as directories of the model repository
 <code class="docutils literal notranslate"><span class="pre">f/fixtures</span></code>, and remote Hub repositories forwarded from <code class="docutils literal notranslate"><span class="pre">https://huggingface.co</span></code>.</p>
 <p>Pixel correctness is checked separately, against an independent reader of
-the format, by <code class="docutils literal notranslate"><span class="pre">js/test/&lt;profile&gt;/verify.py</span></code>, whose docstring names the
+the format, by <code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/js/verify.py</span></code>, whose docstring names the
 reader and what it compares (the format’s README, <code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/docs/README.md</span></code>,
 says so too).</p>
 <p>The conventions of <a class="reference internal" href="conventions.html#attributes"><span class="std std-ref">conventions §2</span></a> are checked by <code class="docutils literal notranslate"><span class="pre">python/tests/test_zarrify_conventions.py</span></code>:

@@ -198,7 +198,7 @@ with none of the tracks above, and malformed boxes or sample tables.
 
 ## How it's verified
 
-`js/test/mp4/verify.py` zarrifies the synthetic MP4 and MOV files
+`formats/mp4/js/verify.py` zarrifies the synthetic MP4 and MOV files
 (including inputs to reject) with the browser code, reads every track
 through `python/src/refkv`, zarr-python and the `refkv.stream` codec, and
 compares it with ffmpeg's decoding of the file (through PyAV, whose demuxer

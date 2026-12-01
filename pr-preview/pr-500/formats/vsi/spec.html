@@ -194,19 +194,21 @@
   <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/README.html">refkv documentation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../docs/adding-a-format.html">Adding a file format</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/combining-stores.html">Combining stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../docs/format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/layout-plugins.html">Writing a layout plugin</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/contributing/format-documents.html">Format documents</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/REVISIONS.html">Spec revision log</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/conventions.html">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/layout.html">Layouts written by plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/provenance.html">refkv’s provenance convention</a></li>
@@ -520,7 +522,7 @@ store, which files it reads and which inputs it rejects, is the VSI profile,
 Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/vsi/schema.json">schema.json</a></p>
 <p>Changes: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/vsi/changes">changes/vsi/</a>, one file per change.</p>
 <p>Added 2026-10-21.</p>
-<p>This document has three parts (<a class="reference internal" href="../../docs/format-documents.html#parts"><span class="std std-ref">docs/format-documents.md §1</span></a>).</p>
+<p>This document has three parts (<a class="reference internal" href="../../docs/contributing/format-documents.html#parts"><span class="std std-ref">docs/contributing/format-documents.md §1</span></a>).</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow <a class="reference internal" href="../../spec/zarrify.html#arithmetic"><span class="std std-ref">spec/zarrify.md §1.3</span></a> (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:</p>
@@ -539,7 +541,7 @@ or must be reordered.</p></li>
 <h1>Part 1. The convention<a class="headerlink" href="#part-1-the-convention" title="Link to this heading">¶</a></h1>
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading">¶</a></h2>
-<p>The hierarchy’s entries (<a class="reference internal" href="../../docs/format-documents.html#layout-tables"><span class="std std-ref">docs/format-documents.md §5</span></a>), a
+<p>The hierarchy’s entries (<a class="reference internal" href="../../docs/contributing/format-documents.html#layout-tables"><span class="std std-ref">docs/contributing/format-documents.md §5</span></a>), a
 bioformats2raw collection (<a class="reference internal" href="#table-collection">§12</a>) of the
 images of <a class="reference internal" href="#the-images">§4</a>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -673,7 +675,7 @@ images of <a class="reference internal" href="#the-images">§4</a>:</p>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
 <p>The root declares the convention
-(<a class="reference internal" href="../../docs/format-documents.html#declaration"><span class="std std-ref">docs/format-documents.md §2</span></a>), with the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code>
+(<a class="reference internal" href="../../docs/contributing/format-documents.html#declaration"><span class="std std-ref">docs/contributing/format-documents.md §2</span></a>), with the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code>
 file’s URL as <code class="docutils literal notranslate"><span class="pre">source.url</span></code> (the object URL of its key in the store,
 <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) and its source metadata
 of <a class="reference internal" href="#the-root">§6.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;vsi&quot;</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has source
@@ -3898,7 +3900,7 @@ size 0 are the member <code class="docutils literal notranslate"><span class="pr
 ascending order of their UTF-8 bytes, present only when it is not empty. So every object is
 referenced whole, in one range, by an entry, or named in <code class="docutils literal notranslate"><span class="pre">empty</span></code>.</p>
 <p><span id="table-source"></span><strong>The source’s entries</strong>, under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
-(<a class="reference internal" href="../../docs/format-documents.html#layout-tables"><span class="std std-ref">docs/format-documents.md §5</span></a>):</p>
+(<a class="reference internal" href="../../docs/contributing/format-documents.html#layout-tables"><span class="std std-ref">docs/contributing/format-documents.md §5</span></a>):</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>

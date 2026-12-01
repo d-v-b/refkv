@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Layouts written by plugins" href="layout.html"><link rel="prev" title="Mapping image formats to Zarr: techniques" href="TECHNIQUES.html">
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Layouts written by plugins" href="layout.html"><link rel="prev" title="Spec revision log" href="REVISIONS.html">
         <link rel="canonical" href="https://d-v-b.github.io/refkv/spec/conventions.html">
 
     <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -194,19 +194,21 @@
   <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../docs/README.html">refkv documentation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../docs/adding-a-format.html">Adding a file format</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/combining-stores.html">Combining stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../docs/format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/layout-plugins.html">Writing a layout plugin</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../docs/contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/contributing/format-documents.html">Format documents</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="REVISIONS.html">Spec revision log</a></li>
-<li class="toctree-l1"><a class="reference internal" href="TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="layout.html">Layouts written by plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="provenance.html">refkv’s provenance convention</a></li>
@@ -512,7 +514,7 @@
 <span id="refkvs-zarr-conventions"></span><h1>refkv’s Zarr conventions<a class="headerlink" href="#refkv-s-zarr-conventions" title="Link to this heading">¶</a></h1>
 <p>This document held the rules every format’s convention shared. Each format’s document,
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/spec.md</span></code>, now states the ones its output follows, for that format alone, in its last part,
-<strong>The convention’s general rules</strong> (<a class="reference internal" href="../docs/format-documents.html"><span class="std std-doc">docs/format-documents.md</span></a> is the
+<strong>The convention’s general rules</strong> (<a class="reference internal" href="../docs/contributing/format-documents.html"><span class="std std-doc">docs/contributing/format-documents.md</span></a> is the
 grammar of a document), so that each document reads alone, a tagged one included (d-v-b/refkv#459,
 step 2d). What remains here points to where each rule went, so that links to it still lead
 somewhere; it states no rule. Its changes are in <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/changes/conventions">changes/conventions/</a>.</p>
@@ -716,26 +718,26 @@ is stated in the document’s header; the rule of versions every convention foll
 </section>
 <section id="format-documents">
 <span id="11-format-documents"></span><h2>11. Format documents<a class="headerlink" href="#format-documents" title="Link to this heading">¶</a></h2>
-<p>The grammar of a format’s document is <a class="reference internal" href="../docs/format-documents.html"><span class="std std-doc">docs/format-documents.md</span></a>.</p>
+<p>The grammar of a format’s document is <a class="reference internal" href="../docs/contributing/format-documents.html"><span class="std std-doc">docs/contributing/format-documents.md</span></a>.</p>
 <section id="parts">
 <span id="111-parts"></span><h3>11.1 Parts<a class="headerlink" href="#parts" title="Link to this heading">¶</a></h3>
-<p><a class="reference internal" href="../docs/format-documents.html#parts"><span class="std std-ref">docs/format-documents.md §1</span></a>.</p>
+<p><a class="reference internal" href="../docs/contributing/format-documents.html#parts"><span class="std std-ref">docs/contributing/format-documents.md §1</span></a>.</p>
 </section>
 <section id="declaration">
 <span id="112-declaration"></span><h3>11.2 Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h3>
-<p><a class="reference internal" href="../docs/format-documents.html#declaration"><span class="std std-ref">docs/format-documents.md §2</span></a>.</p>
+<p><a class="reference internal" href="../docs/contributing/format-documents.html#declaration"><span class="std std-ref">docs/contributing/format-documents.md §2</span></a>.</p>
 </section>
 <section id="id1">
 <span id="113-the-sources-bytes"></span><h3>11.3 The source’s bytes<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
-<p><a class="reference internal" href="../docs/format-documents.html#the-source-s-bytes"><span class="std std-ref">docs/format-documents.md §3</span></a>.</p>
+<p><a class="reference internal" href="../docs/contributing/format-documents.html#the-source-s-bytes"><span class="std std-ref">docs/contributing/format-documents.md §3</span></a>.</p>
 </section>
 <section id="equivalence">
 <span id="114-equivalence"></span><h3>11.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p><a class="reference internal" href="../docs/format-documents.html#equivalence"><span class="std std-ref">docs/format-documents.md §4</span></a>.</p>
+<p><a class="reference internal" href="../docs/contributing/format-documents.html#equivalence"><span class="std std-ref">docs/contributing/format-documents.md §4</span></a>.</p>
 </section>
 <section id="layout-tables">
 <span id="115-layout-tables"></span><h3>11.5 Layout tables<a class="headerlink" href="#layout-tables" title="Link to this heading">¶</a></h3>
-<p><a class="reference internal" href="../docs/format-documents.html#layout-tables"><span class="std std-ref">docs/format-documents.md §5</span></a>.</p>
+<p><a class="reference internal" href="../docs/contributing/format-documents.html#layout-tables"><span class="std std-ref">docs/contributing/format-documents.md §5</span></a>.</p>
 </section>
 </section>
 <section id="grib-messages">
@@ -801,14 +803,14 @@ the section listed (a document’s own links to it name it by its anchor, <code 
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="TECHNIQUES.html">
+          <a class="prev-page" href="REVISIONS.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">Mapping image formats to Zarr: techniques</div>
+                <div class="title">Spec revision log</div>
                 
               </div>
             </a>

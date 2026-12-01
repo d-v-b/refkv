@@ -177,7 +177,7 @@ and dimensions 6 and 7 (CIFTI).
 
 ## How it's verified
 
-`js/test/nifti/verify.py` zarrifies 88 synthetic NIfTI files (including
+`formats/nifti/js/verify.py` zarrifies 88 synthetic NIfTI files (including
 inputs to reject) with the browser code, reads them back through `python/src/refkv`
 and zarr-python, and compares the values with nibabel's unscaled data.
 `compare.py` checks that the Python and browser outputs are equivalent on

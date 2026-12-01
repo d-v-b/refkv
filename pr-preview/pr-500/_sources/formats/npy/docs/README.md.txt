@@ -132,7 +132,7 @@ Rejected:
 [formats/npy/generators/write_fixtures.py](../generators/write_fixtures.py))
 and compares every presented array with `np.load`'s, value for value, in its shape and data
 type; it checks the members an archive leaves out and their reasons, the chunk shapes, and the
-copied edge chunks. `js/test/npy/verify.py` does the same for the browser code. The inputs the profile rejects are listed with their messages in
+copied edge chunks. `formats/npy/js/verify.py` does the same for the browser code. The inputs the profile rejects are listed with their messages in
 [formats/npy/conformance/rejects.json](../conformance/rejects.json).
 
 - Profile: [formats/npy/spec.md](../../../formats/npy/spec.md#part-2-the-profile)

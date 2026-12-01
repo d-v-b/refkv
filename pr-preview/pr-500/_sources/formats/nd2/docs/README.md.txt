@@ -172,7 +172,7 @@ lossy compression, tiled frames, and other loop types.
 
 ## How it's verified
 
-`js/test/nd2/verify.py` zarrifies 76 synthetic ND2 files (compressed
+`formats/nd2/js/verify.py` zarrifies 76 synthetic ND2 files (compressed
 frames, padded rows, multi-phase time loops, disabled positions, missing
 frames, float data, and inputs to reject) with the browser code (the Rust
 core as WebAssembly) and compares every chunk with the pixels their

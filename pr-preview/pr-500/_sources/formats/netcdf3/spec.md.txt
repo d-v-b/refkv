@@ -21,7 +21,7 @@ Changes: [changes/netcdf3/](changes/), one file per change.
 
 Added 2026-11-20.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 Like HDF5's and HDF4's, a netCDF3 file's variables are not images: the hierarchy holds no OME-NGFF
 metadata.
@@ -58,7 +58,7 @@ correctly rounded). The convention is held to two requirements:
 ## 1. Declaration
 
 The root and every variable's array declare the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)). Its CMO is:
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)). Its CMO is:
 
 ```json
 {
@@ -640,7 +640,7 @@ size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There 
 when `Z` is 0.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

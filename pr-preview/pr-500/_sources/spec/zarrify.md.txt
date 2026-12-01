@@ -1072,7 +1072,7 @@ key, and a key without a colon is not mistaken for a namespace prefix. Each conv
 The rules that every convention may follow (attributes, arrays, images, units, source metadata
 as JSON, source values as arrays, the source's bytes, dataset layouts, coded streams) are stated
 in each format's document, in its Part 3, for that format alone, so that each document reads alone
-([docs/format-documents.md](../docs/format-documents.md) is the grammar of a document).
+([docs/contributing/format-documents.md](../docs/contributing/format-documents.md) is the grammar of a document).
 
 **Changelogs and profile revisions.** Each format's document records its own changes, one file
 per change, in its **changelog**, `formats/<name>/changes/`, which the paragraph after its
@@ -1152,7 +1152,7 @@ runs): the synthetic stores as directories of the model repository
 `f/fixtures`, and remote Hub repositories forwarded from `https://huggingface.co`.
 
 Pixel correctness is checked separately, against an independent reader of
-the format, by `js/test/<profile>/verify.py`, whose docstring names the
+the format, by `formats/<profile>/js/verify.py`, whose docstring names the
 reader and what it compares (the format's README, `formats/<profile>/docs/README.md`,
 says so too).
 

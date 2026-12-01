@@ -132,4 +132,4 @@ byte, [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partit
 - Convention and profile: [formats/h5j/spec.md](../../../formats/h5j/spec.md)
 - Rust core: [rust/refkv-core/src/formats/h5j/mod.rs](../../../rust/refkv-core/src/formats/h5j/mod.rs), the HDF5 parser's last phase, and the projection [rust/refkv-core/src/formats/h5j/project.rs](../../../rust/refkv-core/src/formats/h5j/project.rs)
 - Fixtures: [formats/h5j/fixtures/](../fixtures/)
-- Design: [design/plans/h5j.md](../../../design/plans/h5j.md)
+- Design: [formats/h5j/plan.md](../plan.md)
