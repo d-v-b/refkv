@@ -8,6 +8,7 @@
     "changes": "spec/changes",
     "provenance": "spec/provenance",
     "docs": "docs",
+    "contributing": "docs/contributing",
     "docs_site": "docs-site",
     "design": "design",
     "proposals": "design/proposals",

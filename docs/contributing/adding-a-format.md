@@ -23,23 +23,23 @@ name. The work has seven parts:
 pull request, and [§9](#9-the-mistakes-that-recurred) the mistakes that
 recurred across formats.
 
-The rules themselves are in [spec/zarrify.md](../spec/zarrify.md) (what every
-profile does) and [spec/conventions.md](../spec/conventions.md) (what every
-hierarchy looks like). [spec/TECHNIQUES.md](../spec/TECHNIQUES.md) is the best
+The rules themselves are in [spec/zarrify.md](../../spec/zarrify.md) (what every
+profile does) and [spec/conventions.md](../../spec/conventions.md) (what every
+hierarchy looks like). [spec/TECHNIQUES.md](../../spec/TECHNIQUES.md) is the best
 single account of the techniques. This guide links to them rather than
 restating them. For agents, the project skill
-[.claude/skills/add-format](../.claude/skills/add-format/SKILL.md) gives the
+[.claude/skills/add-format](../../.claude/skills/add-format/SKILL.md) gives the
 procedure and points into this guide.
 
 A profile works in two stages. A parser reads the input into an **IR**, which
 describes the source as found, and a projection builds the hierarchy from it.
 The IR is internal: no output holds it.
-[design/IR.md](../design/IR.md) has its rules, and each format's elements, its
+[design/IR.md](../../design/IR.md) has its rules, and each format's elements, its
 source model, are in `design/source-models/<p>.md`.
-[spec/stored-array.md](../spec/stored-array.md) says how the IR describes each
+[spec/stored-array.md](../../spec/stored-array.md) says how the IR describes each
 array the source stores, and
-[design/ARCHITECTURE.md §3](../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation)
-says why the IR exists. [build.md](build.md) covers `refkv.build`, which builds
+[design/ARCHITECTURE.md §3](../../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation)
+says why the IR exists. [build.md](../build.md) covers `refkv.build`, which builds
 other outputs from the same IR.
 
 ## 1. Check that the format fits
@@ -49,11 +49,11 @@ That works when:
 
 - **The data is in units that decode on their own**: tiles, strips, frames,
   chunks, planes, or contiguous runs that can be cut anywhere. Each unit
-  becomes a chunk ([TECHNIQUES §2](../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units)).
+  becomes a chunk ([TECHNIQUES §2](../../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units)).
   "A format whose units can't be made to decode independently … is rejected
   rather than approximated."
 - **The layout follows from the structure alone.** The output must not depend
-  on the pixel data ([zarrify §1.2](../spec/zarrify.md#12-input), "Structure
+  on the pixel data ([zarrify §1.2](../../spec/zarrify.md#12-input), "Structure
   only").
 - **Some existing codec decodes each chunk**, or a new one can be written
   once and reach Python, the browser and the Neuroglancer fork
@@ -77,7 +77,7 @@ dither index wraps at 500, and cfitsio's `unquantize.c` says 10000.
 **Survey real public files, over range reads, before designing.** Write small
 scripts in a scratch directory that read headers only, and mark each claim
 you checked against real bytes **[inspected]**, as
-[formats/fits/plan.md](../formats/fits/plan.md) does. The plans did this at
+[formats/fits/plan.md](../../formats/fits/plan.md) does. The plans did this at
 scale:
 
 - FITS: about 15 archives;
@@ -145,9 +145,9 @@ store takes more work in the hosts ([§5.3](#53-the-hosts),
 [§5.6](#56-a-store-input)).
 
 **For a large format, write a plan first**, in `formats/<p>/plan.md`.
-FITS's [plan](../formats/fits/plan.md), CZI's [plan](../formats/czi/plan.md),
-SAFE's [plan](../formats/safe/plan.md) and the NWB plan,
-[design/plans/nwb.md](../design/plans/nwb.md), share a shape:
+FITS's [plan](../../formats/fits/plan.md), CZI's [plan](../../formats/czi/plan.md),
+SAFE's [plan](../../formats/safe/plan.md) and the NWB plan,
+[design/plans/nwb.md](../../design/plans/nwb.md), share a shape:
 
 - a research summary, ending in "findings that shaped the design";
 - the decisions;
@@ -165,12 +165,12 @@ Each decision below is governed by the section linked in its first line.
 Settle them in the plan or the document before writing code.
 
 **What is rejected, and what fails.** See
-[zarrify §1.2](../spec/zarrify.md#12-input) and
-[§1.4](../spec/zarrify.md#14-store-inputs).
+[zarrify §1.2](../../spec/zarrify.md#12-input) and
+[§1.4](../../spec/zarrify.md#14-store-inputs).
 - An input is rejected, with a message, when it is malformed or unsupported.
   It fails on network errors, a changed ETag, or a stated resource limit.
 - Whether an input is rejected must never depend on the order of reads.
-- Source metadata never rejects ([TECHNIQUES §6](../spec/TECHNIQUES.md#6-repeatable-translation)).
+- Source metadata never rejects ([TECHNIQUES §6](../../spec/TECHNIQUES.md#6-repeatable-translation)).
 
 **Record what you can't present; don't reject it.** A refused track or level
 loses science. Several follow-up fixes turned a rejection into an accepted
@@ -184,21 +184,21 @@ input:
 
 HDF5 lists unpresented objects with a reason instead of rejecting the file.
 
-**The signature.** See [zarrify §1.2](../spec/zarrify.md#12-input), "Choosing
+**The signature.** See [zarrify §1.2](../../spec/zarrify.md#12-input), "Choosing
 the profile".
 - A test on the first `min(552, size)` bytes, with a precedence (`sniff`)
   among the file profiles. A late signature, on `min(65600, size)` bytes, is
   tested only when no other matches, as for an HDF5 file after a user block.
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
   it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
-  one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../spec/zarrify.md#14-store-inputs)).
+  one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
-[TECHNIQUES §2](../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units)
-and [conventions §3](../spec/conventions.md#3-arrays).
+[TECHNIQUES §2](../../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units)
+and [conventions §3](../../spec/conventions.md#3-arrays).
 - Contiguous data is cut with a chunk limit: MRC, FITS and HDF5 use 2^20
-  bytes ([conventions §7](../spec/conventions.md#7-source-values-as-arrays)).
+  bytes ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)).
 - Small uncompressed units can be joined: TIFF strips of one row become one chunk
   of up to 2^20 bytes and 2^10 strips, because readers fetch a key at a time
   ([#195](https://github.com/d-v-b/refkv/issues/195)). Limit the units too, or a
@@ -221,14 +221,14 @@ and NRRD.
   doesn't help: an inner chunk must decode to the inner shape too.
 - A rectilinear grid is the last resort, as MP4's keyframe chunks are.
 
-**Bytes that no chunk owns.** See [zarrify §1.2](../spec/zarrify.md#12-input).
+**Bytes that no chunk owns.** See [zarrify §1.2](../../spec/zarrify.md#12-input).
 - Shared bytes (JPEG tables, the zero source) become data sources, in order
   of first use.
 - Every range lies within the file, and a reference payload is at most 65519
   bytes.
 
-**Codecs.** See [conventions §3](../spec/conventions.md#3-arrays) and
-[§10](../spec/conventions.md#10-coded-streams).
+**Codecs.** See [conventions §3](../../spec/conventions.md#3-arrays) and
+[§10](../../spec/conventions.md#10-coded-streams).
 - The step order is transpose, delta, bytes or an image codec, then zlib or
   zstd.
 - Audio and video use `refkv.stream`, extending its `format` table.
@@ -236,12 +236,12 @@ and NRRD.
   ([§5.4](#54-a-new-codec-only-if-none-fits)).
 
 **Data type, byte order and scaling.** See
-[conventions §3](../spec/conventions.md#3-arrays).
+[conventions §3](../../spec/conventions.md#3-arrays).
 - Byte order goes in the `bytes` codec.
 - Scaling (FITS `BZERO`/`BSCALE`, NIfTI's scale) is recorded, not applied.
 
-**OME-NGFF, or not.** See [conventions §4](../spec/conventions.md#4-images)
-and [§5](../spec/conventions.md#5-units).
+**OME-NGFF, or not.** See [conventions §4](../../spec/conventions.md#4-images)
+and [§5](../../spec/conventions.md#5-units).
 - An image gets axes, scale and translation, and `omero` channels with
   windows. Without windows images open black, and ome-zarr-py rejected float
   images ([#98](https://github.com/d-v-b/refkv/pull/98)).
@@ -249,12 +249,12 @@ and [§5](../spec/conventions.md#5-units).
 - FITS, SAFE (GeoZarr), HDF5 (hdmf-zarr) and the audio formats have no
   OME-NGFF.
 - Defaults are not data: a unit the file never states is not written
-  ([TECHNIQUES §3](../spec/TECHNIQUES.md#3-axes-grids-and-coordinates)).
+  ([TECHNIQUES §3](../../spec/TECHNIQUES.md#3-axes-grids-and-coordinates)).
 
 **Source metadata and the source's bytes.** See
-[conventions §6](../spec/conventions.md#6-source-metadata-as-json),
-[§7](../spec/conventions.md#7-source-values-as-arrays) and
-[§8](../spec/conventions.md#8-the-sources-bytes).
+[conventions §6](../../spec/conventions.md#6-source-metadata-as-json),
+[§7](../../spec/conventions.md#7-source-values-as-arrays) and
+[§8](../../spec/conventions.md#8-the-sources-bytes).
 - The hierarchy must let a reader "recover all the information of the
   source": every header field, every key and every comment, as written.
   What the convention does not present, a reader reads from the source's
@@ -272,31 +272,31 @@ and [§5](../spec/conventions.md#5-units).
   written as JSON numbers, FITS `TNULLn` dropped, and duplicate MP4 track IDs
   overwriting each other.
 
-**Stored arrays.** See [spec/stored-array.md](../spec/stored-array.md).
+**Stored arrays.** See [spec/stored-array.md](../../spec/stored-array.md).
 - Decide which structures of the format are its stored arrays: the ones the
   source itself declares as arrays. A CZI file's are its subblocks. Its scenes
   and pyramid levels are not, since the profile assembles those
-  ([formats/czi/stored-arrays.md](../formats/czi/stored-arrays.md)).
+  ([formats/czi/stored-arrays.md](../../formats/czi/stored-arrays.md)).
 - For each, find its declarations: the bytes that say what its elements are.
 - A description holds the source, not the output: no data types, byte order
   names, output chunking, shards, padding, or bytes the source doesn't hold
-  ([stored-array §1](../spec/stored-array.md#1-stored-arrays)). Those are the
+  ([stored-array §1](../../spec/stored-array.md#1-stored-arrays)). Those are the
   projection's decisions.
 - Where a description can't interpret something, fall back to something more general:
   bytes, or where the source holds them
-  ([§2.2](../spec/stored-array.md#22-places-and-parameters)); the codec `source`,
+  ([§2.2](../../spec/stored-array.md#22-places-and-parameters)); the codec `source`,
   with the source's own id and parameters
-  ([§3.2](../spec/stored-array.md#32-the-list)); or a description with no grid
-  ([§2.3](../spec/stored-array.md#23-the-grid)).
+  ([§3.2](../../spec/stored-array.md#32-the-list)); or a description with no grid
+  ([§2.3](../../spec/stored-array.md#23-the-grid)).
 - Describe every array the parser reaches, whether or not the profile presents
   it. An output built with `refkv.build` may present one the profile leaves out.
 
 **A dataset layout (`<p>-dataset`), or not.** See
-[conventions §9](../spec/conventions.md#9-dataset-layouts).
+[conventions §9](../../spec/conventions.md#9-dataset-layouts).
 
 **Virtual shards: consider them whenever units are small and many.** See
-[zarrify §2.1](../spec/zarrify.md#21-virtual-shards) and
-[TECHNIQUES §2](../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
+[zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
+[TECHNIQUES §2](../../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
 array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/run/shard.rs` does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.
@@ -305,33 +305,33 @@ Use it when a file has many small units of one shape on a regular grid: frames, 
 - **It gains:** fewer keys, a smaller archive (about 16 bytes of index a unit against about 100 bytes
   of a key), and partial reads that stay exact.
 - **It gains only in zarr-python:** fewer requests. zarrita and Neuroglancer read one inner chunk at
-  a time ([zarrify §2.1](../spec/zarrify.md#21-virtual-shards)). Measure them, and do not promise a
+  a time ([zarrify §2.1](../../spec/zarrify.md#21-virtual-shards)). Measure them, and do not promise a
   faster browser. Measure against the unsharded array too, through a store that merges reads
-  ([refkv §6.3](../spec/refkv.md#63-resolving-a-reference)): it already saves most of those requests
+  ([refkv §6.3](../../spec/refkv.md#63-resolving-a-reference)): it already saves most of those requests
   at zarr-python's higher concurrency, so the keys and the archive may be the larger gain.
 - **It costs:** a reader that does not know sharding sees only shards. The reference payload limit of
   65,519 bytes caps the units of a shard: count 16 bytes of index and the unit's ranges.
 - **Limit a shard by units**, for the payload and `max_reads`
-  ([refkv §6.7](../spec/refkv.md#67-reader-policy), rule 5), and by its bytes, for `max_get_bytes`
+  ([refkv §6.7](../../spec/refkv.md#67-reader-policy), rule 5), and by its bytes, for `max_get_bytes`
   (rule 5) and a reader that reads a shard whole. Don't limit it by what a partial read costs, which a shard already keeps exact.
 - **It does not fix edge units.** An inner chunk decodes to the inner shape like any chunk.
 
 Who has decided: FLAC shards its frames, and TIFF its LZW, Deflate and zstd strips
-([tiff.md §4.5](../formats/tiff/spec.md#45-strips)). NWB declined, and Neuroglancer precomputed is past
-the payload limit ([precomputed](../formats/precomputed/spec.md)).
+([tiff.md §4.5](../../formats/tiff/spec.md#45-strips)). NWB declined, and Neuroglancer precomputed is past
+the payload limit ([precomputed](../../formats/precomputed/spec.md)).
 
 **Determinism.** See
-[zarrify §1.1](../spec/zarrify.md#11-output-and-equivalence) and
-[§1.3](../spec/zarrify.md#13-arithmetic).
+[zarrify §1.1](../../spec/zarrify.md#11-output-and-equivalence) and
+[§1.3](../../spec/zarrify.md#13-arithmetic).
 - Two conforming zarrifiers make equivalent output.
 - Arithmetic is binary64, in the order written.
 - Nothing time- or tool-dependent goes in the output.
 
 ## 4. Write the document
 
-`formats/<p>/spec.md` has three parts (a dataset layout's, two: [docs/format-documents.md §1](format-documents.md#1-parts)),
+`formats/<p>/spec.md` has three parts (a dataset layout's, two: [docs/contributing/format-documents.md §1](format-documents.md#1-parts)),
 and reads alone: it includes nothing from another file.
-[nrrd.md](../formats/nrrd/spec.md) and [mrc.md](../formats/mrc/spec.md) are
+[nrrd.md](../../formats/nrrd/spec.md) and [mrc.md](../../formats/mrc/spec.md) are
 good models.
 
 - **The header line**: `Convention version: 0 · UUID: … · Schema: …`, then
@@ -339,7 +339,7 @@ good models.
   Each later change to the document is a new file,
   `formats/<p>/changes/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
   `Changed <date>, with no change to any output: …`. A file per change keeps two PRs on one
-  document from editing one paragraph ([zarrify, Profiles](../spec/zarrify.md#profiles)).
+  document from editing one paragraph ([zarrify, Profiles](../../spec/zarrify.md#profiles)).
   Version 0 until release. A draft names what it covers and links its plan.
 - **Part 1, the convention:**
   - the unnumbered `## Layout` table of entries;
@@ -368,7 +368,7 @@ good models.
 
 Name type tables `<P>…` (`NrrdRoot`, `FitsHdu`), each with an
 `<a id="type-…">` anchor. Every section reference is a link, never a bare
-"§n" ([docs/format-documents.md](format-documents.md)); `just
+"§n" ([docs/contributing/format-documents.md](format-documents.md)); `just
 sections` fails CI on one. Cite other standards with their name, as in "ITU-T
 H.265 §7.4.2".
 
@@ -377,18 +377,18 @@ document. `uv run python tools/generate_schemas.py` writes
 `formats/<p>/schema.json` from it.
 
 Write `formats/<p>/stored-arrays.md`
-([stored-array §7](../spec/stored-array.md#7-the-formats)). It names the
+([stored-array §7](../../spec/stored-array.md#7-the-formats)). It names the
 structures that are the format's stored arrays, how each is keyed and what its
 declarations are, and says what of the format is described and what is not
 yet, or that the parser describes nothing yet.
-[MRC's](../formats/mrc/stored-arrays.md) is a short model.
+[MRC's](../../formats/mrc/stored-arrays.md) is a short model.
 
 ## 5. Implement it
 
 ### 5.1 The registry
 
 Copy an existing entry, such as
-[formats/nrrd/profile.json](../formats/nrrd/profile.json), to
+[formats/nrrd/profile.json](../../formats/nrrd/profile.json), to
 `formats/<p>/profile.json`:
 - Keep its fourteen members in `FIELDS` order (`tools/profiles.py`, whose docstring says
   what each holds).
@@ -431,7 +431,7 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
 - `stored.rs`, which builds the stored-array descriptions, their codec
   chains and the chunk map from what the parser reached. The parser's `finish`
   passes them to `Ir::describe` once its IR is finished
-  ([stored-array §6](../spec/stored-array.md#6-in-the-ir)). `src/formats/mrc/stored.rs`
+  ([stored-array §6](../../spec/stored-array.md#6-in-the-ir)). `src/formats/mrc/stored.rs`
   is a small model;
 - `schema.json`, the source model's JSON Schema, and its prose in
   `design/source-models/<p>.md` (the format's document, `formats/<p>/spec.md`, has no
@@ -492,9 +492,9 @@ A format's module imports no other format's, nor `refkv.zarrify` or `refkv.build
 (`python/tests/test_layering.py`), and nothing optional at module level but a codec's zarr, which
 only `refkv.zarr` and zarr's entry points load.
 
-A file read as a store run ([zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
+A file read as a store run ([zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
 headers, VSI's tiles and GRIB's index files are) follows
-[zarrify §1.9](../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
+[zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
 section's sibling table. `refkv_core::run::beside::written_key` turns a written name into a key. A
 profile whose file may name no sibling reads it **on demand**: its file parser returns
 `Step::Beside` on finding one, each host then starts over with a store run of the format, and a
@@ -505,7 +505,7 @@ Either form, and a store input ([§5.6](#56-a-store-input)), is a member of the 
 ([§5.6](#56-a-store-input)), and for a file read as a
 store `{"form": "always" or "on_demand", "named": ..., "section": ...}`, where `named` is the named file as a
 rejection names it and `section` is the anchor of the section of the profile's document that specifies it.
-The documentation site lists it in the table of [zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores). Then
+The documentation site lists it in the table of [zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores). Then
 add two functions, which `build.rs` calls from the `StoreFormat` it generates:
 
 - `pub fn store_parser(ir, objects, keys, chunking)` in `src/formats/<m>/mod.rs`;
@@ -557,7 +557,7 @@ reaches:
   from that call, wherever it is, and `just sections` fails until it is written;
 - the wasm export, for the browser;
 - a section in the profile's own document, as
-  [precomputed §6](../formats/precomputed/spec.md#6-the-codec-refkvprecomputed) is, or, for a
+  [precomputed §6](../../formats/precomputed/spec.md#6-the-codec-refkvprecomputed) is, or, for a
   codec several profiles share, in each of their documents, as `refkv.stream` is in each
   document's section **Coded streams**.
 
@@ -592,7 +592,7 @@ show wrong pixels. WebKit and Chromium convert HEVC chroma nonlinearly, 57 to
 Use Zarr v3's own data types, or zarr-extensions' where one means the same thing.
 Check the semantics, as for a codec: zarr-extensions' `float8_e4m3` has infinities,
 and PyTorch's `float8_e4m3fn` doesn't, so safetensors defines
-[`refkv.float8_e4m3fn`](../formats/safetensors/spec.md#31-the-refkvfloat8_e4m3fn-data-type).
+[`refkv.float8_e4m3fn`](../../formats/safetensors/spec.md#31-the-refkvfloat8_e4m3fn-data-type).
 A data type of refkv's own is named `refkv.<type>`, like a codec.
 
 safetensors ([#186](https://github.com/d-v-b/refkv/pull/186)) shows every place a
@@ -614,8 +614,8 @@ fork lacks has no view there until the fork has it.
 ### 5.6 A store input
 
 A store's source is a listing of objects, not one byte stream
-([zarrify §1.4](../spec/zarrify.md#14-store-inputs),
-[design/IR.md §4](../design/IR.md#4-store-irs)). Its registry entry has `kind`
+([zarrify §1.4](../../spec/zarrify.md#14-store-inputs),
+[design/IR.md §4](../../design/IR.md#4-store-irs)). Its registry entry has `kind`
 `store`, or `both` when it has a file form too, and the generated classes follow:
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
@@ -632,17 +632,17 @@ In the core, and in place of
 - the projection in `src/formats/<m>/project.rs`, with `store_project`.
 
 Decide what each object is in the IR
-([design/IR.md §4](../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
+([design/IR.md §4](../../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
 as for a document the profile reads; **described in place**, as for a file read in
 ranges; or **referenced** whole. Whatever it is in the IR, an object that no other
 entry of the output references whole goes under `refkv_source/objects/`
-([conventions §8](../spec/conventions.md#8-the-sources-bytes)).
+([conventions §8](../../spec/conventions.md#8-the-sources-bytes)).
 
 The hosts choose it by its `root_keys`, through the core's rule (`refkv_core::host::choose_profile`,
 which the CLI, Python and the browser call), and run it by name. By hand:
 
 - a row in the table of root keys in
-  [zarrify §1.4](../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
+  [zarrify §1.4](../../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
   `NOT_CHOSEN` (`rust/refkv-core/src/run/store.rs`), which changes the reject tables' entries of the
   other store profiles;
 - the usage text: `STORES` in `python/src/refkv/zarrify/__main__.py`, and
@@ -653,7 +653,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:
 
 Each directory under `formats/<p>/fixtures/` is one store, and `compare.py` finds them through
 the registry. It also lists each store profile's largest fixture store the Hugging
-Face Hub's way ([zarrify §1.5](../spec/zarrify.md#15-listing-a-store)). In a corpus
+Face Hub's way ([zarrify §1.5](../../spec/zarrify.md#15-listing-a-store)). In a corpus
 file, a store's URL ends in `/`. [#189](https://github.com/d-v-b/refkv/pull/189), the
 safetensors store form, is the model.
 
@@ -691,7 +691,7 @@ fixtures that need no such tool.
 A struct-based writer can also make the malformed files that rejections need.
 
 **Name rejected inputs `<p>_reject_<case>`**, or `unsupported_*` or
-`edge_reject_*` ([HARNESS.md](../conformance/zarrify/HARNESS.md)). List each
+`edge_reject_*` ([HARNESS.md](../../conformance/zarrify/HARNESS.md)). List each
 in `formats/<p>/conformance/rejects.json` with its exact message. The table
 lives outside the fixture directory because generators rewrite it whole.
 `build.rs` makes a Rust test of each case, and `python/tests/ir/test_rejects.py`
@@ -728,7 +728,7 @@ valid inputs, comparing every value, and one test per error case.
   (`python/tests/test_example_bare.py` says the form, and fails for a profile with none).
 - **A profile with a frozen reference that changes a fixture's layout or verdict** adds the fixture's name to
   `formats/<p>/conformance/revised.txt`, in sorted order, and says why in the file's top comment. See
-  [REVISED.md](../conformance/zarrify/REVISED.md).
+  [REVISED.md](../../conformance/zarrify/REVISED.md).
 
 ### Verification against an independent reader
 
@@ -801,7 +801,7 @@ List public inputs in `formats/<p>/conformance/corpus.txt`, one
 ## 7. Docs and the demo
 
 Write `formats/<p>/docs/README.md` on the template the other pages share
-([nrrd](../formats/nrrd/docs/README.md), [mrc](../formats/mrc/docs/README.md)):
+([nrrd](../../formats/nrrd/docs/README.md), [mrc](../../formats/mrc/docs/README.md)):
 - who it is for;
 - what you get;
 - try it;
@@ -815,8 +815,8 @@ nightly runs; `just examples` runs them locally.
 
 Two hand-written rows are easy to forget, since nothing checks them:
 - the format's bullet on source metadata in
-  [docs/zarrify/README.md](zarrify/README.md);
-- its row in [spec/TECHNIQUES.md](../spec/TECHNIQUES.md).
+  [docs/zarrify/README.md](../zarrify/README.md);
+- its row in [spec/TECHNIQUES.md](../../spec/TECHNIQUES.md).
 
 A demo example is `formats/<p>/demo.html`, with a `<!-- credit: … -->`
 line. Check these first:
@@ -920,12 +920,12 @@ Stale builds gave agents false results more than once:
 - Leave `CARGO_TARGET_DIR` unset; don't set it to an empty string.
 
 A PR that lands a step of a proposal in
-[design/proposals/](../design/proposals/) updates that proposal's
+[design/proposals/](../../design/proposals/) updates that proposal's
 `Status (YYYY-MM-DD):` line and its date: `just sections` checks that every
 proposal has the line, and can't tell whether it is still true.
 
 Stack, merge and revise PRs as the "Pull requests" section of
-[CLAUDE.md](../CLAUDE.md) says: a PR that depends on an unmerged one targets
+[CLAUDE.md](../../CLAUDE.md) says: a PR that depends on an unmerged one targets
 its branch, and only PRs based on `main` are merged, bottom-up. Put the
 Neuroglancer fork's PR and the merge order in the description.
 
@@ -948,4 +948,4 @@ Neuroglancer fork's PR and the merge order in the description.
    IDs. Compare every metadata value with the reader, not only the pixels.
 10. **Output decisions in a stored-array description.** Data types, output
     chunking, shards and padding are the projection's. A description holds what
-    the source holds ([stored-array §1](../spec/stored-array.md#1-stored-arrays)).
+    the source holds ([stored-array §1](../../spec/stored-array.md#1-stored-arrays)).

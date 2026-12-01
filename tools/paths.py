@@ -46,6 +46,7 @@ CONVENTIONS_HUB = SPEC / "conventions.md"
 CHANGES = SPEC / "changes"  # the hubs' changes: changes/zarrify/ and changes/conventions/ (tools/changelog.py)
 PROVENANCE = SPEC / "provenance"
 DOCS = ROOT / "docs"
+CONTRIBUTING = DOCS / "contributing"  # the contributor guide: adding a format, writing its document
 DOCS_SITE = ROOT / "docs-site"
 DESIGN = ROOT / "design"
 PROPOSALS = DESIGN / "proposals"

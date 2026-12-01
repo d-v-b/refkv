@@ -18,7 +18,7 @@ Changes: [changes/hdf4/](changes/), one file per change.
 
 Added 2026-11-17.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 This version covers the first two steps of the plan's order of work
 (design/plans/hdf4.md, in [#326](https://github.com/d-v-b/refkv/pull/326)): the SD interface's datasets of numbers and of
@@ -63,7 +63,7 @@ correctly rounded). The convention is held to two requirements:
 ## 1. Declaration
 
 The root, every dataset's array and every group declare the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)). Its CMO is:
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)). Its CMO is:
 
 ```json
 {
@@ -825,7 +825,7 @@ size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There 
 when `Z` is 0.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

@@ -14,7 +14,7 @@ Changes: [changes/h5j/](changes/), one file per change.
 
 Added 2026-11-19.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 Each channel is an OME-NGFF image of one level. Its pictures stay in the file as coded HEVC
 pictures; the array's codec, `refkv.stream` ([§15](#15-coded-streams)),
@@ -39,7 +39,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -64,7 +64,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root and each channel's group declare the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)). Its CMO is:
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)). Its CMO is:
 
 ```json
 {
@@ -634,7 +634,7 @@ whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
 [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

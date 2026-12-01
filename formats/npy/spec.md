@@ -13,7 +13,7 @@ Changes: [changes/npy/](changes/), one file per change.
 
 Added 2026-10-30.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 Like MP3 and HDF5, NumPy's arrays are not images: the hierarchy holds each array as a plain
 Zarr array, with no OME-NGFF metadata. The values stay in the file; each chunk is a range of
@@ -37,7 +37,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -57,7 +57,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"npy"`. Its CMO is:
 
 ```json
@@ -71,7 +71,7 @@ metadata of [§5.1](#51-the-root) as the member `"npy"`. Its CMO is:
 ```
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
 | member | type | presence | value |
@@ -764,7 +764,7 @@ A `.npz` archive, an archive of entries, is a file: its bytes are `refkv_source/
 members are in the root's source metadata ([§5.1](#51-the-root)).
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

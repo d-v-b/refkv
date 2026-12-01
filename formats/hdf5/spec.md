@@ -16,7 +16,7 @@ Changes: [changes/hdf5/](changes/), one file per change.
 
 Added 2026-10-29.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -59,7 +59,7 @@ references ([§13](#13-the-sources-bytes)).
 ## 1. Declaration
 
 The root, every dataset's array and every group with source metadata declare the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), and so does `refkv_source` when it has
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), and so does `refkv_source` when it has
 source metadata ([§13](#13-the-sources-bytes)). Its CMO is:
 
 ```json
@@ -969,7 +969,7 @@ specification. Which entries hold them depends on the input
   `empty`.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

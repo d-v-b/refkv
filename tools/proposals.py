@@ -10,7 +10,7 @@ line starts `Status (YYYY-MM-DD): `, the date being the day the status was last 
 A proposal is a plan, and stays in the repository after its work lands, so without the line a
 reader cannot tell what of it the code does. The check cannot tell a stale status from a fresh
 one: a pull request that lands a step of a proposal updates the proposal's status line and its
-date (docs/adding-a-format.md).
+date (docs/contributing/adding-a-format.md).
 """
 
 from __future__ import annotations

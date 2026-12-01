@@ -12,7 +12,7 @@ A format's document has three parts.
 
 - **Part 1** is the format's convention: the Zarr layout, which Part 2 cites as "the convention
   §n". It begins with the section **Layout** ([§5](#5-layout-tables)) and the declaration ([§2](#2-declaration)).
-- **Part 2** is the format's profile ([spec/zarrify.md, Profiles](../spec/zarrify.md#profiles)):
+- **Part 2** is the format's profile ([spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles)):
   how refkv reads the source, which inputs it rejects, and how each chunk references the source.
 - **Part 3** is the convention's general rules: those of the rules every convention may follow
   (attributes, arrays, images, units, source metadata as JSON, source values as arrays, the
@@ -28,7 +28,7 @@ its general rules are its Part 2.
 
 A format's convention starts with its declaration, its section 1, which shows its convention
 metadata object (CMO) at the version its header states, and the CMO's type and the rules of its
-versions ([spec/zarrify.md, Profiles](../spec/zarrify.md#profiles), **Conventions and versions**).
+versions ([spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**).
 Its section 1 also states the CMO's type, `ConventionMetadata`, which is the convention's own and so
 not repeated in Part 3. Unless the
 declaration says otherwise:
@@ -49,9 +49,9 @@ Every format's hierarchy references the source's bytes, as its section **The sou
 and its entries table has the rows of that section it can have: a file format's,
 `refkv_source/file`; a store's, or a file read as a store's, `refkv_source/objects/<k>`. A format's
 convention says nothing else of how its parser reads the source: refkv's IR, and each format's
-model of the source in it, are internal ([design/IR.md](../design/IR.md)). Part 2 may still
+model of the source in it, are internal ([design/IR.md](../../design/IR.md)). Part 2 may still
 describe the parser's **description** of the source, which its projection, and a layout plugin
-through `refkv.build` ([spec/layout.md](../spec/layout.md)), read, in terms of that model, linking
+through `refkv.build` ([spec/layout.md](../../spec/layout.md)), read, in terms of that model, linking
 the format's source model in `design/source-models/`: the convention's output is what Part 1 and
 Part 3 state, however the description gives it, and the description changes with the parser,
 under no version.
@@ -59,7 +59,7 @@ under no version.
 ## 4. Equivalence
 
 Hierarchies of one source are compared entry for entry, `refkv_source` included
-([spec/zarrify.md §1.1](../spec/zarrify.md#11-output-and-equivalence)).
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 ## 5. Layout tables
 
@@ -101,7 +101,7 @@ document's section **Source metadata as JSON**). A format's own types are named 
 prefix (`Nifti…`). The types conventions share (`ArrayDocument`, `GroupDocument`,
 `Declaration`, `RootProperty`, `Integer`, ...) keep their names in every document that has them, which states
 each one it uses in its Part 3 (`ConventionMetadata` in its section 1), so that the document reads alone; the
-types of [spec/zarrify.md](../spec/zarrify.md) (`Range`, `Shard`, `ShardedArray`) are linked there.
+types of [spec/zarrify.md](../../spec/zarrify.md) (`Range`, `Shard`, `ShardedArray`) are linked there.
 A type that is a shared one but for some members (an array's `ArrayDocument`) lists those
 members only, and says so. A shared type's anchor (`type-arraydocument`) is the same in every document that states it,
 so another document links the section that holds it (`tiff.md#9-arrays`), not the anchor: the
@@ -109,18 +109,18 @@ documentation site resolves an anchor that several documents have only within it
 a list of its members.
 
 **Chunk tables.** A chunk is a reference to the source's bytes, or bytes that the archive
-holds ([spec/zarrify.md §1.1](../spec/zarrify.md#11-output-and-equivalence)). A chunk type lists the
+holds ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)). A chunk type lists the
 ranges of the reference, in order, with these columns:
 
 | column | holds |
 |---|---|
 | part | what the range holds |
-| range | a source range `(i, offset, length)` of source `i` as [spec/zarrify.md](../spec/zarrify.md)'s [`Range`](../spec/zarrify.md#type-range) numbers it, a literal range, a range of a data source, or `bytes`, when the chunk is a bytes entry |
+| range | a source range `(i, offset, length)` of source `i` as [spec/zarrify.md](../../spec/zarrify.md)'s [`Range`](../../spec/zarrify.md#type-range) numbers it, a literal range, a range of a data source, or `bytes`, when the chunk is a bytes entry |
 | presence | `required` or `optional`: an optional range's condition is in its value |
 | value | its offset and length, or its bytes, and their constraints |
 
-A shard's composition is [spec/zarrify.md §2.1](../spec/zarrify.md#21-virtual-shards)'s
-[`Shard`](../spec/zarrify.md#type-shard), of the inner chunks a format's chunk type gives.
+A shard's composition is [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards)'s
+[`Shard`](../../spec/zarrify.md#type-shard), of the inner chunks a format's chunk type gives.
 
 **Unions and tuples.** A type that is one of several forms is a table with the columns
 `form` and `when`, one row per form. A JSON array whose elements differ by position is a table
@@ -128,7 +128,7 @@ with the columns `element`, `type` and `value`, one row per position.
 
 **Binary layouts.** Bytes whose structure a type gives (a chunk's header, a record of the
 source) are a table with the columns `part`, `encoding` and `value`, its rows in the order of
-the bytes, as a coded stream's `StreamChunk` ([mp3.md](../formats/mp3/spec.md)).
+the bytes, as a coded stream's `StreamChunk` ([mp3.md](../../formats/mp3/spec.md)).
 
 **Placeholders and other lists.** A table of placeholders has the columns `placeholder` and
 `value`. A list whose items share the same parts (a code's meanings, the members of an

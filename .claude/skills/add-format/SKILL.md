@@ -1,11 +1,11 @@
 ---
 name: add-format
-description: Use when adding, extending or fixing a file-format profile in refkv (making refkv zarrify a new format, supporting a new codec, track or variant of an existing one), or when asked whether a format can be zarrified ("can we do X?"). Gives the procedure and the rules that earlier formats learned the hard way, and points into docs/adding-a-format.md.
+description: Use when adding, extending or fixing a file-format profile in refkv (making refkv zarrify a new format, supporting a new codec, track or variant of an existing one), or when asked whether a format can be zarrified ("can we do X?"). Gives the procedure and the rules that earlier formats learned the hard way, and points into docs/contributing/adding-a-format.md.
 ---
 
 # Adding a file format to refkv
 
-The full guide is [docs/adding-a-format.md](../../../docs/adding-a-format.md).
+The full guide is [docs/contributing/adding-a-format.md](../../../docs/contributing/adding-a-format.md).
 Read the section for each step before doing it. This file is only the
 procedure and the rules that are easy to miss; the guide is the source of
 truth.
@@ -34,22 +34,22 @@ projection decides the output. Read these before designing a parser:
 
 Answer it: whether the format fits, what a profile would cover, and what it
 would leave out. Don't write code until someone says go. Check the four
-conditions in [§1](../../../docs/adding-a-format.md#1-check-that-the-format-fits). If no
+conditions in [§1](../../../docs/contributing/adding-a-format.md#1-check-that-the-format-fits). If no
 independent reader exists to check the output against, say so, and stop at
 feasibility.
 
 ## The steps
 
-1. **Check the format fits.** See [§1](../../../docs/adding-a-format.md#1-check-that-the-format-fits).
-2. **Research.** See [§2](../../../docs/adding-a-format.md#2-research-the-format-and-its-files).
+1. **Check the format fits.** See [§1](../../../docs/contributing/adding-a-format.md#1-check-that-the-format-fits).
+2. **Research.** See [§2](../../../docs/contributing/adding-a-format.md#2-research-the-format-and-its-files).
    - Read the reference implementations' source.
    - Survey real public files over range reads, with scripts in a scratch
      directory, before designing anything.
    - For a large format, write `formats/<p>/plan.md` first.
-3. **Decide the layout.** See [§3](../../../docs/adding-a-format.md#3-decide-the-layout).
+3. **Decide the layout.** See [§3](../../../docs/contributing/adding-a-format.md#3-decide-the-layout).
    Settle each decision there, with the spec section that governs it.
 4. **Write `formats/<p>/spec.md`** and `formats/<p>/source-metadata.py`. See
-   [§4](../../../docs/adding-a-format.md#4-write-the-document).
+   [§4](../../../docs/contributing/adding-a-format.md#4-write-the-document).
    - Write `formats/<p>/stored-arrays.md`
      ([stored-array §7](../../../spec/stored-array.md#7-the-formats)): the structures that
      are its stored arrays, how each is keyed, what its declarations are, and
@@ -58,8 +58,8 @@ feasibility.
      shared file, in prose or in code: state a rule that names no format, and let the
      registry or a test enumerate them. Name in the PR, with why, any file
      `git diff --stat origin/main...` lists outside the format's own; see
-     [§8](../../../docs/adding-a-format.md#8-before-opening-the-pull-request).
-5. **Implement.** See [§5](../../../docs/adding-a-format.md#5-implement-it).
+     [§8](../../../docs/contributing/adding-a-format.md#8-before-opening-the-pull-request).
+5. **Implement.** See [§5](../../../docs/contributing/adding-a-format.md#5-implement-it).
    - The registry file, then `just profiles`.
    - The Rust module, its projection and its source model (`src/formats/<m>/` in `rust/refkv-core`: `mod.rs`, `project.rs`, `schema.json`; and its
      prose in `design/source-models/<p>.md`; the format's spec document has no IR section).
@@ -69,14 +69,14 @@ feasibility.
      `store_parser` and `store_project`. The hosts read the rest from the registry.
    - Any Python of the format's own (routines, a VirtualiZarr writer, a codec, hooks) goes in
      its package, `python/src/refkv/formats/<m>/`, never in a shared module
-     ([§5.3](../../../docs/adding-a-format.md#53-the-hosts)).
+     ([§5.3](../../../docs/contributing/adding-a-format.md#53-the-hosts)).
    - A codec, only if none fits. Every codec the profile writes, even another
      package's, needs a row in the codec names table of the format document's
      section **Arrays** (its Part 3, the convention's general rules).
 6. **Fixtures, tests and verification.** See
-   [§6](../../../docs/adding-a-format.md#6-fixtures-tests-and-verification).
-7. **Docs and the demo.** See [§7](../../../docs/adding-a-format.md#7-docs-and-the-demo).
-8. **Run the commands** in [§8](../../../docs/adding-a-format.md#8-before-opening-the-pull-request), then open the PR.
+   [§6](../../../docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification).
+7. **Docs and the demo.** See [§7](../../../docs/contributing/adding-a-format.md#7-docs-and-the-demo).
+8. **Run the commands** in [§8](../../../docs/contributing/adding-a-format.md#8-before-opening-the-pull-request), then open the PR.
 
 ## Rules that are easy to miss
 
@@ -119,7 +119,7 @@ feasibility.
   `rust/refkv-core/src/run/shard.rs` writes the reference and its literal index. No new
   codec, nothing decoded, compressed units allowed, and partial reads stay exact.
   Only zarr-python makes fewer requests from it, so measure before promising speed.
-  See [§3](../../../docs/adding-a-format.md#3-decide-the-layout).
+  See [§3](../../../docs/contributing/adding-a-format.md#3-decide-the-layout).
 - **Edge chunks.** Use a regular grid, padded with the shared zero data
   source. Reject a short chunk whose stream can't be padded. A rectilinear
   grid is the last resort.

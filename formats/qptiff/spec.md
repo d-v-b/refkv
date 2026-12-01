@@ -16,7 +16,7 @@ Changes: [changes/qptiff/](changes/), one file per change.
 
 Added 2026-10-21.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The format is described by Akoya's "PerkinElmer image format" note
 (`PKI_Image Format.docx`, 2015, with its public sample files at
@@ -45,7 +45,7 @@ convention, and the profile rejects it.
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -66,7 +66,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the source
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with the source
 metadata of [§5](#5-source-metadata) as the member `"qptiff"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
@@ -764,7 +764,7 @@ size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There 
 when `Z` is 0.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

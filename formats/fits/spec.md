@@ -13,7 +13,7 @@ Changes: [changes/fits/](changes/), one file per change.
 
 Added 2026-10-24.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 **Draft.** This revision covers uncompressed images, multi-extension files,
 tables and tile-compressed images (`ZIMAGE = T`, the `.fz` files `fpack`
@@ -54,7 +54,7 @@ node's attributes are `zarr_conventions` and `refkv_zarrified` alone.
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -86,7 +86,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"fits"`. Every HDU's node declares
 it too, with the HDU's source metadata ([§5.2](#52-an-hdus-node)). A table's `rows`
 and `heap` arrays have no attributes. Its CMO is:
@@ -1117,7 +1117,7 @@ and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no 
 is 0.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

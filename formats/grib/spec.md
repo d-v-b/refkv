@@ -17,7 +17,7 @@ Changes: [changes/grib/](changes/), one file per change.
 
 Added 2026-10-30.
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 Like MP3, HDF5 and NumPy, GRIB's fields are not images: the hierarchy holds no OME-NGFF metadata.
 As with [SAFE](../safe/spec.md), it is georeferenced with the GeoZarr conventions. The values stay in the
@@ -41,7 +41,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -66,7 +66,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the GRIB file's object URL as
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with the GRIB file's object URL as
 `source.url` and its source metadata of [§5.1](#51-the-root) as the member `"grib"`, and so does
 `refkv_source` when it has source metadata ([§11](#11-the-sources-bytes)). Its CMO is:
 
@@ -877,7 +877,7 @@ empty. So every object is referenced whole, in one range, by an entry, or named 
 listing is recovered from the hierarchy.
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

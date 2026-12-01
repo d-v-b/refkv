@@ -37,7 +37,7 @@ ROOT = paths.ROOT
 BLOCK = re.compile(r"(<!-- profiles:([\w-]+) -->\n)(.*?)(\n[ \t]*<!-- /profiles -->)", re.DOTALL)
 # a format document's section titled "The description" (python/tests/test_description_documented.py)
 DESCRIPTION = re.compile(r"^#{2,4} ([\d.]+ The description)$", re.MULTILINE)
-# a format document's part of the convention's general rules (docs/format-documents.md §1)
+# a format document's part of the convention's general rules (docs/contributing/format-documents.md §1)
 GENERAL = re.compile(r"^# Part \d\. The convention's general rules$", re.MULTILINE)
 # a shared type's anchor, and the name a document gives it there
 SHARED = re.compile(r'<a id="((?:type|table)-[a-z0-9]+)"></a>(?:\*\*`?([^*`]+)`?\*\*|`([^`]+)`|([^|`*\n]+?) \|)?')
@@ -170,7 +170,7 @@ def descriptions(entries: list[dict], link: Link) -> str:
 
 
 def general(e: dict) -> tuple[str, str]:
-    """A document's path, and its part of the general rules (docs/format-documents.md §1)."""
+    """A document's path, and its part of the general rules (docs/contributing/format-documents.md §1)."""
     doc = document(e)
     text = (ROOT / doc).read_text(encoding="utf-8")
     m = GENERAL.search(text)

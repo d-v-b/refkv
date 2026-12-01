@@ -2,7 +2,7 @@
 
 This document held the rules every format's convention shared. Each format's document,
 `formats/<p>/spec.md`, now states the ones its output follows, for that format alone, in its last part,
-**The convention's general rules** ([docs/format-documents.md](../docs/format-documents.md) is the
+**The convention's general rules** ([docs/contributing/format-documents.md](../docs/contributing/format-documents.md) is the
 grammar of a document), so that each document reads alone, a tagged one included (d-v-b/refkv#459,
 step 2d). What remains here points to where each rule went, so that links to it still lead
 somewhere; it states no rule. Its changes are in [changes/conventions/](changes/conventions/).
@@ -73,27 +73,27 @@ The site lists here each format document that states this section's rules, in it
 
 ## 11. Format documents
 
-The grammar of a format's document is [docs/format-documents.md](../docs/format-documents.md).
+The grammar of a format's document is [docs/contributing/format-documents.md](../docs/contributing/format-documents.md).
 
 ### 11.1 Parts
 
-[docs/format-documents.md §1](../docs/format-documents.md#1-parts).
+[docs/contributing/format-documents.md §1](../docs/contributing/format-documents.md#1-parts).
 
 ### 11.2 Declaration
 
-[docs/format-documents.md §2](../docs/format-documents.md#2-declaration).
+[docs/contributing/format-documents.md §2](../docs/contributing/format-documents.md#2-declaration).
 
 ### 11.3 The source's bytes
 
-[docs/format-documents.md §3](../docs/format-documents.md#3-the-sources-bytes).
+[docs/contributing/format-documents.md §3](../docs/contributing/format-documents.md#3-the-sources-bytes).
 
 ### 11.4 Equivalence
 
-[docs/format-documents.md §4](../docs/format-documents.md#4-equivalence).
+[docs/contributing/format-documents.md §4](../docs/contributing/format-documents.md#4-equivalence).
 
 ### 11.5 Layout tables
 
-[docs/format-documents.md §5](../docs/format-documents.md#5-layout-tables).
+[docs/contributing/format-documents.md §5](../docs/contributing/format-documents.md#5-layout-tables).
 
 ## 12. GRIB messages
 

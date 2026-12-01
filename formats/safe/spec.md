@@ -17,7 +17,7 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+This document has three parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -65,7 +65,7 @@ names.
 
 ## Layout
 
-The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -109,7 +109,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 ## 1. Declaration
 
 The root declares the convention
-([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the input's URL (the
+([docs/contributing/format-documents.md §2](../../docs/contributing/format-documents.md#2-declaration)), with the input's URL (the
 store URL, ending in `/`, of a directory, or the URL of a zip file) and its source
 metadata ([§6.1](#61-values)) as the member `"safe"`. Each band
 array declares it with its own source metadata ([§6.2](#62-band-arrays)), and so does
@@ -126,7 +126,7 @@ array declares it with its own source metadata ([§6.2](#62-band-arrays)), and s
 ```
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
 | member | type | presence | value |
@@ -1471,7 +1471,7 @@ the names its listing ignores and records are `refkv_source`'s `ignored`, as a s
 forms: the product's empty directories, `empty_dirs` ([§6.3](#63-the-source-metadata-node)).
 
 <a id="table-source"></a>**The source's entries**, under `refkv_source`
-([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|

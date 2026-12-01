@@ -1,4 +1,6 @@
 {
+  "docs/adding-a-format": "docs/contributing/adding-a-format",
+  "docs/format-documents": "docs/contributing/format-documents",
   "docs/zarrify/czi/README": "formats/czi/docs/README",
   "docs/zarrify/dicom/README": "formats/dicom/docs/README",
   "docs/zarrify/envi/README": "formats/envi/docs/README",

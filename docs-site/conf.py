@@ -14,7 +14,8 @@ reads each document (`read`, on its `source-read` event), it:
 - points a link to a file the site does not render (code, a schema, a directory with no README)
   at that file on GitHub, and leaves a link to a path that does not exist for MyST to report
   (but a format's changelog pointer before its first change);
-- adds the navigation (`toctree`): the README lists the guides (docs/*.md), the specification
+- adds the navigation (`toctree`): the README lists the guides (docs/*.md), the contributor guide
+  (docs/contributing/*.md), the specification
   (spec/*.md and its bindings) and each entry of the registry's document; a format's document
   lists its user's README and its stored arrays.
 """
@@ -119,6 +120,7 @@ def navigation(docname: str, entries: list[dict[str, Any]]) -> str:
         formats = [docname_of(paths.template("spec", e["name"])) for e in entries]
         spec = paths.rel(paths.SPEC)
         return (toctree("Guides", documents(f"{paths.rel(paths.DOCS)}/*.md"))
+                + toctree("Contributing", documents(f"{paths.rel(paths.CONTRIBUTING)}/*.md"))
                 + toctree("Specification", documents(f"{spec}/*.md") + documents(f"{spec}/bindings/*.md"))
                 + toctree("Formats", formats))
     for e in entries:

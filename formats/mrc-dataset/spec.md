@@ -19,7 +19,7 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)):
+This document has two parts ([docs/contributing/format-documents.md §1](../../docs/contributing/format-documents.md#1-parts)):
 it is a convention alone, and its general rules are its Part 2.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
@@ -39,7 +39,7 @@ correctly rounded). The convention is held to two requirements:
 
 ## Layout
 
-The dataset's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), under the
+The dataset's entries ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables)), under the
 hierarchy's root, which [the MRC convention's layout](../mrc/spec.md#layout) gives:
 
 | prefix | type | structure | description |
