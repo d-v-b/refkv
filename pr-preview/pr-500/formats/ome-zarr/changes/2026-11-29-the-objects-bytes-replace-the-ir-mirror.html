@@ -511,7 +511,7 @@
         </div>
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-29: the IR mirror leaves <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, with the source model
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ome-zarr.md">design/source-models/ome-zarr.md</a>), as the Zarr v2
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/source-model.md">formats/ome-zarr/source-model.md</a>), as the Zarr v2
 convention’s does: every object that is not empty, not a present chunk’s and not an OME-XML object
 at its own key, the node documents among them, is referenced whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>,
 and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata is <code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E,</span> <span class="pre">&quot;ignored&quot;:</span> <span class="pre">I}</span></code>, each member only when it is

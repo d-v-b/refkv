@@ -1351,7 +1351,7 @@ codecs, the chunk shape and the fill value (<a class="reference internal" href="
 <td><p><code class="docutils literal notranslate"><span class="pre">[start,</span> <span class="pre">length]</span></code>, the data’s range in the data file (<a class="reference internal" href="#the-data">§8.4</a>): <code class="docutils literal notranslate"><span class="pre">[o,</span> <span class="pre">B]</span></code> for a raw file, <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">Z]</span></code> for a gzip file</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/envi.md#elements">ENVI’s source model</a>): <code class="docutils literal notranslate"><span class="pre">header</span></code>, the header file’s object, which keys the stored array, and <code class="docutils literal notranslate"><span class="pre">data</span></code>, the data file’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, its one unit</p></td>
+<td><p>the ids of IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/envi/source-model.md#elements">ENVI’s source model</a>): <code class="docutils literal notranslate"><span class="pre">header</span></code>, the header file’s object, which keys the stored array, and <code class="docutils literal notranslate"><span class="pre">data</span></code>, the data file’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, its one unit</p></td>
 </tr>
 </tbody>
 </table>
@@ -1361,7 +1361,7 @@ table, the axes’ stored order and the <code class="docutils literal notranslat
 endianness from <code class="docutils literal notranslate"><span class="pre">byte_order</span></code>, the gzip codecs from <code class="docutils literal notranslate"><span class="pre">file_compression</span></code> and <code class="docutils literal notranslate"><span class="pre">header_offset</span></code>, and
 the chunks from the sizes and <code class="docutils literal notranslate"><span class="pre">data_range</span></code> (<a class="reference internal" href="#the-array">§4.1</a>, <a class="reference internal" href="#chunks">§8.5</a>).</p>
 <p>The parser still makes one decision of the output: the IR’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s form names the
-Zarr data type (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/envi.md#elements">ENVI’s source model</a>).</p>
+Zarr data type (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/envi/source-model.md#elements">ENVI’s source model</a>).</p>
 </section>
 </section>
 </section>

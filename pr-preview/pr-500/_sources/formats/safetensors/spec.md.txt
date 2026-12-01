@@ -552,7 +552,7 @@ description and the listing. It is a JSON object with these members:
 
 | member | value |
 |---|---|
-| `shards` | each shard, in key order: `key`; `object`, its object's element; and `header`, its header's description as [§8.5](#85-the-description) gives a file's, with its elements ([safetensors's source model](../../design/source-models/safetensors.md#the-store-ir)), or `error`, the message of the first check of [§8.2](#82-checks) it fails |
+| `shards` | each shard, in key order: `key`; `object`, its object's element; and `header`, its header's description as [§8.5](#85-the-description) gives a file's, with its elements ([safetensors's source model](source-model.md#the-store-ir)), or `error`, the message of the first check of [§8.2](#82-checks) it fails |
 | `documents` | each index and configuration the store form reads ([§9.3](#93-reading-and-checks)), in key order: `key`; `object`, its object's element; and `json`, the document as parsed, as text (its integers and strings as written, its members in order), or `error`, why it is not a JSON document of [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) |
 | `ignored` | the keys the listing ignored, where there are any |
 

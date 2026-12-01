@@ -720,7 +720,7 @@ listing. It is a JSON object with these members:
 | member | value |
 |---|---|
 | `nodes` | each node ([the convention §2](#2-nodes)), in the order the parser read them (by depth, then path): `path`, `kind` (`dataset`, a document with a member `dimensions`, or `group`), and `json`, its `attributes.json` as parsed, as text (its integers and strings as written, its members in order) |
-| `documents` | the keys of the documents the IR holds ([N5's source model](../../design/source-models/n5.md#elements)), in the order of `nodes` |
+| `documents` | the keys of the documents the IR holds ([N5's source model](source-model.md#elements)), in the order of `nodes` |
 | `ignored` | the keys the listing ignored ([the convention §6](#6-other-objects)), where there are any |
 
 A candidate inside a dataset is no node, and is not described: its document is never read

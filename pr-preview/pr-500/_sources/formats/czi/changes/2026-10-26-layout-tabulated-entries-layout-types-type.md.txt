@@ -9,4 +9,4 @@ within 2^24 bytes, and the level's or tile array's grid is rectilinear
 `refkv_source` that the IR mirror replaced in
 [revision 21](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-21-the-ir-mirror-is-the-source-metadata-of-tiff-nd2-and-czi)
 ([§7.5](../spec.md#75-chunk-references)), and names the subblock segment `ZISRAWSUBBLOCK`
-([CZI's source model](../../../design/source-models/czi.md#elements)).
+([CZI's source model](../source-model.md#elements)).

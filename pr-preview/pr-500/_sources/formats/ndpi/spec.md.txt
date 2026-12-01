@@ -432,7 +432,7 @@ tag 65459's `RGB\0` is 4 bytes out of line, past 4 GiB) and as
 chain is read for the layout: an NDPI's SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
 never reject the input
-([design/source-models/ndpi.md](../../design/source-models/ndpi.md#which-ifds)). The limits and checks
+([formats/ndpi/source-model.md](source-model.md#which-ifds)). The limits and checks
 of [tiff.md §7.1](../tiff/spec.md#71-reading) apply, with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image ([the convention §3](#3-levels)); of a
@@ -565,7 +565,7 @@ not added to it. (TileOffsets, a LONG
 array, holds only offsets below 2^32, so Hamamatsu writes the high tables
 with it; in a file of less than 4 GiB they are 0s.) The sums are
 what the layout and the source model's `tiles` use
-([design/source-models/ndpi.md](../../design/source-models/ndpi.md#elements)), for every IFD whose tile tables and high tables are
+([formats/ndpi/source-model.md](source-model.md#elements)), for every IFD whose tile tables and high tables are
 read.
 
 **JPEG XR streams.** A JPEG XR level's first stream ([the convention
@@ -612,7 +612,7 @@ the main chain's IFDs, each:
 
 | member | value |
 |---|---|
-| `offset`, `element` | its offset, and its IR element (`ifds/<i>`, [design/source-models/ndpi.md](../../design/source-models/ndpi.md#elements)) |
+| `offset`, `element` | its offset, and its IR element (`ifds/<i>`, [formats/ndpi/source-model.md](source-model.md#elements)) |
 | `tags` | each tag of [§2](#2-the-source)'s table it has, by its number: `type`, `count`, and `value`, the values the profile reads (a scalar's first, an array's every value; an in-line LONG of count 1 with its high word, but the high tables' own values), integers as a list, floats as numbers ([§12](#12-source-metadata-as-json)), rationals as `[numerator, denominator]` pairs |
 | `tiles` | the IR's struct of its tiles, or null |
 

@@ -712,7 +712,7 @@ It is a JSON object with these members:
 | `extender` | the 4 bytes after the header, as integers; null for a pair's header file that ends at its header ([§7.5](#75-header-and-image-pairs)) |
 | `voxels` | the voxel data's range: `offset`, `v`, and `bytes`, its size `B` ([§7.1](#71-header)); of a gzipped file ([§7.4](#74-gzipped-files)), in the stream; of a pair, in the image file |
 | `gzip` | of a gzipped file only: `skip`, `v`; `head`, the header's bytes in the stream, as lowercase hexadecimal; and `extensions`, each extension of the chain the stream's start holds, its `esize` and `ecode`, and the `data` of a text code's of at most 1024 bytes as a text value ([§12](#12-source-metadata-as-json)) |
-| `elements` | the ids of its IR elements ([design/source-models/nifti.md](../../design/source-models/nifti.md)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
+| `elements` | the ids of its IR elements ([formats/nifti/source-model.md](source-model.md)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
 | `header_key`, `data_key` | of a pair only: the header file's and the image file's keys |
 
 The voxels' stored description is keyed by `header`, or of a gzipped file by `voxels`, the stream
@@ -724,7 +724,7 @@ which it gives the projection apart from the description, by their offset and le
 file.
 
 The parser still makes one decision of the output: the `voxels` element's form names the data type
-of [§3](#3-data-types) ([design/source-models/nifti.md](../../design/source-models/nifti.md)).
+of [§3](#3-data-types) ([formats/nifti/source-model.md](source-model.md)).
 
 # Part 3. The convention's general rules
 

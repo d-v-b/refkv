@@ -2144,7 +2144,7 @@ ImageDescription (formats/qptiff/spec.md <a class="reference internal" href="../
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>its offset, and its IR element (<code class="docutils literal notranslate"><span class="pre">ifds/&lt;i&gt;</span></code> or a SubIFD’s, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements">design/source-models/tiff.md</a>)</p></td>
+<td><p>its offset, and its IR element (<code class="docutils literal notranslate"><span class="pre">ifds/&lt;i&gt;</span></code> or a SubIFD’s, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements">formats/tiff/source-model.md</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subifds</span></code></p></td>
 <td><p>its SubIFDs the profile read, as indexes into <code class="docutils literal notranslate"><span class="pre">ifds</span></code></p></td>
@@ -2153,7 +2153,7 @@ ImageDescription (formats/qptiff/spec.md <a class="reference internal" href="../
 <td><p>each tag of the profile’s table it has (<a class="reference internal" href="#the-source">§2</a>) but SubIFDs, and EER’s 65007 to 65009 where they are unsigned, by its number: <code class="docutils literal notranslate"><span class="pre">type</span></code>, its field type; <code class="docutils literal notranslate"><span class="pre">count</span></code>, its count; and <code class="docutils literal notranslate"><span class="pre">value</span></code>, the values the profile reads, a scalar’s first and an array’s every value, integers as a list, rationals as <code class="docutils literal notranslate"><span class="pre">[numerator,</span> <span class="pre">denominator]</span></code> pairs, an ASCII ImageDescription as a text value up to its first NUL (<a class="reference internal" href="#source-metadata-as-json">§12</a>), and JPEGTables in base64. An ImageDescription of another field type is left out, as the profile does not read it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tiles</span></code>, <code class="docutils literal notranslate"><span class="pre">strips</span></code></p></td>
-<td><p>the IR’s struct of its tiles and of its strips (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements">design/source-models/tiff.md</a>), or of the earlier IFD whose tables its own alias; null without one</p></td>
+<td><p>the IR’s struct of its tiles and of its strips (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements">formats/tiff/source-model.md</a>), or of the earlier IFD whose tables its own alias; null without one</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">qpi</span></code></p></td>
 <td><p>of a QPTIFF only: its ImageDescription’s QPI elements</p></td>
@@ -2169,7 +2169,7 @@ attributes. Attribute values have their references decoded.</p>
 <p><code class="docutils literal notranslate"><span class="pre">imagej</span></code> holds the description’s <code class="docutils literal notranslate"><span class="pre">images</span></code>, <code class="docutils literal notranslate"><span class="pre">frames</span></code>, <code class="docutils literal notranslate"><span class="pre">channels</span></code> and <code class="docutils literal notranslate"><span class="pre">slices</span></code> (each 1 without its
 line), <code class="docutils literal notranslate"><span class="pre">plane_bytes</span></code>, the bytes of a plane of a stack in one IFD (null when its planes are the main
 chain’s IFDs), and <code class="docutils literal notranslate"><span class="pre">planes</span></code>, of such a stack, each later plane’s IR struct (<code class="docutils literal notranslate"><span class="pre">imagej/planes/&lt;p&gt;</span></code>,
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements">design/source-models/tiff.md</a>) as <code class="docutils literal notranslate"><span class="pre">element</span></code>, its <code class="docutils literal notranslate"><span class="pre">strips</span></code> struct, and its strips’ <code class="docutils literal notranslate"><span class="pre">data</span></code> elements in IFD 0’s
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements">formats/tiff/source-model.md</a>) as <code class="docutils literal notranslate"><span class="pre">element</span></code>, its <code class="docutils literal notranslate"><span class="pre">strips</span></code> struct, and its strips’ <code class="docutils literal notranslate"><span class="pre">data</span></code> elements in IFD 0’s
 order.</p>
 <p>A <strong>short last LZW strip</strong> is the last strip of a sample plane of an IFD in strips under compression
 5 whose rows are fewer than RowsPerStrip, at most <code class="docutils literal notranslate"><span class="pre">max_padding</span></code> bytes short of a strip of

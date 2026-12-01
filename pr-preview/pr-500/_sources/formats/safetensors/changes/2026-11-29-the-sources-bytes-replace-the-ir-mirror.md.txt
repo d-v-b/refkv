@@ -1,5 +1,5 @@
 Changed 2026-11-29: the IR mirror leaves `refkv_source`, with the source model
-([design/source-models/safetensors.md](../../../design/source-models/safetensors.md)). A
+([formats/safetensors/source-model.md](../source-model.md)). A
 file's bytes are referenced whole at `refkv_source/file`, the root's `source` gives the file's
 `size`, and only the root declares the convention ([§1](../spec.md#1-declaration),
 [§5](../spec.md#5-source-metadata)). In the store form, every object that is not empty

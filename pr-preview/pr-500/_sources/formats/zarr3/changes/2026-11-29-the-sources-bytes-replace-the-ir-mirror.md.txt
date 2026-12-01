@@ -1,5 +1,5 @@
 Changed 2026-11-29: the IR mirror leaves `refkv_source`, with the source model
-([design/source-models/zarr3.md](../../../design/source-models/zarr3.md)). In the listed form,
+([formats/zarr3/source-model.md](../source-model.md)). In the listed form,
 every object that is not empty and not a present chunk's, the nodes' `zarr.json` among them, is
 referenced whole at `refkv_source/objects/<k>`, and the keys of the empty objects are
 `refkv_source`'s member `empty`; in the zipped form, `refkv_source/file` references the zip file

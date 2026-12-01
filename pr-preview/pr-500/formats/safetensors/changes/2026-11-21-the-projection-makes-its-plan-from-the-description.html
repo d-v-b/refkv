@@ -515,7 +515,7 @@ are presented, their paths and groups, each array’s data type and fill value, 
 whether an index agrees) from the parser’s description, which replaces the facts
 (<a class="reference internal" href="../spec.html#the-description"><span class="std std-ref">§8.5</span></a>, <a class="reference internal" href="../spec.html#id4"><span class="std std-ref">§9.7</span></a>).
 A store’s shard that passes the checks but is not presented for its key is now described in place,
-as a presented one is, so the IR does not depend on the hierarchy (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-store-ir">the source model</a>):
+as a presented one is, so the IR does not depend on the hierarchy (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/source-model.md#the-store-ir">the source model</a>):
 its mirror holds its length, header and tensors’ data as elements, and its tensors’ stored arrays
 are keyed by its header rather than by its object. No other output changes.</p>
 

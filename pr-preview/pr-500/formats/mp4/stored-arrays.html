@@ -561,7 +561,7 @@ one axis; there is no <code class="docutils literal notranslate"><span class="pr
 is <code class="docutils literal notranslate"><span class="pre">Each(1)</span></code> under <code class="docutils literal notranslate"><span class="pre">short</span></code>; and the chain is <code class="docutils literal notranslate"><span class="pre">source</span></code>, with <code class="docutils literal notranslate"><span class="pre">format</span></code> <code class="docutils literal notranslate"><span class="pre">mp4</span></code> and <code class="docutils literal notranslate"><span class="pre">id</span></code> the sample
 entry’s type, its four characters as a string. Each sample element is a row, in decode order:
 a sample, or, of a PCM track of one sample size, a chunk’s samples together
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md#elements">MP4’s source model</a>).</p></li>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements">MP4’s source model</a>).</p></li>
 <li><p><strong>No grid</strong>, and neither <code class="docutils literal notranslate"><span class="pre">shape</span></code> nor <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, in one description of index 0, for a track
 whose samples are not one array: a track with no samples, with more than one sample
 description, or with its sample sizes in an <code class="docutils literal notranslate"><span class="pre">stz2</span></code> box; and a PCM track with a sample that its

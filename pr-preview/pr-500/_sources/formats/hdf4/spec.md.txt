@@ -577,7 +577,7 @@ A dataset is an object:
 | `number_type` | its number type element (tag 106): `version`, `type`, `width` and `class`; null without one |
 | `dimension_sizes` | the sizes its dimension record (tag 701) gives; null without one |
 | `data` | its data's storage (below) |
-| `element` | the IR element ([design/source-models/hdf4.md](../../design/source-models/hdf4.md)) that keys its stored array ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), its `Var0.0` Vgroup's; null where the parse describes none |
+| `element` | the IR element ([formats/hdf4/source-model.md](source-model.md)) that keys its stored array ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), its `Var0.0` Vgroup's; null where the parse describes none |
 
 A storage is null where no descriptor describes the element, else an object with `kind`:
 

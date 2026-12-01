@@ -1201,7 +1201,7 @@ tag 65459’s <code class="docutils literal notranslate"><span class="pre">RGB\0
 chain is read for the layout: an NDPI’s SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
 never reject the input
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#which-ifds">design/source-models/ndpi.md</a>). The limits and checks
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ndpi/source-model.md#which-ifds">formats/ndpi/source-model.md</a>). The limits and checks
 of <a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a> apply, with these values read (<a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>, <strong>Values read</strong>): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image (<a class="reference internal" href="#levels">the convention §3</a>); of a
@@ -1379,7 +1379,7 @@ not added to it. (TileOffsets, a LONG
 array, holds only offsets below 2^32, so Hamamatsu writes the high tables
 with it; in a file of less than 4 GiB they are 0s.) The sums are
 what the layout and the source model’s <code class="docutils literal notranslate"><span class="pre">tiles</span></code> use
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#elements">design/source-models/ndpi.md</a>), for every IFD whose tile tables and high tables are
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ndpi/source-model.md#elements">formats/ndpi/source-model.md</a>), for every IFD whose tile tables and high tables are
 read.</p>
 <p><strong>JPEG XR streams.</strong> A JPEG XR level’s first stream (<a class="reference internal" href="#levels">the convention
 §3</a>) is the bytes <code class="docutils literal notranslate"><span class="pre">S</span></code> of its strip, or of its first tile whose
@@ -1442,7 +1442,7 @@ the main chain’s IFDs, each:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>its offset, and its IR element (<code class="docutils literal notranslate"><span class="pre">ifds/&lt;i&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#elements">design/source-models/ndpi.md</a>)</p></td>
+<td><p>its offset, and its IR element (<code class="docutils literal notranslate"><span class="pre">ifds/&lt;i&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ndpi/source-model.md#elements">formats/ndpi/source-model.md</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tags</span></code></p></td>
 <td><p>each tag of <a class="reference internal" href="#the-source">§2</a>’s table it has, by its number: <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">count</span></code>, and <code class="docutils literal notranslate"><span class="pre">value</span></code>, the values the profile reads (a scalar’s first, an array’s every value; an in-line LONG of count 1 with its high word, but the high tables’ own values), integers as a list, floats as numbers (<a class="reference internal" href="#source-metadata-as-json">§12</a>), rationals as <code class="docutils literal notranslate"><span class="pre">[numerator,</span> <span class="pre">denominator]</span></code> pairs</p></td>

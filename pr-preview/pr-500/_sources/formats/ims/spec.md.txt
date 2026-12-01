@@ -858,7 +858,7 @@ and it does not. It also rejects an input whose reads need more than 4096 rounds
 the reads that what was read so far calls for, all at once: `more than 4096 rounds of
 dependent reads`), and one past the references' budget
 ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). The walk of the source metadata
-([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) never rejects the
+([formats/ims/source-model.md](source-model.md#the-walk)) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.
 
 ### 7.8 Chunk references
@@ -883,7 +883,7 @@ of dataset `(r, t, c)` ([§7.5](#75-datasets-and-chunks) gives its address and s
 ### 7.9 Source metadata structures
 
 The walk of the source metadata
-([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) reads, besides [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes):
+([formats/ims/source-model.md](source-model.md#the-walk)) reads, besides [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes):
 
 | structure | how the walk reads it |
 |---|---|
@@ -936,7 +936,7 @@ It is a JSON object with these members:
 | `times`, `channels` | `T` and `C` |
 | `data` | each dataset `(r, t, c)`, in the order read: `level`, `time` and `channel`; `chunks`, the id of the IR element whose members are its chunks, null when it has none allocated; `grid`, its chunk grid's size (z, y, x); and `object`, the id of its object's IR element, which keys its stored array, null when the IR has none |
 | `info` | the metadata's attributes as [§3](#3-metadata) reads them: `image`, of `Image`, `ext_min` and `ext_max` (each axis's decimal or null), `unit` and `name` (text or null); `channels`, of each `Channel c` (none when `C` is more than 64): `name`, `color_mode`, `color_table_length` (text or null), `color` (3 decimals or null), `color_range` (2 decimals or null), and `color_table`, the color table's text, null when it is absent or was not read (the base color decides the color first, or `ColorTableLength` is not an integer); `time_points`, when `T > 1`, `first` and `last`, the texts of `TimePoint1` and `TimePoint<T>`, else null |
-| `objects` | the number of objects the walk visited ([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) |
+| `objects` | the number of objects the walk visited ([formats/ims/source-model.md](source-model.md#the-walk)) |
 
 A text is the attribute's text by [§2.1](#21-attributes-as-text), at any length: the 256-byte
 limit on names and labels ([§4](#4-output)) is the projection's.

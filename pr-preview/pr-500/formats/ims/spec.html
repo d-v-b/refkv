@@ -1770,7 +1770,7 @@ wherever it says that the input is rejected, or that something MUST hold
 and it does not. It also rejects an input whose reads need more than 4096 rounds (each round
 the reads that what was read so far calls for, all at once: <code class="docutils literal notranslate"><span class="pre">more</span> <span class="pre">than</span> <span class="pre">4096</span> <span class="pre">rounds</span> <span class="pre">of</span> <span class="pre">dependent</span> <span class="pre">reads</span></code>), and one past the references’ budget
 (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>). The walk of the source metadata
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>) never rejects the
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#the-walk">formats/ims/source-model.md</a>) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.</p>
 </section>
 <section id="chunk-references">
@@ -1807,7 +1807,7 @@ of dataset <code class="docutils literal notranslate"><span class="pre">(r,</spa
 <section id="source-metadata-structures">
 <span id="79-source-metadata-structures"></span><h3>7.9 Source metadata structures<a class="headerlink" href="#source-metadata-structures" title="Link to this heading">¶</a></h3>
 <p>The walk of the source metadata
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>) reads, besides <a class="reference internal" href="#hdf5-structures">§7.1</a>–<a class="reference internal" href="#attributes">§7.6</a>:</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#the-walk">formats/ims/source-model.md</a>) reads, besides <a class="reference internal" href="#hdf5-structures">§7.1</a>–<a class="reference internal" href="#attributes">§7.6</a>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1935,7 +1935,7 @@ labels, colors and windows (<a class="reference internal" href="#output">§4</a>
 <td><p>the metadata’s attributes as <a class="reference internal" href="#metadata">§3</a> reads them: <code class="docutils literal notranslate"><span class="pre">image</span></code>, of <code class="docutils literal notranslate"><span class="pre">Image</span></code>, <code class="docutils literal notranslate"><span class="pre">ext_min</span></code> and <code class="docutils literal notranslate"><span class="pre">ext_max</span></code> (each axis’s decimal or null), <code class="docutils literal notranslate"><span class="pre">unit</span></code> and <code class="docutils literal notranslate"><span class="pre">name</span></code> (text or null); <code class="docutils literal notranslate"><span class="pre">channels</span></code>, of each <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">c</span></code> (none when <code class="docutils literal notranslate"><span class="pre">C</span></code> is more than 64): <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">color_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">color_table_length</span></code> (text or null), <code class="docutils literal notranslate"><span class="pre">color</span></code> (3 decimals or null), <code class="docutils literal notranslate"><span class="pre">color_range</span></code> (2 decimals or null), and <code class="docutils literal notranslate"><span class="pre">color_table</span></code>, the color table’s text, null when it is absent or was not read (the base color decides the color first, or <code class="docutils literal notranslate"><span class="pre">ColorTableLength</span></code> is not an integer); <code class="docutils literal notranslate"><span class="pre">time_points</span></code>, when <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">first</span></code> and <code class="docutils literal notranslate"><span class="pre">last</span></code>, the texts of <code class="docutils literal notranslate"><span class="pre">TimePoint1</span></code> and <code class="docutils literal notranslate"><span class="pre">TimePoint&lt;T&gt;</span></code>, else null</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects</span></code></p></td>
-<td><p>the number of objects the walk visited (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>)</p></td>
+<td><p>the number of objects the walk visited (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#the-walk">formats/ims/source-model.md</a>)</p></td>
 </tr>
 </tbody>
 </table>

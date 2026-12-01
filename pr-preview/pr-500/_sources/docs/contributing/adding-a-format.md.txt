@@ -35,7 +35,7 @@ A profile works in two stages. A parser reads the input into an **IR**, which
 describes the source as found, and a projection builds the hierarchy from it.
 The IR is internal: no output holds it.
 [design/IR.md](../../design/IR.md) has its rules, and each format's elements, its
-source model, are in `design/source-models/<p>.md`.
+source model, are in `formats/<p>/source-model.md`.
 [spec/stored-array.md](../../spec/stored-array.md) says how the IR describes each
 array the source stores, and
 [design/ARCHITECTURE.md §3](../../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation)
@@ -434,7 +434,7 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   ([stored-array §6](../../spec/stored-array.md#6-in-the-ir)). `src/formats/mrc/stored.rs`
   is a small model;
 - `schema.json`, the source model's JSON Schema, and its prose in
-  `design/source-models/<p>.md` (the format's document, `formats/<p>/spec.md`, has no
+  `formats/<p>/source-model.md` (the format's document, `formats/<p>/spec.md`, has no
   section on the IR);
 And beside the directory, `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
   from the reject table ([§6](#6-fixtures-tests-and-verification)).

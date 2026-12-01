@@ -2560,7 +2560,7 @@ units, the omero window, a whole-slide image’s arrangement and the root’s so
 <td><p>the bytes after the last element that parses (<a class="reference internal" href="#the-root">§5.1</a>): <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; null for none</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements">design/source-models/dicom.md</a>) that key its stored arrays (<a class="reference internal" href="../../spec/stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>): <code class="docutils literal notranslate"><span class="pre">pixel_data</span></code>, the top-level Pixel Data’s; <code class="docutils literal notranslate"><span class="pre">palette_tables</span></code>, the red, green and blue tables’ (empty without a palette); and <code class="docutils literal notranslate"><span class="pre">nested</span></code>, each element that keys the Pixel Data of its items, with <code class="docutils literal notranslate"><span class="pre">count</span></code>, how many</p></td>
+<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/source-model.md#elements">formats/dicom/source-model.md</a>) that key its stored arrays (<a class="reference internal" href="../../spec/stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>): <code class="docutils literal notranslate"><span class="pre">pixel_data</span></code>, the top-level Pixel Data’s; <code class="docutils literal notranslate"><span class="pre">palette_tables</span></code>, the red, green and blue tables’ (empty without a palette); and <code class="docutils literal notranslate"><span class="pre">nested</span></code>, each element that keys the Pixel Data of its items, with <code class="docutils literal notranslate"><span class="pre">count</span></code>, how many</p></td>
 </tr>
 </tbody>
 </table>
@@ -2592,7 +2592,7 @@ Functional Groups Sequence and the members that would make the root large, and a
 that name the pixel data’s extra bytes and the trailing bytes, and those that say it has
 unreferenced bytes or fragments. The parser still makes one decision of the
 output: the elements of the frames that its IR names
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements">design/source-models/dicom.md</a>).</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/source-model.md#elements">formats/dicom/source-model.md</a>).</p>
 </section>
 </section>
 <section id="the-store-form">

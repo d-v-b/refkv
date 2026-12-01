@@ -2830,7 +2830,7 @@ from the description as refkv’s plan of the image. Of an image across files
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>its IR value (<code class="docutils literal notranslate"><span class="pre">directory/entries/&lt;i&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">design/source-models/czi.md</a>); null of an entry the file’s IR holds no value of (one the named file gives a part, or a copy a part’s walk finds)</p></td>
+<td><p>its IR value (<code class="docutils literal notranslate"><span class="pre">directory/entries/&lt;i&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/czi/source-model.md#elements">formats/czi/source-model.md</a>); null of an entry the file’s IR holds no value of (one the named file gives a part, or a copy a part’s walk finds)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema</span></code>, <code class="docutils literal notranslate"><span class="pre">pixel_type</span></code>, <code class="docutils literal notranslate"><span class="pre">file_position</span></code>, <code class="docutils literal notranslate"><span class="pre">file_part</span></code>, <code class="docutils literal notranslate"><span class="pre">compression</span></code>, <code class="docutils literal notranslate"><span class="pre">pyramid_type</span></code></p></td>
 <td><p>its fields (<a class="reference internal" href="#the-subblock-directory">§2.3</a>), the pyramid type its byte 22</p></td>
@@ -2854,7 +2854,7 @@ from the description as refkv’s plan of the image. Of an image across files
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>its segment’s IR struct, the key of its stored array (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">design/source-models/czi.md</a>): one struct for every entry that names the segment</p></td>
+<td><p>its segment’s IR struct, the key of its stored array (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/czi/source-model.md#elements">formats/czi/source-model.md</a>): one struct for every entry that names the segment</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata_size</span></code>, <code class="docutils literal notranslate"><span class="pre">attachment_size</span></code>, <code class="docutils literal notranslate"><span class="pre">data_size</span></code></p></td>
 <td><p>its sizes</p></td>
@@ -2869,7 +2869,7 @@ from the description as refkv’s plan of the image. Of an image across files
 <td><p>where its copy agrees and its data is what the entry says (<a class="reference internal" href="#codec-headers">§7.4</a>), the image the data holds: <code class="docutils literal notranslate"><span class="pre">width</span></code> and <code class="docutils literal notranslate"><span class="pre">height</span></code>, as its codec header gives them (an uncompressed, LZW or Zstd0 stream’s are the entry’s stored size), with, of a JpgFile stream, <code class="docutils literal notranslate"><span class="pre">lossless</span></code>, whether its frame is lossless, and, of a Zstd1 stream, <code class="docutils literal notranslate"><span class="pre">hilo</span></code>, whether its header says hi-lo packing, and <code class="docutils literal notranslate"><span class="pre">header_size</span></code>, its header’s bytes; else null</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
-<td><p>the IR element of its pixels (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">design/source-models/czi.md</a>); null without a <code class="docutils literal notranslate"><span class="pre">stream</span></code>, and of an entry that names a segment an earlier entry named</p></td>
+<td><p>the IR element of its pixels (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/czi/source-model.md#elements">formats/czi/source-model.md</a>); null without a <code class="docutils literal notranslate"><span class="pre">stream</span></code>, and of an entry that names a segment an earlier entry named</p></td>
 </tr>
 </tbody>
 </table>

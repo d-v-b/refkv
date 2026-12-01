@@ -511,7 +511,7 @@
         </div>
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-29: the IR mirror leaves <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, with the source model
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr3.md">design/source-models/zarr3.md</a>). In the listed form,
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr3/source-model.md">formats/zarr3/source-model.md</a>). In the listed form,
 every object that is not empty and not a present chunk’s, the nodes’ <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> among them, is
 referenced whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, and the keys of the empty objects are
 <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s member <code class="docutils literal notranslate"><span class="pre">empty</span></code>; in the zipped form, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> references the zip file

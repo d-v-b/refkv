@@ -1,5 +1,5 @@
 Changed 2026-11-29: the IR mirror leaves `refkv_source`, with the source model
-([design/source-models/n5.md](../../../design/source-models/n5.md)). Every object that is not
+([formats/n5/source-model.md](../source-model.md)). Every object that is not
 empty and not a chunk's, the nodes' `attributes.json` among them, is referenced whole at
 `refkv_source/objects/<k>`; the keys of the empty objects are `refkv_source`'s member `empty`, and
 its source metadata is `{"empty": E, "ignored": K}`, each member only when it is not empty, with no

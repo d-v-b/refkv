@@ -511,7 +511,7 @@
         </div>
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-22: a tensor’s data element’s form is its recipe alone, <code class="docutils literal notranslate"><span class="pre">{&quot;recipe&quot;:</span> <span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]}</span></code>, with no geometry (its Zarr data type, shape and bits) and no codec (its Zarr byte order)
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir">the source model</a>): its header entry gives its type and shape, and the
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/source-model.md#the-file-ir">the source model</a>): its header entry gives its type and shape, and the
 projection decides its data type and codecs from them, as it did. The IR mirror of every file with
 a tensor of data changes; no other output does.</p>
 

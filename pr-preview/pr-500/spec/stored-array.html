@@ -1337,7 +1337,7 @@ encoding: the source cuts nothing into a grid of them. Assembling subblocks into
 is the profile’s (<a class="reference internal" href="../formats/czi/spec.html#placement"><span class="std std-ref">czi.md §3</span></a>), which reads each subblock’s
 place from its declarations. An array is keyed by its segment’s struct (<code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;</span></code>), with no
 index; a segment that several entries name is one array, keyed by the struct of the first of them,
-of which the others are aliases (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">CZI’s source model</a>). The facts
+of which the others are aliases (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/czi/source-model.md#elements">CZI’s source model</a>). The facts
 give the keys: <code class="docutils literal notranslate"><span class="pre">declared_by</span></code> lists, for each entry in order, the id of its subblock’s struct, null
 for an entry of a subblock in another file, which that file’s entries list again; and each
 level’s and each tile array’s <code class="docutils literal notranslate"><span class="pre">declared_by</span></code> lists the ids of its subblocks’ structs in the order
@@ -1585,7 +1585,7 @@ and <code class="docutils literal notranslate"><span class="pre">item_bits</span
 cut to the image. Each row of its table that holds a tile is a row of the chunk
 map, at the tile’s coordinates (the table’s rows are the tiles in storage order, <code class="docutils literal notranslate"><span class="pre">ZNAXIS1</span></code>’s
 fastest): the tile’s bytes in the heap, a range of the element of its chunk of the heap
-(<code class="docutils literal notranslate"><span class="pre">hdus/&lt;i&gt;/heap/&lt;j&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md">design/source-models/fits.md</a>), or that element
+(<code class="docutils literal notranslate"><span class="pre">hdus/&lt;i&gt;/heap/&lt;j&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/fits/source-model.md">formats/fits/source-model.md</a>), or that element
 alone where the tile is all of it. A table row with both descriptors empty holds no tile, and
 has no row.</p>
 <ul>
@@ -1778,7 +1778,7 @@ and a section 7 of 5 octets: no unit of no bytes is named.</p></li>
 <p>An H5J file is described as the two formats it
 is made of. Its datasets are described as HDF5’s (<a class="reference internal" href="../formats/hdf5/stored-arrays.html"><span class="std std-doc">hdf5/stored-arrays.md</span></a>), by the same code: a channel’s dataset is an
 array of one dimension of 8-bit elements, the bytes of its MP4 file, whose one row is the struct
-that holds that file in the IR (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/h5j.md">design/source-models/h5j.md</a>). Each channel
+that holds that file in the IR (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/h5j/source-model.md">formats/h5j/source-model.md</a>). Each channel
 the profile zarrifies (<a class="reference internal" href="../formats/h5j/spec.html#channels"><span class="std std-ref">h5j.md §8.2</span></a>) also has its MP4 file’s
 tracks described as MP4’s (<a class="reference internal" href="../formats/mp4/stored-arrays.html"><span class="std std-doc">mp4/stored-arrays.md</span></a>), keyed by each track’s <code class="docutils literal notranslate"><span class="pre">trak</span></code> box in that struct, every element and
 range renumbered to the H5J file’s IR and bytes: a track of 4:0:0 pictures is one array, the luma
@@ -2031,7 +2031,7 @@ one axis; there is no <code class="docutils literal notranslate"><span class="pr
 is <code class="docutils literal notranslate"><span class="pre">Each(1)</span></code> under <code class="docutils literal notranslate"><span class="pre">short</span></code>; and the chain is <code class="docutils literal notranslate"><span class="pre">source</span></code>, with <code class="docutils literal notranslate"><span class="pre">format</span></code> <code class="docutils literal notranslate"><span class="pre">mp4</span></code> and <code class="docutils literal notranslate"><span class="pre">id</span></code> the sample
 entry’s type, its four characters as a string. Each sample element is a row, in decode order:
 a sample, or, of a PCM track of one sample size, a chunk’s samples together
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md#elements">MP4’s source model</a>).</p></li>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements">MP4’s source model</a>).</p></li>
 <li><p><strong>No grid</strong>, and neither <code class="docutils literal notranslate"><span class="pre">shape</span></code> nor <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, in one description of index 0, for a track
 whose samples are not one array: a track with no samples, with more than one sample
 description, or with its sample sizes in an <code class="docutils literal notranslate"><span class="pre">stz2</span></code> box; and a PCM track with a sample that its
@@ -2286,7 +2286,7 @@ its data does not fit) has no grid, nor, by the general fallback (<a class="refe
 whose element’s bits would pass 2^64 (an array of no elements may be of such a type), whose
 <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is then absent too. A deflated member’s <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">data</span></code> elements lie in a
 derived space, what its deflate stream inflates to
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md">design/source-models/npy.md</a>): its unit is its <code class="docutils literal notranslate"><span class="pre">data</span></code> element there, in the same
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md">formats/npy/source-model.md</a>): its unit is its <code class="docutils literal notranslate"><span class="pre">data</span></code> element there, in the same
 empty chain, since inflating the stream is the IR’s transform of the derived element and no codec
 of the array. No range of the file holds such a unit; a projection references the derived
 element’s own bytes, the stream, and decodes them.</p>

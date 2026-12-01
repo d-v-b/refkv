@@ -2015,7 +2015,7 @@ source metadata (<a class="reference internal" href="#source-metadata">§5</a>) 
 <td><p>of a gzipped file only: <code class="docutils literal notranslate"><span class="pre">skip</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span></code>; <code class="docutils literal notranslate"><span class="pre">head</span></code>, the header’s bytes in the stream, as lowercase hexadecimal; and <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, each extension of the chain the stream’s start holds, its <code class="docutils literal notranslate"><span class="pre">esize</span></code> and <code class="docutils literal notranslate"><span class="pre">ecode</span></code>, and the <code class="docutils literal notranslate"><span class="pre">data</span></code> of a text code’s of at most 1024 bytes as a text value (<a class="reference internal" href="#source-metadata-as-json">§12</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md">design/source-models/nifti.md</a>) by name: <code class="docutils literal notranslate"><span class="pre">voxels</span></code>, and of a file that is not gzipped, <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code> (when there is one) and <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, the chain’s in its order</p></td>
+<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md">formats/nifti/source-model.md</a>) by name: <code class="docutils literal notranslate"><span class="pre">voxels</span></code>, and of a file that is not gzipped, <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code> (when there is one) and <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, the chain’s in its order</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header_key</span></code>, <code class="docutils literal notranslate"><span class="pre">data_key</span></code></p></td>
 <td><p>of a pair only: the header file’s and the image file’s keys</p></td>
@@ -2031,7 +2031,7 @@ pair’s store run also reads the edge chunks the projection copies (<a class="r
 which it gives the projection apart from the description, by their offset and length in the image
 file.</p>
 <p>The parser still makes one decision of the output: the <code class="docutils literal notranslate"><span class="pre">voxels</span></code> element’s form names the data type
-of <a class="reference internal" href="#data-types">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md">design/source-models/nifti.md</a>).</p>
+of <a class="reference internal" href="#data-types">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md">formats/nifti/source-model.md</a>).</p>
 </section>
 </section>
 </section>

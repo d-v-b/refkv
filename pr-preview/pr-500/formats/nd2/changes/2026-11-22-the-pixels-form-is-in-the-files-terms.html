@@ -511,7 +511,7 @@
         </div>
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-22: a frame’s <code class="docutils literal notranslate"><span class="pre">pixels</span></code> form is in the file’s terms
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements">ND2’s source model</a>): its geometry gives its bits per component in memory
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements">ND2’s source model</a>): its geometry gives its bits per component in memory
 (<code class="docutils literal notranslate"><span class="pre">uiBpcInMemory</span></code>) in place of the Zarr data type, and a compressed frame’s codec is
 <code class="docutils literal notranslate"><span class="pre">{&quot;compression&quot;:</span> <span class="pre">&quot;zlib&quot;}</span></code> in place of the Zarr codec chain <code class="docutils literal notranslate"><span class="pre">[&quot;zlib&quot;,</span> <span class="pre">&quot;bytes&quot;]</span></code>; an uncompressed
 frame’s form has no codec. The projection decides the data type and codecs, as it did. The IR

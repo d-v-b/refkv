@@ -572,7 +572,7 @@ that fails.
   within the file (from its start to its end).
 - **Samples:** for every track: at most 2^24 samples, with its track fragments', but for a PCM
   track of one sample size, which has an element a chunk of its table and a `trun` box with no
-  table ([design/source-models/mp4.md](../../design/source-models/mp4.md)); and for one with an `stsz` box: its
+  table ([formats/mp4/source-model.md](source-model.md)); and for one with an `stsz` box: its
   `stts` box, its `ctts` box (when it has one) and its sample-to-chunk
   layout count as many samples as its `stsz` box; its `stsc` table is not
   empty (when it has samples), starts at chunk 1, its `first_chunk`s
@@ -827,7 +827,7 @@ A track has these members:
 | `entry` | its first sample entry, as below, or null without one |
 | `pts` | of a `vide` track, or one whose sample entry is a Motion JPEG one ([§8.2](#82-tracks)), each sample's presentation time in its timescale, in decode order (its `stts` and `ctts` boxes', then its fragments'), when its `stts` box and fragments count its samples; else null |
 | `sync` | of a track that has `pts`, its sync samples' indexes in decode order, from 0 (every sample when it has no `stss` box); else null |
-| `elements` | the ids of IR elements ([design/source-models/mp4.md](../../design/source-models/mp4.md)) by name: `trak`, its `trak` box, which keys a `vide` or `soun` track's stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), and `first`, its first sample's `data` element, which the others follow, or null without samples |
+| `elements` | the ids of IR elements ([formats/mp4/source-model.md](source-model.md)) by name: `trak`, its `trak` box, which keys a `vide` or `soun` track's stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), and `first`, its first sample's `data` element, which the others follow, or null without samples |
 
 and a sample entry these:
 

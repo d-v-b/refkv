@@ -1364,7 +1364,7 @@ types, codecs or chunks. It is a JSON object with two members:</p>
 from the chunk map (one unit, its <code class="docutils literal notranslate"><span class="pre">data</span></code> element), and its data type, byte order and fill value
 from <code class="docutils literal notranslate"><span class="pre">header</span></code>’s <code class="docutils literal notranslate"><span class="pre">descr</span></code> (<a class="reference internal" href="#data-types">§3</a>). A deflated member’s <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">data</span></code> are in
 the space of the derived element that is its stream
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md">design/source-models/npy.md</a>): the stream is that
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md">formats/npy/source-model.md</a>): the stream is that
 element’s extent in the file, and the offset the <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> codec skips to
 (<a class="reference internal" href="#chunks">§8.4</a>) is its <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s in that space (its header’s end, for an array of
 no elements). A stored array may have no grid, and so no unit, for an array the profile presents all
@@ -1374,7 +1374,7 @@ as <code class="docutils literal notranslate"><span class="pre">S&lt;n&gt;</span
 beside its header.</p>
 <p>The parser still decides which members are presented and at which path
 (<a class="reference internal" href="#the-archive">§8.3</a>), and gives the <code class="docutils literal notranslate"><span class="pre">data</span></code> element a form that names its data type
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md">design/source-models/npy.md</a>): both are in the IR and the
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md">formats/npy/source-model.md</a>): both are in the IR and the
 source metadata as before.</p>
 </section>
 </section>

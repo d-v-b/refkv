@@ -544,7 +544,7 @@ procedure and points into this guide.</p>
 describes the source as found, and a projection builds the hierarchy from it.
 The IR is internal: no output holds it.
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a> has its rules, and each format’s elements, its
-source model, are in <code class="docutils literal notranslate"><span class="pre">design/source-models/&lt;p&gt;.md</span></code>.
+source model, are in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/source-model.md</span></code>.
 <a class="reference internal" href="../../spec/stored-array.html"><span class="std std-doc">spec/stored-array.md</span></a> says how the IR describes each
 array the source stores, and
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#3-proposal-an-intermediate-representation">design/ARCHITECTURE.md §3</a>
@@ -952,7 +952,7 @@ passes them to <code class="docutils literal notranslate"><span class="pre">Ir::
 (<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array §6</span></a>). <code class="docutils literal notranslate"><span class="pre">src/formats/mrc/stored.rs</span></code>
 is a small model;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">schema.json</span></code>, the source model’s JSON Schema, and its prose in
-<code class="docutils literal notranslate"><span class="pre">design/source-models/&lt;p&gt;.md</span></code> (the format’s document, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/spec.md</span></code>, has no
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/source-model.md</span></code> (the format’s document, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/spec.md</span></code>, has no
 section on the IR);
 And beside the directory, <code class="docutils literal notranslate"><span class="pre">tests/&lt;m&gt;.rs</span></code>, which includes the reject tests that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates
 from the reject table (<a class="reference internal" href="#fixtures-tests-and-verification">§6</a>).</p></li>

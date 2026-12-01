@@ -52,7 +52,7 @@ convention says nothing else of how its parser reads the source: refkv's IR, and
 model of the source in it, are internal ([design/IR.md](../../design/IR.md)). Part 2 may still
 describe the parser's **description** of the source, which its projection, and a layout plugin
 through `refkv.build` ([spec/layout.md](../../spec/layout.md)), read, in terms of that model, linking
-the format's source model in `design/source-models/`: the convention's output is what Part 1 and
+the format's source model, `formats/<p>/source-model.md`: the convention's output is what Part 1 and
 Part 3 state, however the description gives it, and the description changes with the parser,
 under no version.
 

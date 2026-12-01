@@ -855,7 +855,7 @@ and an entry of `hdus` has these:
 | `pad` | the bytes of the fill after its data, to the end of its last 2880-byte block |
 | `table` | a table's (`TABLE`, `BINTABLE`, and a tile-compressed image's table), else null: `tfields`; `tform`, each column's `TFORMn`; `row_bytes` and `rows`, `NAXIS1` and `NAXIS2`; `theap`; `gap`, the bytes between the rows and the heap; `heap`, the heap's bytes |
 | `compression` | a tile-compressed image's ([§3.3](#33-tile-compressed-images)), else null: `type`, its `ZCMPTYPE`; `parameters`, its `BLOCKSIZE` and `BYTEPIX`; `zbitpix`; `shape` and `tile`, its `ZNAXISn` and `ZTILEn`, the slowest axis first; `quantize` and `dither_seed`; `zblank`, its `ZBLANK` card's value; `columns`, the offsets in a row of its `COMPRESSED_DATA` and `GZIP_COMPRESSED_DATA` descriptors (with `q`, whether a descriptor is 64-bit) and of its `ZSCALE`, `ZZERO` and `ZBLANK` columns; `row_bytes` and `rows`; `tiles`, the tiles its table describes, and `present`, those that hold data |
-| `elements` | the ids of its IR elements ([design/source-models/fits.md](../../design/source-models/fits.md)) by name: `header`, and, as it has them, `data`, `table`, `gap`, `rows`, `heap` and `pad` |
+| `elements` | the ids of its IR elements ([formats/fits/source-model.md](source-model.md)) by name: `header`, and, as it has them, `data`, `table`, `gap`, `rows`, `heap` and `pad` |
 
 The `header` element keys the HDU's stored arrays where the HDU has an axis. The projection
 reads an image's data type from `bitpix` ([§3.1](#31-the-array)), a binary table's struct from
@@ -866,7 +866,7 @@ data type and chunks from `zbitpix`, `shape` and `tile` ([§3.3](#33-tile-compre
 The parser still makes a decision of the output: the elements of a tile-compressed image's heap
 (`hdus/<i>/heap/<j>`) are its chunks ([§9.4](#94-chunks)), one per chunk that holds a tile, and
 the IR's `data` element's form names its Zarr data type
-([design/source-models/fits.md](../../design/source-models/fits.md)).
+([formats/fits/source-model.md](source-model.md)).
 
 # Part 3. The convention's general rules
 

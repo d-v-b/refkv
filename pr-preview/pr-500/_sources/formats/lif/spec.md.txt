@@ -851,7 +851,7 @@ A file's description is a JSON object with these members:
 A memory block is an object: `offset`, where it starts; `id`, its ID's text (null when it is not
 well-formed UTF-16, and for a LOF's one block, which has no ID field); `size`, `D`, its data's size;
 and `data`, the offset of its data. Its IR struct is `blocks/<i>`, `i` its index in `blocks`
-([design/source-models/lif.md](../../design/source-models/lif.md#elements)).
+([formats/lif/source-model.md](source-model.md#elements)).
 
 An image is an object:
 

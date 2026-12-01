@@ -707,7 +707,7 @@ and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
 | `applications` | each APPLICATION block's, a [`FlacApplication`](#type-flacapplication), in file order |
 | `id3v2` | each ID3v2 tag's header at the start, an [`Mp3Id3v2`](../mp3/spec.md#type-mp3id3v2), in order |
 | `id3v1` | the ID3v1 tag's fields, an [`Mp3Id3v1`](../mp3/spec.md#type-mp3id3v1), or null |
-| `elements` | the ids of IR elements ([design/source-models/flac.md](../../design/source-models/flac.md)) by name: `frames`, the first frame's `data` element, which the others follow; `streaminfo`, the STREAMINFO block's value, which keys the samples' stored array ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)); `id3v1`, the ID3v1 tag's value, or null; and `pictures`, each picture's `data` value, in the order of `pictures`, null for a picture of no data |
+| `elements` | the ids of IR elements ([formats/flac/source-model.md](source-model.md)) by name: `frames`, the first frame's `data` element, which the others follow; `streaminfo`, the STREAMINFO block's value, which keys the samples' stored array ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)); `id3v1`, the ID3v1 tag's value, or null; and `pictures`, each picture's `data` value, in the order of `pictures`, null for a picture of no data |
 
 The root's source metadata of [§5.1](#51-the-root) follows from the description: `sample_rate`,
 `channels` and `bits_per_sample` from `streaminfo`, `duration` from `samples` and the sample rate,
