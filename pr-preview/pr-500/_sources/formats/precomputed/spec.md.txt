@@ -13,7 +13,7 @@ and its
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c499987a-9518-4b2b-a804-a70a8de1a911` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/precomputed/](../../spec/zarrify/changes/precomputed/), one file per change.
+Changes: [changes/precomputed/](changes/), one file per change.
 
 Added 2026-11-03.
 

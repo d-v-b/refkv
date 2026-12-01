@@ -12,7 +12,7 @@ profile, [Part 2](#part-2-the-profile) below. The format is Teem's
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `23e0c600-8da6-40f1-81e7-ab246e948e88` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/nrrd/](../../spec/zarrify/changes/nrrd/), one file per change.
+Changes: [changes/nrrd/](changes/), one file per change.
 
 Added 2026-10-25.
 

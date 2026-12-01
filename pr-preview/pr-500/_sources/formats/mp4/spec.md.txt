@@ -11,7 +11,7 @@ below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `bbe3f6b9-488d-4d8d-85ce-60a1649dd27e` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/mp4/](../../spec/zarrify/changes/mp4/), one file per change.
+Changes: [changes/mp4/](changes/), one file per change.
 
 Added 2026-10-23.
 

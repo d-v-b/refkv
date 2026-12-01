@@ -335,9 +335,9 @@ and reads alone: it includes nothing from another file.
 good models.
 
 - **The header line**: `Convention version: 0 · UUID: … · Schema: …`, then
-  `Changes: [changes/<p>/](../../spec/zarrify/changes/<p>/), one file per change.` and `Added <date>.`
+  `Changes: [changes/<p>/](changes/), one file per change.` and `Added <date>.`
   Each later change to the document is a new file,
-  `spec/zarrify/changes/<p>/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
+  `formats/<p>/changes/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
   `Changed <date>, with no change to any output: …`. A file per change keeps two PRs on one
   document from editing one paragraph ([zarrify, Profiles](../spec/zarrify.md#profiles)).
   Version 0 until release. A draft names what it covers and links its plan.
@@ -372,7 +372,7 @@ Name type tables `<P>…` (`NrrdRoot`, `FitsHdu`), each with an
 sections` fails CI on one. Cite other standards with their name, as in "ITU-T
 H.265 §7.4.2".
 
-Write the schema module, `spec/source_metadata/<p>.py`, alongside the
+Write the schema module, `formats/<p>/source-metadata.py`, alongside the
 document. `uv run python tools/generate_schemas.py` writes
 `formats/<p>/schema.json` from it.
 
@@ -791,8 +791,8 @@ List public inputs in `conformance/zarrify/corpus_<m>.txt`, one
 
 ## 7. Docs and the demo
 
-Write `docs/zarrify/<p>/README.md` on the template the other pages share
-([nrrd](zarrify/nrrd/README.md), [mrc](zarrify/mrc/README.md)):
+Write `formats/<p>/docs/README.md` on the template the other pages share
+([nrrd](../formats/nrrd/docs/README.md), [mrc](../formats/mrc/docs/README.md)):
 - who it is for;
 - what you get;
 - try it;
@@ -801,7 +801,7 @@ Write `docs/zarrify/<p>/README.md` on the template the other pages share
 - performance;
 - how it's verified.
 
-Add `docs/zarrify/<p>/example.py`, a self-contained script (PEP 723) that the
+Add `formats/<p>/docs/example.py`, a self-contained script (PEP 723) that the
 nightly runs; `just examples` runs them locally.
 
 Two hand-written rows are easy to forget, since nothing checks them:
@@ -809,7 +809,7 @@ Two hand-written rows are easy to forget, since nothing checks them:
   [docs/zarrify/README.md](zarrify/README.md);
 - its row in [spec/TECHNIQUES.md](../spec/TECHNIQUES.md).
 
-A demo example is `demo/examples/<p>.html`, with a `<!-- credit: … -->`
+A demo example is `formats/<p>/demo.html`, with a `<!-- credit: … -->`
 line. Check these first:
 - **The host must send CORS headers.** downloads.openmicroscopy.org and NASA
   don't; DANDI's S3 and raw.githubusercontent.com do. GitHub caps files at

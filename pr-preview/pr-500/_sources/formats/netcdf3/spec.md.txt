@@ -17,7 +17,7 @@ specification leaves open.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b708fd91-025a-4c2e-91e2-543503ea163a` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/netcdf3/](../../spec/zarrify/changes/netcdf3/), one file per change.
+Changes: [changes/netcdf3/](changes/), one file per change.
 
 Added 2026-11-20.
 

@@ -9,7 +9,7 @@ accepts, is the NIfTI profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `06e5809d-4d54-4b72-afd0-6bf61a7b4c85` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/nifti/](../../spec/zarrify/changes/nifti/), one file per change.
+Changes: [changes/nifti/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

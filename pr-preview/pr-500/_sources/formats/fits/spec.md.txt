@@ -9,7 +9,7 @@ below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `4b0d3a7e-1c52-4f6a-9b8e-2d7f0c6a1e93` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/fits/](../../spec/zarrify/changes/fits/), one file per change.
+Changes: [changes/fits/](changes/), one file per change.
 
 Added 2026-10-24.
 

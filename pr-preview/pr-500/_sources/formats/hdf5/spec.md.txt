@@ -12,7 +12,7 @@ this layout as a reference store, and the subset of HDF5 that it reads, is the H
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `6c006834-424b-451b-b786-f8c502ec32af` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/hdf5/](../../spec/zarrify/changes/hdf5/), one file per change.
+Changes: [changes/hdf5/](changes/), one file per change.
 
 Added 2026-10-29.
 

@@ -9,7 +9,7 @@ accepts, is the NumPy profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `62b1d1ba-8eb3-465c-a333-75e096fce519` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/npy/](../../spec/zarrify/changes/npy/), one file per change.
+Changes: [changes/npy/](changes/), one file per change.
 
 Added 2026-10-30.
 

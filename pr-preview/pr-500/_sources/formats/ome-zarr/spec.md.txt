@@ -10,7 +10,7 @@ OME-Zarr profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b74ea302-65bb-49ae-b81f-f9bb52cd4eed` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/ome-zarr/](../../spec/zarrify/changes/ome-zarr/), one file per change.
+Changes: [changes/ome-zarr/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

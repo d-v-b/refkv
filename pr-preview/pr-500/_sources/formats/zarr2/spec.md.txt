@@ -10,7 +10,7 @@ from a listed store is the Zarr v2 profile,
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `8e792619-d671-4687-ab51-752885dd3ee6` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/zarr2/](../../spec/zarrify/changes/zarr2/), one file per change.
+Changes: [changes/zarr2/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

@@ -10,7 +10,7 @@ store, which files it reads and which inputs it rejects, is the VSI profile,
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/vsi/](../../spec/zarrify/changes/vsi/), one file per change.
+Changes: [changes/vsi/](changes/), one file per change.
 
 Added 2026-10-21.
 
