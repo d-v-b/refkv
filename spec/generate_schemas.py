@@ -7,17 +7,31 @@ declares the convention (spec/zarrify/<profile>.md): the convention's
 metadata object in `zarr_conventions`, the property `refkv_zarrified`, and `ome`; other
 attributes are accepted and not checked. The root carries the property's provenance
 members; any other node (store profiles only) carries only the profile's
-source-metadata member. Each profile's member schema is its module of spec/source_metadata/
-(one per profile, so that adding a profile adds a module); the profiles are the registry's
-(formats/<name>/profile.json).
+source-metadata member. The profiles are the registry's (formats/<name>/profile.json).
+
+Each profile's member schema is its source-metadata module (one per profile, so that adding a
+profile adds a module): the format's file of the kind `source_metadata` of tools/paths.py, imported
+as `source_metadata.<m>`, `<m>` the format's module name (`-` as `_`). It defines `SCHEMA`, the
+schema of the profile's member of `refkv_zarrified`; and optionally `DEFS` (more `$defs` the schema
+refers to), `ATTRIBUTES` (other attributes of a node whose values the schema checks) and `URL` (the
+root's `source.url`, when it is not the URL of a source file or, for a store profile, a store URL).
+The package `source_metadata` is no directory: `SourceMetadataFinder` maps each of its modules to
+its file wherever the template puts it, so that a module imports another by the same name
+(`from source_metadata.<m> import ...`).
 """
 
 from __future__ import annotations
 
 import importlib
+import importlib.abc
+import importlib.machinery
+import importlib.util
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+from types import ModuleType
+from typing import override
 
 from refkv._narrow import string
 from refkv.profiles import CONVENTION_KEY, PROFILES, REGISTRY, convention
@@ -28,15 +42,30 @@ import paths
 STORES = {e["name"] for e in REGISTRY if e["kind"] == "store"}
 
 
-def source_metadata(name: str) -> str:
-    """The dotted name of the profile `name`'s module of the package spec/source_metadata/."""
-    return ".".join(paths.of(name).source_metadata.relative_to(paths.SOURCE_METADATA.parent).with_suffix("").parts)
+PACKAGE = "source_metadata"
 
 
-# Each profile's source-metadata schema (README "Source metadata"), and what it adds: its module of
-# spec/source_metadata/, named for it.
-sys.path.insert(0, str(paths.SOURCE_METADATA.parent))
-MODULES = {e["name"]: importlib.import_module(source_metadata(string(e["name"]))) for e in REGISTRY}
+class SourceMetadataFinder(importlib.abc.MetaPathFinder):
+    """Finds the package `source_metadata`, which has no directory, and each of its modules
+    `source_metadata.<m>`: the file of the kind `source_metadata` (tools/paths.py) of the format
+    whose module name is `<m>`."""
+
+    @override
+    def find_spec(self, fullname: str, path: Sequence[str] | None,
+                  target: ModuleType | None = None) -> importlib.machinery.ModuleSpec | None:
+        if fullname == PACKAGE:  # a namespace package: its modules are found here alone
+            return importlib.machinery.ModuleSpec(PACKAGE, None, is_package=True)
+        package, _, m = fullname.partition(".")
+        name = {paths.module(n): n for n in paths.names()}.get(m)
+        if package != PACKAGE or name is None or not paths.of(name).source_metadata.is_file():
+            return None
+        return importlib.util.spec_from_file_location(fullname, paths.of(name).source_metadata)
+
+
+# first, so that no `source_metadata` elsewhere on sys.path is imported in its place
+sys.meta_path.insert(0, SourceMetadataFinder())
+# Each profile's source-metadata schema (README "Source metadata"), and what it adds
+MODULES = {e["name"]: importlib.import_module(f"{PACKAGE}.{paths.module(string(e['name']))}") for e in REGISTRY}
 
 
 # The profiles that write refkv_source, every one but a dataset layout's: its source metadata records the
