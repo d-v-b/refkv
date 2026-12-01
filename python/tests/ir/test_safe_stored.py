@@ -63,7 +63,7 @@ INPUTS = sorted(p for p in paths.of("safe").fixtures.iterdir() if "reject" not i
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 URL = "https://data.test/safe/{}"
 METADATA = ("MTD_MSIL1C.xml", "MTD_MSIL2A.xml")
-RASTERIO = Path(__file__).with_name("rasterio_process.py")
+RASTERIO = paths.PYTHON_TESTS / "ir" / "rasterio_process.py"  # shared: the ENVI and SAFE tests run it
 SOC, SIZ, SOT, EOC = b"\xff\x4f", b"\xff\x51", b"\xff\x90", b"\xff\xd9"
 
 type Range = tuple[str | None, int, int]

@@ -1,8 +1,11 @@
 """The IMS IR: the Rust parser (the layout against src/formats/ims/schema.json, and the walk), the
 image projection against the frozen reference (revision 25), the references to the file, and
-the hostile probes (python/tests/ir/gen_ims_probes.py)."""
+the hostile probes (gen_ims_probes.py, beside this module)."""
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import h5py
 import hdf5plugin  # noqa: F401  (h5py reads the fixtures' LZ4 through it)
@@ -18,6 +21,19 @@ from refkv_reference.legacy import Output
 from refkv._narrow import string
 
 IMS = sorted(paths.of("ims").fixtures.rglob("*.ims"))
+
+
+@pytest.fixture(scope="session")
+def ims_probes(tmp_path_factory) -> Path:
+    """The IMS probes at the tests' sizes (gen_ims_probes.py --small, beside this module)."""
+    out = tmp_path_factory.mktemp("ims_probes")
+    p = subprocess.run([sys.executable, str(Path(__file__).with_name("gen_ims_probes.py")), str(out), "--small"],
+                       cwd=paths.ROOT, capture_output=True, text=True, check=False)
+    if p.returncode:
+        raise RuntimeError(f"gen_ims_probes.py failed: {p.stderr[-2000:]}")
+    return out
+
+
 # the pipelines the frozen reference rejects, which the profile has presented since
 FILTERED = (
     "ims_fletcher32.ims",

@@ -59,17 +59,6 @@ def probes(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
-@pytest.fixture(scope="session")
-def ims_probes(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The IMS probes at the tests' sizes (python/tests/ir/gen_ims_probes.py --small)."""
-    out = tmp_path_factory.mktemp("ims_probes")
-    p = subprocess.run([sys.executable, str(paths.PYTHON_TESTS / "ir" / "gen_ims_probes.py"), str(out), "--small"],
-                       cwd=paths.ROOT, capture_output=True, text=True, check=False)
-    if p.returncode:
-        raise RuntimeError(f"gen_ims_probes.py failed: {p.stderr[-2000:]}")
-    return out
-
-
 # The modules whose tests start a JVM (bioio-bioformats'), which run last: on x86-64 Linux, h5py's
 # writes crash a process in which a JVM runs, so no test that writes HDF5 runs after one starts.
 # Each by its file name, wherever its directory is.

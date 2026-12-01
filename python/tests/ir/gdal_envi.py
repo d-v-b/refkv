@@ -14,7 +14,7 @@ import paths
 
 ENVI = paths.of("envi").fixtures
 HEADERS = sorted(p for p in ENVI.iterdir() if p.suffix in (".hdr", ".HDR") and "reject" not in p.name)
-RASTERIO = Path(__file__).with_name("rasterio_process.py")
+RASTERIO = paths.PYTHON_TESTS / "ir" / "rasterio_process.py"  # shared: the ENVI and SAFE tests run it
 
 
 def data_file(header: Path) -> Path:
