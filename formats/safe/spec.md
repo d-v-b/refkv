@@ -71,7 +71,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`SafeGroup`](#type-safegroup) | the root ([§3](#3-the-hierarchy)); its attributes are a [`SafeRootAttributes`](#type-saferootattributes) ([§5.3](#53-the-root)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | this convention's CMO ([§1](#1-declaration)), then, for Level-2A, the multiscales CMO, then the proj and spatial CMOs ([§5](#5-georeferencing-geozarr)) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"safe"`, `version` `0`, `source.url` the input's URL: a `.SAFE` directory's store URL, ending in `/`, or a `.SAFE.zip` file's URL, with `source.size` its size ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"safe"`, `version` the convention's version, `source.url` the input's URL: a `.SAFE` directory's store URL, ending in `/`, or a `.SAFE.zip` file's URL, with `source.size` its size ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeRoot`](#type-saferoot) | the root's source metadata: the product's identity ([§6.3](#63-the-source-metadata-node)) |
 | `zarr.json#/attributes/proj:code` | attribute | string | the CRS code ([§5.3](#53-the-root)) |
 | `zarr.json#/attributes/proj:wkt2` | attribute | string | the CRS's WKT2, for a WGS 84 / UTM CRS code ([§5.2](#52-resolution-groups)) |
@@ -129,6 +129,7 @@ array declares it with its own source metadata ([§6.2](#62-band-arrays)), and s
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"ef81346c-19e8-42ad-93b0-a279ccaf44c1"`, the same for every version |
@@ -136,6 +137,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safe-v<N>/formats/safe/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Sentinel-2 SAFE source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

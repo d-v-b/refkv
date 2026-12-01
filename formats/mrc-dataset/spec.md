@@ -46,7 +46,7 @@ hierarchy's root, which [the MRC convention's layout](../mrc/spec.md#layout) giv
 |---|---|---|---|
 | `dataset/zarr.json` | group | [`DatasetGroup`](#type-datasetgroup) | the dataset ([§1](#1-declaration)) |
 | `dataset/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `dataset/zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mrc-dataset"`, `version` `0`, `source.url` the file's URL, no `layouts` ([§1](#1-declaration)) |
+| `dataset/zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mrc-dataset"`, `version` the convention's version, `source.url` the file's URL, no `layouts` ([§1](#1-declaration)) |
 | `dataset/zarr.json#/attributes/refkv_zarrified/mrc-dataset` | attribute | [`MrcRoot`](../mrc/spec.md#type-mrcroot) | the group's source metadata ([§4](#4-source-metadata)) |
 | `dataset/data/zarr.json` | array | [`MrcDataVariable`](#type-mrcdatavariable) | the data variable ([§2](#2-the-data-variable)) |
 | `dataset/data/c/<coords>` | chunk | [`MrcChunk`](../mrc/spec.md#type-mrcchunk) | every chunk of the data variable: the same reference, or the same copied bytes, as the image layout's chunk `0/c/<coords>` ([§2](#2-the-data-variable)) |
@@ -79,13 +79,15 @@ as the member `"mrc-dataset"`. Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"f139bf4e-7bab-4c3c-9b2d-66ba747f9b93"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-dataset-v<N>/formats/mrc-dataset/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-dataset-v<N>/formats/mrc-dataset/spec.md"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-dataset-v<N>/formats/mrc-dataset/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-dataset-v<N>/formats/mrc-dataset/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MRC dataset source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 There are no other members. The convention's version is in the URLs, and changes as
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.

@@ -13,8 +13,10 @@ section's heading, never a bare "§n":
   (or, for a record of a past state, its URL at its tag).
 
 `check` fails on a bare reference outside the records of past states (EXCLUDED),
-and on a link (relative, or a full URL of this repository) to a document or
-heading that does not exist. A URL of a document at a tag of the records of past
+on a link (relative, or a full URL of this repository) to a document or
+heading that does not exist, and, outside those records, on a "§n" whose link names a
+numbered heading of another number (a link's text may name a range, `§2–§4`, of
+which one is the heading's). A URL of a document at a tag of the records of past
 states (`https://github.com/d-v-b/refkv/blob/history/<name>/<path>#anchor`) must
 name a tag design/HISTORY.md lists, and is checked against the tag (its path and
 its anchor) where the clone has it (CI's full clone has every pushed tag). A
@@ -457,11 +459,12 @@ TAG_URL = re.compile(TAG + r"([^\s#<>()\[\]\"'`]+)(?:#([\w\-]+))?")
 TEXT_SUFFIXES = {".md", ".py", ".ts", ".mjs", ".js", ".rs", ".json", ".yml", ".yaml", ".txt", ".sh", ".toml"}
 
 
-def bare_refs(path: str, text: str) -> list[Ref]:
-    """A file's references that are not links (other standards' aside)."""
+def bare_refs(path: str, text: str, refs: list[Ref] | None = None) -> list[Ref]:
+    """A file's references (`refs`, by default `find_refs`'s) that are not links (other standards'
+    aside)."""
     out = []
     prev_external = None
-    for ref in find_refs(path, text):
+    for ref in find_refs(path, text) if refs is None else refs:
         linked = is_linked_md(text, ref.start, ref.end) if ref.kind == "md" else is_linked_code(text, ref.end)
         external = (
             not ref.number[0].isdigit()
@@ -571,6 +574,73 @@ def broken_tag_links(text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+# a Markdown link: its text, and its target
+MD_LINK_TEXT = re.compile(r"\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^()\s]+)(?:\s+\"[^\"]*\")?\)")
+# the URL of a heading of a document on main, in angle brackets after a "§n" in code
+URL_TARGET = re.compile(r"<" + re.escape(URL) + r"([^\s#<>()\[\]\"'`]+)#([\w\-]+)>")
+# a heading's label as a "§n" names it: its number, or an appendix's letter and number ("A.1")
+LABEL = re.compile(r"^(?:\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)(?=\.?\s)")
+
+
+def label(doc: str, anchor: str) -> str | None:
+    """The label of the heading of `doc` with `anchor`, which a "§n" linking it names: None for an
+    anchor that is not a heading's (an HTML anchor) or a heading with no number."""
+    for h in headings(doc):
+        if h.anchor == anchor:
+            m = LABEL.match(h.title)
+            return m.group(0) if m else None
+    return None
+
+
+def mislabeled(path: str, text: str, refs: list[Ref] | None = None) -> list[tuple[int, str, str]]:
+    """(line, "§n", the target's label) for each "§n" that links a numbered heading of a document of
+    this repository whose number is not n: in Markdown, a link (relative, or a full URL on main)
+    whose text has one or more "§n" of this repository and none the heading's; in code, a "§n"
+    of `refs` (by default `find_refs`'s) followed by its heading's URL."""
+    out = []
+
+    def line_of(i: int) -> int:
+        return text.count("\n", 0, i) + 1
+
+    if path.endswith(".md"):
+        prose = md_regions(text)
+        for m in MD_LINK_TEXT.finditer(blank_code_spans(text)):
+            if not any(r.start <= m.start() < r.end for r in prose):
+                continue
+            target = m.group(2)
+            on_main = target.startswith(URL)
+            if (re.match(r"^[a-z][\w+.-]*:", target) and not on_main) or "#" not in target:
+                continue
+            words, numbers, prev_external = m.group(1), [], None
+            for tok in TOKEN.finditer(words):  # another standard's, or chained after one, aside (bare_refs)
+                external = EXTERNAL.search(words[: tok.start()]) is not None or (
+                    prev_external is not None and CHAIN.match(words[prev_external.end() : tok.start()]) is not None)
+                prev_external = tok if external else None
+                if not external:
+                    numbers.append(tok.group("id"))
+            if not numbers:
+                continue
+            file, anchor = target.split("#", 1)
+            if on_main:
+                doc = file.removeprefix(URL)
+            else:
+                doc = path if not file else "/".join(_normalize((PurePosixPath(path).parent / file).parts))
+            want = label(doc, anchor)
+            if want is not None and want not in numbers:
+                out.append((line_of(m.start()), "§" + numbers[-1], want))
+    for ref in find_refs(path, text) if refs is None else refs:
+        if ref.kind == "md":
+            continue
+        after = URL_AFTER.match(text, ref.end)
+        url = URL_TARGET.match(text, text.rindex("<", 0, after.end())) if after else None
+        if url is None:
+            continue
+        want = label(url.group(1), url.group(2))
+        if want is not None and want != ref.number:
+            out.append((ref.line, "§" + ref.number, want))
+    return out
+
+
 def check_files(files: list[str]) -> list[str]:
     problems = []
     for path in files:
@@ -579,8 +649,10 @@ def check_files(files: list[str]) -> list[str]:
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
             continue
         if not excluded(path):
+            refs = find_refs(path, text)
             problems += [f"{path}:{ref.line}: bare reference {text[ref.start : ref.end]!r}"
-                         for ref in bare_refs(path, text)]
+                         for ref in bare_refs(path, text, refs)]
+            problems += [f"{path}:{line}: {ref} links §{want}" for line, ref, want in mislabeled(path, text, refs)]
         for line, link, why in broken_links(path, text) + broken_tag_links(text):
             problems.append(f"{path}:{line}: broken link {link} ({why})")
     return problems

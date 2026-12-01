@@ -47,7 +47,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-output)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level per resolution level `r`, the array `<r>`, with the name, scales and translation of [§4](#4-output), and `omero` as [§4](#4-output) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ims"`, `version` `0`, `source.url` the file's URL and `source.size` its size; no member `"ims"`: the root has no source metadata of its own ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ims"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size; no member `"ims"`: the root has no source metadata of its own ([§1](#1-declaration)) |
 | `<r>/zarr.json` | array | [`ImsArray`](#type-imsarray) | the pixels of level `r` ([§4](#4-output)) |
 | `<r>/c/<coords>` | chunk | [`ImsChunk`](#type-imschunk) | an allocated chunk of a dataset `(r, t, c)` that is not wholly outside the image ([§4](#4-output), [§7.8](#78-chunk-references)); the others have no entry |
 | `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
@@ -76,13 +76,15 @@ references ([§5](#5-source-metadata)). Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"5067a535-8261-4b25-a93c-1985ed333bde"`, the same at every version |
+| `uuid` | string | required | `"5067a535-8261-4b25-a93c-1985ed333bde"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ims-v<N>/formats/ims/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ims-v<N>/formats/ims/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a IMS source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

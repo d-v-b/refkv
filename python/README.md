@@ -78,7 +78,7 @@ keeps both kinds of reader working, at the largest size.
 pip install refkv                  # read (local or over http(s)), write, zarrify
 pip install "refkv[zarr]"          # refkv.zarr: open a store with zarr-python and xarray
 pip install "refkv[images]"        # and the JPEG, JPEG 2000, JPEG XR and LZW codecs
-pip install "refkv[media]"         # and the refkv.stream decoders (PyAV), for MP3, FLAC and MP4
+pip install "refkv[media]"         # and the refkv.stream decoders (PyAV), for audio and video files
 pip install "refkv[precomputed]"   # and the refkv.precomputed decoders of compresso, crackle, fpzip, kempressed
 pip install "refkv[virtualizarr]"  # virtual datasets from VirtualiZarr (with obstore)
 pip install "refkv[obstore]"       # obstore's S3Store and others, for registry= (s3://, gs://, az://)

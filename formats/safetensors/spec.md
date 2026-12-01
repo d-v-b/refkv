@@ -45,7 +45,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL and `source.size` its size, or, for the store form ([§9](#9-the-store-form)), the store's URL alone |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"safetensors"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size, or, for the store form ([§9](#9-the-store-form)), the store's URL alone |
 | `zarr.json#/attributes/refkv_zarrified/safetensors` | attribute | [`SafetensorsRoot`](#type-safetensorsroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<group>/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | a group that holds tensors whose names have a `/` ([§4.1](#41-paths)) |
 | `<path>/zarr.json` | array | [`SafetensorsArray`](#type-safetensorsarray) | a presented tensor ([§4.2](#42-the-arrays)) |
@@ -81,6 +81,7 @@ metadata of [§5.1](#51-the-root) as the member `"safetensors"`. Its CMO is:
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"15e7ce39-d4ca-4514-8144-6e19d2a0341b"`, the same for every version |
@@ -88,6 +89,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safetensors-v<N>/formats/safetensors/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a safetensors source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

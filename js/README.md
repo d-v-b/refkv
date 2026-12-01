@@ -209,7 +209,7 @@ limit of this implementation, [spec/zarrify.md Appendix A](../spec/zarrify.md#ap
   origin, so the viewer must be served from the same origin as the worker.
   A link to share names a hosted archive instead (see the demo, above).
 - **Codecs are the viewer's job.** The chunks are the source's own bytes: a
-  TIFF's JPEG or JPEG 2000 tiles, an MP3, FLAC or MP4 file's frames
+  TIFF's JPEG or JPEG 2000 tiles, an audio or video file's frames
   (`refkv.stream`), a GRIB message (`refkv.grib`), an N5 block
   (`n5_default`). The Neuroglancer fork decodes these, `imagecodecs_jpeg2k`
   and refkv's own codecs included (but not `numcodecs.zlib`, an HDF5 file's

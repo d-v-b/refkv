@@ -12,8 +12,8 @@ zarrifies image files and stores, without Zarr. The extras add:
   spec/conventions.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#3-arrays>)
   the archives of JPEG, JPEG 2000 and other coded images name, and imagecodecs, whose LZW decoder
   `refkv.tiff_lzw` calls, with the `zarr` extra;
-- `media`: the decoders of the `refkv.stream` codec, which reads zarrified MP3,
-  FLAC and MP4 files: ffmpeg's MP3, AAC, FLAC, H.264, HEVC, AV1 and VP9 decoders, through PyAV,
+- `media`: the decoders of the `refkv.stream` codec, which reads zarrified audio
+  and video files: ffmpeg's MP3, AAC, FLAC, H.264, HEVC, AV1 and VP9 decoders, through PyAV,
   with the `zarr` extra;
 - `precomputed`: the decoders of the `refkv.precomputed` codec's `compresso`, `crackle`, `fpzip`
   and `kempressed` encodings, with the `zarr` extra;

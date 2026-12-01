@@ -75,7 +75,7 @@ the [Zarr v2 convention's layout](../zarr2/spec.md#layout) with this convention'
 | `zarr.json` | array | [`OmeZarrArray`](#type-omezarrarray) | the root, when the store's root is an array ([§6](#6-arrays)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeZarrOme`](#type-omezarrome) | when the root is an OME group ([§5](#5-group-attributes)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C]`, `C` the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ome-zarr"`, `version` `0`, `source.url` the store's URL, ending in `/` |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ome-zarr"`, `version` the convention's version, `source.url` the store's URL, ending in `/` |
 | `zarr.json#/attributes/refkv_zarrified/ome-zarr` | attribute | [`OmeZarrNode`](#type-omezarrnode) | the root's source metadata ([§8.1](#81-nodes)), when it has any |
 | `<path>/zarr.json` | group | [`OmeZarrGroup`](#type-omezarrgroup) | every other group, implicit or explicit, OME group or not ([§2](#2-hierarchy)) |
 | `<path>/zarr.json` | array | [`OmeZarrArray`](#type-omezarrarray) | every other array ([§6](#6-arrays)) |
@@ -119,6 +119,7 @@ metadata declares it with `{"ome-zarr": S}`. Its CMO is:
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"b74ea302-65bb-49ae-b81f-f9bb52cd4eed"`, the same for every version |
@@ -126,6 +127,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ome-zarr-v<N>/formats/ome-zarr/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a OME-Zarr source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

@@ -109,8 +109,9 @@ outputs-check *args: ir-build
 outputs-update: ir-build
     uv run python tools/digest.py --update
 
-# Check that every section reference ("§n") is a link to a heading that exists, and test the check;
-# that what derives from the profile registry (formats/*/profile.json) is current; and that each
+# Check that every section reference ("§n") is a link to a heading that exists, whose number is
+# the "§n"'s, and test the check; that what derives from the profile registry
+# (formats/*/profile.json), and the documents' generated tables, are current; and that each
 # format document's changelog is in spec/zarrify.md's form, and, with a base (`just sections
 # origin/main`), records every change to the document since it (tools/changelog.py); and that
 # every proposal in design/proposals/ has a dated status line (tools/proposals.py); and test
@@ -120,6 +121,7 @@ sections base="":
     uv run python tools/sections.py check
     uv run python tools/profiles.py check
     uv run python tools/blocks.py check
+    uv run python tools/tables.py check
     uv run python tools/proposals.py check
     uv run python tools/stored_formats.py check
     uv run python tools/versions.py check
@@ -158,9 +160,12 @@ docs-serve: docs
 
 # Regenerate what derives from the profile registry, formats/<name>/profile.json (the one
 # place a profile's identity is written, one file per profile): the Python package's profile
-# classes, and its entry points. The documents' cross-format blocks are rendered by `just docs`
+# classes, and its entry points; and the documents' tables written from a machine-readable source
+# (tools/tables.py: each format's CMO type, from the registry; spec/stored-array.md's codecs,
+# from the Rust core's list). The documents' cross-format blocks are rendered by `just docs`
 profiles:
     uv run python tools/profiles.py
+    uv run python tools/tables.py
 
 # Create a new format's directories (tools/new_format.py): formats/<format>/ and its Rust module's,
 # each directory below them that tools/paths.py's templates name, and no file; then print where the

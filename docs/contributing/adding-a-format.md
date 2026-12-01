@@ -353,7 +353,9 @@ good models.
 - **Part 1, the convention:**
   - the unnumbered `## Layout` table of entries;
   - `## 1. Declaration`, with the exact convention metadata object, which
-    `tools/profiles.py check` compares with the registry;
+    `tools/profiles.py check` compares with the registry, and the table of its type between
+    the markers `<!-- generated:cmo-type -->` and `<!-- /generated -->`, which `just profiles`
+    writes from the registry (`tools/tables.py`);
   - the source's fields (a table of field, offset, type and meaning);
   - data types;
   - the arrays;
@@ -410,7 +412,9 @@ code, the documentation site) reads it there, and the Python sdist carries a cop
 time (`python/tools/registry.py`).
 Then run `just profiles`. It regenerates `python/src/refkv/pipeline/profile_classes.py` (and
 `python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
-and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)).
+and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)), and the documents' generated tables
+(`tools/tables.py`): a codec added to the core's list, `array::CODECS`, gets its row of
+[stored-array §3.2](../../spec/stored-array.md#32-the-list), whose prose cells you then write.
 
 Commit them. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
 `docs/zarrify/README.md`, the stored arrays of every format and the index of
