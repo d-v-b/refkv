@@ -434,7 +434,7 @@ fn every_reject_fixture_has_a_test() {
 /// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
 #[test]
 fn the_ignored_keys_are_the_descriptions_last_member() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nrrd");
+    let dir = fixtures();
     let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
         .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
     let key = "nrrd_detached_byte_skip_end.nhdr";
