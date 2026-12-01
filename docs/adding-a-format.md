@@ -77,7 +77,7 @@ dither index wraps at 500, and cfitsio's `unquantize.c` says 10000.
 **Survey real public files, over range reads, before designing.** Write small
 scripts in a scratch directory that read headers only, and mark each claim
 you checked against real bytes **[inspected]**, as
-[design/plans/fits.md](../design/plans/fits.md) does. The plans did this at
+[formats/fits/plan.md](../formats/fits/plan.md) does. The plans did this at
 scale:
 
 - FITS: about 15 archives;
@@ -144,10 +144,10 @@ store, because only the product's XML relates its JPEG 2000 files. Either kind o
 store takes more work in the hosts ([§5.3](#53-the-hosts),
 [§5.6](#56-a-store-input)).
 
-**For a large format, write a plan first**, in `design/plans/<p>.md`.
-[fits.md](../design/plans/fits.md), [czi.md](../design/plans/czi.md),
-[safe.md](../design/plans/safe.md) and [nwb.md](../design/plans/nwb.md) share
-a shape:
+**For a large format, write a plan first**, in `formats/<p>/plan.md`.
+FITS's [plan](../formats/fits/plan.md), CZI's [plan](../formats/czi/plan.md),
+SAFE's [plan](../formats/safe/plan.md) and the NWB plan,
+[design/plans/nwb.md](../design/plans/nwb.md), share a shape:
 
 - a research summary, ending in "findings that shaped the design";
 - the decisions;

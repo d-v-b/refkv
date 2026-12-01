@@ -20,7 +20,7 @@ Each channel is an OME-NGFF image of one level. Its pictures stay in the file as
 pictures; the array's codec, `refkv.stream` ([§15](#15-coded-streams)),
 decodes them when a chunk is read. The HEVC stream is lossy against the microscope's data: the
 arrays are the decoded stream, as every H5J reader gives it. The survey of public files and the
-design are in [design/plans/h5j.md](../../design/plans/h5j.md).
+design are in [formats/h5j/plan.md](plan.md).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
@@ -115,7 +115,7 @@ writer pads each slice on the right and at the bottom, and records the padding i
 and `height`), less the padding: `W − pad_right` by `H − pad_bottom`, the columns and rows from the
 picture's top left. This is the Fiji loader's rule. The root's `image_size` is not: in a public
 file it holds the coded size where `/Channels`'s `width` and `height` hold the slice's
-([design/plans/h5j.md §1.4](../../design/plans/h5j.md#14-padding-and-the-true-size)). Both are
+([formats/h5j/plan.md §1.4](plan.md#14-padding-and-the-true-size)). Both are
 kept as source metadata ([§5](#5-source-metadata)) and neither is read.
 
 ## 3. Data types

@@ -104,6 +104,7 @@ TEMPLATES: dict[str, str] = {
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",  # the Python package's modules of the format
     "js_tests": "formats/{p}/js",  # its JS tests (*.test.ts) and its pixel check against a reader (verify.py)
+    "plan": "formats/{p}/plan.md",  # a large format's plan, written before its document (not a page of the site)
 }
 
 # Fixture directories that are not a format's own: each a group of a format's inputs, by the name
@@ -169,6 +170,7 @@ class Format:
     binding: Path
     python: Path
     js_tests: Path
+    plan: Path
 
 
 def of(p: str) -> Format:

@@ -55,6 +55,7 @@ EXCLUDED = (
     f"{paths.rel(paths.REFERENCE)}/**",
     f"{paths.rel(paths.DESIGN)}/IR_NOTES.md",
     f"{paths.rel(paths.DESIGN)}/plans/**",
+    paths.template("plan", "*"),  # each format's plan, as design/plans' are
     "CHANGELOG.md",  # release-please writes it from the merged PRs' titles
 )
 

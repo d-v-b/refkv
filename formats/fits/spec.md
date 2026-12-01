@@ -19,7 +19,7 @@ This document has three parts ([docs/format-documents.md §1](../../docs/format-
 tables and tile-compressed images (`ZIMAGE = T`, the `.fz` files `fpack`
 writes) with the `RICE_1`, `GZIP_1`, `GZIP_2` and `NOCOMPRESS` algorithms;
 `HCOMPRESS_1` and `PLIO_1` are rejected ([§9.3](#93-checks)). The design is
-[design/plans/fits.md](../../design/plans/fits.md).
+[formats/fits/plan.md](plan.md).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,

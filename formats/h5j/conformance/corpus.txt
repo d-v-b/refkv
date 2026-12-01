@@ -1,6 +1,6 @@
 # url|name|no-ref of the public H5J files in the corpus (the frozen reference has no H5J profile, so each compares
 # py with web alone). Janelia FlyLight's confocal stacks on S3 (janelia-flylight-imagery, public, range requests;
-# the survey of design/plans/h5j.md): two Split-GAL4 brains, aligned (padded) and unaligned (not padded), a ventral
+# the survey of formats/h5j/plan.md): two Split-GAL4 brains, aligned (padded) and unaligned (not padded), a ventral
 # nerve cord, and a four-channel Gen1 MCFO brain whose streams have two keyframes.
 https://s3.amazonaws.com/janelia-flylight-imagery/Split-GAL4+Omnibus+Broad/SS21347/SS21347-20151117_32_D4-m-20x-brain-Split_GAL4-JRC2018_Unisex_20x_HR-aligned_stack.h5j|flylight_SS21347_D4_brain_aligned|no-ref|ends-sha256=40433525835f47503f54e434661ca4cc4c38acc154bae208024c48b352953cb5
 https://s3.amazonaws.com/janelia-flylight-imagery/Split-GAL4+Omnibus+Broad/SS21347/SS21347-20151117_32_D1-m-20x-brain-Split_GAL4-unaligned_stack.h5j|flylight_SS21347_D1_brain_unaligned|no-ref|ends-sha256=302480a5f5fea91775ce76a22914fb5c69df47ea72a1bc03a98dda589f819bf3

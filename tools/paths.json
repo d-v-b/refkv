@@ -63,7 +63,8 @@
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",
-    "js_tests": "formats/{p}/js"
+    "js_tests": "formats/{p}/js",
+    "plan": "formats/{p}/plan.md"
   },
   "groups": {
     "dicom_series": [

@@ -428,7 +428,7 @@ Each codec's JSON form, exactly:
 | `imagecodecs_jpeg` | that of [§9](#9-arrays) | one complete JPEG stream |
 | `imagecodecs_ljpeg` | that of [§9](#9-arrays) | one complete lossless JPEG stream |
 | `imagecodecs_lzw` | that of [§9](#9-arrays) | one complete LZW stream, decoding to the bytes `bytes` reads |
-| `imagecodecs_jpegxr` | `{"name": "imagecodecs_jpegxr"}`, with no configuration | an array-to-bytes codec, each chunk one JPEG XR file (ITU-T T.832 with its TIFF-like container, as the subblock holds it), decoding as `imagecodecs.jpegxr_decode` (jxrlib) does to `[y, x]`, or to `[y, x, c]` with the samples in the order jxrlib gives them (R, G, B, and A for `Bgra32`), after which `transpose` applies. Its encoded form is jxrlib's, so it needs nothing beyond the chunk's shape and data type. It is not in the zarr-extensions registry; imagecodecs-zarr provides it to zarr-python (refkv's `images` extra installs it), and its registration and a Neuroglancer decoder are a follow-up ([design/plans/czi.md §7](../../design/plans/czi.md#7-decisions-on-the-open-questions)) |
+| `imagecodecs_jpegxr` | `{"name": "imagecodecs_jpegxr"}`, with no configuration | an array-to-bytes codec, each chunk one JPEG XR file (ITU-T T.832 with its TIFF-like container, as the subblock holds it), decoding as `imagecodecs.jpegxr_decode` (jxrlib) does to `[y, x]`, or to `[y, x, c]` with the samples in the order jxrlib gives them (R, G, B, and A for `Bgra32`), after which `transpose` applies. Its encoded form is jxrlib's, so it needs nothing beyond the chunk's shape and data type. It is not in the zarr-extensions registry; imagecodecs-zarr provides it to zarr-python (refkv's `images` extra installs it), and its registration and a Neuroglancer decoder are a follow-up ([formats/czi/plan.md §7](plan.md#7-decisions-on-the-open-questions)) |
 | `numcodecs.shuffle` | `{"name": "numcodecs.shuffle", "configuration": {"elementsize": 2}}` | a bytes-to-bytes codec: numcodecs' `Shuffle` with element size 2, as zarr-python 3 names it (`zarr.codecs.numcodecs.Shuffle`). Its encoded bytes are byte 0 of every 2-byte element, then byte 1 of every element |
 
 A Zstd1 subblock with hi-lo packing holds exactly what `numcodecs.shuffle` encodes: its
@@ -437,7 +437,7 @@ decompressed bytes are the low bytes of all its 16-bit values, then their high b
 chain of such a subblock is `bytes`, `numcodecs.shuffle`, `zstd`: the zstd frame decompresses
 to shuffled bytes, which unshuffle to the little-endian pixels. (A registry `shuffle` codec
 would replace the `numcodecs.` name; that is a follow-up,
-[design/plans/czi.md §7](../../design/plans/czi.md#7-decisions-on-the-open-questions).)
+[formats/czi/plan.md §7](plan.md#7-decisions-on-the-open-questions).)
 
 **Sample order.** The `c` samples of a pixel are in the order the codec gives them: as
 stored (B, G, R, A) for uncompressed, LZW and Zstd data, and R, G, B (A) for JPEG and JPEG XR,

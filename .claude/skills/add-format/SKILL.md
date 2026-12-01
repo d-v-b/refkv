@@ -45,7 +45,7 @@ feasibility.
    - Read the reference implementations' source.
    - Survey real public files over range reads, with scripts in a scratch
      directory, before designing anything.
-   - For a large format, write `design/plans/<p>.md` first.
+   - For a large format, write `formats/<p>/plan.md` first.
 3. **Decide the layout.** See [§3](../../../docs/adding-a-format.md#3-decide-the-layout).
    Settle each decision there, with the spec section that governs it.
 4. **Write `formats/<p>/spec.md`** and `formats/<p>/source-metadata.py`. See

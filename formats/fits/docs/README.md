@@ -197,4 +197,4 @@ those files and on the public files of
 - Convention and profile: [formats/fits/spec.md](../../../formats/fits/spec.md)
 - Rust core: [rust/refkv-core/src/formats/fits/mod.rs](../../../rust/refkv-core/src/formats/fits/mod.rs), the codec [rust/refkv-core/src/formats/fits/codec.rs](../../../rust/refkv-core/src/formats/fits/codec.rs)
 - Fixtures: [formats/fits/fixtures/](../fixtures/)
-- Design: [design/plans/fits.md](../../../design/plans/fits.md)
+- Design: [formats/fits/plan.md](../plan.md)
