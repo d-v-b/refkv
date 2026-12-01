@@ -422,10 +422,17 @@ and as wasm in the browser. `build.rs` finds the new profile through the
 registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` as `_`), holding:
 
 - `mod.rs`:
-  - a `pub struct Profile` implementing `FileProfile` (`src/run/mod.rs`: `detect`,
-    `parser`, `project` (from the IR, the parser's description and the run's `out::Chunking`),
-    and optionally `reads`, `whole`, `summary_counts`);
-  - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`;
+  - a `pub struct Profile` implementing `FileProfile` (`src/run/mod.rs`): its two types, the
+    parser's `Description` of the source and refkv's `Plan` of it, and `detect`, `parser`, `plan`
+    and `project` (from the IR, the description and the run's `out::Chunking`), and optionally
+    `reads`, `whole`, `summary_counts`;
+  - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`, which gives a
+    `parsed::Parsed` (the IR, the description and the parser's `ParseStats`);
+- `description.rs`, the description: Rust types deriving `Serialize`, which the parser builds and
+  the plan and projection read, and whose JSON is what a host or a plugin sees
+  (`src/parsed.rs`; `src/formats/npy/description.rs` is a small model). Type what the plan and
+  projection read; a value the output only copies as source metadata may stay a
+  `serde_json::Value`;
 - `project.rs`, the projection to the Zarr layout (which `build.rs` mounts as
   `crate::project::<m>`, beside the projections' shared helpers in `src/project/`);
 - `stored.rs`, which builds the stored-array descriptions, their codec
@@ -506,14 +513,17 @@ Either form, and a store input ([§5.6](#56-a-store-input)), is a member of the 
 store `{"form": "always" or "on_demand", "named": ..., "section": ...}`, where `named` is the named file as a
 rejection names it and `section` is the anchor of the section of the profile's document that specifies it.
 The documentation site lists it in the table of [zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores). Then
-add two functions, which `build.rs` calls from the `StoreFormat` it generates:
-
-- `pub fn store_parser(ir, objects, keys, chunking)` in `src/formats/<m>/mod.rs`;
-- `pub fn store_project(ir, description, url, copied, chunking)` in `src/formats/<m>/project.rs`.
+add a `pub struct Store` implementing `StoreProfile` (`src/run/store.rs`) in
+`src/formats/<m>/mod.rs`, which the `StoreFormat` that `build.rs` generates names: its
+`Description` and `Plan`, as a file profile's, and `parser(ir, objects, keys, chunking)`, `plan`
+and `project(ir, description, url, copied, chunking)`.
 
 `chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a parser or
 projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
-`copy_threshold` rather than a constant, as `FileProfile::{project, reads}` do with theirs.
+`copy_threshold` rather than a constant, as `FileProfile::{project, reads}` do with theirs. A
+store parser is told the keys the listing ignored (`StoreParser::ignored`), which its description
+carries for a projection that reads them and for the hosts; `refkv_source` records them whatever
+the description carries.
 
 A parser that reads bytes for the projection apart from what it describes (edge chunks it copies,
 windows it samples) gives them through `StoreParser::copied`, by their offset and length, and its
@@ -625,11 +635,11 @@ In the core, and in place of
 - a type implementing `StoreParser` (`rust/refkv-core/src/run/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
-  `StoreFormat` that `build.rs` generates, and `store_parser` in `src/formats/<m>/mod.rs`
+  `StoreFormat` that `build.rs` generates, and `Store` in `src/formats/<m>/mod.rs`
   ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
   store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
   `suffix`, which a key at any depth that ends in it chooses it by;
-- the projection in `src/formats/<m>/project.rs`, with `store_project`.
+- the projection in `src/formats/<m>/project.rs`, which `Store::project` calls.
 
 Decide what each object is in the IR
 ([design/IR.md §4](../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
