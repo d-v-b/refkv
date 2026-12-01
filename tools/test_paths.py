@@ -1,9 +1,11 @@
 import dataclasses
 import json
+import subprocess
 from pathlib import Path
 
 import paths
 import pytest
+from sphinx.util.matching import Matcher
 
 
 def test_paths():
@@ -39,6 +41,15 @@ def test_paths():
     assert set(paths.each("profile")) == set(paths.names())
     # paths.json is the templates and shared locations, as `just profiles` writes it
     assert paths.PATHS_JSON.read_text(encoding="utf-8") == paths.as_json()
+
+
+def test_rendered():
+    # the files of the kinds the site renders, as Sphinx matches its patterns (`**` crossing directories)
+    patterns = Matcher([paths.template(kind, "*") + below for kind, below in paths.RENDERED.items()])
+    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=paths.ROOT, check=True, capture_output=True,
+                             text=True).stdout.split("\0")[:-1]
+    assert sorted(paths.rel(f) for f in paths.rendered()) == sorted(f for f in tracked if patterns(f))
+    assert paths.of("tiff").spec in paths.rendered()
 
 
 def test_fixture_tree(tmp_path: Path):

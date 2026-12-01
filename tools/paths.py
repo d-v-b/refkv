@@ -105,6 +105,14 @@ TEMPLATES: dict[str, str] = {
 }
 
 
+# Each format's files the documentation site renders (docs-site/conf.py's `include_patterns`), which
+# are the format's documents the checks of the documents read (tools/profiles.py's `documents`): by
+# kind, the kind's file (""), or the Markdown below the kind's directory that the pattern matches, in
+# Sphinx's form (`**` crosses directories). A format's other files (its plans, its fixtures' READMEs)
+# are not pages.
+RENDERED: dict[str, str] = {"spec": "", "stored_arrays": "", "docs": "/**.md", "changes": "/*.md"}
+
+
 def module(p: str) -> str:
     """The module name of the format `p`: its name with `-` as `_`."""
     return p.replace("-", "_")
@@ -179,6 +187,13 @@ def each(kind: str, root: Path = ROOT) -> dict[str, Path]:
         if m := pattern.fullmatch(path.relative_to(root).as_posix()):
             found[_name(m)] = path
     return found
+
+
+def rendered(root: Path = ROOT) -> list[Path]:
+    """Every file under `root` (the repository's root by default) of a kind the documentation site
+    renders (`RENDERED`), a format's or not, sorted."""
+    return sorted({f for kind, below in RENDERED.items()
+                   for f in root.glob(template(kind, "*") + below.replace("**", "**/*")) if f.is_file()})
 
 
 def fixture(key: str) -> Path:

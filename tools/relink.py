@@ -6,8 +6,8 @@ change of tools/paths.py's templates), before committing.
     uv run python tools/relink.py --check    # change nothing; fail if a run would change anything
 
 The moves are the index's renames (`git diff --cached -M`): each file's, and each directory's whose
-files all left it, most of them for one place. Over every tracked text file but the changelog and the
-redirects (`EXCLUDED_FILES`), it rewrites:
+files all left it, most of them for one place. Over every tracked text file but the changelog, the
+redirects and CLAUDE.md (`EXCLUDED_FILES`), it rewrites:
 
 - a relative Markdown link (a `.md` file's), read from where its file was (a file that moved links
   from its old place) and written from where the file is, keeping its `#anchor` and `?query`;
@@ -46,8 +46,9 @@ import paths
 from sphinx.util.matching import Matcher
 
 MOVED = f"{paths.rel(paths.DOCS_SITE)}/moved.json"  # the site's redirects: old docname to new
-# the changelog, which names the paths of each release's time, and the redirects' old docnames
-EXCLUDED_FILES = ("CHANGELOG.md", MOVED)
+# the changelog, which names the paths of each release's time; the redirects' old docnames; and the
+# agents' instructions, which an agent does not edit: a move's PR asks the user to update CLAUDE.md
+EXCLUDED_FILES = ("CHANGELOG.md", MOVED, "CLAUDE.md")
 # a URL of a file on main, and the path it names
 MAIN_URL = re.compile(
     r"(?P<base>https://github\.com/d-v-b/refkv/(?:blob|tree)/main/"

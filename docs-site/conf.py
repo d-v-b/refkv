@@ -2,9 +2,9 @@
 `sphinx-build -c docs-site . docs-site/_build`).
 
 The site renders the repository's Markdown where it is, at the same paths: README.md, docs/ and
-spec/, and each format's files of the kinds `RENDERED` names (`include_patterns`), so that every
-relative link between them, and every link to a section's heading (tools/sections.py), works
-on the site as it does on GitHub: MyST gives each heading the anchor GitHub gives it. A page that
+spec/, and each format's files of the kinds tools/paths.py's `RENDERED` names (`include_patterns`),
+so that every relative link between them, and every link to a section's heading (tools/sections.py),
+works on the site as it does on GitHub: MyST gives each heading the anchor GitHub gives it. A page that
 moves leaves a page at its old path that sends the reader on, anchor and all (`MOVED`). As Sphinx
 reads each document (`read`, on its `source-read` event), it:
 
@@ -51,14 +51,11 @@ copyright = "the refkv authors"  # noqa: A001 (Sphinx's name)
 extensions = ["myst_parser", "sphinx.ext.githubpages"]
 source_suffix = {".md": "markdown"}
 root_doc = "README"
-# Each format's files the site renders, wherever tools/paths.py puts them: a kind's file, or the
-# Markdown below a kind's directory matching the pattern. A format's other files (its plans, its
-# fixtures' READMEs) are not pages; a link to one goes to GitHub (`page`).
-RENDERED = {"spec": "", "stored_arrays": "", "docs": "/**.md", "changes": "/*.md"}
 # the Markdown the site renders: the README, every document of docs/ and spec/, and each format's
-# files of the kinds above
+# files of the kinds tools/paths.py's `RENDERED` names, wherever it puts them (a format's other files,
+# its plans or its fixtures' READMEs, are not pages: a link to one goes to GitHub, `page`)
 include_patterns = ["README.md", f"{paths.rel(paths.DOCS)}/**.md", f"{paths.rel(paths.SPEC)}/**.md",
-                    *(paths.template(kind, "*") + below for kind, below in RENDERED.items())]
+                    *(paths.template(kind, "*") + below for kind, below in paths.RENDERED.items())]
 exclude_patterns = [f"{paths.rel(paths.DOCS_SITE)}/_build"]
 # anchors on headings of every level, as GitHub's, for `file.md#anchor` links
 myst_heading_anchors = 6

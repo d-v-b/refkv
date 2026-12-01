@@ -437,12 +437,10 @@ def cmo(e: dict) -> dict:
 
 def documents() -> dict[str, str]:
     """The documents that may copy a CMO, by path from the repository's root: the Markdown of
-    spec/ and of docs/, and each format's document and the Markdown of its document's and its
-    user's directories, wherever they are."""
+    spec/ and of docs/, and each format's files that the documentation site renders
+    (`paths.RENDERED`), wherever they are."""
     found = {q for d in (paths.SPEC, paths.DOCS) for q in (ROOT / paths.rel(d)).rglob("*.md")}
-    found |= set(paths.each("spec", ROOT).values())
-    found |= {q for kind in ("spec_dir", "docs") for d in paths.each(kind, ROOT).values() if d.is_dir()
-              for q in d.rglob("*.md")}
+    found |= set(paths.rendered(ROOT))
     return {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in sorted(found)}
 
 
