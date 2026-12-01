@@ -1,7 +1,6 @@
 """A tagged convention's version follows its output (versions.py): one test of the inputs that
 change no tagged convention, and one per way an output changes under an unraised version."""
 
-
 import paths
 import pytest
 import versions

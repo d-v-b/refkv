@@ -1,6 +1,5 @@
 """Every profile's stored-arrays file against the registry (stored_formats.py)."""
 
-
 import paths
 import stored_formats
 

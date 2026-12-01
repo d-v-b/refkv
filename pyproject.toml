@@ -237,6 +237,29 @@ implicit-any-type-argument = false
 implicit-any-empty-container = false
 implicit-any-attribute = false
 
+# the tools written to the strict preset, and their tests, stay checked by it (the first
+# sub-config a file matches applies): paths.py, relink.py
+[[tool.pyrefly.sub-config]]
+matches = "tools/*paths.py"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = true
+implicit-any-lambda = true
+implicit-any-type-argument = true
+implicit-any-empty-container = true
+implicit-any-attribute = true
+
+[[tool.pyrefly.sub-config]]
+matches = "tools/*relink.py"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = true
+implicit-any-lambda = true
+implicit-any-type-argument = true
+implicit-any-empty-container = true
+implicit-any-attribute = true
+
+# the other tools and scripts, as the tests' (above)
 [[tool.pyrefly.sub-config]]
 matches = "tools/**"
 

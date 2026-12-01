@@ -1,6 +1,5 @@
 """The lists of fixtures a profile changed after the freeze (conformance/zarrify/revised/README.md)."""
 
-
 import paths
 from revised_fixtures import names_of
 
