@@ -260,7 +260,8 @@ class FixtureTree:
     """Fixtures by key, `<directory>/<path>`, as the manifests, the corpus and the proxy's `f/` URLs
     name them: each fixture directory by its name, wherever it is. The repository's is
     `fixture_tree()`; `FixtureTree.under(root)` is one laid out as `<root>/<directory>/`, with
-    files of its own at `<root>/<name>`, keyed by their names (as mutate.py writes). Serving and
+    files of its own at `<root>/<name>`, keyed by their names (a directory given to tools/compare.py's
+    `--fixtures` may hold some; mutate.py writes every mutant below its profile's directory). Serving and
     listing fixtures through it, never through one root directory, keeps a move of the fixtures (a
     change of `TEMPLATES["fixtures"]`) to this module."""
 

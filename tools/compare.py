@@ -582,8 +582,9 @@ FILE_SUFFIXES = {string(s): e for e in REGISTRY for s in sequence(e["suffixes"])
 def entry_of(key: str):
     """The registry entry of the fixture file `key`: the profile of its directory, `<p>/...`, when
     that is a profile's (NIfTI and ENVI share `.hdr`, SAFE and Zarr v3 `.zip`, and ND2's expected
-    arrays are `.npz`, NumPy's); else, for a file outside them such as a mutant, the profile of the
-    suffix its name ends in (`.nii.gz` has two)."""
+    arrays are `.npz`, NumPy's; mutate.py writes each mutant below its profile's directory); else,
+    for a file outside them (one at the top of a `--fixtures` directory), the profile of the suffix
+    its name ends in (`.nii.gz` has two)."""
     names = {string(e["name"]): e for e in REGISTRY}
     if (e := names.get(key.partition("/")[0])) is not None:
         return e
