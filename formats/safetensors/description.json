@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/formats/safetensors/description.json",
   "title": "The description of a safetensors file",
-  "description": "What refkv's safetensors parser found of a file's header, beside the IR (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description); its definition `store`, of a store of safetensors files (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description). It holds none of an output's decisions.",
-  "$ref": "#/$defs/file",
+  "description": "What refkv's safetensors parser found of a file's header, beside the IR (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description), or of a store of safetensors files (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description). It holds none of an output's decisions.",
+  "oneOf": [{"$ref": "#/$defs/file"}, {"$ref": "#/$defs/store"}],
   "$defs": {
     "uint": {"type": "integer", "minimum": 0},
     "element": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/uint"}]},

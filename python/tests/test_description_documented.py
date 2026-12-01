@@ -7,6 +7,7 @@ import json
 import re
 from functools import cache
 
+import jsonschema
 import paths
 import pytest
 from helpers import accepted_fixtures
@@ -48,3 +49,35 @@ def test_description_is_documented(profile):
 def test_schema_has_section(profile, schema):
     assert documented(profile), (
         f'{paths.rel(schema)} has no section titled "The description" in {paths.template("spec", profile)}')
+
+
+def listed() -> list[tuple[str, dict, dict]]:
+    """Each description of a run a store's listing may feed, of a fixture its profile accepts, whose
+    profile has a description's JSON Schema: (its fixture's key, the description, the schema). A
+    run is a store run when its input is a store (a directory) or a file read as one, whose
+    description names the named file's key (`named_key`)."""
+    out = []
+    for path, parsed in accepted_fixtures():
+        schema = paths.of(parsed.profile).description
+        d = parsed.description
+        if d is None or not schema.is_file():
+            continue
+        d = json.loads(d) if isinstance(d, str) else d
+        if path.is_dir() or "named_key" in d:
+            out.append((paths.fixture_key(path), d, json.loads(schema.read_text(encoding="utf-8"))))
+    return out
+
+
+def test_a_store_runs_description_admits_the_ignored_keys():
+    """The core adds the keys a store's listing ignored to a store run's description, as its member
+    `ignored` (rust/refkv-core/src/run/store.rs, `Listed`), so every profile's JSON Schema of a
+    store run's description admits it, whether or not its fixtures' listings ignore any."""
+    found = listed()
+    assert found
+    refused = {}
+    for key, d, schema in found:
+        with_keys = d | {"ignored": d.get("ignored", ["a//b"])}
+        errors = [e.message[:160] for e in jsonschema.Draft202012Validator(schema).iter_errors(with_keys)]
+        if errors:
+            refused[key] = errors[0]
+    assert refused == {}

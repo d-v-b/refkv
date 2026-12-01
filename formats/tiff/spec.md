@@ -1005,7 +1005,9 @@ is a TIFF's, with each IFD's QPI description and without the structures of the f
 ImageDescription (formats/qptiff/spec.md [§7.1](../qptiff/spec.md#71-the-description)); an NDPI's is its own
 (formats/ndpi/spec.md [§7.1](../ndpi/spec.md#71-the-description)). Of an image across files
 ([§7.4](#74-several-files)), it is the named file's, with `named_key`, the named file's key, and
-`files`, each other file's `key` and `description`, every element of each the store IR's.
+`files`, each other file's `key` and `description`, every element of each the store IR's; read from a listed
+store, it also has `ignored`, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in
+ascending order of their UTF-8 bytes, absent when there are none.
 
 It is a JSON object with these members:
 
