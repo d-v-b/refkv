@@ -75,7 +75,7 @@
             "additionalProperties": false
           }
         },
-        "ignored": {"type": "array", "items": {"type": "string"}}
+        "ignored": {"type": "array", "items": {"type": "string"}, "minItems": 1}
       },
       "required": ["shards", "documents"],
       "additionalProperties": false
