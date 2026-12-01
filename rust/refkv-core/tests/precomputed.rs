@@ -13,10 +13,10 @@ use refkv_core::out::{Out, Part};
 use refkv_core::formats::precomputed::{read_scale, shard_box};
 use refkv_core::run::store::{store_output, StoreFormat};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/precomputed")
+    common::fixtures_dir("precomputed")
 }
 
 fn zarrify(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Out, refkv_core::ir::Ir)> {

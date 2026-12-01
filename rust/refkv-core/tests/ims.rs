@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::ims::Ims;
 
@@ -44,7 +44,7 @@ fn past_the_walks_room_the_image_is_described_and_the_rest_is_gaps() {
     // variable-length attributes (global heap collections)
     for name in ["ims_latest_many_channels", "ims_latest_dense_links", "ims_latest_huge_attribute", "ims_latest_review2",
                  "ims_earliest_review2"] {
-        let data = std::fs::read(fixtures().join(format!("ims/{name}.ims"))).unwrap();
+        let data = std::fs::read(fixture(&format!("ims/{name}.ims"))).unwrap();
         let (all, facts) = ims_with_room(&data, None);
         let n = all.len() as u64;
         for room in [0, n / 8, n / 4, n / 2, 3 * n / 4] {
@@ -81,7 +81,7 @@ fn the_walk_stops_inside_heaps_b_trees_and_global_heaps() {
         ("ims_latest_dense_links", "/links/index/nodes/"),
         ("ims_latest_review2", "/attributes/heap/blocks/"),
     ] {
-        let data = std::fs::read(fixtures().join(format!("ims/{name}.ims"))).unwrap();
+        let data = std::fs::read(fixture(&format!("ims/{name}.ims"))).unwrap();
         let (all, _) = ims_with_room(&data, None);
         let paths = |ir: &refkv_core::ir::Ir| (0..ir.len() as u32).map(|i| ir.path(i)).collect::<Vec<_>>();
         let full = paths(&all);
@@ -97,7 +97,7 @@ fn the_walk_stops_inside_heaps_b_trees_and_global_heaps() {
         assert!(kept >= 1 && kept < total, "{name}: {kept} of {total} under {parent}");
     }
     // the room spent right after the first collection: no later collection is described
-    let data = std::fs::read(fixtures().join("ims/ims_latest_global_heaps.ims")).unwrap();
+    let data = std::fs::read(fixture("ims/ims_latest_global_heaps.ims")).unwrap();
     let (all, _) = ims_with_room(&data, None);
     let full: Vec<String> = (0..all.len() as u32).map(|i| all.path(i)).collect();
     assert!(full.iter().any(|p| p.starts_with("global_heaps/2")), "fewer than three collections");
@@ -143,7 +143,7 @@ fn row_extents(ir: &refkv_core::ir::Ir) -> Vec<RowExtents> {
 fn past_the_walks_room_a_row_names_the_same_bytes_as_a_range_of_the_source() {
     let mut as_ranges = 0;
     for name in ["ims_latest_many_channels", "ims_latest_dense_links", "ims_latest_indexes", "ims_latest_review2", "ims_earliest_review2"] {
-        let data = std::fs::read(fixtures().join(format!("ims/{name}.ims"))).unwrap();
+        let data = std::fs::read(fixture(&format!("ims/{name}.ims"))).unwrap();
         let (all, _) = ims_with_room(&data, None);
         let mut whole: Vec<_> = row_extents(&all).into_iter().map(|(c, parts, _)| (c, parts)).collect();
         whole.sort();
@@ -165,7 +165,7 @@ fn past_the_walks_room_a_row_names_the_same_bytes_as_a_range_of_the_source() {
 #[test]
 fn every_accepted_fixtures_images_name_their_descriptions() {
     let mut images = 0;
-    for e in std::fs::read_dir(fixtures().join("ims")).unwrap() {
+    for e in std::fs::read_dir(fixtures_dir("ims")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".ims") {

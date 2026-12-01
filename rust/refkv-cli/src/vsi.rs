@@ -330,7 +330,8 @@ mod tests {
     #[test]
     fn a_detached_header_whose_data_file_is_out_of_scope_is_rejected() {
         let client = Client::new(crate::policy::Policy::default(), Duration::from_secs(5));
-        let named = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/nrrd/nrrd_detached_raw.nhdr");
+        let named = crate::paths::fixture("nrrd/nrrd_detached_raw.nhdr");
+        let named = named.to_str().unwrap();
         let t = Transport::open(named, &client).ok().unwrap();
         let Err(Fail::Rejected(m)) = zarrify_vsi(named, None, t, &client, None, StoreFormat::Nrrd, false, Some(Vec::new())) else {
             panic!("not rejected");

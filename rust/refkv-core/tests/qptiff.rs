@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::fixtures;
+use common::fixture;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of conformance/zarrify/rejects/qptiff.json (build.rs), each the message its check gives
@@ -28,14 +28,14 @@ fn the_tiff_parser_finds_qptiff() {
         ("qptiff/qptiff_component_float32_strips.qptiff", 2, 1),
         ("qptiff/qptiff_fl_lzw_narrow_eoi.qptiff", 1, 1),
     ] {
-        let data = std::fs::read(fixtures().join(file)).unwrap();
+        let data = std::fs::read(fixture(file)).unwrap();
         let (_, _, facts) = common::tiff_plan(&data).unwrap();
         assert_eq!(facts["profile"], "qptiff", "{file}");
         assert_eq!(facts["channels"].as_array().unwrap().len(), channels, "{file}");
         assert_eq!(facts["levels"].as_array().unwrap().len(), levels, "{file}");
     }
     for file in ["tiff/jpeg_gray.tif", "ndpi/ndpi_levels.ndpi"] {
-        let data = std::fs::read(fixtures().join(file)).unwrap();
+        let data = std::fs::read(fixture(file)).unwrap();
         let (_, _, facts) = common::tiff_plan(&data).unwrap();
         assert_ne!(facts["profile"], "qptiff", "{file}");
     }
@@ -48,7 +48,7 @@ fn the_tiff_parser_finds_qptiff() {
 /// strips.
 #[test]
 fn qptiff_facts_read_the_descriptions() {
-    let data = std::fs::read(fixtures().join("qptiff/qptiff_fl_uint8_lzw.qptiff")).unwrap();
+    let data = std::fs::read(fixture("qptiff/qptiff_fl_uint8_lzw.qptiff")).unwrap();
     let (_, _, facts) = common::tiff_plan(&data).unwrap();
     let names: Vec<&str> = facts["channels"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["DAPI", "Cy3 & TRITC", "Opal 520"]);

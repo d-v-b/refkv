@@ -20,7 +20,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_nd2.rs"));
 #[test]
 fn every_accepted_fixtures_descriptions_are_keyed_by_their_chunks() {
     let (mut files, mut past_arrays, mut rows) = (0, 0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("nd2")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("nd2")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".nd2") {

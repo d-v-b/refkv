@@ -21,7 +21,7 @@ use serde_json::{json, Value as J};
 type Ran = (Out, Ir, BTreeMap<String, Vec<u8>>);
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nrrd")
+    common::fixtures_dir("nrrd")
 }
 
 /// Runs the NRRD store format on the header file `key` of `files` (by key), probing for a data

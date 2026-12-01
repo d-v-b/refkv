@@ -25,7 +25,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_fits.rs"));
 #[test]
 fn every_accepted_fixtures_hdus_name_their_descriptions() {
     let (mut hdus, mut arrays, mut tiles) = (0, 0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("fits")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("fits")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.contains(".fits") {

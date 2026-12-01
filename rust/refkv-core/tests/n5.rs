@@ -8,13 +8,13 @@ mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use refkv_core::ir::check::check;
 use refkv_core::out::Out;
 use refkv_core::run::store::{store_output, StoreFormat};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/n5")
+    common::fixtures_dir("n5")
 }
 
 /// The output of the N5 format over a store in memory, with the recorded ignored keys.

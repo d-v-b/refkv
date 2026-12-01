@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::hdf4::Hdf4;
 use refkv_core::parse_bytes;
 
@@ -17,7 +17,7 @@ macro_rules! reject {
 include!(concat!(env!("OUT_DIR"), "/rejects_hdf4.rs"));
 
 fn accepted() -> Vec<(String, Vec<u8>)> {
-    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures().join("hdf4"))
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures_dir("hdf4"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|x| x == "hdf") && !p.to_string_lossy().contains("reject"))
@@ -67,7 +67,7 @@ fn accepted_fixtures_rebuild() {
 #[test]
 fn cut_and_corrupted_files_never_panic() {
     for name in ["hdf4/hdf4_small.hdf", "hdf4/hdf4_tables.hdf"] {
-        corrupt(&std::fs::read(fixtures().join(name)).unwrap());
+        corrupt(&std::fs::read(fixture(name)).unwrap());
     }
 }
 

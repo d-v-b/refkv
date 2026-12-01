@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::hdf5::file::H5jParser;
 
@@ -21,7 +21,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_h5j.rs"));
 #[test]
 fn a_channel_s_mp4_file_takes_the_place_of_its_data() {
     for (name, presented) in [("h5j_two_channels.h5j", vec!["Channel_0", "Channel_1"]), ("h5j_recorded.h5j", vec!["Channel_0"])] {
-        let data = std::fs::read(fixtures().join("h5j").join(name)).unwrap();
+        let data = std::fs::read(fixtures_dir("h5j").join(name)).unwrap();
         let (ir, facts) = refkv_core::parse_bytes::<H5jParser>(&data).unwrap();
         check::check(&ir).unwrap();
         assert_eq!(rebuilt(&ir, &data), data, "{name}");

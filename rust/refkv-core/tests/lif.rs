@@ -43,7 +43,7 @@ fn run_project(dir: &Path, named: &str) -> refkv_core::error::Res<(refkv_core::i
 }
 
 fn lif_dir() -> PathBuf {
-    common::fixtures().join("lif")
+    common::fixtures_dir("lif")
 }
 
 /// The rejection of the fixture `input`: of a file run, or a project's store run, by its parser or
@@ -127,7 +127,7 @@ fn an_image_with_no_stored_array_declares_nothing() {
 /// and dropped the fixed part, forever).
 #[test]
 fn an_unpredicted_long_block_id_is_read() {
-    let data = std::fs::read(common::fixtures().join("lif/lif_long_block_id.lif")).unwrap();
+    let data = std::fs::read(common::fixture("lif/lif_long_block_id.lif")).unwrap();
     let (ir, facts) = refkv_core::parse_bytes::<Lif>(&data).unwrap();
     assert_eq!(facts["blocks"].as_array().unwrap().len(), 3);
     assert!(facts["rounds"].as_u64().unwrap() <= 5, "{}", facts["rounds"]);

@@ -21,7 +21,7 @@ macro_rules! reject {
 }
 
 fn fixture(key: &str) -> Option<Vec<u8>> {
-    std::fs::read(common::fixtures().join("nifti").join(key)).ok()
+    std::fs::read(common::fixtures_dir("nifti").join(key)).ok()
 }
 
 /// The rejection of the input `key` of fixtures/nifti.
@@ -78,7 +78,7 @@ fn a_file_with_the_pairs_magic_starts_over_as_a_store() {
 #[test]
 fn accepted_pairs_have_one_array() {
     let mut accepted = 0;
-    for entry in std::fs::read_dir(common::fixtures().join("nifti")).unwrap() {
+    for entry in std::fs::read_dir(common::fixtures_dir("nifti")).unwrap() {
         let key = entry.unwrap().file_name().into_string().unwrap();
         if key.starts_with("nifti_pair_") && key.to_lowercase().ends_with(".hdr") {
             let out = run_pair(&key, &fixture(&key).unwrap(), fixture).unwrap();
@@ -168,7 +168,7 @@ fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_array() {
     let (mut single, mut gzipped, mut pairs) = (0, 0, 0);
-    for entry in std::fs::read_dir(common::fixtures().join("nifti")).unwrap() {
+    for entry in std::fs::read_dir(common::fixtures_dir("nifti")).unwrap() {
         let key = entry.unwrap().file_name().into_string().unwrap();
         let lower = key.to_lowercase();
         if key.contains("reject") || lower.ends_with(".img") {

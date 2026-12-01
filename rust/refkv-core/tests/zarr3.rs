@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 const UUID: &str = "95203d0a-6586-426a-b920-3db2f4f1e97e";
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zarr3")
+    common::fixtures_dir("zarr3")
 }
 
 /// The store `files`' output, and its IR.

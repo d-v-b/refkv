@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::parse_bytes;
 use refkv_core::formats::tiff::Tiff;
@@ -23,7 +23,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_tiff.rs"));
 #[test]
 fn the_tiff_parser_finds_ndpi() {
     for (file, ndpi) in [("ndpi/ndpi_levels.ndpi", true), ("ndpi/ndpi_pointers.ndpi", true), ("tiff/jpeg_gray.tif", false)] {
-        let data = std::fs::read(fixtures().join(file)).unwrap();
+        let data = std::fs::read(fixture(file)).unwrap();
         let (_, _, plan) = common::tiff_plan(&data).unwrap();
         assert_eq!(plan["profile"] == "ndpi", ndpi, "{file}");
     }
@@ -34,7 +34,7 @@ fn the_tiff_parser_finds_ndpi() {
 /// its description holds it, its numbers as written.
 #[test]
 fn a_micromanager_summary_is_read() {
-    let data = std::fs::read(fixtures().join("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
+    let data = std::fs::read(fixture("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
     let (_, description) = parse_bytes::<Tiff>(&data).unwrap();
     let summary = &description["micromanager"]["summary"];
     assert_eq!(summary["PixelSize_um"], serde_json::json!(0.5));
@@ -45,7 +45,7 @@ fn a_micromanager_summary_is_read() {
 /// the file is a TIFF like another, and its stack of pages without OME-XML is rejected.
 #[test]
 fn a_summary_with_a_number_not_finite_is_none() {
-    let mut data = std::fs::read(fixtures().join("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
+    let mut data = std::fs::read(fixture("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
     let (old, new) = (br#""1.4.22""#, b"1e400   ");
     let at = data.windows(old.len()).position(|w| w == old).unwrap();
     data[at..at + old.len()].copy_from_slice(new);
@@ -221,7 +221,7 @@ fn planes_name_their_descriptions(name: &str, ir: &refkv_core::ir::Ir, facts: &s
 fn every_accepted_fixtures_planes_name_their_descriptions() {
     let (mut planes, mut unmodeled, mut skipped) = (0, Vec::new(), Vec::new());
     for dir in ["tiff", "qptiff"] {
-        for e in std::fs::read_dir(fixtures().join(dir)).unwrap() {
+        for e in std::fs::read_dir(fixtures_dir(dir)).unwrap() {
             let p = e.unwrap().path();
             let name = p.file_name().unwrap().to_str().unwrap().to_string();
             if name.contains("reject") || !p.is_file() {
@@ -253,7 +253,7 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
 #[test]
 fn a_sets_planes_name_their_descriptions_in_their_files() {
     use refkv_core::run::store::{StoreFormat, StoreRun};
-    let dir = fixtures().join("tiff");
+    let dir = fixtures_dir("tiff");
     let key = "ome_set_a.ome.tif".to_string();
     let mut files = std::collections::BTreeMap::from([(key.clone(), std::fs::read(dir.join(&key)).unwrap())]);
     let mut run = StoreRun::new(StoreFormat::Tiff, vec![(key.clone(), files[&key].len() as u64)], 4).unwrap();
@@ -376,7 +376,7 @@ fn tile_tables_without_a_tile_size_are_not_strips() {
 /// reads would have been, rather than an internal error.
 #[test]
 fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_message() {
-    let data = std::fs::read(fixtures().join("tiff/strips_uint16_lzw_short.tif")).unwrap();
+    let data = std::fs::read(fixture("tiff/strips_uint16_lzw_short.tif")).unwrap();
     let (_, mut description) = parse_bytes::<Tiff>(&data).unwrap();
     let size = description["size"].clone();
     // the level's tail left out, and another range read to the file's size in its place

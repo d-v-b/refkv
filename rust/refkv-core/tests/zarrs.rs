@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::fixtures;
+use common::fixtures_dir;
 use refkv_core::run::{run_bytes, Format};
 use zarrs_metadata::v3::ArrayMetadataV3;
 
@@ -19,7 +19,7 @@ fn every_array_document_parses_as_zarrs_metadata() {
             continue;
         }
         let suffixes: Vec<&str> = e["suffixes"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
-        let Ok(dir) = std::fs::read_dir(fixtures().join(name)) else { continue };
+        let Ok(dir) = std::fs::read_dir(fixtures_dir(name)) else { continue };
         let mut paths: Vec<_> = dir.map(|d| d.unwrap().path())
             .filter(|p| suffixes.iter().any(|s| p.to_string_lossy().ends_with(s))).collect();
         paths.sort();

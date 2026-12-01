@@ -8,7 +8,7 @@ use refkv_core::formats::safetensors::Safetensors;
 
 #[test]
 fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
-    let dir = common::fixtures().join("safetensors");
+    let dir = common::fixtures_dir("safetensors");
     let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     let mut seen = 0;
@@ -64,7 +64,7 @@ fn check_header(ir: &refkv_core::ir::Ir, header: &serde_json::Value, at: &str) -
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_arrays() {
     let (mut tensors, mut presented) = (0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("safetensors")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("safetensors")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if !p.is_file() || name.contains("reject") {
@@ -87,7 +87,7 @@ fn a_stores_description_names_each_shards_stored_arrays() {
     use refkv_core::run::store::{run_store, StoreFormat};
     let (mut presented, mut unpresented, mut none) = (0, 0, 0);
     for store in ["st_store_model", "st_store_mixed"] {
-        let files = common::walk(&common::fixtures().join("safetensors").join(store));
+        let files = common::walk(&common::fixtures_dir("safetensors").join(store));
         let data: Vec<&Vec<u8>> = files.values().collect();
         let listing = common::listing(&files);
         let (ir, description, _, _) = run_store(StoreFormat::Safetensors, listing.clone(), &|k| data[k].clone()).unwrap();

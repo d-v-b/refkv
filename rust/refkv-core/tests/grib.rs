@@ -19,7 +19,7 @@ use serde_json::Value as J;
 type Ran = (Out, Ir, BTreeMap<String, Vec<u8>>);
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/grib")
+    common::fixtures_dir("grib")
 }
 
 /// Runs the GRIB store format on the file `key` of `files` (by key), probing for an index among

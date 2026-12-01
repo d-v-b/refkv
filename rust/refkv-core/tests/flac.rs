@@ -32,7 +32,7 @@ fn reads(data: &[u8]) -> (Vec<(u64, u64)>, refkv_core::ir::Ir) {
 /// the file is rebuilt from the IR.
 #[test]
 fn a_pictures_data_is_not_read() {
-    let src = std::fs::read(common::fixtures().join("flac/flac_mono_16.flac")).unwrap();
+    let src = std::fs::read(common::fixture("flac/flac_mono_16.flac")).unwrap();
     let (info, frames) = (&src[8..42], &src[42..]);
     let mut pic = vec![0, 0, 0, 3, 0, 0, 0, 9];
     pic.extend_from_slice(b"image/png");
@@ -62,7 +62,7 @@ fn a_pictures_data_is_not_read() {
 #[test]
 fn the_host_says_whether_it_records_checksums() {
     use refkv_core::run::{Format, Run};
-    let data = std::fs::read(common::fixtures().join("flac/flac_blocks.flac")).unwrap();
+    let data = std::fs::read(common::fixture("flac/flac_blocks.flac")).unwrap();
     for checksums in [false, true] {
         let mut r = Run::new(Format::Flac, data.len() as u64, false, 4);
         while let Some(reqs) = r.poll().unwrap() {
@@ -102,7 +102,7 @@ fn windowed(data: &[u8], window: u64) -> (refkv_core::ir::Ir, serde_json::Value,
 /// the samples), in more rounds for smaller windows.
 #[test]
 fn frames_found_across_windows_are_the_same() {
-    let src = std::fs::read(common::fixtures().join("flac/flac_many_frames.flac")).unwrap();
+    let src = std::fs::read(common::fixture("flac/flac_many_frames.flac")).unwrap();
     let (info, frames) = (&src[8..42], &src[42..]);
     let mut data = b"fLaC\x00\x00\x00\x22".to_vec();
     data.extend_from_slice(info);

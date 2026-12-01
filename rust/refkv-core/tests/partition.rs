@@ -9,12 +9,10 @@ use refkv_core::ir::check::check;
 use refkv_core::error::Error;
 use refkv_core::ir::{Ir, NO_INDEX, STRUCT};
 use refkv_core::run::{Format, Run};
-use std::path::Path;
 
-/// Every file profile's fixtures (the registry's, formats/<name>/profile.json: fixtures/<p>,
+/// Every file profile's fixtures (the registry's, formats/<name>/profile.json: its fixture directory,
 /// the files of its suffixes), with its format.
 fn fixtures() -> Vec<(Format, std::path::PathBuf)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
     let mut v = Vec::new();
     for e in refkv_core::out::registry().iter().filter(|e| e["kind"] == "file") {
         let name = e["name"].as_str().unwrap();
@@ -23,7 +21,7 @@ fn fixtures() -> Vec<(Format, std::path::PathBuf)> {
             continue; // a file input read as a store run (VSI): tests/vsi.rs checks its IR
         }
         let suffixes: Vec<&str> = e["suffixes"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
-        let mut ps: Vec<_> = std::fs::read_dir(root.join(name)).unwrap().map(|e| e.unwrap().path())
+        let mut ps: Vec<_> = std::fs::read_dir(common::fixtures_dir(name)).unwrap().map(|e| e.unwrap().path())
             .filter(|p| p.is_file() && suffixes.iter().any(|s| p.to_string_lossy().ends_with(s))).collect();
         ps.sort();
         v.extend(ps.into_iter().map(|p| (f, p)));

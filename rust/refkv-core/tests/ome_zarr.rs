@@ -10,10 +10,6 @@ use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, wal
 use std::path::{Path, PathBuf};
 use refkv_core::run::store::{run_store, store_output, StoreFormat};
 
-fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
-}
-
 /// The store in `dir`: its files, and the output of the store and its IR, or its rejection.
 type Zarrified = (std::collections::BTreeMap<String, Vec<u8>>, refkv_core::error::Res<(refkv_core::out::Out, refkv_core::ir::Ir)>);
 
@@ -32,7 +28,7 @@ fn output(dir: &Path) -> refkv_core::error::Res<refkv_core::out::Out> {
 }
 
 fn stores(format: &str) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(fixtures().join(format)).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(common::fixtures_dir(format)).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
     v.sort();
     v
 }
@@ -79,7 +75,7 @@ macro_rules! reject {
     ($name:ident, $input:literal, $msg:expr) => {
         #[test]
         fn $name() {
-            match output(&fixtures().join("ome-zarr").join($input)) {
+            match output(&common::fixtures_dir("ome-zarr").join($input)) {
                 Err(m) => assert!(m.to_string().contains($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", stringify!($name)),
             }
@@ -320,7 +316,7 @@ fn a_layout_that_is_not_an_integer_is_not_3() {
     for layout in ["\"3\"", "null", "3.5", "true"] {
         let dir = std::env::temp_dir().join(format!("vzip-ome-layout-{}-{}", std::process::id(), layout.replace('"', "q")));
         let _ = std::fs::remove_dir_all(&dir);
-        let src = fixtures().join("ome-zarr/ome_zarr_empty_xml");
+        let src = common::fixture("ome-zarr/ome_zarr_empty_xml");
         for (k, b) in walk(&src) {
             std::fs::create_dir_all(dir.join(&k).parent().unwrap()).unwrap();
             std::fs::write(dir.join(&k), b).unwrap();

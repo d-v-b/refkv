@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::netcdf3::{named, Netcdf3};
 use refkv_core::parse_bytes;
 
@@ -18,7 +18,7 @@ macro_rules! reject {
 include!(concat!(env!("OUT_DIR"), "/rejects_netcdf3.rs"));
 
 fn accepted() -> Vec<(String, Vec<u8>)> {
-    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures().join("netcdf3"))
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures_dir("netcdf3"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|x| x == "nc") && !p.to_string_lossy().contains("reject"))
@@ -59,7 +59,7 @@ fn accepted_fixtures_rebuild() {
 #[test]
 fn cut_and_corrupted_files_never_panic() {
     for name in ["netcdf3/netcdf3_classic.nc", "netcdf3/netcdf3_64bit_data.nc"] {
-        let data = std::fs::read(fixtures().join(name)).unwrap();
+        let data = std::fs::read(fixture(name)).unwrap();
         for n in 0..data.len() {
             let _ = parse_bytes::<Netcdf3>(&data[..n]);
         }

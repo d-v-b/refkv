@@ -20,7 +20,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_ndpi.rs"));
 #[test]
 fn every_accepted_fixtures_planes_name_their_descriptions() {
     let (mut planes, mut cut) = (0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("ndpi")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("ndpi")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".ndpi") {

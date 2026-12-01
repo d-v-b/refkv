@@ -16,7 +16,7 @@ use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/vsi")
+    common::fixtures_dir("vsi")
 }
 
 /// Runs the VSI store format on the `.vsi` at `path`, probing for its tile files beside it:

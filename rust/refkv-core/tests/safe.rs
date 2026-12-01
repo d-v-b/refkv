@@ -17,7 +17,7 @@ use refkv_core::run::{output, run_bytes, Format};
 use refkv_core::run::store::{run_store, store_output, StoreFormat};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/safe")
+    common::fixtures_dir("safe")
 }
 
 /// The directory form's output, its IR, or the rejection.

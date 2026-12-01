@@ -23,7 +23,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_mrc.rs"));
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_array() {
     let (mut files, mut gzipped) = (0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("mrc")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("mrc")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") {

@@ -11,7 +11,7 @@ use refkv_core::formats::grib::sections::{Section, fields, indicator, sections};
 use std::path::Path;
 
 fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(common::fixtures().join("grib").join(name)).unwrap()
+    std::fs::read(common::fixtures_dir("grib").join(name)).unwrap()
 }
 
 /// A little-endian float64 .npy array: its shape and values.
@@ -50,7 +50,7 @@ const ERRORS: &[&str] = &["grib_reject_truncated.grib2", "grib_reject_end.grib2"
 
 #[test]
 fn every_field_of_every_fixture_decodes_to_eccodes_values() {
-    let dir = common::fixtures().join("grib");
+    let dir = common::fixtures_dir("grib");
     let expected = dir.join("expected");
     let samples: serde_json::Value = serde_json::from_slice(&std::fs::read(expected.join("samples.json")).unwrap()).unwrap();
     let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n.ends_with(".grib2")).collect();

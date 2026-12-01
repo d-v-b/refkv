@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::dicom::Dicom;
 
@@ -76,7 +76,7 @@ fn rejects_a_dicom_range_asked_for_and_not_fed() {
         Err(m) => m,
         Ok(_) => panic!("stepped on"),
     };
-    let data = std::fs::read(fixtures().join("dicom/dicom_implicit_mono16.dcm")).unwrap();
+    let data = std::fs::read(fixture("dicom/dicom_implicit_mono16.dcm")).unwrap();
     // fed short: one byte less than asked
     let mut p = Dicom::new(data.len() as u64);
     let Step::Read(r) = p.step().unwrap() else { panic!("no batch") };
@@ -100,7 +100,7 @@ fn rejects_a_dicom_range_asked_for_and_not_fed() {
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_arrays() {
     let (mut files, mut cut, mut tables, mut items) = (0, 0, 0, 0);
-    for e in std::fs::read_dir(fixtures().join("dicom")).unwrap() {
+    for e in std::fs::read_dir(fixtures_dir("dicom")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".dcm") {

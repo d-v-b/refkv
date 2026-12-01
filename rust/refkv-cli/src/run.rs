@@ -179,7 +179,8 @@ mod tests {
     /// (spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>).
     #[test]
     fn passes_checksums_to_the_core() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/flac/flac_blocks.flac");
+        let path = crate::paths::fixture("flac/flac_blocks.flac");
+        let path = path.to_str().unwrap();
         let client = crate::http::Client::new(crate::policy::Policy::default(), std::time::Duration::from_secs(5));
         for checksums in [false, true] {
             let t = Transport::open(path, &client).unwrap();
