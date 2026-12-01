@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>)",
+              "description": "The root's (formats/dicom/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#51-the-root>)",
               "properties": {
                 "preamble": {
                   "type": "string",
@@ -276,7 +276,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

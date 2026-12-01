@@ -194,19 +194,22 @@
   <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../README.html">refkv documentation</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../adding-a-format.html">Adding a file format</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../combining-stores.html">Combining stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../layout-plugins.html">Writing a layout plugin</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../virtual-datasets.html">Virtual datasets with xarray</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/format-documents.html">Format documents</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../spec/REVISIONS.html">Spec revision log</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/conventions.html">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/layout.html">Layouts written by plugins</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../spec/provenance.html">refkv’s provenance convention</a></li>
@@ -221,249 +224,249 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Formats</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/czi.html">CZI</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/czi.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/czi.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/czi.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="czi/README.html">CZI</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/czi/stored-arrays.html">CZI: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/czi/spec.html">CZI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/czi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/czi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/czi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/czi/docs/README.html">CZI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/czi/stored-arrays.html">CZI: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/dicom.html">DICOM</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/dicom.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/dicom.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/dicom.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="dicom/README.html">DICOM, including whole-slide images</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/dicom/stored-arrays.html">DICOM: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/dicom/spec.html">DICOM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/dicom/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/dicom/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/dicom/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/dicom/docs/README.html">DICOM, including whole-slide images</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/dicom/stored-arrays.html">DICOM: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/envi.html">ENVI</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/envi.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/envi.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/envi.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="envi/README.html">ENVI</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/envi/stored-arrays.html">ENVI: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/envi/spec.html">ENVI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/envi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/envi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/envi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/envi/docs/README.html">ENVI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/envi/stored-arrays.html">ENVI: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/fits.html">FITS</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/fits.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/fits.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/fits.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="fits/README.html">FITS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/fits/stored-arrays.html">FITS: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/fits/spec.html">FITS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/fits/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/fits/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/fits/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/fits/docs/README.html">FITS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/fits/stored-arrays.html">FITS: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/flac.html">FLAC</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/flac.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/flac.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/flac.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="flac/README.html">FLAC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/flac/stored-arrays.html">FLAC: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/flac/spec.html">FLAC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/flac/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/flac/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/flac/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/flac/docs/README.html">FLAC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/flac/stored-arrays.html">FLAC: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/grib.html">GRIB</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/grib.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/grib.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/grib.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="grib/README.html">GRIB</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/grib/stored-arrays.html">GRIB: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/grib/spec.html">GRIB</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/grib/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/grib/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/grib/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/grib/docs/README.html">GRIB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/grib/stored-arrays.html">GRIB: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/h5j.html">H5J</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/h5j.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/h5j.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/h5j.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="h5j/README.html">H5J</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/h5j/stored-arrays.html">H5J: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/h5j/spec.html">H5J</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/h5j/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/h5j/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/h5j/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/h5j/docs/README.html">H5J</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/h5j/stored-arrays.html">H5J: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/hdf4.html">HDF4</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/hdf4.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/hdf4.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/hdf4.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="hdf4/README.html">HDF4 and HDF-EOS2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/hdf4/stored-arrays.html">HDF4: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/hdf4/spec.html">HDF4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/hdf4/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/hdf4/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/hdf4/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/hdf4/docs/README.html">HDF4 and HDF-EOS2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/hdf4/stored-arrays.html">HDF4: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/hdf5.html">HDF5</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/hdf5.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/hdf5.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/hdf5.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="hdf5/README.html">HDF5 and NWB</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/hdf5/stored-arrays.html">HDF5: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/hdf5/spec.html">HDF5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/hdf5/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/hdf5/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/hdf5/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/hdf5/docs/README.html">HDF5 and NWB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/hdf5/stored-arrays.html">HDF5: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ims.html">IMS</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ims.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ims.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/ims.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="ims/README.html">Imaris IMS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/ims/stored-arrays.html">IMS: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ims/spec.html">IMS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ims/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ims/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/ims/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/ims/docs/README.html">Imaris IMS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/ims/stored-arrays.html">IMS: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/lif.html">LIF</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/lif.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/lif.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/lif.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="lif/README.html">LIF</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/lif/stored-arrays.html">LIF: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/lif/spec.html">LIF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/lif/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/lif/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/lif/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/lif/docs/README.html">LIF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/lif/stored-arrays.html">LIF: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mp3.html">MP3</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mp3.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mp3.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/mp3.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="mp3/README.html">MP3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/mp3/stored-arrays.html">MP3: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mp3/spec.html">MP3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mp3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mp3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/mp3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/mp3/docs/README.html">MP3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/mp3/stored-arrays.html">MP3: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mp4.html">MP4</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mp4.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mp4.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/mp4.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="mp4/README.html">MP4</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/mp4/stored-arrays.html">MP4: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mp4/spec.html">MP4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mp4/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mp4/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/mp4/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/mp4/docs/README.html">MP4</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/mp4/stored-arrays.html">MP4: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mrc.html">MRC</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mrc.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mrc.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/mrc.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="mrc/README.html">MRC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/mrc/stored-arrays.html">MRC: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mrc/spec.html">MRC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mrc/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mrc/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/mrc/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/mrc/docs/README.html">MRC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/mrc/stored-arrays.html">MRC: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mrc-dataset.html">MRC as a dataset</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/mrc-dataset.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/mrc-dataset.html#part-2-the-convention-s-general-rules">Part 2. The convention’s general rules</a><input aria-label="Toggle navigation of Part 2. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="simple">
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mrc-dataset/spec.html">MRC as a dataset</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/mrc-dataset/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/mrc-dataset/spec.html#part-2-the-convention-s-general-rules">Part 2. The convention’s general rules</a><input aria-label="Toggle navigation of Part 2. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="simple">
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/n5.html">N5</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/n5.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/n5.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/n5.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="n5/README.html">N5</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/n5/stored-arrays.html">N5: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/n5/spec.html">N5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/n5/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/n5/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/n5/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/n5/docs/README.html">N5</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/n5/stored-arrays.html">N5: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nd2.html">ND2</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nd2.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nd2.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/nd2.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="nd2/README.html">Nikon ND2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/nd2/stored-arrays.html">ND2: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nd2/spec.html">ND2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nd2/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nd2/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/nd2/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/nd2/docs/README.html">Nikon ND2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/nd2/stored-arrays.html">ND2: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ndpi.html">NDPI</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ndpi.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ndpi.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/ndpi.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="ndpi/README.html">Hamamatsu NDPI</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/ndpi/stored-arrays.html">NDPI: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ndpi/spec.html">NDPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ndpi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ndpi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/ndpi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/ndpi/docs/README.html">Hamamatsu NDPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/ndpi/stored-arrays.html">NDPI: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/netcdf3.html">netCDF3</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/netcdf3.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/netcdf3.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/netcdf3.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="netcdf3/README.html">netCDF3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/netcdf3/stored-arrays.html">netCDF3: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/netcdf3/spec.html">netCDF3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/netcdf3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/netcdf3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/netcdf3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/netcdf3/docs/README.html">netCDF3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/netcdf3/stored-arrays.html">netCDF3: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nifti.html">NIfTI</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nifti.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nifti.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/nifti.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="nifti/README.html">NIfTI</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/nifti/stored-arrays.html">NIfTI: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nifti/spec.html">NIfTI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nifti/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nifti/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/nifti/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/nifti/docs/README.html">NIfTI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/nifti/stored-arrays.html">NIfTI: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/npy.html">NumPy</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/npy.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/npy.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/npy.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="npy/README.html">NumPy</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/npy/stored-arrays.html">NumPy: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/npy/spec.html">NumPy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/npy/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/npy/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/npy/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/npy/docs/README.html">NumPy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/npy/stored-arrays.html">NumPy: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nrrd.html">NRRD</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nrrd.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/nrrd.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/nrrd.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="nrrd/README.html">NRRD</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/nrrd/stored-arrays.html">NRRD: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nrrd/spec.html">NRRD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nrrd/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/nrrd/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/nrrd/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/nrrd/docs/README.html">NRRD</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/nrrd/stored-arrays.html">NRRD: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ome-zarr.html">OME-Zarr</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ome-zarr.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/ome-zarr.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/ome-zarr.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="ome-zarr/README.html">OME-Zarr 0.4 to 0.5, in place</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/ome-zarr/stored-arrays.html">OME-Zarr: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ome-zarr/spec.html">OME-Zarr</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ome-zarr/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/ome-zarr/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/ome-zarr/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/ome-zarr/docs/README.html">OME-Zarr 0.4 to 0.5, in place</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/ome-zarr/stored-arrays.html">OME-Zarr: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/precomputed.html">Neuroglancer precomputed</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/precomputed.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/precomputed.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/precomputed.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="precomputed/README.html">Neuroglancer precomputed</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/precomputed/stored-arrays.html">Neuroglancer precomputed: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/precomputed/spec.html">Neuroglancer precomputed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/precomputed/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/precomputed/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/precomputed/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/precomputed/docs/README.html">Neuroglancer precomputed</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/precomputed/stored-arrays.html">Neuroglancer precomputed: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/qptiff.html">QPTIFF</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/qptiff.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/qptiff.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/qptiff.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="qptiff/README.html">Akoya QPTIFF</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/qptiff/stored-arrays.html">QPTIFF: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/qptiff/spec.html">QPTIFF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/qptiff/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/qptiff/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/qptiff/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/qptiff/docs/README.html">Akoya QPTIFF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/qptiff/stored-arrays.html">QPTIFF: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/safe.html">SAFE</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/safe.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/safe.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/safe.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="safe/README.html">Sentinel-2 SAFE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/safe/stored-arrays.html">SAFE: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/safe/spec.html">SAFE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/safe/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/safe/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/safe/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/safe/docs/README.html">Sentinel-2 SAFE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/safe/stored-arrays.html">SAFE: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/safetensors.html">safetensors</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/safetensors.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/safetensors.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/safetensors.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="safetensors/README.html">safetensors</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/safetensors/stored-arrays.html">safetensors: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/safetensors/spec.html">safetensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/safetensors/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/safetensors/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/safetensors/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/safetensors/docs/README.html">safetensors</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/safetensors/stored-arrays.html">safetensors: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/tiff.html">TIFF</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/tiff.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/tiff.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/tiff.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="tiff/README.html">TIFF, OME-TIFF and Aperio SVS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/tiff/stored-arrays.html">TIFF: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/tiff/spec.html">TIFF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/tiff/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/tiff/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/tiff/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/tiff/docs/README.html">TIFF, OME-TIFF and Aperio SVS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/tiff/stored-arrays.html">TIFF: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/vsi.html">VSI</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/vsi.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/vsi.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/vsi.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="vsi/README.html">VSI</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/vsi/stored-arrays.html">VSI: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/vsi/spec.html">VSI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/vsi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/vsi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/vsi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/vsi/docs/README.html">VSI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/vsi/stored-arrays.html">VSI: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/zarr2.html">Zarr v2</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/zarr2.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/zarr2.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/zarr2.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="zarr2/README.html">Zarr v2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/zarr2/stored-arrays.html">Zarr v2: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/zarr2/spec.html">Zarr v2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/zarr2/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/zarr2/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/zarr2/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/zarr2/docs/README.html">Zarr v2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/zarr2/stored-arrays.html">Zarr v2: stored arrays</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/zarr3.html">Zarr v3</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/zarr3.html#part-1-the-convention">Part 1. The convention</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../spec/zarrify/zarr3.html#part-2-the-profile">Part 2. The profile</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../spec/zarrify/zarr3.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
-<li class="toctree-l2"><a class="reference internal" href="zarr3/README.html">Zarr v3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../spec/zarrify/zarr3/stored-arrays.html">Zarr v3: stored arrays</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/zarr3/spec.html">Zarr v3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/zarr3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../formats/zarr3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../formats/zarr3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/zarr3/docs/README.html">Zarr v3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../formats/zarr3/stored-arrays.html">Zarr v3: stored arrays</a></li>
 </ul>
 </li>
 </ul>
@@ -537,153 +540,153 @@ who each one is for, what you get, and how to run it.</p>
 <tbody>
 <tr class="row-even"><td><p>CZI</p></td>
 <td><p>Zeiss CZI files</p></td>
-<td><p><a class="reference internal" href="czi/README.html"><span class="std std-doc">czi</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/czi.html#czi-profile"><span class="std std-ref">czi.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/czi/docs/README.html"><span class="std std-doc">czi</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/czi/spec.html#czi-profile"><span class="std std-ref">czi.md §7</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>DICOM</p></td>
 <td><p>DICOM files, including whole-slide images</p></td>
-<td><p><a class="reference internal" href="dicom/README.html"><span class="std std-doc">dicom</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/dicom.html#dicom-profile"><span class="std std-ref">dicom.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/dicom/docs/README.html"><span class="std std-doc">dicom</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/dicom/spec.html#dicom-profile"><span class="std std-ref">dicom.md §7</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>ENVI</p></td>
 <td><p>ENVI Standard rasters, BSQ, BIL or BIP, raw or gzip (<code class="docutils literal notranslate"><span class="pre">.hdr</span></code> with its data file)</p></td>
-<td><p><a class="reference internal" href="envi/README.html"><span class="std std-doc">envi</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/envi.html#envi-profile"><span class="std std-ref">envi.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/envi/docs/README.html"><span class="std std-doc">envi</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/envi/spec.html#envi-profile"><span class="std std-ref">envi.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>FITS</p></td>
 <td><p>FITS images and tables (<code class="docutils literal notranslate"><span class="pre">.fits</span></code>, <code class="docutils literal notranslate"><span class="pre">.fz</span></code>)</p></td>
-<td><p><a class="reference internal" href="fits/README.html"><span class="std std-doc">fits</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/fits.html#fits-profile"><span class="std std-ref">fits.md §9</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/fits/docs/README.html"><span class="std std-doc">fits</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/fits/spec.html#fits-profile"><span class="std std-ref">fits.md §9</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>FLAC</p></td>
 <td><p>FLAC audio files, as a sharded array of samples (<code class="docutils literal notranslate"><span class="pre">.flac</span></code>)</p></td>
-<td><p><a class="reference internal" href="flac/README.html"><span class="std std-doc">flac</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/flac.html#flac-profile"><span class="std std-ref">flac.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/flac/docs/README.html"><span class="std std-doc">flac</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/flac/spec.html#flac-profile"><span class="std std-ref">flac.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>GRIB</p></td>
 <td><p>GRIB2 files of gridded weather and climate fields (<code class="docutils literal notranslate"><span class="pre">.grib2</span></code>), as labeled arrays with CF coordinates</p></td>
-<td><p><a class="reference internal" href="grib/README.html"><span class="std std-doc">grib</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/grib.html#grib-profile"><span class="std std-ref">grib.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/grib/docs/README.html"><span class="std std-doc">grib</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/grib/spec.html#grib-profile"><span class="std std-ref">grib.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>H5J</p></td>
 <td><p>Janelia’s H5J confocal stacks (<code class="docutils literal notranslate"><span class="pre">.h5j</span></code>), as FlyLight and the Janelia Workstation publish them</p></td>
-<td><p><a class="reference internal" href="h5j/README.html"><span class="std std-doc">h5j</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/h5j.html#h5j-profile"><span class="std std-ref">h5j.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/h5j/docs/README.html"><span class="std std-doc">h5j</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/h5j/spec.html#h5j-profile"><span class="std std-ref">h5j.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>HDF4</p></td>
 <td><p>HDF4 and HDF-EOS2 files (<code class="docutils literal notranslate"><span class="pre">.hdf</span></code>) of NASA’s EOS-era archives, such as MODIS, SeaWiFS and AIRS products, as labeled arrays</p></td>
-<td><p><a class="reference internal" href="hdf4/README.html"><span class="std std-doc">hdf4</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/hdf4.html#hdf4-profile"><span class="std std-ref">hdf4.md §9</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/hdf4/docs/README.html"><span class="std std-doc">hdf4</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/hdf4/spec.html#hdf4-profile"><span class="std std-ref">hdf4.md §9</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>HDF5</p></td>
 <td><p>HDF5 files (<code class="docutils literal notranslate"><span class="pre">.h5</span></code>, <code class="docutils literal notranslate"><span class="pre">.hdf5</span></code>), and NWB files (<code class="docutils literal notranslate"><span class="pre">.nwb</span></code>), which pynwb’s <code class="docutils literal notranslate"><span class="pre">NWBZarrIO</span></code> opens</p></td>
-<td><p><a class="reference internal" href="hdf5/README.html"><span class="std std-doc">hdf5</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/hdf5.html#hdf5-profile"><span class="std std-ref">hdf5.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/hdf5/docs/README.html"><span class="std std-doc">hdf5</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/hdf5/spec.html#hdf5-profile"><span class="std std-ref">hdf5.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>IMS</p></td>
 <td><p>Imaris <code class="docutils literal notranslate"><span class="pre">.ims</span></code> files</p></td>
-<td><p><a class="reference internal" href="ims/README.html"><span class="std std-doc">ims</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/ims.html#ims-profile"><span class="std std-ref">ims.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/ims/docs/README.html"><span class="std std-doc">ims</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/ims/spec.html#ims-profile"><span class="std std-ref">ims.md §7</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>LIF</p></td>
 <td><p>Leica LIF, LOF and LIFEXT files, and LAS X projects (<code class="docutils literal notranslate"><span class="pre">.lif</span></code>, <code class="docutils literal notranslate"><span class="pre">.lof</span></code>, <code class="docutils literal notranslate"><span class="pre">.lifext</span></code>, <code class="docutils literal notranslate"><span class="pre">.xlef</span></code>, <code class="docutils literal notranslate"><span class="pre">.xlcf</span></code>, <code class="docutils literal notranslate"><span class="pre">.xlif</span></code>, <code class="docutils literal notranslate"><span class="pre">.xllf</span></code>)</p></td>
-<td><p><a class="reference internal" href="lif/README.html"><span class="std std-doc">lif</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/lif.html#lif-profile"><span class="std std-ref">lif.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/lif/docs/README.html"><span class="std std-doc">lif</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/lif/spec.html#lif-profile"><span class="std std-ref">lif.md §7</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>MP3</p></td>
 <td><p>MP3 audio files, as an array of samples (<code class="docutils literal notranslate"><span class="pre">.mp3</span></code>)</p></td>
-<td><p><a class="reference internal" href="mp3/README.html"><span class="std std-doc">mp3</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/mp3.html#mp3-profile"><span class="std std-ref">mp3.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/mp3/docs/README.html"><span class="std std-doc">mp3</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/mp3/spec.html#mp3-profile"><span class="std std-ref">mp3.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>MP4</p></td>
 <td><p>MP4 and QuickTime video and audio, as arrays of planes and samples (<code class="docutils literal notranslate"><span class="pre">.mp4</span></code>, <code class="docutils literal notranslate"><span class="pre">.m4a</span></code>, <code class="docutils literal notranslate"><span class="pre">.m4v</span></code>, <code class="docutils literal notranslate"><span class="pre">.mov</span></code>)</p></td>
-<td><p><a class="reference internal" href="mp4/README.html"><span class="std std-doc">mp4</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/mp4.html#mp4-profile"><span class="std std-ref">mp4.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/mp4/docs/README.html"><span class="std std-doc">mp4</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/mp4/spec.html#mp4-profile"><span class="std std-ref">mp4.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>MRC</p></td>
 <td><p>MRC2014 maps, image stacks, volumes and volume stacks (<code class="docutils literal notranslate"><span class="pre">.mrc</span></code>, <code class="docutils literal notranslate"><span class="pre">.map</span></code>, gzipped or not)</p></td>
-<td><p><a class="reference internal" href="mrc/README.html"><span class="std std-doc">mrc</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/mrc.html#mrc-profile"><span class="std std-ref">mrc.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/mrc/docs/README.html"><span class="std std-doc">mrc</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/mrc/spec.html#mrc-profile"><span class="std std-ref">mrc.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>N5</p></td>
 <td><p>N5 containers on S3</p></td>
-<td><p><a class="reference internal" href="n5/README.html"><span class="std std-doc">n5</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/n5.html#n5-profile"><span class="std std-ref">n5.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/n5/docs/README.html"><span class="std std-doc">n5</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/n5/spec.html#n5-profile"><span class="std std-ref">n5.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>ND2</p></td>
 <td><p>Nikon NIS-Elements ND2 files</p></td>
-<td><p><a class="reference internal" href="nd2/README.html"><span class="std std-doc">nd2</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/nd2.html#nd2-profile"><span class="std std-ref">nd2.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/nd2/docs/README.html"><span class="std std-doc">nd2</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/nd2/spec.html#nd2-profile"><span class="std std-ref">nd2.md §7</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>NDPI</p></td>
 <td><p>Hamamatsu NDPI whole-slide images</p></td>
-<td><p><a class="reference internal" href="ndpi/README.html"><span class="std std-doc">ndpi</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/ndpi.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/ndpi/docs/README.html"><span class="std std-doc">ndpi</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/ndpi/spec.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>netCDF3</p></td>
 <td><p>netCDF3 files (<code class="docutils literal notranslate"><span class="pre">.nc</span></code>) of the classic, 64-bit offset and 64-bit data formats, as labeled arrays that xarray opens</p></td>
-<td><p><a class="reference internal" href="netcdf3/README.html"><span class="std std-doc">netcdf3</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/netcdf3.html#netcdf3-profile"><span class="std std-ref">netcdf3.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/netcdf3/docs/README.html"><span class="std std-doc">netcdf3</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/netcdf3/spec.html#netcdf3-profile"><span class="std std-ref">netcdf3.md §7</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>NIfTI</p></td>
 <td><p>NIfTI-1 and NIfTI-2 volumes (<code class="docutils literal notranslate"><span class="pre">.nii</span></code>, <code class="docutils literal notranslate"><span class="pre">.nii.gz</span></code>, <code class="docutils literal notranslate"><span class="pre">.hdr</span></code> and <code class="docutils literal notranslate"><span class="pre">.img</span></code>)</p></td>
-<td><p><a class="reference internal" href="nifti/README.html"><span class="std std-doc">nifti</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/nifti.html#nifti-profile"><span class="std std-ref">nifti.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/nifti/docs/README.html"><span class="std std-doc">nifti</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/nifti/spec.html#nifti-profile"><span class="std std-ref">nifti.md §7</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>NumPy</p></td>
 <td><p>NumPy arrays: <code class="docutils literal notranslate"><span class="pre">.npy</span></code> files, and the arrays of <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archives, stored or deflated</p></td>
-<td><p><a class="reference internal" href="npy/README.html"><span class="std std-doc">npy</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/npy.html#numpy-profile"><span class="std std-ref">npy.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/npy/docs/README.html"><span class="std std-doc">npy</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/npy/spec.html#numpy-profile"><span class="std std-ref">npy.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>NRRD</p></td>
 <td><p>NRRD volumes, attached or detached, raw or gzip (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>, <code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>)</p></td>
-<td><p><a class="reference internal" href="nrrd/README.html"><span class="std std-doc">nrrd</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/nrrd.html#nrrd-profile"><span class="std std-ref">nrrd.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/nrrd/docs/README.html"><span class="std std-doc">nrrd</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/nrrd/spec.html#nrrd-profile"><span class="std std-ref">nrrd.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>OME-Zarr</p></td>
 <td><p>OME-Zarr 0.4 hierarchies, migrated to OME-Zarr 0.5 in place</p></td>
-<td><p><a class="reference internal" href="ome-zarr/README.html"><span class="std std-doc">ome-zarr</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/ome-zarr.html#ome-zarr-profile"><span class="std std-ref">ome-zarr.md §11</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/ome-zarr/docs/README.html"><span class="std std-doc">ome-zarr</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/ome-zarr/spec.html#ome-zarr-profile"><span class="std std-ref">ome-zarr.md §11</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>Neuroglancer precomputed</p></td>
 <td><p>connectomics volumes in Neuroglancer’s precomputed format, including shards too many to scan</p></td>
-<td><p><a class="reference internal" href="precomputed/README.html"><span class="std std-doc">precomputed</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/precomputed.html#neuroglancer-precomputed-profile"><span class="std std-ref">precomputed.md §11</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/precomputed/docs/README.html"><span class="std std-doc">precomputed</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/precomputed/spec.html#neuroglancer-precomputed-profile"><span class="std std-ref">precomputed.md §11</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>QPTIFF</p></td>
 <td><p>Akoya (PerkinElmer) Vectra multiplex scans and inForm component data</p></td>
-<td><p><a class="reference internal" href="qptiff/README.html"><span class="std std-doc">qptiff</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/qptiff.html#qptiff-profile"><span class="std std-ref">qptiff.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/qptiff/docs/README.html"><span class="std std-doc">qptiff</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/qptiff/spec.html#qptiff-profile"><span class="std std-ref">qptiff.md §7</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>Sentinel-2 SAFE</p></td>
 <td><p>Sentinel-2 Level-1C and Level-2A products, as a <code class="docutils literal notranslate"><span class="pre">.SAFE</span></code> directory or a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code></p></td>
-<td><p><a class="reference internal" href="safe/README.html"><span class="std std-doc">safe</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/safe.html#safe-profile"><span class="std std-ref">safe.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/safe/docs/README.html"><span class="std std-doc">safe</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/safe/spec.html#safe-profile"><span class="std std-ref">safe.md §8</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>safetensors</p></td>
 <td><p>machine learning model weights in safetensors files (<code class="docutils literal notranslate"><span class="pre">.safetensors</span></code>), each tensor an array, and a model’s shards as one group</p></td>
-<td><p><a class="reference internal" href="safetensors/README.html"><span class="std std-doc">safetensors</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/safetensors.html#safetensors-profile"><span class="std std-ref">safetensors.md §8</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/safetensors/docs/README.html"><span class="std std-doc">safetensors</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/safetensors/spec.html#safetensors-profile"><span class="std std-ref">safetensors.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>TIFF</p></td>
 <td><p>OME-TIFF, plain TIFF (tiled or in strips), and JPEG-tiled slides such as Aperio SVS</p></td>
-<td><p><a class="reference internal" href="tiff/README.html"><span class="std std-doc">tiff</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/tiff.html#tiff-profile"><span class="std std-ref">tiff.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/tiff/docs/README.html"><span class="std std-doc">tiff</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/tiff/spec.html#tiff-profile"><span class="std std-ref">tiff.md §7</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>VSI</p></td>
 <td><p>Olympus cellSens whole-slide images (<code class="docutils literal notranslate"><span class="pre">.vsi</span></code> with its tile files)</p></td>
-<td><p><a class="reference internal" href="vsi/README.html"><span class="std std-doc">vsi</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/vsi.html#vsi-profile"><span class="std std-ref">vsi.md §9</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/vsi/docs/README.html"><span class="std std-doc">vsi</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/vsi/spec.html#vsi-profile"><span class="std std-ref">vsi.md §9</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>Zarr v2</p></td>
 <td><p>Zarr v2 hierarchies on S3</p></td>
-<td><p><a class="reference internal" href="zarr2/README.html"><span class="std std-doc">zarr2</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/zarr2.html#zarr-v2-profile"><span class="std std-ref">zarr2.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/zarr2/docs/README.html"><span class="std std-doc">zarr2</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/zarr2/spec.html#zarr-v2-profile"><span class="std std-ref">zarr2.md §7</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>Zarr v3</p></td>
 <td><p>Zarr v3 hierarchies, listed or zipped, as references to their own chunks</p></td>
-<td><p><a class="reference internal" href="zarr3/README.html"><span class="std std-doc">zarr3</span></a></p></td>
-<td><p><a class="reference internal" href="../../spec/zarrify/zarr3.html#zarr-v3-profile"><span class="std std-ref">zarr3.md §7</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/zarr3/docs/README.html"><span class="std std-doc">zarr3</span></a></p></td>
+<td><p><a class="reference internal" href="../../formats/zarr3/spec.html#zarr-v3-profile"><span class="std std-ref">zarr3.md §7</span></a></p></td>
 </tr>
 </tbody>
 </table>
@@ -703,9 +706,9 @@ URLs without the trailing <code class="docutils literal notranslate"><span class
 its <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and reads the tile files beside it by name, without listing
 the directory, NRRD by its header file, a detached header’s data file
 read beside it by name, and ENVI by its <code class="docutils literal notranslate"><span class="pre">.hdr</span></code> header, its data file found
-beside it by the header’s name (<a class="reference internal" href="envi/README.html"><span class="std std-doc">envi</span></a>). MP3 and FLAC are not images: their archives hold a
+beside it by the header’s name (<a class="reference internal" href="../../formats/envi/docs/README.html"><span class="std std-doc">envi</span></a>). MP3 and FLAC are not images: their archives hold a
 plain Zarr array of audio samples, decoded from the file’s frames when a
-chunk is read (<a class="reference internal" href="mp3/README.html"><span class="std std-doc">mp3</span></a>, <a class="reference internal" href="flac/README.html"><span class="std std-doc">flac</span></a>).</p>
+chunk is read (<a class="reference internal" href="../../formats/mp3/docs/README.html"><span class="std std-doc">mp3</span></a>, <a class="reference internal" href="../../formats/flac/docs/README.html"><span class="std std-doc">flac</span></a>).</p>
 <p>The SAFE and CZI pages are stubs so far, with what the browser reads and an
 example script but no account of the output; their conventions describe it. A Sentinel-2 product becomes a GeoZarr hierarchy (one group per
 resolution, one array per band, one chunk per JPEG 2000 tile, with the
@@ -714,11 +717,11 @@ keeps every file of the product. A CZI file becomes a bioformats2raw layout
 of OME-Zarr 0.5 images, one per series (scene, block, …), whose chunks are
 the file’s subblocks (uncompressed, JPEG, JPEG XR or zstd); subblocks that
 are in no pyramid level of an image are kept as tile arrays under <code class="docutils literal notranslate"><span class="pre">tiles/</span></code>.
-Their public test inputs are listed in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_safe.txt">corpus_safe.txt</a> and
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_czi.txt">corpus_czi.txt</a>.</p>
+Their public test inputs are listed in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safe/conformance/corpus.txt">SAFE’s corpus.txt</a> and
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/czi/conformance/corpus.txt">CZI’s corpus.txt</a>.</p>
 <p><strong>Numbers in these pages.</strong> The outputs, timings, request counts and archive
 sizes quoted in the format pages were measured at spec/zarrify.md revision 16
-(<a class="reference internal" href="../../spec/history/virtualize/REVISIONS.html"><span class="std std-doc">spec/history/virtualize/REVISIONS.md</span></a>).
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md">the revision log of spec/zarrify.md</a>, at the tag <code class="docutils literal notranslate"><span class="pre">history/zarrify-revisions</span></code>).
 Since then, the archives also keep the
 source’s whole metadata (below), so they are larger than the sizes quoted.
 TIFF and ND2 are now read through a read planner, so their request counts
@@ -984,7 +987,7 @@ ignored (<code class="docutils literal notranslate"><span class="pre">ignored</s
 wavelength and exposure time.</p></li>
 <li><p><strong>DICOM:</strong> the root keeps the File Meta Information and the dataset in the DICOM
 JSON Model, without the members that would make it large
-(<a class="reference internal" href="../../spec/zarrify/dicom.html#source-metadata"><span class="std std-ref">dicom §5</span></a>): those name their
+(<a class="reference internal" href="../../formats/dicom/spec.html#source-metadata"><span class="std std-ref">dicom §5</span></a>): those name their
 bytes in the file, as <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>.</p></li>
 <li><p><strong>NIfTI:</strong> the root keeps the header, field by field, the scaling and the affine.</p></li>
 <li><p><strong>MRC:</strong> the root keeps the header, field by field, the kind of file, the data
@@ -1018,52 +1021,52 @@ fields; each picture’s data is an array of bytes under <code class="docutils l
 <li><p><strong>FITS:</strong> the root keeps a row per HDU (its type,
 name, <code class="docutils literal notranslate"><span class="pre">BITPIX</span></code>, axes, offsets and any tile compression) and the primary header’s
 cards. Each HDU’s node keeps its own header’s cards, as keyword, value and comment
-(<a class="reference internal" href="../../spec/zarrify/fits.html#source-metadata"><span class="std std-ref">fits §5</span></a>, where a budget applies),
+(<a class="reference internal" href="../../formats/fits/spec.html#source-metadata"><span class="std std-ref">fits §5</span></a>, where a budget applies),
 an image’s scaling and unit, and a table’s columns.</p></li>
 <li><p><strong>GRIB:</strong> read as a store: the GRIB file and every index file the run read.
 The root keeps the counts of messages and fields, the index it used, and each field
 it does not present, with the reason
-(<a class="reference internal" href="../../spec/zarrify/grib.html#source-metadata"><span class="std std-ref">grib §5</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/grib/spec.html#source-metadata"><span class="std std-ref">grib §5</span></a>).</p></li>
 <li><p><strong>HDF5:</strong> each group keeps its address, each attribute’s HDF5 datatype, its
 external links, and the children and attributes it does not present, with the
 reason. Each dataset’s array keeps its address, datatype, layout, chunk index,
 filters and fill value bytes
-(<a class="reference internal" href="../../spec/zarrify/hdf5.html#source-metadata"><span class="std std-ref">hdf5 §7</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/hdf5/spec.html#source-metadata"><span class="std std-ref">hdf5 §7</span></a>).</p></li>
 <li><p><strong>H5J:</strong> the
 root keeps the file’s attributes and <code class="docutils literal notranslate"><span class="pre">/Channels</span></code>’s, and each channel with its path or
 the reason it is not presented; each channel’s image keeps its dataset’s attributes,
 where its MP4 file is, and its track’s codec, profile, level, size and sync samples
-(<a class="reference internal" href="../../spec/zarrify/h5j.html#source-metadata"><span class="std std-ref">h5j §5</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/h5j/spec.html#source-metadata"><span class="std std-ref">h5j §5</span></a>).</p></li>
 <li><p><strong>HDF4:</strong> the root keeps the library
 version that wrote the file; each group its Vgroup’s ref and class, each attribute’s
 type and count, the members the walk reached again, and those it does not present,
 with the reason. Each dataset’s array keeps its refs, number type, storage, chunk
 shape and compression, and each table its ref, class, fields and record count
-(<a class="reference internal" href="../../spec/zarrify/hdf4.html#source-metadata"><span class="std std-ref">hdf4 §8</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/hdf4/spec.html#source-metadata"><span class="std std-ref">hdf4 §8</span></a>).</p></li>
 <li><p><strong>netCDF3:</strong> the root keeps the format and version,
 the header’s record count and the one the arrays use, the record size, every
 dimension, each global attribute’s type and count, and the variables it does not
 present, with the reason. Each variable’s array keeps its position, type, <code class="docutils literal notranslate"><span class="pre">begin</span></code>
 and <code class="docutils literal notranslate"><span class="pre">vsize</span></code>, whether it is a record variable, and its attributes’ types
-(<a class="reference internal" href="../../spec/zarrify/netcdf3.html#source-metadata"><span class="std std-ref">netcdf3 §6</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/netcdf3/spec.html#source-metadata"><span class="std std-ref">netcdf3 §6</span></a>).</p></li>
 <li><p><strong>MP4:</strong> the root
 keeps the <code class="docutils literal notranslate"><span class="pre">ftyp</span></code> brands, the movie’s timescale and duration, and a row per track
 (its ID, handler and codec, with its path or the reason it is not presented). Each
 track’s group keeps its timescale, duration and edit list, and a video track’s
 size, bit depth, profile and level, or an audio track’s sample rate and channels
-(<a class="reference internal" href="../../spec/zarrify/mp4.html#source-metadata"><span class="std std-ref">mp4 §5</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/mp4/spec.html#source-metadata"><span class="std std-ref">mp4 §5</span></a>).</p></li>
 <li><p><strong>NumPy:</strong> the root keeps a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s header, or each <code class="docutils literal notranslate"><span class="pre">.npz</span></code>
 member’s name, compression method and sizes, its header, and its path or the reason
 it is not presented
-(<a class="reference internal" href="../../spec/zarrify/npy.html#source-metadata"><span class="std std-ref">npy §5</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/npy/spec.html#source-metadata"><span class="std std-ref">npy §5</span></a>).</p></li>
 <li><p><strong>QPTIFF:</strong> as for TIFF. The root keeps the byte order and BigTIFF
 flag; the channel names and colors the layout reads are also in <code class="docutils literal notranslate"><span class="pre">omero</span></code>
-(<a class="reference internal" href="../../spec/zarrify/qptiff.html#source-metadata"><span class="std std-ref">qptiff §5</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/qptiff/spec.html#source-metadata"><span class="std std-ref">qptiff §5</span></a>).</p></li>
 <li><p><strong>safetensors:</strong> the root keeps the header’s length, its <code class="docutils literal notranslate"><span class="pre">__metadata__</span></code>
 members, and every tensor (its name, <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, shape, <code class="docutils literal notranslate"><span class="pre">data_offsets</span></code> and any
 other member of its entry), with its path or the reason it is not presented.
 A store of shards is one group
-(<a class="reference internal" href="../../spec/zarrify/safetensors.html#the-store-form"><span class="std std-ref">safetensors §9</span></a>): each
+(<a class="reference internal" href="../../formats/safetensors/spec.html#the-store-form"><span class="std std-ref">safetensors §9</span></a>): each
 presented shard’s group keeps that metadata, and the root keeps every shard’s key
 with its path or reason, each index’s agreement with the headers, and each
 configuration as written.</p></li>
@@ -1082,11 +1085,11 @@ that no chunk accounts for, are referenced whole under <code class="docutils lit
 sensing time and CRS), and each band’s radiometric values on its array. Every file
 of the product is kept: a <code class="docutils literal notranslate"><span class="pre">.SAFE</span></code> directory’s under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, but for
 those a chunk references whole, and a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code> whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
-(<a class="reference internal" href="../../spec/zarrify/safe.html#the-source-metadata-node"><span class="std std-ref">safe §6.3</span></a>).</p></li>
+(<a class="reference internal" href="../../formats/safe/spec.html#the-source-metadata-node"><span class="std std-ref">safe §6.3</span></a>).</p></li>
 </ul>
 <p>So a reader who needs, say, an ND2 file’s objective or a DICOM series’
 acquisition parameters finds them in the hierarchy. For the NIfTI example
-in <a class="reference internal" href="nifti/README.html"><span class="std std-doc">nifti/</span></a>:</p>
+in <a class="reference internal" href="../../formats/nifti/docs/README.html"><span class="std std-doc">nifti/</span></a>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">v</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"refkv_zarrified"</span><span class="p">]</span>
 <span class="nb">print</span><span class="p">({</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"profile"</span><span class="p">,</span> <span class="s2">"version"</span><span class="p">,</span> <span class="s2">"source"</span><span class="p">)})</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="s2">"nifti"</span><span class="p">][</span><span class="s2">"header"</span><span class="p">][</span><span class="s2">"descrip"</span><span class="p">],</span> <span class="n">v</span><span class="p">[</span><span class="s2">"nifti"</span><span class="p">][</span><span class="s2">"scaling"</span><span class="p">])</span>
@@ -1106,14 +1109,14 @@ only when its layout changes for some source
 (<a class="reference internal" href="../../spec/conventions.html#conventions"><span class="std std-ref">conventions §1</span></a>).
 The record names the source by its URL only; the archive’s source table
 pins the sources (above). Each convention has a JSON Schema next to it,
-<code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;format&gt;/schema.json</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;format&gt;/schema.json</span></code>.</p>
 </section>
 <section id="the-implementations-agree">
 <h2>The implementations agree<a class="headerlink" href="#the-implementations-agree" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">conformance/zarrify/compare.py</span></code> runs three zarrifiers on synthetic
+<p><code class="docutils literal notranslate"><span class="pre">tools/compare.py</span></code> runs three zarrifiers on synthetic
 files of every profile (including inputs each must reject) and on the public
 files and stores listed in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify">conformance/zarrify/</a> (<code class="docutils literal notranslate"><span class="pre">corpus_*.txt</span></code>),
+each format’s <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/corpus.txt</span></code>,
 and checks that their outputs are equivalent (<a class="reference internal" href="../../spec/zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">ref</span></code>, the reference (<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/reference/cli.py</span></code>): the

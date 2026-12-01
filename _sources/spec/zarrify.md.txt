@@ -2,7 +2,7 @@
 
 Profiles version: 0 (**draft**)
 
-Changes: [zarrify/changes/zarrify/](zarrify/changes/zarrify/), one file per change.
+Changes: [changes/zarrify/](changes/zarrify/), one file per change.
 
 ## 1. Introduction
 
@@ -26,7 +26,7 @@ output from the same input.
 
 This document holds what every profile shares: the input, the output and how
 outputs compare ([§1](#1-introduction)), and the common parts of the output ([§2](#2-the-zarr-layout)). Each profile
-is a document of its own, `zarrify/<name>.md`, numbered on its own and cited by its name
+is a document of its own, `formats/<name>/spec.md`, numbered on its own and cited by its name
 ([Profiles](#profiles)); its registry entry, `formats/<name>/profile.json`, holds its identity.
 The table, rendered from the registry, lists them:
 
@@ -58,7 +58,7 @@ a reference entry, is one of:
 
 | range | written | its bytes |
 |---|---|---|
-| a source range | `(i, offset, length)` | `length` bytes of source `i`, from `offset`: of a `url` source: the input, source 0, for a file input; for a store input or a file read as a store ([§1.8](#18-files-read-as-stores), whose source 0 need not be the input), an object, in order of first use ([§1.2](#12-input); the DICOM store form's, [dicom.md §9](zarrify/dicom.md#9-the-store-form), aside), or of a data source ([§1.2](#12-input)), whole, or a zero data source's first `length` bytes; in a plugin's output ([spec/layout.md](layout.md)), any `length` bytes within a data source, from `offset` |
+| a source range | `(i, offset, length)` | `length` bytes of source `i`, from `offset`: of a `url` source: the input, source 0, for a file input; for a store input or a file read as a store ([§1.8](#18-files-read-as-stores), whose source 0 need not be the input), an object, in order of first use ([§1.2](#12-input); the DICOM store form's, [dicom.md §9](../formats/dicom/spec.md#9-the-store-form), aside), or of a data source ([§1.2](#12-input)), whole, or a zero data source's first `length` bytes; in a plugin's output ([spec/layout.md](layout.md)), any `length` bytes within a data source, from `offset` |
 | a literal range | a literal of `d` | the bytes `d`, which the entry carries ([spec/refkv.md §4.2](refkv.md#42-range)) |
 
 A format's chunk tables ([conventions §11.5](conventions.md#115-layout-tables)) give each
@@ -172,23 +172,23 @@ as a store's ([§1.8](#18-files-read-as-stores)); so is an output a caller build
 `refkv.build` (docs/build.md), whose source 0 is its input only when it has one input, a file
 read as a file input. Two outputs are numbered otherwise: a
 plugin's ([§1.9](#19-sources-beside-the-input), **Sources and order**), and the DICOM store form's
-([dicom.md §9](zarrify/dicom.md#9-the-store-form)), whose table this document does not fix. A range that uses a shared
+([dicom.md §9](../formats/dicom/spec.md#9-the-store-form)), whose table this document does not fix. A range that uses a shared
 byte string `d` in data source `i` is `(i, 0, len(d))`, the whole source,
 but for a **zero data source**: `n` zero bytes, `n` the most zero padding
 any reference of the output holds, of which a reference padded with `p`
 zero bytes names the first `p`, `(i, 0, p)`. Every other range of a
 reference is a range of source 0 or a literal range. A profile that defines
 shared byte strings says so: the TIFF
-([tiff.md §7](zarrify/tiff.md#7-tiff-profile), JPEG tiles), NDPI
-([ndpi.md §7](zarrify/ndpi.md#7-ndpi-profile), JPEG headers), SAFE
-([safe.md §8](zarrify/safe.md#8-safe-profile), JPEG 2000 main headers) and VSI
-([vsi.md §9](zarrify/vsi.md#9-vsi-profile), JPEG prefixes) profiles do, and the TIFF
-([tiff.md §7.3](zarrify/tiff.md#73-chunks), short last strips), QPTIFF
-([qptiff.md §7](zarrify/qptiff.md#7-qptiff-profile), short last strips), NIfTI
-([nifti.md §7.2](zarrify/nifti.md#72-chunks)), MRC ([mrc.md §8.2](zarrify/mrc.md#82-chunks)),
-FITS ([fits.md §9.4](zarrify/fits.md#94-chunks)), NRRD
-([nrrd.md §8.5](zarrify/nrrd.md#85-chunks)), HDF5 ([hdf5.md §8.4](zarrify/hdf5.md#84-chunk-references))
-and NumPy ([npy.md §8](zarrify/npy.md#8-numpy-profile)) profiles do for a zero data source;
+([tiff.md §7](../formats/tiff/spec.md#7-tiff-profile), JPEG tiles), NDPI
+([ndpi.md §7](../formats/ndpi/spec.md#7-ndpi-profile), JPEG headers), SAFE
+([safe.md §8](../formats/safe/spec.md#8-safe-profile), JPEG 2000 main headers) and VSI
+([vsi.md §9](../formats/vsi/spec.md#9-vsi-profile), JPEG prefixes) profiles do, and the TIFF
+([tiff.md §7.3](../formats/tiff/spec.md#73-chunks), short last strips), QPTIFF
+([qptiff.md §7](../formats/qptiff/spec.md#7-qptiff-profile), short last strips), NIfTI
+([nifti.md §7.2](../formats/nifti/spec.md#72-chunks)), MRC ([mrc.md §8.2](../formats/mrc/spec.md#82-chunks)),
+FITS ([fits.md §9.4](../formats/fits/spec.md#94-chunks)), NRRD
+([nrrd.md §8.5](../formats/nrrd/spec.md#85-chunks)), HDF5 ([hdf5.md §8.4](../formats/hdf5/spec.md#84-chunk-references))
+and NumPy ([npy.md §8](../formats/npy/spec.md#8-numpy-profile)) profiles do for a zero data source;
 for a profile that defines none, the table is source 0 alone.
 
 **Choosing the profile.** The file's first bytes decide. `H` is the file's first
@@ -276,7 +276,7 @@ encoding (1 byte below 2^7, 2 below 2^14, and so on).
 so that a small input cannot make a large output. Each chunk it references is one
 **reference** (for a sharded array, each inner chunk, counted before the chunks are put in
 shards, [§2.1](#21-virtual-shards)), but for a chunk that joins strips
-([tiff.md §7.3](zarrify/tiff.md#73-chunks)) each strip it joins is one, and the chunk none of its
+([tiff.md §7.3](../formats/tiff/spec.md#73-chunks)) each strip it joins is one, and the chunk none of its
 own; a reference whose ranges of the file (or of the store's objects) are, in order,
 an earlier reference's, whatever structures or pieces of structures they are cut from, is also one
 **repeat** (a reference of no such range is none), as when two chunks name one structure of the
@@ -342,13 +342,13 @@ decide, by the first row that matches:
 
 | root keys | |
 |---|---|
-| `.zarray` or `.zgroup` | OME-Zarr profile ([ome-zarr.md §11](zarrify/ome-zarr.md#11-ome-zarr-profile)) if the store declares OME-NGFF 0.4 (below), else Zarr v2 profile ([zarr2.md §7](zarrify/zarr2.md#7-zarr-v2-profile)) |
-| `attributes.json` | N5 profile ([n5.md §8](zarrify/n5.md#8-n5-profile)) |
-| `manifest.safe` | SAFE profile ([safe.md §8](zarrify/safe.md#8-safe-profile)), directory form |
-| `info` | Neuroglancer precomputed profile ([precomputed.md §11](zarrify/precomputed.md#11-neuroglancer-precomputed-profile)) |
-| `zarr.json`, and none of the keys above | Zarr v3 profile ([zarr3.md §7](zarrify/zarr3.md#7-zarr-v3-profile)), listed form. (A root with `.zarray` or `.zgroup` too is Zarr v2's, whose convention keeps the `zarr.json` as an other object.) |
-| none of these, and a key at any depth that ends in `.safetensors` | safetensors profile ([safetensors.md §9](zarrify/safetensors.md#9-the-store-form)), store form |
-| none of these, and a key at any depth that ends in `.dcm` | DICOM profile ([dicom.md §9](zarrify/dicom.md#9-the-store-form)), store form, in the Python binding alone: other implementations reject such a store |
+| `.zarray` or `.zgroup` | OME-Zarr profile ([ome-zarr.md §11](../formats/ome-zarr/spec.md#11-ome-zarr-profile)) if the store declares OME-NGFF 0.4 (below), else Zarr v2 profile ([zarr2.md §7](../formats/zarr2/spec.md#7-zarr-v2-profile)) |
+| `attributes.json` | N5 profile ([n5.md §8](../formats/n5/spec.md#8-n5-profile)) |
+| `manifest.safe` | SAFE profile ([safe.md §8](../formats/safe/spec.md#8-safe-profile)), directory form |
+| `info` | Neuroglancer precomputed profile ([precomputed.md §11](../formats/precomputed/spec.md#11-neuroglancer-precomputed-profile)) |
+| `zarr.json`, and none of the keys above | Zarr v3 profile ([zarr3.md §7](../formats/zarr3/spec.md#7-zarr-v3-profile)), listed form. (A root with `.zarray` or `.zgroup` too is Zarr v2's, whose convention keeps the `zarr.json` as an other object.) |
+| none of these, and a key at any depth that ends in `.safetensors` | safetensors profile ([safetensors.md §9](../formats/safetensors/spec.md#9-the-store-form)), store form |
+| none of these, and a key at any depth that ends in `.dcm` | DICOM profile ([dicom.md §9](../formats/dicom/spec.md#9-the-store-form)), store form, in the Python binding alone: other implementations reject such a store |
 | anything else, including an empty store | rejected |
 
 **Declaring OME-NGFF 0.4.** The test reads at most three documents, by
@@ -385,7 +385,7 @@ string `"0.4"`.
 
 (These are the forms OME-NGFF 0.4 gives an image, a plate, a well and a
 bioformats2raw collection at the root. A 0.4 group below a root that does
-not declare 0.4 is read by [zarr2.md §7](zarrify/zarr2.md#7-zarr-v2-profile), with its attributes unchanged.)
+not declare 0.4 is read by [zarr2.md §7](../formats/zarr2/spec.md#7-zarr-v2-profile), with its attributes unchanged.)
 
 **Reading an object.** A zarrifier reads an object whole: the bytes
 `[0, size)` of the object's URL (below), with HTTP range requests, or from
@@ -397,9 +397,9 @@ bytes, only on its key and size.) The SAFE profile and the files read as stores
 ([§1.8](#18-files-read-as-stores)) are the exceptions: the SAFE profile
 reads its band files in ranges (their boxes, main headers and tile-part
 headers), with HTTP range requests, and a response that is not of the
-requested length is a failure ([safe.md §8.2](zarrify/safe.md#82-objects-and-reading)).
+requested length is a failure ([safe.md §8.2](../formats/safe/spec.md#82-objects-and-reading)).
 The safetensors profile's store form is another: it reads each shard's header in ranges, in
-the same way ([safetensors.md §9.3](zarrify/safetensors.md#93-reading-and-checks)).
+the same way ([safetensors.md §9.3](../formats/safetensors/spec.md#93-reading-and-checks)).
 
 **Object URLs.** The **base** of the store is `U`, but for a Hub store
 ([§1.5](#15-listing-a-store)), whose base is the URL it gives its files at the
@@ -415,7 +415,7 @@ and the key `config.json` of the Hub store
 
 **Source table and chunk references.** A profile names the **chunk
 objects** of each array: objects whose keys are chunk keys of the array,
-and the other objects it references whole ([ome-zarr.md §11.2](zarrify/ome-zarr.md#112-chunks-and-ome-xml), the only one that does).
+and the other objects it references whole ([ome-zarr.md §11.2](../formats/ome-zarr/spec.md#112-chunks-and-ome-xml), the only one that does).
 Of these, an object of size 0 is not used: it has no entry (so the chunk
 reads as the fill value) and no source, and its key is among the empty objects' keys
 ([conventions §8](conventions.md#8-the-sources-bytes)). Every other chunk object `k` gives
@@ -431,14 +431,14 @@ range `(i, 0, size)`. No other entry is a reference, and a store input's
 output has no data sources ([§1.2](#12-input)). The SAFE profile is an exception: its
 url sources are one per object that some reference uses, and data sources
 follow them, and its references are ranges within objects
-([safe.md §8.8](zarrify/safe.md#88-the-source-table)). The safetensors profile's store form is
-another, in the same way ([safetensors.md §9.4](zarrify/safetensors.md#94-chunks-and-sources)).
+([safe.md §8.8](../formats/safe/spec.md#88-the-source-table)). The safetensors profile's store form is
+another, in the same way ([safetensors.md §9.4](../formats/safetensors/spec.md#94-chunks-and-sources)).
 
 These rules replace [§1.2](#12-input)'s **References stay in the file** for the store profiles of
 this section (but for the SAFE profile and the safetensors store form, whose payloads are checked
 as [§1.2](#12-input) says): each range lies within its object by construction, and its payload is
 far below 65519 bytes, with its checksum too. The DICOM store form's references are its files'
-([dicom.md §9](zarrify/dicom.md#9-the-store-form)), each checked as its file's output is. An output key MUST be at most 65535 bytes in UTF-8 and MUST NOT
+([dicom.md §9](../formats/dicom/spec.md#9-the-store-form)), each checked as its file's output is. An output key MUST be at most 65535 bytes in UTF-8 and MUST NOT
 start with `__vz__/`; otherwise the input is rejected.
 
 **Rejection and failure.** [§1.2](#12-input)'s rejection rule applies to every object a
@@ -866,7 +866,7 @@ it was the right file. Where a format records which files belong together, the p
 read that record from each sibling and reject one that does not match, `the <noun> "<key>" is not
 part of this <set>`, rather than present another file's bytes as this image. CZI's `PrimaryFileGuid`
 and `FilePart` are such a record, as are, in the files one of its writers makes, each attachment
-entry's `FilePart` and the document named in the XML ([czi.md §7.9](zarrify/czi.md#79-several-files)),
+entry's `FilePart` and the document named in the XML ([czi.md §7.9](../formats/czi/spec.md#79-several-files)),
 and so is an OME-TIFF's `UUID` beside the `UUID` of the file it
 names, when that file holds an OME-XML document. Where a format records none (a NIfTI pair, NRRD's
 data file, an HDF5 external file), the profile says so, and checks what it can: that every range
@@ -1029,11 +1029,11 @@ hardly on the shards.
 
 ## Profiles
 
-Each profile is Part 2 of its format's document in [zarrify/](zarrify/), whose Part 1
-is the format's Zarr convention, and its registry entry is that document's name in
-[formats/](../formats/). A format's document is numbered on its own (its
+Each profile is Part 2 of its format's document, `<name>/spec.md` in
+[formats/](../formats/), whose Part 1 is the format's Zarr convention, and its registry entry,
+`<name>/profile.json`, is beside it. A format's document is numbered on its own (its
 Part 2 after its Part 1, its Part 3 after its Part 2), and other documents cite its sections by its name
-(`spec/zarrify/<name>.md §n`), so adding a profile adds its own files and renumbers nothing
+(`formats/<name>/spec.md §n`), so adding a profile adds its own files and renumbers nothing
 else. The profiles, rendered from the registry:
 
 <!-- profiles:spec-list -->
@@ -1072,10 +1072,10 @@ key, and a key without a colon is not mistaken for a namespace prefix. Each conv
 The rules that every convention may follow (attributes, arrays, images, units, source metadata
 as JSON, source values as arrays, the source's bytes, dataset layouts, coded streams) are stated
 in each format's document, in its Part 3, for that format alone, so that each document reads alone
-([docs/format-documents.md](../docs/format-documents.md) is the grammar of a document).
+([docs/contributing/format-documents.md](../docs/contributing/format-documents.md) is the grammar of a document).
 
 **Changelogs and profile revisions.** Each format's document records its own changes, one file
-per change, in its **changelog**, `spec/zarrify/changes/<name>/`, which the paragraph after its
+per change, in its **changelog**, `formats/<name>/changes/`, which the paragraph after its
 version line points to. A change's file is named `<date>-<slug>.md`, and holds one paragraph:
 `Changed <date>: ` and what changed, with links to the sections it changed, or
 `Changed <date>, with no change to any output: ` for a change that no output shows (a
@@ -1083,12 +1083,12 @@ clarification, a table that states what refkv already wrote). After the pointer 
 `Added <date>.`, or, for a document that predates its changelog, points to the log of the
 revisions of VIRTUALIZE.md, this document's earlier name, which records its changes up to
 2026-10-21. A change to a document's text outside its changelog (but for the blocks
-generated from the registry) adds a file, which `spec/tools/changelog.py` checks. A
+generated from the registry) adds a file, which `tools/changelog.py` checks. A
 **profile revision** is a profile's document as of a change's date: two zarrifiers conform to
 the same profile revision ([§1.1](#11-output-and-equivalence)) when they follow the document
 as of the same date. This document's own changes, and those of
 [spec/conventions.md](conventions.md), are recorded in the same form, in
-`spec/zarrify/changes/zarrify/` and `spec/zarrify/changes/conventions/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
+`spec/changes/zarrify/` and `spec/changes/conventions/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
 apply to every profile, and to a store input's in particular the store input rules of
 [§1.4](#14-store-inputs)–[§1.6](#16-json-documents). The output has the convention's layout
 for the input ([§2](#2-the-zarr-layout)); the profile says how the input is read, which inputs
@@ -1118,11 +1118,11 @@ a store whose listing has more than 100000 objects (counting every listed
 entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
 rejects the store (`budget: more than 16777216 objects`);
 its run on a 470000-chunk OpenOrganelle level is recorded in
-`spec/history/virtualize/REVISIONS.md` (revision 12). Store profiles do not shard
+[revision 12 of the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-12-store-inputs-n5-and-zarr-v2). Store profiles do not shard
 ([§2.1](#21-virtual-shards)): no store convention asks for shards.
 
 Implementations were written from this document alone, round by round (they are in git
-history); `spec/history/virtualize/REVISIONS.md` records what each
+history); [the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md) records what each
 round found and how this document changed, up to revision 29; since then each
 profile's document records its own changes.
 
@@ -1133,44 +1133,44 @@ private, link-local and special hosts, and requests through a proxy, unless the 
 allows private hosts or unchecked proxies (the same settings, and `--allow-private-hosts` on
 their command lines).
 
-`conformance/zarrify/compare.py` runs implementations on a corpus and
+`tools/compare.py` runs implementations on a corpus and
 compares their outputs by [§1.1](#11-output-and-equivalence) (`conformance/zarrify/HARNESS.md`
 describes the command an implementation provides). The corpus has:
-- the synthetic files and stores in `fixtures/<profile>/`, including inputs
+- the synthetic files and stores in `formats/<profile>/fixtures/`, including inputs
   each profile rejects (the files of the suffixes the registry,
   [formats/](../formats/), gives the profile;
   a store profile's one directory per store);
 - the 205 OME-TIFFs of IDR idr0096;
 - public files and stores of every profile, listed in
-  `conformance/zarrify/corpus_<profile>.txt` (NDPI's in TIFF's), each
+  `formats/<profile>/conformance/corpus.txt` (NDPI's in TIFF's), each
   file saying where its inputs come from.
 
-The harness's proxy (`conformance/zarrify/proxy.py`) serves the synthetic
+The harness's proxy (`tools/proxy.py`) serves the synthetic
 stores, and forwards remote ones, with the listing operation of [§1.5](#15-listing-a-store). It
 is a Hub endpoint too, under `hub/` (`HF_ENDPOINT`, for the zarrifiers it
 runs): the synthetic stores as directories of the model repository
 `f/fixtures`, and remote Hub repositories forwarded from `https://huggingface.co`.
 
 Pixel correctness is checked separately, against an independent reader of
-the format, by `js/test/<profile>/verify.py`, whose docstring names the
-reader and what it compares (the format's README in `docs/zarrify/` says
-so too).
+the format, by `formats/<profile>/js/verify.py`, whose docstring names the
+reader and what it compares (the format's README, `formats/<profile>/docs/README.md`,
+says so too).
 
 The conventions of [conventions §2](conventions.md#2-attributes) are checked by `python/tests/test_zarrify_conventions.py`:
 it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention's
-JSON Schema (`spec/zarrify/<p>/schema.json`, written by
-`spec/generate_schemas.py`), and checks that every node with source
+JSON Schema (`formats/<p>/schema.json`, written by
+`tools/generate_schemas.py`), and checks that every node with source
 metadata declares it. After each merge to `main`, the workflow `tag-conventions`
 (`.github/workflows/tag-conventions.yml`; `just tag-conventions` does the same by hand, without
 pushing) creates the `zarrify-<p>-v<N>` tags that the convention URLs name, from version 1 on, each
 at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
 ([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests' digests,
-`conformance/outputs/manifests/`, at the tag and now) has a raised version
-(`spec/tools/versions.py check`, part of `just sections`). A rejection counts as one output,
+each fixture directory's manifest under `formats/<p>/conformance/`, at the tag and now) has a raised version
+(`tools/versions.py check`, part of `just sections`). A rejection counts as one output,
 whatever its message.
 
 Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since
-(`spec/history/virtualize/REVISIONS.md` says when) has not.
+([the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md) says when) has not.

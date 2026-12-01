@@ -34,9 +34,9 @@ URLs without the trailing `/`; add it. `HF_ENDPOINT` names another Hub, as for
 its `.vsi` file and reads the tile files beside it by name, without listing
 the directory, NRRD by its header file, a detached header's data file
 read beside it by name, and ENVI by its `.hdr` header, its data file found
-beside it by the header's name ([envi](envi/README.md)). MP3 and FLAC are not images: their archives hold a
+beside it by the header's name ([envi](../../formats/envi/docs/README.md)). MP3 and FLAC are not images: their archives hold a
 plain Zarr array of audio samples, decoded from the file's frames when a
-chunk is read ([mp3](mp3/README.md), [flac](flac/README.md)).
+chunk is read ([mp3](../../formats/mp3/docs/README.md), [flac](../../formats/flac/docs/README.md)).
 
 The SAFE and CZI pages are stubs so far, with what the browser reads and an
 example script but no account of the output; their conventions describe it. A Sentinel-2 product becomes a GeoZarr hierarchy (one group per
@@ -46,12 +46,12 @@ keeps every file of the product. A CZI file becomes a bioformats2raw layout
 of OME-Zarr 0.5 images, one per series (scene, block, ...), whose chunks are
 the file's subblocks (uncompressed, JPEG, JPEG XR or zstd); subblocks that
 are in no pyramid level of an image are kept as tile arrays under `tiles/`.
-Their public test inputs are listed in [corpus_safe.txt](../../conformance/zarrify/corpus_safe.txt) and
-[corpus_czi.txt](../../conformance/zarrify/corpus_czi.txt).
+Their public test inputs are listed in [SAFE's corpus.txt](../../formats/safe/conformance/corpus.txt) and
+[CZI's corpus.txt](../../formats/czi/conformance/corpus.txt).
 
 **Numbers in these pages.** The outputs, timings, request counts and archive
 sizes quoted in the format pages were measured at spec/zarrify.md revision 16
-([spec/history/virtualize/REVISIONS.md](../../spec/history/virtualize/REVISIONS.md)).
+([the revision log of spec/zarrify.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), at the tag `history/zarrify-revisions`).
 Since then, the archives also keep the
 source's whole metadata (below), so they are larger than the sizes quoted.
 TIFF and ND2 are now read through a read planner, so their request counts
@@ -342,7 +342,7 @@ OME-NGFF readers ignore. Where each format's metadata is:
   wavelength and exposure time.
 - **DICOM:** the root keeps the File Meta Information and the dataset in the DICOM
   JSON Model, without the members that would make it large
-  ([dicom §5](../../spec/zarrify/dicom.md#5-source-metadata)): those name their
+  ([dicom §5](../../formats/dicom/spec.md#5-source-metadata)): those name their
   bytes in the file, as `refkv_source/file?offset=<o>&length=<n>`.
 - **NIfTI:** the root keeps the header, field by field, the scaling and the affine.
 - **MRC:** the root keeps the header, field by field, the kind of file, the data
@@ -376,52 +376,52 @@ OME-NGFF readers ignore. Where each format's metadata is:
 - **FITS:** the root keeps a row per HDU (its type,
   name, `BITPIX`, axes, offsets and any tile compression) and the primary header's
   cards. Each HDU's node keeps its own header's cards, as keyword, value and comment
-  ([fits §5](../../spec/zarrify/fits.md#5-source-metadata), where a budget applies),
+  ([fits §5](../../formats/fits/spec.md#5-source-metadata), where a budget applies),
   an image's scaling and unit, and a table's columns.
 - **GRIB:** read as a store: the GRIB file and every index file the run read.
   The root keeps the counts of messages and fields, the index it used, and each field
   it does not present, with the reason
-  ([grib §5](../../spec/zarrify/grib.md#5-source-metadata)).
+  ([grib §5](../../formats/grib/spec.md#5-source-metadata)).
 - **HDF5:** each group keeps its address, each attribute's HDF5 datatype, its
   external links, and the children and attributes it does not present, with the
   reason. Each dataset's array keeps its address, datatype, layout, chunk index,
   filters and fill value bytes
-  ([hdf5 §7](../../spec/zarrify/hdf5.md#7-source-metadata)).
+  ([hdf5 §7](../../formats/hdf5/spec.md#7-source-metadata)).
 - **H5J:** the
   root keeps the file's attributes and `/Channels`'s, and each channel with its path or
   the reason it is not presented; each channel's image keeps its dataset's attributes,
   where its MP4 file is, and its track's codec, profile, level, size and sync samples
-  ([h5j §5](../../spec/zarrify/h5j.md#5-source-metadata)).
+  ([h5j §5](../../formats/h5j/spec.md#5-source-metadata)).
 - **HDF4:** the root keeps the library
   version that wrote the file; each group its Vgroup's ref and class, each attribute's
   type and count, the members the walk reached again, and those it does not present,
   with the reason. Each dataset's array keeps its refs, number type, storage, chunk
   shape and compression, and each table its ref, class, fields and record count
-  ([hdf4 §8](../../spec/zarrify/hdf4.md#8-source-metadata)).
+  ([hdf4 §8](../../formats/hdf4/spec.md#8-source-metadata)).
 - **netCDF3:** the root keeps the format and version,
   the header's record count and the one the arrays use, the record size, every
   dimension, each global attribute's type and count, and the variables it does not
   present, with the reason. Each variable's array keeps its position, type, `begin`
   and `vsize`, whether it is a record variable, and its attributes' types
-  ([netcdf3 §6](../../spec/zarrify/netcdf3.md#6-source-metadata)).
+  ([netcdf3 §6](../../formats/netcdf3/spec.md#6-source-metadata)).
 - **MP4:** the root
   keeps the `ftyp` brands, the movie's timescale and duration, and a row per track
   (its ID, handler and codec, with its path or the reason it is not presented). Each
   track's group keeps its timescale, duration and edit list, and a video track's
   size, bit depth, profile and level, or an audio track's sample rate and channels
-  ([mp4 §5](../../spec/zarrify/mp4.md#5-source-metadata)).
+  ([mp4 §5](../../formats/mp4/spec.md#5-source-metadata)).
 - **NumPy:** the root keeps a `.npy` file's header, or each `.npz`
   member's name, compression method and sizes, its header, and its path or the reason
   it is not presented
-  ([npy §5](../../spec/zarrify/npy.md#5-source-metadata)).
+  ([npy §5](../../formats/npy/spec.md#5-source-metadata)).
 - **QPTIFF:** as for TIFF. The root keeps the byte order and BigTIFF
   flag; the channel names and colors the layout reads are also in `omero`
-  ([qptiff §5](../../spec/zarrify/qptiff.md#5-source-metadata)).
+  ([qptiff §5](../../formats/qptiff/spec.md#5-source-metadata)).
 - **safetensors:** the root keeps the header's length, its `__metadata__`
   members, and every tensor (its name, `dtype`, shape, `data_offsets` and any
   other member of its entry), with its path or the reason it is not presented.
   A store of shards is one group
-  ([safetensors §9](../../spec/zarrify/safetensors.md#9-the-store-form)): each
+  ([safetensors §9](../../formats/safetensors/spec.md#9-the-store-form)): each
   presented shard's group keeps that metadata, and the root keeps every shard's key
   with its path or reason, each index's agreement with the headers, and each
   configuration as written.
@@ -440,11 +440,11 @@ OME-NGFF readers ignore. Where each format's metadata is:
   sensing time and CRS), and each band's radiometric values on its array. Every file
   of the product is kept: a `.SAFE` directory's under `refkv_source/objects/`, but for
   those a chunk references whole, and a `.SAFE.zip` whole at `refkv_source/file`
-  ([safe §6.3](../../spec/zarrify/safe.md#63-the-source-metadata-node)).
+  ([safe §6.3](../../formats/safe/spec.md#63-the-source-metadata-node)).
 
 So a reader who needs, say, an ND2 file's objective or a DICOM series'
 acquisition parameters finds them in the hierarchy. For the NIfTI example
-in [nifti/](nifti/README.md):
+in [nifti/](../../formats/nifti/docs/README.md):
 
 ```python
 v = g.attrs["refkv_zarrified"]
@@ -467,14 +467,14 @@ only when its layout changes for some source
 ([conventions §1](../../spec/conventions.md#1-conventions)).
 The record names the source by its URL only; the archive's source table
 pins the sources (above). Each convention has a JSON Schema next to it,
-`spec/zarrify/<format>/schema.json`.
+`formats/<format>/schema.json`.
 
 ## The implementations agree
 
-`conformance/zarrify/compare.py` runs three zarrifiers on synthetic
+`tools/compare.py` runs three zarrifiers on synthetic
 files of every profile (including inputs each must reject) and on the public
 files and stores listed in
-[conformance/zarrify/](../../conformance/zarrify/) (`corpus_*.txt`),
+each format's `formats/<p>/conformance/corpus.txt`,
 and checks that their outputs are equivalent ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)):
 
 - `ref`, the reference (`conformance/zarrify/reference/cli.py`): the

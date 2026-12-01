@@ -213,7 +213,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "A group's (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#71-groups)",
+              "description": "A group's (https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#71-groups)",
               "properties": {
                 "address": {
                   "type": "integer",
@@ -359,7 +359,7 @@
             },
             {
               "type": "object",
-              "description": "A dataset's (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#72-datasets)",
+              "description": "A dataset's (https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#72-datasets)",
               "properties": {
                 "address": {
                   "type": "integer",
@@ -537,7 +537,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -574,7 +574,7 @@
         "class",
         "size"
       ],
-      "description": "An HDF5 datatype, described (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#7-source-metadata)"
+      "description": "An HDF5 datatype, described (https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#7-source-metadata)"
     },
     "nodeProperty": {
       "type": "object",

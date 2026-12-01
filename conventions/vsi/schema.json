@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the .vsi file, the stacks and the metadata tree (spec/zarrify/vsi.md §6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>)",
+              "description": "The root's: the .vsi file, the stacks and the metadata tree (formats/vsi/spec.md §6.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>)",
               "properties": {
                 "file": {
                   "type": "object",
@@ -256,7 +256,7 @@
                 },
                 "not_presented": {
                   "type": "array",
-                  "description": "The IFD images left out (spec/zarrify/vsi.md §4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>)",
+                  "description": "The IFD images left out (formats/vsi/spec.md §4.4 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>)",
                   "items": {
                     "type": "object",
                     "properties": {
@@ -302,7 +302,7 @@
             },
             {
               "type": "object",
-              "description": "A stack's image's: its properties from the tree, then its tile file's headers and levels, or its IFD (spec/zarrify/vsi.md §6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>)",
+              "description": "A stack's image's: its properties from the tree, then its tile file's headers and levels, or its IFD (formats/vsi/spec.md §6.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>)",
               "properties": {
                 "id": {
                   "type": "integer",
@@ -573,7 +573,7 @@
                 },
                 "ets": {
                   "type": "object",
-                  "description": "The tile file's SIS and ETS headers (spec/zarrify/vsi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files>)",
+                  "description": "The tile file's SIS and ETS headers (formats/vsi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#3-the-tile-files>)",
                   "properties": {
                     "key": {
                       "type": "string"
@@ -728,7 +728,7 @@
                 },
                 "ifd": {
                   "type": "object",
-                  "description": "An IFD image's IFD (spec/zarrify/vsi.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>)",
+                  "description": "An IFD image's IFD (formats/vsi/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>)",
                   "properties": {
                     "index": {
                       "type": "integer",
@@ -796,14 +796,14 @@
             },
             {
               "type": "object",
-              "description": "The macro image's: its name and IFD (spec/zarrify/vsi.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>)",
+              "description": "The macro image's: its name and IFD (formats/vsi/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>)",
               "properties": {
                 "name": {
                   "const": "macro image"
                 },
                 "ifd": {
                   "type": "object",
-                  "description": "An IFD image's IFD (spec/zarrify/vsi.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>)",
+                  "description": "An IFD image's IFD (formats/vsi/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>)",
                   "properties": {
                     "index": {
                       "type": "integer",
@@ -913,7 +913,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -937,7 +937,7 @@
     },
     "vsiField": {
       "type": "object",
-      "description": "A field of the metadata tree (spec/zarrify/vsi.md §6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>)",
+      "description": "A field of the metadata tree (formats/vsi/spec.md §6.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>)",
       "properties": {
         "tag": {
           "type": "integer",

@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the stream's parameters, derived from its frames, and the fields of its info frame and tags (spec/zarrify/mp3.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#51-the-root>)",
+              "description": "The root's: the stream's parameters, derived from its frames, and the fields of its info frame and tags (formats/mp3/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#51-the-root>)",
               "properties": {
                 "version": {
                   "enum": [
@@ -476,7 +476,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

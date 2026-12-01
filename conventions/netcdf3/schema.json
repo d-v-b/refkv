@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#61-the-root)",
+              "description": "The root's (https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#61-the-root)",
               "properties": {
                 "format": {
                   "enum": [
@@ -227,7 +227,7 @@
                 },
                 "unpresented": {
                   "type": "array",
-                  "description": "The variables not presented, in the header's order (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy)",
+                  "description": "The variables not presented, in the header's order (https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#2-the-hierarchy)",
                   "items": {
                     "type": "object",
                     "properties": {
@@ -268,7 +268,7 @@
             },
             {
               "type": "object",
-              "description": "A variable's (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#62-variables)",
+              "description": "A variable's (https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#62-variables)",
               "properties": {
                 "index": {
                   "type": "integer",
@@ -388,7 +388,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -438,7 +438,7 @@
         "count"
       ],
       "additionalProperties": false,
-      "description": "An attribute's type and value count (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#61-the-root)"
+      "description": "An attribute's type and value count (https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#61-the-root)"
     },
     "nodeProperty": {
       "type": "object",
