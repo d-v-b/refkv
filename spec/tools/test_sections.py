@@ -49,6 +49,14 @@ FORMAT = """# TIFF
 """
 
 
+@pytest.fixture(autouse=True)
+def no_git_environment(monkeypatch):
+    """Every git a test runs, the tool's own included, works on the test's repository alone, never
+    on one a git hook's environment (GIT_DIR, GIT_INDEX_FILE ...) names."""
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+
+
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     """A repository of a few documents, as sections.ROOT."""
@@ -76,10 +84,9 @@ def tag(repo: Path) -> None:
     design/HISTORY.md lists that tag and history/absent-r9, which it lacks."""
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
            "-c", "tag.gpgsign=false"]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}  # never the enclosing repository
     (repo / "SPEC.md").write_text('# Old\n\n## 3. Keys\n\n<a id="def"></a>\n', encoding="utf-8")
     for args in (["init", "-q"], ["add", "SPEC.md"], ["commit", "-q", "-m", "old"], ["tag", "history/test-r1"]):
-        subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True, env=env)
+        subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
     (repo / "SPEC.md").unlink()
     (repo / "design").mkdir()
     rows = "".join(f"| `history/{t}` | 0123456789ab | old | SPEC.md |\n" for t in ("test-r1", "absent-r9"))

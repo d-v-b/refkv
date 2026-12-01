@@ -10,3 +10,13 @@ The entries up to revision 12, with the snapshots of the specification and the
 implementation rounds' notes they cite, are [the log as it was at revision 12](https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md),
 at the tag `history/vzip-revisions` ([design/HISTORY.md](../design/HISTORY.md)).
 No revision has been made since.
+
+## Open: browser readers
+
+The first reader to run in a web browser, the Neuroglancer driver, found rules of reading
+over HTTP ([refkv.md §5.2](refkv.md#52-reading-over-http)) that a browser cannot follow: it cannot set
+`Accept-Encoding` or bound redirects, and a cross-origin response hides `ETag`,
+`Last-Modified` and `Content-Range` unless the server exposes them, so pins cannot be
+checked and a 206 response cannot be verified as written. A future revision could define a
+browser profile that permits these relaxations explicitly. The details are in
+[the log at revision 12](https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md#open-feedback-browser-readers-from-the-neuroglancer-driver).

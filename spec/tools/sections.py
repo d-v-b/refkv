@@ -17,8 +17,9 @@ and on a link (relative, or a full URL of this repository) to a document or
 heading that does not exist. A URL of a document at a tag of the records of past
 states (`https://github.com/d-v-b/refkv/blob/history/<name>/<path>#anchor`) must
 name a tag design/HISTORY.md lists, and is checked against the tag (its path and
-its anchor) where the clone has it (a CI checkout fetches no tags). A reference to another standard ("RFC 9110 §5.6.7",
-"PS3.5 §6.2.2") is not one to this repository, and stays as it is.
+its anchor) where the clone has it (CI's full clone has every pushed tag). A
+reference to another standard ("RFC 9110 §5.6.7", "PS3.5 §6.2.2") is not one to
+this repository, and stays as it is.
 """
 
 from __future__ import annotations
