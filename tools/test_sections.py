@@ -171,7 +171,7 @@ def test_check_accepts(repo):
             "[§9](https://github.com/d-v-b/refkv/blob/" "history/absent-r9/SPEC.md#nowhere)\n",
             "python/src/refkv/z.py": f"# the old §3\n# <{TAGGED}/SPEC.md#3-keys>\n",
             "spec/labels.md": "[§1 and §1.1](refkv.md#11-output-and-equivalence), [the spec, §2](refkv.md#a-spec), "
-            f"[TIFF 6.0 §8](refkv.md#4-shared), [§2]({URL}spec/refkv.md#2-the-layout)\n",
+            f"[TIFF 6.0 §8 and §9](refkv.md#4-shared), [§2]({URL}spec/refkv.md#2-the-layout)\n",
             "conformance/zarrify/reference/x.py": f"# a record's §7 <{URL}spec/refkv.md#4-shared>\n",
         },
     )

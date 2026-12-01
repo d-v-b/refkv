@@ -45,8 +45,8 @@ ROOT = paths.ROOT
 # one into the next block
 BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(?:((?:(?!<!-- /?generated).)*?)\n)?(<!-- /generated -->)",
                    re.DOTALL)
-# a marker line, of a pair or not
-MARKER = re.compile(r"^<!-- (?:generated:[\w-]+|/generated) -->$", re.MULTILINE)
+# a line that is, or looks meant to be, a marker, of a pair or not
+MARKER = re.compile(r"^[ \t]*<!--[ \t]*/?generated\b[^\n]*-->[ \t\r]*$", re.MULTILINE)
 STORED_ARRAY = paths.rel(paths.SPEC / "stored-array.md")
 ARRAY_RS = paths.rel(paths.CORE / "src" / "array.rs")
 
@@ -216,8 +216,9 @@ def render(path: str, text: str) -> str:
 
 def derived(texts: dict[str, str] | None = None) -> tuple[dict[str, str], list[str]]:
     """Each document of `texts` (by default, `documents()`) that marks a block, with its tables
-    written; and the problems: a block no renderer has, a table that does not parse, a document
-    `required` names that does not mark its block once, and a prose cell left empty."""
+    written; and the problems: a marker line that is not one of a pair (its document is then not
+    written), a block no renderer has, a table that does not parse, a document `required` names
+    that does not mark its block once, and a prose cell left empty."""
     out, problems, prose = _derived(texts)
     return out, problems + prose
 

@@ -96,6 +96,26 @@ def test_a_stray_marker():
     _, problems = tables.derived({tables.STORED_ARRAY: text})
     stray = "a marker of a generated table that is not one of a pair around a table"
     assert problems == [f"{tables.STORED_ARRAY}:1: {stray}"]
+    _, problems = tables.derived({tables.STORED_ARRAY: "Text.\n<!-- /generated --> \n"})
+    assert problems == [f"{tables.STORED_ARRAY}:2: {stray}"]
+
+
+def test_writing_with_a_problem_of_form(array_rs, monkeypatch):
+    """`tables.py` (write mode) writes nothing while a document's blocks are not in their form, and
+    writes the tables, though it fails, when only a prose cell is left empty."""
+    good = paths.template("spec", "tiff")
+    stale = block("codecs", HEADER + "| `zlib` | a stream | none | none | none | its bytes |")
+    files = {tables.STORED_ARRAY: stale, good: "No block.\n", "spec/bad.md": block("nothing", "| a |")}
+    for name, text in files.items():
+        (array_rs / name).parent.mkdir(parents=True, exist_ok=True)
+        (array_rs / name).write_text(text, encoding="utf-8")
+    read = lambda: {n: (array_rs / n).read_text(encoding="utf-8") for n in files}  # noqa: E731
+    monkeypatch.setattr(tables, "documents", read)
+    assert tables.main([]) == 1
+    assert read() == files
+    (array_rs / "spec/bad.md").write_text("No block.\n", encoding="utf-8")
+    assert tables.main([]) == 1  # skip and h264 have no prose yet
+    assert "| `skip` | " in read()[tables.STORED_ARRAY]
 
 
 @pytest.mark.usefixtures("array_rs")

@@ -611,9 +611,13 @@ def mislabeled(path: str, text: str, refs: list[Ref] | None = None) -> list[tupl
             on_main = target.startswith(URL)
             if (re.match(r"^[a-z][\w+.-]*:", target) and not on_main) or "#" not in target:
                 continue
-            words = m.group(1)
-            numbers = [t.group("id") for t in TOKEN.finditer(words)
-                       if EXTERNAL.search(words[: t.start()]) is None]
+            words, numbers, prev_external = m.group(1), [], None
+            for tok in TOKEN.finditer(words):  # another standard's, or chained after one, aside (bare_refs)
+                external = EXTERNAL.search(words[: tok.start()]) is not None or (
+                    prev_external is not None and CHAIN.match(words[prev_external.end() : tok.start()]) is not None)
+                prev_external = tok if external else None
+                if not external:
+                    numbers.append(tok.group("id"))
             if not numbers:
                 continue
             file, anchor = target.split("#", 1)
