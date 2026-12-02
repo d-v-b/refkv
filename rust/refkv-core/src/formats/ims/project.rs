@@ -225,14 +225,8 @@ pub fn plan(d: &Description) -> Plan {
     Plan { axes, units, scales, name: name.map(str::to_string), translations, omero, dtype: data_type.0, arrays, summary }
 }
 
-/// The output of the file `description` describes, through refkv's plan of it (`plan`).
-pub fn project(ir: &Ir, description: &crate::formats::hdf5::description::Description, url: &str) -> crate::error::Res<Out> {
-    let description = crate::formats::ims::own(description)?;
-    project_planned(ir, description, plan(description), url)
-}
-
 /// The output of the file `description` describes, through refkv's plan of it, `planned`.
-pub fn project_planned(ir: &Ir, description: &Description, planned: Plan, url: &str) -> crate::error::Res<Out> {
+pub fn project(ir: &Ir, description: &Description, planned: Plan, url: &str) -> crate::error::Res<Out> {
     let axes = &planned.axes;
     let name = planned.name.as_ref().map_or(J::Null, |n| json!(n));
     let mut ome = image_ome(axes, &planned.units, &planned.scales, Some(&name), planned.translations.as_deref())?;

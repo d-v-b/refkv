@@ -512,15 +512,14 @@ says what to write in each, in order.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
 H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container's module
-defines in `refine.rs` the hooks its parser asks a refinement, the trait `Refine`, and the
-refinement's module implements it as its `Refinement`. The core's `build.rs` lists each container's
+defines in `refine.rs` the hooks it asks a refinement, the trait `Refine`, and the refinement's
+module implements it as its `Refinement`. The core's `build.rs` lists each container's
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
 `refine.rs`; so the container's module imports no refinement, and a refinement imports its
-container. There is no `families/` directory. Two places in the core still name refinements: Zarr
-v2's description, whose `Profile` has a variant for OME-Zarr, so that a second refinement of Zarr v2
-would add its own; and `src/project/`, where `zarr2_nodes` calls `formats::ome_zarr`, `tiled`
-imports QPTIFF's plan, and `project/mod.rs` finds the OME image of a TIFF-family or IMS input by the
-profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459), Leftovers).
+container. There is no `families/` directory. The container's projection names no refinement
+either: the plan of a Zarr v2 store asks the refinement that claimed it for its layer
+(`Refine::layer`), and an OME image a host asks for apart is the format's own convention's
+(`Convention::gives_ome_image`).
 
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
@@ -549,11 +548,12 @@ or the package's modules, not kept by hand. Generated lists include:
 `docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
 
 Not every list is generated yet. Some are still kept by hand, for example the format examples in the
-`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, the CLIs'
-usage texts, `ome_image`'s match on profile names in `src/project/mod.rs`, and Python's `IMAGES`
-(`refkv.layouts.examples.ome_zarr_06`), which names the same profiles as that match. These are
-examples, not a complete list; [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work
-(steps 4, 10 and 12, and Leftovers).
+`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, and the
+CLIs' usage texts. These are examples, not a complete list;
+[#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
+Leftovers). A layout plugin's `formats` that names profiles, such as that of the example
+`refkv.layouts.examples.ome_zarr_06`, is not one of these: it says which conventions its author
+wrote the layout for, so a format does not join it by existing.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
