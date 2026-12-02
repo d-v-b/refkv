@@ -693,6 +693,7 @@ It is a JSON object with these members:
 | `fields` | each field of each message, in the file's order, below |
 | `grids` | each field's grid once, by its key: `template`, `points`, `nx`, `ny` (a reduced grid's longest row and its rows), `scan`, the scanning mode; `earth` (`radius`, or `a` and `inverse_flattening`) and `projection` (by its `kind`, with the angles and lengths of [§2.4](#24-grids)) where the parser interprets them, else null |
 | `reads` | the parser's own count: `batches`, its rounds of reads |
+| `ignored` | read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 
 A field is an object:
 
