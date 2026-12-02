@@ -497,7 +497,7 @@ says what to write in each, in order.
   `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's output), `routines.rs`
   (the coding routines), `rules.rs` and `expr.rs` (the source model schema's checker and its
   expressions), `error.rs` (the core's error), `wasm.rs` (the wasm32 hosts' C-ABI) and
-  `zarr_stored.rs` (Zarr's stored arrays, family code below), under `lib.rs`.
+  `zarr_stored.rs` (Zarr's stored arrays, a shared helper below), under `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
@@ -510,14 +510,23 @@ says what to write in each, in order.
   repository's tooling and its tests.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
-H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). The
-container's module defines in `refine.rs` the hooks its parser asks a refinement, the trait
-`Refine`, and the refinement's module implements it as its `Refinement`. The core's `build.rs`
-lists each container's refinements from the registry (`crate::formats::refinements`), so a
-refinement imports its container, never the reverse, and there is no `families/` directory. Code
-that formats of no one container share is named for its role: the core's `zarr_stored.rs`, and
-`src/project/`'s `hdf5_nodes`, `zarr2_nodes`, `zarr3_nodes`, `tiled`, `window`, `audio` and
-`contiguous`.
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container whose
+module has a `refine.rs` (TIFF's and Zarr v2's; HDF5's comes with
+[d-v-b/refkv#505](https://github.com/d-v-b/refkv/pull/505), and its parser names IMS and H5J until
+then) defines there the hooks its parser asks a refinement, the trait `Refine`, and the
+refinement's module implements it as its `Refinement`. The core's `build.rs` lists each such
+container's refinements from the registry (`crate::formats::refinements`), so the container's
+module imports no refinement, and a refinement imports its container. There is no `families/`
+directory. `src/project/` does not follow this yet: `zarr2_nodes` calls `formats::ome_zarr`,
+`tiled` imports QPTIFF's plan, and `project/mod.rs` finds the OME image of a TIFF-family or IMS
+input by the profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459),
+Leftovers).
+
+**Shared helpers.** Code several formats use, of one family or of several, is named for its role:
+the core's `zarr_stored.rs` (Zarr v2 and v3), and `src/project/`'s `hdf5_nodes`, `zarr2_nodes`,
+`zarr3_nodes`, `tiled`, `window`, `audio` and `contiguous`. Some is still in one format's module
+and imported from there by another's, such as `formats::hdf5::types` by HDF4 and NetCDF-3 (#459,
+Leftovers).
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, never kept by hand:

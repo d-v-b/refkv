@@ -23,8 +23,8 @@ include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 
 /// The format families: each container's refinements (the profiles whose registry `chosen_by`
 /// names it), which its parser asks, by the hooks its module's `refine.rs` defines, whether the
-/// input is theirs; so no container names a refinement, and a refinement imports its container,
-/// never the reverse (build.rs).
+/// input is theirs; so the parser of a container with a `refine.rs` names no refinement, and its
+/// module imports none, while a refinement imports its container (build.rs).
 pub mod refinements {
     include!(concat!(env!("OUT_DIR"), "/refinements.rs"));
 }

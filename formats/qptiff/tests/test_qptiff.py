@@ -1,4 +1,4 @@
-"""QPTIFF on the IR (formats/qptiff/spec.md): the Rust TIFF parser's QPTIFF variant and the
+"""QPTIFF on the IR (formats/qptiff/spec.md): the Rust TIFF parser with QPTIFF's refinement and the
 QPTIFF projection on the synthetic fixtures: every accepted file is a valid IR that covers its
 source, its levels read through zarr equal what tifffile decodes, its layout (channels, levels in
 tiles and strips, omero, scale and position) is the convention's, and each input the profile

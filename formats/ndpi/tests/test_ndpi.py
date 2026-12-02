@@ -1,4 +1,4 @@
-"""NDPI on the IR (formats/ndpi/spec.md): the Rust TIFF parser's NDPI variant and the
+"""NDPI on the IR (formats/ndpi/spec.md): the Rust TIFF parser with NDPI's refinement and the
 NDPI projection against the frozen profile, the references to the file, the header's data sources, and
 the hostile probes (gen_probes.py)."""
 
