@@ -3,7 +3,7 @@
 What the LIF parser describes as stored arrays ([stored-array.md](../../spec/stored-array.md)), part of [the LIF profile](spec.md).
 
 Every image of a LIF, LOF or LIFEXT file
-([lif.md §2.3](spec.md#23-images)) is a stored array, keyed by the element that
+([lif.md §2.3](spec.md#23-images)) that the plan accepts is a stored array, keyed by the element that
 holds the XML that declares it, a kind of element that may declare several arrays: `header/xml`,
 or, of a LOF, `description/xml`, with the array's index among that XML's, in document order. An
 image the plan rejects may have no stored array ([the profile §9](spec.md#9-the-description)), and

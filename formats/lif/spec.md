@@ -889,8 +889,10 @@ plan's.
 What the parser still decides:
 
 - The IR's data of a memory block is the first image's that names it, and that image's stored
-  array is made where its dimensions and channels are integers; the plan rejects an image whose are
-  not, or which shares its block.
+  array is made where it has at least one dimension and one channel, and their `NumberOfElements`
+  (at least 1), `BytesInc` and `Resolution` (1 to 64) are integers. Any other image has none, and
+  the plan rejects it: one whose attributes are not so, one that names no memory block of the file,
+  and one that shares its block with an earlier image.
 
 # Part 3. The convention's general rules
 
