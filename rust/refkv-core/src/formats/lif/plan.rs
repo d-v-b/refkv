@@ -4,8 +4,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>), made from the
 //! parser's description alone (§9 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>):
 //! each image's checks (§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#73-rejection>),
-//! its data type, channels, axes, fields, bands, scales and units, the memory block its planes
-//! lie in, and its source metadata; of a project, the walk over its documents, which images it
+//! its data type, channels, axes, fields, bands, scales and units, where its data starts, and its
+//! source metadata; of a project, the walk over its documents, which images it
 //! presents, and the LOFs no image uses. These are decisions of refkv's convention, which the
 //! description does not hold.
 
@@ -57,8 +57,8 @@ pub struct NotPresented {
 /// An image's plan (formats/lif/spec.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement> and §4.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#43-image-arrays>): its name,
-/// source metadata and array, its channels' colors and bits, its planes and bands, the memory
-/// block its planes lie in, its fields and their tiles, and its scales and units.
+/// source metadata and array, its channels' colors and bits, its planes and bands, where its
+/// data starts, its fields and their tiles, and its scales and units.
 #[derive(Clone, Debug)]
 pub struct ImagePlan {
     /// its element's `Name`, or of a project's image its document's
@@ -87,9 +87,8 @@ pub struct ImagePlan {
     pub row: u64,
     pub y_stride: u64,
     pub band: u64,
-    /// where the image's data starts, and the memory block (its index) that holds it
+    /// where the image's data starts
     pub base: u64,
-    pub block: usize,
     /// the bytes of the block the image needs
     pub end: u64,
     /// the field dimensions' DimIDs, and each field's indexes and offset
@@ -235,7 +234,7 @@ fn images(d: &Description, offset: u64) -> crate::error::Res<(Vec<ImagePlan>, u6
         )?;
         let b = block.ok_or_else(|| Error::internal("no block"))?;
         named[b] = Some(k);
-        f.place(blocks[b].data + offset, b);
+        f.place(blocks[b].data + offset);
         series += f.fields.len() as u64;
         rules.check("series", rules::env([("count", num(series as f64))]))?;
         out.push(image_plan(im, f, k));
@@ -330,7 +329,6 @@ struct Layout {
     /// the bytes of the block the image needs
     end: u128,
     base: u64,
-    block: usize,
 }
 
 impl Layout {
@@ -475,16 +473,14 @@ impl Layout {
             resolution,
             end,
             base: 0,
-            block: 0,
         })
     }
 
     /// The fields' offsets and the band height (formats/lif/spec.md §3.4
     /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#34-rows-and-bands>), once
     /// the image is known to lie within its block, whose data starts at `base`.
-    fn place(&mut self, base: u64, block: usize) {
+    fn place(&mut self, base: u64) {
         self.base = base;
-        self.block = block;
         let count: u64 = self.field_dims.iter().map(|d| d.2).product();
         self.fields = (0..count)
             .map(|f| {
@@ -577,7 +573,6 @@ fn image_plan(im: &Image, f: Layout, k: usize) -> ImagePlan {
         y_stride: f.y_stride,
         band: f.band,
         base: f.base,
-        block: f.block,
         end: f.end as u64,
         field_dims: f.field_dims.iter().map(|d| d.1).collect(),
         fields: f.fields,

@@ -405,7 +405,7 @@ fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
                     });
                 }
                 count += chunks.len() as u64;
-                contiguous::emit(&mut refs, chunks, (0, 0, 0), copied, &[&p], |c| c, &mut zeros)?;
+                contiguous::emit(&mut refs, chunks, copied, &[&p], |c| c, &mut zeros)?;
             }
             None => {
                 let (offset, stride, length, records) = match a.store {
@@ -416,7 +416,7 @@ fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
                 for r in 0..records {
                     let at = r.checked_mul(stride).and_then(|o| o.checked_add(offset)).ok_or_else(|| Error::internal("a record past 2^64 bytes"))?;
                     let coords = std::iter::once(r).chain(shape.iter().skip(1).map(|_| 0));
-                    refs.chunk(key(&p, coords), 0, 0, 0, Some(vec![Part::Src(at, length)]))?;
+                    refs.chunk(key(&p, coords), vec![Part::Src(at, length)])?;
                     count += 1;
                 }
             }

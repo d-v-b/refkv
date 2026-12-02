@@ -7,8 +7,6 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>) has the same
 //! images, whose memory blocks are in the LOFs of a store IR.
 
-use crate::error::Error;
-
 use super::store::object_key;
 use crate::host::urls::object_url;
 use super::key;
@@ -18,7 +16,6 @@ use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declare, full_window, group_doc, image_ome, omero_channel, omero_json, transpose_codec, Out, Part};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
-use std::collections::HashMap;
 
 /// The longest image name, in UTF-8 bytes, an image's `name` takes, and the most channels its
 /// `omero` lists (formats/lif/spec.md §4.2
@@ -27,23 +24,6 @@ const MAX_NAME: usize = 256;
 const MAX_OMERO: usize = 64;
 /// The DimID of a mosaic's tiles.
 const MOSAIC: u64 = 10;
-
-/// The data element of each memory block of the file at element `file` (the root of a file IR, a
-/// LOF's object in a store IR), by the block's index: (start, length, form).
-fn block_data(ir: &Ir, file: u32) -> HashMap<u64, (u64, u64, u32)> {
-    let mut out = HashMap::new();
-    for &b in ir.children(file) {
-        if ir.names.get(ir.name[b as usize]) != "blocks/" {
-            continue;
-        }
-        for &c in ir.children(b) {
-            if let Some(f) = ir.form_id(c).filter(|_| ir.name_of(c) == "data") {
-                out.insert(ir.nidx[b as usize], (ir.start[c as usize], ir.len[c as usize], f));
-            }
-        }
-    }
-    out
-}
 
 /// A series image's name: its element's Name, and its field when the element has several.
 fn image_name(name: Option<&str>, field: Option<(&str, usize)>) -> J {
@@ -67,7 +47,7 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
     }
     bioformats2raw(&mut out, "lif", url, own, series as usize, series > 0);
     let mut refs = Refs::new(ir, out);
-    let chunks = images(ir, &plan.images, &mut refs)?;
+    let chunks = images(&plan.images, &mut refs)?;
     let mut out = refs.out;
     out.summary = json!({"version": plan.version, "images": plan.images.len(), "series": series,
                          "blocks": description.blocks.len(), "chunks": chunks});
@@ -88,7 +68,7 @@ pub fn project_set(ir: &Ir, description: &SetDescription, plan: &SetPlan, url: &
     let named = object_url(url, &description.named_key);
     bioformats2raw(&mut out, "lif", &named, own, series as usize, series > 0);
     let mut refs = Refs::new(ir, out);
-    let chunks = images(ir, &plan.images, &mut refs)?;
+    let chunks = images(&plan.images, &mut refs)?;
     let mut out = refs.out;
     // a LOF no image uses: still a source, as an object nothing else uses (formats/lif/spec.md §8.2
     // <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)
@@ -102,16 +82,12 @@ pub fn project_set(ir: &Ir, description: &SetDescription, plan: &SetPlan, url: &
 }
 
 /// Each image of the plan: its groups and arrays, and its chunks' references; the chunks.
-fn images(ir: &Ir, images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u64> {
-    let file_blocks = if ir.store { HashMap::new() } else { block_data(ir, 0) };
+fn images(images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u64> {
     let mut s = 0u64;
     let mut chunks = 0u64;
     for im in images {
         // in a store IR, the LOF that holds its block
-        let object = im.object;
-        let lof_blocks = object.map(|e| block_data(ir, e));
-        let blocks = lof_blocks.as_ref().unwrap_or(&file_blocks);
-        if let Some(e) = object {
+        if let Some(e) = im.object {
             refs.in_object_of(e);
         }
         let axes = im.axes.as_slice();
@@ -142,7 +118,6 @@ fn images(ir: &Ir, images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u
         let units = &im.units;
         let field_dims = &im.field_dims;
         let word = if *field_dims == [MOSAIC] { "tile" } else { "field" };
-        let (start, length, form) = *blocks.get(&(im.block as u64)).ok_or_else(|| Error::internal("an image's block has no data"))?;
         let offsets = &im.offsets;
         let ((nt, st), (nz, sz)) = (im.t, im.z);
         let (rows, row, y_stride, band) = (im.rows, im.row, im.y_stride, im.band);
@@ -196,7 +171,7 @@ fn images(ir: &Ir, images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u
                         (0..band).map(|r| Part::Src(first + r * y_stride, row)).collect()
                     };
                     let k = key(&prefix, coords.iter().copied().chain([j, 0]));
-                    refs.chunk(k, start, length, form, Some(parts))?;
+                    refs.chunk(k, parts)?;
                     chunks += 1;
                 }
             }

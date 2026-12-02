@@ -97,8 +97,7 @@ pub fn project(ir: &Ir, planned: &Plan, url: &str, copied: &Copied, chunking: &C
         // a chunk of rank 0 is `<path>/c` (§8.3
         // <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>)
         let prefix = if a.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
-        let form = a.data.and_then(|d| ir.form_id(d)).unwrap_or(0);
-        contiguous::emit(&mut refs, chunks, (a.offset, a.length, form), copied, &[&prefix], |k| k, &mut zeros)?;
+        contiguous::emit(&mut refs, chunks, copied, &[&prefix], |k| k, &mut zeros)?;
     }
     let mut out = refs.out;
     let mut unpresented: BTreeMap<String, u64> = BTreeMap::new();
@@ -164,7 +163,7 @@ pub fn project_store(ir: &Ir, planned: &StorePlan, url: &str) -> crate::error::R
                 }).collect();
                 let k = super::key(&prefix, c.into_iter());
                 check_key(&k)?;
-                refs.chunk(k, a.offset, a.length, 0, Some(parts))?;
+                refs.chunk(k, parts)?;
                 chunks_total += 1;
             }
         }

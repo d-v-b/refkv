@@ -329,18 +329,14 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     for (is_image, own, node_arrays) in all_arrays {
         for node in node_arrays {
             let mut doc = node_doc(&node, stream);
-            let Node { path, data_type, shape, element, grid, chunks, .. } = node;
+            let Node { path, data_type, shape, grid, chunks, .. } = node;
             if is_image {
                 declare_array(&mut doc, PROFILE, own.clone());
             }
             refs.out.json(&format!("{path}/zarr.json"), &doc);
             summary_arrays.push(json!({"path": path, "shape": shape, "dataType": data_type, "chunkShape": grid}));
-            let (start, length, form) = match element {
-                Some(e) => (ir.start[e as usize], ir.len[e as usize], ir.form_id(e).ok_or_else(|| Error::internal("the data has no form"))?),
-                None => (0, 0, 0),
-            };
             count += chunks.len();
-            contiguous::emit(&mut refs, chunks, (start, length, form), copied, &[&format!("{path}/c/")], |c| c, &mut zeros)?;
+            contiguous::emit(&mut refs, chunks, copied, &[&format!("{path}/c/")], |c| c, &mut zeros)?;
         }
     }
     // the tile-compressed images (§3.3
@@ -359,7 +355,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
             let mut parts = refs.parts(start, length, form)?;
             parts.insert(0, Part::Lit(prefix));
             count += 1;
-            refs.chunk(key(&format!("{path}/c/"), coords), start, length, form, Some(parts))?;
+            refs.chunk(key(&format!("{path}/c/"), coords), parts)?;
         }
     }
     let mut out = refs.out;

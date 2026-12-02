@@ -120,11 +120,12 @@ pub fn padded(mut parts: Vec<Part>, zeros: &mut Zeros, out: &mut Out) -> crate::
     Ok(parts)
 }
 
-/// Writes `chunks`, cut from the element `(start, length, form)`: the i-th at the key of each of
-/// `prefixes` and `coords` of its coordinates (`project::key`). A chunk of ranges is a reference,
-/// charged to the budget at the first key and the same ranges, not charged, at the others, its zero padding a range of the output's zero data source `zeros`; a copied chunk is
-/// its bytes of `copied` then its zero padding, and a chunk of bytes its bytes, at every key.
-pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, (start, length, form): (u64, u64, u32), copied: &Copied,
+/// Writes `chunks`: the i-th at the key of each of `prefixes` and `coords` of its coordinates
+/// (`project::key`). A chunk of ranges is a reference, charged to the budget at the first key and
+/// the same ranges, not charged, at the others, its zero padding a range of the output's zero data
+/// source `zeros`; a copied chunk is its bytes of `copied` then its zero padding, and a chunk of
+/// bytes its bytes, at every key.
+pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, copied: &Copied,
             prefixes: &[&str], coords: impl Fn(Vec<u64>) -> Vec<u64>, zeros: &mut Zeros) -> crate::error::Res<()> {
     for (c, chunk) in chunks {
         let c = coords(c);
@@ -134,7 +135,7 @@ pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, (start, length, for
             Chunk::Ranges(parts) => {
                 let parts = padded(parts, zeros, &mut refs.out)?;
                 let same = (!rest.is_empty()).then(|| parts.clone());
-                refs.chunk(first.clone(), start, length, form, Some(parts))?;
+                refs.chunk(first.clone(), parts)?;
                 for k in rest {
                     refs.out.refs(k, same.clone().unwrap_or_default());
                 }
@@ -175,8 +176,8 @@ mod tests {
         let a = vec![(vec![0], Chunk::Ranges(vec![Part::Src(0, 8)])), (vec![1], Chunk::Ranges(vec![Part::Src(8, 2), Part::Lit(vec![0; 6])]))];
         let b = vec![(vec![0], Chunk::Ranges(vec![Part::Src(10, 4), Part::Lit(vec![0; 2])])), (vec![1], Chunk::Ranges(vec![Part::Src(14, 4), Part::Lit(vec![7])]))];
         let mut zeros = Zeros::of(a.iter().chain(&b));
-        emit(&mut refs, a, (0, 10, 0), &Copied::new(), &["a/c/", "d/c/"], |c| c, &mut zeros).unwrap();
-        emit(&mut refs, b, (10, 8, 0), &Copied::new(), &["b/c/"], |c| c, &mut zeros).unwrap();
+        emit(&mut refs, a, &Copied::new(), &["a/c/", "d/c/"], |c| c, &mut zeros).unwrap();
+        emit(&mut refs, b, &Copied::new(), &["b/c/"], |c| c, &mut zeros).unwrap();
         let got: Vec<(&str, &[Part])> = refs.out.refs.iter().map(|(k, p)| (k.as_str(), p.as_slice())).collect();
         assert_eq!(got, vec![
             ("a/c/0", &[Part::Src(0, 8)][..]),
@@ -197,7 +198,7 @@ mod tests {
         let mut refs = Refs::new(&ir, Out::new("u"));
         let mut zeros = Zeros::of(&[(vec![0], Chunk::Ranges(vec![Part::Src(0, 2), Part::Lit(vec![0; 2])]))]);
         let wider = vec![(vec![0], Chunk::Ranges(vec![Part::Src(0, 2), Part::Lit(vec![0; 6])]))];
-        let got = emit(&mut refs, wider, (0, 2, 0), &Copied::new(), &["a/c/"], |c| c, &mut zeros);
+        let got = emit(&mut refs, wider, &Copied::new(), &["a/c/"], |c| c, &mut zeros);
         assert_eq!(got, Err(Error::internal("a chunk's padding is past the zero data source")));
         assert!(refs.out.data.is_empty());
     }

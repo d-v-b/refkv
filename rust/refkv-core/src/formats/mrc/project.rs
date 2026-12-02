@@ -280,15 +280,12 @@ pub(crate) fn image(ir: &Ir, description: &Description, plan: &Plan) -> crate::e
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#4-the-image>).
 pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let Image { ome, own, array, summary, .. } = image(ir, description, &plan)?;
-    let (_, data) = parts(ir, description)?;
-    let (offset, form) = (ir.start[data as usize], ir.form_id(data).ok_or_else(|| Error::internal("the data has no form"))?);
-    let length = ir.len[data as usize];
     let mut out = Out::new(url);
     out.json("zarr.json", &root_json(ome, "mrc", url, Some(J::Object(own))));
     out.json("0/zarr.json", &array);
     let mut refs = Refs::new(ir, out);
     let mut zeros = contiguous::Zeros::of(&plan.chunks);
-    contiguous::emit(&mut refs, plan.chunks, (offset, length, form), copied, &["0/c/"], |c| c, &mut zeros)?;
+    contiguous::emit(&mut refs, plan.chunks, copied, &["0/c/"], |c| c, &mut zeros)?;
     let mut out = refs.out;
     out.summary = summary;
     Ok(out)

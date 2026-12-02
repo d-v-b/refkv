@@ -50,11 +50,8 @@ struct Cut {
     chunks: Vec<(Vec<u64>, Chunk)>,
 }
 
-/// refkv's plan of a file or a pair: the voxel data's range (a pair's in its image file) and its
-/// cut, made once for `reads` and once for `project`.
+/// refkv's plan of a file or a pair: the cut of the voxel data, made once for `reads` and once for `project`.
 pub struct Plan {
-    /// the voxel data's (offset, length): in the IR's source, or a pair's image file
-    pub voxels: (u64, u64),
     /// the array's axes
     pub axes: Vec<&'static str>,
     /// the voxels' axes in file order, and their sizes
@@ -76,7 +73,7 @@ pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::e
         None => (ir.start[voxels as usize], ir.len[voxels as usize]),
     };
     let Cut { axes, stored, shape, item, grid, chunks } = cut(&h, (vox, length), description.gzip.is_some(), chunking)?;
-    Ok(Plan { voxels: (vox, length), axes, stored, shape, item, grid, chunks })
+    Ok(Plan { axes, stored, shape, item, grid, chunks })
 }
 
 fn cut(h: &Header, (vox, length): (u64, u64), gzipped: bool, chunking: &Chunking) -> crate::error::Res<Cut> {
@@ -137,9 +134,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     let (raw, voxels) = parts(ir, description)?;
     let version = description.version;
     let h = header(raw, version);
-    let form = ir.form_id(voxels).ok_or_else(|| Error::internal("the voxels have no form"))?;
     let data_key = description.data_key.as_deref();
-    let (vox, length) = plan.voxels;
     let dim: Vec<i64> = h.values("dim").iter().map(|x| x.i()).collect();
     let c = if dim[0] >= 5 { dim[5] as u64 } else { 1 };
     let spec = &crate::rules::of("nifti").table("datatypes")[h.get("datatype").i().to_string()];
@@ -278,7 +273,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     refs.in_object_of(voxels);
     let mut zeros = contiguous::Zeros::of(&chunks);
     // the chunks' coordinates in the array's axis order
-    contiguous::emit(&mut refs, chunks, (vox, length, form), copied, &["0/c/"], |c| axes.iter().map(|a| c[pos(a)]).collect(), &mut zeros)?;
+    contiguous::emit(&mut refs, chunks, copied, &["0/c/"], |c| axes.iter().map(|a| c[pos(a)]).collect(), &mut zeros)?;
     let mut out = refs.out;
     let sizes: Map<String, J> = axes.iter().map(|a| (a.to_string(), json!(shape_of(a)))).collect();
     // whether the extender says extensions follow; a pair's header file may have none

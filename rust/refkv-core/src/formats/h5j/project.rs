@@ -217,9 +217,8 @@ pub fn project(ir: &Ir, h: &Plan, url: &str) -> crate::error::Res<Out> {
         let codecs = stream_codec(format, Some(setup), Some("y"));
         let doc = rectilinear_array_json(&shape, data_type, &json!([grid_lengths(&lengths), hgt, w]), codecs, &AXES);
         refs.out.json(&format!("{name}/0/zarr.json"), &doc);
-        let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a sample has no form"))?;
-        for (q, (_, (o, len), parts)) in cut.into_iter().enumerate() {
-            refs.chunk(format!("{name}/0/c/{q}/0/0"), o, len, form, Some(parts))?;
+        for (q, (_, parts)) in cut.into_iter().enumerate() {
+            refs.chunk(format!("{name}/0/c/{q}/0/0"), parts)?;
         }
         summary.push(json!({"name": name, "path": format!("{name}/0"), "frames": count, "chunkFrames": chunk, "chunks": lengths.len()}));
     }

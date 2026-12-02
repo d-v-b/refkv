@@ -1266,14 +1266,14 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
                             p => parts.push(p),
                         }
                     }
-                    refs.chunk(chunk_key(path, &coords), 0, 0, 0, Some(parts))?;
+                    refs.chunk(chunk_key(path, &coords), parts)?;
                     count += 1;
                 }
             }
             Store::Whole(segs) => {
                 let total: u64 = segs.iter().map(|s| s.1).sum();
                 let parts = parts_of(segs, 0, total, &mut zeros, &mut refs.out)?;
-                refs.chunk(chunk_key(path, &vec![0; a.shape.len()]), 0, 0, 0, Some(parts))?;
+                refs.chunk(chunk_key(path, &vec![0; a.shape.len()]), parts)?;
                 count += 1;
             }
             Store::Chunked { chunks, .. } => {
@@ -1281,7 +1281,7 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
                     let segs = &ch.segments;
                     let total: u64 = segs.iter().map(|s| s.1).sum();
                     let parts = parts_of(segs, 0, total, &mut zeros, &mut refs.out)?;
-                    refs.chunk(chunk_key(path, &ch.at), 0, 0, 0, Some(parts))?;
+                    refs.chunk(chunk_key(path, &ch.at), parts)?;
                     count += 1;
                 }
             }
