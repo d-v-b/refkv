@@ -86,5 +86,5 @@ def test_a_jar_no_server_has(tmp_path, server):
 
 
 def test_a_malformed_url(tmp_path):
-    with pytest.raises(ValueError, match="not a URL: 'https://a.test/9.0 rc2.jar'"):
+    with pytest.raises(ValueError, match=r"not a URL: 'https://a\.test/9\.0 rc2\.jar'"):
         fetch(tmp_path / "x.jar", ("https://a.test/9.0 rc2.jar",), SHA)
