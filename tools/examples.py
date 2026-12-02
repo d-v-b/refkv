@@ -26,7 +26,9 @@ from pathlib import Path
 
 import paths
 
-TIMEOUT = 420  # seconds, of one run of one example, uv's building of its environment included
+# seconds, of one run of one example, uv's building of its environment included: twice what the slowest took on a
+# GitHub runner (152), and less than refkv tries a server that never answers for (378), so that this is a timeout
+TIMEOUT = 300
 
 
 def requirement(script: str, wheel: Path) -> str:

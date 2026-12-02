@@ -73,7 +73,8 @@ jobs:
   examples:
     # each format's example as a user runs it, with this commit's refkv, so that a change on main that
     # breaks one shows here; so does an outage of an example's server (tools/examples.py).
-    # About 11 minutes, but two runs of 6 for each example whose server hangs, and the others still run
+    # About 11 minutes. The limit is a backstop: every example may use both its runs to the end of their own limit
+    # (tools/examples.py; test_examples.py's test_the_jobs_limit)
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:

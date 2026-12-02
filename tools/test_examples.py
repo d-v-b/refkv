@@ -1,6 +1,7 @@
 """tools/examples.py: what it runs, and what fails the run."""
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -56,8 +57,8 @@ def test_verdict(tmp_path, monkeypatch, example):
         ([0], ("ok", "")),
         ([1, 0], ("retried", "its first run ended with status 1, its second passed")),
         ([1, 2], ("failed", "it ended with status 1, then with status 2")),
-        ([1, None], ("failed", "it ended with status 1, then ran past 420 s")),
-        ([None], ("failed", "it ran past 420 s")),
+        ([1, None], ("failed", "it ended with status 1, then ran past 300 s")),
+        ([None], ("failed", "it ran past 300 s")),
     ]
     for statuses, want in cases:
         left = iter(statuses)
@@ -95,6 +96,16 @@ def test_main(tmp_path, monkeypatch, capsys):
     said = capsys.readouterr().out
     assert "ok: 1\nretried: 0\nfailed: 2\nfailed: a: twice\nfailed: b: KeyError: 'b'\n" in said
     assert "::error title=The a example failed::twice" in said
+
+
+def test_the_jobs_limit():
+    """The nightly's job outlasts two runs (test_verdict) of every example to its limit, with 20 minutes for the
+    rest, and GitHub gives a job 360. Where an example is one too many, TIMEOUT has to be less."""
+    job = re.search(r"^  examples:\n(?:(?:    .*)?\n)*?    timeout-minutes: (\d+)\n",
+                    (paths.ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8"), re.MULTILINE)
+    assert job is not None
+    count = sum((docs / "example.py").is_file() for docs in paths.each("docs").values())
+    assert count * 2 * examples.TIMEOUT / 60 + 20 <= int(job.group(1)) <= 360
 
 
 def test_requirement():
