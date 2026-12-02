@@ -258,6 +258,11 @@
       "message": "the document \"_edge_reject_lif_xlef_not_utf8_/Solo.xlif\" is not UTF-8"
     },
     {
+      "test": "edge_reject_lif_xlef_nul",
+      "input": "edge_reject_lif_xlef_nul.xlef",
+      "message": "the name \".%5CSo%00lo.xlif\" of a Reference in \"edge_reject_lif_xlef_nul.xlef\" is not a path below the named file's directory"
+    },
+    {
       "test": "edge_reject_lif_xlef_outside",
       "input": "edge_reject_lif_xlef_outside.xlef",
       "message": "the name \"..%5CSolo.xlif\" of a Reference in \"edge_reject_lif_xlef_outside.xlef\" is not a path below the named file's directory: zarrify the file at the top of the set"
