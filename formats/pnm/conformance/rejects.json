@@ -105,7 +105,7 @@
     {
       "test": "pnm_reject_raster_huge",
       "input": "pnm_reject_raster_huge.ppm",
-      "message": "the 11068046444115050504557742690310-byte raster at 45 is outside the 46-byte file"
+      "message": "the 340282366920938463463374607431768211455-byte raster at 57 is outside the 58-byte file"
     },
     {
       "test": "pnm_reject_two_images",
@@ -115,7 +115,7 @@
     {
       "test": "pnm_reject_two_images_apart",
       "input": "pnm_reject_two_images_apart.pgm",
-      "message": "another image follows the first, at 15: a file of several images is not supported"
+      "message": "another image follows the first, at 73: a file of several images is not supported"
     },
     {
       "test": "pnm_reject_two_images_far",

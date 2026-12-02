@@ -19,4 +19,5 @@ description's `elements.header` is that element's id ([pnm.md §8.5](spec.md#85-
 - **The chain** is empty: the raster is as it is.
 - **The grid** is dense: PNM has no fill value.
 
-A file of several images is rejected, so none has a second array.
+A file of several images is rejected ([pnm.md §8.2](spec.md#82-checks) says which bytes after the raster
+tell), so none has a second array.

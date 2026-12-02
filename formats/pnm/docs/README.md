@@ -99,7 +99,9 @@ Rejected, with the reason:
 
 - Plain (text) PBM, PGM and PPM (`P1`, `P2`, `P3`), binary PBM (`P4`) and PAM (`P7`).
 - A maxval other than 255 and 65535.
-- A file of several images, and one whose samples do not all fit in it.
+- A file of several images, and one whose samples do not all fit in it. An
+  image after 62 or more bytes of whitespace is not found: those bytes are read
+  as no part of the image, and stay in the file.
 
 ### In the browser
 

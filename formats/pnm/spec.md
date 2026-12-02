@@ -307,14 +307,15 @@ The input is rejected when one of these holds, checked in this order:
 - **Maxval.** It is not in the table of [§3](#3-data-types): `the maxval <maxval> is not 255 or 65535,
   the two the profile reads`.
 - **Raster.** With `n` the header's length and `B = height × width × s × b` (2^128 − 1 where that is
-  more), `s` a pixel's samples, `n + B` is more than 2^53 − 1 or than the file's size: `the <B>-byte raster at <n> is outside
-  the <size>-byte file`.
+  more), `s` a pixel's samples, `n + B` is more than 2^53 − 1 or than the file's size: `the <B>-byte
+  raster at <n> is outside the <size>-byte file`.
 - **Another image.** Of the first 64 bytes after the raster (or those there are), the ones after any
   whitespace begin with a Netpbm signature, as [§8.1](#81-the-header) says a file's do: `another image
   follows the first, at <its offset>: a file of several images is not supported`. The Netpbm documents
   allow no bytes between images, but Netpbm's programs skip whitespace there (`pm_nextimage` in
-  `pmfileio.c`). Any other bytes after the raster are not an image, and change nothing: the documents
-  say that most tools ignore what follows the first image.
+  `pmfileio.c`), as much of it as there is: an image after 62 bytes of it or more is not found, and is
+  among the bytes after the raster. Those change nothing: the documents say that most tools ignore what
+  follows the first image.
 
 ### 8.3 Chunks
 

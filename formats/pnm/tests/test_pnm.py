@@ -24,12 +24,12 @@ TOUCHING = "pnm_comments_touching.pgm"
 # the files netpbmfile does not read: that one, and those whose header is longer than the 4096 bytes it looks
 # for it in
 BY_PILLOW = {"pnm_long_comment.pgm", "pnm_header_window.pgm", "pnm_header_limit.pgm", TOUCHING}
-# (the batches, the bytes) the run reads of a file: the first 64 KiB, unless
+# (the batches, the bytes) the parser asks for of a file (a host may read more): the first 64 KiB, unless
 FIRST_READ = 1 << 16
 READS = {
     "pnm_long_comment.pgm": (2, 70028),  # the header goes on, so twice as many, here the whole file
     "pnm_header_limit.pgm": (5, 1 << 20),  # four times over
-    "pnm_trailing_far.pgm": (2, FIRST_READ + 2),  # the bytes after the raster
+    "pnm_trailing_far.pgm": (2, FIRST_READ + 64),  # the first bytes after the raster
 }
 
 
@@ -60,8 +60,8 @@ def zarrified(path, tmp_path, chunking=None):
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
 def test_matches_the_readers(path, tmp_path):
-    """The array holds the samples netpbmfile and Pillow read, with the channels first, and the run
-    reads no more of the file than formats/pnm/spec.md §8.1
+    """The array holds the samples netpbmfile and Pillow read, with the channels first, and the
+    parser asks for what formats/pnm/spec.md §8.1
     <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#81-the-header> says."""
     want = by_pillow(path)
     if path.name in BY_PILLOW:
@@ -77,7 +77,7 @@ def test_matches_the_readers(path, tmp_path):
     assert np.array_equal(got, want)
     assert out.summary["sizes"] == dict(zip("yx" if want.ndim == 2 else "cyx", want.shape, strict=True))
     planner = mapping(out.summary["planner"])
-    assert (planner["batches"], planner["bytes"]) == READS.get(path.name, (1, min(path.stat().st_size, FIRST_READ)))
+    assert (planner["batches"], planner["asked"]) == READS.get(path.name, (1, min(path.stat().st_size, FIRST_READ)))
 
 
 GRAY, COLOR = [("C0", "FFFFFF")], [("R", "FF0000"), ("G", "00FF00"), ("B", "0000FF")]

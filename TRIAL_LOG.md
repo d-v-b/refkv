@@ -101,8 +101,8 @@ Files that the guide's own words might have had me edit, and I did not:
 
 - 69 Python tests (`formats/pnm/tests`), one process: values against netpbmfile, and Pillow where it is
   exact (it reduces 16-bit color to 8 bits; netpbmfile reads no header longer than 4096 bytes).
-- 27 Rust tests (`cargo test -j 4 --test pnm`, and the header's unit test): 25 rejects, one over the
-  accepted fixtures, and one of the header's grammar.
+- 28 Rust tests (`cargo test -j 4 --test pnm`, and the header's unit test): 25 rejects, one over the
+  accepted fixtures, one of a host that reads more than was asked, and one of the header's grammar.
 - Ten public files (six of Pillow's, four of opencv_extra's, which states no license, so it is not in the
   corpus), zarrified by URL: every value equals netpbmfile's.
 - The fixtures regenerate byte for byte.
@@ -157,7 +157,20 @@ Rejected:
   change what they claim.
 - `nrrd_detached_byte_skip_end.dat`, a data file, now has PNM's signature. No test reads it alone.
 
-### Round 2
+### Round 2: a fresh reviewer of the whole change, and roborev, of 6f234b0ac
+
+No serious finding. Fixed in the next commit:
+
+- Mutations of the parser that no fixture caught: the 64 bytes after the raster, a following image of
+  another format, the checks' order, the saturation of `B`, and the cut of what a host reads past a
+  request. Fixtures and a Rust test now pin each.
+- The documents said that a file of several images is always rejected.
+
+Rejected, and stated in the spec and the README instead: an image after 62 or more bytes of whitespace
+is not found (roborev's one finding too). The Netpbm documents allow no whitespace there, any bound
+has such an edge, and its bytes stay in the referenced file.
+
+### Round 3: a fresh reviewer of round 2's fixes alone
 
 (to fill in)
 
