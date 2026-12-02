@@ -551,7 +551,7 @@ Not every list is generated yet. Some are still kept by hand, for example the fo
 `where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, and the
 CLIs' usage texts. These are examples, not a complete list;
 [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
-Leftovers). A layout plugin's `formats`, such as that of the example
+Leftovers). A layout plugin's `formats` that names profiles, such as that of the example
 `refkv.layouts.examples.ome_zarr_06`, is not one of these: it says which conventions its author
 wrote the layout for, so a format does not join it by existing.
 
