@@ -481,6 +481,7 @@ codecs, the chunk shape and the fill value ([§4.1](#41-the-array)) and the root
 | `byte_order`, `header_offset`, `file_compression` | the fields' integers, each 0 where the header has no such field |
 | `data_range` | `[start, length]`, the data's range in the data file ([§8.4](#84-the-data)): `[o, B]` for a raw file, `[0, Z]` for a gzip file |
 | `elements` | the ids of IR elements ([ENVI's source model](source-model.md#elements)): `header`, the header file's object, which keys the stored array, and `data`, the data file's `data` element, its one unit |
+| `ignored` | read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 
 The projection reads the data type and its bytes from `data_type` by [§3](#3-data-types)'s
 table, the axes' stored order and the `transpose` order from `interleave`, the `bytes` codec's

@@ -622,8 +622,7 @@ by hand where it cannot write a case,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/generators/write_fixtures.py">formats/safetensors/generators/write_fixtures.py</a>)
 and compares every tensor with the library’s reading (<code class="docutils literal notranslate"><span class="pre">safetensors.deserialize</span></code>), bit for bit,
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
-chunk shapes and each data type’s codecs. <code class="docutils literal notranslate"><span class="pre">formats/safetensors/js/verify.py</span></code> does the same for the
-browser code. The inputs the profile rejects are listed with their messages in
+chunk shapes and each data type’s codecs. The inputs the profile rejects are listed with their messages in
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/conformance/rejects.json">formats/safetensors/conformance/rejects.json</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/safetensors/spec.md</span></a></p></li>

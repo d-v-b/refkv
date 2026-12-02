@@ -184,11 +184,10 @@ Rejected:
 
 ## How it's verified
 
-`formats/fits/js/verify.py` zarrifies the synthetic FITS files (including
-inputs to reject) with the browser code, reads them back through
-`python/src/refkv` and zarr-python, and compares every HDU's values and
-cards with astropy's. `formats/fits/tests/test_fits.py` does the same through
-Python, and the Rust core's tests check the RICE decoder and the
+`formats/fits/tests/test_fits.py` zarrifies the synthetic FITS files, reads
+them back through `python/src/refkv` and zarr-python, and compares every
+HDU's values and cards with astropy's; the inputs to reject are listed with
+their messages in [rejects.json](../conformance/rejects.json). The Rust core's tests check the RICE decoder and the
 dequantizer against streams and values astropy's codec produced.
 `compare.py` checks that the Python and browser outputs are equivalent on
 those files and on the public files of

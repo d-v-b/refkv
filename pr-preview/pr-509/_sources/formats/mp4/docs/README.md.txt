@@ -198,17 +198,16 @@ with none of the tracks above, and malformed boxes or sample tables.
 
 ## How it's verified
 
-`formats/mp4/js/verify.py` zarrifies the synthetic MP4 and MOV files
-(including inputs to reject) with the browser code, reads every track
-through `python/src/refkv`, zarr-python and the `refkv.stream` codec, and
-compares it with ffmpeg's decoding of the file (through PyAV, whose demuxer
-reads the tables itself): every plane of every picture, the presentation
-times and every audio sample, exactly; the HEVC files, 8- and 10-bit, in
-MP4 and QuickTime, are x265's (`formats/mp4/generators/write_fixtures.py`). `formats/mp4/tests/test_mp4.py` does
-the same through Python, also with chunks of 7 frames, so that every track
-has several chunks and lead-ins. AAC coded with noise substitution is
-compared by its level, since a chunk decodes its noise bands from a
-generator of its own.
+`formats/mp4/tests/test_mp4.py` zarrifies the synthetic MP4 and MOV files
+with the Python host, reads every track through `python/src/refkv`,
+zarr-python and the `refkv.stream` codec, and compares it with ffmpeg's
+decoding of the file (through PyAV, whose demuxer reads the tables itself):
+every plane of every picture, the presentation times and every audio
+sample, exactly, in chunks of the profile's size and of 7 frames, so that
+every track has several chunks and lead-ins; the HEVC files, 8- and 10-bit,
+in MP4 and QuickTime, are x265's (`formats/mp4/generators/write_fixtures.py`).
+AAC coded with noise substitution is compared by its level in chunks of 7
+frames, since a chunk decodes its noise bands from a generator of its own.
 
 - Profile: [formats/mp4/spec.md](../../../formats/mp4/spec.md#part-2-the-profile)
 - Codec: [conventions §10](../../../spec/conventions.md#10-coded-streams),

@@ -640,12 +640,12 @@ the format specification), and files netCDF-C writes through netCDF4-python in
 each of the three formats, and compares every variable with what netCDF-C reads,
 and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names and
 attributes. It then opens each with xarray, from the file and from the archive,
-and compares the datasets. <code class="docutils literal notranslate"><span class="pre">formats/netcdf3/tests/test_netcdf3_stored.py</span></code> compares the
-stored-array descriptions with netCDF-C’s values. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">netcdf3</span></code> does
-the same through the browser code; given a directory, it checks the files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/conformance/corpus.txt">corpus.txt</a>: netCDF-C’s
-own test files, scipy’s, and xarray’s tutorial datasets, every variable of which
-matches. The Rust tests rebuild every accepted fixture from its IR, and cut and
+and compares the datasets, and checks that each fixture’s output references the file whole.
+<code class="docutils literal notranslate"><span class="pre">formats/netcdf3/tests/test_netcdf3_stored.py</span></code> compares the
+stored-array descriptions with netCDF-C’s values. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the
+Python and browser outputs are equivalent on the fixtures and on the public files of
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/conformance/corpus.txt">corpus.txt</a>: netCDF-C’s own test files, scipy’s, and
+xarray’s tutorial datasets. The Rust tests rebuild every accepted fixture from its IR, and cut and
 corrupt two of them byte by byte without a panic.</p>
 <p>netCDF-C 4.10 cannot read a streaming record count (it loops on CDF-1 and CDF-2
 files, and crashes on CDF-5), so the streaming fixture is compared with the same

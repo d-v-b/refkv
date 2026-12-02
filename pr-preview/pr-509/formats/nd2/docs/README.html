@@ -677,11 +677,13 @@ within their policy’s coalescing gap (<code class="docutils literal notranslat
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/nd2/js/verify.py</span></code> zarrifies 76 synthetic ND2 files (compressed
-frames, padded rows, multi-phase time loops, disabled positions, missing
-frames, float data, and inputs to reject) with the browser code (the Rust
-core as WebAssembly) and compares every chunk with the pixels their
-generator wrote; the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package reads the same files. <code class="docutils literal notranslate"><span class="pre">design/experiments/verify_nd2_vzip.py</span></code> compares archives of public files
+<p><code class="docutils literal notranslate"><span class="pre">formats/nd2/tests/test_nd2_read_back.py</span></code> zarrifies the synthetic ND2
+files (compressed frames, padded rows, multi-phase time loops, disabled
+positions, missing frames, float data) and compares every chunk, read
+through zarr-python, with the pixels their generator wrote, and the root’s
+decoded chunks with the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package’s decoding;
+<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_rejects.py</span></code> checks that the inputs to reject are
+rejected. <code class="docutils literal notranslate"><span class="pre">design/experiments/verify_nd2_vzip.py</span></code> compares archives of public files
 with the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
 (<a class="reference internal" href="../../../docs/zarrify/README.html#the-implementations-agree"><span class="std std-ref">overview</span></a>) on the synthetic files
 and the 17 public files of

@@ -160,10 +160,11 @@ Not supported, and refused with HTTP 422: other filters, and HDF5 features Imari
 ## How it's verified
 
 IMS is zarrified by refkv's Rust core, natively in Python and as
-WebAssembly in the browser. `formats/ims/js/verify.py` zarrifies the synthetic
-IMS files (including inputs to reject) with the browser code, reads them back through `python/src/refkv`
-and zarr-python, and compares the pixels with h5py (cropped to the image
-size).
+WebAssembly in the browser. `formats/ims/tests/test_ims.py` zarrifies the
+synthetic IMS files, reads every level back through zarr-python, and compares
+the pixels with h5py (cropped to the image size);
+`python/tests/ir/test_rejects.py` checks that the inputs to reject are
+rejected.
 `compare.py` checks that the Python and browser outputs are identical, and
 equivalent outside `refkv_source` to the frozen reference (the Python
 profile of revision 25), on those files and on the 21 public files of

@@ -181,15 +181,15 @@ and images that do not follow the format's arrangement.
 
 ## How it's verified
 
-`formats/qptiff/tests/test_qptiff.py` and `formats/qptiff/js/verify.py` zarrify
-the 15 synthetic QPTIFF files of [formats/qptiff/fixtures/](../fixtures/)
+`formats/qptiff/tests/test_qptiff.py` zarrifies
+the 16 synthetic QPTIFF files of [formats/qptiff/fixtures/](../fixtures/)
 (fluorescence scans in LZW tiles with stripped bottom levels, a JPEG and an
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,
-a tile whose LZW stream runs past it, and 9 inputs to reject) with the Python and browser hosts of the Rust core,
-read every level back through zarr-python and compare the pixels with
+a tile whose LZW stream runs past it, and 8 inputs to reject) with the Python host of the Rust core,
+reads every level back through zarr-python and compares the pixels with
 tifffile. QPTIFF has no frozen
-reference implementation, so `compare.py` does not run it; tifffile is the
-independent reader. Akoya's public samples (the LuCa-7color and H&E scans
+reference implementation, so `compare.py` compares the Python host with the
+browser's alone on it; tifffile is the independent reader. Akoya's public samples (the LuCa-7color and H&E scans
 and the HnE_3 component field, above) were zarrified over HTTP, and their
 smaller levels read back through zarr-python equal what tifffile decodes from
 the same pages; their structure is what the fixtures reproduce.

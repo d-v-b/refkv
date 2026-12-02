@@ -726,9 +726,10 @@ requests.</p>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/ndpi/js/verify.py</span></code> zarrifies the synthetic NDPI files (including
-inputs to reject) with the browser code, reads every level back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
-and zarr-python, compares the pixels with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
+<p><code class="docutils literal notranslate"><span class="pre">formats/ndpi/tests/test_ndpi.py</span></code> zarrifies the synthetic NDPI files, reads every
+level back through zarr-python and compares the pixels with tifffile (a JPEG XR level’s
+data type, samples and chunks with imagecodecs’ decoding of its streams), and
+<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_rejects.py</span></code> checks the inputs to reject. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference’s outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, on
 those files and on the 3 NDPI slides of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">TIFF’s corpus.txt</a>, among

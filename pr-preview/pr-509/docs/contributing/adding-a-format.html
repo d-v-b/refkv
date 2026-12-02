@@ -710,7 +710,7 @@ The profile is then a refinement of that profile’s container: the container’
 defines in <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code> the hooks its parser asks each refinement, by the trait <code class="docutils literal notranslate"><span class="pre">Refine</span></code>, and
 the refinement’s module implements it as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>. The core’s build script lists each
 container’s refinements from the registry, so the container’s module imports none of
-them (HDF5’s still imports IMS and H5J, until <a class="reference external" href="https://github.com/d-v-b/refkv/pull/505">#505</a>).
+them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>.
 A second refinement of Zarr v2 also adds its profile to Zarr v2’s description
 (<code class="docutils literal notranslate"><span class="pre">zarr2/description.rs</span></code>).</p></li>
 <li><p>A new parent profile can change a child’s outputs: HDF5 had to revise IMS.</p></li>
@@ -1280,12 +1280,10 @@ a fixture or two of the profile, each with the module its arrays need to decode,
 <section id="verification-against-an-independent-reader">
 <h3>Verification against an independent reader<a class="headerlink" href="#verification-against-an-independent-reader" title="Link to this heading">¶</a></h3>
 <p>Every profile compares its output with the format’s own library, value for
-value. For most, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/js/verify.py</span></code> serves the fixtures over HTTP, zarrifies
-them with the browser code, reads them back through zarr-python, and compares them
-with the reader. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">&lt;p&gt;</span></code> runs it; CI does not, so run it before
-the PR. GRIB and HDF5 have no such script: <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/test_&lt;m&gt;.py</span></code> makes their
-comparison, in <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code>, and <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> holds the browser code to the same
-output. The readers so far:</p>
+value: a test in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/</span></code> zarrifies each accepted fixture, reads the output back
+through zarr-python, and compares it with the reader, in <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code> (and so in CI). The browser
+code is held to the same output by <code class="docutils literal notranslate"><span class="pre">compare.py</span></code>, which CI’s <code class="docutils literal notranslate"><span class="pre">fixture-compare</span></code> job runs on every
+fixture. The readers so far:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1489,11 +1487,6 @@ should need neither.</p>
 (<code class="docutils literal notranslate"><span class="pre">tools/digest.py</span></code>). A new format’s inputs have no records yet: <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-update</span></code> writes its
 manifest, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/manifest.jsonl</span></code>, which the PR commits. For a format that has
 one, the PR names each output it changes.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>just<span class="w"> </span>verify-of<span class="w"> </span>&lt;p&gt;
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span></code> needs <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/js/verify.py</span></code>. For a profile without one, such as
-GRIB or HDF5, <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code> runs the comparison instead.</p>
 <p>Stale builds gave agents false results more than once:</p>
 <ul class="simple">
 <li><p>The core embeds the registry at compile time, so rebuild after editing a registry
