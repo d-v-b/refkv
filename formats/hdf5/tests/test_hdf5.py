@@ -312,16 +312,19 @@ def test_a_link_to_a_file_whose_root_is_no_group_stays_recorded(tmp_path):
         f["g/x"] = np.arange(3)
         f["d"] = np.arange(4)
         f["t"] = np.dtype("<i4")
+        f.create_dataset("r", data=[f["d"].ref], dtype=h5py.ref_dtype)
     rooted_at(tmp_path / "group.h5", "d", tmp_path / "dataset.h5")
     rooted_at(tmp_path / "group.h5", "t", tmp_path / "datatype.h5")
+    rooted_at(tmp_path / "group.h5", "r", tmp_path / "references.h5")
     with h5py.File(tmp_path / "named.h5", "w", libver="earliest") as f:
-        for name in ("group", "dataset", "datatype"):
+        for name in ("group", "dataset", "datatype", "references"):
             f[name] = h5py.ExternalLink(f"{name}.h5", "/")
     root, _ = opened(tmp_path / "named.h5")
     assert sorted(root.group_keys()) == ["group"]
     assert list(root.array_keys()) == []
     assert np.array_equal(root["group/g/x"][()], np.arange(3))  # pyrefly: ignore
-    assert [link["name"] for link in own(root)["external_links"]] == ["dataset", "datatype", "group"]
+    assert [link["name"] for link in own(root)["external_links"]] == ["dataset", "datatype", "group", "references"]
+    assert "unpresented" not in own(root)  # a link not followed is recorded among the links alone
 
 
 @pytest.mark.parametrize("value", [0x01, 0xFF])
