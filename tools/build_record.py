@@ -8,23 +8,26 @@ refkv was imported from. A request is `{"input", "where", "url", "private", "var
 name, the location it is read at, the URL it is named by (or null), whether private hosts are read,
 and which of VARIANTS to write outputs with. The answer is the input's record, by part:
 
-- `read`: the profile, or the exception's name and message;
-- `unrecorded`: only where the IR of an input that was read could not be recorded, why: a fault of
-  this file or of the build's API, which fails the run even where both builds have it;
-- `elements`: each IR element by `<index> <path>`: its kind, type, space, extent, name index, run,
-  target, the kind it had, and the digest of its held value's bytes;
+- `read`: the profile, or the refusal (the exception's name and message);
+- `sources`: the sources read, with their sizes, and a store's objects and where each starts;
+- `elements`: each IR element by its path (`<path> #<n>` for the n-th of one path): its index, parent,
+  kind, type, space, extent, name index, run, target, the kind it had, and the digest of its held
+  value's bytes;
 - `shared`: the digest and length of each shared byte string;
-- `forms`: each element's form by `<index> <path>`, parsed, a recipe's `["shared", k]` with the
-  digest of the string in place of `k`, so that a renumbering is not a difference;
+- `forms`: each element's form by its path, parsed, its members in no order, a recipe's
+  `["shared", k]` with the digest of the string in place of `k`, so that a renumbering is no difference;
 - `form_text`: the table of forms as text, and each element's form id, as the IR numbers them;
 - `stored`: the stored arrays and the chains, as `stored_arrays()` gives them;
-- `chunk_map`: the chunk map's rows, every column;
+- `chunk_map`: the chunk map's Arrow schema, and its rows, every column;
 - `stored_array`: what `refkv.build.stored_array` gives for each described array (its codecs, its
-  shapes and its chunks' values), or the text that refuses it;
-- `description`: the description, its members in order;
-- `output.<variant>`: the output written so: each document, each reference (a source by its URL, or
-  by its data's digest), the sources, the keys' order, the placement and the summary; or the
-  exception's name and message.
+  shapes and its chunks' values), or its refusal;
+- `description`: the description, as text, its members in order;
+- `output.<variant>`: the output written so (VARIANTS): each document, each reference (a source by its
+  URL, or by its data's digest), the sources, the keys' order, the placement and the summary; or the
+  refusal;
+- `faults`: only where a part raised what is no refusal (REFUSALS): the part, the exception's name and
+  its message. A fault may be this file's or the build's, so it fails a run even where both builds
+  have it.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ import hashlib
 import json
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -40,8 +44,9 @@ import pyarrow as pa
 
 import refkv
 from refkv import ReferenceStore
-from refkv._core import Chunking
-from refkv.build import Parsed, read, stored_array
+from refkv._core import Chunking, Failed
+from refkv.build import NoIrError, Parsed, read, stored_array
+from refkv.errors import RefkvError, Rejected
 from refkv.pb import Reference, parts
 from refkv.policy import Policy
 from refkv.zarrify import Dataset, Image, zarrify
@@ -56,6 +61,28 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "dataset": {"layouts": [Image(), Dataset()]},
 }
 
+# what a part may raise as its answer: the input's refusal, or the core's own failure. `stored_array`
+# and a `layouts` the profile does not have are refused with a bare ValueError
+REFUSALS = (Rejected, RefkvError, NoIrError, Failed)
+PLAIN_VALUE_ERRORS = ("stored_array", "output.dataset")
+
+
+class Faults(list[tuple[str, str, str]]):
+    """The faults of a record: (part, exception's name, message)."""
+
+    def attempt(self, part: str, f: Callable[[], Any]) -> Any:
+        """What `f` gives, or its refusal; None for a fault, which is kept (a panic of the core's is a
+        BaseException)."""
+        try:
+            return f()
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as e:  # noqa: BLE001 (whatever it raises is recorded)
+            if isinstance(e, REFUSALS) or (type(e) is ValueError and part in PLAIN_VALUE_ERRORS):
+                return {"error": type(e).__name__, "message": str(e)}
+            self.append((part, type(e).__name__, str(e)))
+            return None
+
 
 def digest(data: bytes) -> str:
     return f"{len(data)}:{hashlib.sha256(data).hexdigest()[:16]}"
@@ -67,17 +94,6 @@ def text(data: bytes) -> str:
         return data.decode("utf-8")
     except UnicodeDecodeError:
         return digest(data)
-
-
-def attempt(f: Callable[[], Any]) -> Any:
-    """What `f` gives, or what it raises: its type's name and its message (a panic of the core's is
-    a BaseException)."""
-    try:
-        return f()
-    except (KeyboardInterrupt, SystemExit):
-        raise
-    except BaseException as e:  # noqa: BLE001 (whatever refuses the input is its result)
-        return {"error": type(e).__name__, "message": str(e)}
 
 
 def output(store: ReferenceStore) -> dict[str, Any]:
@@ -107,30 +123,37 @@ def described(p: Parsed, array: int, item_bits: int | None) -> dict[str, Any]:
             "values": digest("\n".join(chunks).encode())}
 
 
-def of_ir(p: Parsed) -> dict[str, Any]:
+def of_ir(p: Parsed, faults: Faults) -> dict[str, Any]:
     ir, core = p.ir, p.ir._core  # the bindings' IR, whose JSON and Arrow forms these are
     shared = [digest(bytes(s)) for s in ir.shared()]
-    elements, forms = {}, {}
+    elements, forms, seen = {}, {}, Counter[str]()
     for i in range(len(ir)):
-        key = f"{i} {ir.path(i)}"
+        key = ir.path(i)
+        seen[key] += 1
+        if seen[key] > 1:
+            key = f"{key} #{seen[key]}"
         raw = ir.raw(i)
-        elements[key] = {"kind": ir.kind(i), "type": ir.type(i), "space": ir.space(i), "extent": ir.extent(i),
-                         "nidx": core.nidx(i), "run": core.run(i), "target": ir.target(i), "was": core.was_kind(i),
+        elements[key] = {"index": i, "parent": ir.parent(i), "kind": ir.kind(i), "type": ir.type(i),
+                         "space": ir.space(i), "extent": ir.extent(i), "nidx": core.nidx(i), "run": core.run(i),
+                         "target": ir.target(i), "was": core.was_kind(i),
                          "value": None if raw is None else digest(bytes(raw))}
-        form = ir.form(i)
-        if form is not None:
-            forms[key] = json.loads(form)
-            if isinstance(forms[key], dict):
-                for step in forms[key].get("recipe") or []:
-                    if step[0] == "shared":
-                        step[1] = shared[int(step[1])]
+        text_ = ir.form(i)
+        if text_ is not None:
+            form = json.loads(text_)
+            for step in form.get("recipe") or []:
+                if step[0] == "shared":
+                    step[1] = shared[int(step[1])]
+            forms[key] = json.loads(json.dumps(form, sort_keys=True))
     stored = json.loads(core.stored_arrays())
+    chunk_map = pa.record_batch(ir.chunk_map())
     return {
+        "sources": {"size": core.size, "objects": ir.object_bases(),
+                    "read": [[s.url, s.key, s.size, s.etag] for s in p.sources]},
         "elements": elements, "shared": shared, "forms": forms,
         "form_text": {"forms": ir.forms(), "ids": core.form_ids()},
         "stored": stored,
-        "chunk_map": pa.record_batch(ir.chunk_map()).to_pylist(),
-        "stored_array": [attempt(lambda k=k, a=a: described(p, k, a["item_bits"]))
+        "chunk_map": {"schema": chunk_map.schema.to_string(truncate_metadata=False), "rows": chunk_map.to_pylist()},
+        "stored_array": [faults.attempt("stored_array", lambda k=k, a=a: described(p, k, a["item_bits"]))
                          for k, a in enumerate(stored["arrays"])],
     }
 
@@ -139,19 +162,19 @@ def record(request: dict[str, Any]) -> dict[str, Any]:
     where, url = request["where"], request["url"]
     policy = Policy(allow_private_hosts=True) if request["private"] else None
     out: dict[str, Any] = {}
+    faults = Faults()
 
     def parsed() -> dict[str, Any]:
         with read(where, url=url, policy=policy) as p:
             out["description"] = json.dumps(p.description, ensure_ascii=False)
-            ir = attempt(lambda: of_ir(p))
-            out.update({"unrecorded": ir} if "error" in ir else ir)
+            out.update(faults.attempt("ir", lambda: of_ir(p, faults)) or {})
             return {"profile": p.profile, "version": p.version}
 
-    out["read"] = attempt(parsed)
+    out["read"] = faults.attempt("read", parsed)
     for name in request["variants"]:
-        options = VARIANTS[name]
-        out[f"output.{name}"] = attempt(lambda o=options: output(zarrify(where, url=url, policy=policy, **o)))
-    return out
+        part, options = f"output.{name}", VARIANTS[name]
+        out[part] = faults.attempt(part, lambda o=options: output(zarrify(where, url=url, policy=policy, **o)))
+    return {**out, "faults": faults} if faults else out
 
 
 def main() -> int:

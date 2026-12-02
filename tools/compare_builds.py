@@ -23,27 +23,37 @@ and the input's record says so (a public input has half an hour, as in compare.p
 can time one build out and not the other: a difference that names `timeout` alone is worth a second
 run with `--only`.
 
+**Faults.** A process that dies, an input that takes too long, and an exception that is no refusal of
+the input (REFUSALS, build_record.py) leave nothing to compare. Each is reported, and fails the run,
+though both builds have it, and no rule covers it. A mutant that meets a known bug fails the run until
+the bug is fixed; another `--seed` passes it by. A public input whose server does not serve it
+(compare.py's `unavailable`) is not compared, does not fail the run, and is listed.
+
 **Expected differences.** `--expect FILE` names a TOML file of the differences the change makes on
 purpose, for a reviewer to read. Each rule has every one of these members:
 
     [[expected]]
-    parts = ["forms"]              # the parts it covers (build_record.py)
-    member = "*/geometry"          # the member's path in the part, where `*` matches any text
-    change = ["removed"]           # of "added", "removed" and "changed"
-    inputs = "czi/*"               # the inputs' names
+    parts = ["forms"]                        # of PARTS (build_record.py says what each holds)
+    member = ["**", "geometry"]              # the path in the part, a pattern for each member
+    change = ["removed"]                     # of CHANGES
+    inputs = ["czi/*", "mutants/czi/*"]      # patterns of the inputs' names; a mutant's and a public
+                                             # input's begin `mutants/` and `public/`
     why = "its stored arrays state it (PR 4)"
 
-A difference no rule covers fails the run, and so does a rule that covers none, unless `--only`
-leaves inputs out. A part that is absent from one side is one difference, its member `""`.
+In `member`, `**` is any number of members, at least one, and any other pattern is one member: an IR
+element's path, slashes and all, is one. `[]` is a whole part that one side lacks. A difference no
+rule covers fails the run, and so does a rule that covers none, unless `--only` leaves inputs out. A
+change is of the members that differ; `reordered` is an object whose members both sides have in
+another order, and `changed` text whose members are the same is written otherwise.
 
 It writes `arrays.tsv` to `--out` (default conformance/results/builds), from this checkout's build:
 each stored array with no grid, and each input with an `undescribed` mark. An array that fell back at
 a limit looks like one whose storage is not modeled, so an input with an output of over 500,000
 references is marked as a candidate, not as a fallback.
 
-Exits with status 1 if a difference is not expected, a rule covers none, or a record is not whole
-(`unrecorded`, build_record.py), in either build. It prints how many inputs this checkout's build
-refused, by exception, so that a fault both builds share shows there.
+It prints the unexpected differences' counts, by format, part and change, then each input's first (all
+with `--all`), and how many inputs this checkout's build refused, by exception. Exits with status 1 if
+a difference is not expected, there is a fault, a rule covers none, or there is no input.
 """
 
 from __future__ import annotations
@@ -61,7 +71,7 @@ import tempfile
 import threading
 import tomllib
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,7 +91,11 @@ VARIANTS = ("plain", "checksums", "cut", "image", "dataset")
 MUTANTS = "mutants"  # the directory of the mutants, beside `fixtures`
 CANDIDATE = 500_000  # references of an output past which a grid-less array may have fallen back
 PUBLIC_TIMEOUT = 1800  # seconds a public input may take a build at least: its first reader fills the proxy's cache
-CHANGES = ("added", "removed", "changed")
+CHANGES = ("added", "removed", "changed", "reordered")
+PARTS = ("read", "sources", "elements", "shared", "forms", "form_text", "stored", "chunk_map", "stored_array",
+         "description", *(f"output.{v}" for v in VARIANTS))
+FAULTS = "faults"  # the part no rule covers
+START = 120  # seconds a process may take to import refkv
 RULE = {"parts", "member", "change", "inputs", "why"}
 
 
@@ -120,7 +134,10 @@ class Worker:
         p = subprocess.Popen([self.python, RECORD], cwd=self.cwd, env=env, text=True, encoding="utf-8",
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         assert p.stdout is not None
+        timer = threading.Timer(START, p.kill)
+        timer.start()
         line = p.stdout.readline()
+        timer.cancel()
         where = Path(json.loads(line)["refkv"]) if line else None
         if where is None or not where.is_relative_to(self.source):
             p.kill()
@@ -148,12 +165,15 @@ class Worker:
         finally:
             timer.cancel()
         if line.endswith("\n"):
+            if late.is_set():  # it answered as it was ended: the next input needs another
+                p.wait()
+                self.process = None
             return line
         p.kill()
         status = p.wait()
         self.process = None
         how = "timeout" if late.is_set() else f"its process ended with status {status}"
-        return json.dumps({"read": {"error": "died", "message": how}}) + "\n"
+        return json.dumps({FAULTS: [["read", "died", how]]}) + "\n"
 
     def close(self) -> None:
         if self.process is not None:
@@ -167,7 +187,7 @@ class Worker:
 @dataclass(frozen=True)
 class Difference:
     part: str
-    member: str
+    member: tuple[str, ...]
     change: str  # of CHANGES
     was: Any
     now: Any
@@ -179,7 +199,7 @@ class Difference:
 
         sides = [f"\n    base: {short(self.was)}"] if self.change != "added" else []
         sides += [f"\n    here: {short(self.now)}"] if self.change != "removed" else []
-        return f"{self.part} {self.member} {self.change}{''.join(sides)}"
+        return f"{self.part} {json.dumps(self.member, ensure_ascii=False)} {self.change}{''.join(sides)}"
 
 
 def _document(v: object) -> Any:
@@ -192,41 +212,68 @@ def _document(v: object) -> Any:
         return None
 
 
-def differences(part: str, was: object, now: object, at: str = "") -> Iterator[Difference]:
-    """The members of `part` that differ, each at the deepest path both sides have. A JSON document
-    held as text is compared by its members, then as text."""
-    below = f"{at}/" if at else ""
+def _compact(text: str, value: object) -> bool:
+    """Whether a JSON text is its value written with no space."""
+    return text == json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def differences(part: str, was: object, now: object, at: tuple[str, ...] = ()) -> Iterator[Difference]:
+    """The members of `part` that differ, each at the deepest path both sides have, and the objects whose
+    common members are in another order. A JSON document held as text is compared as its value, then
+    as text. Values are compared as JSON writes them, so that `1`, `1.0` and `true` differ, and `0.0`
+    and `-0.0`, and a NaN does not differ from itself."""
     if isinstance(was, dict) and isinstance(now, dict):
         for k in [*was, *(k for k in now if k not in was)]:
             if k not in now:
-                yield Difference(part, f"{below}{k}", "removed", was[k], None)
+                yield Difference(part, (*at, k), "removed", was[k], None)
             elif k not in was:
-                yield Difference(part, f"{below}{k}", "added", None, now[k])
+                yield Difference(part, (*at, k), "added", None, now[k])
             else:
-                yield from differences(part, was[k], now[k], f"{below}{k}")
+                yield from differences(part, was[k], now[k], (*at, k))
+        a, b = [k for k in was if k in now], [k for k in now if k in was]
+        if a != b:
+            yield Difference(part, at, "reordered", a, b)
     elif isinstance(was, list) and isinstance(now, list):
-        for k, (a, b) in enumerate(zip(was, now, strict=False)):
-            yield from differences(part, a, b, f"{below}{k}")
         n = min(len(was), len(now))
-        yield from (Difference(part, f"{below}{k}", "removed", was[k], None) for k in range(n, len(was)))
-        yield from (Difference(part, f"{below}{k}", "added", None, now[k]) for k in range(n, len(now)))
-    elif type(was) is not type(now) or (was != now and not (was != was and now != now)):  # noqa: PLR0124 (NaN)
+        for k in range(n):
+            yield from differences(part, was[k], now[k], (*at, str(k)))
+        yield from (Difference(part, (*at, str(k)), "removed", was[k], None) for k in range(n, len(was)))
+        yield from (Difference(part, (*at, str(k)), "added", None, now[k]) for k in range(n, len(now)))
+    elif json.dumps(was) != json.dumps(now):
         a, b = _document(was), _document(now)
         found = [] if a is None or b is None else list(differences(part, a, b, at))
-        yield from found or [Difference(part, at, "changed", was, now)]
+        yield from found
+        if not found or _compact(str(was), a) != _compact(str(now), b):
+            yield Difference(part, at, "changed", was, now)
 
 
-def compared(was: dict[str, Any], now: dict[str, Any]) -> list[Difference]:
-    """The differences of two records of an input, part by part."""
+def compared(was: str, now: str) -> list[Difference]:
+    """The differences of two records of an input, each a line of JSON, part by part; and their faults,
+    though they are the same."""
+    a, b = json.loads(was), json.loads(now)
     out = []
-    for part in [*was, *(p for p in now if p not in was)]:
-        if part == "unrecorded":
-            out.append(Difference(part, "", "changed", was.get(part), now.get(part)))
-        elif part not in now or part not in was:
-            out.append(Difference(part, "", "added" if part in now else "removed", was.get(part), now.get(part)))
-        else:
-            out += differences(part, was[part], now[part])
+    if FAULTS in a or FAULTS in b:
+        out.append(Difference(FAULTS, (), "changed", a.pop(FAULTS, []), b.pop(FAULTS, [])))
+    if a.keys() and b.keys():  # a process that died gave no part
+        for part in [*a, *(p for p in b if p not in a)]:
+            if part not in b or part not in a:
+                out.append(Difference(part, (), "added" if part in b else "removed", a.get(part), b.get(part)))
+            else:
+                out += differences(part, a[part], b[part])
+    if was != now and not out:
+        out.append(Difference(FAULTS, (), "changed", was, now))  # nothing this names: never passed over
     return out
+
+
+def matches(pattern: tuple[str, ...], member: tuple[str, ...]) -> bool:
+    """Whether a rule's `member` covers a path: `**` is one member or more, any other pattern one."""
+    if not pattern:
+        return not member
+    if not member:
+        return False
+    if pattern[0] == "**":
+        return matches(pattern[1:], member[1:]) or matches(pattern, member[1:])
+    return fnmatch.fnmatchcase(member[0], pattern[0]) and matches(pattern[1:], member[1:])
 
 
 @dataclass
@@ -234,15 +281,15 @@ class Rule:
     """A difference the change makes on purpose; `count` is how many it covered."""
 
     parts: list[str]
-    member: str
+    member: list[str]
     change: list[str]
-    inputs: str
+    inputs: list[str]
     why: str
     count: int = field(default=0)
 
     def covers(self, name: str, d: Difference) -> bool:
-        return (d.part in self.parts and d.change in self.change and fnmatch.fnmatchcase(name, self.inputs)
-                and fnmatch.fnmatchcase(d.member, self.member))
+        return (d.part in self.parts and d.change in self.change
+                and any(fnmatch.fnmatchcase(name, i) for i in self.inputs) and matches(tuple(self.member), d.member))
 
 
 def rules(path: Path) -> list[Rule]:
@@ -254,8 +301,10 @@ def rules(path: Path) -> list[Rule]:
     for k, r in enumerate(doc.get("expected", [])):
         if set(r) != RULE or not str(r["why"]).strip():
             raise ValueError(f"{path}: rule {k + 1} must have {', '.join(sorted(RULE))}, and no other member")
-        if not isinstance(r["parts"], list) or not isinstance(r["change"], list) or set(r["change"]) - set(CHANGES):
-            raise ValueError(f"{path}: rule {k + 1}: `parts` is a list, and `change` a list of {', '.join(CHANGES)}")
+        for name, known in (("parts", PARTS), ("member", None), ("change", CHANGES), ("inputs", None)):
+            if not isinstance(r[name], list) or (known is not None and (not r[name] or set(r[name]) - set(known))):
+                raise ValueError(f"{path}: rule {k + 1}: `{name}` is a list"
+                                 + (f" of {', '.join(known)}" if known is not None else ""))
         out.append(Rule(**r))
     return out
 
@@ -282,17 +331,25 @@ def mutants(top: Path, count: int, seed: int) -> list[dict[str, Any]]:
                     f"https://data.example/{key}" if key.endswith("/") else None) for key in corpus.inputs(tree)]
 
 
-def public() -> list[dict[str, Any]]:
-    """The public corpus, through the caching proxy that compare.py reads it through."""
+def public() -> tuple[list[dict[str, Any]], Callable[[str], str | None]]:
+    """The public corpus, through the caching proxy that compare.py reads it through (but its `py-only`
+    inputs, too large for a browser), and why the proxy could not read the input it serves at a URL, if
+    it could not."""
     import compare  # noqa: PLC0415 (it imports the frozen reference, which no other input needs)
     proxy = compare.Proxy(paths.fixture_tree(), Path("/tmp/vzip-proxy-cache"))  # noqa: S108 (compare.py's)
     os.environ["HF_ENDPOINT"] = proxy.hub_endpoint  # the workers inherit it
-    return [request(f"public/{name}", where, None, public=True)
+    todo = [request(f"public/{name}", where, None, public=True)
             for name, where, *_ in compare.corpus(proxy, paths.fixture_tree(), False, False)
             if not name.startswith("fixture-")]
+    return todo, proxy.unavailable
 
 
 # ---------------------------------------------------------------- the run
+
+
+def kind(name: str) -> str:
+    """The fixture directory an input's name gives, a mutant's without `mutants/`; `public`."""
+    return name.removeprefix(f"{MUTANTS}/").split("/", 1)[0]
 
 
 def report(name: str, now: dict[str, Any]) -> list[str]:
@@ -300,9 +357,9 @@ def report(name: str, now: dict[str, Any]) -> list[str]:
     stored = now.get("stored")
     if not isinstance(stored, dict):
         return []
-    entries = now.get("output.plain", {}).get("entries", {})
+    entries = (now.get("output.plain") or {}).get("entries", {})
     references = sum(isinstance(v, list) for v in entries.values())
-    profile = now["read"].get("profile", "")
+    profile = (now["read"] or {}).get("profile", "")
     note = "candidate" if references > CANDIDATE else ""
     out = [f"{name}\t{profile}\tno grid\t{a['path'] or a['element']}\t{a['index']}\t{references}\t{note}"
            for a in stored["arrays"] if a["grid"] is None]
@@ -333,28 +390,37 @@ def main() -> int:
         todo = fixtures()
         if args.mutants:
             todo += mutants(top, args.mutants, args.seed)
+        unavailable: Callable[[str], str | None] = lambda _: None  # noqa: E731
         if args.public:
-            todo += public()
+            more, unavailable = public()
+            todo += more
         todo = [r for r in todo if args.only in r["input"]]
         pairs: queue.Queue[tuple[Worker, Worker]] = queue.Queue()
         for _ in range(args.jobs):
             pairs.put((Worker(base / ".venv" / "bin" / "python", base, top, args.timeout),
                        Worker(Path(sys.executable), ROOT, top, args.timeout)))
 
-        def one(r: dict[str, Any]) -> tuple[str, list[Difference], list[str], str | None]:
+        def one(r: dict[str, Any]) -> tuple[str, list[Difference], list[str], str | None, str | None]:
             pair = pairs.get()
             try:
                 was, now = (w.ask(r) for w in pair)
             finally:
                 pairs.put(pair)
             here = json.loads(now)
-            found = [] if was == now and "unrecorded" not in here else compared(json.loads(was), here)
-            return r["input"], found, report(r["input"], here), here["read"].get("error")
+            why = unavailable(r["where"]) if r["private"] else None
+            found = [] if why or (was == now and FAULTS not in here) else compared(was, now)
+            return r["input"], found, report(r["input"], here), (here.get("read") or {}).get("error"), why
 
         print(f"{len(todo)} inputs, {sha[:9]} against this checkout", flush=True)
-        failed, refused, tally, arrays = 0, Counter[str](), Counter[tuple[str, str]](), []
+        refused, tally = Counter[str](), Counter[tuple[str, str, str]]()
+        arrays: list[str] = []
+        skipped: list[str] = []
+        differ: list[tuple[str, list[Difference]]] = []
         with ThreadPoolExecutor(args.jobs) as pool:
-            for name, found, lines, error in pool.map(one, todo):
+            for name, found, lines, error, why in pool.map(one, todo):
+                if why is not None:
+                    skipped.append(f"{name}: {why}")
+                    continue
                 refused.update([error] if error else [])
                 arrays += lines
                 left = []
@@ -364,27 +430,31 @@ def main() -> int:
                         r.count += 1
                     if not covering:
                         left.append(d)
-                        tally[d.part, d.change] += 1
+                        tally[kind(name), d.part, d.change] += 1
                 if left:
-                    failed += 1
-                    more = "" if args.all or len(left) == 1 else f"\n  and {len(left) - 1} more"
-                    shown = "\n  ".join(d.show() for d in (left if args.all else left[:1]))
-                    print(f"DIFFERS {name}\n  {shown}{more}", flush=True)
+                    differ.append((name, left))
         while not pairs.empty():
             for w in pairs.get():
                 w.close()
     args.out.mkdir(parents=True, exist_ok=True)
     header = "input\tprofile\twhat\tarray\tindex\treferences\tnote"
     (args.out / "arrays.tsv").write_text("\n".join([header, *arrays]) + "\n", encoding="utf-8")
+    for (fmt, part, change), n in sorted(tally.items()):
+        print(f"{n} unexpected: {fmt} {part} {change}")
+    for name, left in differ:
+        shown = "\n  ".join(d.show() for d in (left if args.all else left[:1]))
+        more_ = "" if args.all or len(left) == 1 else f"\n  and {len(left) - 1} more"
+        print(f"DIFFERS {name}\n  {shown}{more_}")
+    for line in skipped:
+        print(f"UNAVAILABLE {line}")
     for r in expected:
-        print(f"expected, {r.count}: {', '.join(r.parts)} {r.member} {'/'.join(r.change)} of {r.inputs}: {r.why}")
+        print(f"expected, {r.count}: {', '.join(r.parts)} {json.dumps(r.member)} {'/'.join(r.change)} of "
+              f"{', '.join(r.inputs)}: {r.why}")
     unused = [r for r in expected if not r.count and not args.only]
-    for (part, change), n in sorted(tally.items()):
-        print(f"{n} unexpected: {part} {change}")
     print(f"refused here: {', '.join(f'{n} {e}' for e, n in refused.most_common()) or 'none'}")
-    print(f"{len(todo)} inputs, {failed} with an unexpected difference, "
+    print(f"{len(todo)} inputs, {len(differ)} with an unexpected difference or a fault, {len(skipped)} unavailable, "
           f"{len(unused)} expected differences that did not occur; arrays with no grid: {args.out / 'arrays.tsv'}")
-    return 1 if failed or unused or not todo else 0
+    return 1 if differ or unused or len(todo) == len(skipped) else 0
 
 
 if __name__ == "__main__":
