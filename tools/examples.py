@@ -1,96 +1,125 @@
 """Runs every format's example (formats/<p>/docs/example.py) as a user does, `uv run --script` in the
-environment its PEP 723 header gives, but with this checkout's refkv in place of the release the header
-names, so that a change that breaks an example shows here.
+environment its PEP 723 header gives, but with this checkout's refkv, built first as one wheel, in front of
+the one the header names (a release, or the repository's main), so that a change that breaks an example
+shows here.
 
     uv run --no-project python tools/examples.py <out dir>    # `just examples-standalone`
 
-Each writes its figure into `<out dir>`. An example reads public data, so one that fails is asked why:
-each URL its error names is requested here, with no refkv. A server that does not answer, or answers
-with an error of its own (tools/proxy.py's `upstream_failure`: an outage), is reported and fails nothing;
-a file that is gone (404) fails, for its example must name another. An example whose servers answer is
-run once more, since an outage may have just ended, and fails if it fails again.
+Each writes its figure into `<out dir>`. An example reads public data. When one fails, the URLs its own code
+names are requested here with no refkv, never one that refkv built, so that a wrong request of refkv's is
+no outage. A server that does not answer, or answers 408, 429 or 5xx, has an outage, which is reported and
+fails nothing. A server that answers anything else, 403 and 404 among them, is up: then the example is run
+once more, since an outage may have just ended, and fails if it fails again. A second run that passes is
+reported, for a failure that comes and goes may be refkv's.
 """
 
 from __future__ import annotations
 
+import ast
+import http.client
 import os
 import re
 import subprocess
 import sys
+import tempfile
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
 import paths
-from proxy import UA, upstream_failure
+from proxy import UA
 
-URL = re.compile(r"https?://[^\s'\"<>()\[\]]+")
-LINES = 5  # of an error's end: its message, and a cause's
-
-
-def request(url: str) -> None:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"}),  # noqa: S310 (an example's)
-                                timeout=60):
-        pass
+TIMEOUT = 600  # seconds, of one run of one example
+OUTAGES = (408, 429)  # and any 5xx
 
 
-def outage(error: str, ask: Callable[[str], None] = request) -> str | None:
-    """The first URL the end of `error` names whose server has an outage, and what it answers; or None."""
-    for found in dict.fromkeys(URL.findall("\n".join(error.strip().splitlines()[-LINES:]))):
-        url = found.rstrip(".,:;")
-        try:
-            ask(url)
-        except Exception as e:  # noqa: BLE001 (what upstream_failure tells apart)
-            if (failure := upstream_failure(e)) is not None and failure[1] == "outage":
-                return f"{url}: {type(e).__name__}: {e}"
-    return None
+def urls(script: str) -> list[str]:
+    """The http(s) URLs of the string literals of `script`, its docstrings aside."""
+    tree = ast.parse(script)
+    prose = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
+    return list(dict.fromkeys(
+        n.value for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in prose
+        and re.match(r"https?://[^/\s]+", n.value)))
 
 
-def refkv(example: str) -> str:
-    """The requirement of this checkout's refkv with the extras that the PEP 723 header of `example`, a
-    script's text, asks of it."""
-    m = re.search(r'^# .*"refkv(\[[\w,-]+\])?[^"]*"', example, re.MULTILINE)
+def outage(url: str) -> str | None:
+    """What is wrong with the server of `url`, requested here, or None where it answers."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"}),  # noqa: S310 (an example's)
+                                    timeout=60):
+            return None
+    except urllib.error.HTTPError as e:
+        return f"{url}: HTTP {e.code}" if e.code in OUTAGES or e.code >= 500 else None
+    except (OSError, http.client.HTTPException) as e:
+        return f"{url}: {type(e).__name__}: {e}"
+
+
+def requirement(script: str, wheel: Path) -> str:
+    """The requirement of the refkv of `wheel` with the extras the PEP 723 header of `script` asks of it."""
+    m = re.search(r'^# .*"refkv(\[[\w,-]+\])?[^"]*"', script, re.MULTILINE)
     if m is None:
         raise ValueError("the script's header does not name refkv")
-    return f"refkv{m.group(1) or ''} @ {paths.PYTHON.as_uri()}"
+    return f"refkv{m.group(1) or ''} @ {wheel.as_uri()}"
 
 
-def run(example: Path, out: Path) -> str | None:
+def run(example: Path, wheel: Path, out: Path) -> str | None:
     """None where the example ran, else the end of its error."""
-    # --with: a layer above the script's environment, whose refkv the script then imports
-    own = refkv(example.read_text(encoding="utf-8"))
-    p = subprocess.run(["uv", "run", "--with", own, "--script", str(example)], cwd=out, check=False,
-                       stderr=subprocess.PIPE, text=True, errors="replace", env={**os.environ, "MPLBACKEND": "Agg"})
+    own = requirement(example.read_text(encoding="utf-8"), wheel)
+    try:
+        # --with: a layer above the script's environment, whose refkv the script then imports
+        p = subprocess.run(["uv", "run", "--with", own, "--script", str(example)], cwd=out, check=False,
+                           stderr=subprocess.PIPE, text=True, errors="replace", timeout=TIMEOUT,
+                           env={**os.environ, "MPLBACKEND": "Agg"})
+    except subprocess.TimeoutExpired:
+        return f"it ran past {TIMEOUT} s"
     sys.stderr.write(p.stderr)
-    return p.stderr if p.returncode else None
+    return (p.stderr.strip().splitlines() or ["it wrote no error"])[-1] if p.returncode else None
 
 
-def verdict(once: Callable[[], str | None], down: Callable[[str], str | None] = outage) -> tuple[str, str]:
-    """`ok`, `unavailable` or `failed`, and why, of an example that `once` runs."""
+def verdict(once: Callable[[], str | None], down: Callable[[], str | None]) -> tuple[str, str]:
+    """Of an example that `once` runs and whose servers `down` asks: `ok`; `retried`, where the second run
+    passed, with the first's error; `unavailable`, with the outage; or `failed`, with the error."""
+    errors: list[str] = []
     for _ in range(2):
         error = once()
         if error is None:
-            return "ok", ""
-        if (why := down(error)) is not None:
-            return "unavailable", why
-    return "failed", error.strip().splitlines()[-1] if error.strip() else "no error"
+            return ("retried", errors[0]) if errors else ("ok", "")
+        if (why := down()) is not None:
+            return "unavailable", f"{why} (it failed with: {error})"
+        errors.append(error)
+    return "failed", errors[-1]
+
+
+def build(to: Path) -> Path:
+    """This checkout's wheel, built into `to`."""
+    subprocess.run(["uv", "build", "--wheel", "--out-dir", str(to), str(paths.PYTHON)], check=True)
+    return next(to.glob("refkv-*.whl"))
 
 
 def main(argv: list[str]) -> int:
     out = Path(argv[0]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    found: dict[str, dict[str, str]] = {"ok": {}, "unavailable": {}, "failed": {}}
-    for p, docs in paths.each("docs").items():
-        example = docs / "example.py"
-        if not example.is_file():
-            continue
-        print(f"== {p}", flush=True)
-        kind, why = verdict(lambda example=example: run(example, out))
-        found[kind][p] = why
-        print(f"   {kind} {why}", flush=True)
+    found: dict[str, dict[str, str]] = {"ok": {}, "retried": {}, "unavailable": {}, "failed": {}}
+    with tempfile.TemporaryDirectory() as d:
+        wheel = build(Path(d))
+        for p, docs in paths.each("docs").items():
+            example = docs / "example.py"
+            if not example.is_file():
+                continue
+            print(f"== {p}", flush=True)
+            try:
+                own = urls(example.read_text(encoding="utf-8"))
+                kind, why = verdict(lambda example=example: run(example, wheel, out),
+                                    lambda own=own: next((w for u in own if (w := outage(u))), None))
+            except (SyntaxError, ValueError) as e:  # the example's own: the others still run
+                kind, why = "failed", f"{type(e).__name__}: {e}"
+            found[kind][p] = why
+            print(f"   {kind} {why}", flush=True)
     for kind, examples in found.items():
         print(f"{kind}: {len(examples)}")
-    for kind, level in (("unavailable", "warning"), ("failed", "error")):
+    for kind, level in (("retried", "warning"), ("unavailable", "warning"), ("failed", "error")):
         for p, why in found[kind].items():
             print(f"{kind}: {p}: {why}")
             if os.environ.get("GITHUB_ACTIONS") == "true":
