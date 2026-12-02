@@ -3,6 +3,7 @@
 //! dimensions, attributes and variables as the header gives them, which refkv's plan and
 //! projection read (`project.rs`). Its JSON, a host's `description()`, is its `Serialize`'s.
 
+pub use crate::infra::text::Text;
 use serde::Serialize;
 use serde_json::Value as J;
 
@@ -25,41 +26,6 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// A name of the header, as text (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>,
-/// `infra::text::text_json`): its UTF-8, or its ISO 8859-1 characters.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
-pub enum Text {
-    Utf8(String),
-    Latin1 { latin1: String },
-}
-
-impl Text {
-    /// The text of bytes `b`, as `infra::text::text_json` writes it.
-    pub fn of(b: &[u8]) -> Text {
-        match std::str::from_utf8(b) {
-            Ok(s) => Text::Utf8(s.to_string()),
-            Err(_) => Text::Latin1 { latin1: crate::infra::text::latin1(b) },
-        }
-    }
-
-    /// Its characters, whichever form.
-    pub fn as_str(&self) -> &str {
-        match self {
-            Text::Utf8(s) | Text::Latin1 { latin1: s } => s,
-        }
-    }
-
-    /// Its UTF-8, if it is UTF-8.
-    pub fn utf8(&self) -> Option<&str> {
-        match self {
-            Text::Utf8(s) => Some(s),
-            Text::Latin1 { .. } => None,
-        }
-    }
-}
-
 /// A dimension: its name and length (0 the unlimited one's).
 #[derive(Clone, Debug, Serialize)]
 pub struct Dimension {
@@ -68,7 +34,7 @@ pub struct Dimension {
 }
 
 /// An attribute: its name, type, count and value, and, of one of one value, its bytes in
-/// hexadecimal (`hdf5::file::hex`).
+/// hexadecimal (`infra::text::hex`).
 #[derive(Clone, Debug, Serialize)]
 pub struct Attribute {
     pub name: Text,

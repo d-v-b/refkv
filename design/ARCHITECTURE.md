@@ -489,8 +489,9 @@ says what to write in each, in order.
 
 **Shared code, by role.** Code that serves every format names none, and lives by its role:
 
-- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers that name
-  no format: the bytes fed to a parser, text, JSON, XML, records, gzip and ZIP), `src/run/` (a run:
+- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
+  formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the headers
+  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4), `src/run/` (a run:
   the parser driven by the read planner, store runs, seal, shards, sources beside the input),
   `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
   I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
@@ -524,9 +525,13 @@ profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459), Le
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
 `window`, `audio` and `contiguous`. `src/project/` also holds the hierarchies `hdf5_nodes`,
-`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. Some shared code is still in one format's module
-and imported from there by another's, such as `formats::hdf5::types` by HDF4 and NetCDF-3 (#459,
-Leftovers).
+`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. `src/infra/` holds most of what
+parsers share. A format's module takes a helper from the core's shared modules, not from another
+format. It imports another for what that format is: a refinement its container, VSI the TIFF parser
+(it embeds TIFFs), H5J the MP4 parser (its channels are MP4 files), the MRC dataset layout
+MRC (it lays out an MRC file). Exceptions remain, such as `npy::header`, NumPy's type strings, which
+the Zarr formats' shared code reads, and the formats' constants and functions `out.rs` and
+`routines.rs` use, which step 10b of #459 rewrites.
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, not kept by hand. Generated lists include:

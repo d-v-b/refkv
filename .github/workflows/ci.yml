@@ -75,6 +75,7 @@ jobs:
         with:
           npm: true
       - run: uv sync --all-groups --locked
+      - uses: ./.github/actions/bioformats
       - run: npm ci
         working-directory: js
       - run: just js::wasm
@@ -163,6 +164,7 @@ jobs:
             "./python[zarr,images,media,precomputed,layouts,obstore,virtualizarr]"
       # every floor took: a newer version left in place would pass without testing it
       - run: uv run python python/tools/floors.py check
+      - uses: ./.github/actions/bioformats
       - run: npm ci
         working-directory: js
       - run: just js::wasm

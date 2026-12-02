@@ -47,6 +47,20 @@ pub fn canonical_index(s: &str, limit: u64) -> bool {
         && s.parse::<u64>().is_ok_and(|v| v < limit)
 }
 
+/// Is `rest` (a key below an array) one of the array's chunk keys, as Zarr v2 and Zarr v3's `v2`
+/// encoding write them (formats/zarr2/spec.md
+/// §3.2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>)?
+pub fn v2_chunk(rest: &str, grid: &[u64], sep: &str) -> bool {
+    if grid.is_empty() {
+        return rest == "0";
+    }
+    if sep == "." && rest.contains('/') {
+        return false;
+    }
+    let parts: Vec<&str> = rest.split(sep).collect();
+    parts.len() == grid.len() && parts.iter().zip(grid).all(|(s, &n)| canonical_index(s, n))
+}
+
 /// Rejects the output keys spec/bindings/vzip.md does not allow.
 pub fn check_key(key: &str) -> crate::error::Res<()> {
     if key.len() > 65535 {

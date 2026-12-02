@@ -9,12 +9,12 @@
 
 use crate::error::Error;
 
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use crate::formats::grib::description::{Description, Field};
 use crate::formats::grib::meta::{gaussian_latitude, Earth, GaussianRows, Grid, Projection, ReducedRows};
 use crate::formats::grib::names;
 use crate::out::{array_json, convention, gzip_array, group_doc, root_property, Out, Part, CONVENTION_KEY};
-use crate::formats::safe::product::{proj_cmo, spatial_cmo};
+use crate::project::geo::{proj_cmo, spatial_cmo};
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, BTreeSet};
 

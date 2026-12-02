@@ -6,6 +6,8 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterator
+from http.client import IncompleteRead, InvalidURL, RemoteDisconnected
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
 
@@ -17,7 +19,7 @@ DATA = bytes(range(256)) * 4
 
 
 class Origin(BaseHTTPRequestHandler):
-    """An upstream server: /file.bin and /store/a are DATA, /down.bin answers 503, and
+    """An upstream server: /file.bin, /store/a and /files/file.bin/content are DATA, /down.bin answers 503, and
     anything else 404."""
 
     protocol_version = "HTTP/1.1"
@@ -37,7 +39,7 @@ class Origin(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/down.bin":
             return self._answer(503)
-        if self.path not in ("/file.bin", "/store/a"):
+        if self.path not in ("/file.bin", "/store/a", "/files/file.bin/content"):
             return self._answer(404)
         a, _, b = self.headers["Range"][6:].partition("-")
         start, end = int(a), int(b) + 1
@@ -74,10 +76,27 @@ def test_upstream_failure():
         (TimeoutError(), (502, "outage")),
         (ConnectionResetError(), (502, "outage")),
         (OSError("short block 3"), (502, "outage")),
+        (IncompleteRead(b"a", 3), (502, "outage")),
+        (RemoteDisconnected("closed"), (502, "outage")),
+        (InvalidURL("a space in it"), None),  # an HTTPException of a URL of ours
         (ValueError("a bug"), None),
     ]
     for e, want in cases:
         assert proxy.upstream_failure(e) == want, e
+
+
+def test_served_name_and_the_files_beside_it():
+    """The name a remote file is served under, which has its suffix, and the URLs of two files beside it."""
+    cases = [
+        ("https://x.test/d/a.vsi", "a.vsi", "https://x.test/d/b.ets", "https://x.test/d/_a_/b.ets"),
+        ("https://x.test/d/a.tif?download=1", "a.tif", "https://x.test/d/b.ets", "https://x.test/d/_a_/b.ets"),
+        ("https://x.test/d/content", "content", "https://x.test/d/b.ets", "https://x.test/d/_a_/b.ets"),
+        ("https://zenodo.org/api/records/1/files/a.czi/content", "a.czi",
+         "https://zenodo.org/api/records/1/files/b.ets/content", "https://zenodo.org/api/records/1/files/_a_/b.ets/content"),
+    ]
+    for url, name, *beside in cases:
+        assert proxy.served_name(url) == name, url
+        assert [proxy.beside(url, key) for key in ("b.ets", "_a_/b.ets")] == beside, url
 
 
 def test_failures_unavailable():
@@ -98,10 +117,98 @@ def test_failures_unavailable():
     assert other.unavailable(s) == f"{store}: HTTPError: 404"  # the store's listing
 
 
+def test_a_body_cut_short_is_asked_for_again(tmp_path, monkeypatch):
+    """A response that ends early is fetched again, as long as `_fetch`'s attempts last; and is an outage
+    past them."""
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)
+    cut = [3]  # how many responses end early
+
+    class Cut(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(DATA)))
+            self.end_headers()
+            cut[0] -= 1
+            self.wfile.write(DATA[:5] if cut[0] >= 0 else DATA)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Cut)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/x")
+    upstream = proxy.Upstream(tmp_path)
+    try:
+        assert upstream._fetch(req)[0] == DATA
+        cut[0] = 99
+        assert upstream._fetch(req, body=False)[0] == DATA[:1]  # which came
+        with pytest.raises(IncompleteRead):
+            upstream._fetch(req)
+    finally:
+        server.shutdown()
+
+
+@pytest.fixture
+def raw() -> Iterator[Callable[[bytes], str]]:
+    """The URL of a server that answers with the bytes given and closes the connection."""
+    answer = [b""]
+
+    class Raw(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            self.wfile.write(answer[0])
+            self.close_connection = True
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Raw)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def url(response: bytes) -> str:
+        answer[0] = response
+        return f"http://127.0.0.1:{server.server_address[1]}/x"
+
+    yield url
+    server.shutdown()
+
+
+def test_size(raw, tmp_path):
+    """Of a part's Content-Range, else of the whole's Content-Length; kept."""
+    for i, (response, want) in enumerate((
+        (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/12345678\r\nContent-Length: 1\r\n\r\na", 12345678),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc", 3),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", 0),
+    )):
+        assert proxy.Upstream(tmp_path / str(i)).size(raw(response)) == want
+        assert [f.read_text() for f in (tmp_path / str(i)).iterdir()] == [str(want)]
+
+
+@pytest.mark.parametrize(("response", "error"), [
+    (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/12\r\nContent-Length: 1\r\n\r\n", IncompleteRead),  # cut at its byte
+    (b"HTTP/1.1 206 P\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/123", IncompleteRead),  # cut in a size
+    (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/123", IncompleteRead),
+    (b"HTTP/1.1 200 OK\r\nContent-Length: 123", IncompleteRead),
+    (b"HTTP/1.1 206 P\r\nContent-Length: 1\r\n\r\na", OSError),  # a part's own length
+    (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/*\r\nContent-Length: 1\r\n\r\na", OSError),
+    (b"HTTP/1.1 200 OK\r\n\r\na", OSError),  # a size nowhere
+])
+def test_a_size_that_is_not_whole(raw, tmp_path, monkeypatch, response, error):
+    """None is taken for the size, or kept."""
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)
+    with pytest.raises(error):
+        proxy.Upstream(tmp_path).size(raw(response))
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_proxy_answers_and_records_an_upstream_failure(origin, tmp_path, monkeypatch):
-    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)  # Upstream._open's backoff
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)  # Upstream._fetch's backoff
     p = proxy.Proxy(tmp_path, tmp_path / "cache")
     served, missing, down = (p.remote(f"{origin}/{n}") for n in ("file.bin", "gone.bin", "down.bin"))
+    zenodo = p.remote(f"{origin}/files/file.bin/content")  # served under its name, and read from its URL
+    assert zenodo.endswith("/file.bin")
+    assert [status(zenodo), status(zenodo, "GET")] == [200, 206]
     beside = served.rsplit("/", 1)[0] + "/beside.bin"
     assert [status(served), status(served, "GET")] == [200, 206]
     assert status(beside) == 404  # a probe's 404 is passed on, and is not the input's

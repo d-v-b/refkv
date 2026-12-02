@@ -35,6 +35,7 @@ use crate::run::step::Step;
 use crate::formats::refinements::TIFF as REFINEMENTS;
 use crate::rules::{self, Rules, flag, int, num, text};
 use crate::run::sans;
+use crate::infra::lzw;
 use crate::infra::xml::{self, Ev};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -44,7 +45,6 @@ pub(crate) mod stored;
 mod describe;
 pub mod description;
 pub mod plan;
-pub mod lzw;
 pub mod set;
 pub mod refine;
 
@@ -2508,6 +2508,28 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 
 #[cfg(test)]
 mod tests {
+    use crate::infra::lzw;
+    #[test]
+    fn the_profiles_padding_limit_is_within_one_code_table() {
+        // the max_padding of TIFF's source model and of each refinement's that names one (QPTIFF's):
+        // a tail of that many zeros is one the padding role allows, so tail's own error is never
+        // what rejects an input
+        let d = lzw::tests::sample(300);
+        let e = lzw::tests::encode(&d);
+        let family = std::iter::once("tiff").chain(crate::formats::refinements::TIFF.iter().map(|r| r.0));
+        let mut padded = 0;
+        for profile in family {
+            let rules = crate::rules::of(profile);
+            if !rules.json.to_string().contains("max_padding") {
+                continue;
+            }
+            let most = rules.json["limits"]["max_padding"].as_u64().unwrap();
+            assert!(lzw::tail(&e, lzw::scan(&e, 300).unwrap(), most).is_ok(), "{profile}");
+            padded += 1;
+        }
+        assert!(padded >= 2, "{padded} profiles of the family pad strips");
+    }
+
     use super::plan::{shard_strips, Level};
 
     #[test]

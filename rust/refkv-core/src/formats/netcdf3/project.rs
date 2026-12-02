@@ -35,9 +35,9 @@ fn type_of(name: &str) -> Option<Ty> {
     named(name)
 }
 
-/// The bytes of an attribute's hexadecimal (`hdf5::file::hex`, which the parser writes it with).
+/// The bytes of an attribute's hexadecimal (`infra::text::hex`, which the parser writes it with).
 fn unhex(a: &Attribute) -> Vec<u8> {
-    crate::formats::hdf5::file::unhex(a.data.as_deref().unwrap_or(""))
+    crate::infra::text::unhex(a.data.as_deref().unwrap_or(""))
 }
 
 /// A type's Zarr data type (formats/netcdf3/spec.md §3.1
@@ -102,7 +102,7 @@ fn node_name(name: &Text) -> Result<String, &'static str> {
 fn fill_attribute(a: &Attribute, var: &Ty) -> Option<J> {
     let t = type_of(a.ty).filter(|t| a.count == 1 && t.name != "NC_CHAR" && var.name != "NC_CHAR")?;
     let raw = unhex(a);
-    let int = |signed| crate::formats::hdf5::types::int_of(&raw, true, signed);
+    let int = |signed| crate::infra::number::int_of(&raw, true, signed);
     let x = if t.float {
         if t.bytes == 4 { f32::from_bits(int(false) as u32) as f64 } else { f64::from_bits(int(false) as u64) }
     } else if var.float {

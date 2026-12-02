@@ -516,7 +516,7 @@ fn xarray_fill(o: &Object, of: &Dt) -> Option<J> {
             // the attribute's integer, read exactly (an integer attribute's), or a float's value
             // when it is an integer, exactly (its decimal digits, every one, however large)
             match dt.kind {
-                Kind::Int { big, signed, .. } if types::number(&dt).is_some() => Some(crate::out::int_json(types::int_of(&data, big, signed))),
+                Kind::Int { big, signed, .. } if types::number(&dt).is_some() => Some(crate::out::int_json(crate::infra::number::int_of(&data, big, signed))),
                 Kind::Float { .. } => {
                     let x = types::as_f64(&dt, &data)?;
                     // + 0.0: -0.0 as 0

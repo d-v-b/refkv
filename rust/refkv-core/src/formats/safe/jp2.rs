@@ -12,6 +12,7 @@
 use crate::error::Error;
 
 use crate::infra::fed::{Fed, Word, uint};
+use crate::infra::text::hex;
 use crate::rules::{self, Rules, flag, num, text};
 
 pub const MAX_BOXES: usize = 1024;
@@ -453,10 +454,6 @@ pub fn chunk_parts(cs: &Codestream, t: u64) -> crate::error::Res<ChunkParts> {
     let mut head = vec![0xFF, 0x4F];
     head.extend(siz);
     Ok((head, sot_seg(0, psot), (s + 12, psot - 12), tail, a * b > 1))
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 impl Codestream {

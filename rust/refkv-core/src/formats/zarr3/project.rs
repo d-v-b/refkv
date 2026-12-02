@@ -14,8 +14,7 @@
 use crate::ir::Ir;
 use crate::infra::json::{self, Jv};
 use crate::out::{convention, Out, Part, CONVENTION_KEY};
-use super::store::{check_key, declare, object_key};
-use super::zarr2;
+use super::store::{check_key, declare, object_key, v2_chunk};
 use super::zarr3_nodes::{Plan, PlannedKind};
 use crate::formats::zarr3::description::{Description, Form};
 use serde_json::{json, Value as J};
@@ -29,12 +28,12 @@ const PROFILE: &str = "zarr3";
 /// the indexes, each after the separator).
 pub fn is_chunk(rest: &str, v2: bool, sep: &str, counts: &[u64]) -> bool {
     if v2 {
-        return zarr2::is_chunk(rest, counts, sep);
+        return v2_chunk(rest, counts, sep);
     }
     if counts.is_empty() {
         return rest == "c";
     }
-    rest.strip_prefix('c').and_then(|r| r.strip_prefix(sep)).is_some_and(|r| zarr2::is_chunk(r, counts, sep))
+    rest.strip_prefix('c').and_then(|r| r.strip_prefix(sep)).is_some_and(|r| v2_chunk(r, counts, sep))
 }
 
 /// A node's attributes: those kept in place, then the declaration, when the node is the root

@@ -12,7 +12,7 @@
 use crate::error::Error;
 
 use super::hdf5_nodes::{name_axes, node_name, nodes, Nodes};
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use super::{arr, contiguous, key, Copied, CopiedChunk};
 use crate::formats::hdf5::description::{Description, File, Store};
 use crate::parsed::AnyDescription;

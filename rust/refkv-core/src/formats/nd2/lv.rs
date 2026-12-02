@@ -3,6 +3,7 @@
 //! decoder to a tree of records with their positions, the object reading
 //! the convention defines, and the records' emission as IR elements.
 
+use crate::infra::text::base64;
 use crate::error::Error;
 
 use crate::infra::fed::Word;
@@ -87,29 +88,6 @@ pub fn well_formed(units: &[u16]) -> bool {
 
 pub fn units_bytes(units: &[u16]) -> Vec<u8> {
     units.iter().flat_map(|u| u.to_le_bytes()).collect()
-}
-
-pub fn base64(b: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16
-            | (*c.get(1).unwrap_or(&0) as u32) << 8
-            | *c.get(2).unwrap_or(&0) as u32;
-        out.push(A[(n >> 18) as usize & 63] as char);
-        out.push(A[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 {
-            A[(n >> 6) as usize & 63] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            A[n as usize & 63] as char
-        } else {
-            '='
-        });
-    }
-    out
 }
 
 /// A name's exact form (formats/nd2/spec.md §5.1

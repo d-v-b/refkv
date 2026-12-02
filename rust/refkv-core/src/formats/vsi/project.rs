@@ -14,27 +14,13 @@ use crate::error::Error;
 use super::{along, image_axes, key, translation};
 use crate::formats::vsi::description::Description;
 use crate::formats::vsi::plan::{Channel, Image, Plan, Source};
+use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declared_group, image_ome, transpose_codec, Out, Part, BGRA, RGBA};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 const PROFILE: &str = "vsi";
-
-/// The URL of the object with relative key `key` (spec/zarrify.md §1.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), as the hosts
-/// make it: the unreserved bytes and `!$&'()*+,;=:@/` as they are, every other percent-encoded.
-pub fn object_url(store_url: &str, key: &str) -> String {
-    let mut s = String::from(store_url);
-    for &b in key.as_bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&b) {
-            s.push(b as char);
-        } else {
-            s.push_str(&format!("%{b:02X}"));
-        }
-    }
-    s
-}
 
 /// The codecs of a tile file's arrays (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): `transpose`
