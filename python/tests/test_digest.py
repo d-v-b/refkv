@@ -60,6 +60,10 @@ def test_check_compares_the_formats_own_manifests(repository, capsys):
     repository["a"].write_text("")
     assert digest.run(args, "") == 1
     assert "a/x\n  not in the manifest" in capsys.readouterr().out
+    repository["gone"].write_text('{"checksums": "plain", "input": "gone/w", "plain": {"error": "E"}}\n')
+    args.format = "gone"
+    assert digest.run(args, "") == 1
+    assert "1 of 1 inputs differ" in capsys.readouterr().err
 
 
 def test_main_passes_the_format_on(tmp_path, monkeypatch):
