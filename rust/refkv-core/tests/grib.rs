@@ -438,7 +438,7 @@ fn every_accepted_fixtures_fields_name_their_descriptions() {
             for r in units {
                 let section = s.map.element[r].unwrap();
                 assert!(ir.path(section).starts_with(&format!("{name}/messages/{message}/sections/")), "{here}");
-                let form: J = serde_json::from_str(ir.form(section).unwrap()).unwrap();
+                let form: J = serde_json::from_str(&ir.form(section).unwrap().text()).unwrap();
                 assert_eq!(form["codec"]["field"].as_u64(), Some(field), "{here}");
                 rows += 1;
             }

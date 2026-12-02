@@ -416,12 +416,8 @@ impl Mp3 {
         let frames_struct = self.ir.struct_(0, "frames", NO_INDEX, 0, Some((first_o, span)))?;
         // no data type: what a decoder makes of the samples is an output's decision (conventions
         // design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({
-            "geometry": {"samples": s.samples(), "channels": s.channels()},
-            "codec": {"name": "mp3", "version": VERSIONS[s.version as usize], "sample_rate": s.rate()},
-            "recipe": [["src", 0, null]],
-        })
-        .to_string();
+        let codec = json!({"name": "mp3", "version": VERSIONS[s.version as usize], "sample_rate": s.rate()});
+        let form = Form::whole(Some(json!({"samples": s.samples(), "channels": s.channels()})), Some(codec));
         let mut first = 0u32;
         let mut main = Vec::with_capacity(frames.len());
         let mut used = 0u64;

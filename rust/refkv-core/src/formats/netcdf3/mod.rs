@@ -20,7 +20,7 @@ use crate::error::Error;
 
 use crate::infra::fed::{Fed, Overlap};
 use crate::formats::hdf5::types::{float_json, int_of};
-use crate::ir::{Ir, NO_INDEX};
+use crate::ir::{Form, Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::out::int_json;
 use crate::rules::{self, Rules};
@@ -499,16 +499,16 @@ impl Netcdf3 {
         let mut ir = Ir::new(self.size);
         let raw = self.fed.get(0, h.end).ok_or_else(|| Error::internal("the header was not read"))?;
         let header = ir.value(0, "header", NO_INDEX, &format!("bytes[{}]", h.end), 0, (0, h.end), Some(raw))?;
-        let recipe = r#"{"recipe":[["src",0,null]]}"#;
+        let form = Form::bytes();
         let mut elements = vec![None; h.vars.len()];
         for (k, v) in h.vars.iter().enumerate() {
             let l = &p.layouts[k];
             if !l.record && l.bytes > 0 {
-                elements[k] = Some(ir.data(0, "variables/", k as u64, 0, (v.begin, l.bytes), recipe)?);
+                elements[k] = Some(ir.data(0, "variables/", k as u64, 0, (v.begin, l.bytes), &form)?);
             }
         }
         let records = match p.span {
-            Some(span) => Some(ir.data(0, "records", NO_INDEX, 0, span, recipe)?),
+            Some(span) => Some(ir.data(0, "records", NO_INDEX, 0, span, &form)?),
             None => None,
         };
         let mut parsed = crate::run::sans::finish(true, ir, description(&h, &p, header), self.asked.stats())?;

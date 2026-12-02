@@ -19,7 +19,7 @@ use crate::error::Error;
 
 use crate::formats::hdf5::types::{float_json, int_of};
 use crate::formats::hdf5::{Acc, Fail, Src, R};
-use crate::ir::{Ir, NO_INDEX};
+use crate::ir::{Form, Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::rules::{self, Rules};
 use crate::infra::text::text_json;
@@ -989,7 +989,7 @@ impl Hdf4 {
                 };
                 el[i] = Some(ir.value(els, &name, d.rf as u64, &ty, 0, (d.off, d.len), Some(get(d.off, d.len)?))?);
             } else {
-                el[i] = Some(ir.data(els, &name, d.rf as u64, 0, (d.off, d.len), r#"{"recipe":[["src",0,null]]}"#)?);
+                el[i] = Some(ir.data(els, &name, d.rf as u64, 0, (d.off, d.len), &Form::bytes())?);
             }
         }
         let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;

@@ -703,8 +703,8 @@ impl Lif {
             }
             match b.image {
                 Some(k) => {
-                    let form = json!({"geometry": {"image": k}, "codec": {"endian": "little"}, "recipe": [["src", 0, null]]});
-                    self.ir.data(s, "data", NO_INDEX, 0, (b.data(), b.size), &form.to_string())?;
+                    let form = Form::whole(Some(json!({"image": k})), Some(json!({"endian": "little"})));
+                    self.ir.data(s, "data", NO_INDEX, 0, (b.data(), b.size), &form)?;
                 }
                 None => {
                     self.ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", b.size), 0, (b.data(), b.size), None)?;

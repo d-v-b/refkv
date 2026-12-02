@@ -25,7 +25,7 @@ pub mod sections;
 mod stored;
 
 use crate::infra::fed::{Fed, Overlap};
-use crate::ir::{GAP, Ir, NO_INDEX, Res, key_name};
+use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
 use meta::{Grid, Ident, Product};
@@ -395,9 +395,9 @@ impl Grib {
                 match x.number {
                     7 => {
                         let f = &mut found[field];
-                        let form = json!({"geometry": {"points": f.grid.points, "values": f.packing.values},
-                                          "codec": {"packing": f.packing.template, "field": field}, "recipe": [["src", 0, null]]});
-                        let s7 = ir.data(s, "sections/", j as u64, 0, at, &form.to_string())?;
+                        let geometry = json!({"points": f.grid.points, "values": f.packing.values});
+                        let form = Form::whole(Some(geometry), Some(json!({"packing": f.packing.template, "field": field})));
+                        let s7 = ir.data(s, "sections/", j as u64, 0, at, &form)?;
                         let (Some(s3), Some((s5, packing)), Some(s6)) = (s3, s5.take(), s6.take()) else {
                             return Err(Error::internal("a GRIB field without its sections 3, 5 and 6"));
                         };
@@ -416,8 +416,8 @@ impl Grib {
                         let (header, bits) = if x.length > 6 {
                             let t = ir.struct_(s, "sections/", j as u64, 0, Some(at))?;
                             let header = ir.value(t, "header", NO_INDEX, "{length:>u4,number:u1,indicator:u1}", 0, (at.0, 6), Some(b))?;
-                            let form = json!({"geometry": {"bits": (x.length - 6) * 8}, "codec": {"bitmap": "msb first"}, "recipe": [["src", 0, null]]});
-                            (header, Some((ir.data(t, "bitmap", NO_INDEX, 0, (at.0 + 6, x.length - 6), &form.to_string())?, x.length - 6)))
+                            let form = Form::whole(Some(json!({"bits": (x.length - 6) * 8})), Some(json!({"bitmap": "msb first"})));
+                            (header, Some((ir.data(t, "bitmap", NO_INDEX, 0, (at.0 + 6, x.length - 6), &form)?, x.length - 6)))
                         } else {
                             (ir.value(s, "sections/", j as u64, "{length:>u4,number:u1,indicator:u1}", 0, at, Some(b))?, None)
                         };

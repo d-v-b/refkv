@@ -84,7 +84,7 @@ fn every_accepted_fixtures_arrays_are_described_as_their_headers_declare_them() 
                 None => assert_eq!(space, 0, "{at}"),
                 Some(d) => {
                     assert_eq!((space, ir.kind[space as usize]), (ir.parent[h], refkv_core::ir::DERIVED), "{at}");
-                    let form: serde_json::Value = serde_json::from_str(ir.form(space).unwrap()).unwrap();
+                    let form: serde_json::Value = serde_json::from_str(&ir.form(space).unwrap().text()).unwrap();
                     let end = ir.start[h] + ir.len[h];
                     assert_eq!(form, serde_json::json!({"transform": "deflate", "prefix": end, "size": end + length}), "{at}");
                     assert_eq!(d, &serde_json::json!({"crc": d["crc"], "size": end + length}), "{at}");
@@ -254,7 +254,7 @@ fn a_deflated_members_header_is_in_the_streams_derived_space() {
     let stream = ir.space[header] as usize;
     assert_eq!(ir.kind[stream], refkv_core::ir::DERIVED);
     let end = ir.start[header] + ir.len[header];
-    let form: serde_json::Value = serde_json::from_str(ir.form(stream as u32).unwrap()).unwrap();
+    let form: serde_json::Value = serde_json::from_str(&ir.form(stream as u32).unwrap().text()).unwrap();
     assert_eq!(form, serde_json::json!({"transform": "deflate", "prefix": end, "size": end + 32}));
     assert!(ir.value_bytes(header as u32).is_some(), "the header's bytes are not held");
 }
