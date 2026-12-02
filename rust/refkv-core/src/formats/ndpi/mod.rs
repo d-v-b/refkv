@@ -1,6 +1,6 @@
 //! What NDPI adds to TIFF (formats/ndpi/spec.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), beyond its
-//! IFD layout (which `formats/tiff/` reads in its NDPI variant): a level's strip is one JPEG stream
+//! IFD layout (which `formats/tiff/` reads, as `Refinement` says): a level's strip is one JPEG stream
 //! whose restart intervals McuStarts locates, and each chunk is a JPEG stream rebuilt from the
 //! strip's header (its parts around SOF0 shared, a literal SOF0 of the chunk's size), `a × b`
 //! intervals of the strip, and literal restart markers and EOI.
@@ -8,12 +8,26 @@
 //! The parser reads the header and checks it (`header`), and chooses each level's chunk size
 //! (`Grid::new`); the projection (`formats/ndpi/project.rs`) writes the chunks (`Grid::parts`). Both
 //! use the code here, so the payload the parser checks is the one the projection writes.
+//!
+//! As a refinement of TIFF (`tiff::refine`), NDPI describes the file itself (`describe.rs`, of the
+//! types of `description.rs`), gives its images' restart intervals and JPEG XR samples to their
+//! stored arrays (`stored.rs`), and makes refkv's plan of it (`plan.rs`).
 
+use crate::array::{Chain, Grid as UnitGrid, Row};
+use crate::formats::tiff::refine::{self, Claim, Described, HighWords, Ifds, Kept};
+use crate::formats::tiff::stored::Image as StoredImage;
+use crate::formats::tiff::Tiff;
 use crate::infra::fed::Word;
 use crate::ir::Ir;
 use crate::out::{payload_size, Part};
+use crate::parsed::Refined;
 use crate::rules::{self, flag, num, text, Res, Rules};
 use std::collections::HashMap;
+
+mod describe;
+pub mod description;
+pub mod plan;
+mod stored;
 
 /// The largest chunk width or height a frame header holds, and the target chunk size.
 pub const MAX_SIDE: u64 = 65535;
@@ -179,7 +193,7 @@ pub fn frame(b: &[u8]) -> Scan {
 }
 
 /// Hamamatsu's Compression for JPEG XR (tifffile's `JPEGXR_NDPI`).
-pub const JPEGXR: u64 = 22610;
+pub use crate::formats::tiff::stored::JPEGXR;
 /// The first bytes of a JPEG XR level's first stream read for its header, and the most read.
 pub const STREAM_READ: u64 = 1024;
 pub const MAX_STREAM_READ: u64 = 1 << 16;
@@ -605,20 +619,6 @@ pub fn tag_values(ir: &Ir, value: u32, typ: u16, high: Option<u32>) -> Vec<u64> 
     v
 }
 
-/// McuStarts with McuStartsHighBytes: `M[i] + H[i] × 2^32`, saturating at 2^64 − 1 (an
-/// offset that large is outside every strip, which the `mcu_starts` and `intervals` roles
-/// reject, as the profile rejects the exact value).
-pub fn combine(starts: Vec<u64>, high: Option<&[u64]>) -> Vec<u64> {
-    match high {
-        None => starts,
-        Some(h) => starts
-            .iter()
-            .zip(h)
-            .map(|(&s, &x)| x.checked_mul(1 << 32).and_then(|x| s.checked_add(x)).unwrap_or(u64::MAX))
-            .collect(),
-    }
-}
-
 /// The NDPI profile's file run: a TIFF the TIFF parser found to be NDPI (formats/ndpi/spec.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), so hosts
 /// never test for NDPI themselves. Its files are not sniffed: they are TIFFs.
@@ -636,15 +636,15 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = crate::formats::tiff::description::Description;
-    type Plan = crate::formats::tiff::plan::NdpiPlan;
+    type Plan = plan::NdpiPlan;
     fn plan(&self, _: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::formats::tiff::plan::plan_ndpi(description)
+        plan::plan(description)
     }
     fn write(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::ndpi::project(ir, &plan, url)
     }
-    /// A file refkv's plan rejects (`tiff::plan::plan_ndpi`), before the run is done.
+    /// A file refkv's plan rejects (`plan::plan`), before the run is done.
     fn admit(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
         crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
@@ -945,13 +945,6 @@ mod tests {
     }
 
     #[test]
-    fn high_bytes_combine_and_saturate() {
-        assert_eq!(combine(vec![5, 6], None), vec![5, 6]);
-        assert_eq!(combine(vec![5, 6], Some(&[0, 1])), vec![5, 6 + (1 << 32)]);
-        assert_eq!(combine(vec![5, u64::MAX - 1], Some(&[1 << 32, 1])), vec![u64::MAX, u64::MAX]);
-    }
-
-    #[test]
     fn an_interval_ends_two_bytes_before_the_next_starts() {
         assert_eq!(interval_ends(60, 2, 1, &[40, 50]), Some(vec![48, 58]));
         assert_eq!(interval_ends(60, 1, 2, &[2, 4]), Some(vec![2, 58]));
@@ -995,5 +988,89 @@ mod tests {
         let hd = header(&h, crate::rules::of("ndpi")).unwrap();
         let g = Grid::new(0, 60, 65536, 8, h, hd, vec![40], &Part::Data(1, 0, 2), &Part::Data(2, 0, 10), crate::rules::of("ndpi"));
         assert_eq!(g.unwrap_err(), crate::error::Error::rejected("an NDPI chunk would be 65536 pixels wide, more than 65535"));
+    }
+}
+
+// ---- the refinement of TIFF (formats/ndpi/spec.md §7
+// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
+
+/// The tags of NDPI's table (formats/ndpi/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>), and the tags
+/// NDPI adds to TIFF's layout tags (the tile tables' high bytes, McuStarts and
+/// McuStartsHighBytes).
+pub(crate) const TABLE: [u16; 23] = [
+    256, 257, 258, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 324, 325, 65324, 65325, 65420, 65421, 65422, 65423,
+    65426, 65432,
+];
+/// The scalar tags of NDPI's table, whose first value its description holds (`describe.rs`).
+pub(crate) const SCALARS: [u16; 16] = [256, 257, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 65420, 65421, 65422, 65423];
+const LAYOUT: [u16; 4] = [65324, 65325, 65426, 65432];
+/// NDPI's IFD layout: TileOffsets' and TileByteCounts' high tables (OffsetHighBytes and
+/// ByteCountHighBytes), and the tags whose values are the 32-bit values they store (those two,
+/// and McuStartsHighBytes).
+static HIGH_WORDS: HighWords = HighWords { tile_tables: [65324, 65325], stored: &[65324, 65325, 65432] };
+
+/// The NDPI refinement of TIFF (its registry `chosen_by` is `tiff`): a little-endian magic-42
+/// TIFF whose IFD at the u64 at bytes 4–11 has tag 65420, read in the layout with high words.
+pub struct Refinement;
+
+impl crate::formats::tiff::Refine for Refinement {
+    /// The NDPI test (§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>):
+    /// the IFD at V, the u64 at bytes 4–11, of a little-endian classic TIFF, has tag 65420. Asks
+    /// for a window at V, then for the IFD's entries the window did not hold.
+    fn claims_header(&self, h: &refine::Header<'_>) -> Claim {
+        if h.head.len() < 12 || h.head[..4] != *b"II*\0" {
+            return Claim::No;
+        }
+        let v = u64::at(h.head, 4, true);
+        if v < 16 || v.checked_add(2).is_none_or(|e| e > h.size) {
+            return Claim::No;
+        }
+        let Some(c) = h.fed.get(v, 2) else { return Claim::Need(vec![h.window(v)]) };
+        let n = u16::at(c, 0, true) as u64;
+        if v + 2 + 12 * n > h.size {
+            return Claim::No;
+        }
+        let Some(e) = h.fed.get(v + 2, 12 * n) else { return Claim::Need(vec![(v + 2, 12 * n)]) };
+        if (0..n as usize).any(|i| u16::at(e, 12 * i, true) == 65420) { Claim::Yes } else { Claim::No }
+    }
+    fn ifds(&self) -> Ifds {
+        Ifds::HighWords(&HIGH_WORDS)
+    }
+    fn table(&self, tag: u16) -> bool {
+        TABLE.contains(&tag)
+    }
+    fn layout_tags(&self) -> &'static [u16] {
+        &LAYOUT
+    }
+    fn codecs(&self) -> Option<&'static str> {
+        Some("ndpi")
+    }
+    /// NDPI's own description (formats/ndpi/spec.md §7.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>).
+    fn describe_file(&self, t: &Tiff) -> crate::error::Res<Described> {
+        describe::describe(t)
+    }
+    /// Each IFD's `tiles`.
+    fn finish_description(&self, d: &Refined, tiles: &[(Option<u32>, Option<u32>)]) -> crate::error::Res<Refined> {
+        describe::finish(d, tiles)
+    }
+    fn remap_description(&self, d: &Refined, at: &dyn Fn(u32) -> u32) -> crate::error::Res<Refined> {
+        describe::remap(d, at)
+    }
+    fn view<'a>(&self, d: &'a Refined) -> crate::error::Res<crate::formats::tiff::plan::View<'a>> {
+        describe::view(d)
+    }
+    /// What the layout read of each image's stream.
+    fn keep(&self, t: &Tiff) -> Option<Kept> {
+        Some(stored::keep(t))
+    }
+    /// A JPEG XR image's samples, its first stream's.
+    fn stream_samples(&self, t: &Tiff, k: usize) -> Option<(u64, u64)> {
+        stored::stream_samples(t, k)
+    }
+    /// A JPEG strip's restart intervals, as McuStarts locates them.
+    fn units_of_image(&self, t: &Tiff, k: usize, im: &StoredImage) -> Option<(Chain, (UnitGrid, Vec<Row>))> {
+        stored::intervals_of_image(t, k, im)
     }
 }

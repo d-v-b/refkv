@@ -1,27 +1,50 @@
 //! The TIFF family's description of a file (formats/tiff/spec.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>,
-//! formats/ndpi/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>),
-//! and of an image across files (formats/tiff/spec.md §7.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>), and of an
+//! image across files (formats/tiff/spec.md §7.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): what the
 //! parser found (`describe.rs`), which refkv's plan reads (`plan.rs`). One parser describes a
-//! TIFF, a QPTIFF and an NDPI, so the three profiles share one type, [`Description`]. Its JSON,
-//! a host's `description()`, is its `Serialize`'s.
+//! TIFF and its refinements' files, so the family's profiles share one type, [`Description`],
+//! which holds a refinement's own description of a file (NDPI's, formats/ndpi/spec.md §7.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>) without
+//! naming its type. Its JSON, a host's `description()`, is its `Serialize`'s.
 
-use super::{Loaded, Nv};
+use super::{Loaded, Refine, Typed};
 use crate::infra::text::text_json;
+use crate::parsed::Refined;
 use serde::ser::{SerializeMap, SerializeSeq, SerializeStruct};
 use serde::{Serialize, Serializer};
 use serde_json::Value as J;
 
-/// The description of a file: a TIFF's or a QPTIFF's, or an NDPI's.
+/// The description of a file: a TIFF's (or a refined file's that TIFF describes, a QPTIFF's), or
+/// a refinement's own (an NDPI's).
 #[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum Description {
     Tiff(Box<TiffFile>),
-    Ndpi(Box<NdpiFile>),
+    Refined(RefinedFile),
 }
 
 impl crate::parsed::Description for Description {}
+
+/// A refined file's description that its refinement makes itself (`refine::Refine::describe_file`):
+/// the refinement, and its description, whose JSON is the refinement's own.
+#[derive(Clone)]
+pub struct RefinedFile {
+    pub refinement: &'static dyn Refine,
+    pub description: Refined,
+}
+
+impl std::fmt::Debug for RefinedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.description.fmt(f)
+    }
+}
+
+impl Serialize for RefinedFile {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.description.serialize(s)
+    }
+}
 
 /// A file's byte order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -60,7 +83,7 @@ pub struct Structures {
 /// An IFD of the tree: where it is, its element, its SubIFDs (by index in `ifds`), the values of
 /// the tags the profile reads (written as an object by tag number, in the IFD's order), its
 /// `tiles` and `strips` elements (null until the parse is done, and where it has none), and, of
-/// a QPTIFF, its QPI description (null where it has none).
+/// a refined file, the member its refinement adds (QPTIFF's `qpi`, its QPI description).
 #[derive(Clone, Debug, Serialize)]
 pub struct TiffIfd {
     pub offset: u64,
@@ -70,12 +93,28 @@ pub struct TiffIfd {
     pub tags: Vec<Entry<Loaded>>,
     pub tiles: Option<u32>,
     pub strips: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub qpi: Option<Option<Qpi>>,
+    #[serde(flatten)]
+    pub refined: IfdMember,
+}
+
+/// The member a refinement adds to an IFD's description (`refine::Refine::ifd_member`), by its
+/// name, with the refinement's own description of the IFD, null where it has none; no member of
+/// a TIFF's IFD.
+#[derive(Clone, Debug, Default)]
+pub struct IfdMember(pub Option<(&'static str, Option<crate::parsed::Refined>)>);
+
+impl Serialize for IfdMember {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(Some(self.0.is_some() as usize))?;
+        if let Some((name, value)) = &self.0 {
+            m.serialize_entry(name, value)?;
+        }
+        m.end()
+    }
 }
 
 /// An IFD's entry of a tag the description holds: its field type, count and value (a TIFF's
-/// `Loaded`, an NDPI's `Nv`).
+/// `Loaded`, or a refinement's `Typed`, NDPI's).
 #[derive(Clone, Debug)]
 pub struct Entry<V> {
     pub tag: u16,
@@ -108,21 +147,21 @@ impl Serialize for Entry<Loaded> {
     }
 }
 
-/// An NDPI value as the description writes it: integers, floats as `project::float_json` writes
-/// them, rationals as `[numerator, denominator]` pairs.
-impl Serialize for Entry<Nv> {
+/// A value read by its field type as the description writes it: integers, floats as
+/// `project::float_json` writes them, rationals as `[numerator, denominator]` pairs.
+impl Serialize for Entry<Typed> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match &self.value {
-            Nv::Ints(v) => self.write(v, s),
-            Nv::Signed(v) => self.write(v, s),
-            Nv::Floats(v) => self.write(&v.iter().map(|&x| crate::project::float_json(x.to_bits(), 8, x)).collect::<Vec<J>>(), s),
-            Nv::Rats(r) => self.write(r, s),
+            Typed::Ints(v) => self.write(v, s),
+            Typed::Signed(v) => self.write(v, s),
+            Typed::Floats(v) => self.write(&v.iter().map(|&x| crate::project::float_json(x.to_bits(), 8, x)).collect::<Vec<J>>(), s),
+            Typed::Rats(r) => self.write(r, s),
         }
     }
 }
 
 /// An IFD's entries, as an object by tag number in the IFD's order.
-fn tags<V, S: Serializer>(tags: &[Entry<V>], s: S) -> Result<S::Ok, S::Error>
+pub(crate) fn tags<V, S: Serializer>(tags: &[Entry<V>], s: S) -> Result<S::Ok, S::Error>
 where
     Entry<V>: Serialize,
 {
@@ -139,7 +178,7 @@ fn base64<S: Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> {
 }
 
 /// Bytes or none, written in base64 or as null.
-fn base64_or_null<S: Serializer>(b: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn base64_or_null<S: Serializer>(b: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
     match b {
         Some(b) => base64(b, s),
         None => s.serialize_none(),
@@ -283,153 +322,6 @@ pub struct ImageJPlane {
     pub element: u32,
     pub strips: u32,
     pub data: Vec<u32>,
-}
-
-/// What a `PerkinElmer-QPI-ImageDescription` says (`qpi_description`): the root element's direct
-/// children ImageType, Name, Color and SlideID (the first of each), references decoded and
-/// white space trimmed.
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct Qpi {
-    pub image_type: Option<String>,
-    pub name: Option<String>,
-    pub color: Option<String>,
-    pub slide_id: Option<String>,
-}
-
-/// An NDPI: its header (little-endian, never BigTIFF) and its main chain's IFDs.
-#[derive(Clone, Debug, Serialize)]
-pub struct NdpiFile {
-    pub byte_order: ByteOrder,
-    pub bigtiff: bool,
-    pub size: u64,
-    pub ifds: Vec<NdpiIfd>,
-}
-
-/// An NDPI IFD: where it is, its element, the values of its tags of NDPI's table, its `tiles`
-/// element (null until the parse is done, and where it has none), and, of an image (a
-/// Magnification above 0), what the plan reads of its tiles and its stream.
-#[derive(Clone, Debug, Serialize)]
-pub struct NdpiIfd {
-    pub offset: u64,
-    pub element: u32,
-    #[serde(serialize_with = "tags")]
-    pub tags: Vec<Entry<Nv>>,
-    pub tiles: Option<u32>,
-    #[serde(flatten)]
-    pub image: Option<NdpiImage>,
-    /// a `strips` member, null, which an image across files adds to every IFD of a file that has
-    /// none (`set::remap`): never of a file run
-    #[serde(rename = "strips", skip_serializing_if = "Option::is_none")]
-    pub set_strips: Option<()>,
-}
-
-/// An NDPI image's tiles with their high bytes, its McuStarts with McuStartsHighBytes, the
-/// elements of those two entries, its focal offset, its acquisition tags (source metadata), and
-/// its stream's header.
-#[derive(Clone, Debug, Serialize)]
-pub struct NdpiImage {
-    pub tile_tables: Option<TileTables>,
-    pub mcu_starts: Option<McuStarts>,
-    pub elements: Elements,
-    pub focal_offset: Option<i64>,
-    pub acquisition: serde_json::Map<String, J>,
-    /// the acquisition's Fluorescence a single channel is labeled with: its text, when UTF-8,
-    /// not empty and at most `MAX_NAME` bytes
-    #[serde(skip)]
-    pub label: Option<String>,
-    #[serde(flatten)]
-    pub stream: Option<Stream>,
-}
-
-/// An NDPI image's TileOffsets and TileByteCounts, each value plus its high table's times 2^32,
-/// and whether its high tables fit them (`Tiff::ndpi_tiles`).
-#[derive(Clone, Debug, Serialize)]
-pub struct TileTables {
-    pub offsets: Vec<u64>,
-    pub byte_counts: Vec<u64>,
-    pub high_tables_fit: bool,
-}
-
-/// A level's McuStarts with its McuStartsHighBytes (`Tiff::mcu_starts`).
-#[derive(Clone, Debug, Serialize)]
-pub struct McuStarts {
-    /// McuStarts, plus McuStartsHighBytes × 2^32 when `added`.
-    pub starts: Vec<u64>,
-    /// McuStartsHighBytes is absent or has as many values as McuStarts.
-    pub same_length: bool,
-    /// Checked only when `same_length` (true otherwise): McuStarts is not one in-line LONG, or
-    /// McuStartsHighBytes is absent or holds its entry's high word, which its value has already.
-    pub high_word: bool,
-    /// McuStartsHighBytes is in `starts`: present, of the same length, and McuStarts not one
-    /// in-line LONG.
-    #[serde(rename = "high_added")]
-    pub added: bool,
-}
-
-/// The elements of an NDPI image's McuStarts and McuStartsHighBytes entries (`Tiff::ent_facts`).
-#[derive(Clone, Debug, Serialize)]
-pub struct Elements {
-    pub mcu_starts: Option<EntryElements>,
-    pub mcu_starts_high: Option<EntryElements>,
-}
-
-/// An entry's elements for the projection: its value's, its field type, and its high word's
-/// where its value has it.
-#[derive(Clone, Copy, Debug, Serialize)]
-pub struct EntryElements {
-    pub value: Option<u32>,
-    #[serde(rename = "type")]
-    pub typ: u16,
-    pub high: Option<u32>,
-}
-
-/// An NDPI image's stream header: a JPEG XR stream's, a JPEG strip's bytes before its first
-/// restart interval (in base64), or a JPEG strip's frame header.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Stream {
-    Jpegxr {
-        first: Option<[u64; 2]>,
-        header: Option<XrHeader>,
-    },
-    JpegHeader(#[serde(serialize_with = "base64_or_null")] Option<Vec<u8>>),
-    JpegFrame(Option<Frame>),
-}
-
-/// A JPEG XR stream's header: its pixel format's GUID (written as `ndpi::hex` writes it), its
-/// width and its height.
-#[derive(Clone, Copy, Debug)]
-pub struct XrHeader {
-    pub pixel_format: [u8; 16],
-    pub width: u64,
-    pub height: u64,
-}
-
-impl Serialize for XrHeader {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_struct("XrHeader", 3)?;
-        m.serialize_field("pixel_format", &crate::formats::ndpi::hex(&self.pixel_format))?;
-        m.serialize_field("width", &self.width)?;
-        m.serialize_field("height", &self.height)?;
-        m.end()
-    }
-}
-
-/// A JPEG strip's frame header (`ndpi::Frame`).
-#[derive(Clone, Copy, Debug)]
-pub struct Frame(pub crate::formats::ndpi::Frame);
-
-impl Serialize for Frame {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let f = &self.0;
-        let mut m = s.serialize_struct("Frame", 5)?;
-        m.serialize_field("at", &f.at)?;
-        m.serialize_field("height", &f.height)?;
-        m.serialize_field("width", &f.width)?;
-        m.serialize_field("mcu_width", &f.mw)?;
-        m.serialize_field("mcu_height", &f.mh)?;
-        m.end()
-    }
 }
 
 /// An image across files (formats/tiff/spec.md §7.4

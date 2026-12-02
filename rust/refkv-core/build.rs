@@ -19,8 +19,8 @@
 //! - `layouts.rs`, included by src/layouts/mod.rs: `BESIDE`, each layout of the registry (kind
 //!   `layout`), its module's `Layout` (`crate::layouts::Beside`), by name;
 //! - `refinements.rs`, included by src/formats/mod.rs: for each container (a profile some profile's
-//!   `chosen_by` names) whose module has the hooks its refinements fill, src/formats/<c>/refine.rs,
-//!   the table of its refinements, by name, each its module's `Refinement`, and `chosen_by`, the
+//!   `chosen_by` names), the table of its refinements, by name, each its module's `Refinement`,
+//!   which fills the hooks of the container's src/formats/<c>/refine.rs, and `chosen_by`, the
 //!   container of a profile;
 //! - `registry.rs`, included by src/out.rs: the registry's entries, by name;
 //! - `schemas.rs`, included by src/rules.rs: the source models, src/formats/<m>/schema.json, by the
@@ -143,8 +143,8 @@ fn store_formats(all: &[Entry]) -> String {
     text
 }
 
-/// `refinements.rs`: for each container `<c>` whose module has src/formats/<c>/refine.rs, which
-/// defines the trait `Refine`, the static `<C>` (the container's module name in upper case): its
+/// `refinements.rs`: for each container `<c>`, whose module must have src/formats/<c>/refine.rs,
+/// which defines the trait `Refine`, the static `<C>` (the container's module name in upper case): its
 /// refinements (the profiles whose `chosen_by` is `<c>`), by name, each with its module's
 /// `Refinement`, which implements that trait; and `chosen_by`, every profile's container.
 fn refinements(all: &[Entry], src: &Path) -> String {
@@ -165,9 +165,10 @@ fn refinements(all: &[Entry], src: &Path) -> String {
     for c in containers {
         let container = all.iter().find(|e| e.name == c).unwrap_or_else(|| panic!("chosen_by names no profile {c}"));
         let m = container.module();
-        if !src.join("formats").join(&m).join("refine.rs").is_file() {
-            continue;
-        }
+        assert!(
+            src.join("formats").join(&m).join("refine.rs").is_file(),
+            "the profile {c} chooses others (`chosen_by`), and its module has no src/formats/{m}/refine.rs"
+        );
         writeln!(
             text,
             "\n/// The refinements of {} (the profiles whose `chosen_by` is `{c}`), by name.\npub static {}: &[(&str, &dyn crate::formats::{m}::Refine)] = &[",

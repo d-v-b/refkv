@@ -332,14 +332,23 @@ mod tests {
 
     #[test]
     fn the_profiles_padding_limit_is_within_one_code_table() {
-        // tiff.json's and qptiff.json's max_padding: a tail of that many zeros is one the
-        // padding role allows, so tail's own error is never what rejects an input
+        // the max_padding of TIFF's source model and of each refinement's that names one (QPTIFF's):
+        // a tail of that many zeros is one the padding role allows, so tail's own error is never
+        // what rejects an input
         let d = sample(300);
         let e = encode(&d);
-        for profile in ["tiff", "qptiff"] {
-            let most = crate::rules::of(profile).json["limits"]["max_padding"].as_u64().unwrap();
+        let family = std::iter::once("tiff").chain(crate::formats::refinements::TIFF.iter().map(|r| r.0));
+        let mut padded = 0;
+        for profile in family {
+            let rules = crate::rules::of(profile);
+            if !rules.json.to_string().contains("max_padding") {
+                continue;
+            }
+            let most = rules.json["limits"]["max_padding"].as_u64().unwrap();
             assert!(tail(&e, scan(&e, 300).unwrap(), most).is_ok(), "{profile}");
+            padded += 1;
         }
+        assert!(padded >= 2, "{padded} profiles of the family pad strips");
     }
 
     #[test]

@@ -51,8 +51,8 @@ pub type CopiedChunk = (String, u64, u64, u64);
 pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
     match profile {
         "ims" => Ok(Vec::new()),
-        "qptiff" => qptiff::reads(ir, &crate::formats::tiff::plan::plan_qptiff(description.get()?)?),
-        "ndpi" => crate::formats::tiff::plan::plan_ndpi(description.get()?).map(|_| Vec::new()),
+        "qptiff" => qptiff::reads(ir, &crate::formats::qptiff::plan::plan(description.get()?)?),
+        "ndpi" => crate::formats::ndpi::plan::plan(description.get()?).map(|_| Vec::new()),
         _ => tiff::ome_reads(ir, description),
     }
 }
@@ -63,7 +63,7 @@ pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription)
 /// formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>,
 /// formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>),
 /// as refkv's own output presents it but for the IR mirror; of the TIFF family, made from the
-/// parser's description through refkv's plan (`tiff::plan::plan`). Its nodes: the root group, with
+/// parser's description through refkv's plan (each profile's `plan`). Its nodes: the root group, with
 /// its attributes without refkv's declarations and its source metadata (`own`), then each level's
 /// array, by path; and its documents and chunks, the arrays sharded as the plan asks
 /// (`shard::apply_all`, ranges joined across inner chunks unless `checksums`). `copied` holds the
@@ -73,8 +73,8 @@ pub fn ome_image(profile: &str, ir: &Ir, description: &dyn AnyDescription, copie
     // each profile's projection takes the description as its own type
     let mut out = match profile {
         "ims" => ims::project(ir, description.get()?, "")?,
-        "ndpi" => ndpi::project(ir, &crate::formats::tiff::plan::plan_ndpi(description.get()?)?, "")?,
-        "qptiff" => qptiff::project(ir, &crate::formats::tiff::plan::plan_qptiff(description.get()?)?, "", copied)?,
+        "ndpi" => ndpi::project(ir, &crate::formats::ndpi::plan::plan(description.get()?)?, "")?,
+        "qptiff" => qptiff::project(ir, &crate::formats::qptiff::plan::plan(description.get()?)?, "", copied)?,
         // a file run's description, or a store run's of an image across files
         "tiff" => tiff::ome_project(ir, description, "", copied)?,
         other => return Err(Error::internal(format!("no OME image of a {other} input"))),

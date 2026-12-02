@@ -129,7 +129,7 @@ impl TiffSet {
             let e = self.elems[k];
             ir.describe_in_place(e)?;
             let at = ir.graft(&file, e)?;
-            remap(&mut d, &at);
+            remap(&mut d, &at)?;
             if k == 0 {
                 named = Some(d);
             } else {
@@ -271,10 +271,11 @@ impl StoreParser for TiffSet {
 }
 
 /// A file's description with each IR element it names (`element`, `tiles`, `strips`, an ImageJ
-/// plane's) the store IR's, `at` mapping the file IR's to it. An NDPI's IFDs, which have no
-/// `strips`, are given a null one.
-fn remap(d: &mut Description, at: &[u32]) {
-    let map = |e: &mut u32| *e = at.get(*e as usize).copied().unwrap_or(*e);
+/// plane's) the store IR's, `at` mapping the file IR's to it; a refinement's own description, as
+/// its refinement remaps it (`refine::Refine::remap_description`).
+fn remap(d: &mut Description, at: &[u32]) -> Res<()> {
+    let of = |e: u32| at.get(e as usize).copied().unwrap_or(e);
+    let map = |e: &mut u32| *e = of(*e);
     match d {
         Description::Tiff(t) => {
             for f in &mut t.ifds {
@@ -288,12 +289,7 @@ fn remap(d: &mut Description, at: &[u32]) {
                 p.data.iter_mut().for_each(map);
             }
         }
-        Description::Ndpi(n) => {
-            for f in &mut n.ifds {
-                map(&mut f.element);
-                f.tiles.iter_mut().for_each(map);
-                f.set_strips = Some(());
-            }
-        }
+        Description::Refined(r) => r.description = r.refinement.remap_description(&r.description, &of)?,
     }
+    Ok(())
 }
