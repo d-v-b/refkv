@@ -1748,8 +1748,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 132 && &head[128..132] == b"DICM"
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Dicom>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Dicom>(size)
     }
 }
 

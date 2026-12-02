@@ -8,9 +8,9 @@
 //! which tensors are presented, at which paths, and why the others are not; the groups their paths
 //! make; each presented tensor's Zarr data type, fill value and element bits; the source metadata;
 //! and, of a store, which shards are presented, the groups of their keys, whether each index agrees
-//! with the shards, and which objects are referenced whole. The projection (`formats/safetensors/project.rs`)
-//! writes the hierarchy from it; a layout that wants another hierarchy makes its own from the
-//! description.
+//! with the shards, and which objects are referenced whole. The projection
+//! (`src/formats/safetensors/project.rs`) writes the hierarchy from it; a layout that wants another
+//! hierarchy makes its own from the description.
 
 use crate::error::Error;
 

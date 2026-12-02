@@ -1533,8 +1533,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 16 && &head[..16] == b"ZISRAWFILE\0\0\0\0\0\0"
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Czi>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Czi>(size)
     }
 }
 

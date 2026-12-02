@@ -17,9 +17,10 @@ use crate::run::step::Step;
 use crate::out::Chunking;
 use crate::run::plan::{Planner, Request};
 use crate::layouts::Origin;
-use crate::parsed::{AnyDescription, ParseStats, Parsed};
+use crate::parsed::{AnyDescription, Description, ParseStats, Parsed};
 use crate::Parser;
 use serde_json::Value as J;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 /// The bytes a file's signatures test, and of what a gzipped file inflates to (spec/zarrify.md §1.2
@@ -86,6 +87,26 @@ impl<P: Parser + Send + Sync> Parse for P {
     }
 }
 
+/// A file run's parser whose description is a `D`: what a format gives (`formats::File::parser`),
+/// of which a run holds an [`AnyParser`].
+pub struct FileParser<D>(Box<dyn Parse>, PhantomData<fn() -> D>);
+
+impl<D: Description> FileParser<D> {
+    /// A parser `P` of a file of `size` bytes.
+    pub fn of<P: Parser<Description = D> + Send + Sync + 'static>(size: u64) -> Self {
+        FileParser(Box::new(P::new(size)), PhantomData)
+    }
+    /// The parser of a format no file run reads, which rejects with `message` and so gives no
+    /// description.
+    pub fn refused(message: &'static str) -> Self {
+        FileParser(Box::new(Refused(message)), PhantomData)
+    }
+    /// The parser, as any format's.
+    pub fn erase(self) -> AnyParser {
+        AnyParser(self.0)
+    }
+}
+
 /// The parser of a format no file run reads: it rejects with its message.
 struct Refused(&'static str);
 
@@ -105,14 +126,6 @@ impl Parse for Refused {
 impl AnyParser {
     pub fn new(f: Format, size: u64) -> Self {
         f.file().parser(size)
-    }
-    /// A parser `P` of a file of `size` bytes.
-    pub fn of<P: Parser + Send + Sync + 'static>(size: u64) -> Self {
-        AnyParser(Box::new(P::new(size)))
-    }
-    /// The parser of a format no file run reads, which rejects with `message`.
-    pub fn refused(message: &'static str) -> Self {
-        AnyParser(Box::new(Refused(message)))
     }
     pub fn step(&mut self) -> crate::error::Res<Step> {
         self.0.step()
@@ -508,7 +521,7 @@ mod tests {
     #[test]
     fn a_file_that_names_siblings_ends_its_run_without_an_output() {
         let mut run = Run::new(Format::ALL[0], 8, false, 1);
-        run.parser = Some(AnyParser::of::<NamesSiblings>(8));
+        run.parser = Some(FileParser::of::<NamesSiblings>(8).erase());
         assert!(!run.beside());
         assert!(run.poll().unwrap().is_none());
         assert!(run.beside());
@@ -558,14 +571,14 @@ mod tests {
     fn a_run_becomes_a_run_of_the_profile_of_its_family_its_parser_chose() {
         for (start, want) in [("tiff", "ndpi"), ("qptiff", "ndpi"), ("ndpi", "ndpi")] {
             let mut run = Run::new(Format::from_name(start).unwrap(), 8, false, 1);
-            run.parser = Some(AnyParser::of::<Chooses<true>>(8));
+            run.parser = Some(FileParser::of::<Chooses<true>>(8).erase());
             run.defer_projection();
             assert!(run.poll().unwrap().is_none());
             assert_eq!(run.format.name(), want);
         }
         // a run of a refinement whose file is the container's own is the container's
         let mut run = Run::new(Format::from_name("qptiff").unwrap(), 8, false, 1);
-        run.parser = Some(AnyParser::of::<Chooses<false>>(8));
+        run.parser = Some(FileParser::of::<Chooses<false>>(8).erase());
         run.defer_projection();
         assert!(run.poll().unwrap().is_none());
         assert_eq!(run.format.name(), "tiff");
@@ -574,14 +587,14 @@ mod tests {
     #[test]
     fn a_parser_that_chooses_a_profile_outside_its_family_is_an_internal_error() {
         let mut run = Run::new(Format::from_name("hdf5").unwrap(), 8, false, 1);
-        run.parser = Some(AnyParser::of::<Chooses<true>>(8));
+        run.parser = Some(FileParser::of::<Chooses<true>>(8).erase());
         assert_eq!(run.poll().err(), Some(Error::internal("ndpi is no profile of hdf5's family")));
     }
 
     #[test]
     fn a_run_that_defers_its_projection_is_done_with_its_ir_and_projects_once_asked() {
         let mut run = Run::new(Format::ALL[0], 8, false, 1);
-        run.parser = Some(AnyParser::of::<Empty>(8));
+        run.parser = Some(FileParser::of::<Empty>(8).erase());
         assert_eq!(run.parsed().err(), Some(Error::Internal("the run is not done".into())));
         assert_eq!(run.begin_projection().err(), Some(Error::Internal("the run has no IR to project".into())));
         run.defer_projection();
@@ -602,7 +615,7 @@ mod tests {
     #[test]
     fn a_run_that_deferred_its_projection_and_never_asked_has_no_copies_to_finish_with() {
         let mut run = Run::new(Format::ALL[0], 8, false, 1);
-        run.parser = Some(AnyParser::of::<Empty>(8));
+        run.parser = Some(FileParser::of::<Empty>(8).erase());
         run.defer_projection();
         assert!(run.poll().unwrap().is_none());
         assert_eq!(run.finish_copied().err(), Some(Error::Internal("the run has not read what its projection copies".into())));

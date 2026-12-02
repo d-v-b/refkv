@@ -562,8 +562,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::refused("an ENVI header is zarrified as a store run, with its data file")
+    fn parser(&self, _size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::refused("an ENVI header is zarrified as a store run, with its data file")
     }
 }
 

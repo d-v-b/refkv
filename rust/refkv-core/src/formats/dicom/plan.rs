@@ -6,8 +6,8 @@
 //! else: whether it is a whole-slide image and how its tiles are arranged, the frames' axis, the
 //! axes, shape and chunk shape, the data type, the scales and units, the omero window, how the
 //! frames are referenced, and a JPEG's color transform. The plan is public data, which the
-//! convention's projection (`formats/dicom/project.rs`) reads; it belongs to refkv's convention, not to
-//! the IR.
+//! convention's projection (`src/formats/dicom/project.rs`) reads; it belongs to refkv's
+//! convention, not to the IR.
 
 use super::adobe_marker;
 use crate::formats::dicom::description::{Attributes, Description, Structure};

@@ -6,8 +6,9 @@
 //! `transpose` codecs); the bits of one element its data type gives; its chunk grid, under
 //! `full` (a Zarr chunk past an axis's end is stored whole); its codecs as the IR's chain,
 //! a codec the IR's list has no name for kept as `source` with the document's own id and
-//! configuration; and the bytes of one element its fill value gives. The parsers (`formats/zarr2/`,
-//! `formats/zarr3/`) find the chunks, by these chunk keys, and add the descriptions.
+//! configuration; and the bytes of one element its fill value gives. The parsers
+//! (`src/formats/zarr2/`, `src/formats/zarr3/`) find the chunks, by these chunk keys, and add the
+//! descriptions.
 //!
 //! Nothing here decides an output: no data type is named, no fill value written, and a document
 //! the Zarr profiles refuse is described as far as it reads.

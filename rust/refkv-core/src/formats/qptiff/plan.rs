@@ -4,8 +4,8 @@
 //! the channels and the levels by each IFD's QPI description, the data type and codecs, each IFD's
 //! tiles or strips and their padding, the pixel size, the position and the channels' names and
 //! colors. The plan is public data (`QptiffPlan`), which the projection
-//! (`formats/qptiff/project.rs`) reads by field. It is made over TIFF's plan's `Src` (`tiff::plan`),
-//! with QPTIFF's tables and source model, by TIFF's plan's checks.
+//! (`src/formats/qptiff/project.rs`) reads by field. It is made over TIFF's plan's `Src`
+//! (`tiff::plan`), with QPTIFF's tables and source model, by TIFF's plan's checks.
 
 use super::Qpi;
 use crate::error::Error;
@@ -91,7 +91,7 @@ fn level(s: &Src, index: usize, ks: &[usize], vals: &HashMap<usize, Vals>, f0: &
 /// The QPTIFF layout: the channels (the FullResolution images at the start of the main
 /// chain), the levels (the runs of ReducedResolution images), the data type and codecs,
 /// each IFD's tiles or strips, the pixel size, the position and the channels' names and
-/// colors, as facts for `formats/qptiff/project.rs`. Asks for the values not read yet.
+/// colors, as facts for `src/formats/qptiff/project.rs`. Asks for the values not read yet.
 fn derive(s: &Src) -> Got<QptiffPlan> {
     s.rules.check("images", rules::env([("ifds", num(s.chain.len() as f64))]))?;
     // every main-chain IFD's values but its tile and strip tables, and its description, in one batch

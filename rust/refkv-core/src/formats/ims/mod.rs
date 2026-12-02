@@ -1,6 +1,6 @@
 //! The sans-IO IMS parser (formats/ims/spec.md
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md>): an Imaris file is an HDF5
-//! file, read by `formats/hdf5/`. Two phases, each run in rounds (the HDF5 parser's replay):
+//! file, read by `src/formats/hdf5/`. Two phases, each run in rounds (the HDF5 parser's replay):
 //!
 //! 1. **The layout** (formats/ims/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>): the groups, attributes and datasets the
 //!    convention reads, in its order, every rejection of the profile checked here (the HDF5
@@ -891,8 +891,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 8 && &head[..8] == crate::formats::hdf5::SIGNATURE
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Ims>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Ims>(size)
     }
 }
 

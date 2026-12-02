@@ -8,13 +8,13 @@
 //! how strips are joined, padded and sharded (§4.5
 //! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>); and the scales and
 //! position, converted to the axes' units. The plan is public data (`TiffPlan`), which the
-//! convention's projection (`formats/tiff/project.rs`) reads by field; it belongs to refkv's
+//! convention's projection (`src/formats/tiff/project.rs`) reads by field; it belongs to refkv's
 //! convention, not to the IR.
 //!
 //! It lives beside the parser, whose helpers of TIFF's structures it shares, and reads none of the
 //! parser's state: a `Src` is made from a description alone, and gives the parser's helpers' names
 //! over the description's values, so that the checks run in the profile's order. A refinement's
-//! plan (`formats/<m>/plan.rs`: QPTIFF's, NDPI's) is its own, made over a `Src` with the
+//! plan (`src/formats/<m>/plan.rs`: QPTIFF's, NDPI's) is its own, made over a `Src` with the
 //! refinement's tables and source model, of this module's types and checks (its `pub(crate)`
 //! API).
 
@@ -446,7 +446,7 @@ pub struct View<'a> {
 }
 
 /// The file a description describes, as the plan reads it: TIFF's plan's, and the API of the
-/// refinements' plans (`formats/<m>/plan.rs`), which make it with their own tables and source
+/// refinements' plans (`src/formats/<m>/plan.rs`), which make it with their own tables and source
 /// model.
 pub(crate) struct Src<'a> {
     pub rules: &'static Rules,

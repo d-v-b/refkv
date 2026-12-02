@@ -6,9 +6,10 @@
 //! nodes it presents and why the others are not (§3.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>),
 //! each array's `zarr.json` (its data type, codecs, fill value and chunk grid), each node's source
-//! metadata `S`, and, for a store a refinement claimed, its layer's (`formats/zarr2/refine.rs`).
-//! [`hierarchy`] gives them as the projection (`formats/zarr2/project.rs`) writes them. A check
-//! a node fails rejects the store where the convention says: at the root, or at any group.
+//! metadata `S`, and, for a store a refinement claimed, its layer's
+//! (`src/formats/zarr2/refine.rs`). [`hierarchy`] gives them as the projection
+//! (`src/formats/zarr2/project.rs`) writes them. A check a node fails rejects the store where the
+//! convention says: at the root, or at any group.
 
 use crate::error::Error;
 
@@ -75,7 +76,7 @@ fn presented(shown: &str, node: &Node) -> Res<(Array, Option<Jv>)> {
 }
 
 /// refkv's plan of a Zarr v2 store, which the hierarchy is written from
-/// (`formats/zarr2/project.rs`): each node presented, with its `zarr.json` and its source
+/// (`src/formats/zarr2/project.rs`): each node presented, with its `zarr.json` and its source
 /// metadata, the arrays not presented and why, and the layer of the refinement that claimed the
 /// store, if one did. A document the hierarchy writes is held as its JSON text, which the
 /// projection reads back within the bounds of a document (spec/zarrify.md §1.6
@@ -118,9 +119,9 @@ pub enum PlannedKind {
     Implicit,
 }
 
-/// The plan the hierarchy is written from (`formats/zarr2/project.rs`), of the store's description:
-/// each node presented, with its `zarr.json` and source metadata, the arrays not presented and
-/// why, and the layer of the refinement that claimed the store, if one did.
+/// The plan the hierarchy is written from (`src/formats/zarr2/project.rs`), of the store's
+/// description: each node presented, with its `zarr.json` and source metadata, the arrays not
+/// presented and why, and the layer of the refinement that claimed the store, if one did.
 pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
     let s = schema();
     // each node: its plan, its attributes (an explicit group's, for a refinement's layer) and M

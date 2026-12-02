@@ -315,8 +315,8 @@ impl crate::formats::File for Profile {
     fn detect_gzipped(&self, inflated: &[u8]) -> bool {
         detect(inflated)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Mrc>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Mrc>(size)
     }
 }
 

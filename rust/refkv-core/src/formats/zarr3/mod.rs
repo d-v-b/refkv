@@ -646,8 +646,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         is_zipped(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Zarr3Zip>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Zarr3Zip>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {

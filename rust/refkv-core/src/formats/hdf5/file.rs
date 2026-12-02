@@ -1237,8 +1237,8 @@ impl crate::formats::File for Profile {
     fn detect_late(&self, head: &[u8]) -> bool {
         super::user_block(head).is_some()
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Hdf5>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Hdf5>(size)
     }
 }
 
