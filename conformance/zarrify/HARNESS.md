@@ -144,7 +144,7 @@ include:
   (an N5 COSEM multiscale group, 831 objects);
 - `https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/labels/groundtruth/crop1/ves/`
   (a Zarr v2 OME-NGFF 0.4 multiscale group, read by the OME-Zarr profile);
-- `https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0072B/9512.zarr/`
+- `https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0072B/9512.zarr/`
   (an OME-Zarr 0.4 plate from IDR, 24634 objects, path-style listing).
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
