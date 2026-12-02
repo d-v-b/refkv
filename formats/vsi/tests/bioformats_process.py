@@ -6,13 +6,21 @@ A JVM in the test process breaks it: on x86-64 Linux, h5py's writes crash a proc
 runs; a JVM that had read every fixture left the test process to crash later, in tests of other
 native libraries; the suite stalled at the first in-process start of Bio-Formats until CI's job
 limit cancelled it; and on macOS the process exited by SIGBUS after printing its summary, as the
-JVM shut down. Its process here runs each call under a watchdog: a call that runs past `TIMEOUT`
-writes every thread's Python stack to the standard error (the test's captured output) and ends the
-process, so the test fails, named, where it would have hung."""
+JVM shut down.
+
+Bio-Formats is fetched first, apart (bioformats_fetch.py): where it cannot be, the tests that need it
+skip, and say why. Once fetched, what goes wrong is a failure: its process runs each call under a
+watchdog, and a call that runs past `TIMEOUT` writes every thread's Python stack to the standard error
+(the test's captured output) and ends the process, so the test fails, named, where it would have
+hung. A process that ended fails the test whose call it was in, and the next call starts another,
+until `ENDINGS` have: then every call fails at once."""
 
 import faulthandler
+import importlib.util
 import multiprocessing
 import os
+import subprocess
+import sys
 import traceback
 from collections.abc import Callable, Container
 from concurrent.futures import ProcessPoolExecutor
@@ -21,11 +29,16 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import bioformats_fetch
 import numpy as np
-import paths
 
-# a call's limit, in seconds: the first starts the JVM, which may fetch a JDK and Bio-Formats
-TIMEOUT = 600
+# a call's limit, in seconds: the first starts the JVM
+TIMEOUT = 300
+# the limit of fetching Bio-Formats, in seconds: past the fetch's own, whose end says where it was
+FETCH_TIMEOUT = bioformats_fetch.LIMIT + 30
+# how many of its processes may end before every call fails: a call that always hangs would otherwise
+# take TIMEOUT in each test, past CI's limit, which leaves no log
+ENDINGS = 2
 
 
 def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
@@ -41,45 +54,65 @@ def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
         faulthandler.cancel_dump_traceback_later()
 
 
-def starts() -> bool:
-    """Whether bioio-bioformats starts its JVM and opens a slide (it needs Java and Maven to fetch
-    Bio-Formats), in Bio-Formats' process."""
+def fetch(command: tuple[str, ...], seconds: float) -> str | None:
+    """Run `command`, which fetches Bio-Formats: None once it has, else why its upstream did not give it
+    (it exits with bioformats_fetch's UPSTREAM, or runs past `seconds`). An error of its own raises."""
     try:
-        from bioio_bioformats import Reader  # noqa: PLC0415 (optional, and it starts a JVM: in this process only)
-
-        Reader(str(paths.of("vsi").fixtures / "vsi_no_stacks.vsi"))
-    except Exception:  # noqa: BLE001 - no JVM, no Maven, no network: not a failure of the profile
-        return False
-    return True
+        run = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=seconds, check=False)
+    except subprocess.TimeoutExpired as e:
+        said = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
+        return f"fetching it took over {seconds:g} s: {said[-1000:]}"
+    if run.returncode not in (0, bioformats_fetch.UPSTREAM):
+        raise RuntimeError(f"{command} exited with {run.returncode}: {run.stderr[-2000:]}")
+    return None if run.returncode == 0 else f"fetching it failed: {run.stderr[-1000:]}"
 
 
 @cache
-def pool() -> ProcessPoolExecutor | None:
-    """The process Bio-Formats runs in, spawned; None where Bio-Formats does not start."""
+def unavailable() -> str | None:
+    """Why the tests do not compare with Bio-Formats here, or None where they do: it is fetched."""
     if os.environ.get("REFKV_NO_BIOFORMATS"):
-        return None
-    p = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
-    try:
-        started = p.submit(watched, starts, (), TIMEOUT).result()
-    except BrokenProcessPool:
-        return p  # its watchdog ended it: every call fails, at once, and none waits for another
-    if not started:
-        p.shutdown()
-        return None
-    return p
+        return "REFKV_NO_BIOFORMATS is set"
+    if importlib.util.find_spec("bioio_bioformats") is None:
+        return "bioio-bioformats is not installed"
+    return fetch((sys.executable, bioformats_fetch.__file__), FETCH_TIMEOUT)
+
+
+class Process:
+    """The spawned process Bio-Formats runs in, and another after one that ended."""
+
+    def __init__(self) -> None:
+        self.pool: ProcessPoolExecutor | None = None
+        self.ended: list[str] = []  # the call each ended process was in
+
+    def call[T](self, f: Callable[..., T], args: tuple, seconds: float) -> T:
+        if len(self.ended) >= ENDINGS:
+            raise RuntimeError(f"Bio-Formats' process ended {len(self.ended)} times, in {' and '.join(self.ended)}: "
+                               "no other is started")
+        if self.pool is None:
+            self.pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"),
+                                            initializer=bioformats_fetch.pin)
+        try:
+            return self.pool.submit(watched, f, args, seconds).result()
+        except BrokenProcessPool:
+            self.pool.shutdown()
+            self.pool = None
+            self.ended.append(f"{f.__name__}{args[:1]}")
+            raise
+
+
+PROCESS = Process()
 
 
 def available() -> bool:
-    return pool() is not None
+    return unavailable() is None
 
 
 def call[T](f: Callable[..., T], *args: Any) -> T:
     """`f(*args)` in Bio-Formats' process: `f` a module-level function, its arguments and result
-    pickled. Once the process has ended (its watchdog's doing), every call raises BrokenProcessPool
-    at once: a hang fails its tests, and does not wait out the watchdog again in each."""
-    p = pool()
-    assert p is not None, "Bio-Formats is not available"
-    return p.submit(watched, f, args, TIMEOUT).result()
+    pickled. A BrokenProcessPool is of this call: the process ended in it."""
+    why = unavailable()
+    assert why is None, why
+    return PROCESS.call(f, args, TIMEOUT)
 
 
 def scenes(path: str, crop: int | None = None, pixels: Container[int] | None = None) -> list[dict[str, Any]] | None:

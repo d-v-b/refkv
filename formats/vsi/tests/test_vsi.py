@@ -383,8 +383,8 @@ def test_matches_bioformats(name):
     (within 1 for JPEG 2000, whose decoders round differently), and so is the macro image;
     the scenes are our images in order (Bio-Formats skips the focus maps); the channel names
     and physical sizes agree. Bio-Formats reads in a process of its own (bioformats_process.py)."""
-    if not bioformats_process.available():
-        pytest.skip("Bio-Formats is not available (bioio-bioformats needs a JVM and Maven)")
+    if why := bioformats_process.unavailable():
+        pytest.skip(f"Bio-Formats is not available: {why}")
     out, root = zarrified(VSI / f"{name}.vsi")
     scenes = bioformats_process.read(VSI / f"{name}.vsi")
     assert scenes is not None
@@ -425,8 +425,8 @@ def test_public_samples_match_bioformats():
     OME CellSens samples) against Bio-Formats: every plane of every level, raw and JPEG exactly,
     JPEG 2000 within 1; of a level over 4 megapixels, a crop. A scene a call, each under
     bioformats_process.TIMEOUT."""
-    if not bioformats_process.available():
-        pytest.skip("Bio-Formats is not available")
+    if why := bioformats_process.unavailable():
+        pytest.skip(f"Bio-Formats is not available: {why}")
     for path in sorted(Path(os.environ["REFKV_VSI_SAMPLES"]).rglob("*.vsi")):
         if not (path.parent / f"_{path.stem}_").is_dir():
             continue  # the .vsi file alone, without its tile files

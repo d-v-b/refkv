@@ -1,0 +1,46 @@
+# Bio-Formats, which the VSI tests compare with, and a JRE for it, fetched before the tests run and kept
+# between runs: its Maven repositories limit how often they are asked, and the runners share their
+# addresses. Where they cannot be fetched, the job says so in a warning, and the tests that need them
+# skip: an upstream that is down fails no job, and is reported. Run it once the environment is synced.
+name: bioformats
+description: Restore or fetch Bio-Formats for the VSI tests
+
+runs:
+  using: composite
+  steps:
+    # the directories jgo (its environments and its Maven repository) and cjdk (its JREs, on Linux,
+    # macOS and Windows) fill; the key is of the version bioformats_fetch.py pins. Saved as soon as
+    # it is fetched: a job whose tests fail keeps it too
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.jgo
+          ~/.m2/repository
+          ~/.cache/cjdk
+          ~/Library/Caches/cjdk
+          ~/AppData/Local/cjdk
+        key: bioformats-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formats/vsi/tests/bioformats_fetch.py') }}
+    - id: fetch
+      shell: bash
+      run: |
+        for attempt in 1 2; do  # each with a limit of its own (bioformats_fetch.py's)
+          status=0
+          uv run python formats/vsi/tests/bioformats_fetch.py || status=$?
+          if [ "$status" = 0 ]; then echo "fetched=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # 75: its upstream did not give it. Anything else is an error of the fetch's own, and fails the job
+          if [ "$status" != 75 ]; then exit "$status"; fi
+          echo "attempt $attempt: not given"
+        done
+        echo "::warning title=Bio-Formats was not fetched::The VSI tests do not compare with Bio-Formats in this job: see this step's log"
+        echo "REFKV_NO_BIOFORMATS=1" >> "$GITHUB_ENV"
+    - if: steps.fetch.outputs.fetched == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.jgo
+          ~/.m2/repository
+          ~/.cache/cjdk
+          ~/Library/Caches/cjdk
+          ~/AppData/Local/cjdk
+        key: ${{ steps.restore.outputs.cache-primary-key }}

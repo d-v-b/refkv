@@ -23,6 +23,11 @@ default:
 test *args: ir-build
     uv run pytest -q {{args}}
 
+# Fetch Bio-Formats, which the VSI tests compare with, and a JRE for it (formats/vsi/tests/bioformats_fetch.py;
+# network, unless the caches hold them): the tests fetch it themselves where this was not run
+bioformats-fetch:
+    uv run python formats/vsi/tests/bioformats_fetch.py
+
 # Build refkv (python/: the package, with its bindings to the IR core rust/refkv-core, the
 # parsers, the read planner and the projections, as the module refkv._core) into
 # the workspace's environment: `uv sync` (and `uv run`) build it with maturin, in release, and
