@@ -515,11 +515,11 @@ defines in `refine.rs` the hooks its parser asks a refinement, the trait `Refine
 refinement's module implements it as its `Refinement`. The core's `build.rs` lists each container's
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
 `refine.rs`; so the container's module imports no refinement, and a refinement imports its
-container. There is no `families/` directory. Two places still name refinements: Zarr v2's description, whose `Profile` has a variant
-for OME-Zarr, so that a second refinement of Zarr v2 would add its own; and `src/project/`, where
-`zarr2_nodes` calls `formats::ome_zarr`, `tiled` imports QPTIFF's plan, and `project/mod.rs` finds
-the OME image of a TIFF-family or IMS input by the profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459),
-Leftovers).
+container. There is no `families/` directory. Two places in the core still name refinements: Zarr
+v2's description, whose `Profile` has a variant for OME-Zarr, so that a second refinement of Zarr v2
+would add its own; and `src/project/`, where `zarr2_nodes` calls `formats::ome_zarr`, `tiled`
+imports QPTIFF's plan, and `project/mod.rs` finds the OME image of a TIFF-family or IMS input by the
+profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459), Leftovers).
 
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
@@ -545,7 +545,9 @@ or the package's modules, not kept by hand, but for the exceptions below:
 
 Lists known to be kept by hand still: a format's examples in the `where` column of
 `design/TECHNIQUES.md`, to be rendered too, in step 12 of #459; and, in the core, the places above
-that name refinements (Zarr v2's `Profile`, and `src/project/mod.rs`'s matches on profile names).
+that name refinements (Zarr v2's `Profile`, and `src/project/mod.rs`'s matches on profile names);
+and, in Python, `IMAGES` of `refkv.layouts.examples.ome_zarr_06`, the same profiles as those
+matches.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
