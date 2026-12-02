@@ -60,7 +60,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | a [`Declaration`](#type-declaration) | the root ([§1](#1-declaration)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"fits"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"fits"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/fits` | attribute | [`FitsRoot`](#type-fitsroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<i>/zarr.json` | group | a [`Declaration`](#type-declaration) | HDU `i`'s node when it is empty, or a table's group ([§2](#2-hdus-and-nodes), [§4](#4-tables)) |
 | `<i>/zarr.json` | array | [`FitsImageArray`](#type-fitsimagearray) | HDU `i`'s array when it is an image, not tile-compressed ([§3.1](#31-the-array)) |
@@ -103,13 +103,15 @@ and `heap` arrays have no attributes. Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"4b0d3a7e-1c52-4f6a-9b8e-2d7f0c6a1e93"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v<N>/formats/fits/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-fits-v<N>/formats/fits/spec.md"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v<N>/formats/fits/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-fits-v<N>/formats/fits/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a FITS source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 There are no other members. The convention's version is in the URLs, and changes as
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.

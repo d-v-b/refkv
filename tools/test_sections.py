@@ -154,7 +154,9 @@ def write(repo, files: dict[str, str]) -> list[str]:
 def test_check_accepts(repo):
     """Links to existing headings, other standards' sections, placeholders, bare
     references in the records of past states, and URLs at a tag: of a heading or a
-    file the tag has, and of a tag the clone lacks."""
+    file the tag has, and of a tag the clone lacks; a link whose text has its heading's number
+    among others, or links a heading with no number (`[§2](#x)` too), or names another standard's,
+    and a record's "§n" whose heading has moved since."""
     tag(repo)
     problems = write(
         repo,
@@ -168,6 +170,9 @@ def test_check_accepts(repo):
             "spec/old.md": f"[§3]({TAGGED}/SPEC.md#3-keys), <{TAGGED}/SPEC.md#def>, {TAGGED}/SPEC.md.\n"
             "[§9](https://github.com/d-v-b/refkv/blob/" "history/absent-r9/SPEC.md#nowhere)\n",
             "python/src/refkv/z.py": f"# the old §3\n# <{TAGGED}/SPEC.md#3-keys>\n",
+            "spec/labels.md": "[§1 and §1.1](refkv.md#11-output-and-equivalence), [the spec, §2](refkv.md#a-spec), "
+            f"[TIFF 6.0 §8 and §9](refkv.md#4-shared), [§2]({URL}spec/refkv.md#2-the-layout)\n",
+            "conformance/zarrify/reference/x.py": f"# a record's §7 <{URL}spec/refkv.md#4-shared>\n",
         },
     )
     assert problems == []
@@ -228,6 +233,25 @@ def test_check_missing_heading_by_url(repo):
 def test_check_missing_document_by_url(repo):
     assert write(repo, {"js/src/y.ts": f"// §9 <{URL}spec/gone.md#9-nothing>\n"}) == [
         f"js/src/y.ts:1: broken link {URL}spec/gone.md#9-nothing (no file spec/gone.md)"
+    ]
+
+
+def test_check_mislabeled_link(repo):
+    """A link whose text's "§n" is not the number of the heading it links."""
+    assert write(repo, {"spec/new.md": "[spec §1.2](refkv.md#11-output-and-equivalence)\n"}) == [
+        "spec/new.md:1: §1.2 links §1.1"
+    ]
+
+
+def test_check_mislabeled_link_by_url(repo):
+    """A Markdown link to a heading's full URL on main whose text's "§n" is not its number."""
+    assert write(repo, {"README.md": f"[§9]({URL}spec/refkv.md#4-shared)\n"}) == ["README.md:1: §9 links §4"]
+
+
+def test_check_mislabeled_url(repo):
+    """A "§n" in code followed by the URL of a heading whose number is not n."""
+    assert write(repo, {"js/src/y.ts": f"// see §3\n// <{URL}spec/refkv.md#4-shared>\n"}) == [
+        "js/src/y.ts:1: §3 links §4"
     ]
 
 

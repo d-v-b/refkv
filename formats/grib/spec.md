@@ -47,7 +47,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`GribRootGroup`](#type-gribrootgroup) | the root ([§3](#3-the-hierarchy)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"grib"`, `version` `0`, `source.url` the GRIB file's object URL ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"grib"`, `version` the convention's version, `source.url` the GRIB file's object URL ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)) |
 | `zarr.json#/attributes/refkv_zarrified/grib` | attribute | [`GribRoot`](#type-gribroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `grid<g>/zarr.json` | group | [`GribGridGroup`](#type-gribgridgroup) | grid `g`'s group, its georeferencing ([§4](#4-georeferencing)) |
 | `grid<g>/<variable>/zarr.json` | array | [`GribVariable`](#type-gribvariable) | a variable ([§3.1](#31-variables)) |
@@ -82,13 +82,15 @@ The root declares the convention
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"c9bbe039-8dfa-49f9-a655-756f822a42d6"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-grib-v<N>/formats/grib/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-grib-v<N>/formats/grib/spec.md"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-grib-v<N>/formats/grib/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-grib-v<N>/formats/grib/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a GRIB source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 There are no other members. The convention's version is in the URLs, and changes as
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.

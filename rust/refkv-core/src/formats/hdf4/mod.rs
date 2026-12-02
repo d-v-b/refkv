@@ -1010,12 +1010,8 @@ crate::parser!(Hdf4, description::Description);
 /// The HDF4 profile's file run (formats/hdf4/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = description::Description;
-    type Plan = crate::project::hdf4::Plan;
-    fn plan(&self, _: &Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::hdf4::plan(description)
-    }
     /// The magic number `0e 03 13 01` at byte 0.
     fn detect(&self, head: &[u8]) -> bool {
         head.starts_with(&MAGIC)
@@ -1023,8 +1019,19 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Hdf4>(size)
     }
-    fn project(&self, ir: &Ir, description: &description::Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = description::Description;
+    type Plan = crate::project::hdf4::Plan;
+    fn plan(&self, _: &Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::hdf4::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &description::Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::hdf4::project(ir, &plan, url)
     }
     /// The summary holds the parser's `rounds`.

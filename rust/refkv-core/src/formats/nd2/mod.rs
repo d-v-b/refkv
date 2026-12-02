@@ -1031,12 +1031,8 @@ crate::parser!(Nd2, description::Description);
 /// The ND2 profile's file run (formats/nd2/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
     /// The chunk magic `DA CE BE 0A`.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && head[..4] == [0xda, 0xce, 0xbe, 0x0a]
@@ -1048,8 +1044,19 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::nd2::project(ir, description, &plan, url)
     }
 }

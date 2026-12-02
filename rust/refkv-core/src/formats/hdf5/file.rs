@@ -1273,14 +1273,8 @@ impl crate::Parser for H5jParser {
 /// The HDF5 profile's file run (formats/hdf5/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
-    /// `project` and `reads` themselves: a layout reads them as JSON (`project::hdf5::hierarchy`).
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
     /// The HDF5 signature at offset 0.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 8 && &head[..8] == super::SIGNATURE
@@ -1292,7 +1286,20 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Hdf5>(size)
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
+    /// `write` itself: a layout reads them as JSON (`project::hdf5::hierarchy`).
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::hdf5::project(ir, description, url, copied, chunking)
     }
     /// The summary holds the parser's `rounds`.

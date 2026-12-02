@@ -7,7 +7,14 @@
 # the environment `pypi`). The tag is pushed by hand (a release candidate) or created by
 # merging release-please's release PR, after which the release-please workflow dispatches
 # this one at the tag. Every push to main builds them, so a break on
-# another platform shows before a tag; so does a pull request that changes the build.
+# another platform shows before a tag. A pull request does not run it: its eight builds would
+# queue on the few macOS and Windows arm64 runners behind every other pull request's, and
+# `ci-ok` (ci.yml) could not require them. On a pull request, ci.yml's `base-install` installs
+# refkv from the source tree (glibc, Python 3.12) and from the sdist, on Linux, and checks each;
+# the manylinux and musllinux wheels, the free-threaded wheels and the other platforms' wheels
+# are first built on main, where a break is fixed forward. To build them all for a branch of
+# this repository that changes the build, before it merges: `gh workflow run release.yml
+# --ref <branch>` (only a tag publishes).
 
 name: release
 
@@ -15,24 +22,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
-    paths:
-      - python/pyproject.toml
-      - rust/refkv-python/**
-      - python/README.md
-      - python/LICENSE-*
-      - python/src/**
-      - python/tools/**
-      - python/tests/check_base_install.py
-      - tools/paths.py
-      - rust/refkv-core/**
-      - formats/*/profile.json
-      - rust/refkv-vzip/**
-      - rust/refkv-phkv/**
-      - rust/refkv-uri/**
-      - rust/Cargo.toml
-      - rust/Cargo.lock
-      - .github/workflows/release.yml
   workflow_dispatch:
 
 permissions:
@@ -43,7 +32,8 @@ defaults:
   run:
     shell: bash
 
-# a newer push to main or a PR supersedes a build in progress; a tag's run is never cancelled
+# a newer run on the same ref (a push to main, or a dispatch on a branch) supersedes a build in
+# progress; a tag's run is never cancelled
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}

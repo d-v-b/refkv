@@ -45,7 +45,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"h5j"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"h5j"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/h5j` | attribute | [`H5jRoot`](#type-h5jroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<name>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | a channel the profile zarrifies: its image ([§4.1](#41-a-channel), [§8.2](#82-channels)) |
 | `<name>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | one level, the array `0`, with the axes, scale and `omero` channel of [§4.1](#41-a-channel) |
@@ -78,13 +78,15 @@ The root and each channel's group declare the convention
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"5bd31fac-d92d-452b-bcb6-15ca89c0f931"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-h5j-v<N>/formats/h5j/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-h5j-v<N>/formats/h5j/spec.md"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-h5j-v<N>/formats/h5j/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-h5j-v<N>/formats/h5j/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a H5J source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 There are no other members. The convention's version is in the URLs, and changes as
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.

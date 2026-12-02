@@ -48,7 +48,7 @@ per position ([§4.3](#43-output)):
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root, which declares the convention ([§1](#1-declaration)) |
 | `zarr.json#/attributes/ome` | attribute | object | `{"version": "0.5", "bioformats2raw.layout": 3}`: there is always at least one position |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nd2"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nd2"`, `version` the convention's version, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/nd2` | attribute | [`Nd2Root`](#type-nd2root) | the root's source metadata ([§5](#5-source-metadata)) |
 | `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | one series per position (one if there is no position loop) |
 | `<p>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | position `p`'s image; it does not declare the convention |
@@ -80,13 +80,15 @@ metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has 
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"59612f14-e314-4207-ba00-8f422ba71490"`, the same at every version |
+| `uuid` | string | required | `"59612f14-e314-4207-ba00-8f422ba71490"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/formats/nd2/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nd2-v<N>/formats/nd2/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ND2 source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
