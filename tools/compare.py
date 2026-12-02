@@ -94,6 +94,10 @@ import paths
 sys.path.insert(0, str(paths.REFERENCE))
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 sys.path.insert(0, str(paths.IMPLS / "python"))
+sys.path.insert(0, str(paths.CONFORMANCE))
+# the fixture corpus's inputs (conformance/corpus.py)
+from corpus import files as corpus_files
+from corpus import stores as corpus_stores
 from corpus_hash import entries as corpus_entries
 from exact_integers import exact_integers
 from proxy import HUB, Proxy
@@ -574,7 +578,6 @@ def without_file_ranges(output: Mapping[str, Any]) -> Mapping[str, Any]:
     return {**output, "entries": entries}
 
 
-STORE_FORMATS = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
 # The fixture files, by suffix: their profile's registry entry.
 FILE_SUFFIXES = {string(s): e for e in REGISTRY for s in sequence(e["suffixes"])}
 
@@ -589,13 +592,6 @@ def entry_of(key: str):
     if (e := names.get(key.partition("/")[0])) is not None:
         return e
     return next(e for s, e in FILE_SUFFIXES.items() if key.rpartition("/")[2].endswith(s))
-
-
-def store_fixtures(tree: paths.FixtureTree) -> list[str]:
-    """The synthetic stores, by key: each directory directly under a store profile's directory
-    `<p>/`."""
-    return sorted((key for f in STORE_FORMATS for key, _, is_dir in tree.walk(f)
-                   if is_dir and key.count("/") == 1), key=lambda k: k.split("/"))
 
 
 def hub_fixtures(tree: paths.FixtureTree, stores: list[str]) -> list[str]:
@@ -614,11 +610,7 @@ def hub_fixtures(tree: paths.FixtureTree, stores: list[str]) -> list[str]:
 
 def corpus(proxy: Proxy, tree: paths.FixtureTree, quick: bool, local_only: bool, large: bool = False,
            idr_listing: str | None = None) -> list[tuple]:
-    stores = store_fixtures(tree)
-    entries = sorted(tree.walk(), key=lambda e: e[0].split("/"))  # as paths sort, by their parts
-    files = [key for key in sorted((key for s in FILE_SUFFIXES for key, _, _ in entries
-                                    if key.rpartition("/")[2].endswith(s)), key=lambda k: k.split("/"))
-             if not any(key == s or key.startswith(f"{s}/") for s in stores)]
+    stores, files = corpus_stores(tree), corpus_files(tree)
     # a profile the frozen reference never had (its `reference` is null), and a fixture whose layout
     # changed after the freeze (REVISED), or a mutant of one: its files compare py with web alone
     # an input's name names its output files (check), and inputs run three at a time: a stem

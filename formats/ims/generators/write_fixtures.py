@@ -10,7 +10,7 @@ pyramids, time points and channels, dimensions padded to whole chunks,
 unallocated chunks, and absolute soft links (Imaris 10); and the inputs it
 rejects (`ims_reject_*`).
 
-formats/ims/js/verify.py checks the zarrified files against h5py.
+formats/ims/tests/test_ims.py checks the zarrified files against h5py.
 
 Usage: uv run python formats/ims/generators/write_fixtures.py
 """
@@ -500,7 +500,7 @@ def review() -> None:
             custom.attrs["Small"] = np.int8(1)
     # Integer fill values beyond 2^53, in a directory of their own: the documents of
     # python/tests/test_zarrify_conventions.py pass through JavaScript's JSON.parse, which
-    # rounds them (compare.py and verify.py read them exactly).
+    # rounds them (compare.py reads them exactly).
     (OUT / "exact").mkdir(exist_ok=True)
     with open_file("exact/ims_big_fill", "latest") as f:
         imaris(f, [{"size": (2, 5, 6), "dims": (2, 8, 8), "chunks": (2, 4, 4)}], dtype="u1", extras=False)

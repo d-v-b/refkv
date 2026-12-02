@@ -234,8 +234,6 @@ limit of this implementation, [spec/zarrify.md Appendix A](../spec/zarrify.md#ap
 ```bash
 node --test "js/test/**/*.test.ts" "formats/*/js/*.test.ts"  # unit tests (`just js::test`)
 uv run python js/conformance/run_write.py /tmp/vzip-write   # the kit's write cases
-just verify                                                 # every format's fixtures vs an independent reader
-uv run python formats/<format>/js/verify.py                 # one format's (`just verify-of <format>`)
 uv run python tools/compare.py /tmp/vcmp    # reference vs Python vs browser zarrifier
 node demo/e2e.mjs <image file url> <out dir>             # demo + Neuroglancer, and a shared archive, in Chromium
 node demo/e2e_examples.mjs <out dir> [example id …]      # every demo example, with its viewer
@@ -244,10 +242,6 @@ node demo/e2e_examples.mjs <out dir> [example id …]      # every demo example,
 - `run_write.py` checks every unpaged write case with `conformance/vzip/validate.py`
   and the reference reader, plus an unpaged archive of 70,000 entries and every
   invalid description.
-- `<format>/verify.py` zarrifies each of the format's fixtures with the browser code and
-  compares what zarr-python reads through the reference implementation (`python/src/refkv`)
-  with an independent reader of the format; its docstring says which reader, and what else it
-  checks (such as the rebuild of the file from the archive's IR mirror, byte for byte).
 - `compare.py` runs three zarrifiers (`ref`, the frozen reference, which
   a format added since the core, such as MRC, does not have; `py`, the
   Python command; `web`, this code under Node) on the synthetic files, every

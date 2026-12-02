@@ -10,8 +10,8 @@ The files are written by the safetensors library (`safetensors.serialize`), the 
 writer, but for what it cannot write: `F6_*` tensors, a header it would not write (unpadded,
 its tensors out of order, an entry with another member) and the rejected inputs, which are
 written by hand. Values come from ml_dtypes, packed with the least significant bit first, as
-PyTorch's `float4_e2m1fn_x2` packs two `F4` elements a byte. formats/safetensors/js/verify.py and
-formats/safetensors/tests/test_safetensors.py compare each accepted input's zarrification with the
+PyTorch's `float4_e2m1fn_x2` packs two `F4` elements a byte.
+formats/safetensors/tests/test_safetensors.py compares each accepted input's zarrification with the
 library's reading.
 
 Usage: uv run python formats/safetensors/generators/write_fixtures.py

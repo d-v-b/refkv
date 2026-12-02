@@ -14,7 +14,8 @@ is downloaded once into a cache.
 - `edge_reject_ndpi_*.ndpi`: inputs §7
 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile> rejects.
 
-Pixels are checked against tifffile by verify.py.
+Pixels are checked against tifffile by formats/ndpi/tests/test_ndpi.py
+(test_every_level_reads_as_tifffile_reads_it).
 
 Usage: uv run python formats/ndpi/generators/write_fixtures.py
 """

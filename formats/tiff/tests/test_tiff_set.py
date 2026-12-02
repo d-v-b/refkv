@@ -14,7 +14,7 @@ import numpy as np
 import paths
 import pytest
 import zarr
-from ir_helpers import unreferenced
+from ir_helpers import assert_references_the_file, unreferenced
 from outputs import zarrified as zarrify
 
 import refkv.zarr
@@ -54,6 +54,7 @@ def read(out, tmp_path: Path, directory: Path = TIFF) -> zarr.Group:
 
 @pytest.mark.parametrize(("name", "files", "want"), [
     ("ome_set_a.ome.tif", ["ome_set_a.ome.tif", "ome_set_b.ome.tif"], stack(5)),
+    ("ome_set_b.ome.tif", ["ome_set_b.ome.tif", "ome_set_a.ome.tif"], stack(5)),  # from any of its files
     ("ome_set_c.ome.tif", ["ome_set_c.ome.tif", "ome_set_plain.tif"], stack(2)),
     ("mm_split_MMStack_Pos0.ome.tif", ["mm_split_MMStack_Pos0.ome.tif", "mm_split_MMStack_Pos0_1.ome.tif"], ALL_OF_IT),
     ("mm_stopped_MMStack_Pos0.ome.tif", ["mm_stopped_MMStack_Pos0.ome.tif"], None),
@@ -80,10 +81,13 @@ def test_an_image_across_files_is_read_as_a_store(name, files, want, tmp_path):
 
 
 def test_a_stack_in_one_file_stays_a_file_input(tmp_path):
-    """A stack its own index map covers probes nothing, and its output is a file input's."""
-    fmt, out = zarrify(str(TIFF / "mm_single_MMStack_Pos0.ome.tif"))
+    """A stack its own index map covers probes nothing, and its output is a file input's, which
+    references the file whole."""
+    path = TIFF / "mm_single_MMStack_Pos0.ome.tif"
+    fmt, out = zarrify(str(path))
     assert fmt == "tiff"
     assert not out.store
+    assert_references_the_file(out, path.read_bytes(), tmp_path)
     root = read(out, tmp_path)
     assert np.array_equal(ndarray(root.get_array("0")[...]), ALL_OF_IT)
     micromanager = at(root.attrs, "refkv_zarrified", "tiff", "micromanager")

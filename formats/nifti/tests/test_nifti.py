@@ -242,7 +242,7 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     got = np.asarray(array[...])
     assert np.array_equal(np.sort(got, axis=None), np.sort(pair_values(want), axis=None))
     assert np.array_equal(got, np.asarray(copied_root.get_array("0")[...]))
-    assert set(out.sizes) == {header.name, image_name}
+    assert out.sizes == {k: (header.parent / k).stat().st_size for k in (header.name, image_name)}
     assert unreferenced(out) == []
     assert out.refs[f"refkv_source/objects/{header.name}"] == [("object", header.name, 0, header.stat().st_size)]
 

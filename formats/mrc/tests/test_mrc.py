@@ -22,7 +22,7 @@ import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, mapping, ndarray
 
-MRCS = sorted(paths.of("mrc").fixtures.glob("*.mrc"))
+MRCS = sorted([*paths.of("mrc").fixtures.glob("*.mrc"), *paths.of("mrc").fixtures.glob("*.gz")])
 A = "angstrom"
 CANONICAL_NAN = 0x7FC00000
 
@@ -89,7 +89,7 @@ def load(path):
         with mrcfile.open(path, permissive=True) as f:
             # mrcfile is unannotated: pyrefly takes its header for None, as it is before a read
             header, data = cast("np.recarray", f.header).copy(), f.data
-    raw = path.read_bytes()
+    raw = gzip.decompress(path.read_bytes()) if path.suffix == ".gz" else path.read_bytes()
     order = "<" if header.mode.dtype.byteorder in "<=" else ">"
     if int(header.mode) in UNREAD:
         return header, unread_mode(header, raw, order)
@@ -119,8 +119,9 @@ def zarrified(path, tmp_path, chunking=None):
 
 @pytest.mark.parametrize("path", [p for p in MRCS if not p.name.startswith("mrc_reject")], ids=lambda p: p.name)
 def test_matches_mrcfile(path, tmp_path):
-    """The array is mrcfile's data (for a mode mrcfile does not read, the file's bytes), in its
-    shape and type; every header field is mrcfile's reading of it (formats/mrc/spec.md §5.1
+    """The array is mrcfile's data (for a mode mrcfile does not read, the file's bytes, or what a
+    gzipped file inflates to), in its shape and type; every header field is mrcfile's reading of
+    it (formats/mrc/spec.md §5.1
     <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#51-the-root>); the output
     references the file whole."""
     header, want = load(path)
@@ -142,8 +143,10 @@ def test_matches_mrcfile(path, tmp_path):
     assert meta["kind"] == kind
     assert out.summary["kind"] == kind
     assert out.summary["extendedHeader"] == int(header.nsymbt)
-    # the extended header is never read: the run reads the header alone
-    assert at(out.summary, "planner", "bytes") == 1024
+    # the extended header is never read: the run reads the header alone, or a gzipped file's first
+    # 64 KiB, which hold the whole of each fixture (formats/mrc/spec.md §8.4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>)
+    assert at(out.summary, "planner", "bytes") == (path.stat().st_size if path.suffix == ".gz" else 1024)
     dataset_is_the_file(out, root, header, want, kind, meta)
 
 

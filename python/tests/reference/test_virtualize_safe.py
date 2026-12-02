@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness, georeferencing and
-the rebuilding of every file against GDAL by formats/safe/js/verify.py.
+the rebuilding of every file against GDAL by the format's tests (formats/safe/tests).
 """
 
 import io

@@ -1,5 +1,5 @@
 # url|name|no-ref of the public HDF4 files in the corpus (the frozen reference has no HDF4 profile, so each compares
-# py with web alone; formats/hdf4/js/verify.py compares them with pyhdf, given a directory of them).
+# py with web alone).
 # gdal_*: GDAL's HDF4 samples (https://download.osgeo.org/gdal/data/hdf4/, NASA and NOAA products): SeaWiFS and
 # MODIS-Aqua Level 2 SST (Per Scan Data Vgroups), a MODIS Level 3 chlorophyll grid, two MODIS land grids (HDF-EOS2
 # GRID Vgroups, chunked deflate, chunk tables in linked blocks), an NCEP reanalysis (coordinate variables), a

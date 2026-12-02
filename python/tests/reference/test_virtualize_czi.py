@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixels and reconstruction against
-czifile and libCZI by formats/czi/js/verify.py.
+czifile and libCZI by the format's tests (formats/czi/tests).
 """
 
 from __future__ import annotations
