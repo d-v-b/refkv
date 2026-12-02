@@ -956,8 +956,8 @@ def test_tiles_decode_to_the_pixels_bioformats_reads_at_their_places():
     what Bio-Formats read: 242 of the fixtures' 288 tiles. It refuses three slides (the one of
     every raw pixel type, the one of the metadata's edges, and one whose macro image has no
     columns), and reads every level after the first smaller than the level's tiles reach."""
-    if not bioformats_process.available():
-        pytest.skip("Bio-Formats is not available (bioio-bioformats needs a JVM and Maven)")
+    if why := bioformats_process.unavailable():
+        pytest.skip(f"Bio-Formats is not available: {why}")
     seen: Counter = Counter()
     said = [s for path in FILES for s in read_by_bioformats(path, seen)]
     assert said == []
