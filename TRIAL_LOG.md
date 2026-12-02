@@ -122,7 +122,8 @@ Files that the guide's own words might have had me edit, and I did not:
    ran by itself (`sections`, `profiles`, `blocks`, `tables`, `proposals`, `stored_formats`,
    `versions`, `changelog`, `just lint`, `just typecheck`): type errors in PNM's example and test were
    fixed, and all then passed. The documentation site's build had not run.
-2. Second run: (to fill in)
+2. Second run, 00:02 to 00:03 on 2026-12-03, at b7bef65fe, alone: passed whole, the documentation site
+   included. The largest process of the session was rustc, at 1.9 GB (a guard watched for 4 GB).
 
 ## Review
 
