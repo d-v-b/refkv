@@ -71,23 +71,14 @@ jobs:
           done
 
   examples:
-    # each format's example as a user runs it, its PEP 723 header building refkv from main, so
-    # that a change on main that breaks one shows here (formats/<format>/docs/example.py)
+    # each format's example as a user runs it, with this commit's refkv, so that a change on main that
+    # breaks one shows here; an outage of an example's server is a warning (tools/examples.py)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: Run the examples
-        run: |
-          docs="$(uv run --no-project python tools/paths.py docs '*')"  # every format's (tools/paths.py)
-          mkdir -p examples-out && cd examples-out
-          failed=()
-          for f in ../$docs/example.py; do
-            echo "== $f"
-            MPLBACKEND=Agg uv run --script "$f" || failed+=("$f")
-          done
-          if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
+      - run: just examples-standalone
       - uses: actions/upload-artifact@v4
         if: always()
         with:
