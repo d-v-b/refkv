@@ -1,7 +1,7 @@
 //! The stored arrays of a LIF, LOF or LIFEXT file (spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): one for each
-//! image, keyed by the XML that declares it, with its index among that XML's arrays. An image's
-//! samples lie in its memory block where its dimensions' and channels' `BytesInc` put them, so its
+//! image that has one (`reached`), keyed by the XML that declares it, with its index among that
+//! XML's arrays. An image's samples lie in its memory block where its dimensions' and channels' `BytesInc` put them, so its
 //! storage order is read off those: the axes by the bytes between two of their elements, the
 //! largest first. Where every axis packs the faster ones end to end, the image is one unit; where
 //! one does not (rows with bytes between them, channels apart), each run of packed samples is a

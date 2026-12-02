@@ -8,8 +8,8 @@ holds the XML that declares it, a kind of element that may declare several array
 or, of a LOF, `description/xml`, with the array's index among that XML's, in document order. An
 image the plan rejects may have no stored array ([the profile §9](spec.md#9-the-description)), and
 is then not counted. The facts give the key: each image's `declared_by` is that element's id and the
-index, a pair, or null of an image with no stored array. Below, a dimension's `N` and `s` are its `NumberOfElements` and `BytesInc`, `e` is the bytes
-of a sample, and `o` the channels' `BytesInc` in ascending order
+index, a pair, or null of an image with no stored array. Below, a dimension's `N` and `s` are its
+`NumberOfElements` and `BytesInc`, `e` is the bytes of a sample, and `o` the channels' `BytesInc` in ascending order
 ([lif.md §3.2](spec.md#32-channels)): the sample of channel `c` at the index `i` of
 each dimension lies `o_c + Σ i × s` bytes into the image's bytes, which start with the data of its
 memory block.
@@ -40,8 +40,8 @@ memory block.
   (liffile 2026.10.14 orders two dimensions of one `BytesInc` the other way; only dimensions of
   one element can be so in an image with a grid.)
 - **`item_bits`** is `8 × e`: the channels' `Resolution`, rounded up to 8, 16, 32 or 64
-  ([lif.md §3.1](spec.md#31-data-types)). The parser refuses an image whose
-  channels differ.
+  ([lif.md §3.1](spec.md#31-data-types)). Of an image whose channels differ, which the plan
+  rejects, it is the first channel's.
 - **The grid.** From the fastest axis on, the span of the axes so far is the bytes from their
   first sample to the end of their last: `e` before any, and with each axis the place of its last
   element more. An axis of more than one element packs when it steps by exactly the span of the
@@ -64,6 +64,7 @@ memory block.
   apart, with a dimension's steps between them). The profile presents such an image plane by
   plane all the same. And no grid for an image whose units' rows alone would pass the file's
   chunk map limit ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)), which are not built. Either image has its `shape`, `axes`
-  and `item_bits`. What the parser refuses (bit-packed samples, channels of two types, channels
-  neither planar nor interleaved, rows that overlap) has no IR.
+  and `item_bits`. The plan, not the parser, rejects bit-packed samples, channels of two types,
+  channels neither planar nor interleaved, and rows that overlap: such an image may have a stored
+  array, read off its byte increments alone.
 - **The grid** is dense: LIF has no fill value.

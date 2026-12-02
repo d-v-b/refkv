@@ -3,8 +3,8 @@
 liffile, the reference reader. Of each image of a LIF, LOF or LIFEXT file, and of each LOF a
 document of a LAS X project names,
 
-- the description is keyed by the element of the XML that declares the image, with the image's
-  index, and that element is its declaration: the XML liffile reads the image's dimensions and
+- the description is keyed by the element of the XML that declares the image, with the array's
+  index (the image's, since every image of an accepted fixture has an array), and that element is its declaration: the XML liffile reads the image's dimensions and
   channels from;
 - its shape, its axes' order and its grid are those the byte increments liffile reads give, by
   the rule of the format's paragraph, and its sample size is that of liffile's data type;
