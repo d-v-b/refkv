@@ -3,17 +3,21 @@
 //! root, and at the sdist's; tools/profiles.py validates it),
 //! so that adding a format adds its own files and edits no shared list:
 //!
-//! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile but a dataset
-//!   layout, from its directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
+//! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile, from its
+//!   directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
 //! - `projections.rs`, included by src/project/mod.rs: `pub mod <m>` for every profile with a
 //!   projection module, src/formats/<m>/project.rs;
 //! - `formats.rs`, included by src/run/mod.rs: `Format`, one variant per file profile (kind `file` or
-//!   `both`), each with its module's `Profile` (`crate::run::FileProfile`), and the order in
-//!   which a file's first bytes are tested (the registry's `sniff`, ties by name);
+//!   `both`), each with its module's `Profile`, the format (`crate::formats::File`), and
+//!   `Convention`, refkv's convention of it (`crate::layouts::Convention`), and the order in which
+//!   a file's first bytes are tested (the registry's `sniff`, ties by name);
 //! - `store_formats.rs`, included by src/run/store.rs: `StoreFormat`, one variant per profile with a
-//!   `store_run`, each with its module's `Store` (`crate::run::store::StoreProfile`), and `StoreFormat::CHOSEN`, the
-//!   keys that choose a store's format (the registry's `store_run.root_keys`), in their precedence
-//!   order, which the hosts' `choose_profile` reads;
+//!   `store_run`, each with its module's `Store`, the format (`crate::formats::Store`), and
+//!   `StoreConvention`, refkv's convention of it (`crate::layouts::Convention`), and `StoreFormat::CHOSEN`, the keys that
+//!   choose a store's format (the registry's `store_run.root_keys`), in their precedence order,
+//!   which the hosts' `choose_profile` reads;
+//! - `layouts.rs`, included by src/layouts/mod.rs: `BESIDE`, each layout of the registry (kind
+//!   `layout`), its module's `Layout` (`crate::layouts::Beside`), by name;
 //! - `registry.rs`, included by src/out.rs: the registry's entries, by name;
 //! - `schemas.rs`, included by src/rules.rs: the source models, src/formats/<m>/schema.json, by the
 //!   profile's name;
@@ -117,11 +121,19 @@ fn store_formats(all: &[Entry]) -> String {
         };
         writeln!(text, "        (StoreFormat::{}, {by}),", e.variant()).unwrap();
     }
-    text.push_str("    ];\n\n    /// The profile's half of a store run: its module's `Store`.\n    pub fn store_profile(self) -> &'static dyn AnyStoreProfile {\n        match self {\n");
+    text.push_str("    ];\n\n    /// The format: its module's `Store`.\n    pub fn store(self) -> &'static dyn crate::formats::AnyStore {\n        match self {\n");
     for (e, _) in &runs {
         writeln!(text, "            StoreFormat::{} => &crate::formats::{}::Store,", e.variant(), e.module()).unwrap();
     }
-    text.push_str("        }\n    }\n}\n");
+    text.push_str("        }\n    }\n\n    /// refkv's convention of the format: its module's `StoreConvention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
+    for (e, _) in &runs {
+        writeln!(text, "            StoreFormat::{} => &crate::formats::{}::StoreConvention,", e.variant(), e.module()).unwrap();
+    }
+    text.push_str("        }\n    }\n}\n\n// each format's convention reads the description its parser gives\n");
+    for (e, _) in &runs {
+        let m = e.module();
+        writeln!(text, "const _: () = crate::formats::same_store_description::<crate::formats::{m}::Store, crate::formats::{m}::StoreConvention>();").unwrap();
+    }
     text
 }
 
@@ -174,8 +186,8 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     // the registry's files (formats/<p>/profile.json), and the modules a profile adds or removes;
     // not formats/ whole, which Cargo would watch to its last file, each format's fixtures and
-    // documents with the profile. A profile added without a module of its own in src/ (a layout)
-    // is seen in the repository's tools/paths.json, which lists every format's name: `just
+    // documents with the profile. A profile added (a layout too) adds its module in src/, and is
+    // seen in the repository's tools/paths.json, which lists every format's name: `just
     // profiles` writes it (and `just sections` fails until it does). The sdist has no
     // tools/paths.json, and builds once.
     let formats = root.join("../../formats");
@@ -192,7 +204,7 @@ fn main() {
 
     let mut modules = String::new();
     let mut projections = String::new();
-    for e in all.iter().filter(|e| e.kind != "layout") {
+    for e in &all {
         let m = e.module();
         let file = src.join("formats").join(&m).join("mod.rs");
         assert!(file.is_file(), "the profile {} has no module src/formats/{m}/mod.rs", e.name);
@@ -222,14 +234,30 @@ fn main() {
     for e in &files {
         writeln!(formats, "            Format::{} => {:?},", e.variant(), e.name).unwrap();
     }
-    formats.push_str("        }\n    }\n\n    /// The profile's half of a file run: its module's `Profile`.\n    pub fn profile(self) -> &'static dyn AnyProfile {\n        match self {\n");
+    formats.push_str("        }\n    }\n\n    /// The format: its module's `Profile`.\n    pub fn file(self) -> &'static dyn crate::formats::AnyFile {\n        match self {\n");
     for e in &files {
         writeln!(formats, "            Format::{} => &crate::formats::{}::Profile,", e.variant(), e.module()).unwrap();
+    }
+    formats.push_str("        }\n    }\n\n    /// refkv's convention of the format: its module's `Convention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
+    for e in &files {
+        writeln!(formats, "            Format::{} => &crate::formats::{}::Convention,", e.variant(), e.module()).unwrap();
     }
     formats.push_str("        }\n    }\n\n    /// Whether the format's input, a file, is zarrified by a store run rather than a file\n    /// run (a file run of it only rejects, so a host hands it to its store run): the registry's\n    /// `store_run` form \"always\".\n    pub fn store_run(self) -> bool {\n        matches!(self, ");
     let always: Vec<String> = files.iter().filter(|e| e.store_run.as_ref().is_some_and(|r| r.form == "always")).map(|e| format!("Format::{}", e.variant())).collect();
     formats.push_str(&always.join(" | "));
-    formats.push_str(")\n    }\n}\n");
+    formats.push_str(")\n    }\n}\n\n// each format's convention reads the description its parser gives\n");
+    for e in &files {
+        let m = e.module();
+        writeln!(formats, "const _: () = crate::formats::same_description::<crate::formats::{m}::Profile, crate::formats::{m}::Convention>();").unwrap();
+    }
+
+    let mut layouts = String::from(
+        "/// Each layout of the registry (kind `layout`), written beside refkv's convention: its\n\
+         /// module's `Layout`, by name. Generated by build.rs from the registry (formats/<name>/profile.json).\n\
+         pub static BESIDE: &[&dyn Beside] = &[",
+    );
+    layouts.push_str(&all.iter().filter(|e| e.kind == "layout").map(|e| format!("&crate::formats::{}::Layout", e.module())).collect::<Vec<_>>().join(", "));
+    layouts.push_str("];\n");
 
     let store_formats = store_formats(&all);
 
@@ -251,7 +279,7 @@ fn main() {
     schema.push_str("];\n");
 
     let mut generated = vec![("modules.rs".to_string(), modules), ("projections.rs".into(), projections), ("formats.rs".into(), formats),
-                             ("store_formats.rs".into(), store_formats),
+                             ("store_formats.rs".into(), store_formats), ("layouts.rs".into(), layouts),
                              ("registry.rs".into(), registry), ("schemas.rs".into(), schema)];
     generated.extend(rejects(&root.join("../..")));
     // a table removed: its file goes, so that no test reads its cases

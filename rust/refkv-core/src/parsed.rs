@@ -2,8 +2,8 @@
 //! and the parser's counts (d-v-b/refkv#459, whose re-audit found that contract untyped
 //! <https://github.com/d-v-b/refkv/issues/459>).
 //!
-//! A format's description is a Rust type of its own (`FileProfile::Description`,
-//! `StoreProfile::Description`), which its parser builds and its projection reads; nothing
+//! A format's description is a Rust type of its own (`formats::File::Description`,
+//! `formats::Store::Description`), which its parser builds and its layouts read; nothing
 //! between them reads JSON. The run holds a description it does not know the type of, as
 //! [`AnyDescription`], and gives it back to the format's own projection, which takes its type
 //! again ([`AnyDescription::get`]). A description becomes JSON only where it leaves the core: a
@@ -105,7 +105,7 @@ impl std::fmt::Debug for dyn AnyDescription {
 }
 
 /// One of a parser's counts (`ParseStats`), which a profile names for its output's summary
-/// (`FileProfile::summary_counts`).
+/// (`layouts::Convention::summary_counts`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Count {
     Requests,

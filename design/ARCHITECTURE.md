@@ -272,6 +272,12 @@ These invariants give, for every format at once:
   [virtual shards](../spec/zarrify.md#21-virtual-shards) exist. Alternate chunkings,
   and a raw view next to a stitched one, have not been built as projections; two
   example layout plugins do each ([docs/layout-plugins.md](../docs/layout-plugins.md)).
+- In the core, a format is only what refkv reads (`formats::File`, `formats::Store`), and a
+  layout is what refkv writes of a parse (`layouts::Layout`: `admit`, `reads`, `write`).
+  refkv's convention is the layout at the hierarchy's root, each format giving its part
+  (`layouts::Convention`); the Python host's plugin layouts are its peers. The registry's layouts
+  (kind `layout`, such as `mrc-dataset`; `layouts::Beside`) are of the formats they name and are
+  written into the convention's hierarchy, beside its image, whose chunks they may repeat.
 
 JSON in the mirror becomes a view of the IR, not the record: it need not be
 lossless, because the record is the IR's extents. The tagged-form arms race

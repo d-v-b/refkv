@@ -1005,13 +1005,9 @@ impl StoreParser for Nrrd {
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     /// never made: the file run is refused (`parser`)
     type Description = Description;
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
     /// `NRRD000`, a version digit and a line end (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -1019,7 +1015,19 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("a NRRD file is zarrified as a store run, with its data file")
     }
-    fn project(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    /// never made: the file run is refused (`parser`)
+    type Description = Description;
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("a NRRD input is zarrified as a store run"))
     }
 }
@@ -1029,22 +1037,30 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
     Ok(Box::new(Nrrd::new(ir, objects, keys, *chunking)?))
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = Description;
-    type Plan = crate::project::nrrd::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = crate::project::nrrd::Plan;
     fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
         crate::project::nrrd::plan(description, chunking)
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::nrrd::project(ir, description, plan, url, copied)
     }
 }

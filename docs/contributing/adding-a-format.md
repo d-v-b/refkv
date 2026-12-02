@@ -301,7 +301,12 @@ and [§5](../../spec/conventions.md#5-units).
   it. An output built with `refkv.build` may present one the profile leaves out.
 
 **A dataset layout (`<p>-dataset`), or not.** See
-[conventions §9](../../spec/conventions.md#9-dataset-layouts).
+[conventions §9](../../spec/conventions.md#9-dataset-layouts). A dataset layout is an entry of
+the registry of kind `layout`, with a module of its own in the Rust core,
+`src/formats/<m>/mod.rs`, declaring a `pub struct Layout` that implements `layouts::Beside`: the
+group it writes under the root (`node`), the formats it is of (`of`), and `admit`, `reads` and
+`write_into`, which writes it into refkv's convention's hierarchy of the parse
+(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it.
 
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
@@ -435,10 +440,14 @@ and as wasm in the browser. `build.rs` finds the new profile through the
 registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` as `_`), holding:
 
 - `mod.rs`:
-  - a `pub struct Profile` implementing `FileProfile` (`src/run/mod.rs`): its two types, the
-    parser's `Description` of the source and refkv's `Plan` of it, and `detect`, `parser`, `plan`
-    and `project` (from the IR, the description and the run's `out::Chunking`), and optionally
-    `reads`, `whole`, `summary_counts`;
+  - a `pub struct Profile`, the format, implementing `formats::File` (`src/formats/mod.rs`), what
+    refkv reads: the parser's `Description` of the source, `detect` and `parser`, and optionally
+    `whole`;
+  - a `pub struct Convention`, refkv's convention of it, implementing `layouts::Convention`
+    (`src/layouts/mod.rs`), what refkv writes: the same `Description`, refkv's `Plan` of the
+    source, `plan` and `write` (from the IR, the description and the run's `out::Chunking`), and
+    optionally `admit` (a source the convention refuses before the run is done), `reads` and
+    `summary_counts`;
   - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`, which gives a
     `parsed::Parsed` (the IR, the description and the parser's `ParseStats`);
 - `description.rs`, the description: Rust types deriving `Serialize`, which the parser builds and
@@ -526,14 +535,15 @@ Either form, and a store input ([§5.6](#56-a-store-input)), is a member of the 
 store `{"form": "always" or "on_demand", "named": ..., "section": ...}`, where `named` is the named file as a
 rejection names it and `section` is the anchor of the section of the profile's document that specifies it.
 The documentation site lists it in the table of [zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores). Then
-add a `pub struct Store` implementing `StoreProfile` (`src/run/store.rs`) in
-`src/formats/<m>/mod.rs`, which the `StoreFormat` that `build.rs` generates names: its
-`Description` and `Plan`, as a file profile's, and `parser(ir, objects, keys, chunking)`, `plan`
-and `project(ir, description, url, copied, chunking)`.
+add to `src/formats/<m>/mod.rs`, which the `StoreFormat` that `build.rs` generates names, a
+`pub struct Store`, the format, implementing `formats::Store` (its `Description` and
+`parser(ir, objects, keys, chunking)`), and a `pub struct StoreConvention`, refkv's convention of
+it, implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
+`write(ir, description, url, copied, chunking)`), as a file profile's `Convention` does.
 
 `chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a parser or
 projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
-`copy_threshold` rather than a constant, as `FileProfile::{project, reads}` do with theirs. A
+`copy_threshold` rather than a constant, as `layouts::Convention::{write, reads}` do with theirs. A
 store parser is told the keys the listing ignored (`StoreParser::ignored`), which its description
 carries for a projection that reads them and for the hosts; `refkv_source` records them whatever
 the description carries.
@@ -643,16 +653,16 @@ A store's source is a listing of objects, not one byte stream
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
 In the core, and in place of
-[§5.2](#52-the-rust-core)'s `FileProfile`, add:
+[§5.2](#52-the-rust-core)'s `formats::File`, add:
 
 - a type implementing `StoreParser` (`rust/refkv-core/src/run/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
-  `StoreFormat` that `build.rs` generates, and `Store` in `src/formats/<m>/mod.rs`
+  `StoreFormat` that `build.rs` generates, and `Store` and `StoreConvention` in `src/formats/<m>/mod.rs`
   ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
   store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
   `suffix`, which a key at any depth that ends in it chooses it by;
-- the projection in `src/formats/<m>/project.rs`, which `Store::project` calls.
+- the projection in `src/formats/<m>/project.rs`, which `StoreConvention::write` calls.
 
 Decide what each object is in the IR
 ([design/IR.md §4](../../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,

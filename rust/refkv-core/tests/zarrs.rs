@@ -28,7 +28,9 @@ fn every_array_document_parses_as_zarrs_metadata() {
             // an input the run rejects has no output; one it accepts projects, with the bytes the
             // run read for its projection, or the test fails
             let Ok(run) = run_finished(f, &data) else { continue };
-            let mut out = refkv_core::project::project(run.format, &run.ir, &*run.description, "u", &run.copied, None, &Default::default())
+            let parse = refkv_core::layouts::Input { origin: refkv_core::layouts::Origin::File(run.format), ir: &run.ir, description: &*run.description };
+            let options = refkv_core::layouts::Options { url: "u", copied: &run.copied, chunking: Default::default() };
+            let mut out = refkv_core::layouts::write(&parse, &options, None)
                 .unwrap_or_else(|e| panic!("{path:?}: {e}"));
             for (key, doc) in out.take_entries("") {
                 if !key.ends_with("zarr.json") {

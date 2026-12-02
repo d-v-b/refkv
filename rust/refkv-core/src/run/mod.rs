@@ -14,10 +14,10 @@ pub mod store;
 use crate::error::{Error, Res};
 use crate::ir::Ir;
 use crate::run::step::Step;
-use crate::out::{Chunking, Out};
+use crate::out::Chunking;
 use crate::run::plan::{Planner, Request};
-use crate::project::Copied;
-use crate::parsed::{AnyDescription, Count, ParseStats, Parsed};
+use crate::layouts::Origin;
+use crate::parsed::{AnyDescription, ParseStats, Parsed};
 use crate::Parser;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -48,120 +48,12 @@ impl Format {
         Format::SNIFFED
             .iter()
             .copied()
-            .find(|f| f.profile().detect(early))
-            .or_else(|| Format::SNIFFED.iter().copied().find(|f| f.profile().detect_late(head)))
+            .find(|f| f.file().detect(early))
+            .or_else(|| Format::SNIFFED.iter().copied().find(|f| f.file().detect_late(head)))
             .or_else(|| {
                 let inflated = crate::infra::gz::start(head, SNIFF as u64)?;
-                Format::SNIFFED.iter().copied().find(|f| f.profile().detect_gzipped(&inflated))
+                Format::SNIFFED.iter().copied().find(|f| f.file().detect_gzipped(&inflated))
             })
-    }
-}
-
-/// A file profile's half of a run, which its module declares as `pub struct Profile` (and
-/// `Format::profile` names, as an [`AnyProfile`]): its signature, its parser, how the planner
-/// answers it, and refkv's convention's projection, with the types they hand each other: the
-/// parser's description of the source (`Description`) and the convention's decisions made from
-/// it (`Plan`). The run and the hosts dispatch on nothing else.
-///
-/// The trait has the two halves #459's step 10c separates: the format (its signature, parser and
-/// `Description`) and refkv's layout of it (`Plan`, `plan`, `reads`, `project`).
-pub trait FileProfile: Sync + 'static {
-    /// What the parser finds of a source, which the projection reads (the design of
-    /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
-    /// description").
-    type Description: crate::parsed::Description;
-    /// refkv's convention's decisions of a source, made from its IR and description alone.
-    type Plan;
-    /// Whether a file's first bytes (up to 552 of them) are the profile's signature; asked only
-    /// of a profile the registry gives a `sniff` precedence.
-    fn detect(&self, head: &[u8]) -> bool {
-        let _ = head;
-        false
-    }
-    /// Whether a file's first bytes (up to `SNIFF_LATE` of them), that no `detect` took, are the
-    /// profile's late signature.
-    fn detect_late(&self, head: &[u8]) -> bool {
-        let _ = head;
-        false
-    }
-    /// Whether the first bytes (up to 552 of them) a gzip member inflates to are the profile's
-    /// signature, for a profile that reads a file gzipped whole.
-    fn detect_gzipped(&self, inflated: &[u8]) -> bool {
-        let _ = inflated;
-        false
-    }
-    /// A parser of a file of `size` bytes, whose description is `Self::Description` (or that of
-    /// the profile it finds the file to be, `Parser::found`).
-    fn parser(&self, size: u64) -> AnyParser;
-    /// Whether the parser takes whole responses (it finds each range in them), rather than
-    /// exactly the ranges it asked for.
-    fn whole(&self) -> bool {
-        true
-    }
-    /// refkv's plan of the source, with `chunking`.
-    fn plan(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Self::Plan>;
-    /// The image projection: today's hierarchy, without `refkv_source`, from the IR and the
-    /// parser's description of the source. `copied` holds the bytes of the ranges `reads` gives,
-    /// which `reads` gave for the same `chunking`.
-    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out>;
-    /// `project`, with the layouts the output writes beside the image (None: every one), for a
-    /// profile whose projection writes some.
-    fn project_layouts(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, layouts: Option<&[String]>,
-                       chunking: &Chunking) -> crate::error::Res<Out> {
-        let _ = layouts;
-        self.project(ir, description, url, copied, chunking)
-    }
-    /// The source's ranges the projection with `chunking` copies into the archive or decodes,
-    /// which the run reads after the parser: a projection reads nothing itself.
-    fn reads(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        let _ = (ir, description, chunking);
-        Ok(Vec::new())
-    }
-    /// The parser's counts the output's summary holds, after the projection's members.
-    fn summary_counts(&self) -> &'static [Count] {
-        &[]
-    }
-}
-
-/// A [`FileProfile`] of any format, which `Format::profile` gives: its description is held as
-/// any format's, and taken as the profile's own type again where the profile reads it.
-pub trait AnyProfile: Sync {
-    fn detect(&self, head: &[u8]) -> bool;
-    fn detect_late(&self, head: &[u8]) -> bool;
-    fn detect_gzipped(&self, inflated: &[u8]) -> bool;
-    fn parser(&self, size: u64) -> AnyParser;
-    fn whole(&self) -> bool;
-    fn project_layouts(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, layouts: Option<&[String]>,
-                       chunking: &Chunking) -> crate::error::Res<Out>;
-    fn reads(&self, ir: &Ir, description: &dyn AnyDescription, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>>;
-    fn summary_counts(&self) -> &'static [Count];
-}
-
-impl<P: FileProfile> AnyProfile for P {
-    fn detect(&self, head: &[u8]) -> bool {
-        FileProfile::detect(self, head)
-    }
-    fn detect_late(&self, head: &[u8]) -> bool {
-        FileProfile::detect_late(self, head)
-    }
-    fn detect_gzipped(&self, inflated: &[u8]) -> bool {
-        FileProfile::detect_gzipped(self, inflated)
-    }
-    fn parser(&self, size: u64) -> AnyParser {
-        FileProfile::parser(self, size)
-    }
-    fn whole(&self) -> bool {
-        FileProfile::whole(self)
-    }
-    fn project_layouts(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, layouts: Option<&[String]>,
-                       chunking: &Chunking) -> crate::error::Res<Out> {
-        FileProfile::project_layouts(self, ir, description.get()?, url, copied, layouts, chunking)
-    }
-    fn reads(&self, ir: &Ir, description: &dyn AnyDescription, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        FileProfile::reads(self, ir, description.get()?, chunking)
-    }
-    fn summary_counts(&self) -> &'static [Count] {
-        FileProfile::summary_counts(self)
     }
 }
 
@@ -212,7 +104,7 @@ impl Parse for Refused {
 
 impl AnyParser {
     pub fn new(f: Format, size: u64) -> Self {
-        f.profile().parser(size)
+        f.file().parser(size)
     }
     /// A parser `P` of a file of `size` bytes.
     pub fn of<P: Parser + Send + Sync + 'static>(size: u64) -> Self {
@@ -246,7 +138,7 @@ pub struct Run {
     /// the parser's IR and description, and its counts, once it is done. The IR is shared once
     /// the run is done (`parsed`), and not changed after
     parsed: Option<(Arc<Ir>, Shared, ParseStats)>,
-    /// the source's ranges the projection copies or samples (`project::reads`), read after the
+    /// the source's ranges the layouts copy or sample (`layouts::reads`), read after the
     /// parser, and their bytes
     copies: Vec<(u64, u64)>,
     copied: crate::project::Copied,
@@ -255,7 +147,7 @@ pub struct Run {
     deferred: bool,
     projecting: bool,
     pub planner: Planner,
-    /// Whether the parser takes whole responses (`FileProfile::whole`).
+    /// Whether the parser takes whole responses (`formats::File::whole`).
     whole: bool,
     in_batch: bool,
     done: bool,
@@ -283,7 +175,7 @@ impl Run {
             deferred: false,
             projecting: false,
             planner: Planner::new(size, remote, concurrency),
-            whole: format.profile().whole(),
+            whole: format.file().whole(),
             in_batch: false,
             done: false,
             beside: false,
@@ -360,11 +252,12 @@ impl Run {
         self.poll()
     }
 
-    /// Begins the batch of the ranges the projection copies (`project::reads`); false when it
-    /// copies none.
+    /// Begins the batch of the ranges the layouts copy (`layouts::reads`); false when they copy
+    /// none. A source refkv's convention refuses is refused here.
     fn begin_copies(&mut self) -> Res<bool> {
         let (ir, description, _) = self.parsed.as_ref().ok_or_else(|| Error::internal("no IR"))?;
-        let mut ranges = crate::project::reads(self.format, ir, &**description, &self.chunking)?;
+        let input = crate::layouts::Input { origin: Origin::File(self.format), ir, description: &**description };
+        let mut ranges = crate::layouts::reads(&input, &self.chunking)?;
         ranges.sort_unstable();
         ranges.dedup();
         if ranges.is_empty() {
@@ -517,11 +410,13 @@ pub struct Options<'a> {
     pub chunking: Chunking,
 }
 
-/// The output of a parse: the image projection of `format` from the IR and the description, its
+/// The output of a parse: the hierarchy of refkv's convention of `format`, with the layouts beside
+/// it that `options.layouts` names (`layouts::write`), from the IR and the description, its
 /// arrays sharded as it asked (`shard::apply_all`; ranges adjacent across inner chunks joined
 /// unless `options.checksums`: the host records checksums), the references to the source's bytes
-/// under `refkv_source` (`source::write`), and a summary with the parser's counts the profile names
-/// (`FileProfile::summary_counts`), the planner's counts and the IR's element count. `copied` holds the bytes of the ranges the projection copies (`project::reads`). Last,
+/// under `refkv_source` (`source::write`), and a summary with the parser's counts the convention
+/// names (`layouts::Convention::summary_counts`), the planner's counts and the IR's element
+/// count. `copied` holds the bytes of the ranges the layouts copy (`layouts::reads`). Last,
 /// the output is sealed (`seal::out`), the file its source 0: with its checksums when the host
 /// records them and `written`, the host writing this output as it is; an output a host only builds
 /// another from (`refkv.build.read`, a plugin's base) is not held to the payload limit with
@@ -530,10 +425,11 @@ pub struct Options<'a> {
 pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts: &ParseStats, stats: serde_json::Value,
               url: &str, copied: &crate::project::Copied, options: &Options) -> Res<crate::out::Out> {
     let Options { layouts, checksums, written, chunking } = *options;
-    let mut out = crate::project::project(format, ir, description, url, copied, layouts, &chunking)?;
+    let input = crate::layouts::Input { origin: Origin::File(format), ir, description };
+    let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied, chunking }, layouts)?;
     crate::run::shard::apply_all(&mut out, !checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
-        for &k in format.profile().summary_counts() {
+        for &k in format.convention().summary_counts() {
             m.insert(k.name().into(), counts.get(k).map_or(J::Null, J::from));
         }
         m.insert("format".into(), format.name().into());
