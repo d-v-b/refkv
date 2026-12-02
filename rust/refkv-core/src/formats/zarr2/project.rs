@@ -29,19 +29,16 @@ fn doc_key(path: &str) -> String {
     if path.is_empty() { "zarr.json".into() } else { format!("{path}/zarr.json") }
 }
 
-/// The hierarchy of a Zarr v2 store, or, when the plan says the root declares OME-NGFF 0.4
-/// (`profile` "ome-zarr"), of an OME-Zarr one (formats/ome-zarr/spec.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>–§8
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>): its
-/// groups' `ome`, its levels' `dimension_names` and its OME-XML at its own key, and the
-/// OME-Zarr convention declared in place of the Zarr v2 one.
+/// The hierarchy of a Zarr v2 store, or, when a refinement claimed it (the plan's `profile`), of
+/// the refinement's: with what its layer writes ([`crate::formats::zarr2::refine::Layer`]), and its
+/// convention declared in place of the Zarr v2 one.
 pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
     build(ir, plan, url, true, &mut Vec::new())
 }
 
 /// The convention's hierarchy of the store as [`project`] writes it but for refkv's declarations
-/// and the objects under `refkv_source/`: each node's `zarr.json` with only its own attributes (an
-/// OME group's `ome`), and each chunk; with each node, by path, its kind (`array` or `group`)
+/// and the objects under `refkv_source/`: each node's `zarr.json` with only its own attributes (those a
+/// refinement's layer writes), and each chunk; with each node, by path, its kind (`array` or `group`)
 /// and its source metadata `S` as JSON text, or null (formats/zarr2/spec.md
 /// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>). The
 /// decisions are [`super::zarr2_nodes::hierarchy`]'s, the function the projection calls; a
@@ -55,9 +52,9 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> crate::error::Res<(Vec<J
 /// The hierarchy, with refkv's declarations and the other objects where `declared`; each node
 /// (its path, kind and source metadata) added to `nodes`.
 fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec<J>) -> crate::error::Res<Out> {
-    let profile = planned.profile.name();
+    let profile = planned.profile;
     let mut out = Out::new(url);
-    let xml: HashSet<&str> = planned.xml.iter().map(String::as_str).collect();
+    let placed: HashSet<&str> = planned.objects.iter().map(String::as_str).collect();
     let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
     let mut arrays: HashMap<String, (Vec<u64>, String, bool)> = HashMap::new();
     let (mut groups, mut narrays) = (0u64, 0u64);
@@ -71,9 +68,12 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
         let own = s.as_ref().map(Jv::text);
         nodes_out.push(json!({"path": path, "kind": if matches!(n.kind, PlannedKind::Array { .. }) { "array" } else { "group" }, "s": own}));
         let mut attributes = if declared { declare(profile, path.is_empty().then_some(url), s) } else { Jv::obj(vec![]) };
-        if let Some(o) = n.ome.as_deref() {
-            // an OME group's `ome` comes first, then the convention
-            let mut a = Jv::obj(vec![("ome", json::parse_within(o.as_bytes(), json::MAX_DEPTH + 1)?.value)]);
+        if !n.written.is_empty() {
+            // the refinement's attributes come first, then the convention
+            let mut a = Jv::obj(vec![]);
+            for (name, value) in &n.written {
+                a.set(name, json::parse_within(value.as_bytes(), json::MAX_DEPTH + 1)?.value);
+            }
             for (k, v) in attributes.members() {
                 a.set(&k.text, v.clone());
             }
@@ -120,9 +120,8 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
             }
         }
         let chunk = owner.is_some_and(|(rest, g, sep, _)| v2_chunk(rest, g, sep));
-        if xml.contains(key.as_str()) && !chunk {
-            // an OME-XML object of a collection, at its own key (formats/ome-zarr/spec.md
-            // §7 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#7-chunks-and-ome-xml>)
+        if placed.contains(key.as_str()) && !chunk {
+            // an object the refinement's layer references at its own key
             if n > 0 {
                 check_key(&key)?;
                 out.refs(&key, vec![Part::Obj(key.clone(), 0, n)]);
@@ -151,12 +150,10 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     }
     out.summary = json!({"groups": groups, "arrays": narrays, "chunks": chunks, "emptyChunks": empty_chunks,
                          "objects": ir.objects, "otherObjects": others});
-    for (k, n) in [("notPresented", planned.not_presented), ("notOme", planned.not_ome)] {
-        if let Some(n) = n {
-            out.summary[k] = json!(n);
-        }
+    if let Some(n) = planned.not_presented {
+        out.summary["notPresented"] = json!(n);
     }
-    for (k, v) in planned.ome.as_ref().and_then(J::as_object).into_iter().flatten() {
+    for (k, v) in &planned.summary {
         out.summary[k] = v.clone();
     }
     Ok(out)

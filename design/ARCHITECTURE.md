@@ -516,11 +516,10 @@ defines in `refine.rs` the hooks its parser asks a refinement, the trait `Refine
 refinement's module implements it as its `Refinement`. The core's `build.rs` lists each container's
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
 `refine.rs`; so the container's module imports no refinement, and a refinement imports its
-container. There is no `families/` directory. Two places in the core still name refinements: Zarr
-v2's description, whose `Profile` has a variant for OME-Zarr, so that a second refinement of Zarr v2
-would add its own; and `src/project/`, where `zarr2_nodes` calls `formats::ome_zarr`, `tiled`
-imports QPTIFF's plan, and `project/mod.rs` finds the OME image of a TIFF-family or IMS input by the
-profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459), Leftovers).
+container. There is no `families/` directory. The container's projection names no refinement
+either: the plan of a Zarr v2 store asks the refinement that claimed it for its layer
+(`Refine::layer`), and an OME image a host asks for apart is the format's own convention's
+(`Convention::ome_image`).
 
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,

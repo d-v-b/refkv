@@ -40,10 +40,9 @@ from refkv.build import Parsed, Value, Written, source
 from refkv.formats.hdf5.routines import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.layouts import SOURCE
 from refkv.layouts.hierarchy import copy, group, node_name
-from refkv.routines.ome import OmeImage, ome_image
+from refkv.routines.ome import OME_IMAGES, OmeImage, ome_image
 from refkv.zarrify import Rejected
 
-IMAGES = ("tiff", "ndpi", "qptiff", "ims")  # the profiles of which refkv's own output is an OME-Zarr 0.5 image
 AXIS_TYPES = ("time", "channel", "space")  # stricter than 0.6, which allows one axis of another type
 AXIS_MEMBERS = frozenset(["name", "type", "unit", "longName", "discrete"])
 IMAGE_MEMBERS = frozenset(["name", "array", "dims", "order", "axes", "scale"])
@@ -102,7 +101,7 @@ class OmeZarr06:
     """An OME-Zarr 0.6 draft image of a TIFF (NDPI, QPTIFF, IMS), or of an HDF5 file's datasets."""
 
     name = "refkv.example.ome-zarr-06"
-    formats: ClassVar[dict[str, set[int]]] = {p: {0} for p in (*IMAGES, "hdf5")}
+    formats: ClassVar[dict[str, set[int]]] = {p: {0} for p in (*OME_IMAGES, "hdf5")}
 
     def options(self, given: Mapping[str, Any]) -> dict[str, Any]:
         """`source`: whether to keep the references to the source's bytes, `refkv_source/`

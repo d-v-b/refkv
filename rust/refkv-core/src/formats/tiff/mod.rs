@@ -2505,6 +2505,9 @@ impl crate::layouts::Convention for Convention {
     fn reads(&self, ir: &crate::ir::Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::project::tiff::reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
     }
+    fn ome_image(&self) -> bool {
+        true
+    }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
@@ -2596,5 +2599,8 @@ impl crate::layouts::Convention for StoreConvention {
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::tiff::project_set(ir, &plan, url, copied)
+    }
+    fn ome_image(&self) -> bool {
+        true
     }
 }

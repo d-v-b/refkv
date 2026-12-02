@@ -6,8 +6,8 @@
 //! nodes it presents and why the others are not (§3.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>),
 //! each array's `zarr.json` (its data type, codecs, fill value and chunk grid), each node's source
-//! metadata `S`, and, for a store whose root declares OME-NGFF 0.4, the OME layer's
-//! (`formats/ome_zarr/`). [`hierarchy`] gives them as the projection (`formats/zarr2/project.rs`) writes them. A check
+//! metadata `S`, and, for a store a refinement claimed, its layer's (`formats/zarr2/refine.rs`).
+//! [`hierarchy`] gives them as the projection (`formats/zarr2/project.rs`) writes them. A check
 //! a node fails rejects the store where the convention says: at the root, or at any group.
 
 use crate::error::Error;
@@ -20,8 +20,9 @@ use crate::expr::V;
 use crate::formats::zarr2::schema;
 use crate::infra::text::from_base64 as base64;
 use crate::zarr_stored::descr;
-use crate::formats::zarr2::description::{Description, Document, Kind, Node, Profile, Read};
-use serde_json::{json, Value as J};
+use crate::formats::zarr2::description::{Description, Document, Kind, Node, Read};
+use crate::formats::zarr2::refine;
+use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 
 const MAX_SAFE: f64 = 9007199254740991.0;
@@ -75,35 +76,33 @@ fn presented(shown: &str, node: &Node) -> Res<(Array, Option<Jv>)> {
 
 /// refkv's plan of a Zarr v2 store, which the hierarchy is written from
 /// (`formats/zarr2/project.rs`): each node presented, with its `zarr.json` and its source
-/// metadata, the arrays not presented and why, and the OME layer's, of a store whose root
-/// declares OME-NGFF 0.4. A document the hierarchy writes is held as its JSON text, which the
+/// metadata, the arrays not presented and why, and the layer of the refinement that claimed the
+/// store, if one did. A document the hierarchy writes is held as its JSON text, which the
 /// projection reads back within the bounds of a document (spec/zarrify.md §1.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>).
 pub struct Plan {
-    /// the profile the store is decided to be, whose convention the hierarchy declares
-    pub profile: Profile,
+    /// the name of the profile the store is decided to be, whose convention the hierarchy declares
+    pub profile: &'static str,
     /// each node presented, in path order, then each implicit group
     pub nodes: Vec<PlannedNode>,
     /// the documents the IR holds, which are no other objects
     pub documents: Vec<String>,
     /// the number of arrays not presented, if any
     pub not_presented: Option<usize>,
-    /// the number of groups that are not OME's, if any
-    pub not_ome: Option<usize>,
-    /// the OME-XML objects of the collections, at their own keys
-    pub xml: Vec<String>,
-    /// the OME layer's counts, which the summary holds (an object)
-    pub ome: Option<J>,
+    /// the objects the refinement's layer references at their own keys, where they are no chunk's
+    pub objects: Vec<String>,
+    /// the members the refinement's layer adds to the summary
+    pub summary: Map<String, J>,
 }
 
 /// A node the plan presents: its path, its kind, and the source metadata `S` of its
-/// `zarr.json` as JSON text, if it has any; an OME group's `ome` and a level's
-/// `dimension_names` as JSON text.
+/// `zarr.json` as JSON text, if it has any; the attributes a refinement's layer writes before
+/// refkv's, each its name and JSON text, and the `dimension_names` it gives, as JSON text.
 pub struct PlannedNode {
     pub path: String,
     pub kind: PlannedKind,
     pub s: Option<String>,
-    pub ome: Option<String>,
+    pub written: Vec<(&'static str, String)>,
     pub dims: Option<String>,
 }
 
@@ -121,18 +120,14 @@ pub enum PlannedKind {
 
 /// The plan the hierarchy is written from (`formats/zarr2/project.rs`), of the store's description:
 /// each node presented, with its `zarr.json` and source metadata, the arrays not presented and
-/// why, and the OME layer's, of a store whose root declares OME-NGFF 0.4.
+/// why, and the layer of the refinement that claimed the store, if one did.
 pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
     let s = schema();
-    let ome = description.profile == Profile::OmeZarr;
-    // each node: its plan, its attributes (an explicit group's, for the OME layer) and M
+    // each node: its plan, its attributes (an explicit group's, for a refinement's layer) and M
     let mut found: Vec<(PlannedNode, Option<Jv>, Jv)> = Vec::new();
-    let mut arrays: BTreeMap<String, crate::formats::ome_zarr::ArrayInfo> = BTreeMap::new();
+    let mut arrays: BTreeMap<String, refine::Array> = BTreeMap::new();
     // the arrays left out, and why
     let mut left_out: BTreeMap<String, String> = BTreeMap::new();
-    // the arrays that are not levels of an image (formats/ome-zarr/spec.md
-    // §2 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#2-hierarchy>)
-    let mut no_level: BTreeMap<String, String> = BTreeMap::new();
     let mut implicit = Vec::new();
     for n in &description.nodes {
         let path = n.path.clone();
@@ -142,12 +137,9 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
                 Ok((a, attrs)) => {
                     let dims = a.grid.len();
                     let data_type = a.doc.get("data_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    arrays.insert(path.clone(), crate::formats::ome_zarr::ArrayInfo { dims, data_type });
-                    if a.trailing {
-                        no_level.insert(path.clone(), "it has a trailing axis of bytes".into());
-                    }
+                    arrays.insert(path.clone(), refine::Array { dims, data_type, trailing: a.trailing });
                     let kind = PlannedKind::Array { zarr: a.doc.text(), sep: a.sep, grid: a.grid, trailing: a.trailing };
-                    found.push((PlannedNode { path, kind, s: None, ome: None, dims: None }, attrs, a.meta));
+                    found.push((PlannedNode { path, kind, s: None, written: Vec::new(), dims: None }, attrs, a.meta));
                 }
                 Err(reason) if path.is_empty() => return Err(reason),
                 Err(reason) => {
@@ -167,35 +159,29 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
                 if let Some(a) = &attrs {
                     check_zattrs(key_of(n.attributes.as_ref()), a)?;
                 }
-                found.push((PlannedNode { path, kind: PlannedKind::Group, s: None, ome: None, dims: None }, attrs, meta));
+                found.push((PlannedNode { path, kind: PlannedKind::Group, s: None, written: Vec::new(), dims: None }, attrs, meta));
             }
             Kind::Implicit => implicit.push(path),
         }
     }
-    // the OME layer (formats/ome-zarr/spec.md
-    // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md>): its checks, and what
-    // it writes in place of the Zarr v2 convention's
-    let mut not_ome: BTreeMap<String, String> = BTreeMap::new();
-    let layer = if ome {
-        let mut groups: BTreeMap<String, Jv> = found.iter().filter(|(n, _, _)| matches!(n.kind, PlannedKind::Group))
-            .map(|(n, a, _)| (n.path.clone(), a.clone().unwrap_or(Jv::Obj(Vec::new())))).collect();
-        no_level.extend(left_out.iter().map(|(p, r)| (p.clone(), format!("it is not presented: {r}"))));
-        not_ome = crate::formats::ome_zarr::not_ome(&mut groups, &no_level);
-        let keys: Vec<(String, u64)> = ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
-        Some(crate::formats::ome_zarr::layer(&groups, &arrays, &keys)?)
-    } else {
-        None
+    // the refinement's layer: its checks, and what it writes in place of the Zarr v2 convention's
+    let mut layer = match refine::of(description.profile) {
+        Some(r) => r.layer(refine::Found {
+            groups: found.iter().filter(|(n, _, _)| matches!(n.kind, PlannedKind::Group))
+                .map(|(n, a, _)| (n.path.clone(), a.clone().unwrap_or(Jv::Obj(Vec::new())))).collect(),
+            arrays,
+            not_presented: &left_out,
+            objects: ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect(),
+        })?,
+        None => refine::Layer::default(),
     };
     let mut nodes = Vec::new();
     for (mut node, a, meta) in found {
         let path = node.path.clone();
         let mut own = Jv::obj(vec![]);
-        // a group that is not OME keeps its whole `.zattrs`, which the layer read without its
-        // OME members
-        let g = layer.as_ref().and_then(|l| l.groups.get(&path)).filter(|_| !not_ome.contains_key(&path));
-        let attributes = match g {
-            Some(g) => Some(g.attributes.clone()),
-            None => a,
+        let (attributes, written, more) = match layer.groups.remove(&path) {
+            Some(g) => (Some(g.attributes), g.written, g.own),
+            None => (a, Vec::new(), Vec::new()),
         };
         if let Some(a) = attributes.filter(|a| !a.is_empty_object()) {
             own.set("attributes", a);
@@ -206,21 +192,17 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
         if path.is_empty() {
             // only a group has arrays below it, and a root array that is not presented rejects
             // the store
-            for (member, record) in [("not_presented", &left_out), ("not_ome", &not_ome)] {
+            for (member, record) in std::iter::once(("not_presented", &left_out)).chain(layer.reasons.iter().map(|(m, r)| (*m, r))) {
                 if !record.is_empty() {
                     own.set(member, Jv::Arr(record.iter().map(|(p, r)| Jv::obj(vec![("path", Jv::str(p)), ("reason", Jv::str(r))])).collect()));
                 }
             }
         }
-        if let Some(g) = g {
-            if !g.unversioned.is_empty() {
-                own.set("unversioned", Jv::Arr(g.unversioned.iter().map(|u| Jv::str(u)).collect()));
-            }
-            if let Some(o) = &g.ome {
-                node.ome = Some(o.text());
-            }
+        for (member, value) in more {
+            own.set(member, value);
         }
-        if let Some(d) = layer.as_ref().and_then(|l| l.dims.get(&path)) {
+        node.written = written.into_iter().map(|(name, value)| (name, value.text())).collect();
+        if let Some(d) = layer.dims.get(&path) {
             node.dims = Some(d.text());
         }
         if !own.is_empty_object() {
@@ -229,20 +211,15 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
         nodes.push(node);
     }
     for p in implicit {
-        nodes.push(PlannedNode { path: p, kind: PlannedKind::Implicit, s: None, ome: None, dims: None });
+        nodes.push(PlannedNode { path: p, kind: PlannedKind::Implicit, s: None, written: Vec::new(), dims: None });
     }
-    let (xml, ome) = match layer {
-        Some(l) => (l.xml, Some(l.summary)),
-        None => (Vec::new(), None),
-    };
     Ok(Plan {
         profile: description.profile,
         nodes,
         documents: description.documents.clone(),
         not_presented: (!left_out.is_empty()).then_some(left_out.len()),
-        not_ome: (!not_ome.is_empty()).then_some(not_ome.len()),
-        xml,
-        ome,
+        objects: layer.objects,
+        summary: layer.summary,
     })
 }
 

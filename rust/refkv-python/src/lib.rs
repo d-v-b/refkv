@@ -7,6 +7,7 @@ mod phkv;
 mod vzip;
 
 use refkv_core::ir::check;
+use refkv_core::layouts::Origin;
 use refkv_core::ir::*;
 use refkv_core::ir::types::{self, Val};
 use pyo3::exceptions::{PyException, PyValueError};
@@ -639,7 +640,7 @@ impl PyRun {
     fn view(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         let r = self.get()?;
         let (ir, description) = r.shared().map_err(refused)?;
-        formats::view(py, r.format.name(), &formats::View { ir, description, store: false, held: None, chunking: r.chunking() })
+        formats::view(py, r.format.name(), &formats::View { ir, description, origin: Origin::File(r.format), held: None, chunking: r.chunking() })
     }
     /// What makes the references to the source's bytes of a run that is done (`SourceEntries`):
     /// its IR and description, shared with the run, which is kept.
@@ -814,7 +815,7 @@ impl PyStoreRun {
     /// None for a format that has none.
     fn view(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
-        let v = formats::View { ir: Arc::clone(&p.ir), description: Arc::clone(&p.description), store: true, held: Some(Arc::clone(&p.read)),
+        let v = formats::View { ir: Arc::clone(&p.ir), description: Arc::clone(&p.description), origin: Origin::Store(p.format), held: Some(Arc::clone(&p.read)),
                                 chunking: p.read.chunking };
         formats::view(py, p.format.name(), &v)
     }

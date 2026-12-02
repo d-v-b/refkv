@@ -4,6 +4,7 @@ use crate::formats::View;
 use crate::{out_py, refused};
 use pyo3::prelude::*;
 use refkv_core::ir::Ir;
+use refkv_core::layouts::Origin;
 use std::sync::Arc;
 
 /// An HDF5 input a run parsed (`Run.view()`, `StoreRun.view()`): its IR and its description (a
@@ -38,7 +39,7 @@ impl PyHdf5 {
 }
 
 pub fn view(py: Python<'_>, v: &View) -> PyResult<Py<PyAny>> {
-    Ok(Py::new(py, PyHdf5 { ir: Arc::clone(&v.ir), description: Arc::clone(&v.description), store: v.store, chunking: v.chunking })?.into_any())
+    Ok(Py::new(py, PyHdf5 { ir: Arc::clone(&v.ir), description: Arc::clone(&v.description), store: matches!(v.origin, Origin::Store(_)), chunking: v.chunking })?.into_any())
 }
 
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -14,7 +14,10 @@ from ._hierarchy import _Hierarchy
 if TYPE_CHECKING:
     from refkv.pipeline.read import Parsed
 
-__all__ = ["OmeImage", "ome_image"]
+__all__ = ["OME_IMAGES", "OmeImage", "ome_image"]
+
+OME_IMAGES = frozenset(_core.OmeImage.profiles())
+"""The profiles whose inputs `ome_image` reads."""
 
 
 class OmeImage(_Hierarchy):
