@@ -53,9 +53,16 @@ def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
 
 
 def has_java() -> bool:
-    """Whether a `java` on PATH runs (macOS has one that only says there is no Java)."""
-    java = shutil.which("java")
-    return java is not None and subprocess.run([java, "-version"], capture_output=True, check=False).returncode == 0
+    """Whether the Java the process would take runs: JAVA_HOME's, which JPype takes first, or PATH's (macOS
+    has one there that only says there is no Java)."""
+    home = os.environ.get("JAVA_HOME")
+    java = shutil.which("java", path=str(Path(home) / "bin")) if home else shutil.which("java")
+    if java is None:
+        return False
+    try:
+        return subprocess.run([java, "-version"], capture_output=True, check=False, timeout=60).returncode == 0
+    except OSError:  # a file that does not run
+        return False
 
 
 @cache

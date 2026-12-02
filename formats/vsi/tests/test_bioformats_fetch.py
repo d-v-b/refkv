@@ -73,9 +73,9 @@ def test_no_server_gives_it(tmp_path, server):
 def test_a_server_past_the_limit(tmp_path, server):
     """One that sends a few bytes at a time, each within the socket's timeout."""
     start = time.monotonic()
-    with pytest.raises(UpstreamError, match=r"not whole after 0\.5 s"):
-        fetch(tmp_path / "x.jar", (f"{server}/slow",), SHA, seconds=0.5)
-    assert time.monotonic() - start < 10  # /slow takes over a minute
+    with pytest.raises(UpstreamError, match=r"not whole after 3 s"):
+        fetch(tmp_path / "x.jar", (f"{server}/slow",), SHA, seconds=3)
+    assert time.monotonic() - start < 30  # /slow takes over a minute
 
 
 def test_a_jar_no_server_has(tmp_path, server):

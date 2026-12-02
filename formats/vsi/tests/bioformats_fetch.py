@@ -67,7 +67,8 @@ def fetch(jar: Path = JAR, servers: tuple[str, ...] = SERVERS, sha256: str = SHA
     for url in servers:
         try:
             data = body(url, seconds)
-        except (OSError, http.client.HTTPException) as e:  # an HTTPError, a URLError and a timeout are OSErrors
+        # an HTTPError, a URLError and a timeout are OSErrors; an answer that is not HTTP's form, a ValueError
+        except (OSError, http.client.HTTPException, ValueError) as e:
             why.append(f"{url}: {type(e).__name__}: {e}")
             outage |= not (isinstance(e, urllib.error.HTTPError) and e.code in (404, 410))
             continue
