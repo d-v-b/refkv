@@ -55,8 +55,8 @@ each stage position `p` is an image at `<p>/` with one array, `<p>/0`.
 
 ## Source metadata
 
-The root keeps the file's decoded metadata chunks (attributes, experiment, picture metadata, text
-info) that fit its budget. The format's document says it in full
+The root keeps the file's signature and its decoded metadata chunks (attributes, experiment, picture
+metadata, text info) that fit its budget. The format's document says it in full
 ([nd2 §5](../spec.md#5-source-metadata)).
 
 ## Try it

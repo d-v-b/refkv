@@ -44,11 +44,11 @@ arrays, chunks and codecs, with the `v2` chunk key encoding), with:
 
 ## Source metadata
 
-Each node's own attributes and the layout members its `zarr.json` does not reproduce, on the node,
-as `{"attributes": ..., "metadata": ...}` (with `"unversioned"` for an OME-Zarr group). The node
-documents the profile reads, and every other object that no chunk accounts for, are referenced whole
-under `refkv_source/objects/`. The format's document says it in full
-([ome-zarr §8](../spec.md#8-source-metadata)).
+Each node keeps its own attributes (an OME group's only those that its `ome` does not give back) and
+the layout members its `zarr.json` does not reproduce, as `{"attributes": ..., "metadata": ...}`
+(with `"unversioned"` for an OME-Zarr group). The node documents the profile reads, and every other
+object that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+document says it in full ([ome-zarr §8](../spec.md#8-source-metadata)).
 
 ## Try it
 

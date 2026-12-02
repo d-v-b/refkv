@@ -79,9 +79,9 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
 
 ## Source metadata
 
-As for [TIFF](../../tiff/docs/README.md#source-metadata). The root keeps a fluorescence slide's
-filter, wavelength and exposure time. The format's document says it in full
-([ndpi §5](../spec.md#5-source-metadata)).
+The hierarchy references the whole file at `refkv_source/file`, so a tag no layout uses is read from
+it. The root keeps a fluorescence slide's filter, wavelength and exposure time. The format's
+document says it in full ([ndpi §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

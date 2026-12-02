@@ -340,7 +340,7 @@ OME-NGFF readers ignore. Where the metadata is:
 What each format's hierarchy keeps beside that is in its document's section on source metadata:
 
 <!-- profiles:source-metadata -->
-The list is rendered from each format's own files, [../../formats/](../../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/docs/zarrify/README.html#the-sources-metadata-and-where-it-came-from-refkv-zarrified).
+The list is rendered from each format's own files, [../../formats/](../../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/docs/zarrify/README.html#the-sources-metadata-and-where-it-came-from-refkv_zarrified).
 <!-- /profiles -->
 
 So a reader who needs, say, an ND2 file's objective or a DICOM series'

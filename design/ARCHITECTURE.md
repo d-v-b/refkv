@@ -542,7 +542,7 @@ or the package's modules, not kept by hand. Generated lists include:
   (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
   the root `pyproject.toml`'s pyrefly search-path for each format's tests, and `tools/paths.json`.
   `just sections` runs `tools/profiles.py check`, which fails while any is stale;
-- the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions),
+- the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions, the list of source metadata),
   rendered by `tools/blocks.py` when the site is built, and never committed.
 
 `docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).

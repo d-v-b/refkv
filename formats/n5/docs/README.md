@@ -52,9 +52,9 @@ A Zarr v3 hierarchy with a node at the path of every N5 group and dataset.
 
 ## Source metadata
 
-Each node's own attributes and the layout members its `zarr.json` does not reproduce, on the node,
-as `{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other
-object that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+Each node keeps its own attributes and the layout members its `zarr.json` does not reproduce, as
+`{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other object
+that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
 document says it in full ([n5 §5](../spec.md#5-source-metadata)).
 
 ## Try it

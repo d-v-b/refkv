@@ -54,9 +54,9 @@ instead; see [ome-zarr](../../ome-zarr/docs/README.md).
 
 ## Source metadata
 
-Each node's own attributes and the layout members its `zarr.json` does not reproduce, on the node,
-as `{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other
-object that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+Each node keeps its own attributes and the layout members its `zarr.json` does not reproduce, as
+`{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other object
+that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
 document says it in full ([zarr2 §4](../spec.md#4-source-metadata)).
 
 ## Try it

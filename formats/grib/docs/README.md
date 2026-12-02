@@ -60,9 +60,9 @@ the archive is the same.
 
 ## Source metadata
 
-Read as a store: the GRIB file and every index file the run read. The root keeps the counts of
-messages and fields, the index it used, and each field it does not present, with the reason
-([grib §5](../spec.md#5-source-metadata)).
+Read [as a store](../../../spec/zarrify.md#18-files-read-as-stores): the GRIB file and every index
+file the run read. The root keeps the counts of messages and fields, the index it used, and each
+field it does not present, with the reason ([grib §5](../spec.md#5-source-metadata)).
 
 ## Supported and not supported
 

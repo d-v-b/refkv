@@ -96,8 +96,9 @@ reads only the tile from the file. SVS slides with JPEG 2000 tiles
 
 ## Source metadata
 
-The root keeps the file's byte order and its BigTIFF flag. The format's document says it in full
-([tiff §5](../spec.md#5-source-metadata)).
+The hierarchy references the whole file, or each file of a set, under `refkv_source`, so a tag no
+layout uses is read from it. The root keeps the file's byte order and its BigTIFF flag. The format's
+document says it in full ([tiff §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

@@ -36,10 +36,11 @@ applied, and the wavelengths are not made a coordinate yet.
 
 ## Source metadata
 
-Read as a store: the header file and the data file. The root keeps every field as written
-(wavelengths, map info, band names, a braced value with its line ends) and every comment, and what
-the layout derives from them (the data type, the interleave, the byte order, the compression and the
-data file's key). The format's document says it in full ([envi §5](../spec.md#5-source-metadata)).
+Read [as a store](../../../spec/zarrify.md#18-files-read-as-stores): the header file and the data
+file. The root keeps every field as written (wavelengths, map info, band names, a braced value with
+its line ends) and every comment, and what the layout derives from them (the data type, the
+interleave, the byte order, the compression and the data file's key). The format's document says it
+in full ([envi §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

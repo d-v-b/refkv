@@ -69,9 +69,9 @@ level, `0` the full resolution.
 
 ## Source metadata
 
-As for [TIFF](../../tiff/docs/README.md#source-metadata). The root keeps the byte order and BigTIFF
-flag; the channel names and colors the layout reads are also in `omero`
-([qptiff §5](../spec.md#5-source-metadata)).
+As for [TIFF](../../tiff/docs/README.md#source-metadata), the whole file is referenced, and the root
+keeps the byte order and BigTIFF flag; the channel names and colors the layout reads are also in
+`omero` ([qptiff §5](../spec.md#5-source-metadata)).
 
 ## Try it
 
