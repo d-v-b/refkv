@@ -1,5 +1,6 @@
-//! Text helpers the parsers share: bytes as Latin-1, as UTF-8 or else Latin-1 (as text or as
-//! a source metadata member), and the grammar of a decimal number.
+//! Text helpers the parsers share: bytes as Latin-1, as UTF-8 or else Latin-1 (as text, as a source
+//! metadata member, or as either form, [`Text`]), as base64 and as hexadecimal, and the grammar of a
+//! decimal number.
 
 use serde::Serialize;
 use serde_json::{Value as J, json};
@@ -205,4 +206,3 @@ impl Text {
         }
     }
 }
-

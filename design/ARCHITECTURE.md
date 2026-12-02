@@ -489,8 +489,9 @@ says what to write in each, in order.
 
 **Shared code, by role.** Code that serves every format names none, and lives by its role:
 
-- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers that name
-  no format: the bytes fed to a parser, text, JSON, XML, records, gzip and ZIP), `src/run/` (a run:
+- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
+  formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the headers
+  of coded streams, ID3 tags), `src/run/` (a run:
   the parser driven by the read planner, store runs, seal, shards, sources beside the input),
   `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
   I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
@@ -525,10 +526,11 @@ profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459), Le
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
 `window`, `audio` and `contiguous`. `src/project/` also holds the hierarchies `hdf5_nodes`,
 `zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. What parsers share is in `src/infra/`.
-One format's module imports another's only for what that format is: a refinement its container (NDPI
-and QPTIFF TIFF, IMS and H5J HDF5, OME-Zarr Zarr v2), VSI the TIFF parser, as it embeds TIFFs, H5J the
-MP4 parser, as its channels are MP4 files, and the MRC dataset layout MRC. Outside the
-formats, `out.rs` and `routines.rs` still take constants of one (#459, step 10b).
+A format's module takes a helper from there or from `src/project/`, not from another format. It
+imports another for what that format is: a refinement its container, VSI the TIFF parser (it embeds
+TIFFs), H5J the MP4 parser (its channels are MP4 files). Exceptions remain, such as `npy::header`,
+NumPy's type strings, which the Zarr formats' shared code reads, and the formats' constants and
+functions `out.rs` and `routines.rs` use, which step 10b of #459 rewrites.
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, not kept by hand. Generated lists include:

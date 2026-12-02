@@ -1186,7 +1186,6 @@ fn adler32(b: &[u8]) -> u32 {
     c << 16 | a
 }
 
-/// Bytes as lowercase hexadecimal, and back.
 /// How a dataset whose elements the description decodes is presented (formats/hdf5/spec.md §8.7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): one of
 /// variable-length strings, object references or records, of no external files, held in as many

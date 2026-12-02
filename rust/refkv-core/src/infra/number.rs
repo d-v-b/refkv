@@ -23,7 +23,7 @@ pub fn int_of(b: &[u8], big: bool, signed: bool) -> i128 {
 }
 
 /// A float of `b` (2, 4 or 8 bytes) as binary64.
-pub fn float_of(b: &[u8], big: bool) -> f64 {
+fn float_of(b: &[u8], big: bool) -> f64 {
     let v = int_of(b, big, false) as u64;
     match b.len() {
         2 => half(v as u16),

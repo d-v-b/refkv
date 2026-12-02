@@ -12,7 +12,7 @@
 use crate::error::Error;
 
 use super::{contiguous, image_axes, key, translation, Copied};
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
 use crate::formats::nrrd::CHUNK_BYTES;

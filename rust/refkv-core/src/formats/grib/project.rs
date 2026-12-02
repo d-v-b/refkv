@@ -9,7 +9,7 @@
 
 use crate::error::Error;
 
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use crate::formats::grib::description::{Description, Field};
 use crate::formats::grib::meta::{gaussian_latitude, Earth, GaussianRows, Grid, Projection, ReducedRows};
 use crate::formats::grib::names;

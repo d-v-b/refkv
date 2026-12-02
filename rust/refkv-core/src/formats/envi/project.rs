@@ -11,7 +11,7 @@
 
 use crate::error::Error;
 
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use super::{key, n};
 use crate::formats::envi::description::Description;
 use crate::formats::envi::stored_axes;
