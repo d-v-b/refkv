@@ -1,0 +1,36 @@
+# The Bio-Formats jar the VSI tests compare with, fetched before the tests run and kept between runs
+# (formats/vsi/tests/bioformats_fetch.py, whose digest of it is checked at each use). Where its servers
+# do not give it, the job says so in a warning, and the tests that need it skip: an upstream that is
+# down fails no job, and is reported. Run it once the environment is synced.
+name: bioformats
+description: Restore or fetch Bio-Formats for the VSI tests
+
+runs:
+  using: composite
+  steps:
+    # restored and saved in two steps: actions/cache saves only after a job that passed. One cache per
+    # system: the home directory is elsewhere from the workspace on each
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/refkv/bioformats
+        key: bioformats-jar-${{ runner.os }}-${{ hashFiles('formats/vsi/tests/bioformats_fetch.py') }}
+    - id: fetch
+      shell: bash
+      run: |
+        status=0
+        uv run python formats/vsi/tests/bioformats_fetch.py || status=$?
+        # 75: its servers did not give it. Anything else is an error of the fetch's own, and fails the job
+        if [ "$status" = 75 ]; then
+          echo "::warning title=Bio-Formats was not fetched::The VSI tests do not compare with Bio-Formats in this job: see this step's log"
+          echo "REFKV_NO_BIOFORMATS=1" >> "$GITHUB_ENV"
+        elif [ "$status" != 0 ]; then
+          exit "$status"
+        else
+          echo "fetched=true" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.fetch.outputs.fetched == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/refkv/bioformats
+        key: ${{ steps.restore.outputs.cache-primary-key }}
