@@ -62,6 +62,19 @@ def test_check_compares_the_formats_own_manifests(repository, capsys):
     assert "a/x\n  not in the manifest" in capsys.readouterr().out
 
 
+def test_main_passes_the_format_on(tmp_path, monkeypatch):
+    """`main` runs on the format `--format` names, and on all without it."""
+    ran = []
+    monkeypatch.setattr(digest, "laid_out", lambda _top: None)
+    monkeypatch.setattr(digest, "run", lambda args, _key: ran.append((args.format, args.update)) or 0)
+    monkeypatch.chdir(tmp_path)  # `main` changes the directory
+    for argv, want in ((["--update", "--format", "npy"], ("npy", True)), (["--format=npy"], ("npy", False)),
+                       ([], (None, False))):
+        monkeypatch.setattr("sys.argv", ["digest.py", *argv])
+        assert digest.main() == 0
+        assert ran.pop() == want
+
+
 def test_main_refuses_a_format_that_is_none(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["digest.py", "--format", "no-format"])
     with pytest.raises(SystemExit) as e:

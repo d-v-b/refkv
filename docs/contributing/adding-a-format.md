@@ -949,8 +949,7 @@ While you work, some of these can run on your format alone:
   runs `rust/refkv-core/tests/<m>.rs`; `--lib formats::<m>::` in place of `--test <m>` runs the unit
   tests of `src/formats/<m>/`.
 
-A PR runs CI's light tier alone; the header of `.github/workflows/ci.yml` says what that leaves to
-the merge queue or `main`.
+A PR runs CI's light tier alone, which the header of `.github/workflows/ci.yml` lists.
 
 Stale builds gave agents false results more than once:
 - The core embeds the registry at compile time, so rebuild after editing a registry

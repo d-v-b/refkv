@@ -87,6 +87,16 @@ def test_record_one_format(corpora):
         assert {p: f.read_text() for p, f in corpora.items()} == want, argv
 
 
+def test_check_one_format(corpora, capsys):
+    """With `--format`, only that format's corpus is checked, and none is written."""
+    assert corpus_hash.main(["record", "--format", "a"]) == 0
+    before = {p: f.read_text() for p, f in corpora.items()}
+    for argv, want in ((["check", "--format", "a"], 0), (["check", "--format", "b"], 1), (["check"], 1)):
+        assert corpus_hash.main(argv) == want, argv
+    assert "b b: no fingerprint -> ends-sha256=b" in capsys.readouterr().out
+    assert {p: f.read_text() for p, f in corpora.items()} == before
+
+
 def test_record_refuses_a_format_without_a_corpus(corpora):
     before = {p: f.read_text() for p, f in corpora.items()}
     with pytest.raises(SystemExit) as e:

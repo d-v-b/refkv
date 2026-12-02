@@ -281,12 +281,13 @@ def run(args: argparse.Namespace, key: str) -> int:
     was = {r["input"]: r for text in have.values() for r in map(json.loads, text.splitlines())}
     by_name = {r["input"]: r for r in now}
     changed = 0
-    for name in sorted(was.keys() | by_name.keys()):
+    names = sorted(was.keys() | by_name.keys())
+    for name in names:
         found = differences(was.get(name), by_name.get(name))
         if found:
             changed += 1
             print(f"{name}\n  " + "\n  ".join(found))
-    print(f"\n{changed} of {len(now)} inputs differ from the manifests. If the change is "
+    print(f"\n{changed} of {len(names)} inputs differ from the manifests. If the change is "
           "meant, run `just outputs-update` (with the same `--format`, if any) and commit the manifest; "
           "`--keys INPUT` on two checkouts shows which entries changed.", file=sys.stderr)
     return 1
