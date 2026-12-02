@@ -517,14 +517,16 @@ then) defines there the hooks its parser asks a refinement, the trait `Refine`, 
 refinement's module implements it as its `Refinement`. The core's `build.rs` lists each such
 container's refinements from the registry (`crate::formats::refinements`), so the container's
 module imports no refinement, and a refinement imports its container. There is no `families/`
-directory. `src/project/` does not follow this yet: `zarr2_nodes` calls `formats::ome_zarr`,
-`tiled` imports QPTIFF's plan, and `project/mod.rs` finds the OME image of a TIFF-family or IMS
-input by the profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459),
+directory. Two places still name refinements: Zarr v2's description, whose `Profile` has a variant
+for OME-Zarr, so that a second refinement of Zarr v2 would add its own; and `src/project/`, where
+`zarr2_nodes` calls `formats::ome_zarr`, `tiled` imports QPTIFF's plan, and `project/mod.rs` finds
+the OME image of a TIFF-family or IMS input by the profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459),
 Leftovers).
 
-**Shared helpers.** Code several formats use, of one family or of several, is named for its role:
-the core's `zarr_stored.rs` (Zarr v2 and v3), and `src/project/`'s `hdf5_nodes`, `zarr2_nodes`,
-`zarr3_nodes`, `tiled`, `window`, `audio` and `contiguous`. Some is still in one format's module
+**Shared helpers.** Code several formats use, of one family or of several, is named for its role,
+such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
+`window`, `audio` and `contiguous`. `src/project/` also holds the hierarchies `hdf5_nodes`,
+`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. Some shared code is still in one format's module
 and imported from there by another's, such as `formats::hdf5::types` by HDF4 and NetCDF-3 (#459,
 Leftovers).
 
@@ -532,8 +534,8 @@ Leftovers).
 or the package's modules, never kept by hand:
 
 - the build scripts' tables, written at build time and never committed: the core's `build.rs`
-  (the format modules, projections, `Format` and `StoreFormat`, the registry, the source models,
-  the reject tests) and the bindings' (each format's class module);
+  (the format modules, projections, `Format` and `StoreFormat`, the dataset layouts, the
+  containers' refinements, the registry, the source models, the reject tests) and the bindings' (each format's class module);
 - committed, written by `just profiles` (`tools/profiles.py`): the profile classes
   (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
   the root `pyproject.toml`'s pyrefly search-path for each format's tests, and `tools/paths.json`.
