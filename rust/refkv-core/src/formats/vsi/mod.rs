@@ -428,6 +428,7 @@ impl Vsi {
                     ("bytes", num(t.size as f64)),
                     ("size", num(file.size as f64)),
                     ("inside", flag(inside)),
+                    ("level", num(level_coord.map_or(0, |c| t.coords[c]) as f64)),
                     ("duplicate", flag(dup)),
                     ("raw", num(raw as f64)),
                 ]),

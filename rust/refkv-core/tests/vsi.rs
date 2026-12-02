@@ -250,6 +250,41 @@ fn probe_batches(path: &Path) -> Vec<Vec<(String, bool)>> {
     batches
 }
 
+/// An image of 64 levels and a `c` dimension of 1024 channels, the most of each (formats/vsi/spec.md
+/// §9.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>), is
+/// accepted, with an array for each level and an entry of the `omero` for each channel.
+#[test]
+fn the_most_levels_and_channels_are_accepted() {
+    let dir = std::env::temp_dir().join(format!("refkv-vsi-limits-{}", std::process::id()));
+    let name = "vsi_jpeg2000_c";
+    let tiles = Path::new(&format!("_{name}_")).join("stack10002").join("frame_t_0.ets");
+    std::fs::create_dir_all(dir.join(&tiles).parent().unwrap()).unwrap();
+    std::fs::copy(fixtures().join(format!("{name}.vsi")), dir.join(format!("{name}.vsi"))).unwrap();
+    let mut ets = std::fs::read(fixtures().join(&tiles)).unwrap();
+    let at = |b: &[u8], o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap()) as usize;
+    let int = |b: &[u8], o: usize| i32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
+    let (coordinates, header, directory, count) = (int(&ets, 12), at(&ets, 16), at(&ets, 32), int(&ets, 40));
+    // the size of the `c` dimension, coordinate 2, and the last tile's level, its last coordinate
+    ets[header + 188 + 8..][..4].copy_from_slice(&1024i32.to_le_bytes());
+    let last = directory + (count - 1) * (20 + 4 * coordinates);
+    ets[last + 4 * coordinates..][..4].copy_from_slice(&63i32.to_le_bytes());
+    std::fs::write(dir.join(&tiles), &ets).unwrap();
+    let got = run(&dir.join(format!("{name}.vsi")));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (out, ..) = got.unwrap();
+    let get = entry(&out);
+    let json = |key: &str| get(key).map(|b| serde_json::from_slice::<serde_json::Value>(&b).unwrap());
+    let (image, ome) = (0..8)
+        .filter_map(|k| json(&format!("{k}/zarr.json")).map(|d| (k, d["attributes"]["ome"].clone())))
+        .find(|(_, o)| o["omero"]["channels"].as_array().is_some_and(|c| c.len() == 1024))
+        .unwrap();
+    assert_eq!(ome["multiscales"][0]["datasets"].as_array().unwrap().len(), 64);
+    for level in 0..65 {
+        let array = json(&format!("{image}/{level}/zarr.json"));
+        assert_eq!(array.map(|a| a["shape"][0].clone()), (level < 64).then(|| serde_json::json!(1024)), "level {level}");
+    }
+}
+
 #[test]
 fn a_stacks_frame_t_0_ets_is_probed_only_when_its_frame_t_ets_is_absent() {
     // every stack's frame_t.ets in one batch, then the frame_t_0.ets of each stack whose
