@@ -520,7 +520,7 @@ OME-Zarr 0.4 data to OME-Zarr 0.5.</p>
 <section id="who-this-is-for">
 <h2>Who this is for<a class="headerlink" href="#who-this-is-for" title="Link to this heading">¶</a></h2>
 <p>Most published OME-Zarr is version 0.4 on Zarr v2: the IDR’s OME-NGFF
-samples on EMBL-EBI’s Embassy S3, BioImage Archive submissions, and the
+samples on EMBL-EBI’s S3, BioImage Archive submissions, and the
 output of bioformats2raw and omero-zarr. OME-Zarr 0.5 moved to Zarr v3, and
 newer tools and viewers increasingly expect it. Migrating means rewriting
 every chunk’s metadata path and, in practice, copying the data; for a public
@@ -564,7 +564,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 <p>An IDR image with a label image (idr0062, 1475 objects; CC BY 4.0), from
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/conformance/corpus.txt">corpus.txt</a>.
 Note the trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/<span class="w"> </span><span class="m">6001240</span>.vzip
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/<span class="w"> </span><span class="m">6001240</span>.vzip
 </pre></div>
 </div>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="s2">"format"</span><span class="p">:</span> <span class="s2">"ome-zarr"</span><span class="p">,</span> <span class="s2">"groups"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"arrays"</span><span class="p">:</span> <span class="mi">7</span><span class="p">,</span> <span class="s2">"chunks"</span><span class="p">:</span> <span class="mi">1462</span><span class="p">,</span> <span class="s2">"emptyChunks"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"objects"</span><span class="p">:</span> <span class="mi">1475</span><span class="p">,</span> <span class="s2">"images"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"labels"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"droppedLabelLevels"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"plates"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"wells"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"fields"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"omeXml"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"otherObjects"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"listingRequests"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}</span>
@@ -649,7 +649,7 @@ not migrated: the Zarr v2 profile keeps its attributes, unchanged, under
 <h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p><strong>Listing:</strong> S3 returns 1000 keys per request, sequentially. The IDR’s
-Embassy S3 is path-style (bucket <code class="docutils literal notranslate"><span class="pre">idr</span></code>).</p></li>
+S3 is path-style (bucket <code class="docutils literal notranslate"><span class="pre">idr</span></code>).</p></li>
 <li><p><strong>The archive grows with the number of chunks:</strong> one <code class="docutils literal notranslate"><span class="pre">url</span></code> source and one
 entry per chunk, about 140 bytes each here.</p></li>
 <li><p><strong>Plates have many documents.</strong> Every row, well and field is a group with

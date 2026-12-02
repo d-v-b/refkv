@@ -292,8 +292,8 @@ Two limits apply:
   with the `wasm32` target) shows a change before it is deployed.
 - The host must allow cross-origin reads (CORS), and so must the host of a
   shared archive. zenodo.org, ftp.ebi.ac.uk,
-  raw.githubusercontent.com, OpenOrganelle's S3 bucket and the IDR's Embassy
-  S3 do; openslide.cs.cmu.edu, downloads.openmicroscopy.org and the NCI
+  raw.githubusercontent.com, OpenOrganelle's S3 bucket and the IDR's, on
+  livingobjects.ebi.ac.uk, do; openslide.cs.cmu.edu, downloads.openmicroscopy.org and the NCI
   Imaging Data Commons bucket on storage.googleapis.com do not, so their
   files can be zarrified only from Python. When a read fails, the demo says
   why, where the browser can tell: the host does not allow this site to read
