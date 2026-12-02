@@ -201,6 +201,10 @@ the profile".
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
   it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
   one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
+  The profile is then a refinement of that profile's container: the container's module
+  defines in `refine.rs` the hooks its parser asks each refinement, by the trait `Refine`, and
+  the refinement's module implements it as its `Refinement`. The core's build script lists each
+  container's refinements from the registry, so the container's parser names none of them.
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
