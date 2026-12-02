@@ -52,6 +52,7 @@ import tomllib
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -201,15 +202,17 @@ def compare(inputs: list[Input], base: Path, here: Path, jobs: int, expected: li
     for k in range(jobs):
         names = [i[0] for i in inputs[k::jobs]]
         with (base / str(k)).open(encoding="utf-8") as f, (here / str(k)).open(encoding="utf-8") as g:
-            for name, a, b in zip(names, f, g, strict=False):  # what is missing is counted below
-                (x, was), (y, now) = json.loads(a), json.loads(b)
+            for name, a, b in zip_longest(names, f, g, fillvalue=""):
+                (x, was), (y, now) = (json.loads(line) if line.endswith("\n") else ("", {}) for line in (a, b))
+                fmt = directory(name or x or y)
+                for side, of, dump in (("base", x, was), ("here", y, now)):
+                    if of == name != "":
+                        count[side][fmt] += 1
+                        count[f"written, {side}"][fmt] += written(dump)
+                    else:
+                        failed.append(f"{side}: where the dump of {name} belongs is {of or 'nothing'}")
                 if not x == y == name:
-                    failed.append(f"the dumps of {name} are of {x} and {y}")
-                    break
-                fmt = directory(name)
-                for side, dump in (("base", was), ("here", now)):
-                    count[side][fmt] += 1
-                    count[f"written, {side}"][fmt] += written(dump)
+                    continue
                 arrays += [f"{name}\t{n['path'] if n['path'] is not None else n['element']}\t{n['index']}"
                            for key, n in now.get("stored", {}).items() if key and n["grid"] is None]
                 left = []
@@ -241,6 +244,9 @@ def compare(inputs: list[Input], base: Path, here: Path, jobs: int, expected: li
     if not inputs:
         failed.append("no input")
     print("\n".join(shown))
+    missing = [f for f in failed if "belongs is" in f]
+    if len(missing) > 10:  # each is an input; the counts by format say how many
+        failed = [*missing[:10], f"and {len(missing) - 10} more", *(f for f in failed if f not in set(missing))]
     return failed, arrays
 
 

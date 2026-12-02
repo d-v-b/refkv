@@ -16,10 +16,9 @@ A dump is `{section: {key: {member: value}}}`:
   the IR writes them), `shared`, `chains`, `stored` (the stored arrays), `chunk_map` (its schema, and
   its rows);
 - `stored_array`: what `refkv.build.stored_array` gives for each array described, or why it refuses;
-- `plain`, `cut` and `dataset`: the output written by default, cut small (so that small files reach the
-  copied edge chunk, several chunks and several shards), and with the dataset layout where the
-  profile has one: each document as text, each reference, and the output's own facts; or why it is
-  `rejected`.
+- `plain` and `cut`: the output written by default (a dataset layout too, where the profile has one),
+  and cut small, so that small files reach the copied edge chunk, several chunks and several shards:
+  each document as text, each reference, and the output's own facts; or why it is `rejected`.
 
 What only a plugin's layout reads is in none (a format's own view, `Parsed.reference`, an element's
 decoded value), nor are an output's checksums, which `just outputs-check` covers.
@@ -41,8 +40,7 @@ from refkv._core import Chunking
 from refkv.build import NoIrError, Parsed, read, stored_array
 from refkv.errors import Rejected
 from refkv.pb import Reference, parts
-from refkv.profiles import PROFILES
-from refkv.zarrify import Dataset, Image, zarrify
+from refkv.zarrify import zarrify
 
 type Section = dict[str, dict[str, Any]]
 
@@ -125,27 +123,22 @@ def ir(p: Parsed) -> dict[str, Section]:
 
 def dump(where: str, url: str | None) -> dict[str, Section]:
     """An input's dump: complete, or its rejection."""
-    out: dict[str, Section] = {}
-    profile = None
     try:
         with read(where, url=url) as p:
-            profile = p.profile
-            out = {"read": {"": {"profile": profile, "version": p.version}}, **ir(p)}
+            out = {"read": {"": {"profile": p.profile, "version": p.version}}, **ir(p)}
     except Rejected as e:
         return {"read": {"": {"rejected": str(e)}}}
     except NoIrError as e:
         out = {"read": {"": {"no_ir": str(e)}}}
     out["plain"] = output(location=where, url=url)
     out["cut"] = output(location=where, url=url, chunking=CUT)
-    if f"{profile}-dataset" in PROFILES:
-        out["dataset"] = output(location=where, url=url, layouts=[Image(), Dataset()])
     return out
 
 
 def main(argv: list[str]) -> int:
     inputs, out, k, n = json.loads(Path(argv[0]).read_text()), Path(argv[1]), int(argv[2]), int(argv[3])
     print(refkv.__file__, flush=True)
-    with out.open("w", encoding="utf-8") as f:
+    with out.open("w", buffering=1, encoding="utf-8") as f:  # each line written as made
         for name, where, url in inputs[k::n]:
             try:
                 line = json.dumps([name, dump(where, url)], default=lambda v: bytes(v).hex())

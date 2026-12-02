@@ -40,6 +40,16 @@ def run(tmp_path: Path, base: list, here: list, *, expected: list[Rule] | None =
     return compare([(n, n, None) for n in names], tmp_path / "base", tmp_path / "here", 1, expected or [])[0]
 
 
+def test_half_a_line_is_no_dump(tmp_path):
+    """What a process that was ended while it wrote leaves."""
+    run(tmp_path, lines(WROTE, WROTE), lines(WROTE, WROTE))
+    half = (tmp_path / "here" / "0").read_text()[:-5]
+    (tmp_path / "here" / "0").write_text(half)
+    failed, _ = compare([(n, n, None) for n in ("czi/a.czi", "mutants/czi/b.czi")], tmp_path / "base",
+                        tmp_path / "here", 1, [])
+    assert "czi: 2 inputs, but 2 dumps of the base and 1 here" in failed
+
+
 def lines(*dumps_: dict) -> list:
     return [[n, d] for n, d in zip(("czi/a.czi", "mutants/czi/b.czi"), dumps_, strict=False)]
 
@@ -47,10 +57,10 @@ def lines(*dumps_: dict) -> list:
 @pytest.mark.parametrize(("base", "here", "failure"), [
     (lines(WROTE, REJECTED), lines(WROTE, REJECTED), None),
     (lines(WROTE, WROTE), lines(WROTE, REJECTED), "unexpected, 1: czi: read.rejected added"),
-    (lines(WROTE, WROTE), lines(WROTE), "czi: 2 inputs, but 1 dumps of the base and 1 here"),
+    (lines(WROTE, WROTE), lines(WROTE), "czi: 2 inputs, but 2 dumps of the base and 1 here"),
     (lines(WROTE), lines(WROTE), "czi: 2 inputs, but 1 dumps of the base and 1 here"),
     (lines(REJECTED, REJECTED), lines(REJECTED, REJECTED), "czi: a build writes no input's output"),
-    (lines(WROTE, WROTE), [["czi/other.czi", WROTE]], "the dumps of czi/a.czi are of czi/a.czi and czi/other.czi"),
+    (lines(WROTE, WROTE), [["czi/other.czi", WROTE]], "here: where the dump of czi/a.czi belongs is czi/other.czi"),
 ], ids=["the same", "a rejection here", "one skipped here", "one skipped in both", "every input rejected in both",
         "another input"])
 def test_what_fails_a_run(tmp_path, base, here, failure):
