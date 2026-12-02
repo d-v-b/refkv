@@ -2107,6 +2107,9 @@ object with these members:</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lofs</span></code></p></td>
 <td><p>each LOF a document names, in the order read: <code class="docutils literal notranslate"><span class="pre">key</span></code>, <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">object</span></code> (its object’s IR element), <code class="docutils literal notranslate"><span class="pre">document</span></code> (the index of the document that names it) and <code class="docutils literal notranslate"><span class="pre">description</span></code>, the LOF’s own description as a file’s, above, whose <code class="docutils literal notranslate"><span class="pre">declared_by</span></code> names elements of the store IR</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
+<td><p>of a project read from a listed store, the keys the listing ignored (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), in ascending order of their UTF-8 bytes; absent when there are none</p></td>
+</tr>
 </tbody>
 </table>
 </div>

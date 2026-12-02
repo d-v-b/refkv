@@ -204,11 +204,11 @@ byte 208.
 
 ## How it's verified
 
-`formats/mrc/js/verify.py` zarrifies the synthetic MRC files (including
-inputs to reject) with the browser code, reads them back through
-`python/src/refkv` and zarr-python, and compares the values and every
-header field with mrcfile's. `formats/mrc/tests/test_mrc.py` does the same
-through Python. `compare.py` checks that the Python and browser outputs are
+`formats/mrc/tests/test_mrc.py` zarrifies the synthetic MRC files, gzipped
+ones too, reads them back through `python/src/refkv` and zarr-python, and
+compares the values, every header field and the dataset layout's coordinates
+with mrcfile's; the inputs to reject are listed with their messages in
+[rejects.json](../conformance/rejects.json). `compare.py` checks that the Python and browser outputs are
 equivalent on those files and on the public files of
 [corpus.txt](../conformance/corpus.txt).
 

@@ -1152,9 +1152,10 @@ runs): the synthetic stores as directories of the model repository
 `f/fixtures`, and remote Hub repositories forwarded from `https://huggingface.co`.
 
 Pixel correctness is checked separately, against an independent reader of
-the format, by `formats/<profile>/js/verify.py`, whose docstring names the
-reader and what it compares (the format's README, `formats/<profile>/docs/README.md`,
-says so too).
+the format, by the format's tests (`formats/<profile>/tests/`), on the Python
+implementation's outputs, which the comparison above holds the browser's to; the test's
+docstring names the reader and what it compares (the format's README,
+`formats/<profile>/docs/README.md`, says so too).
 
 The conventions of [conventions §2](conventions.md#2-attributes) are checked by `python/tests/test_zarrify_conventions.py`:
 it runs every synthetic file and store through both implementations,

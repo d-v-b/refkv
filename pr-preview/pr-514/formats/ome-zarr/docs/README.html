@@ -664,12 +664,13 @@ The documents are now read concurrently, 16 requests at a time by default
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/ome-zarr/js/verify.py</span></code> zarrifies the synthetic OME-Zarr 0.4 stores in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ome-zarr/fixtures">formats/ome-zarr/fixtures/</a>
-(including stores to reject) with the browser code, validates every accepted
-input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
-<code class="docutils literal notranslate"><span class="pre">ome-zarr-models</span></code> package, and compares every array with zarr-python’s Zarr
-v2 reader. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
+<p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/tests/test_ome_zarr_models.py">formats/ome-zarr/tests/test_ome_zarr_models.py</a> zarrifies
+every accepted synthetic OME-Zarr 0.4 store in <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ome-zarr/fixtures">formats/ome-zarr/fixtures/</a>,
+validates every input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
+<code class="docutils literal notranslate"><span class="pre">ome-zarr-models</span></code> package, compares every array with zarr-python’s Zarr v2 reader, and reads
+every object of the store back through the archive byte for byte; each store to reject is
+rejected (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/tests/ir/test_rejects.py">python/tests/ir/test_rejects.py</a>, from
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/conformance/rejects.json">rejects.json</a>). <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 equivalent on those stores and on the 15 IDR stores of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/conformance/corpus.txt">corpus.txt</a>
 (images, labels, plates and a bioformats2raw plate; the 102114-object plate

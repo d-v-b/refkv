@@ -2094,7 +2094,9 @@ is a TIFF’s, with each IFD’s QPI description and without the structures of t
 ImageDescription (formats/qptiff/spec.md <a class="reference internal" href="../qptiff/spec.html#the-description"><span class="std std-ref">§7.1</span></a>); an NDPI’s is its own
 (formats/ndpi/spec.md <a class="reference internal" href="../ndpi/spec.html#the-description"><span class="std std-ref">§7.1</span></a>). Of an image across files
 (<a class="reference internal" href="#several-files">§7.4</a>), it is the named file’s, with <code class="docutils literal notranslate"><span class="pre">named_key</span></code>, the named file’s key, and
-<code class="docutils literal notranslate"><span class="pre">files</span></code>, each other file’s <code class="docutils literal notranslate"><span class="pre">key</span></code> and <code class="docutils literal notranslate"><span class="pre">description</span></code>, every element of each the store IR’s.</p>
+<code class="docutils literal notranslate"><span class="pre">files</span></code>, each other file’s <code class="docutils literal notranslate"><span class="pre">key</span></code> and <code class="docutils literal notranslate"><span class="pre">description</span></code>, every element of each the store IR’s; read from a listed
+store, it also has <code class="docutils literal notranslate"><span class="pre">ignored</span></code>, the keys the listing ignored (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), in
+ascending order of their UTF-8 bytes, absent when there are none.</p>
 <p>It is a JSON object with these members:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">

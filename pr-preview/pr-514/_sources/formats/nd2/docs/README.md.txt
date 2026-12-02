@@ -172,11 +172,13 @@ lossy compression, tiled frames, and other loop types.
 
 ## How it's verified
 
-`formats/nd2/js/verify.py` zarrifies 76 synthetic ND2 files (compressed
-frames, padded rows, multi-phase time loops, disabled positions, missing
-frames, float data, and inputs to reject) with the browser code (the Rust
-core as WebAssembly) and compares every chunk with the pixels their
-generator wrote; the `nd2` package reads the same files. `design/experiments/verify_nd2_vzip.py` compares archives of public files
+`formats/nd2/tests/test_nd2_read_back.py` zarrifies the synthetic ND2
+files (compressed frames, padded rows, multi-phase time loops, disabled
+positions, missing frames, float data) and compares every chunk, read
+through zarr-python, with the pixels their generator wrote, and the root's
+decoded chunks with the `nd2` package's decoding;
+`python/tests/ir/test_rejects.py` checks that the inputs to reject are
+rejected. `design/experiments/verify_nd2_vzip.py` compares archives of public files
 with the `nd2` package. `compare.py` compares three zarrifiers
 ([overview](../../../docs/zarrify/README.md#the-implementations-agree)) on the synthetic files
 and the 17 public files of

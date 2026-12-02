@@ -2018,9 +2018,10 @@ is a Hub endpoint too, under <code class="docutils literal notranslate"><span cl
 runs): the synthetic stores as directories of the model repository
 <code class="docutils literal notranslate"><span class="pre">f/fixtures</span></code>, and remote Hub repositories forwarded from <code class="docutils literal notranslate"><span class="pre">https://huggingface.co</span></code>.</p>
 <p>Pixel correctness is checked separately, against an independent reader of
-the format, by <code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/js/verify.py</span></code>, whose docstring names the
-reader and what it compares (the format’s README, <code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/docs/README.md</span></code>,
-says so too).</p>
+the format, by the format’s tests (<code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/tests/</span></code>), on the Python
+implementation’s outputs, which the comparison above holds the browser’s to; the test’s
+docstring names the reader and what it compares (the format’s README,
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/docs/README.md</span></code>, says so too).</p>
 <p>The conventions of <a class="reference internal" href="conventions.html#attributes"><span class="std std-ref">conventions §2</span></a> are checked by <code class="docutils literal notranslate"><span class="pre">python/tests/test_zarrify_conventions.py</span></code>:
 it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention’s

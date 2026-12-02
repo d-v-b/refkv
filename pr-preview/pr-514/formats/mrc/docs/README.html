@@ -706,11 +706,11 @@ read.</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/mrc/js/verify.py</span></code> zarrifies the synthetic MRC files (including
-inputs to reject) with the browser code, reads them back through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares the values and every
-header field with mrcfile’s. <code class="docutils literal notranslate"><span class="pre">formats/mrc/tests/test_mrc.py</span></code> does the same
-through Python. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
+<p><code class="docutils literal notranslate"><span class="pre">formats/mrc/tests/test_mrc.py</span></code> zarrifies the synthetic MRC files, gzipped
+ones too, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and
+compares the values, every header field and the dataset layout’s coordinates
+with mrcfile’s; the inputs to reject are listed with their messages in
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mrc/conformance/rejects.json">rejects.json</a>. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 equivalent on those files and on the public files of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mrc/conformance/corpus.txt">corpus.txt</a>.</p>
 <ul class="simple">

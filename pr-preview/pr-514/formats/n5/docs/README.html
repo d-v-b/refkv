@@ -690,11 +690,12 @@ command has no limit.</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/n5/js/verify.py</span></code> zarrifies the synthetic N5 stores in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/n5/fixtures">formats/n5/fixtures/</a> (including stores to
-reject) with the browser code, and compares every array, read through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python’s <code class="docutils literal notranslate"><span class="pre">n5_default</span></code>, with an independent block reader
-in the script and with <code class="docutils literal notranslate"><span class="pre">zarr-n5</span></code>. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and
+<p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/n5/tests/test_n5_blocks.py">formats/n5/tests/test_n5_blocks.py</a> zarrifies every accepted
+synthetic N5 store in <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/n5/fixtures">formats/n5/fixtures/</a>, compares every array, read through
+<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python’s <code class="docutils literal notranslate"><span class="pre">n5_default</span></code>, with an independent block reader in the test
+and with <code class="docutils literal notranslate"><span class="pre">zarr-n5</span></code>, and reads every object of the store back through the archive byte for byte;
+each store to reject is rejected (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/tests/ir/test_rejects.py">python/tests/ir/test_rejects.py</a>,
+from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/n5/conformance/rejects.json">rejects.json</a>). <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and
 browser outputs, and the frozen reference’s outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, are equivalent on those stores and on the 7 OpenOrganelle
 stores of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/n5/conformance/corpus.txt">corpus.txt</a>
 (the full-resolution level with the Python command only).</p>

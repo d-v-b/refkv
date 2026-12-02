@@ -160,12 +160,13 @@ not migrated: the Zarr v2 profile keeps its attributes, unchanged, under
 
 ## How it's verified
 
-`formats/ome-zarr/js/verify.py` zarrifies the synthetic OME-Zarr 0.4 stores in
-[formats/ome-zarr/fixtures/](../fixtures/)
-(including stores to reject) with the browser code, validates every accepted
-input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
-`ome-zarr-models` package, and compares every array with zarr-python's Zarr
-v2 reader. `compare.py` checks that the Python and browser outputs are
+[formats/ome-zarr/tests/test_ome_zarr_models.py](../tests/test_ome_zarr_models.py) zarrifies
+every accepted synthetic OME-Zarr 0.4 store in [formats/ome-zarr/fixtures/](../fixtures/),
+validates every input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
+`ome-zarr-models` package, compares every array with zarr-python's Zarr v2 reader, and reads
+every object of the store back through the archive byte for byte; each store to reject is
+rejected ([python/tests/ir/test_rejects.py](../../../python/tests/ir/test_rejects.py), from
+[rejects.json](../conformance/rejects.json)). `compare.py` checks that the Python and browser outputs are
 equivalent on those stores and on the 15 IDR stores of
 [corpus.txt](../conformance/corpus.txt)
 (images, labels, plates and a bioformats2raw plate; the 102114-object plate

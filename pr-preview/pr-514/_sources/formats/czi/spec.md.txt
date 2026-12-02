@@ -1103,7 +1103,7 @@ The layout uses two things that are not in every Zarr reader:
   tile of that row and column, of the stored size `(W, H)`, or `W'` wide in
   the last column and `H'` high in the last row; with row bands, it holds the
   band of column `i` that [§4.3](#43-image-arrays) numbers `j`, of the band's height
-  (refkv's verifier, `formats/czi/js/verify.py`, checks both ways).
+  (`formats/czi/tests/test_czi_read_back.py` checks both ways).
 - **Codecs.** `imagecodecs_jpegxr` (JPEG XR subblocks), `imagecodecs_lzw`,
   `imagecodecs_ljpeg` and `numcodecs.shuffle` (Zstd1 with hi-lo packing) are not
   in the zarr-extensions registry. zarr-python 3 has `numcodecs.shuffle`;
@@ -1224,6 +1224,7 @@ It is a JSON object with these members:
 | `given` | of a part ([§7.9](#79-several-files)), how many of `entries`, first, are the named file's entries of the part's subblocks; else 0 |
 | `named_key` | of an image across files, the named file's key |
 | `files` | of an image across files, each part's `key` and `description` (a description of this form), in order; their elements are the store IR's |
+| `ignored` | of an image across files read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 | `file_header` | the file header's fields ([§2.2](#22-the-file-header)): `major`, `minor`, `primary_file_guid` and `file_guid` (as text, in the form of [§2.2](#22-the-file-header)), `file_part`, `directory_position`, `metadata_position`, `update_pending` and `attachment_directory_position` |
 | `segments` | the segments the profile read ([§2.1](#21-segments)), in file order, each `offset`, `id` (its bytes up to the first NUL when the rest are NUL, else all 16 escaped), `allocated_size`, `used_size` (the field, 0 kept) and `referenced` (false of one the walk found, [§7.2](#72-structures-and-the-walk)) |
 | `directory` | the subblock directory's `position` and `entry_count` ([§2.3](#23-the-subblock-directory)); null without one |

@@ -880,6 +880,7 @@ object with these members:
 | `files` | the key of every sibling, as found, in the order they were found ([§8.2](#82-the-siblings)) |
 | `documents` | each document, in the order read, the named one first: `key`; `name`, its element's `Name` (null without one); `attributes` and `memory`, its element's and its `Memory`'s attributes (`memory` null without one); `image`, whether the element is an image; `entries`, each entry of its `Memory` with its `tag`, `file`, `offset` and `size` as written (null without one); `references`, each `Reference` with a `File`, as the `key` of the document it names, its `uuid` (null without one) and `document`, that document's index in `documents`; and `lof`, the LOF it names, an index into `lofs`, or null |
 | `lofs` | each LOF a document names, in the order read: `key`, `size`, `object` (its object's IR element), `document` (the index of the document that names it) and `description`, the LOF's own description as a file's, above, whose `declared_by` names elements of the store IR |
+| `ignored` | of a project read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 
 The parser checks what the documents and LOFs are ([§8.1](#81-the-documents), [§8.2](#82-the-siblings));
 the walk of [§8.4](#84-the-images), each LOF's image's checks and its `Block`'s against the LOF are the

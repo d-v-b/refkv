@@ -199,13 +199,11 @@ with more than one value, and a stack whose tile file is missing.
 
 ## How it's verified
 
-`formats/vsi/js/verify.py` serves the synthetic slides (`formats/vsi/fixtures/`,
-including inputs to reject) with their tile files, zarrifies them with
-the browser code, reads them back through `python/src/refkv` and
+`formats/vsi/tests/test_vsi.py` zarrifies the synthetic slides (`formats/vsi/fixtures/`,
+including inputs to reject) with their tile files, reads them back through
 zarr-python, and compares every stack with the pixels the generator wrote,
 and, when a JVM can be started, every level of every stack and the macro
-image with Bio-Formats (bioio-bioformats). `formats/vsi/tests/test_vsi.py`
-does the same through Python, and against Bio-Formats on the public samples
+image with Bio-Formats (bioio-bioformats), on the public samples too
 when they are at hand. `compare.py` checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of
 [corpus.txt](../conformance/corpus.txt).

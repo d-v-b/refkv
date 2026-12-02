@@ -665,9 +665,9 @@ is 2.1 GB when decoded, but the codec allocates only what a read selects.</p>
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/precomputed/tests/test_precomputed.py">formats/precomputed/tests/test_precomputed.py</a> compares every
 fixture’s arrays with the values its generator wrote and with tensorstore’s reading of the same
-store, an independent implementation of the format, value for value. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">precomputed</span></code>
-does the same through the browser’s zarrifier, and with <code class="docutils literal notranslate"><span class="pre">--remote</span></code> checks a region of a public
-volume. Harris15 and BANC were checked that way, across scales, the volume’s edge included.</p>
+store, an independent implementation of the format, value for value, and reads every object of
+each store back through the archive byte for byte. Harris15 and BANC were checked against
+tensorstore across scales, the volume’s edge included.</p>
 </section>
 </section>
 
