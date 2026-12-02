@@ -36,11 +36,11 @@ on:
 permissions:
   contents: read
 
-# a newer push to a pull request's branch cancels its run in progress. Elsewhere (main, the merge
-# queue, manual runs) a run in progress always finishes: a burst of landings cancelling each run
-# in turn would leave main with no full-tier result at all. A burst still queues at most one run
-# behind the one in progress, since a newer pending run of the group replaces the older one, so a
-# commit on main may have no result of its own; the next finished run covers it
+# a newer push to a pull request's branch cancels its run in progress. No other run in progress is
+# cancelled by a newer one, so that a burst of landings on main does not cancel each run in turn.
+# The runs of one ref still go one at a time, with at most one waiting: a newer run (a push or a
+# manual one) replaces the one that waits, so a commit on main may have no run of its own, and the
+# next run covers it. Each entry of the merge queue has a ref, and so a group, of its own
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
