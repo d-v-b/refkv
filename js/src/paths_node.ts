@@ -31,6 +31,16 @@ function at(rel: string): URL {
   return fs.statSync(url, { throwIfNoEntry: false })?.isDirectory() ? new URL(`${rel}/`, ROOT) : url;
 }
 
+/** The path of `url`, a file: URL inside the root, relative to the root and "/"-separated on every
+ * platform, without a directory's trailing "/": the name tools/paths.py gives it
+ * (`path.relative_to(ROOT).as_posix()`). `node:path`'s `relative` would give "\\" on Windows. */
+export function rel(url: URL): string {
+  if (url.protocol !== ROOT.protocol || !url.pathname.startsWith(ROOT.pathname)) {
+    throw new Error(`${url.href} is not inside the repository's root ${ROOT.href}`);
+  }
+  return decodeURIComponent(url.pathname.slice(ROOT.pathname.length)).replace(/\/$/, "");
+}
+
 /** The shared location `name` (a key of paths.json's `shared`, such as "phkv_fixtures" or "target"), or
  * the path `sub` inside it. */
 export function shared(name: string, ...sub: string[]): URL {
