@@ -76,9 +76,10 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
 The archive references the whole file at `refkv_source/file`, so every IFD, tag, high word, strip
 and tile the layout does not present is read from the file itself. The root holds a fluorescence
 slide's filter, emission wavelength and exposure time (`Fluorescence`, `Wavelength`,
-`ExposureTime`); the focal offsets of a slide with several focal planes (`FocalOffsets`); and each
-image of positive magnification that is in no level, with the reason (`LeftOut`; never the macro
-image or the slide map). The format's document says it in full
+`ExposureTime`); when a level has several focal planes, the focal offsets of the planes kept
+(`FocalOffsets`); and each image of positive magnification that is in no level, with the reason
+(`LeftOut`; never the macro image or the slide map). With none of these, as for most brightfield
+slides, the root has no `refkv_zarrified.ndpi`. The format's document says it in full
 ([ndpi §5](../spec.md#5-source-metadata)).
 
 ## Try it

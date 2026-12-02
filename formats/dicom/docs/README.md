@@ -96,8 +96,9 @@ gives its own archive, unless you zarrify their prefix ([a series](#a-series)).
 The root keeps the File Meta Information and the dataset in the DICOM JSON Model, without the
 members that would make it large, which are only in the file: the hierarchy references it whole at
 `refkv_source/file`. A large value in a member that the root keeps names its bytes in the file, as
-`refkv_source/file?offset=<o>&length=<n>`, but a value in the items of a gathered sequence is only
-marked `Gathered` ([dicom §5](../spec.md#5-source-metadata)).
+`refkv_source/file?offset=<o>&length=<n>`, but a value in the items of a gathered sequence
+(encapsulated Pixel Data aside) is only marked `Gathered`
+([dicom §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

@@ -486,9 +486,9 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
 
 One file of the format's own goes outside its homes: `rust/refkv-core/tests/<m>.rs`, which includes
 the reject tests that `build.rs` generates from the reject table
-([§6](#6-fixtures-tests-and-verification)). Some formats have a second, their class in the Python
-bindings (what `Run.view()` or `StoreRun.view()` gives), `rust/refkv-python/src/formats/<m>.rs`,
-which is optional.
+([§6](#6-fixtures-tests-and-verification)). Some formats have a second, the module of the Python
+bindings that gives their class (what `Run.view()` or `StoreRun.view()` gives),
+`rust/refkv-python/src/formats/<m>.rs`, which is optional.
 
 **A model of a whole parser.** MRC's (`src/formats/mrc/`) is small: it reads a file in one round (a
 gzipped one takes more). `crate::parser!(Mrc, Description)` implements `crate::Parser` by the type's
