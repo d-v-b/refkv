@@ -1,13 +1,13 @@
 //! The stored arrays of a LIF, LOF or LIFEXT file (spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): one for each
 //! image that has one (`reached`), keyed by the XML that declares it, with its index among that
-//! XML's arrays. An image's samples lie in its memory block where its dimensions' and channels' `BytesInc` put them, so its
-//! storage order is read off those: the axes by the bytes between two of their elements, the
-//! largest first. Where every axis packs the faster ones end to end, the image is one unit; where
-//! one does not (rows with bytes between them, channels apart), each run of packed samples is a
-//! unit, a range of the block's data; and where an axis steps by fewer bytes than the faster ones
-//! span, the axes do not nest (the samples share bytes, or lie in an order no order of the axes
-//! gives) and the array has no grid.
+//! XML's arrays. An image's samples lie in its memory block where its dimensions' and channels'
+//! `BytesInc` put them, so its storage order is read off those: the axes by the bytes between
+//! two of their elements, the largest first. Where every axis packs the faster ones end to end,
+//! the image is one unit; where one does not (rows with bytes between them, channels apart),
+//! each run of packed samples is a unit, a range of the block's data; and where an axis steps
+//! by fewer bytes than the faster ones span, the axes do not nest (the samples share bytes, or
+//! lie in an order no order of the axes gives) and the array has no grid.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArray};
 use crate::ir::{Ir, Res, DATA, NO_INDEX};

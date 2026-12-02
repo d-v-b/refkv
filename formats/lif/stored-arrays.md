@@ -2,17 +2,16 @@
 
 What the LIF parser describes as stored arrays ([stored-array.md](../../spec/stored-array.md)), part of [the LIF profile](spec.md).
 
-Every image of a LIF, LOF or LIFEXT file
-([lif.md §2.3](spec.md#23-images)) that the plan accepts is a stored array, keyed by the element that
-holds the XML that declares it, a kind of element that may declare several arrays: `header/xml`,
-or, of a LOF, `description/xml`, with the array's index among that XML's, in document order. An
-image the plan rejects may have no stored array ([the profile §9](spec.md#9-the-description)), and
-is then not counted. The facts give the key: each image's `declared_by` is that element's id and the
-index, a pair, or null of an image with no stored array. Below, a dimension's `N` and `s` are its
-`NumberOfElements` and `BytesInc`, `e` is the bytes of a sample, and `o` the channels' `BytesInc` in ascending order
-([lif.md §3.2](spec.md#32-channels)): the sample of channel `c` at the index `i` of
-each dimension lies `o_c + Σ i × s` bytes into the image's bytes, which start with the data of its
-memory block.
+Every image of a LIF, LOF or LIFEXT file ([lif.md §2.3](spec.md#23-images)) that the plan accepts is
+a stored array, keyed by the element that holds the XML that declares it, a kind of element that may
+declare several arrays: `header/xml`, or, of a LOF, `description/xml`, with the array's index among
+that XML's, in document order. An image the plan rejects may have no stored array ([the profile
+§9](spec.md#9-the-description)), and is then not counted. The facts give the key: each image's
+`declared_by` is that element's id and the index, a pair, or null of an image with no stored array.
+Below, a dimension's `N` and `s` are its `NumberOfElements` and `BytesInc`, `e` is the bytes of a
+sample, and `o` the channels' `BytesInc` in ascending order ([lif.md §3.2](spec.md#32-channels)):
+the sample of channel `c` at the index `i` of each dimension lies `o_c + Σ i × s` bytes into the
+image's bytes, which start with the data of its memory block.
 
 - **A LAS X project** ([lif.md §8](spec.md#8-las-x-documents)) is a store whose
   LOFs' IRs are grafted, each with its descriptions ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)): an image is its LOF's,
