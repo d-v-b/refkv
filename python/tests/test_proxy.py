@@ -148,6 +148,36 @@ def test_a_body_cut_short_is_asked_for_again(tmp_path, monkeypatch):
         server.shutdown()
 
 
+@pytest.mark.parametrize(("status", "headers", "error"), [
+    (206, {"Content-Range": "bytes 0-0/12", "Content-Length": "1"}, IncompleteRead),  # cut before its one byte
+    (200, {}, OSError),  # a size nowhere
+])
+def test_a_size_that_is_not_whole(tmp_path, monkeypatch, status, headers, error):
+    """Neither is taken for the size, or kept."""
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)
+
+    class Short(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(status)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.close_connection = True
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Short)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(error):
+            proxy.Upstream(tmp_path).size(f"http://127.0.0.1:{server.server_address[1]}/x")
+    finally:
+        server.shutdown()
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_proxy_answers_and_records_an_upstream_failure(origin, tmp_path, monkeypatch):
     monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)  # Upstream._fetch's backoff
     p = proxy.Proxy(tmp_path, tmp_path / "cache")

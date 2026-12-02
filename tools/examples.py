@@ -5,18 +5,27 @@ shows here.
 
     uv run --no-project python tools/examples.py <out dir>    # `just examples-standalone`
 
-Each writes its figure into `<out dir>`. An example reads public data. When one fails, the URLs its own code
-names are requested here with no refkv, never one that refkv built, so that a wrong request of refkv's is
-no outage. A server that does not answer, or answers 408, 429 or 5xx, has an outage, which is reported and
-fails nothing: it is asked a few times, for one that answers any of them is up. So is one that answers
-anything else, 403 and 404 among them: then the example is run once more, since an outage may have just
-ended, and fails if it fails again, whatever its servers do by then. A second run that passes is reported,
-for a failure that comes and goes may be refkv's.
+Each writes its figure into `<out dir>`. An example reads public data, and an outage of its server fails
+nothing, but is reported. An example that fails has an outage where both of two signs say so:
+
+- its error is the network's (NETWORK: no connection, a connection cut short, a timeout, HTTP 408, 429 or
+  5xx). Any other fails the run at once: 403 and 404, with which a server answers a wrong request of refkv's
+  or says that a file is gone, and every error of Python's;
+- a server that its own code names fails one at least of ASKED requests made here, with no refkv, to the URL
+  that code holds, never to one refkv built.
+
+Where its error is the network's and its servers answer every time, it is run once more, for an outage may have
+just ended; a second run that passes is reported, for a failure that comes and goes may be refkv's.
+
+What this cannot tell from an outage is an error of refkv's that looks like the network's, on a night the
+server fails too: it is in the report, and fails the next night the server does not.
 """
 
 from __future__ import annotations
 
 import ast
+import contextlib
+import http.client
 import os
 import re
 import signal
@@ -25,17 +34,26 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
 import paths
-from proxy import CUT, UA
+from proxy import UA
 
-TIMEOUT = 600  # seconds, of one run of one example
-ASKED = 5  # times, PAUSE seconds apart, before a server counts as down: EBI's drops one in two on some days
-PAUSE = 10.0
+TIMEOUT = 420  # seconds, of one run of one example, uv's building of its environment included
+ASKED = 5  # times, PAUSE seconds apart: EBI's server drops every other request on some days
+PAUSE = 2.0
+ASK_TIMEOUT = 20  # seconds, of one request
 OUTAGES = (408, 429)  # and any 5xx
+LATE = "it ran past"
+# the last line of an error of the network's: Python's, or refkv's of one (`...: HTTP 503`)
+NETWORK = re.compile(
+    rf"^{LATE} "
+    r"|\b(?:ConnectionError|Connection(?:Refused|Reset|Aborted)Error|BrokenPipeError|RemoteDisconnected"
+    r"|IncompleteRead|BadStatusLine|TimeoutError|timed out|gaierror|SSL\w*Error|URLError|urlopen error)\b"
+    r"|\bHTTP(?: Error)? (?:408|429|5\d\d)\b")
 
 
 def urls(script: str) -> list[str]:
@@ -53,23 +71,22 @@ def ask(url: str) -> str | None:
     """What is wrong with the server of `url`, requested once, or None where it answers."""
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"}),  # noqa: S310 (an example's)
-                                    timeout=60):
+                                    timeout=ASK_TIMEOUT):
             return None
     except urllib.error.HTTPError as e:
         return f"{url}: HTTP {e.code}" if e.code in OUTAGES or e.code >= 500 else None
-    except (OSError, *CUT) as e:
+    except (OSError, http.client.HTTPException) as e:
         return f"{url}: {type(e).__name__}: {e}"
 
 
 def outage(url: str) -> str | None:
-    """What is wrong with the server of `url`, where it is wrong each of ASKED times."""
-    why = None
+    """What is wrong with the server of `url` the first of ASKED times that something is."""
     for i in range(ASKED):
         if i:
             time.sleep(PAUSE)
-        if (why := ask(url)) is None:
-            return None
-    return why
+        if (why := ask(url)) is not None:
+            return why
+    return None
 
 
 def requirement(script: str, wheel: Path) -> str:
@@ -85,30 +102,44 @@ def run(example: Path, wheel: Path, out: Path) -> str | None:
     own = requirement(example.read_text(encoding="utf-8"), wheel)
     # --with: a layer above the script's environment, whose refkv the script then imports
     command = ["uv", "run", "--with", own, "--script", str(example)]
-    # a session of its own: past the limit, uv's children end with it, and none writes beside the next run
+    # a session of its own, whose processes end with it, so that none writes beside the next run
     p = subprocess.Popen(command, cwd=out, stderr=subprocess.PIPE, text=True, errors="replace",
                          start_new_session=True, env={**os.environ, "MPLBACKEND": "Agg"})
-    late = ""
+    late, said = "", ""
     try:
         said = p.communicate(timeout=TIMEOUT)[1]
     except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)
-        said, late = p.communicate()[1], f"it ran past {TIMEOUT} s"
+        late = f"{LATE} {TIMEOUT} s"
+    finally:  # past the limit, and where this script is interrupted
+        if p.poll() is None:
+            end(p.pid)
+    if late:
+        with contextlib.suppress(subprocess.TimeoutExpired):  # a process that left the session holds the pipe
+            said = p.communicate(timeout=10)[1]
     sys.stderr.write(said)
     return late or ((said.strip().splitlines() or ["it wrote no error"])[-1] if p.returncode else None)
 
 
+def end(session: int) -> None:
+    """End the processes of `session`; one that is gone, or not ours to end, has no more to write."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(session, signal.SIGKILL)
+
+
 def verdict(once: Callable[[], str | None], down: Callable[[], str | None]) -> tuple[str, str]:
-    """Of an example that `once` runs and whose servers `down` asks: `ok`; `unavailable`, with the outage it
-    failed in; `retried`, where it failed with its servers up and the second run passed, with the error; or
-    `failed`, where that failed too."""
-    if (first := once()) is None:
-        return "ok", ""
-    if (why := down()) is not None:
-        return "unavailable", f"{why} (it failed with: {first})"
-    if (second := once()) is None:
-        return "retried", first
-    return "failed", second if second == first else f"{first}; then: {second}"
+    """Of an example that `once` runs and whose servers `down` asks: `ok`; `failed`, with its error;
+    `unavailable`, with the outage it failed in; or `retried`, where the second run passed, with the first's
+    error (the module's docstring says which is which)."""
+    errors: list[str] = []
+    for _ in range(2):
+        if (error := once()) is None:
+            return ("retried", errors[0]) if errors else ("ok", "")
+        errors.append(error)
+        if NETWORK.search(error) is None:
+            break
+        if (why := down()) is not None:
+            return "unavailable", f"{why} (it failed with: {error})"
+    return "failed", "; then: ".join(dict.fromkeys(errors))
 
 
 def build(to: Path) -> Path:
@@ -121,6 +152,7 @@ def main(argv: list[str]) -> int:
     out = Path(argv[0]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     found: dict[str, dict[str, str]] = {"ok": {}, "retried": {}, "unavailable": {}, "failed": {}}
+    hung: dict[str, str] = {}  # the hosts whose example ran past its limit in an outage, which the next would too
     with tempfile.TemporaryDirectory() as d:
         wheel = build(Path(d))
         for p, docs in paths.each("docs").items():
@@ -130,9 +162,15 @@ def main(argv: list[str]) -> int:
             print(f"== {p}", flush=True)
             try:
                 own = urls(example.read_text(encoding="utf-8"))
-                kind, why = verdict(lambda example=example: run(example, wheel, out),
-                                    lambda own=own: next((w for u in own if (w := outage(u))), None))
-            except (SyntaxError, ValueError) as e:  # the example's own: the others still run
+                hosts = {urllib.parse.urlsplit(u).netloc for u in own}
+                if known := next((hung[h] for h in sorted(hosts) if h in hung), None):
+                    kind, why = "unavailable", f"{known}, and not run"
+                else:
+                    kind, why = verdict(lambda example=example: run(example, wheel, out),
+                                        lambda own=own: next((w for u in own if (w := outage(u))), None))
+                if kind == "unavailable" and f"failed with: {LATE}" in why:
+                    hung |= dict.fromkeys(hosts, why)
+            except Exception as e:  # noqa: BLE001 (the example's own: the others still run)
                 kind, why = "failed", f"{type(e).__name__}: {e}"
             found[kind][p] = why
             print(f"   {kind} {why}", flush=True)

@@ -179,7 +179,8 @@ class Upstream:
         for attempt in range(6):
             try:
                 with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (an http(s) corpus URL)
-                    return r.read() if body else b"", r.headers
+                    # a partial response's body is what was asked for, and shows where its headers were cut
+                    return r.read() if body or r.status == 206 else b"", r.headers
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 5:
                     raise
@@ -198,7 +199,9 @@ class Upstream:
                 req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
                 headers = self._fetch(req, body=False)[1]
                 total = (headers.get("Content-Range") or "").rpartition("/")[2]
-                self.sizes[url] = int(total) if total.isdecimal() else int(headers["Content-Length"])
+                if not total.isdecimal() and (total := headers.get("Content-Length") or "") == "":
+                    raise OSError(f"{url}: no size in the response's headers")
+                self.sizes[url] = int(total)
                 write_whole(f, str(self.sizes[url]).encode())
         return self.sizes[url]
 

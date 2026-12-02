@@ -174,7 +174,8 @@ the fixtures of [`REVISED.md`](REVISED.md)) run without it. Of the others, `comp
   `compare.py` lists with the section and the change that added the feature, and they read it with that
   feature's profile.
 
-The summary names each such input, and none fails the run for it. The reference's crash on a profile it had,
+The last two need two other implementations, to compare with each other (an input marked `py-only`, or a run with
+`--no-builtin web`, has one). The summary names each such input, and none fails the run for it. The reference's crash on a profile it had,
 any other rejection, and a disagreement between the others fail the run.
 
 ## The built-in implementations, and what a comparison proves

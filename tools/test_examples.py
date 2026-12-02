@@ -72,13 +72,40 @@ def test_ask(server):
 
 
 def test_outage(monkeypatch):
-    """One where each time it is asked the server is down; not where it answers once, whenever."""
+    """The first request that its server fails, of ASKED; none where it answers each."""
     monkeypatch.setattr(examples.time, "sleep", lambda _s: None)
-    for answers, want in (([None], None), (["a", "b", "c", "d", None], None), (["a", "b", "c", "d", "e"], "e")):
+    for answers, want in (([None] * 5, None), (["a"], "a"), ([None, None, None, None, "b"], "b")):
         left = iter(answers)
         monkeypatch.setattr(examples, "ask", lambda _url, left=left: next(left))
         assert examples.outage("https://a.test/") == want
         assert list(left) == []
+
+
+def test_network():
+    """The last lines of errors of the network's, and of those that are not."""
+    for line in (
+        "ConnectionRefusedError: [Errno 111] Connection refused",
+        "http.client.RemoteDisconnected: Remote end closed connection without response",
+        "socket.gaierror: [Errno -2] Name or service not known",
+        "http.client.IncompleteRead: IncompleteRead(1015470 bytes read, 287747 more expected)",
+        "TimeoutError: The read operation timed out",
+        "urllib.error.HTTPError: HTTP Error 503: Service Unavailable",
+        "refkv.errors.ResolutionError: https://a.test/x.svs: HTTP 503",
+        "refkv.errors.ResolutionError: https://a.test/x.svs: HTTP 429",
+        "refkv.host.stores.ListingFailed: https://a.test/?list-type=2: <urlopen error [Errno 111] Connection refused>",
+        "it ran past 420 s",
+    ):
+        assert examples.NETWORK.search(line), line
+    for line in (
+        "AttributeError: 'ReferenceStore' object has no attribute 'save_vzip'",
+        "refkv.errors.Rejected: not a file of any supported format",
+        "refkv.host.planner._FatalError: https://a.test/x.czi: HTTP 404 for a range of its first bytes",
+        "refkv.errors.ResolutionError: https://a.test/x: HTTP 403",
+        "urllib.error.HTTPError: HTTP Error 401: Unauthorized",
+        "ValueError: the array is 503 wide",
+        "it wrote no error",
+    ):
+        assert not examples.NETWORK.search(line), line
 
 
 def test_run(tmp_path, monkeypatch, capfd):
@@ -111,19 +138,48 @@ def fake_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
 
 
 def test_verdict():
-    """An example that runs; one whose server has an outage; and one that fails with it up, and then runs or
-    not, whatever its server does by then."""
+    """An example that runs, at once or the second time; one with an error of the network's whose server fails
+    too, the first time or the second; and those that fail: with another error, whose server is not asked, and
+    with the network's twice, the server answering."""
+    net, other = "TimeoutError: timed out", "AttributeError: no"
     cases = [
         ([None], [], ("ok", "")),
-        (["x", None], [None], ("retried", "x")),
-        (["x"], ["a: down"], ("unavailable", "a: down (it failed with: x)")),
-        (["x", "x"], [None], ("failed", "x")),
-        (["x", "y"], [None], ("failed", "x; then: y")),
+        ([net, None], [None], ("retried", net)),
+        ([net], ["a: down"], ("unavailable", f"a: down (it failed with: {net})")),
+        ([net, net], [None, "a: down"], ("unavailable", f"a: down (it failed with: {net})")),
+        ([other], [], ("failed", other)),
+        ([net, other], [None], ("failed", f"{net}; then: {other}")),
+        ([net, net], [None, None], ("failed", net)),
     ]
     for errors, down, want in cases:
         e, d = iter(errors), iter(down)
         assert examples.verdict(lambda e=e: next(e), lambda d=d: next(d)) == want
         assert [list(e), list(d)] == [[], []]
+
+
+def test_a_host_that_hangs_is_waited_for_once(tmp_path, monkeypatch, capsys):
+    """The examples after one that ran past its limit in an outage of the same host are not run; the others are."""
+    docs = {name: tmp_path / name for name in ("a", "b", "c")}
+    for name, d in docs.items():
+        d.mkdir()
+        host = "up.test" if name == "c" else "hangs.test"
+        (d / "example.py").write_text(f'# dependencies = ["refkv"]\nURL = "https://{host}/{name}"\n')
+    ran: list[str] = []
+
+    def run(example: Path, _wheel: Path, _out: Path) -> str | None:
+        ran.append(example.parent.name)
+        return None if example.parent.name == "c" else f"{examples.LATE} 420 s"
+
+    monkeypatch.setattr(examples.paths, "each", lambda _kind: docs)
+    monkeypatch.setattr(examples, "build", lambda d: d / "w.whl")
+    monkeypatch.setattr(examples, "run", run)
+    monkeypatch.setattr(examples, "outage", lambda url: f"{url}: TimeoutError")
+    assert examples.main([str(tmp_path / "out")]) == 0
+    assert ran == ["a", "c"]
+    said = capsys.readouterr().out
+    assert "ok: 1\n" in said
+    assert "unavailable: 2\n" in said
+    assert "unavailable: b: https://hangs.test/a: TimeoutError" in said
 
 
 def test_requirement():
