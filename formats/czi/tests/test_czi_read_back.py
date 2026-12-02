@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -249,6 +250,17 @@ def chunk_bytes(root: zarr.Group, key: str) -> bytes:
     return b.to_bytes()
 
 
+@pytest.fixture(autouse=True)
+def jxrlib(monkeypatch) -> Iterator[None]:
+    """czifile decodes JPEG XR by Windows' codec (WIC) where there is one, which gives a floating-point image as
+    16-bit integers, clipped: here it decodes by jxrlib on every system."""
+    decoder = czifile.CziCompressionType.decoder
+    monkeypatch.setattr(czifile.czifile.imagecodecs, "wic_decode", imagecodecs.jpegxr_decode)
+    decoder.cache_clear()  # its choice, made once a process
+    yield
+    decoder.cache_clear()
+
+
 def czifile_pixels(p: Placed, hw: tuple[int, int]) -> np.ndarray:
     """czifile's pixels of the subblock, [h, w] or [h, w, samples]; of one czifile cannot reshape for
     the bytes after its pixels, the first pixels' bytes, as czifile reads them."""
@@ -385,12 +397,13 @@ def covered(out, array: str, doc: dict, plane: dict[str, int]) -> np.ndarray:
 def libczi_composite(reader: Any, roi: tuple[int, int, int, int], plane: dict[str, int], pixel_type: str,
                      scene: int | None) -> np.ndarray | None:
     """libCZI's composite of a scene's plane over `roi`; None where libCZI's build has no decoder of
-    its subblocks (it builds without a JPEG decoder, and its jxrlib reads neither 24bppRGB nor
-    32bppBGRA)."""
+    its subblocks (it builds without a JPEG decoder, its jxrlib reads neither 24bppRGB nor
+    32bppBGRA, and on Windows it reads JPEG XR by WIC, which it does not read every pixel type of)."""
     try:
         return np.asarray(reader.read(roi=roi, plane=plane, pixel_type=pixel_type, scene=scene))
     except Exception as e:
-        if "not implemented" in str(e) or "Unsupported pixel format" in str(e):
+        if any(said in str(e) for said in ("not implemented", "Unsupported pixel format",
+                                           "need to look into these formats")):
             return None
         raise
 
