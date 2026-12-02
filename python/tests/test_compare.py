@@ -347,9 +347,9 @@ def test_check(check):
 
 
 def test_check_leaves_the_reference_out(check):
-    """Of an input the others read with a profile it never had, which it rejects or crashes on, or whose output
-    declares none, which it rejects; and of one it rejects for a feature it lacks: py with web alone."""
-    for ref, others in (("reject", "hdf5"), ("reject", ""), ("crash", "hdf5"), ("crash", "zarr3"), (STRIPS, "tiff")):
+    """Of an input the others read with a profile it never had, which it rejects or crashes on; and of one it
+    rejects for a feature it lacks: py with web alone."""
+    for ref, others in (("reject", "hdf5"), ("crash", "hdf5"), ("crash", "zarr3"), (STRIPS, "tiff")):
         assert check(ref, others) == {"ref": "LEFT OUT", "py": "equivalent", "web": "equivalent"}, ref
 
 
@@ -361,11 +361,12 @@ def test_left_out():
 
     strips = ("rejected", "rejected: only tiled TIFFs are supported; the image at 16 is stored in strips")
     crash = ("crashed", "Traceback\n  File x\nKeyError: 'zarr.json'")
-    never, none = "it never had the profile", "the output's root declares no profile"
+    never = "it never had the profile"
     cases = [
         (("rejected", "rejected: no"), ok("hdf5", "hdf5"), f"{never} hdf5; it rejected: rejected: no"),
         (("rejected", "rejected: no"), ok("hdf5"), f"{never} hdf5; it rejected: rejected: no"),  # the rule of old
-        (("rejected", "rejected: no"), ok(None, None), f"{none}; it rejected: rejected: no"),
+        (("rejected", "rejected: no"), ok(None, None), None),  # an output that declares no profile
+        (("rejected", "rejected: no"), ok("hdf5", None), None),
         (crash, ok("zarr3", "zarr3"), f"{never} zarr3; it crashed: KeyError: 'zarr.json'"),
         (strips, ok("tiff", "tiff"), f"it lacks {compare.LACKS[0][2]}; it rejected: {strips[1]}"),
         (("ok", {}), ok("hdf5", "hdf5"), None),  # it reads the input
@@ -385,6 +386,34 @@ def test_left_out():
     for ref, others, want in cases:
         assert compare.left_out(ref, others, served=True) == want, (ref, others)
     assert compare.left_out(crash, ok("zarr3", "zarr3"), served=False) is None
+
+
+def test_check_an_output_that_declares_no_profile(check):
+    """It fails under a verdict of its own, though py and web agree on it: whether the reference reads the input,
+    rejects it, for a feature it lacks too, or crashes on it, or its server did not serve it. One of them that
+    does not declare it and one that does diverge too, and the reference's own output is not held to it."""
+    both = {"py": "UNDECLARED", "web": "UNDECLARED"}
+    for ref in ("tiff", "reject", STRIPS, "crash"):
+        got = check(ref, "")
+        assert {n: got[n] for n in both} == both, ref
+        assert got["ref"] == {"tiff": "equivalent", "crash": "CRASHED"}.get(ref, "rejects"), ref
+    why = "https://x.test/a: TimeoutError"
+    assert check("crash", "", why=why) == {"ref": "UNAVAILABLE", **both}
+    assert check("tiff", "", "tiff")["py"] == "UNDECLARED"
+    assert check("", "tiff")["ref"] != "UNDECLARED"
+
+
+def test_undeclared():
+    """What is missing, by implementation; not of the reference, a rejection or a crash."""
+    def ok(root: object) -> tuple[str, object]:
+        return "ok", {"entries": {} if root is None else {"zarr.json": ("json", root)}}
+
+    declared = {"attributes": {compare.CONVENTION_KEY: {"profile": "hdf5"}}}
+    assert compare.undeclared({"py": ok(declared), "web": ("crashed", "x"), "other": ("rejected", "x")}) == {}
+    got = compare.undeclared({"ref": ok(None), "py": ok(None), "web": ok({"attributes": {"ome": {}}})})
+    assert list(got) == ["py", "web"]
+    assert got["py"] == "the archive has no root zarr.json, which would declare the profile"
+    assert got["web"] == "the root's attributes have no refkv_zarrified with the profile"
 
 
 def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypatch, capsys):
@@ -407,6 +436,11 @@ def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypa
     assert re.search(r"^ref +1 LEFT OUT$", said, re.MULTILINE)
     assert "      ref: it lacks images in strips" in said
     assert "1 inputs compare py with web alone, the reference left out: fixture-a\n" in said
+    code, said = main("reject", "")
+    assert code == 1
+    assert re.search(r"^py +1 UNDECLARED$", said, re.MULTILINE)
+    assert "      py: the root's attributes have no refkv_zarrified with the profile" in said
+    assert "left out" not in said
     code, said = main("reject: unsupported compression 7", "tiff")
     assert code == 1
     assert "left out" not in said

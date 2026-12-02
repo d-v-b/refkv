@@ -68,6 +68,9 @@ counts as a crash of the implementation that wrote it.
 An input whose server did not serve it (proxy.py's `Failures`) is UNAVAILABLE, not compared,
 and does not fail the run (conformance/zarrify/HARNESS.md).
 
+An output whose root declares no profile is UNDECLARED, and fails the run even where `py` and `web` agree on it,
+the reference rejects or crashes on the input, or its server did not serve it.
+
 The frozen reference is LEFT OUT of an input it cannot judge, which every other implementation reads
 (`left_out`): one they read with a profile it never had, or one it rejects for a feature it is known
 to lack (LACKS). `py` and `web` are still compared, and the report names each such input and why.
@@ -377,6 +380,8 @@ def run(impl: tuple[str, list[str]], url: str, out: Path) -> tuple[str, object]:
 
 
 def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -> dict:
+    """The verdict of each implementation on the input `item`, with its details. An output whose root declares
+    no profile is UNDECLARED, whatever else the input's comparison says of it (`undeclared`)."""
     name, url = item[:2]
     if "py-only" in item[2:]:  # past the browser's limit: every implementation but web
         impls = {k: v for k, v in impls.items() if k != "web"}
@@ -384,19 +389,43 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
     if "no-ref" in item[2:]:
         impls = {k: v for k, v in impls.items() if k != "ref"}
     results = {n: run(impl, url, out_dir / f"{name}.{n}.out") for n, impl in impls.items()}
+    missing = undeclared(results)
+    verdicts = compared(url, results, proxy)
+    for n, why in missing.items():
+        said, details = verdicts[n]
+        verdicts[n] = ("UNDECLARED", [why, *([f"{said}: {d}" for d in details] if said != "equivalent" else [])])
+    return {"name": name, "url": url, "verdicts": verdicts}
+
+
+def undeclared(results: Mapping[str, tuple[str, object]]) -> dict[str, str]:
+    """The implementations, the frozen reference aside, whose output has no declaration of its profile at its
+    root, and what of it is missing. refkv's profiles always write one (each format's document, Attributes, such as
+    formats/hdf5/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#9-attributes>), so
+    it is a bug of theirs, however many implementations agree on it.
+    (compare.py runs no layout plugin, whose output's root is the plugin's.)"""
+    out = {}
+    for n, (status, value) in results.items():
+        if n != "ref" and status == "ok" and profile(mapping(value)) is None:
+            root = mapping(mapping(value)["entries"]).get("zarr.json")
+            out[n] = ("the archive has no root zarr.json, which would declare the profile" if root is None else
+                      f"the root's attributes have no {CONVENTION_KEY} with the profile")
+    return out
+
+
+def compared(url: str, results: dict[str, tuple[str, object]], proxy: Proxy | None) -> dict[str, tuple[str, list[str]]]:
+    """The verdicts of comparing `results`, an input's, with each other."""
     why = proxy.unavailable(url) if proxy is not None else None
     verdicts: dict[str, tuple[str, list[str]]] = {}
     # an input the frozen reference has no verdict to give on: py and web alone
     if "ref" in results and (reason := left_out(results["ref"], [results[n] for n in results if n != "ref"],
                                                 served=why is None)) is not None:
         verdicts["ref"] = ("LEFT OUT", [reason])
-        results.pop("ref")
-        impls = {k: v for k, v in impls.items() if k != "ref"}
+        results = {n: r for n, r in results.items() if n != "ref"}
     # an input whose server did not serve it (proxy.py's Failures): not compared, unless every
     # implementation read it anyway
     if why and any(status != "ok" for status, _ in results.values()):
-        return {"name": name, "url": url, "verdicts": {n: ("UNAVAILABLE", [why]) for n in results}}
-    ref_name = next(iter(impls))
+        return {n: ("UNAVAILABLE", [why]) for n in results}
+    ref_name = next(iter(results))
     ref = results[ref_name]
     shipped = ref[0] == "ok" and profile(mapping(ref[1])) in IR_PROFILES
     for n, (status, value) in results.items():
@@ -424,7 +453,7 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
         diffs = differences(mapping(results["py"][1]), mapping(results["web"][1]))
         if diffs:
             verdicts["web"] = ("DIVERGES", [f"from py: {d}" for d in diffs])
-    return {"name": name, "url": url, "verdicts": verdicts}
+    return verdicts
 
 
 def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, served: bool) -> str | None:
@@ -432,7 +461,7 @@ def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, serve
     other implementation must read the input, and the reference
 
     - rejects it, and they read it with a profile it never had (an HDF5 file that is not an Imaris file,
-      which the HDF5 profile now takes), or give an output whose root declares none;
+      which the HDF5 profile now takes);
     - crashes on it, of an input that was `served`, and they read it with a profile it never had; or
     - rejects it with a message that names a feature of LACKS, and they read it with its profile.
 
@@ -441,11 +470,10 @@ def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, serve
     if status not in ("rejected", "crashed") or not others or any(s != "ok" for s, _ in others):
         return None
     profiles = {profile(mapping(value)) for _, value in others}
-    unknown = not profiles & {*REFERENCE_REVISIONS}
-    if unknown and (status == "rejected" or (served and None not in profiles and len(others) > 1)):
-        never = ", ".join(sorted(str(p) for p in profiles if p is not None))
-        how = f"it never had the profile {never}" if never else "the output's root declares no profile"
-        return f"{how}; it {status}: {message}"
+    # (an output that declares no profile, None, is no reading of the input with one: `undeclared` fails it)
+    unknown = not profiles & {*REFERENCE_REVISIONS, None}
+    if unknown and (status == "rejected" or (served and len(others) > 1)):
+        return f"it never had the profile {', '.join(sorted(map(str, profiles)))}; it {status}: {message}"
     if status == "rejected" and len(others) > 1:
         for name, start, reason in LACKS:
             if profiles == {name} and message.startswith(start):

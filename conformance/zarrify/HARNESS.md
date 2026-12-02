@@ -167,15 +167,19 @@ The frozen reference cannot judge every input. `no-ref` inputs (a profile it nev
 the fixtures of [`REVISED.md`](REVISED.md)) run without it. Of the others, `compare.py` reports it as
 `LEFT OUT`, says why, and compares `py` with `web` alone, where every other implementation reads the input, and
 
-- the reference rejects it, and they read it with a profile it never had, or give an output whose root
-  declares none;
+- the reference rejects it, and they read it with a profile it never had;
 - the reference crashes on it, and they read it with a profile it never had; or
 - the reference rejects it with a message that names a feature it is known to lack, which `LACKS` in
   `compare.py` lists with the section and the change that added the feature, and they read it with that
   feature's profile.
 
 The last two need two other implementations, to compare with each other (an input marked `py-only`, or a run with
-`--no-builtin web`, has one). The summary names each such input, and none fails the run for it. The reference's crash on a profile it had,
+`--no-builtin web`, has one). The summary names each such input, and none fails the run for it. An output of `py` or `web` whose root declares no profile, an archive with no root `zarr.json` for one, is
+`UNDECLARED` and fails the run, for refkv's profiles always write the declaration: even where the two agree,
+where the reference has no verdict, and where the input's server failed. `compare.py` runs no layout plugin,
+whose output's root is the plugin's.
+
+The reference's crash on a profile it had,
 any other rejection, and a disagreement between the others fail the run.
 
 ## The built-in implementations, and what a comparison proves
