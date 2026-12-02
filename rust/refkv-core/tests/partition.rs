@@ -7,7 +7,8 @@ mod common;
 
 use refkv_core::ir::check::check;
 use refkv_core::error::Error;
-use refkv_core::ir::{Ir, NO_INDEX, STRUCT};
+use refkv_core::ir::transform::Transform;
+use refkv_core::ir::{Form, Ir, NO_INDEX, STRUCT};
 use refkv_core::run::{Format, Run};
 
 /// Every file profile's fixtures (the registry's, formats/<name>/profile.json: its fixture directory,
@@ -70,7 +71,7 @@ fn ran(format: Format, data: &[u8]) -> refkv_core::error::Res<Run> {
 #[test]
 fn an_ir_whose_derived_element_has_no_descendants_is_invalid() {
     let mut ir = Ir::new(10);
-    ir.derived(0, "z", 0, (0, 10), r#"{"size":8,"transform":"zlib"}"#).unwrap();
+    ir.derived(0, "z", 0, (0, 10), &Form::Derived { transform: Transform::Gzip, skip: None, prefix: None, size: Some(8) }).unwrap();
     assert!(check(&ir).unwrap_err().to_string().starts_with("derived bytes [0, 8) of element 1"));
 }
 
@@ -92,7 +93,7 @@ fn run_of(fill: impl Fn(&mut Ir, u32)) -> Ir {
 #[test]
 fn an_ir_whose_run_holds_a_derived_element_is_invalid() {
     let ir = run_of(|ir, s| {
-        ir.derived(s, "z", 0, (0, 10), r#"{"transform":"zlib"}"#).unwrap();
+        ir.derived(s, "z", 0, (0, 10), &Form::derived(Transform::Gzip)).unwrap();
     });
     assert_eq!(check(&ir).unwrap_err(), Error::rejected("the run at row 1 holds a derived element (row 2)"));
 }
@@ -111,7 +112,7 @@ fn an_ir_whose_run_holds_an_alias_is_invalid() {
 fn an_ir_whose_run_holds_an_element_in_a_derived_space_is_invalid() {
     let mut ir = Ir::new(20);
     ir.budget = None;
-    let z = ir.derived(0, "z", 0, (0, 20), r#"{"size":8,"transform":"zlib"}"#).unwrap();
+    let z = ir.derived(0, "z", 0, (0, 20), &Form::Derived { transform: Transform::Gzip, skip: None, prefix: None, size: Some(8) }).unwrap();
     let v = ir.value(z, "v/", 0, "u4", z, (0, 4), None).unwrap();
     ir.runs.push((v, 2, 4));
     ir.build_children();

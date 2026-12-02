@@ -342,10 +342,9 @@ impl Nifti {
             // its type as the header's `datatype` code gives it, not an output's data type, which is
             // its projection's (design/IR.md §2
             // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-            let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples},
-                              "codec": {"encoding": "gzip", "endian": endian, "skip": vox},
-                              "recipe": [["src", 0, null]]});
-            let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (0, self.size), &form.to_string())?;
+            let geometry = json!({"datatype": h.get("datatype").i(), "samples": samples});
+            let form = Form::whole(Some(geometry), Some(json!({"encoding": "gzip", "endian": endian, "skip": vox})));
+            let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (0, self.size), &form)?;
             let extender = got[length as usize..length as usize + 4].to_vec();
             let extensions = if extender[0] != 0 { extensions_in(got, length as usize + 4, vox, h.little) } else { Vec::new() };
             // `declared_by`, the key of the voxels' description: the stream, which holds the header
@@ -362,9 +361,9 @@ impl Nifti {
         // its type as the header's `datatype` code gives it, not an output's data type, which is
         // its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples}, "codec": {"endian": endian},
-                          "recipe": [["src", 0, null]]});
-        let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (vox, total as u64), &form.to_string())?;
+        let geometry = json!({"datatype": h.get("datatype").i(), "samples": samples});
+        let form = Form::whole(Some(geometry), Some(json!({"endian": endian})));
+        let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (vox, total as u64), &form)?;
         // the extensions are found once the chain is read (`finish`)
         let elements = Elements::File { header, extender, voxels, extensions: Vec::new() };
         let description = describe(&h, version, Some(&ext), (vox, total as u64), elements, None);

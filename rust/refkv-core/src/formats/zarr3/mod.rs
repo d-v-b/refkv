@@ -606,7 +606,7 @@ impl Zarr3Zip {
             let held = if key == "zarr.json" { Some("") } else { key.strip_suffix("/zarr.json") }.filter(|p| held.contains_key(*p));
             let doc = held.and_then(|p| self.docs.get(p)).and_then(|r| r.as_ref().ok());
             let data = match doc {
-                Some(_) if e.method == 8 => Some(ir.derived(s, "data", 0, (e.ds, e.cs), DEFLATE_FORM)?),
+                Some(_) if e.method == 8 => Some(ir.derived(s, "data", 0, (e.ds, e.cs), &DEFLATE_FORM)?),
                 Some(b) => Some(ir.value(s, "data", NO_INDEX, &format!("ascii[{}]", e.us), 0, (e.ds, e.us), Some(b))?),
                 None if e.method == 0 => Some(ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", e.us), 0, (e.ds, e.us), None)?),
                 None if e.cs > 0 => Some(ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", e.cs), 0, (e.ds, e.cs), None)?),

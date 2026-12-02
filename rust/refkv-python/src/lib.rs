@@ -151,7 +151,7 @@ impl PyIr {
         self.ir.types.list.clone()
     }
     fn forms(&self) -> Vec<String> {
-        self.ir.forms.list.clone()
+        self.ir.forms.list.iter().map(|f| f.text()).collect()
     }
     /// (run root, count, stride)
     fn runs(&self) -> Vec<(u32, u64, u64)> {
@@ -213,7 +213,7 @@ impl PyIr {
         Ok(self.ir.run(self.idx(i)?))
     }
     fn form(&self, i: i64) -> PyResult<Option<String>> {
-        Ok(self.ir.form(self.idx(i)?).map(|s| s.to_string()))
+        Ok(self.ir.form(self.idx(i)?).map(|f| f.text()))
     }
     fn target(&self, i: i64) -> PyResult<i64> {
         let t = self.ir.target(self.idx(i)?);

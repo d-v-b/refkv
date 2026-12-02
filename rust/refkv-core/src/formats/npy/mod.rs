@@ -26,6 +26,7 @@ use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArr
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, uint};
 use crate::infra::gz::inflate_prefix;
+use crate::ir::transform::Transform;
 use crate::ir::*;
 use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, int, num, text};
@@ -39,9 +40,6 @@ use std::collections::HashSet;
 pub const MAGIC: &[u8; 6] = b"\x93NUMPY";
 /// The first read, and the window read after each candidate member's local header.
 const WINDOW: u64 = 4096;
-/// The form of an array's `data` element (formats/npy/source-model.md
-/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>).
-const DATA_FORM: &str = r#"{"recipe":[["src",0,null]]}"#;
 
 /// Whether a file's first bytes are a `.npy` file's (formats/npy/spec.md §8.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#81-signature>).
@@ -242,7 +240,7 @@ impl Array {
         // its recipe alone: its type, order and shape are its header's, and an output's data type
         // and codec are its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let data = ir.data(parent, "data", NO_INDEX, space, (o, b), DATA_FORM)?;
+        let data = ir.data(parent, "data", NO_INDEX, space, (o, b), &Form::bytes())?;
         Ok((Some(data), reached.map(|r| Reached { data: Some(data), ..r })))
     }
 
@@ -274,12 +272,9 @@ impl Array {
     /// its `prefix`, where its header ends in what its stream inflates to, which holds the values
     /// the view shows; and, when its array is presented, so that its elements claim every byte,
     /// the `size` of what the stream inflates to.
-    fn deflated_form(&self, e: &zip::Entry) -> String {
-        let mut form = json!({"transform": crate::ir::transform::Transform::Deflate.name(), "prefix": self.at + self.n});
-        if self.reason.is_none() && self.data.is_some() && self.dtype.is_some() {
-            form["size"] = json!(e.us);
-        }
-        form.to_string()
+    fn deflated_form(&self, e: &zip::Entry) -> Form {
+        let whole = self.reason.is_none() && self.data.is_some() && self.dtype.is_some();
+        Form::Derived { transform: Transform::Deflate, skip: None, prefix: Some((self.at + self.n) as u64), size: whole.then_some(e.us) }
     }
 }
 
@@ -599,7 +594,7 @@ impl Npy {
                         }
                         // one whose header was not: its stream, which holds nothing
                         None if e.method == 8 => {
-                            self.ir.derived(s, "data", 0, (e.ds, e.cs), DEFLATE_FORM)?;
+                            self.ir.derived(s, "data", 0, (e.ds, e.cs), &DEFLATE_FORM)?;
                         }
                         None => {
                             self.ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", e.cs), 0, (e.ds, e.cs), None)?;

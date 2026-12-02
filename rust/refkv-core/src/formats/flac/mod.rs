@@ -775,11 +775,8 @@ impl Flac {
         // no data type: `bits_per_sample` gives the samples' width, and an output's data type is
         // its plan's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = |n: u64| json!({
-            "geometry": {"samples": n, "channels": si.channels},
-            "codec": {"name": "flac", "sample_rate": si.rate, "bits_per_sample": si.bits},
-            "recipe": [["src", 0, null]],
-        }).to_string();
+        let codec = json!({"name": "flac", "sample_rate": si.rate, "bits_per_sample": si.bits});
+        let form = |n: u64| Form::whole(Some(json!({"samples": n, "channels": si.channels})), Some(codec.clone()));
         let mut first = 0u32;
         for (j, &(o, n, b)) in self.frames.iter().enumerate() {
             let i = self.ir.data(s, "", j as u64, 0, (o, n), &form(b))?;

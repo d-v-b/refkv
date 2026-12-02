@@ -17,7 +17,7 @@
 use crate::error::Error;
 
 use crate::expr::V;
-use crate::ir::{GAP, Ir, NO_INDEX, Res, key_name};
+use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::out::{Chunk, grid_chunks};
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
@@ -777,8 +777,8 @@ impl Nrrd {
         // its type as the header's `type` names it, not an output's data type, which is its
         // projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({"geometry": {"type": f.type_name, "shape": self.stored_shape()}, "codec": codec, "recipe": [["src", 0, null]]});
-        let data = ir.data(o, "data", NO_INDEX, 0, (self.start, self.length), &form.to_string())?;
+        let form = Form::whole(Some(json!({"type": f.type_name, "shape": self.stored_shape()})), Some(J::Object(codec)));
+        let data = ir.data(o, "data", NO_INDEX, 0, (self.start, self.length), &form)?;
         claimed[self.data].push((self.start, self.length));
         for (k, c) in claimed.iter_mut().enumerate() {
             c.sort_unstable();

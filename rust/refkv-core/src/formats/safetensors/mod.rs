@@ -262,7 +262,7 @@ impl Header {
             // its recipe alone: its type and shape are its header entry's, and an output's data
             // type and codec are its projection's (design/IR.md §2
             // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-            data[i] = Some(ir.data(parent, "tensors/", i as u64, 0, (8 + n + begin, end - begin), r#"{"recipe":[["src",0,null]]}"#)?);
+            data[i] = Some(ir.data(parent, "tensors/", i as u64, 0, (8 + n + begin, end - begin), &Form::bytes())?);
         }
         let description = self.describe(description::Elements { length, header, tensors: data.clone() });
         let mut reached = self.reached(r)?;

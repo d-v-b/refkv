@@ -262,20 +262,18 @@ pub fn emit_region(ir: &mut Ir, b: &[u8], ifds: &[Ifd], start: u64, end: u64, pa
                 let mut units = Vec::with_capacity(segs.len());
                 let rows = if ot == 273 { ifd.int(b, 278).or(ifd.int(b, 257)) } else { ifd.int(b, 323) };
                 let cols = if ot == 273 { ifd.int(b, 256) } else { ifd.int(b, 322) };
-                let base = json!({
-                    "geometry": {"shape": [rows, cols], "samples": samples, "bits": ifd.ints(b, 258).and_then(|v| v.first().copied())},
-                    "codec": {"compression": ifd.int(b, 259).unwrap_or(1)},
-                });
+                let geometry = json!({"shape": [rows, cols], "samples": samples, "bits": ifd.ints(b, 258).and_then(|v| v.first().copied())});
+                let codec = json!({"compression": ifd.int(b, 259).unwrap_or(1)});
                 let shared = if prefix.is_empty() { None } else { Some(ir.share(&prefix)) };
-                let (plain, framed) = tile_forms(&base, shared);
+                let (plain, framed) = tile_forms(&geometry, &codec, shared);
                 for (k, &(so, sn)) in segs.iter().enumerate() {
                     if sn == 0 || so.checked_add(sn).is_none_or(|x| x > b.len() as u64) {
                         units.push(if sn > 0 { Unit::Outside } else if so == 0 { Unit::Absent } else { Unit::Unsized });
                         continue;
                     }
                     let form = match &framed {
-                        Some(f) if sn > 2 => f.as_str(),
-                        _ => plain.as_str(),
+                        Some(f) if sn > 2 => f,
+                        _ => &plain,
                     };
                     let d = ir.data(s, name, k as u64, 0, (so, sn), form)?;
                     units.push(Unit::Held(d, framed.is_some() && sn > 2));
