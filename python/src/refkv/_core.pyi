@@ -429,15 +429,12 @@ class Hdf5:
 
 @final
 class OmeImage:
-    """An input a run parsed (`Run.view()`, `StoreRun.view()`) of a profile whose convention gives an
-    OME image apart, `profiles`: its IR and its description, shared with the run and never changed."""
+    """A TIFF, QPTIFF, NDPI or IMS input a run parsed (`Run.view()`, `StoreRun.view()`):
+    its IR and its description, shared with the run and never changed."""
 
-    @staticmethod
-    def profiles() -> list[str]:
-        """The profiles a convention gives an OME image of apart."""
     @property
     def profile(self) -> str:
-        """The input's profile, one of `profiles`."""
+        """`tiff`, `qptiff`, `ndpi` or `ims`."""
     def reads(self) -> list[tuple[int, int]]:
         """The file's ranges the image's `omero` windows sample, `(offset, length)`; or Rejected,
         and Failed for a failure of refkv's."""

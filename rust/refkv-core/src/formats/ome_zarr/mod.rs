@@ -193,7 +193,7 @@ impl crate::formats::zarr2::Refine for Refinement {
     }
     /// The OME layer: the arrays that are not levels of an image (§2
     /// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#2-hierarchy>), the groups
-    /// that are not OME for them ([`not_ome`]), and what the others write ([`layer`]).
+    /// that are not OME for them (`not_ome`), and what the others write (`layer`).
     fn layer(&self, found: Found) -> Res<Layer> {
         let Found { mut groups, arrays, not_presented, objects } = found;
         let trailing = arrays.iter().filter(|(_, a)| a.trailing).map(|(p, _)| (p.clone(), "it has a trailing axis of bytes".to_string()));

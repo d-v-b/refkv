@@ -53,16 +53,19 @@ pub type CopiedChunk = (String, u64, u64, u64);
 pub fn ome_image_reads(origin: Origin, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
     let convention = with_ome_image(origin)?;
     convention.admit(ir, description, &Chunking::default())?;
-    convention.reads(ir, description, &Chunking::default())
+    match origin {
+        Origin::File(_) => convention.reads(ir, description, &Chunking::default()),
+        Origin::Store(_) => Ok(Vec::new()),
+    }
 }
 
-/// refkv's convention of the format, which gives an OME image apart (`Convention::ome_image`).
+/// refkv's convention of the format, which gives an OME image apart (`Convention::gives_ome_image`).
 fn with_ome_image(origin: Origin) -> crate::error::Res<&'static dyn AnyConvention> {
-    Some(origin.convention()).filter(|c| c.ome_image()).ok_or_else(|| Error::internal(format!("no OME image of a {} input", origin.name())))
+    Some(origin.convention()).filter(|c| c.gives_ome_image()).ok_or_else(|| Error::internal(format!("no OME image of a {} input", origin.name())))
 }
 
 /// The OME-Zarr 0.5 image refkv's convention writes at the root of an input of a format whose
-/// convention gives one apart (`Convention::ome_image`, each format's own spec's section on its
+/// convention gives one apart (`Convention::gives_ome_image`, each format's own spec's section on its
 /// image), as refkv's own output presents it but for the IR mirror: the convention's hierarchy
 /// (`Convention::write`) of the parser's description. Its nodes: the root group, with
 /// its attributes without refkv's declarations and its source metadata (`own`), then each level's

@@ -38,7 +38,7 @@ impl crate::layouts::Convention for Convention {
     fn reads(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::project::qptiff::reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
     }
-    fn ome_image(&self) -> bool {
+    fn gives_ome_image(&self) -> bool {
         true
     }
 }

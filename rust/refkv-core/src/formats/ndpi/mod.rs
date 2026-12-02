@@ -648,7 +648,7 @@ impl crate::layouts::Convention for Convention {
     fn admit(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
         crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
-    fn ome_image(&self) -> bool {
+    fn gives_ome_image(&self) -> bool {
         true
     }
 }

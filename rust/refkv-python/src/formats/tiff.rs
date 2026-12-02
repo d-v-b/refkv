@@ -1,5 +1,5 @@
 //! The TIFF profile's class (`OmeImage`), which the runs of the other profiles whose convention
-//! gives an OME image apart give too (`Convention::ome_image`): the OME image refkv's convention
+//! gives an OME image apart give too (`Convention::gives_ome_image`): the OME image refkv's convention
 //! writes.
 
 use crate::formats::View;
@@ -10,7 +10,7 @@ use refkv_core::layouts::Origin;
 use std::sync::Arc;
 
 /// An input a run parsed (`Run.view()`, `StoreRun.view()`) of a profile whose convention gives an
-/// OME image apart, `profiles`: its IR and its description, shared with the run and never changed, so that a
+/// OME image apart: its IR and its description, shared with the run and never changed, so that a
 /// layout asks for the OME image refkv's convention writes from any thread, while the run is used
 /// for something else or after it is gone.
 #[pyclass(name = "OmeImage", module = "refkv._core", frozen)]
@@ -25,12 +25,7 @@ pub struct PyOmeImage {
 
 #[pymethods]
 impl PyOmeImage {
-    /// The profiles a convention gives an OME image of apart (`layouts::ome_images`).
-    #[staticmethod]
-    fn profiles() -> Vec<&'static str> {
-        refkv_core::layouts::ome_images()
-    }
-    /// The input's profile, one of `profiles`.
+    /// The input's profile.
     #[getter]
     fn profile(&self) -> &'static str {
         self.origin.name()

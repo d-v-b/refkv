@@ -909,7 +909,7 @@ impl crate::layouts::Convention for Convention {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::ims::project(ir, own(description)?, plan, url)
     }
-    fn ome_image(&self) -> bool {
+    fn gives_ome_image(&self) -> bool {
         true
     }
 }

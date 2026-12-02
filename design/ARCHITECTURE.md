@@ -519,7 +519,7 @@ refinements from the registry (`crate::formats::refinements`), and fails for a c
 container. There is no `families/` directory. The container's projection names no refinement
 either: the plan of a Zarr v2 store asks the refinement that claimed it for its layer
 (`Refine::layer`), and an OME image a host asks for apart is the format's own convention's
-(`Convention::ome_image`).
+(`Convention::gives_ome_image`).
 
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
@@ -551,7 +551,9 @@ Not every list is generated yet. Some are still kept by hand, for example the fo
 `where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, and the
 CLIs' usage texts. These are examples, not a complete list;
 [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
-Leftovers).
+Leftovers). A layout plugin's `formats`, such as that of the example
+`refkv.layouts.examples.ome_zarr_06`, is not one of these: it says which conventions its author
+wrote the layout for, so a format does not join it by existing.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
