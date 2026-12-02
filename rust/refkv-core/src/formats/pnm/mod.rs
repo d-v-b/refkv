@@ -4,8 +4,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/pnm/source-model.md>).
 //!
 //! **Rounds.** The file's first 64 KiB, then as many bytes again as are held while the header has
-//! not ended, up to 1 MiB; then, where the raster does not end the file, the 3 bytes after it, which
-//! say whether another image follows. The schema (`src/formats/pnm/schema.json`) holds every check
+//! not ended, up to 1 MiB; then, where the raster does not end the file, the first bytes after it
+//! (64, or to the file's end), which say whether another image follows. The schema (`src/formats/pnm/schema.json`) holds every check
 //! but the header's grammar (`header.rs`). The IR is the header (one value), the raster (one `data`
 //! element) and a gap for the bytes after it.
 //!
@@ -29,12 +29,14 @@ pub mod header;
 mod stored;
 
 use description::{Description, Elements, Raster};
-use header::{is_magic, Header, Read, NUMBERS};
+use header::{is_magic, is_space, Header, Read, NUMBERS};
 
 /// The bytes of the file read first.
 const WINDOW: u64 = 1 << 16;
-/// The bytes after the raster that tell whether another image follows it (`header::is_magic`).
-const NEXT: u64 = 3;
+/// The bytes after the raster that tell whether another image follows it: one whose magic
+/// (`header::is_magic`) they begin with, after any whitespace, which Netpbm's programs skip between
+/// images (`pm_nextimage`).
+const NEXT: u64 = 64;
 
 /// Whether a file's first bytes are a Netpbm file's (formats/pnm/spec.md §8.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#81-the-header>): those of the
@@ -118,8 +120,9 @@ impl Pnm {
             Phase::After(image) => {
                 let end = image.header.length + image.bytes;
                 let after = NEXT.min(self.size - end);
-                let next = after > 0 && is_magic(self.fed.get(end, after).ok_or_else(|| Error::internal("the bytes after the raster were not read"))?);
-                self.rules.check("next", rules::env([("image", flag(next)), ("offset", num(end as f64))]))?;
+                let tail = if after > 0 { self.fed.get(end, after).ok_or_else(|| Error::internal("the bytes after the raster were not read"))? } else { &[] };
+                let skipped = tail.iter().take_while(|&&c| is_space(c)).count();
+                self.rules.check("next", rules::env([("image", flag(is_magic(&tail[skipped..]))), ("offset", num((end + skipped as u64) as f64))]))?;
                 self.emit(image)?;
                 Ok(Step::Done)
             }

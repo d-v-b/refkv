@@ -18,7 +18,7 @@
       "P2": "plain PGM holds its samples as text, which no chunk can reference as binary",
       "P3": "plain PPM holds its samples as text, which no chunk can reference as binary",
       "P4": "PBM packs 8 pixels in a byte, which the profile does not read",
-      "P7": "PAM's header and its tuple types are another format's, which the profile does not read"
+      "P7": "PAM images and XV thumbnails, which share this magic, have headers of their own, which the profile does not read"
     },
     "maxvals": {
       "about": "maxval: Zarr data type, bytes per sample",
@@ -60,13 +60,13 @@
       ]
     },
     "raster": {
-      "given": {"total": "B = width * height * samples * bytes, exactly", "total_shown": "B in decimal", "offset": "n", "size": "the file's size"},
+      "given": {"total": "B = width * height * samples * bytes, at most 2^128 - 1", "total_shown": "B in decimal", "offset": "n", "size": "the file's size"},
       "constraints": [
-        {"require": "total <= max_safe && offset + total <= size", "message": "the {total_shown}-byte raster at {offset} is outside the {size}-byte file"}
+        {"require": "offset + total <= max_safe && offset + total <= size", "message": "the {total_shown}-byte raster at {offset} is outside the {size}-byte file"}
       ]
     },
     "next": {
-      "given": {"image": "whether a Netpbm magic, as a header begins with one, follows the raster", "offset": "n + B"},
+      "given": {"image": "whether a Netpbm magic, as a header begins with one, follows the raster, after any whitespace", "offset": "where it does"},
       "constraints": [
         {"require": "!image", "message": "another image follows the first, at {offset}: a file of several images is not supported"}
       ]

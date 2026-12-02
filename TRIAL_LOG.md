@@ -33,27 +33,29 @@ Files that the guide's own words might have had me edit, and I did not:
 | `tools/paths.json`, the list of formats | `just profiles` | **no** |
 | `formats/pnm/spec.md`, the CMO type's table | `just profiles` (`tools/tables.py`) | yes, [§4](docs/contributing/adding-a-format.md#4-write-the-document) |
 | `formats/pnm/schema.json` | `uv run python tools/generate_schemas.py` | yes, [§4](docs/contributing/adding-a-format.md#4-write-the-document) and [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) |
-| `formats/pnm/fixtures/` (41 files) | `just fixtures-of pnm` | yes, [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) |
+| `formats/pnm/fixtures/` (47 files) | `just fixtures-of pnm` | yes, [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) |
 | `formats/pnm/conformance/corpus.txt`, its fingerprints | `tools/corpus_hash.py record`'s own code, run for PNM's corpus alone (problem 5) | yes, [§6](docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification), but only for every format's corpus |
 | `formats/pnm/conformance/manifest.jsonl` | `tools/digest.py`'s own code, run for PNM's inputs alone (problem 4) | yes, [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request), but only for every format's outputs |
 
 ## Where the guide was wrong, out of date or silent
 
-1. `CLAUDE.md` says preflight's `just independence` lists files outside the format's paths, by
-   `spec/tools/independence.py`. Neither the recipe nor the script exists at this base. The guide's
-   [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) uses `git diff --stat origin/main...` instead, so the two disagree.
+1. **`CLAUDE.md` names two things that don't exist at this base**: preflight's `just independence`
+   (`spec/tools/independence.py`), neither the recipe nor the script (the guide's [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) uses
+   `git diff --stat origin/main...` instead); and `conformance/outputs/manifests/<dir>.jsonl`, where
+   the manifests are `formats/<p>/conformance/manifest.jsonl`, as the guide says.
 2. **`formats/<p>/description.json`**, the JSON Schema of the description, is never mentioned by the
-   guide. `tools/paths.py` lists it, `python/tests/test_description_documented.py` checks it if it is
-   there, and MRC and NRRD have one. Nor does [§4](docs/contributing/adding-a-format.md#4-write-the-document)'s list of sections say that the document needs one
-   titled "The description" in Part 2: only that same test does.
+   guide's text. `just new-format` prints its path among the format's files, MRC and NRRD have one, and
+   `python/tests/test_description_documented.py` checks it where it is there; but NPY has none, so a
+   reader can't tell whether it is required. [§4](docs/contributing/adding-a-format.md#4-write-the-document)'s list of Part 2's sections leaves out "The
+   description", which that test requires; [§5.3](docs/contributing/adding-a-format.md#53-the-hosts) names the section in passing.
 3. **Two shared rows.** [§7](docs/contributing/adding-a-format.md#7-docs-and-the-demo) asks for hand-written rows in `docs/zarrify/README.md` and
-   `design/TECHNIQUES.md`; [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request), the skill and `CLAUDE.md` say never to add the format to a list in a
-   shared file, and that a new format "should need neither". A contributor can't obey both. Both
-   lists could be rendered from a file of each format's, as the profile tables already are.
+   `design/TECHNIQUES.md`; [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request), the skill and `CLAUDE.md` say to add the format to no list of
+   formats in a shared file. A contributor can't obey both. Both lists could be rendered from a file
+   of each format's, as the profile tables already are.
 4. **`just outputs-update` can't do one format.** It makes every format's outputs (and its `--update`
-   deletes the manifest of a format whose inputs it was not given). The log of the trial's limits asks
-   to run it only if it can be restricted: a 20-line scratch script, not committed, called
-   `digest.py`'s `inputs`, `laid_out`, `records(…, 1)` and `texts` for PNM's 41 inputs and wrote PNM's
+   deletes the manifest of a format whose inputs it was not given). The trial's limits let
+   it run only if it can be restricted: a 20-line scratch script, not committed, called
+   `digest.py`'s `inputs`, `laid_out`, `records(…, 1)` and `texts` for PNM's inputs (41 then, 47 now) and wrote PNM's
    manifest alone. Whether every other format's outputs are unchanged was **not checked here**: CI's
    `outputs` job checks it.
 5. **`tools/corpus_hash.py record` can't do one format**: it fingerprints every public input of every
@@ -63,8 +65,9 @@ Files that the guide's own words might have had me edit, and I did not:
    `sans::finish`, `Asked`, `Fed` and its `Overlap` modes, nor how `schema.json` states roles, tables
    and limits, nor `Form::whole`. Another format's code had to be read for each (below).
 7. **The layout of `changes/` for a new format.** [§4](docs/contributing/adding-a-format.md#4-write-the-document)'s header line links `changes/`, and says each
-   *later* change is a file there. A new format has no file, git keeps no empty directory, and the link
-   would be dead; see "Preflight" for what the checks say.
+   *later* change is a file there. A new format has no file, and git keeps no empty directory, so the
+   link is dead on GitHub until the first one. `tools/changelog.py check` and the documentation site
+   accept it on purpose (`docs-site/conf.py`, `pending_changes`); the guide doesn't say so.
 8. **The scope, and "record, don't reject".** The brief's scope takes the maxvals 255 and 65535. [§1](docs/contributing/adding-a-format.md#1-check-that-the-format-fits)'s
    check, whether the format fits, doesn't object. But [§3](docs/contributing/adding-a-format.md#3-decide-the-layout) and mistake 3 of [§9](docs/contributing/adding-a-format.md#9-the-mistakes-that-recurred) say to record what can't
    be presented rather than reject, and real files with other maxvals are common (jburkardt's
@@ -72,10 +75,10 @@ Files that the guide's own words might have had me edit, and I did not:
    The layout would hold them unchanged but for the display window: `uint8` up to 255, else `uint16`.
    The brief's scope was kept, the reject is stated with its reason, and the spec's [§7](formats/pnm/spec.md#7-what-the-layout-does-not-express) says what
    extending it takes. A real contribution should accept every maxval from 1 to 65535.
-9. [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request)'s list of commands has no form for one format, but for `fixtures-of`. `just fixtures-check`,
-    `just test`, `just ir-rust-test` and `just cli-identical` are whole-repository runs, and
-    nothing says which parts of them a new format's author could run alone. A developer with a small
-    machine has to find the commands (Cargo's `--test <m>`, `pytest formats/<p>/tests`) themselves.
+9. [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request)'s commands have no form for one format but `just fixtures-of`. The justfile has some the
+   guide doesn't name: `just test formats/pnm/tests` passes its arguments to pytest, and
+   `just cli-identical --only pnm`. `just fixtures-check` and `just ir-rust-test` have none.
+   A developer with a small machine has to find these, and Cargo's `--test <m>`, themselves.
 10. The independent reader `netpbmfile` is new to the repository, so it needs a dependency in the
     root's `dev` group: the one shared file a new format nearly always has to change by hand.
 
@@ -96,13 +99,16 @@ Files that the guide's own words might have had me edit, and I did not:
 
 ## Verification
 
-- 57 Python tests (`formats/pnm/tests`), one process: values against netpbmfile, and Pillow where it is
+- 69 Python tests (`formats/pnm/tests`), one process: values against netpbmfile, and Pillow where it is
   exact (it reduces 16-bit color to 8 bits; netpbmfile reads no header longer than 4096 bytes).
-- 24 Rust tests (`cargo test --test pnm -j 4`): 23 rejects, and one over the accepted fixtures.
+- 27 Rust tests (`cargo test -j 4 --test pnm`, and the header's unit test): 25 rejects, one over the
+  accepted fixtures, and one of the header's grammar.
 - Ten public files (six of Pillow's, four of opencv_extra's, which states no license, so it is not in the
   corpus), zarrified by URL: every value equals netpbmfile's.
 - The fixtures regenerate byte for byte.
 - The example script runs and its figure looks right.
+- One shared test module at a time, with `-k pnm`: `python/tests/ir/test_rejects.py`,
+  `python/tests/test_module_names.py`.
 
 **Not run here**, by the trial's limits, and left to CI: `just test`, `just ir-rust-test` (beyond
 `--test pnm`), `just ir-wasm`, `just js::wasm`, `just js::test`, `just cli-test`, `just cli-identical`,
@@ -111,9 +117,47 @@ Files that the guide's own words might have had me edit, and I did not:
 
 ## Preflight
 
-(to fill in)
+1. First run, 23:43, alone: `tools`' 217 tests passed, then `tools/sections.py` failed on bare section
+   references in this log, the only problem, and the rest did not run. Afterwards each light check
+   ran by itself (`sections`, `profiles`, `blocks`, `tables`, `proposals`, `stored_formats`,
+   `versions`, `changelog`, `just lint`, `just typecheck`): type errors in PNM's example and test were
+   fixed, and all then passed. The documentation site's build had not run.
+2. Second run: (to fill in)
 
 ## Review
+
+### Round 1: two fresh reviewers, and roborev, of c91e6dd20 and 29cd287ad
+
+Fixed in the next commit, each confirmed first in the code, the fixtures, or the Netpbm documents and
+source, fetched again (the files one reviewer said it left behind were not there):
+
+- **Serious:** the spec said that the Netpbm documents include a comment's line end in the comment, and
+  so rejected a comment that touches the magic or a number as ambiguous. Since June 2024 the documents
+  say the opposite, as libnetpbm always did. Such files are now read (`pnm_comments_touching.pgm`). The
+  first design rested on an old version of the document that was not checked again.
+- **Serious:** a second image after whitespace, which Netpbm's `pm_nextimage` skips, was dropped in
+  silence. Now the first 64 bytes after the raster are tested, past whitespace
+  (`pnm_reject_two_images_apart.pgm`).
+- **Serious (tests):** no fixture had bytes after the raster beyond the first read, so that read was
+  never made. `pnm_trailing_far.pgm` and `pnm_reject_two_images_far.pgm` make it, and the test now
+  compares the batches and bytes read exactly.
+- Minor: a raster ending past 2^53 - 1 passed the check, by binary64 rounding; the saturations of the numbers and
+  of `B` were misdescribed (roborev's finding too); "libnetpbm's programs stop with an error" was
+  wrong; XV thumbnails had PAM's reason; `not a Netpbm file` was missing from the spec and the
+  fixtures; no fixture had a header of exactly 2^20 bytes or one more, a 20-digit cut of a token, a
+  maxval above 2^64 - 1, or a trailer like `P5x`; the IR's form was not tested; five statements of
+  this log were wrong.
+
+Rejected:
+
+- Comments of up to 1 MiB on the root. The header's limit bounds them, they don't grow with the data,
+  and NRRD's comments are on its root too. The spec now says so.
+- A PGM whose bytes 208 to 210 are `MAP` is taken for MRC, which is tested before it. The registry's
+  precedence says so (1 in 2^24 on random bytes), and moving PNM before the older formats would
+  change what they claim.
+- `nrrd_detached_byte_skip_end.dat`, a data file, now has PNM's signature. No test reads it alone.
+
+### Round 2
 
 (to fill in)
 

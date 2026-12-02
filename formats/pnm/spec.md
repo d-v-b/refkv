@@ -6,7 +6,9 @@ other conventions are stated in [Part 3](#part-3-the-conventions-general-rules),
 refkv produces this layout as a reference store, and which files it accepts, is the PNM profile,
 [Part 2](#part-2-the-profile) below. The formats are those of Netpbm's
 [PGM](https://netpbm.sourceforge.net/doc/pgm.html) and
-[PPM](https://netpbm.sourceforge.net/doc/ppm.html) documents, cited here as "the Netpbm documents".
+[PPM](https://netpbm.sourceforge.net/doc/ppm.html) documents, and of the
+[PBM](https://netpbm.sourceforge.net/doc/pbm.html) one, which gives the comments of all three, cited here
+as "the Netpbm documents".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `727acd32-a74f-4178-bfe0-87d24c89f98a` ·
 Schema: [schema.json](schema.json)
@@ -98,18 +100,18 @@ A PNM file is an image: a text **header**, then its **raster**. **Whitespace** i
 | the **delimiter** | 1 | one byte of whitespace, after which the raster starts |
 
 Between the magic and the width, the width and the height, and the height and the maxval there is at
-least one byte of whitespace, then any whitespace and any **comments**. A comment is a `#` and the
-bytes after it up to a LF or a CR; its **text** is those bytes, without the `#` and the line end. The
-digits may begin with zeros.
+least one byte of whitespace, with any more whitespace and any **comments** around it. A comment is a
+`#` and the bytes after it up to, but not including, a LF or a CR; its **text** is those bytes after the
+`#`. The digits may begin with zeros.
 
-A comment MUST follow whitespace or another comment. Readers disagree on one that starts straight
-after a number: the Netpbm documents and Pillow remove the comment and its line end, so that the
-number goes on after it, or the byte after the line end is the delimiter; libnetpbm (`pm_getc` in
-`fileio.c`) reads the comment as one line end, which ends the number, or is the delimiter. They then
-read two images of one file, so this convention gives such a file none.
+A comment's line end is whitespace as any other: a comment may start straight after the magic or a
+number, whose end its line end then is, and one that starts straight after the maxval ends with the
+delimiter. So the Netpbm documents say since June 2024, and libnetpbm (`pm_getc` in `fileio.c`) always
+read it. Before then the documents had the line end in the comment, as Pillow does, which reads such a
+file otherwise: `5#c` and a line end before `3` are the number 53 there.
 
-After the maxval no comment is read: a `#` after the delimiter is the raster's first byte, and so is
-the LF of a CR and LF.
+After the delimiter no comment is read: a `#` there is the raster's first byte, and so is the LF of a
+CR and LF.
 
 The **raster** is `height` rows of `width` pixels, the top row first and each row from its left. A
 pixel is its gray sample, or its red, green and blue ones, in that order. A sample is of the bytes
@@ -200,7 +202,8 @@ file holds is in its bytes, which the hierarchy references at `refkv_source/file
 
 A comment's text keeps the spaces around it. What `PnmRoot` leaves out of the header is its
 whitespace, the zeros before its numbers, and which number each comment comes before: the header's
-bytes have them.
+bytes have them. The comments stay on the root, as its other values do, however long: they do not grow
+with the data, and the header's limit bounds them ([§8.1](#81-the-header)).
 
 ## 6. Example
 
@@ -282,32 +285,36 @@ is rejected with its reason.
 
 **Reads.** The file's first `min(size, 65536)` bytes, then, while they do not hold the whole header
 and do not reach the file's end, as many bytes again as are held, up to 2^20 bytes in all. Then, when
-bytes follow the raster and the reads before do not hold them, the first `min(3, size − n − B)` bytes
+bytes follow the raster and the reads before do not hold them, the first `min(64, size − n − B)` bytes
 after it ([§8.2](#82-checks)).
 
 ### 8.2 Checks
 
 The input is rejected when one of these holds, checked in this order:
 
+- **Signature.** It does not have the signature ([§8.1](#81-the-header)), which a file zarrified by the
+  profile's name may not: `not a Netpbm file`.
 - **Magic.** It is not `P5` or `P6`: `the Netpbm format <magic> is not supported: <why>`.
 - **Header.** The header ([§2](#2-the-header)) is not as the first of these found from its start says:
   `not a PNM header: <problem>`, `<problem>` being
   - `the <width, height or maxval> is not a decimal number: the byte <xx> at <offset> follows
     "<digits>"`, `<digits>` the last 20 of those read;
-  - `a comment follows the <magic, width, height or maxval> without whitespace between them, which
-    readers of PNM files read in two ways`;
   - `the file ends before its header does`;
   - `it does not end within the file's first 1048576 bytes`.
+
+  A number above 2^64 − 1 is read as 2^64 − 1.
 - **Dimensions.** The width, then the height, is 0: `the <width or height> is 0`.
 - **Maxval.** It is not in the table of [§3](#3-data-types): `the maxval <maxval> is not 255 or 65535,
-  the two the profile reads`. (A number above 2^64 − 1 is read as 2^64 − 1.)
-- **Raster.** With `n` the header's length and `B = height × width × s × b`, `s` a pixel's samples, `B`
-  is more than 2^53 − 1 or `n + B` more than the file's size: `the <B>-byte raster at <n> is outside
+  the two the profile reads`.
+- **Raster.** With `n` the header's length and `B = height × width × s × b` (2^128 − 1 where that is
+  more), `s` a pixel's samples, `n + B` is more than 2^53 − 1 or than the file's size: `the <B>-byte raster at <n> is outside
   the <size>-byte file`.
-- **Another image.** The bytes after the raster begin with a Netpbm signature, as
-  [§8.1](#81-the-header) says a file's do: `another image follows the first, at <n + B>: a file of
-  several images is not supported`. Any other bytes after the raster are not an image: they change
-  nothing, as Pillow reads such a file (libnetpbm's programs stop with an error at them).
+- **Another image.** Of the first 64 bytes after the raster (or those there are), the ones after any
+  whitespace begin with a Netpbm signature, as [§8.1](#81-the-header) says a file's do: `another image
+  follows the first, at <its offset>: a file of several images is not supported`. The Netpbm documents
+  allow no bytes between images, but Netpbm's programs skip whitespace there (`pm_nextimage` in
+  `pmfileio.c`). Any other bytes after the raster are not an image, and change nothing: the documents
+  say that most tools ignore what follows the first image.
 
 ### 8.3 Chunks
 

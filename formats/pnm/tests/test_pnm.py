@@ -3,7 +3,9 @@ Pillow, the independent readers, of every synthetic file; the references to the 
 chunks the projection copies. The inputs the profile rejects are in
 formats/pnm/conformance/rejects.json, which python/tests/ir/test_rejects.py reads."""
 
+import io
 import json
+import re
 
 import netpbmfile
 import numpy as np
@@ -13,12 +15,22 @@ from ir_helpers import zarrified as shared_zarrified
 from PIL import Image
 
 from refkv import _core
-from refkv._narrow import at, integer, ndarray
+from refkv._narrow import mapping, ndarray
 
 FILES = sorted(p for p in paths.of("pnm").fixtures.iterdir() if "reject" not in p.name)
-# the files whose header is longer than the 4096 bytes netpbmfile looks for it in: Pillow reads them
-LONG_HEADERS = {"pnm_long_comment.pgm", "pnm_header_window.pgm"}
-FIRST_READ, MORE = 1 << 16, 3
+# comments that touch the magic and each number, which netpbmfile does not read, and Pillow reads as the
+# Netpbm documents had them until June 2024, with their line ends: it reads the file without them
+TOUCHING = "pnm_comments_touching.pgm"
+# the files netpbmfile does not read: that one, and those whose header is longer than the 4096 bytes it looks
+# for it in
+BY_PILLOW = {"pnm_long_comment.pgm", "pnm_header_window.pgm", "pnm_header_limit.pgm", TOUCHING}
+# (the batches, the bytes) the run reads of a file: the first 64 KiB, unless
+FIRST_READ = 1 << 16
+READS = {
+    "pnm_long_comment.pgm": (2, 70028),  # the header goes on, so twice as many, here the whole file
+    "pnm_header_limit.pgm": (5, 1 << 20),  # four times over
+    "pnm_trailing_far.pgm": (2, FIRST_READ + 2),  # the bytes after the raster
+}
 
 
 def by_netpbmfile(path):
@@ -30,10 +42,11 @@ def by_netpbmfile(path):
 def by_pillow(path):
     """The samples as Pillow reads a file, or None for a file of 2-byte color, which it reduces to 8
     bits."""
-    with Image.open(path) as im:
+    data = path.read_bytes()
+    with Image.open(io.BytesIO(re.sub(rb"#[^\r\n]*", b"", data, count=4) if path.name == TOUCHING else data)) as im:
         got = np.asarray(im)
         maxval = 65535 if im.mode.startswith("I") else 255
-    if path.read_bytes().startswith(b"P6") and by_netpbmfile(path)[2].dtype != np.uint8:
+    if data.startswith(b"P6") and by_netpbmfile(path)[2].dtype != np.uint8:
         return None
     return got.astype(np.uint8 if maxval == 255 else np.uint16)
 
@@ -47,10 +60,11 @@ def zarrified(path, tmp_path, chunking=None):
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
 def test_matches_the_readers(path, tmp_path):
-    """The array holds the samples netpbmfile and Pillow read, with the channels first, and the
-    run reads the header and the bytes just after the raster alone."""
+    """The array holds the samples netpbmfile and Pillow read, with the channels first, and the run
+    reads no more of the file than formats/pnm/spec.md §8.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#81-the-header> says."""
     want = by_pillow(path)
-    if path.name in LONG_HEADERS:
+    if path.name in BY_PILLOW:
         assert want is not None
     else:
         _, _, theirs = by_netpbmfile(path)
@@ -62,9 +76,8 @@ def test_matches_the_readers(path, tmp_path):
     assert (got.dtype, got.shape) == (want.dtype.newbyteorder("="), want.shape)
     assert np.array_equal(got, want)
     assert out.summary["sizes"] == dict(zip("yx" if want.ndim == 2 else "cyx", want.shape, strict=True))
-    size = path.stat().st_size
-    limit = 2 * FIRST_READ if path.name in LONG_HEADERS else FIRST_READ
-    assert integer(at(out.summary, "planner", "bytes")) <= min(size, limit + MORE)
+    planner = mapping(out.summary["planner"])
+    assert (planner["batches"], planner["bytes"]) == READS.get(path.name, (1, min(path.stat().st_size, FIRST_READ)))
 
 
 GRAY, COLOR = [("C0", "FFFFFF")], [("R", "FF0000"), ("G", "00FF00"), ("B", "0000FF")]
@@ -82,10 +95,16 @@ CASES = {
     "pnm_comments.ppm": (("P6", 5, 3, 255, [{"latin1": "File written by a program\xa8 4.0"}, " a µm scale", "",
                                            " ends in a CR", " another # mark"]),
                          COLOR, [3, 3, 5], [LAST, BYTES], ("0/c/0/0/0", [(91, 45)])),
+    "pnm_comments_touching.pgm": (("P5", 5, 3, 255, ["a", "b", "c", "d"]), GRAY, [3, 5], [BYTES],
+                                  ("0/c/0/0", [(19, 15)])),
     "pnm_raster_hash.pgm": (("P5", 4, 1, 255, []), GRAY, [1, 4], [BYTES], ("0/c/0/0", [(11, 4)])),
     "pnm_crlf_raster.pgm": (("P5", 3, 1, 255, []), GRAY, [1, 3], [BYTES], ("0/c/0/0", [(13, 3)])),
     "pnm_long_comment.pgm": (("P5", 5, 3, 255, ["c" * 70000]), GRAY, [3, 5], [BYTES], ("0/c/0/0", [(70013, 15)])),
     "pnm_header_window.pgm": (("P5", 5, 3, 255, ["c" * 65523]), GRAY, [3, 5], [BYTES], ("0/c/0/0", [(65536, 15)])),
+    "pnm_header_limit.pgm": (("P5", 5, 3, 255, ["c" * 1048563]), GRAY, [3, 5], [BYTES],
+                             ("0/c/0/0", [(1 << 20, 15)])),
+    "pnm_trailing_word.pgm": (("P5", 5, 3, 255, []), GRAY, [3, 5], [BYTES], ("0/c/0/0", [(11, 15)])),
+    "pnm_trailing_far.pgm": (("P5", 300, 220, 255, []), GRAY, [220, 300], [BYTES], ("0/c/0/0", [(15, 66000)])),
     "pnm_trailing_bytes.pgm": (("P5", 5, 3, 255, []), GRAY, [3, 5], [BYTES], ("0/c/0/0", [(11, 15)])),
     "pnm_trailing_magic_like.pgm": (("P5", 5, 3, 255, []), GRAY, [3, 5], [BYTES], ("0/c/0/0", [(11, 15)])),
     # chunks (formats/pnm/spec.md §4.1

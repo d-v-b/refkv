@@ -1,7 +1,8 @@
 //! The header of a PNM file (formats/pnm/spec.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#2-the-header>): the magic, then
 //! the width, the height and the maxval, each after whitespace and comments, and the one whitespace
-//! byte that ends it.
+//! byte that ends it, which a comment may come before. A comment does not include its line end, which
+//! is whitespace as any other.
 
 /// The header's numbers, in its order.
 pub const NUMBERS: [&str; 3] = ["width", "height", "maxval"];
@@ -51,9 +52,6 @@ pub enum Read {
 /// that are not `Cut` it gives of any longer ones.
 pub fn read(b: &[u8]) -> Read {
     let mut h = Header::default();
-    if b.get(2) == Some(&b'#') {
-        return touches("magic");
-    }
     let mut at = 2;
     for (k, name) in NUMBERS.iter().enumerate() {
         // the whitespace and comments before it
@@ -61,11 +59,10 @@ pub fn read(b: &[u8]) -> Read {
             match b.get(at) {
                 None => return Read::Cut,
                 Some(&c) if is_space(c) => at += 1,
-                Some(b'#') => {
-                    let Some(n) = b[at..].iter().position(|&c| matches!(c, b'\n' | b'\r')) else { return Read::Cut };
-                    h.comments.push((at + 1, n - 1));
-                    at += n;
-                }
+                Some(b'#') => match comment(b, at, &mut h) {
+                    Some(end) => at = end,
+                    None => return Read::Cut,
+                },
                 Some(_) => break,
             }
         }
@@ -78,8 +75,7 @@ pub fn read(b: &[u8]) -> Read {
                     value = value.saturating_mul(10).saturating_add(u64::from(c - b'0'));
                     at += 1;
                 }
-                Some(&c) if is_space(c) && at > start => break,
-                Some(b'#') => return touches(name),
+                Some(&c) if (is_space(c) || c == b'#') && at > start => break,
                 Some(&c) => {
                     let token: String = b[start..at].iter().rev().take(SHOWN).rev().map(|&d| d as char).collect();
                     return Read::Problem(format!("the {name} is not a decimal number: the byte {c:02x} at {at} follows \"{token}\""));
@@ -88,15 +84,21 @@ pub fn read(b: &[u8]) -> Read {
         }
         h.numbers[k] = Number { value, range: (start as u64, (at - start) as u64) };
     }
-    // the one whitespace byte after the maxval ends the header
+    // the one whitespace byte after the maxval, or after a comment that touches it, ends the header
+    if b.get(at) == Some(&b'#') {
+        let Some(end) = comment(b, at, &mut h) else { return Read::Cut };
+        at = end;
+    }
     h.length = at as u64 + 1;
     Read::Whole(h)
 }
 
-/// The rejection of a comment that starts straight after a token, which readers read in two ways
-/// (formats/pnm/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#2-the-header>).
-fn touches(name: &str) -> Read {
-    Read::Problem(format!("a comment follows the {name} without whitespace between them, which readers of PNM files read in two ways"))
+/// Adds the comment whose `#` is at `at` in `b` to the header, and gives the offset of its line end;
+/// None where `b` ends before it.
+fn comment(b: &[u8], at: usize, h: &mut Header) -> Option<usize> {
+    let n = b[at..].iter().position(|&c| matches!(c, b'\n' | b'\r'))?;
+    h.comments.push((at + 1, n - 1));
+    Some(at + n)
 }
 
 #[cfg(test)]
@@ -107,11 +109,12 @@ mod tests {
     /// what is read does not depend on how the reads cut the file; and bytes after it change nothing.
     #[test]
     fn reads_a_header_whole_or_cut() {
-        let cases: [(&[u8], [u64; 3], &[&[u8]]); 5] = [
+        let cases: [(&[u8], [u64; 3], &[&[u8]]); 6] = [
             (b"P5\n4 3\n255\n", [4, 3, 255], &[]),
             (b"P6 4\t3\r\n065535 ", [4, 3, 65535], &[]),
             (b"P5\n# a\n#b\r\n4 #c # d\n3\x0b\x0c255\r", [4, 3, 255], &[b" a", b"b", b"c # d"]),
             (b"P5\n#\n4 3 255\n", [4, 3, 255], &[b""]),
+            (b"P5#a\n4#b\n3#c\r255#d\n", [4, 3, 255], &[b"a", b"b", b"c", b"d"]),
             (b"P5 99999999999999999999999 1 1\n", [u64::MAX, 1, 1], &[]),
         ];
         for (b, numbers, comments) in cases {

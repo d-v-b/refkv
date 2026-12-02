@@ -93,15 +93,13 @@ both data types.
 Supported:
 
 - Binary PGM (`P5`) and PPM (`P6`) files of one image, with the maxval 255 or
-  65535, and comments anywhere whitespace lets one start.
+  65535, and comments anywhere in the header.
 
 Rejected, with the reason:
 
 - Plain (text) PBM, PGM and PPM (`P1`, `P2`, `P3`), binary PBM (`P4`) and PAM (`P7`).
 - A maxval other than 255 and 65535.
 - A file of several images, and one whose samples do not all fit in it.
-- A comment that starts straight after the magic or a number, as in `255#`:
-  readers disagree on where the samples then start.
 
 ### In the browser
 
@@ -111,7 +109,7 @@ reads and rejects the same files.
 ## Performance
 
 - Zarrifying reads the first 64 KiB of the file (more, up to 1 MiB, only while
-  a longer header needs it), and the 3 bytes after the samples, to see that no
+  a longer header needs it), and the 64 bytes after the samples, to see that no
   other image follows.
 - Reading a chunk is one range request of at most 1 MiB.
 - The archive has one entry per chunk, beside its documents.

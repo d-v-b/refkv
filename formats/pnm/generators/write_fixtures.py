@@ -48,6 +48,9 @@ def accepted() -> None:
     # empty one, one a CR ends, and one after another comment
     write("pnm_comments.ppm", "P6\n#File written by a program¨ 4.0\n# a µm scale\n5 #".encode("latin-1")
           .replace(b"a \xb5m", "a µm".encode()) + b"\n3\n# ends in a CR\r# another # mark\n255\n", values(45, 255))
+    # comments that touch the magic and each number: a comment's line end is the whitespace after it, so
+    # the last one's ends the header
+    write("pnm_comments_touching.pgm", b"P5#a\n5#b\n3#c\r255#d\n", values(15, 255))
     # the raster starts with a `#` and whitespace, which are its values
     write("pnm_raster_hash.pgm", b"P5\n4 1\n255\n", b"#\n \n")
     # only the first byte after the maxval ends the header: the CR, so that the LF is a value
@@ -55,9 +58,14 @@ def accepted() -> None:
     # a header longer than the first read (65536 bytes), and one that ends on its last byte
     write("pnm_long_comment.pgm", b"P5\n#" + b"c" * 70000 + b"\n5 3\n255\n", values(15, 255))
     write("pnm_header_window.pgm", b"P5\n#" + b"c" * (65536 - 13) + b"\n5 3 255\n", values(15, 255))
-    # bytes after the raster that are no image: a line end, and ones that only start as a magic does
+    # the longest header, 2^20 bytes
+    write("pnm_header_limit.pgm", b"P5\n#" + b"c" * ((1 << 20) - 13) + b"\n5 3 255\n", values(15, 255))
+    # bytes after the raster that are no image: a line end, ones that only start as a magic does (cut, or
+    # with another byte after its digit), and one the first read does not hold
     write("pnm_trailing_bytes.pgm", b"P5\n5 3\n255\n", values(15, 255), b"\n\0\0\0\0")
     write("pnm_trailing_magic_like.pgm", b"P5\n5 3\n255\n", values(15, 255), b"P5")
+    write("pnm_trailing_word.pgm", b"P5\n5 3\n255\n", values(15, 255), b"\nP5x P8 ")
+    write("pnm_trailing_far.pgm", b"P5\n300 220\n255\n", values(66000, 255), b"\n\0")
     # chunks of at most 2^20 bytes: rows of a gray image, and of a color one; an edge chunk padded with
     # zeros; and a row longer than a chunk
     write("pnm_chunk_rows.pgm", b"P5\n1000 1100\n255\n", values(1100000, 255))
@@ -74,20 +82,25 @@ def rejected() -> None:
     write("pnm_reject_p3.ppm", b"P3\n1 1\n255\n0 1 2\n")
     write("pnm_reject_p4.pnm", b"P4\n2 1\n", b"\x40")
     write("pnm_reject_p7.pnm", b"P7\nWIDTH 1\nHEIGHT 1\nDEPTH 1\nMAXVAL 255\nENDHDR\n", b"\0")
+    # a magic Netpbm has none of, which only the named profile reads
+    write("pnm_reject_not_netpbm.pgm", b"P8 1 1 255\n", b"\0")
     for maxval in ("1", "79", "4095", "65536", "0"):
         write(f"pnm_reject_maxval_{maxval}.pgm", f"P5 1 1 {maxval}\n".encode(), b"\0\0")
+    write("pnm_reject_maxval_huge.pgm", b"P5 1 1 " + b"9" * 30 + b"\n", b"\0")
     write("pnm_reject_width_zero.pgm", b"P5 0 1 255\n")
     write("pnm_reject_height_zero.pgm", b"P5 1 0 255\n")
     write("pnm_reject_width_sign.pgm", b"P5 -1 1 255\n", b"\0")
-    write("pnm_reject_height_letters.pgm", b"P5 1 1x 255\n", b"\0")
-    write("pnm_reject_comment_magic.pgm", b"P5#c\n1 1 255\n", b"\0")
-    write("pnm_reject_comment_maxval.pgm", b"P5 1 1 255#c\n", b"\0")
+    write("pnm_reject_height_letters.pgm", b"P5 1 123456789012345678901234x 255\n", b"\0")
     write("pnm_reject_header_cut.pgm", b"P5 1 1 255")
     write("pnm_reject_comment_open.pgm", b"P5 1 1 # no line end ends it")
-    write("pnm_reject_header_long.pgm", b"P5\n#" + b"c" * (1 << 20) + b"\n1 1 255\n", b"\0")
+    write("pnm_reject_header_long.pgm", b"P5\n#" + b"c" * ((1 << 20) - 12) + b"\n1 1 255\n", b"\0")
     write("pnm_reject_raster_short.pgm", b"P5 2 2 255\n", b"\0\0\0")
     write("pnm_reject_raster_huge.ppm", b"P6 99999999999999999999999 99999999999 65535\n", b"\0")
     write("pnm_reject_two_images.pgm", b"P5 1 1 255\n", b"\0", b"P5 1 1 255\n\0")
+    # whitespace before the second image, which Netpbm's programs skip; and one after a raster that the
+    # first read does not hold
+    write("pnm_reject_two_images_apart.pgm", b"P5 1 1 255\n", b"\0", b"\n \nP5 1 1 255\n\0")
+    write("pnm_reject_two_images_far.pgm", b"P5 300 220 255\n", values(66000, 255), b"P6#")
     write("pnm_reject_two_formats.ppm", b"P6 1 1 255\n", b"\0\1\2", b"P5 1 1 255\n\0")
 
 

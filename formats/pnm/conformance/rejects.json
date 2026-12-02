@@ -24,7 +24,13 @@
     {
       "test": "pnm_reject_p7",
       "input": "pnm_reject_p7.pnm",
-      "message": "the Netpbm format P7 is not supported: PAM's header and its tuple types are another format's, which the profile does not read"
+      "message": "the Netpbm format P7 is not supported: PAM images and XV thumbnails, which share this magic, have headers of their own, which the profile does not read"
+    },
+    {
+      "test": "pnm_reject_not_netpbm",
+      "input": "pnm_reject_not_netpbm.pgm",
+      "message": "not a Netpbm file",
+      "profile": "pnm"
     },
     {
       "test": "pnm_reject_maxval_1",
@@ -52,6 +58,11 @@
       "message": "the maxval 0 is not 255 or 65535, the two the profile reads"
     },
     {
+      "test": "pnm_reject_maxval_huge",
+      "input": "pnm_reject_maxval_huge.pgm",
+      "message": "the maxval 18446744073709551615 is not 255 or 65535, the two the profile reads"
+    },
+    {
       "test": "pnm_reject_width_zero",
       "input": "pnm_reject_width_zero.pgm",
       "message": "the width is 0"
@@ -69,17 +80,7 @@
     {
       "test": "pnm_reject_height_letters",
       "input": "pnm_reject_height_letters.pgm",
-      "message": "not a PNM header: the height is not a decimal number: the byte 78 at 6 follows \"1\""
-    },
-    {
-      "test": "pnm_reject_comment_magic",
-      "input": "pnm_reject_comment_magic.pgm",
-      "message": "not a PNM header: a comment follows the magic without whitespace between them, which readers of PNM files read in two ways"
-    },
-    {
-      "test": "pnm_reject_comment_maxval",
-      "input": "pnm_reject_comment_maxval.pgm",
-      "message": "not a PNM header: a comment follows the maxval without whitespace between them, which readers of PNM files read in two ways"
+      "message": "not a PNM header: the height is not a decimal number: the byte 78 at 29 follows \"56789012345678901234\""
     },
     {
       "test": "pnm_reject_header_cut",
@@ -110,6 +111,16 @@
       "test": "pnm_reject_two_images",
       "input": "pnm_reject_two_images.pgm",
       "message": "another image follows the first, at 12: a file of several images is not supported"
+    },
+    {
+      "test": "pnm_reject_two_images_apart",
+      "input": "pnm_reject_two_images_apart.pgm",
+      "message": "another image follows the first, at 15: a file of several images is not supported"
+    },
+    {
+      "test": "pnm_reject_two_images_far",
+      "input": "pnm_reject_two_images_far.pgm",
+      "message": "another image follows the first, at 66015: a file of several images is not supported"
     },
     {
       "test": "pnm_reject_two_formats",

@@ -45,5 +45,5 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         assert_eq!(common::rebuilt(&ir, &bytes), bytes, "{name}");
         files += 1;
     }
-    assert!(files >= 18, "{files} files");
+    assert!(files >= 22, "{files} files");
 }

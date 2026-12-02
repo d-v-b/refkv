@@ -1,7 +1,8 @@
 """The description of every PNM fixture (formats/pnm/spec.md §8.5
 <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#85-the-description>), compared with the
 readers: valid by its JSON Schema, its header's values and its raster's range are the readers', and the
-IR elements it names are the header's and the raster's."""
+IR elements it names are the header's and the raster's, of the type and the form of
+formats/pnm/source-model.md."""
 
 import json
 
@@ -34,3 +35,8 @@ def test_matches_the_readers(path):
     (a,) = d.stored.arrays
     (row,) = d.rows[0]
     assert description["elements"] == {"header": a.element, "data": row["element"]}
+    assert d.ir.type(a.element) == f"ascii[{offset}]"
+    form = json.loads(d.ir.form(row["element"]) or "null")
+    assert form["geometry"] == {"maxval": description["maxval"], "samples": description["samples"]}
+    assert form.get("codec") == ({"endian": "big"} if description["item"] > 1 else None)
+    assert form["recipe"] == [["src", 0, None]]
