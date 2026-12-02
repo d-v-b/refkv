@@ -50,6 +50,34 @@ def test_update_writes_the_formats_own_manifests(repository):
         assert contents(repository) == want, format_
 
 
+def test_check_compares_the_formats_own_manifests(repository, capsys):
+    """With `--format`, another format's manifest that is out of date is neither found nor read."""
+    assert update("a") == 0
+    repository["b"].write_bytes(b"\xff")  # no text: reading it would fail
+    args = argparse.Namespace(keys=None, update=False, format="a", jobs=1)
+    assert digest.run(args, "") == 0
+    assert "2 inputs: every output is the manifest's" in capsys.readouterr().out
+    repository["a"].write_text("")
+    assert digest.run(args, "") == 1
+    assert "a/x\n  not in the manifest" in capsys.readouterr().out
+
+
+def test_main_refuses_a_format_that_is_none(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["digest.py", "--format", "no-format"])
+    with pytest.raises(SystemExit) as e:
+        digest.main()
+    assert e.value.code == 2
+    assert "invalid choice: 'no-format'" in capsys.readouterr().err
+
+
+def test_main_refuses_keys_with_a_format(monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["digest.py", "--format", "npy", "--keys", "npy/x.npy"])
+    with pytest.raises(SystemExit) as e:
+        digest.main()
+    assert e.value.code == 2
+    assert "--keys names an input" in capsys.readouterr().err
+
+
 def test_a_format_without_inputs_or_manifest(repository, capsys):
     before = contents(repository)
     assert update("none") == 2

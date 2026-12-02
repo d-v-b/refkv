@@ -79,9 +79,9 @@ def texts(recs: list[dict[str, Any]]) -> dict[str, str]:
     return out
 
 
-def committed() -> dict[str, str]:
-    """The committed manifest files' texts, by fixture directory."""
-    return {d: p.read_text(encoding="utf-8") for d, p in paths.each("manifest").items()}
+def committed(dirs: set[str] | None = None) -> dict[str, str]:
+    """The committed manifest files' texts, by fixture directory, or those of `dirs`."""
+    return {d: p.read_text(encoding="utf-8") for d, p in paths.each("manifest").items() if dirs is None or d in dirs}
 sys.path.insert(0, str(paths.CONFORMANCE))
 
 import corpus  # noqa: E402
@@ -259,7 +259,7 @@ def run(args: argparse.Namespace, key: str) -> int:
         return 0
 
     dirs = directories(args.format) if args.format else None
-    have = {d: text for d, text in committed().items() if dirs is None or d in dirs}
+    have = committed(dirs)
     names = inputs(dirs)
     if dirs is not None and not names and not have:
         print(f"{args.format} has no inputs and no manifest", file=sys.stderr)
