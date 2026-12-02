@@ -64,7 +64,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | array | [`N5Array`](#type-n5array) | the root, when it is a dataset ([§3](#3-datasets)) |
 | `zarr.json#/attributes/ome` | attribute | [`N5Ome`](#type-n5ome) | when the root is a group that [§4](#4-multiscale-images) recognizes as a multiscale image |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C]`, `C` the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"n5"`, `version` `0`, `source.url` the store's URL, ending in `/` |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"n5"`, `version` the convention's version, `source.url` the store's URL, ending in `/` |
 | `zarr.json#/attributes/refkv_zarrified/n5` | attribute | [`N5Node`](#type-n5node) | the root's source metadata ([§5](#5-source-metadata)), when it has any |
 | `<path>/zarr.json` | group | [`N5Group`](#type-n5group) | every other group, explicit or implicit ([§2](#2-nodes)) |
 | `<path>/zarr.json` | array | [`N5Array`](#type-n5array) | every other dataset ([§3](#3-datasets)) |
@@ -107,6 +107,7 @@ Its CMO is:
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"ad5d4c39-c69e-48f7-a3ef-4cc8c607d416"`, the same for every version |
@@ -114,6 +115,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/n5/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-n5-v<N>/formats/n5/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a N5 source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

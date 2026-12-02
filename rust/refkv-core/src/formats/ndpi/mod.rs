@@ -624,23 +624,29 @@ pub fn combine(starts: Vec<u64>, high: Option<&[u64]>) -> Vec<u64> {
 /// never test for NDPI themselves. Its files are not sniffed: they are TIFFs.
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
+    type Description = crate::formats::tiff::description::Description;
+    fn parser(&self, size: u64) -> crate::run::AnyParser {
+        crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)
+    }
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
     type Description = crate::formats::tiff::description::Description;
     type Plan = crate::formats::tiff::plan::NdpiPlan;
     fn plan(&self, _: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
         crate::formats::tiff::plan::plan_ndpi(description)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)
-    }
-    fn project(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+    fn write(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::ndpi::project(ir, &plan, url)
     }
-    /// The projection reads nothing; refkv's plan is made here, so that a run rejects the file
-    /// before it is done, as the plan does (`tiff::plan::plan_ndpi`).
-    fn reads(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::run::FileProfile::plan(self, ir, description, chunking).map(|_| Vec::new())
+    /// A file refkv's plan rejects (`tiff::plan::plan_ndpi`), before the run is done.
+    fn admit(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
 }
 

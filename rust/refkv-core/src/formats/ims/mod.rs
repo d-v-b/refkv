@@ -885,12 +885,8 @@ impl crate::Parser for Ims {
 /// The IMS profile's file run (formats/ims/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = crate::formats::hdf5::description::Description;
-    type Plan = crate::project::ims::Plan;
-    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        Ok(crate::project::ims::plan(own(description)?))
-    }
     /// The HDF5 signature.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 8 && &head[..8] == crate::formats::hdf5::SIGNATURE
@@ -898,8 +894,19 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Ims>(size)
     }
-    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = crate::formats::hdf5::description::Description;
+    type Plan = crate::project::ims::Plan;
+    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(crate::project::ims::plan(own(description)?))
+    }
+    fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::ims::project_planned(ir, own(description)?, plan, url)
     }
 }

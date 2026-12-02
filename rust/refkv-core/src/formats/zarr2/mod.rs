@@ -337,22 +337,30 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
     Ok(Box::new(Zarr2::new(ir, objects, keys)?))
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = Description;
-    type Plan = crate::project::zarr2_nodes::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = crate::project::zarr2_nodes::Plan;
     fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
         crate::project::zarr2_nodes::hierarchy(ir, description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::zarr2::project(ir, &plan, url)
     }
 }

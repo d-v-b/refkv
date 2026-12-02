@@ -83,6 +83,7 @@ STORE_RUN_FORMS = ("listed", "always", "on_demand")
 CONVENTION_KEY = "refkv_zarrified"
 SITE = "https://d-v-b.github.io/refkv"  # the documentation site (docs-site/)
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # a profile's name: lowercase words of letters and digits, joined by `-`
 # A flat JSON object with a member "uuid", as a CMO is written (its members are strings).
 CMO_TEXT = re.compile(r'\{[^{}]*"uuid"\s*:[^{}]*\}')
 MEDIA = (None, "audio", "video")
@@ -109,7 +110,7 @@ def validate(entries: list[dict]) -> list[dict]:
     for e in entries:
         if tuple(e) != FIELDS:
             raise ValueError(f"{e.get('name')}: the members must be {FIELDS}, in that order")
-        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", e["name"]):
+        if not NAME.fullmatch(e["name"]):
             raise ValueError(f"{e['name']!r}: not a profile name")
         if e["kind"] not in KINDS:
             raise ValueError(f"{e['name']}: kind {e['kind']!r} is not one of {KINDS}")
@@ -151,6 +152,10 @@ def validate(entries: list[dict]) -> list[dict]:
         values = [e[key] for e in entries]
         if len(set(values)) != len(values):
             raise ValueError(f"two entries share a {key}")
+    # the Python classes and build.rs's variants join the name's words, so `hdf-5` would be `hdf5`'s
+    joined = [class_name(e["name"], "") for e in entries]
+    if len(set(joined)) != len(joined):
+        raise ValueError("two entries' names join to one class name (their words, capitalized)")
     return entries
 
 

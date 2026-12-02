@@ -88,9 +88,15 @@ def test_a_change_with_no_file_added(tmp_path, monkeypatch):
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
     path.write_text(doc(POINTER, ADDED, body=BODY.replace("old", "new")), encoding="utf-8")
     assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
+    # a generated table's markers are no text of the document, and the table between them is
+    table = "<!-- generated:t -->\n{}\n<!-- /generated -->\n"
+    path.write_text(doc(POINTER, ADDED, body=BODY.replace("Text.\n", table.format("Text."))), encoding="utf-8")
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
+    unrecorded = f"x.md: its text changed since HEAD, and no file was added to {paths.template('changes', 'x')}/"
+    path.write_text(doc(POINTER, ADDED, body=BODY.replace("Text.\n", table.format("Other."))), encoding="utf-8")
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) == unrecorded
     path.write_text(doc(POINTER, ADDED, body=BODY + "More text.\n"), encoding="utf-8")
-    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) == (
-        f"x.md: its text changed since HEAD, and no file was added to {paths.template('changes', 'x')}/")
+    assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) == unrecorded
     (changes / "2026-11-01-y.md").write_text("Changed 2026-11-01: y.\n", encoding="utf-8")
     assert changelog.unrecorded(changelog.since("HEAD"), "x", path.read_text(encoding="utf-8")) is None
 

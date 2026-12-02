@@ -471,12 +471,8 @@ crate::parser!(Mp3, Description);
 /// The MP3 profile's file run (formats/mp3/spec.md): the file read whole.
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = Description;
-    type Plan = crate::project::mp3::Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::mp3::plan(description, chunking)
-    }
     /// `ID3`, or an MPEG audio frame header (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -488,8 +484,19 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::mp3::Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::mp3::plan(description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::mp3::project(ir, description, &plan, url)
     }
 }

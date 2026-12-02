@@ -27,7 +27,7 @@ pub mod types;
 pub mod walk;
 pub mod codec;
 
-pub use file::{hex, unhex, Hdf5, Profile};
+pub use file::{hex, unhex, Convention, Hdf5, Profile};
 pub use refine::Refine;
 
 use crate::error::Error;
@@ -2391,22 +2391,30 @@ mod tests {
     }
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = description::Store;
-    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`), the plan of each file, are made
-    /// by `project` itself: a layout reads them as JSON (`crate::project::hdf5::hierarchy`).
-    type Plan = ();
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = description::Store;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`), the plan of each file, are made
+    /// by `write` itself: a layout reads them as JSON (`crate::project::hdf5::hierarchy`).
+    type Plan = ();
     fn plan(&self, _: &crate::ir::Ir, _: &description::Store, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::Store, url: &str, copied: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &description::Store, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::hdf5::store_project(ir, description, url, copied, chunking)
     }

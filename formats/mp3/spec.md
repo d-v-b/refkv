@@ -43,7 +43,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member, since the hierarchy is not an image |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mp3"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mp3"`, `version` the convention's version, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/mp3` | attribute | [`Mp3Root`](#type-mp3root) | the root's source metadata ([§5.1](#51-the-root)) |
 | `samples/zarr.json` | array | [`Mp3Array`](#type-mp3array) | the decoded samples ([§4.1](#41-the-array)) |
 | `samples/c/<q>/0` | chunk | [`Mp3Chunk`](#type-mp3chunk) | every chunk of the array, a run of audio frames ([§8.2](#82-chunks)) |
@@ -71,13 +71,15 @@ metadata of [§5.1](#51-the-root) as the member `"mp3"`; `refkv_source` has no s
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"b6cb0047-9448-4fdc-b03e-10dd3d6aa829"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp3-v<N>/formats/mp3/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp3-v<N>/formats/mp3/spec.md"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp3-v<N>/formats/mp3/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp3-v<N>/formats/mp3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MP3 source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 There are no other members. The convention's version is in the URLs, and changes as
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
