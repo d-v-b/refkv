@@ -317,6 +317,11 @@ compare-mutants count="4" seed="0" *args:
     uv run python tools/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
 
+# Compare this checkout's build of refkv with a commit's, input by input: the IR, the stored arrays, the
+# description and the outputs (tools/compare_builds.py; e.g. `just compare-builds origin/main --mutants 4`)
+compare-builds base *args: ir-build
+    uv run python tools/compare_builds.py {{base}} {{args}}
+
 # Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
 # `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no
 # tag, at the commit on main that set the version (tools/versions.py tag); version 0 has none.
