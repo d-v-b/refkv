@@ -33,6 +33,7 @@ use crate::run::store::{StoreParser, StoreStep};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use jp2::{BandReader, Codestream};
 use product::{Geocoding, Image};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use crate::infra::xmltree::Element;
 
@@ -41,7 +42,6 @@ const MARKER: &str = "_$folder$";
 pub const MAX_HELD_XML: u64 = 1 << 16;
 /// A read of the zip file's own structures, not of an object.
 const FILE: usize = usize::MAX;
-pub const TILE_FORM: &str = r#"{"codec":"jpeg2000-tile-part","recipe":[["src",0,null]]}"#;
 const SOT_TYPE: &str = "{marker:>u2,lsot:>u2,isot:>u2,psot:>u4,tpsot:u1,tnsot:u1}";
 
 pub fn is_xml(key: &str) -> bool {
@@ -553,7 +553,7 @@ impl Safe {
                 let d = ir.struct_(s, "data", NO_INDEX, 0, Some((e.ds, e.us)))?;
                 reached.push((k, emit_band(ir, d, e.ds, &b.cs)?));
             } else if self.deflated[obj.entry] {
-                ir.derived(s, "data", 0, (e.ds, e.cs), DEFLATE_FORM)?;
+                ir.derived(s, "data", 0, (e.ds, e.cs), &DEFLATE_FORM)?;
             } else {
                 let ty = if is_xml(&obj.key) && !self.markers.contains(&o) { "ascii" } else { "bytes" };
                 ir.value(s, "data", NO_INDEX, &format!("{ty}[{}]", e.us), 0, (e.ds, e.us), None)?;
@@ -647,10 +647,11 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
             }
         }
         let mut tiles = Vec::with_capacity(cs.tiles.len());
+        let tile = Form::whole(None, Some(json!("jpeg2000-tile-part")));
         for (k, (&(s, psot), sot)) in cs.tiles.iter().zip(&cs.sots).enumerate() {
             let t = ir.struct_(c, "tiles/", k as u64, 0, Some((base + s, psot)))?;
             ir.value(t, "sot", NO_INDEX, SOT_TYPE, 0, (base + s, 12), Some(sot))?;
-            ir.data(t, "body", NO_INDEX, 0, (base + s + 12, psot - 12), TILE_FORM)?;
+            ir.data(t, "body", NO_INDEX, 0, (base + s + 12, psot - 12), &tile)?;
             tiles.push(t);
         }
         ir.value(c, "eoc", NO_INDEX, ">u2", 0, (base + cs.n - 2, 2), Some(&[0xFF, 0xD9]))?;

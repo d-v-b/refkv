@@ -361,7 +361,7 @@ fn an_ifd_is_tiled_by_its_tile_size_and_read_by_its_tile_tables() {
         let members: Vec<u32> = (0..ir.parent.len() as u32).filter(|&i| ir.parent[i as usize] == unit).collect();
         assert_eq!(members.len(), 4, "{name}");
         for &m in &members {
-            let form: serde_json::Value = serde_json::from_str(ir.form(m).unwrap()).unwrap();
+            let form: serde_json::Value = serde_json::from_str(&ir.form(m).unwrap().text()).unwrap();
             assert_eq!(form["geometry"]["shape"], serde_json::json!([rows, columns]), "{name}");
         }
         // its description: the same grid, over the same element

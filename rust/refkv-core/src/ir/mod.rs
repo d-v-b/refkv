@@ -21,12 +21,14 @@
 
 pub mod canon;
 pub mod check;
+pub mod form;
 pub mod refs;
 pub mod transform;
 pub mod types;
 
 use crate::error::Error;
 
+pub use form::{Form, Forms, RecipePart};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -44,11 +46,6 @@ pub const KINDS: [&str; 7] = ["struct", "value", "data", "derived", "alias", "ga
 /// The most objects a store IR describes (design/IR.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 pub const MAX_OBJECTS: u64 = 1 << 24;
-/// The form of an object **described in place** (design/IR.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): its leaves partition
-/// it as a held object's do, but the table does not hold its bytes; they are its own source's,
-/// which a reader reads as it reads a file IR's source 0 (a SAFE band file, read in ranges).
-pub const IN_PLACE: &str = r#"{"bytes":"source"}"#;
 pub const NONE: u32 = u32::MAX;
 pub const NO_INDEX: u64 = u64::MAX;
 
@@ -188,7 +185,7 @@ impl Sources {
     }
 }
 
-/// Strings stored once: names, types, forms.
+/// Strings stored once: names, types.
 #[derive(Default, Clone)]
 pub struct Interner {
     pub map: HashMap<String, u32>,
@@ -336,7 +333,7 @@ pub struct Ir {
     pub runs: Vec<(u32, u64, u64)>,
     pub names: Interner,
     pub types: Interner,
-    pub forms: Interner,
+    pub forms: Forms,
     /// shared data sources a recipe names (`["shared", k]`), stored once each
     pub shared: Vec<Vec<u8>>,
     pub shared_index: HashMap<Vec<u8>, u32>,
@@ -365,26 +362,6 @@ fn find<T: Copy>(table: &[(u32, T)], i: u32) -> Option<T> {
 }
 
 pub use crate::error::Res;
-
-/// A form's text with each `["shared",k]` of its recipe naming `map[k]`.
-fn shared_renumbered(form: &str, map: &[u32]) -> String {
-    const MARK: &str = "[\"shared\",";
-    let mut out = String::with_capacity(form.len());
-    let mut rest = form;
-    while let Some(at) = rest.find(MARK) {
-        let digits = at + MARK.len();
-        out.push_str(&rest[..digits]);
-        let end = rest[digits..].find(']').map_or(rest.len(), |e| digits + e);
-        let k: usize = rest[digits..end].parse().unwrap_or(usize::MAX);
-        match map.get(k) {
-            Some(n) => out.push_str(&n.to_string()),
-            None => out.push_str(&rest[digits..end]),
-        }
-        rest = &rest[end..];
-    }
-    out.push_str(rest);
-    out
-}
 
 impl Ir {
     pub fn new(size: u64) -> Self {
@@ -534,12 +511,12 @@ impl Ir {
         Sources { of, base, objects }
     }
 
-    /// Object `o` (an element of kind object) is described in place: its form is [`IN_PLACE`].
+    /// Object `o` (an element of kind object) is described in place: its form is [`Form::InPlace`].
     pub fn describe_in_place(&mut self, o: u32) -> Res<()> {
         if self.kind.get(o as usize) != Some(&OBJECT) {
             return Err(Error::internal(format!("element {o} described in place is not an object")));
         }
-        let f = self.forms.id(IN_PLACE);
+        let f = self.forms.id(&Form::InPlace);
         match self.form_of.binary_search_by_key(&o, |e| e.0) {
             Ok(k) => self.form_of[k].1 = f,
             Err(k) => self.form_of.insert(k, (o, f)),
@@ -547,9 +524,9 @@ impl Ir {
         Ok(())
     }
 
-    /// Whether element `i` is an object described in place ([`IN_PLACE`]).
+    /// Whether element `i` is an object described in place ([`Form::InPlace`]).
     pub fn in_place(&self, i: u32) -> bool {
-        self.kind.get(i as usize) == Some(&OBJECT) && self.form(i) == Some(IN_PLACE)
+        self.kind.get(i as usize) == Some(&OBJECT) && self.form(i) == Some(&Form::InPlace)
     }
 
     /// Whether element `i` is a held object (design/IR.md §4
@@ -712,9 +689,10 @@ impl Ir {
             eat(&i.to_le_bytes());
             eat(&self.vbytes[o as usize..o as usize + n as usize]);
         }
+        let forms: Vec<String> = self.forms.list.iter().map(Form::text).collect();
         for &(i, f) in &self.form_of {
             eat(&i.to_le_bytes());
-            eat(self.forms.get(f).as_bytes());
+            eat(forms[f as usize].as_bytes());
         }
         for b in &self.shared {
             eat(b);
@@ -832,7 +810,7 @@ impl Ir {
         nidx: u64,
         space: u32,
         ext: (u64, u64),
-        form: &str,
+        form: &Form,
     ) -> Res<u32> {
         let i = self.add(DATA, parent, name, nidx, "", space, Some(ext))?;
         let f = self.forms.id(form);
@@ -846,7 +824,7 @@ impl Ir {
         name: &str,
         space: u32,
         ext: (u64, u64),
-        form: &str,
+        form: &Form,
     ) -> Res<u32> {
         let i = self.add(DERIVED, parent, name, NO_INDEX, "", space, Some(ext))?;
         let f = self.forms.id(form);
@@ -971,7 +949,7 @@ impl Ir {
             self.values.push((at(i), start, n));
         }
         for &(i, f) in &from.form_of {
-            let form = shared_renumbered(from.forms.get(f), &shared);
+            let form = from.forms.get(f).renumbered(&shared);
             self.form_of.push((at(i), self.forms.id(&form)));
         }
         self.targets.extend(from.targets.iter().map(|&(i, t)| (at(i), at(t))));
@@ -1060,7 +1038,7 @@ impl Ir {
         })
     }
 
-    pub fn form(&self, i: u32) -> Option<&str> {
+    pub fn form(&self, i: u32) -> Option<&Form> {
         find(&self.form_of, i).map(|f| self.forms.get(f))
     }
 

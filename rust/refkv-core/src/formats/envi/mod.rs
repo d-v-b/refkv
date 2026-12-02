@@ -15,7 +15,7 @@
 use crate::error::Error;
 
 use crate::expr::V;
-use crate::ir::{GAP, Ir, NO_INDEX, Res, key_name};
+use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
@@ -400,8 +400,8 @@ impl Envi {
         // its type as the header's `data type` code gives it, not an output's data type, which is
         // its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({"geometry": {"data_type": f.code, "shape": f.stored_shape()}, "codec": codec, "recipe": [["src", 0, null]]});
-        let data = ir.data(o, "data", NO_INDEX, 0, (start, length), &form.to_string())?;
+        let form = Form::whole(Some(json!({"data_type": f.code, "shape": f.stored_shape()})), Some(J::Object(codec)));
+        let data = ir.data(o, "data", NO_INDEX, 0, (start, length), &form)?;
         let size = self.keys[self.data].1;
         if start > 0 {
             ir.add(GAP, o, "gaps/", 0, "", 0, Some((0, start)))?;

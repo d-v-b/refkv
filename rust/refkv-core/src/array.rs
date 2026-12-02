@@ -1426,9 +1426,9 @@ impl Ctx<'_> {
 /// Whether element `e`'s recipe, over its `len` bytes, gives its extent as it is (spec/stored-array.md
 /// §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#52-the-chunk-map>), by the
 /// recipe grammar of design/IR.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>: no form,
-/// no recipe or a null one, or a recipe of only `["src", o, n]` parts (`n` null or left out: to
-/// the element's end) and `["rows", o, s, n, c]` parts that, read as ranges of the extent, cover
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>: no form or
+/// no recipe, or a recipe of only `["src", o, n]` parts (`n` null: to the element's end) and
+/// `["rows", o, s, n, c]` parts that, read as ranges of the extent, cover
 /// `[0, len)` in order with no gap or overlap: `src` parts end to end, `rows` runs of n bytes each
 /// n apart, or a single run of any stride. A part of no bytes covers none, and is skipped before
 /// its offset and stride are looked at; a `src` part of null length whose offset is past the
@@ -1436,40 +1436,21 @@ impl Ctx<'_> {
 /// extent; any other recipe gives other bytes, and a `range` of the whole extent is the only way
 /// to name the raw ones.
 fn identity_recipe(ir: &Ir, e: u32, len: u64) -> bool {
-    let Some(form) = ir.form(e) else { return true };
-    let Ok(j) = serde_json::from_str::<J>(form) else { return true };
-    let recipe = match j.get("recipe") {
-        None | Some(J::Null) => return true,
-        Some(r) => r,
-    };
-    let Some(parts) = recipe.as_array() else { return false };
+    let Some(recipe) = ir.form(e).and_then(Form::recipe) else { return true };
     let mut pos = 0u64;
-    for p in parts {
-        let p = p.as_array().map(Vec::as_slice).unwrap_or(&[]);
-        let at = |k: usize| p.get(k).and_then(J::as_u64);
-        // the part's start and its bytes, by the grammar; anything else is not the identity
-        let (o, n, contiguous) = match (p.first().and_then(J::as_str), p.len()) {
-            (Some("src"), 2 | 3) => {
-                let Some(o) = at(1) else { return false };
-                let n = match p.get(2) {
-                    // a null length runs to the element's end, which an offset past it lacks
-                    None | Some(J::Null) => match len.checked_sub(o) {
-                        Some(n) => n,
-                        None => return false,
-                    },
-                    Some(n) => match n.as_u64() {
-                        Some(n) => n,
-                        None => return false,
-                    },
-                };
-                (o, n, true)
-            }
-            (Some("rows"), 5) => {
-                let (Some(o), Some(s), Some(n), Some(c)) = (at(1), at(2), at(3), at(4)) else { return false };
-                let Some(t) = n.checked_mul(c) else { return false };
-                (o, t, c <= 1 || s == n)
-            }
-            _ => return false,
+    for step in recipe {
+        // the part's start and its bytes
+        let (o, n, contiguous) = match *step {
+            // a null length runs to the element's end, which an offset past it lacks
+            RecipePart::Src { offset, length } => match length.or_else(|| len.checked_sub(offset)) {
+                Some(n) => (offset, n, true),
+                None => return false,
+            },
+            RecipePart::Rows { offset, stride, length, count } => match length.checked_mul(count) {
+                Some(n) => (offset, n, count <= 1 || stride == length),
+                None => return false,
+            },
+            RecipePart::Shared(_) => return false,
         };
         if n == 0 {
             continue;
@@ -1727,7 +1708,7 @@ impl ChunkMap {
         }
         // the parameter columns each (array, chain) sets, with the codec each is of
         let mut sets: HashMap<(u32, u32), Vec<(String, u32)>> = HashMap::new();
-        // whether each form's recipe is the identity, parsed once per form
+        // whether each form's recipe is the identity over each length, worked out once
         let mut identity: HashMap<(Option<u32>, u64), bool> = HashMap::new();
         // each gridded array's units along each axis, counted once
         let grid_units: Vec<Vec<u64>> = arrays
@@ -2044,6 +2025,14 @@ pub mod arrow {
 mod tests {
     use super::*;
 
+    fn src(offset: u64, length: Option<u64>) -> RecipePart {
+        RecipePart::Src { offset, length }
+    }
+
+    fn rows(offset: u64, stride: u64, length: u64, count: u64) -> RecipePart {
+        RecipePart::Rows { offset, stride, length, count }
+    }
+
     /// The test list: the IR's codecs, and two whose parameters a unit may give.
     const TEST_CODECS: &[CodecEntry] = &[
         CodecEntry {
@@ -2065,12 +2054,12 @@ mod tests {
         let mut ir = Ir::new(100);
         ir.value(0, "header", NO_INDEX, "bytes[8]", 0, (0, 8), None).unwrap();
         let s = ir.struct_(0, "chunks", NO_INDEX, 0, Some((10, 30))).unwrap();
-        let first = ir.data(s, "c", 0, 0, (10, 10), "{}").unwrap();
-        let second = ir.data(s, "c", 1, 0, (20, 10), "{}").unwrap();
+        let first = ir.data(s, "c", 0, 0, (10, 10), &Form::bytes()).unwrap();
+        let second = ir.data(s, "c", 1, 0, (20, 10), &Form::bytes()).unwrap();
         assert!(ir.fold(first, second));
-        let third = ir.data(s, "c", 2, 0, (30, 10), "{}").unwrap();
+        let third = ir.data(s, "c", 2, 0, (30, 10), &Form::bytes()).unwrap();
         assert!(ir.fold(first, third));
-        ir.data(0, "data", NO_INDEX, 0, (40, 60), "{}").unwrap();
+        ir.data(0, "data", NO_INDEX, 0, (40, 60), &Form::bytes()).unwrap();
         crate::ir::check::finish(&mut ir).unwrap();
         ir
     }
@@ -2595,25 +2584,23 @@ mod tests {
     fn a_whole_extent_range_of_an_element_of_another_recipe() {
         // the data element (element 4, 60 bytes) under each recipe that is not the identity
         for recipe in [
-            r#"[["shared",0],["src",0,null]]"#,
-            r#"[["src",4,null]]"#,
-            r#"[["src",0,30],["src",31,null]]"#,
-            r#"[["rows",0,12,10,5]]"#,
-            r#"[["src",0,30],["src",0,30]]"#,
-            r#"[["src",0,59]]"#,
-            r#"[["src",0,18446744073709551615],["src",18446744073709551615,61]]"#,
-            r#"[["rows",0,18446744073709551615,18446744073709551615,2]]"#,
-            r#"[["src",0,30],["rows",30,18446744073709551615,18446744073709551615,1]]"#,
-            r#"[["src",0,null,"more"]]"#,
-            r#"[["rows",0,60,60,1,"more"]]"#,
-            r#"[["src",0,null],["src",100,null]]"#,
+            vec![RecipePart::Shared(0), src(0, None)],
+            vec![src(4, None)],
+            vec![src(0, Some(30)), src(31, None)],
+            vec![rows(0, 12, 10, 5)],
+            vec![src(0, Some(30)), src(0, Some(30))],
+            vec![src(0, Some(59))],
+            vec![src(0, Some(u64::MAX)), src(u64::MAX, Some(61))],
+            vec![rows(0, u64::MAX, u64::MAX, 2)],
+            vec![src(0, Some(30)), rows(30, u64::MAX, u64::MAX, 1)],
+            vec![src(0, None), src(100, None)],
         ] {
             let mut ir = with(valid());
-            let f = ir.forms.id(&format!(r#"{{"recipe":{recipe}}}"#));
+            let f = ir.forms.id(&Form::data(None, None, recipe.clone()));
             let k = ir.form_of.binary_search_by_key(&4, |e| e.0).unwrap();
             ir.form_of[k].1 = f;
             std::sync::Arc::make_mut(&mut ir.stored).map.range[4] = Some((0, 60));
-            check_with(&ir, TEST_CODECS).unwrap_or_else(|e| panic!("{recipe}: {e}"));
+            check_with(&ir, TEST_CODECS).unwrap_or_else(|e| panic!("{recipe:?}: {e}"));
         }
     }
 
@@ -3427,23 +3414,21 @@ mod tests {
         assert!(refusal(|s| s.map.range[1] = Some((0, 8))).contains("its range is its element's whole extent, which the element alone names"));
         // the data element (element 4, 60 bytes) under each recipe that is the identity
         for recipe in [
-            r#"[["src",0,null]]"#,
-            r#"[["src",0]]"#,
-            r#"[["src",0,60]]"#,
-            r#"[["src",0,30],["src",30,null]]"#,
-            r#"[["rows",0,10,10,6]]"#,
-            r#"[["rows",0,99,60,1]]"#,
-            r#"null"#,
-            r#"[["src",0,0],["src",0,60]]"#,
-            r#"[["src",0,null],["src",5,0]]"#,
-            r#"[["src",0,null],["rows",60,5,0,3]]"#,
+            vec![src(0, None)],
+            vec![src(0, Some(60))],
+            vec![src(0, Some(30)), src(30, None)],
+            vec![rows(0, 10, 10, 6)],
+            vec![rows(0, 99, 60, 1)],
+            vec![src(0, Some(0)), src(0, Some(60))],
+            vec![src(0, None), src(5, Some(0))],
+            vec![src(0, None), rows(60, 5, 0, 3)],
         ] {
             let mut ir = with(valid());
-            let f = ir.forms.id(&format!(r#"{{"recipe":{recipe}}}"#));
+            let f = ir.forms.id(&Form::data(None, None, recipe.clone()));
             let k = ir.form_of.binary_search_by_key(&4, |e| e.0).unwrap();
             ir.form_of[k].1 = f;
             std::sync::Arc::make_mut(&mut ir.stored).map.range[4] = Some((0, 60));
-            assert!(check_with(&ir, TEST_CODECS).unwrap_err().to_string().contains("its range is its element's whole extent"), "{recipe}");
+            assert!(check_with(&ir, TEST_CODECS).unwrap_err().to_string().contains("its range is its element's whole extent"), "{recipe:?}");
         }
     }
 

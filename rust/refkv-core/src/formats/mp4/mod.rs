@@ -991,10 +991,8 @@ impl Mp4 {
                 let ts = self.ir.struct_(ss, "", k as u64, 0, None)?;
                 // a sample's form: its sample entry's type, read whole (formats/mp4/source-model.md
                 // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements>)
-                let form = json!({
-                    "codec": {"name": latin1(&t.entries.first().map(|e| e.typ).unwrap_or(*b"    "))},
-                    "recipe": [["src", 0, null]],
-                }).to_string();
+                let name = latin1(&t.entries.first().map(|e| e.typ).unwrap_or(*b"    "));
+                let form = Form::whole(None, Some(json!({"name": name})));
                 for (j, (&o, &n)) in offsets.iter().zip(&sizes).enumerate() {
                     self.rules.check("sample", rules::env([
                         ("track", num(t.id as f64)), ("j", num(j as f64)), ("offset", num(o as f64)), ("length", num(n as f64)), ("size", num(self.size as f64)),

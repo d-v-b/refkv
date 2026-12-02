@@ -3,7 +3,6 @@
 //! parser emits, by name, and the reader of a whole file that one of them decodes.
 
 
-use serde_json::Value as J;
 use std::io::Read;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -26,21 +25,6 @@ pub enum Transform {
 }
 
 impl Transform {
-    /// Every transform; `index` keeps it complete (each variant at its index).
-    pub const ALL: [Transform; 6] =
-        [Transform::Nd2LvZlib, Transform::XmlVariant, Transform::Gzip, Transform::Deflate, Transform::Gunzip, Transform::Bunzip2];
-
-    pub fn index(self) -> usize {
-        match self {
-            Transform::Nd2LvZlib => 0,
-            Transform::XmlVariant => 1,
-            Transform::Gzip => 2,
-            Transform::Deflate => 3,
-            Transform::Gunzip => 4,
-            Transform::Bunzip2 => 5,
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Transform::Nd2LvZlib => "nd2-lv-zlib",
@@ -50,13 +34,6 @@ impl Transform {
             Transform::Gunzip => "gunzip",
             Transform::Bunzip2 => "bunzip2",
         }
-    }
-
-    /// The `prefix` of a form (design/IR.md §2
-    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>): the
-    /// bytes at the start of a `deflate` element's derived bytes that hold its values.
-    pub fn prefix(form: &J) -> Option<u64> {
-        form.get("prefix").and_then(J::as_u64)
     }
 
     /// The bytes a whole file of gzip members (`Gunzip`) or bzip2 streams decodes to, as they

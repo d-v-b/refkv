@@ -384,7 +384,7 @@ pub struct Tiff {
     layout: Option<Layout>,
     /// IFD 0's strips as `emit_ifd_data` made them, (index, offset, length, form): what the planes
     /// of an ImageJ stack in one IFD repeat (`emit_data`)
-    strips0: Vec<(u64, u64, u64, String)>,
+    strips0: Vec<(u64, u64, u64, Form)>,
     /// of an ImageJ stack in one IFD, each plane after the first: its `imagej/planes/<p>` element,
     /// which keys its description (`stored.rs`), and its strips' data elements in IFD 0's order
     imagej_planes: Vec<(u32, Vec<u32>)>,
@@ -1522,15 +1522,12 @@ pub fn jpeg_frame(samples: u64, rgb: bool, tables: Option<&[u8]>) -> (Vec<u8>, b
     (prefix, ok)
 }
 
-/// The forms of a strip or tile whose geometry and codec are `base`: read whole, and, when
-/// the image has a shared JPEG prefix, framed by it (the stream's SOI, the prefix, the rest).
-pub fn tile_forms(base: &J, shared: Option<u32>) -> (String, Option<String>) {
-    let form = |recipe: J| {
-        let mut j = base.clone();
-        j["recipe"] = recipe;
-        j.to_string()
-    };
-    (form(json!([["src", 0, null]])), shared.map(|x| form(json!([["src", 0, 2], ["shared", x], ["src", 2, null]]))))
+/// The forms of a strip or tile of a geometry and a codec: read whole, and, when the image has a
+/// shared JPEG prefix, framed by it (the stream's SOI, the prefix, the rest).
+pub fn tile_forms(geometry: &J, codec: &J, shared: Option<u32>) -> (Form, Option<Form>) {
+    let form = |recipe| Form::data(Some(geometry.clone()), Some(codec.clone()), recipe);
+    let framed = |x| vec![RecipePart::Src { offset: 0, length: Some(2) }, RecipePart::Shared(x), RecipePart::Src { offset: 2, length: None }];
+    (form(vec![RecipePart::WHOLE]), shared.map(|x| form(framed(x))))
 }
 
 /// The element that holds an IFD's chunks, of its (tiles, strips) elements: its strips for an
@@ -2093,15 +2090,12 @@ impl Tiff {
             } else {
                 (one(278).or(one(257)), one(256))
             };
-            let base = json!({
-                "geometry": {"shape": [rows, cols], "samples": one(277).unwrap_or(1),
-                             "bits": one(258)},
-                "codec": {"compression": one(259).unwrap_or(1)},
-            });
+            let geometry = json!({"shape": [rows, cols], "samples": one(277).unwrap_or(1), "bits": one(258)});
+            let codec = json!({"compression": one(259).unwrap_or(1)});
             let key = if eo.inline || ec.inline {
                 format!("{k}/{name}") // in-line tables are the IFD's own
             } else {
-                format!("{name}|{}|{}|{}|{}{highs}", at(&eo), at(&ec), base, prefix.iter().map(|b| format!("{b:02x}")).collect::<String>())
+                format!("{name}|{}|{}|{geometry}|{codec}|{}{highs}", at(&eo), at(&ec), prefix.iter().map(|b| format!("{b:02x}")).collect::<String>())
             };
             let parent = self.ifds[k].el;
             if let Some(&t) = by_key.get(&key) {
@@ -2116,7 +2110,7 @@ impl Tiff {
             let s = self.ir.struct_(parent, name, NO_INDEX, 0, None)?;
             by_key.insert(key, s);
             let shared = if prefix.is_empty() { None } else { Some(self.ir.share(&prefix)) };
-            let (plain, framed) = tile_forms(&base, shared);
+            let (plain, framed) = tile_forms(&geometry, &codec, shared);
             // one element a tile, not folded into runs: the mirror folds the tiles of a
             // table into one column run whose extents it reads from the table itself
             let mut units = Vec::with_capacity(offsets.len());
@@ -2126,13 +2120,13 @@ impl Tiff {
                     continue;
                 }
                 let form = match &framed {
-                    Some(fr) if c > 2 => fr.as_str(),
-                    _ => plain.as_str(),
+                    Some(fr) if c > 2 => fr,
+                    _ => &plain,
                 };
                 let e = self.ir.data(s, "", j as u64, 0, (o, c), form)?;
                 units.push(Unit::Held(e, framed.is_some() && c > 2));
                 if name == "strips" && self.chain.first() == Some(&k) && self.layout.as_ref().is_some_and(|l| l.imagej.as_ref().is_some_and(|ij| ij.plane_bytes.is_some())) {
-                    self.strips0.push((j as u64, o, c, form.to_string()));
+                    self.strips0.push((j as u64, o, c, form.clone()));
                 }
             }
             if offsets.len() == counts.len() {

@@ -1112,7 +1112,7 @@ impl Dicom {
         let pixel = Pixel { end: lay.end, eot_layout: lay.eot.is_some() };
         let (model, tail) = Translator::new(&self.b).model(img.start, img.enc, &pixel)?;
         let size = self.b.size;
-        let mut e = Emit { b: &self.b, ir: &mut self.ir, form: String::new() };
+        let mut e = Emit { b: &self.b, ir: &mut self.ir };
         let pixel_el = e.file(&img, &lay, tail)?;
         let trailing = (tail < size).then(|| Span { offset: tail, bytes: size - tail });
         self.facts = Some(describe(&img, &lay, pixel_el, model, trailing));
@@ -1426,7 +1426,6 @@ fn hard(e: Error) -> Fail {
 struct Emit<'a> {
     b: &'a Bytes,
     ir: &'a mut Ir,
-    form: String,
 }
 
 impl Emit<'_> {
@@ -1633,7 +1632,7 @@ impl Emit<'_> {
 
     /// A fragment sequence's items into `s` (the first, the Basic Offset Table, as
     /// `offset_table`); the top-level Pixel Data's fragments are data (`form`).
-    fn fragments(&mut self, s: u32, mut pos: u64, limit: u64, little: bool, data: Option<&str>) -> R<u64> {
+    fn fragments(&mut self, s: u32, mut pos: u64, limit: u64, little: bool, data: Option<&Form>) -> R<u64> {
         let e = order(little);
         let mut j: Option<u64> = None;
         loop {
@@ -1686,8 +1685,7 @@ impl Emit<'_> {
         let codec = json!({"transfer_syntax": img.syntax});
         let geometry = json!({"rows": img.rows, "columns": img.columns, "samples": img.spp, "bits_allocated": img.bits_allocated,
             "pixel_representation": u8::from(img.signed), "photometric": img.photometric});
-        self.form = crate::out::to_text(&json!({"geometry": geometry, "codec": codec, "recipe": [["src", 0, null]]}));
-        let form = self.form.clone();
+        let form = Form::whole(Some(geometry), Some(codec));
         if img.codec == "native" {
             let f = lay.frame_size;
             let first = self.ir.data(s, "frames/", 0, 0, (el.value, f), &form).map_err(hard)?;

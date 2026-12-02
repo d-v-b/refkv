@@ -13,6 +13,7 @@ import asyncio
 import bisect
 import concurrent.futures
 import dataclasses
+import functools
 import json
 import os
 import threading
@@ -246,10 +247,14 @@ class Parsed:
             raise KeyError(f"element {i} ({self._ir.path(i)!r}) has no data member {member!r}")
         return starts[member], lengths[member], forms[member]
 
+    @functools.cached_property
+    def _forms(self) -> list[str]:
+        """The IR's forms by id, kept: the core writes each one's text at every call."""
+        return self._ir.forms()
+
     def _form_text(self, form_id: int) -> str | None:
         """A form by its id, or None for the id of no form (the core's u32::MAX)."""
-        forms = self._ir.forms()
-        return forms[form_id] if 0 <= form_id < len(forms) else None
+        return self._forms[form_id] if 0 <= form_id < len(self._forms) else None
 
     def form(self, i: int, member: int | None = None) -> dict[str, Any] | None:
         """The form of element `i` (or of its data member `member`), parsed, or None (spec/conventions.md

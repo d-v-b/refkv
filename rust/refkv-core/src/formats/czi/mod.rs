@@ -38,6 +38,7 @@ pub use plan::bands;
 use crate::array::Place;
 use crate::infra::jpeg::{jpeg_frame_header, Head, JpegFrame};
 use crate::infra::fed::{Fed, Word};
+use crate::ir::transform::Transform;
 use crate::ir::*;
 use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
@@ -271,7 +272,7 @@ pub struct Czi {
     /// the attachment directory's entries, as the description holds them
     att_entries: Vec<description::Attachment>,
     /// data forms by (pixel type, compression, form flag, coded width, coded height)
-    forms: HashMap<(i32, i32, bool, u64, u64), String>,
+    forms: HashMap<(i32, i32, bool, u64, u64), Form>,
     /// what the parse asked for
     pub asked: sans::Asked,
     pub held_max: u64,
@@ -1210,14 +1211,9 @@ impl Czi {
                 // says (a JpgFile stream's being lossless, Zstd1's hi-lo packing); the data type
                 // and codecs are an output's (design/IR.md §2
                 // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-                let mut f = json!({
-                    "geometry": {"shape": shape, "pixel_type": e.pt, "compression": e.comp},
-                    "recipe": [["src", 0, null]],
-                });
-                if flag {
-                    f["codec"] = if e.comp == coding::JPEG { json!({"lossless": true}) } else { json!({"hi_lo_byte_unpacking": true}) };
-                }
-                let f = f.to_string();
+                let codec = if e.comp == coding::JPEG { json!({"lossless": true}) } else { json!({"hi_lo_byte_unpacking": true}) };
+                let geometry = json!({"shape": shape, "pixel_type": e.pt, "compression": e.comp});
+                let f = Form::whole(Some(geometry), flag.then_some(codec));
                 self.forms.insert(key, f.clone());
                 f
             }
@@ -1327,7 +1323,7 @@ impl Czi {
                 }
             }
             if kind == b"Zip-Comp" || kind == b"ZIP" {
-                self.ir.derived(s, "data", 0, (at, n), &format!("{{\"transform\":\"{}\"}}", crate::ir::transform::Transform::Gzip.name()))?;
+                self.ir.derived(s, "data", 0, (at, n), &Form::derived(Transform::Gzip))?;
             } else {
                 self.ir.value(s, "data", NO_INDEX, &format!("bytes[{n}]"), 0, (at, n), None)?;
             }

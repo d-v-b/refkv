@@ -247,10 +247,8 @@ impl Mrc {
             if let Some(k) = bits {
                 self.rules.check("gzip_packed", rules::env([("nx", num(dims[0] as f64)), ("bits", num(k as f64))]))?;
             }
-            let form = json!({"geometry": geometry,
-                              "codec": {"encoding": "gzip", "endian": endian, "skip": offset},
-                              "recipe": [["src", 0, null]]});
-            let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form.to_string())?;
+            let form = Form::whole(Some(geometry), Some(json!({"encoding": "gzip", "endian": endian, "skip": offset})));
+            let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form)?;
             // the key of the array's description is the stream
             self.reached = Some(reached(data, data, Some(offset)));
             let gzip = Gzip { skip: offset, head: h.raw.to_vec() };
@@ -263,8 +261,8 @@ impl Mrc {
         } else {
             None
         };
-        let form = json!({"geometry": geometry, "codec": {"endian": endian}, "recipe": [["src", 0, null]]});
-        let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &form.to_string())?;
+        let form = Form::whole(Some(geometry), Some(json!({"endian": endian})));
+        let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &form)?;
         // the key of the array's description is the header
         self.reached = Some(reached(header, data, None));
         self.facts = Some(describe(&h, (offset, total as u64), Elements { header: Some(header), extended, data }, None));
