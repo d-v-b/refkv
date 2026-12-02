@@ -106,7 +106,7 @@ TEMPLATES: dict[str, str] = {
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",  # the Python package's modules of the format
-    "js_tests": "formats/{p}/js",  # its JS tests (*.test.ts) and its pixel check against a reader (verify.py)
+    "js_tests": "formats/{p}/js",  # its JS tests (*.test.ts)
     "plan": "formats/{p}/plan.md",  # a large format's plan, written before its document (not a page of the site)
 }
 
@@ -273,7 +273,8 @@ class FixtureTree:
     """Fixtures by key, `<directory>/<path>`, as the manifests, the corpus and the proxy's `f/` URLs
     name them: each fixture directory by its name, wherever it is. The repository's is
     `fixture_tree()`; `FixtureTree.under(root)` is one laid out as `<root>/<directory>/`, with
-    files of its own at `<root>/<name>`, keyed by their names (as mutate.py writes). Serving and
+    files of its own at `<root>/<name>`, keyed by their names (a directory given to tools/compare.py's
+    `--fixtures` may hold some; mutate.py writes every mutant below its profile's directory). Serving and
     listing fixtures through it, never through one root directory, keeps a move of the fixtures (a
     change of `TEMPLATES["fixtures"]`) to this module."""
 

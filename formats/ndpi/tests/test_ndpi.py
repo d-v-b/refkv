@@ -11,11 +11,11 @@ import paths
 import pytest
 import tifffile
 import zarr
-from ir_helpers import REVISED, as_the_reference, assert_references_the_file, same_hierarchy
+from ir_helpers import REVISED, as_the_reference, assert_references_the_file, same_hierarchy, zarrified
 from outputs import built_in, ir_of
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
-from refkv._narrow import ndarray
+from refkv._narrow import at, mapping, ndarray, sequence, string
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected
 from refkv.zarrify import zarrify as shipped
@@ -211,6 +211,94 @@ def test_jpegxr_levels_are_their_streams_pixels(tmp_path):
                     want = np.moveaxis(want if want.ndim == 3 else want[..., None], -1, 0)
                     assert np.array_equal(region, want[:, :region.shape[1], :region.shape[2]]), key
         assert_references_the_file(out, data, tmp_path, f"{path.stem}.vzip")
+
+
+JPEGXR = 22610  # Hamamatsu's Compression for JPEG XR (tifffile's JPEGXR_NDPI)
+# the tags of level 0's acquisition the root's source metadata records (§5
+# <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
+ACQUISITION = {65434: "Fluorescence", 65451: "Wavelength", 65454: "ExposureTime"}
+
+
+def first_compression(path) -> int:
+    with tifffile.TiffFile(path) as tf:
+        return tf.pages.first.compression
+
+
+JPEGXR_FILES = [p for p in NDPIS if "reject" not in p.name and first_compression(p) == JPEGXR]
+
+
+@pytest.mark.parametrize("path", JPEGXR_FILES, ids=lambda p: p.name)
+def test_a_jpegxr_levels_type_samples_and_chunks_are_its_streams(path, tmp_path):
+    """§3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>: a JPEG XR level
+    (one a Magnification, its planes the streams of its first image) has the data type and samples
+    imagecodecs decodes its first stream to, and chunks of that stream's size, whatever its tags
+    say; §5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>: the
+    root's source metadata is level 0's acquisition tags, as tifffile reads them, and one channel's
+    label is the Fluorescence (`C0` without one)."""
+    _, root, _ = zarrified(path, tmp_path, "ndpi")
+    with tifffile.TiffFile(path) as tf, path.open("rb") as f:
+        images = [p for p in tf.pages if isinstance(p, tifffile.TiffPage) and p.tags[65421].value > 0]
+        levels = list({p.tags[65421].value: p for p in reversed(images)}.values())[::-1]
+        for li, page in enumerate(levels):
+            k = next(i for i, n in enumerate(page.databytecounts) if n > 0)
+            f.seek(page.dataoffsets[k])
+            stream = imagecodecs.jpegxr_decode(f.read(page.databytecounts[k]))
+            a = root.get_array(str(li))
+            assert (a.dtype, a.shape[0]) == (stream.dtype, 1 if stream.ndim == 2 else stream.shape[2]), li
+            assert a.chunks[-2:] == stream.shape[:2], li
+        want = {name: levels[0].tags[code].value for code, name in ACQUISITION.items() if code in levels[0].tags}
+    own = mapping(mapping(root.attrs["refkv_zarrified"]).get("ndpi", {}))
+    assert {name: own[name] for name in ACQUISITION.values() if name in own} == want
+    channels = sequence(at(root.attrs, "ome", "omero", "channels"))
+    if len(channels) == 1:
+        assert at(channels[0], "label") == want.get("Fluorescence", "C0")
+
+
+# tifffile's axes, by its letters (a page's samples are the channels)
+AXIS = {"Z": "z", "Y": "y", "X": "x", "S": "c"}
+# the slides whose levels are compared elsewhere than with tifffile, and where: a strip of one
+# 16-bit gray sample, which tifffile reads as three, against imagecodecs. (An `edge_` slide is
+# compared between the implementations, by tools/compare.py.)
+ELSEWHERE = {"ndpi_jpegxr_cy5.ndpi": "test_jpegxr_levels_are_their_streams_pixels"}
+COMPARED = [p for p in NDPIS if not p.name.startswith("edge_") and "reject" not in p.name and p.name not in ELSEWHERE]
+
+
+def focal_offset(page: tifffile.TiffPage) -> int:
+    return page.tags[65424].value
+
+
+@pytest.mark.parametrize("path", COMPARED, ids=lambda p: p.name)
+def test_every_level_reads_as_tifffile_reads_it(path, tmp_path):
+    """§3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>: the levels are
+    the images of a positive Magnification (65421) but those the root's `LeftOut` lists, one level a
+    Magnification, its planes by ascending focal offset (65424). Every level, read through
+    zarr-python, is its pages as tifffile reads them, of the same data type, a single sample the
+    `c` axis of length 1. The output references the file whole (`zarrified`)."""
+    _, g, _ = zarrified(path, tmp_path, "ndpi")
+    own = mapping(mapping(g.attrs["refkv_zarrified"]).get("ndpi", {}))
+    left_out = {at(e, "ifd") for e in sequence(own.get("LeftOut", []))}
+    ms = mapping(at(g.attrs, "ome", "multiscales", 0))
+    names = [string(at(a, "name")) for a in sequence(ms["axes"])]
+    by_magnification: dict[float, list[tifffile.TiffPage]] = {}
+    with tifffile.TiffFile(path) as tf:
+        for i, page in enumerate(tf.pages):
+            assert isinstance(page, tifffile.TiffPage)
+            if page.tags[65421].value > 0 and i not in left_out:
+                by_magnification.setdefault(page.tags[65421].value, []).append(page)
+        want = []
+        for pages in by_magnification.values():
+            # a level of one image needs no focal offset
+            ordered = sorted(pages, key=focal_offset) if len(pages) > 1 else pages
+            planes = [a if a.ndim == 3 else a[..., None] for a in (p.asarray() for p in ordered)]
+            want.append((np.stack(planes), "ZYXS") if len(planes) > 1 else (planes[0], "YXS"))
+    datasets = sequence(ms["datasets"])
+    assert len(datasets) == len(want)
+    for d, (data, axes) in zip(datasets, want, strict=True):
+        letters = [AXIS[a] for a in axes]
+        level = np.transpose(data, [letters.index(a) for a in names])
+        got = ndarray(g.get_array(string(at(d, "path")))[...])
+        assert got.dtype == level.dtype, at(d, "path")
+        assert np.array_equal(got, level), at(d, "path")
 
 
 FOCAL = {

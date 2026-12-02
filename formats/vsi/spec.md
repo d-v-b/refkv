@@ -1115,6 +1115,7 @@ It is a JSON object with these members:
 | `macro_ifd` | the second tag of the collection volume's `Default sample IFD` field (2016), an IFD's index; null without one |
 | `stacks` | the stacks of the tree ([§2.2](#22-stacks)), in its order, each an object below |
 | `tile_files` | the tile files read ([§9.2](#92-the-tile-files)), in the stacks' order, each an object below |
+| `ignored` | read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 
 An IFD is an object:
 

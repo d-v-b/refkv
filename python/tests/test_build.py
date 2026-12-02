@@ -19,7 +19,7 @@ import numpy as np
 import paths
 import pytest
 import tifffile
-from helpers import accepted_fixtures
+from helpers import accepted_fixtures, fixture_url, zarrified_fixture
 from outputs import zarrified
 
 import refkv
@@ -89,9 +89,12 @@ CASES = [
 ]
 
 
-def _resealed_differs(path: str, url: str | None, checksums: bool) -> list[str]:
+def _resealed_differs(path: str, url: str | None, checksums: bool,
+                      built: ReferenceStore | str | None = None) -> list[str]:
     """What differs between `seal` of `project`'s output of the input at `path` and the store
-    `zarrify` writes of it (none: the same), or the two outcomes, when either refuses it."""
+    `zarrify` writes of it (none: the same), or the two outcomes, when either refuses it; `built`
+    the store, or `Rejected: <message>`, `zarrify` gave already, if it has
+    (helpers.zarrified_fixture)."""
     try:
         with read(path, url, checksums=checksums) as p:
             pr = project(p)
@@ -101,10 +104,11 @@ def _resealed_differs(path: str, url: str | None, checksums: bool) -> list[str]:
         resealed: ReferenceStore | str = f"Rejected: {e}"
     else:
         resealed = store
-    try:
-        built: ReferenceStore | str = zarrify(path, url, checksums=checksums)
-    except Rejected as e:
-        built = f"Rejected: {e}"
+    if built is None:
+        try:
+            built = zarrify(path, url, checksums=checksums)
+        except Rejected as e:
+            built = f"Rejected: {e}"
     if isinstance(resealed, str) or isinstance(built, str):
         return [] if resealed == built else [str(resealed), str(built)]
     return [what for what, a, b in [
@@ -126,12 +130,15 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
 
 
 def test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture():
-    """As above, for every fixture its profile accepts (`helpers.accepted_fixtures`; a store by its
-    own `file:` URL), without checksums: the whole corpus, so that the built-in output and the
-    re-sealed one cannot drift apart for an input no case above names. A fixture whose projection
-    refuses it (a TIFF predictor the convention does not read) is refused alike by both."""
-    differ = {paths.fixture_key(path): d for path, _ in accepted_fixtures()
-              if (d := _resealed_differs(str(path), None, False))}
+    """As above, for every fixture its profile accepts (`helpers.accepted_fixtures`, each named by
+    `helpers.fixture_url`, whose store `zarrify` writes the session shares: `zarrified_fixture`),
+    without checksums: the whole corpus, so that the built-in output and the re-sealed one cannot
+    drift apart for an input no case above names. A fixture whose projection refuses it (a TIFF
+    predictor the convention does not read) is refused alike by both."""
+    keys = [paths.fixture_key(path) + ("/" if path.is_dir() else "") for path, _ in accepted_fixtures()]
+    differ = {key: d for key in keys
+              if (d := _resealed_differs(str(paths.fixture(key.removesuffix("/"))), fixture_url(key), False,
+                                         zarrified_fixture(key)))}
     assert len(accepted_fixtures()) > 1000
     assert differ == {}
 

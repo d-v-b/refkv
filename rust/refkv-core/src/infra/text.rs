@@ -122,3 +122,31 @@ pub fn base64(b: &[u8]) -> String {
     }
     s
 }
+
+/// The bytes of a base64 string (RFC 4648 §4, with padding).
+pub fn from_base64(s: &str) -> Option<Vec<u8>> {
+    let digits = s.trim_end_matches('=');
+    if s.len() % 4 != 0 || s.len() - digits.len() > 2 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let (mut bits, mut have) = (0u32, 0u32);
+    for c in digits.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        bits = bits << 6 | u32::from(v);
+        have += 6;
+        if have >= 8 {
+            have -= 8;
+            out.push((bits >> have) as u8);
+            bits &= (1 << have) - 1;
+        }
+    }
+    Some(out)
+}

@@ -4,30 +4,26 @@ object of the listing referenced whole (under `refkv_source/objects/` when no ot
 listed as empty on `refkv_source`'s source metadata.
 
 Equivalence with the frozen reference (python/tests/reference/test_zarrify_zarr2.py) and the
-browser zarrifier is checked by tools/compare.py, and pixel correctness against
-zarr-python's Zarr v2 reader by formats/zarr2/js/verify.py.
+browser zarrifier is checked by tools/compare.py. Every accepted store's arrays are read against
+zarr-python's own Zarr v2 reader (zarr2_reading.py), and its objects read back byte for byte.
 """
 
 import json
 import zipfile
 from pathlib import Path
 
-import numpy as np
 import paths
 import pytest
-import zarr
-from ir_helpers import unreferenced
+from ir_helpers import store_source_problems, unreferenced
 from outputs import zarrified as zarrify  # the profile output, not the store
-from proxy import Proxy
 from refkv_reference._legacy_common import declare  # the shipped names, as the Python twin wrote them
-from zarr.storage import LocalStore
+from zarr2_reading import zarr_v2_problems
 
-import refkv.zarr
-from refkv._narrow import at, mapping, ndarray, sequence, string
+from refkv._narrow import at, mapping, sequence, string
 from refkv.host import object_url
-from refkv.policy import Policy
 
 FIXTURES = paths.of("zarr2").fixtures
+ACCEPTED = sorted(p for p in FIXTURES.iterdir() if p.is_dir() and "reject" not in p.name)
 URL = "https://data.test/zarr2/{}/"
 
 LE = {"name": "bytes", "configuration": {"endian": "little"}}
@@ -322,43 +318,26 @@ def test_a_trailing_axis_adds_to_the_shape_and_the_chunk_keys():
     assert metadata("struct") == {"fill_value": "AAAAAAAA"}
 
 
-@pytest.mark.parametrize("name", ["zarr2_types", "zarr2_codecs"])
-def test_the_arrays_read_as_zarr_python_reads_the_zarr_v2_store(name, tmp_path):
-    """Each array, through the core's Zarr v3 hierarchy and zarr-python's codecs, against
-    zarr-python's own Zarr v2 reading of the store."""
-    base = Proxy(FIXTURES, tmp_path).base
-    policy = Policy(allow_private_hosts=True)
-    _, out = zarrify(f"{base}f/{name}/", policy=policy)
+@pytest.mark.parametrize("store", ACCEPTED, ids=lambda p: p.name)
+def test_the_arrays_read_as_zarr_python_reads_the_zarr_v2_store(store, tmp_path):
+    """Each array of every accepted store, through the core's Zarr v3 hierarchy and zarr-python's
+    codecs, against zarr-python's own Zarr v2 reading of the store: the same data type, shape,
+    values and fill value (zarr2_reading.py)."""
+    _, out = zarrify(str(store))
     assert out.store
-    root = zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
-    copy = tmp_path / name
-    (copy).mkdir()
-    for f in (FIXTURES / name).rglob("*"):
-        if f.is_file():
-            to = copy / f.relative_to(FIXTURES / name)
-            to.parent.mkdir(parents=True, exist_ok=True)
-            to.write_bytes(f.read_bytes())
-            if to.name == ".zarray" and to.parent.name == "lz4_extra":
-                # numcodecs takes no member it does not know, and it does not change how chunks decode
-                z = json.loads(to.read_text())
-                del z["compressor"]["writer"]
-                to.write_text(json.dumps(z))
-    for path, array in root.arrays():
-        # zarr-python 3 refuses a complex fill of one number, which zarr-python 2 reads; no chunks here
-        if path in ("refkv_source", "complex_number_fill"):
-            continue
-        got = ndarray(array[...])
-        if path == "struct_nested":  # zarr-python's Zarr v2 reader does not take a nested structure
-            want = np.frombuffer((copy / path / "0").read_bytes(), dtype=[("p", [("x", ">i2")]), ("q", "u1")])
-        else:
-            want = ndarray(zarr.open_array(LocalStore(copy, read_only=True), path=path, mode="r", zarr_format=2)[...])
-        if want.dtype.kind in "SV" and not want.dtype.names:  # its bytes, as a last axis
-            want = np.frombuffer(want.tobytes(), "u1").reshape(got.shape)
-        if got.dtype.kind in "TO":  # zarr-python's own string types
-            got, want = got.astype(object), want.astype(object)
-        assert got.shape == want.shape, path
-        assert got.dtype.names == want.dtype.names, path
-        assert np.array_equal(got, want, equal_nan=got.dtype.kind in "fcmM"), path
+    assert zarr_v2_problems(out, store, tmp_path) == []
+
+
+@pytest.mark.parametrize("store", ACCEPTED, ids=lambda p: p.name)
+def test_every_object_of_the_store_is_kept(store, tmp_path):
+    """The archive of every accepted store references each object whole, keeps each other object
+    byte for byte under refkv_source/objects/ at its escaped key, where no Zarr node opens, and
+    lists exactly the empty objects and no ignored key (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>; a directory's
+    listing has no key to ignore)."""
+    _, out = zarrify(str(store))
+    assert out.store
+    assert store_source_problems(out, store, tmp_path) == []
 
 
 def test_an_array_that_cannot_be_presented_is_left_out_and_recorded(tmp_path):

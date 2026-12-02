@@ -250,16 +250,17 @@ slides with several focal planes or optical paths.
 
 ## How it's verified
 
-`formats/dicom/js/verify.py` zarrifies 81 synthetic DICOM files (including
-inputs to reject) with the browser code, reads them back through `python/src/refkv`
-and zarr-python, and compares the pixels with pydicom. `compare.py` checks
+`formats/dicom/tests/test_dicom.py` zarrifies the synthetic DICOM files the
+profile accepts, reads them back through zarr-python, and compares the pixels
+with pydicom (and imagecodecs, for the encapsulated frames);
+`python/tests/ir/test_rejects.py` checks that the inputs to reject are
+rejected. `compare.py` checks
 that the Python and browser outputs are equivalent on those files and on the
 21 public files of
 [corpus.txt](../conformance/corpus.txt):
 pydicom's test files, four JPEG Lossless files from pydicom's pylibjpeg-data,
 and six whole-slide levels from the IDC, with JPEG, JPEG 2000 and native
-tiles. `formats/dicom/tests/test_dicom.py` compares the lossless JPEG fixtures'
-pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
+tiles.
 
 - Profile: [formats/dicom/spec.md](../../../formats/dicom/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/dicom/](../../../rust/refkv-core/src/formats/dicom/)

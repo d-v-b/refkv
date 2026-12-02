@@ -1,5 +1,9 @@
-"""vzip writer (spec §9
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#9-writing>)."""
+"""vzip writer (spec/bindings/vzip.md §14
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#14-writing-a-vzip-archive>):
+revision 7's, with revision 11's zip64 end records in every archive (§10.2
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#102-zip64>) and revision 9's
+recorded revision in the source table. It writes no large entry: an entry of 4 GiB or more is
+refused."""
 
 import struct
 import zlib
@@ -17,6 +21,7 @@ EOCD_SIG = 0x06054B50
 Z64_EOCD_SIG = 0x06064B50
 Z64_LOC_SIG = 0x07064B50
 FLAG_UTF8 = 0x0800
+REVISION = 12  # the revision of spec/refkv.md this writer records (§5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>)
 INT64_MIN = -(1 << 63)
 INT64_MAX = (1 << 63) - 1
 
@@ -227,7 +232,7 @@ def build(entries, sources, page_size=None, mirror=True):
             add_entry(e)
 
     st = pb.encode_source_table([
-        pb.encode_source(s.kind, s.value, s.size, s.etag, s.mnf) for s in sources])
+        pb.encode_source(s.kind, s.value, s.size, s.etag, s.mnf) for s in sources], REVISION)
     st_body = _deflate(st)
     sources_off = add(b"__vz__/sources", 8, st_body, len(st), zlib.crc32(st))
     sources_size = len(st_body)
@@ -269,12 +274,11 @@ def build(entries, sources, page_size=None, mirror=True):
     cd_size = len(cd_bytes)
     n = len(cd)
     comment = b"vzip/0" + struct.pack("<QQ", sources_off, sources_size) + comment_extra
-    if n >= 0xFFFF or cd_size >= 0xFFFFFFFF or cd_off >= 0xFFFFFFFF:
-        z64off = len(out)
-        out.extend(struct.pack("<IQHHIIQQQQ", Z64_EOCD_SIG, 44, 45, 45, 0, 0, n, n, cd_size, cd_off))
-        out.extend(struct.pack("<IIQI", Z64_LOC_SIG, 0, z64off, 1))
-    out.extend(struct.pack("<IHHHHIIH", EOCD_SIG, 0, 0,
-                           min(n, 0xFFFF), min(n, 0xFFFF),
-                           min(cd_size, 0xFFFFFFFF), min(cd_off, 0xFFFFFFFF), len(comment)))
+    # the zip64 end records, whatever the archive's size, and an end record whose counts, size
+    # and offset are all ones
+    z64off = len(out)
+    out.extend(struct.pack("<IQHHIIQQQQ", Z64_EOCD_SIG, 44, 45, 45, 0, 0, n, n, cd_size, cd_off))
+    out.extend(struct.pack("<IIQI", Z64_LOC_SIG, 0, z64off, 1))
+    out.extend(struct.pack("<IHHHHIIH", EOCD_SIG, 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, len(comment)))
     out.extend(comment)
     return bytes(out)

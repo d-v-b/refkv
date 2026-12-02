@@ -177,9 +177,10 @@ and dimensions 6 and 7 (CIFTI).
 
 ## How it's verified
 
-`formats/nifti/js/verify.py` zarrifies 88 synthetic NIfTI files (including
-inputs to reject) with the browser code, reads them back through `python/src/refkv`
-and zarr-python, and compares the values with nibabel's unscaled data.
+`formats/nifti/tests/test_nifti_nibabel.py` zarrifies the synthetic NIfTI files,
+reads them back through zarr-python, and compares the values with nibabel's
+unscaled data and the root's source metadata with nibabel's reading of the
+header; `python/tests/ir/test_rejects.py` checks the inputs to reject.
 `compare.py` checks that the Python and browser outputs are equivalent on
 those files and on the 12 public files of
 [corpus.txt](../conformance/corpus.txt)

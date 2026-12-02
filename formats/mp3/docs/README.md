@@ -171,14 +171,13 @@ bitrates, and files whose frames change sample rate, version or channel count.
 
 ## How it's verified
 
-`formats/mp3/js/verify.py` zarrifies the synthetic MP3 files (including
-inputs to reject) with the browser code, reads them back through
-`python/src/refkv`, zarr-python and the `refkv.stream` codec, and compares
-every sample with its decoder's decoding of the whole stream (exactly) and
-with the ffmpeg command line's 16-bit output (within one unit, where the
-generator stored it).
-`formats/mp3/tests/test_mp3.py` does the same through Python, with chunks of
-4 frames so that every file has several chunks and lead-ins. `compare.py`
+`formats/mp3/tests/test_mp3.py` zarrifies the synthetic MP3 files with the
+Python host, reads them back through `python/src/refkv`, zarr-python and
+the `refkv.stream` codec, and compares every sample with its decoder's
+decoding of the whole stream (exactly) and with the ffmpeg command line's
+16-bit output (within one unit, where the generator stored it), in chunks
+of the profile's size and of 4 frames, so that every file has several
+chunks and lead-ins. `compare.py`
 checks that the Python and browser outputs are equivalent on those files
 and on the public file of
 [corpus.txt](../conformance/corpus.txt).

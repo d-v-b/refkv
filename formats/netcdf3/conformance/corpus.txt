@@ -1,5 +1,5 @@
 # url|name|no-ref of the public netCDF3 files in the corpus (the frozen reference has no netCDF3 profile, so each
-# compares py with web alone; formats/netcdf3/js/verify.py compares them with netCDF-C, given a directory of them).
+# compares py with web alone).
 # netcdfc_*: netCDF-C's own test files (its BSD-style license), pinned to commit 69d79a91d4f6: every type of CDF-1 and
 # CDF-2, record and fixed-size variables, a name with a trailing NUL (ref_nctest_classic), 367 variables of 10
 # records (ref_nccopy3_subset), and bad_cdf5_begin, a CDF-5 file whose variable runs past its end, which netCDF-C

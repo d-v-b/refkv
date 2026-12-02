@@ -1,8 +1,19 @@
-"""vzip reader (spec §3
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#3-zip-container>, §4
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#4-entries>, §7
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#7-page-index-optional>, §8
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#8-reading>)."""
+"""vzip reader of revision 12: the ZIP binding (spec/bindings/vzip.md §10
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#10-zip-container>, §11
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#11-entries>, §12
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#12-page-index-optional>, §13
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#13-reading-a-vzip-archive>)
+and the reading of reference values (spec/refkv.md §4
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#4-messages>, §5
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>, §6
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#6-reading>).
+
+Written from revision 7, and brought to revision 12 for what reading a local archive needs: the
+zip64 end records in every archive and large entries (revision 11), range checksums and the
+recorded revision (revision 9), the limits of the reader policy's rules 4 to 6 (revisions 9 and
+11.6), and URI resolution (revision 12, uri.py). It does not apply the policy's rules 1 to 3 and
+7 (which schemes and hosts a source may name): it reads `file`, `http` and `https` sources from
+any host."""
 
 import bisect
 import os
@@ -29,11 +40,22 @@ ID_CONCAT = 0x7A77
 MAX_PAYLOAD = 65519
 MAX64 = (1 << 64) - 1
 
-# Documented resource limit (spec §10
-# <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#10-security-considerations>):
-# a single request (window of a value,
-# inflated body, or HTTP response body) may use at most this many bytes.
+U32 = 0xFFFFFFFF
+
+# Documented resource limits (spec/refkv.md §6.7
+# <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>, §8
+# <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#8-security-considerations>):
+# a single request (window of a value, inflated body of a bytes entry, or HTTP response body) may
+# use at most DEFAULT_LIMIT bytes (a request error);
 DEFAULT_LIMIT = 1 << 30
+# the source table and the page index, inflated, at most OPEN_LIMIT bytes (rule 6; an archive error);
+OPEN_LIMIT = 256 << 20
+# a source table at most MAX_SOURCES sources (rule 4; an archive error);
+MAX_SOURCES = 1 << 22
+# one get of a reference at most MAX_READS reads of url sources, and at most MAX_BYTES bytes
+# fetched and MAX_BYTES bytes built from (rule 5; a request error, before any source is read).
+MAX_READS = 1024
+MAX_BYTES = 1 << 31
 
 ETAG_RE = re.compile(rb'"[\x21\x23-\x7e]*"')
 
@@ -154,10 +176,11 @@ class Entry:
 
 
 def analyze(rec):
-    """Classify a record and compute its body location; raises entry errors (§4.1
-    <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#41-classification>,
-    §3.2 <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#32-zip64>, §8.4
-    <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#84-errors>)."""
+    """Classify a record and compute its body location; raises entry errors (§11.1
+    <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#111-classification>, §10.1
+    <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#101-structure> rule 7, §10.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#102-zip64>, §13.3
+    <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#133-errors>)."""
     blocks = []
     ex = rec.extra
     pos = 0
@@ -175,42 +198,76 @@ def analyze(rec):
     z64 = [b for b in blocks if b[0] == 0x0001]
     if len(z64) > 1:
         raise _entry("record has more than one ZIP64 extra block")
-    if rec.csize == 0xFFFFFFFF or rec.usize == 0xFFFFFFFF:
-        raise _entry("record has a size field of 0xFFFFFFFF")
+    block = z64[0][1] if z64 else None
+    if (rec.usize == U32) != (rec.csize == U32):
+        raise _entry("record has exactly one size field of 0xFFFFFFFF")
+    large = rec.usize == U32  # both size fields are all ones: the sizes are in the ZIP64 block
+    usize, csize, at = rec.usize, rec.csize, 0
+    if large:
+        if block is None or len(block) < 16:
+            raise _entry("large entry without the sizes in a ZIP64 extra block")
+        usize, csize = struct.unpack_from("<QQ", block, 0)
+        at = 16
     off = rec.offset
-    if off == 0xFFFFFFFF:
-        if not z64 or len(z64[0][1]) < 8:
+    if off == U32:
+        if block is None or len(block) < at + 8:
             raise _entry("local header offset is 0xFFFFFFFF without a ZIP64 offset")
-        off = struct.unpack_from("<Q", z64[0][1], 0)[0]
+        off = struct.unpack_from("<Q", block, at)[0]
     if rec.flags & 1:
         raise _entry("entry is encrypted")
     if rec.method not in (0, 8):
         raise _entry(f"unsupported compression method {rec.method}")
+    # a large entry's local header has the 20-byte ZIP64 field (§10.1 rule 4)
+    body = off + 30 + len(rec.name) + (20 if large else 0)
     if refs:
         if rec.method != 0:
             raise _entry(f"reference entry uses method {rec.method}")
-        return Entry("reference", 0, off + 30 + len(rec.name), rec.csize, rec.usize,
-                     refs[0][0], refs[0][1])
-    return Entry("bytes", rec.method, off + 30 + len(rec.name), rec.csize, rec.usize)
+        if large:
+            raise _entry("reference entry is large")
+        return Entry("reference", 0, body, csize, usize, refs[0][0], refs[0][1])
+    if large and rec.method != 0:
+        raise _entry(f"large entry uses method {rec.method}")
+    return Entry("bytes", rec.method, body, csize, usize)
 
 
 class Part:
-    __slots__ = ("data", "length", "offset", "size", "source")
+    __slots__ = ("crc", "data", "length", "offset", "size", "source")
 
-    def __init__(self, source, offset, length, data):
+    def __init__(self, source, offset, length, data, crc=None):
         self.source = source
         self.offset = offset
         self.length = length
         self.data = data
+        self.crc = crc
         self.size = len(data) if data is not None else length
 
 
+def _crc32c_table():
+    table = []
+    for n in range(256):
+        c = n
+        for _ in range(8):
+            c = (c >> 1) ^ 0x82F63B78 if c & 1 else c >> 1
+        table.append(c)
+    return table
+
+
+_CRC32C = _crc32c_table()
+
+
+def crc32c(data):
+    """The CRC-32C (Castagnoli, RFC 3720 §B.4) of `data` (spec/refkv.md §4.2)."""
+    c = 0xFFFFFFFF
+    for b in data:
+        c = _CRC32C[(c ^ b) & 0xFF] ^ (c >> 8)
+    return c ^ 0xFFFFFFFF
+
+
 def decode_payload(ref_id, payload, nsources):
-    """Decode and check a reference payload (§4.3
-    <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#43-reference-entries>,
-    §5.2 <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#52-range>, §5.3
-    <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#53-concat>). Raises
-    payload errors."""
+    """Decode and check a reference payload (spec/bindings/vzip.md §11.3
+    <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#113-reference-entries>, spec/refkv.md §4.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>, §4.3
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#43-concat>). Raises payload errors."""
     if len(payload) > MAX_PAYLOAD:
         raise _payload(f"reference payload is {len(payload)} bytes, more than {MAX_PAYLOAD}")
     try:
@@ -224,16 +281,18 @@ def decode_payload(ref_id, payload, nsources):
     total = 0
     for r in map(mapping, ranges):
         src, off, ln = integer(r.get("source", 0)), integer(r.get("offset", 0)), integer(r.get("length", 0))
-        data = r.get("data")
+        data, crc = r.get("data"), r.get("crc32c")
         if data is not None:
             if src or off or ln:
                 raise _payload("literal range has non-zero source/offset/length")
+            if crc is not None:
+                raise _payload("literal range has a crc32c")
         else:
             if src >= nsources:
                 raise _payload(f"range source {src} out of bounds ({nsources} sources)")
             if off + ln > MAX64:
                 raise _payload("range offset + length exceeds 2^64-1")
-        p = Part(src, off, ln, data)
+        p = Part(src, off, ln, data, crc)
         total += p.size
         parts.append(p)
     if total > MAX64:
@@ -315,8 +374,8 @@ class Archive:
     def _within(self, off, size):
         return off + size <= self.file_size
 
-    # ------------------------------------------------------------ open (§8.1
-    # <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#81-opening>)
+    # ------------------------------------------------------------ open (§13.1
+    # <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#131-opening>)
 
     def _open(self):
         fs = self.file_size
@@ -332,9 +391,7 @@ class Archive:
                 eocd, clen = fs - 44, 22
         if eocd is None:
             raise _arch("not a vzip archive: no end of central directory record with a vzip comment")
-        rec = self._pread(eocd, 22 + clen)
-        (_sig, _d, _cd, n_disk, n_total, cd_size, cd_off, _cl) = struct.unpack_from("<IHHHHIIH", rec)
-        comment = rec[22:]
+        comment = self._pread(eocd + 22, clen)
         if comment[:5] != b"vzip/":
             raise _arch("not a vzip archive: comment does not start with vzip/")
         if comment[5:6] != b"0":
@@ -344,21 +401,23 @@ class Archive:
         if self.paged:
             self.index_offset, self.index_size = struct.unpack_from("<QQ", comment, 22)
 
-        if n_disk == 0xFFFF or n_total == 0xFFFF or cd_size == 0xFFFFFFFF or cd_off == 0xFFFFFFFF:
-            if eocd < 20:
-                raise _arch("zip64 end of central directory locator missing")
-            loc = self._pread(eocd - 20, 20)
-            lsig, _ldisk, z64off, _ndisks = struct.unpack("<IIQI", loc)
-            if lsig != Z64_LOC_SIG:
-                raise _arch("zip64 end of central directory locator missing")
-            if not self._within(z64off, 56):
-                raise _arch("zip64 end of central directory record outside the file")
-            z = self._pread(z64off, 56)
-            (zsig, zsize, _vm, _vn, _dk, _cdk, _n1, _n2, cd_size, cd_off) = struct.unpack("<IQHHIIQQQQ", z)
-            if zsig != Z64_EOCD_SIG:
-                raise _arch("bad zip64 end of central directory record signature")
-            if zsize != 44:
-                raise _arch(f"zip64 end of central directory record size is {zsize}, not 44")
+        # every archive has the zip64 end records, and the directory's size and offset are the
+        # zip64 record's; the end record's counts, size and offset are ignored (§10.2
+        # <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#102-zip64>)
+        if eocd < 20:
+            raise _arch("zip64 end of central directory locator missing")
+        loc = self._pread(eocd - 20, 20)
+        lsig, _ldisk, z64off, _ndisks = struct.unpack("<IIQI", loc)
+        if lsig != Z64_LOC_SIG:
+            raise _arch("zip64 end of central directory locator missing")
+        if not self._within(z64off, 56):
+            raise _arch("zip64 end of central directory record outside the file")
+        z = self._pread(z64off, 56)
+        (zsig, zsize, _vm, _vn, _dk, _cdk, _n1, _n2, cd_size, cd_off) = struct.unpack("<IQHHIIQQQQ", z)
+        if zsig != Z64_EOCD_SIG:
+            raise _arch("bad zip64 end of central directory record signature")
+        if zsize != 44:
+            raise _arch(f"zip64 end of central directory record size is {zsize}, not 44")
         if not self._within(cd_off, cd_size):
             raise _arch("central directory lies outside the file")
         self.cd_off, self.cd_size = cd_off, cd_size
@@ -367,13 +426,13 @@ class Archive:
         if not self._within(self.sources_offset, self.sources_size):
             raise _arch("__vz__/sources body lies outside the file")
         self.sources_raw = inflate_clean(self._pread(self.sources_offset, self.sources_size),
-                                         None, self.limit, "archive")
+                                         None, OPEN_LIMIT, "archive")
         self.sources = self._parse_sources(self.sources_raw)
         if self.paged:
             if not self._within(self.index_offset, self.index_size):
                 raise _arch("__vz__/index body lies outside the file")
             self.index_raw = inflate_clean(self._pread(self.index_offset, self.index_size),
-                                           None, self.limit, "archive")
+                                           None, OPEN_LIMIT, "archive")
             self._parse_index(self.index_raw)
         else:
             self.index_raw = None
@@ -394,7 +453,10 @@ class Archive:
         except pb.MalformedError as e:
             raise _arch(f"source table is malformed: {e}") from e
         out = []
-        for i, s in enumerate(map(mapping, sequence(t.get("sources", []), "sources"))):
+        listed = sequence(t.get("sources", []), "sources")
+        if len(listed) > MAX_SOURCES:
+            raise _arch(f"source table has {len(listed)} sources, more than {MAX_SOURCES}")
+        for i, s in enumerate(map(mapping, listed)):
             kind = s.get("kind")
             if kind is None:
                 raise _arch(f"source {i} has no kind")
@@ -446,13 +508,15 @@ class Archive:
             m = p.get("method", 0)
             if m not in (0, 8):
                 raise _arch(f"page index is malformed: pinned method {m}")
-            doff, csize = p.get("data_offset", 0), p.get("csize", 0)
+            doff, csize, size = p.get("data_offset", 0), p.get("csize", 0), p.get("size", 0)
+            if (integer(size) >= U32 or integer(csize) >= U32) and m != 0:
+                raise _arch("page index is malformed: a pinned large entry is not STORED")
             if not self._within(doff, csize):
                 raise _arch("page index is malformed: pinned body lies outside the file")
-            self.pinned[k] = Entry("bytes", m, doff, csize, p.get("size", 0))
+            self.pinned[k] = Entry("bytes", m, doff, csize, size)
 
-    # ------------------------------------------------------------ lookup (§7.2
-    # <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#72-lookup>)
+    # ------------------------------------------------------------ lookup (§12.2
+    # <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#122-lookup>)
 
     def _page(self, i):
         c = self._page_cache.get(i)
@@ -511,8 +575,8 @@ class Archive:
             raise VzError("request", "request exceeds the resource limit")
         return self._pread(e.body_off + a, b - a)
 
-    # ------------------------------------------------------------ operations (§8.2
-    # <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#82-operations>)
+    # ------------------------------------------------------------ operations (§13.2
+    # <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#132-operations>)
 
     @staticmethod
     def _key_bytes(key):
@@ -584,26 +648,66 @@ class Archive:
                             keys.add(name)
         return [k.decode("utf-8") for k in sorted(keys)]
 
-    # ------------------------------------------------------------ references (§8.3
-    # <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#83-resolving-a-reference>)
+    # ------------------------------------------------------------ references (spec/refkv.md §6.3
+    # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#63-resolving-a-reference>)
 
     def _get_reference(self, e, req):
         parts, n = decode_payload(e.ref_id, e.payload, len(self.sources))
         a, b = window(n, req)
         if b - a > self.limit:
             raise VzError("request", f"request of {b - a} bytes exceeds the resource limit")
-        out = bytearray()
+        needed = []  # (part, i, j): the part's bytes [i, j) of the window, of each range it overlaps
         pos = 0
         for part in parts:
             lo, hi = max(a, pos), min(b, pos + part.size)
             if lo < hi:
-                i, j = lo - pos, hi - pos
-                if part.data is not None:
-                    out += part.data[i:j]
-                else:
-                    out += self._read_source(part.source, part.offset + i, part.offset + j)
+                needed.append((part, lo - pos, hi - pos))
             pos += part.size
+        self._check_get_limits(needed)
+        out = bytearray()
+        for part, i, j in needed:
+            if part.data is not None:
+                out += part.data[i:j]
+            elif part.crc is not None:  # read whole, and checked before any byte is returned
+                whole = self._read_source(part.source, part.offset, part.offset + part.length)
+                if crc32c(whole) != part.crc:
+                    raise _res(f"source {part.source}: the range's bytes do not match its crc32c")
+                out += whole[i:j]
+            else:
+                out += self._read_source(part.source, part.offset + i, part.offset + j)
         return bytes(out)
+
+    def _check_get_limits(self, needed):
+        """Rule 5 of the reader policy (spec/refkv.md §6.7
+        <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>):
+        a request error, before any source is read, for a get that would make more than MAX_READS
+        reads of url sources (this reader combines none), or fetch or build its value from more
+        than MAX_BYTES bytes. A `key` source whose entry is DEFLATE-compressed is held whole, once
+        a get."""
+        reads = fetched = built = 0
+        held = set()
+        for part, i, j in needed:
+            span = part.length if part.data is None and part.crc is not None else j - i
+            built += span
+            if part.data is not None:
+                continue
+            src = self.sources[part.source]
+            if src.kind == "url":
+                reads += 1
+                fetched += span
+            elif src.kind == "key" and part.source not in held:
+                kb = src.value.encode("utf-8")
+                try:
+                    entry = None if kb in FORMAT_KEYS else self._lookup(kb)
+                except VzError:
+                    entry = None  # the read reports it
+                if entry is not None and entry.kind == "bytes" and entry.method == 8:
+                    held.add(part.source)
+                    fetched += max(entry.usize, entry.csize)
+        if reads > MAX_READS:
+            raise VzError("request", f"the get needs {reads} reads, more than {MAX_READS}")
+        if fetched > MAX_BYTES or built > MAX_BYTES:
+            raise VzError("request", f"the get needs more than {MAX_BYTES} bytes")
 
     def _read_source(self, idx, start, end):
         src = self.sources[idx]

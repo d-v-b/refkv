@@ -181,8 +181,10 @@ new-format format:
     uv run --no-project python tools/new_format.py "{{format}}"
 
 # Run the spec/bindings/vzip.md conformance suite against the three independent implementations
+# (conformance/impls/README.md). It fails on a failure that conformance/vzip/known_gaps.json does not
+# list, and on a gap listed there that no longer fails
 conformance out="conformance/results/latest": impls::build
-    uv run python conformance/vzip/run.py --out {{out}} \
+    uv run python conformance/vzip/run.py --out {{out}} --known-gaps conformance/vzip/known_gaps.json \
         --impl rust=conformance/impls/rust/vzip --impl typescript=conformance/impls/typescript/vzip --impl python=conformance/impls/python/vzip
 
 # Run the spec/bindings/phkv.md conformance suite (conformance/phkv/HARNESS.md): the reference
@@ -190,23 +192,30 @@ conformance out="conformance/results/latest": impls::build
 # sources, with the reference writing its own sections stored, then DEFLATE-compressed; then both with
 # Zstandard sections, which the JavaScript one cannot read (a listed gap), the reference's default.
 # Known gaps are in conformance/phkv/known_gaps.json and known_gaps_zstd.json.
+# The JavaScript one reads the URI code's wasm, which `js::wasm` builds.
 # (On Windows, add --no-files to each run: the oracle's file: URLs are POSIX's.)
-conformance-phkv out="conformance/results/phkv":
+# Each run starts even if one before it failed, so that a failing night still reports all three;
+# the recipe fails if any did.
+conformance-phkv out="conformance/results/phkv": js::wasm
+    #!/usr/bin/env bash
+    set -uo pipefail
+    status=0
     uv run python conformance/phkv/run.py --out {{out}}/stored --known-gaps conformance/phkv/known_gaps.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec none" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec none" \
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
-        --no-file-sources js
+        --no-file-sources js || status=1
     uv run python conformance/phkv/run.py --out {{out}}/deflate --known-gaps conformance/phkv/known_gaps.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec deflate" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec deflate" \
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
-        --no-file-sources js
+        --no-file-sources js || status=1
     uv run python conformance/phkv/run.py --out {{out}}/zstd --known-gaps conformance/phkv/known_gaps_zstd.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts" \
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
-        --no-file-sources js
+        --no-file-sources js || status=1
+    exit $status
 
 # Regenerate the synthetic files and stores in formats/<format>/fixtures: every generator
 # formats/<format>/generators/write_*.py but those with a line `# fixtures: on demand`, which need
@@ -301,17 +310,6 @@ examples-standalone dir="examples-out":
     done
     if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
 
-# Check the browser zarrifier's pixels against an independent reader, for every format that has
-# one: every formats/<format>/js/verify.py (each says which reader it needs)
-verify:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    for v in $({{paths}} js_tests '*')/verify.py; do uv run python "$v"; done
-
-# Check one format's pixels: formats/<format>/js/verify.py
-verify-of format:
-    uv run python "$({{paths}} js_tests {{format}})/verify.py"
-
 # Store one virtual dataset as kerchunk JSON, kerchunk Parquet, Icechunk and vzip, and read each over HTTP (see design/comparison/README.md)
 compare-formats *args:
     uv run python design/comparison/compare.py {{args}}
@@ -321,7 +319,9 @@ compare *args:
     uv run python tools/compare.py conformance/results/zarrify {{args}}
 
 # spec/zarrify.md: compare implementations on corrupted copies of the synthetic files
-compare-mutants count="10" seed="0" *args:
+# `count` mutants of each fixture: 4, as the nightly job makes. Every profile's fixtures get mutants,
+# about 2,550 inputs a copy, compared at about 170 a minute, so 10 would outlast the job's 2-hour timeout
+compare-mutants count="4" seed="0" *args:
     rm -rf conformance/results/mutants
     python3 tools/mutate.py conformance/results/mutants {{count}} {{seed}}
     uv run python tools/compare.py conformance/results/mutants-out \

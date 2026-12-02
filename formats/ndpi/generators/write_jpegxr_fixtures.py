@@ -24,7 +24,9 @@ YCbCr with 3 samples, whatever its JPEG XR streams hold.
   <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels> and §7
   <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile> reject.
 
-Pixels are checked against tifffile by verify.py.
+Pixels are checked against tifffile, and each level's data type, samples and chunks against
+imagecodecs' decoding of its streams, by formats/ndpi/tests/test_ndpi.py
+(test_every_level_reads_as_tifffile_reads_it, test_a_jpegxr_levels_type_samples_and_chunks_are_its_streams).
 
 Usage: uv run python formats/ndpi/generators/write_jpegxr_fixtures.py
 """

@@ -24,6 +24,7 @@ import zarr
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify
 from proxy import Proxy
+from test_vsi_description import BIOFORMATS_CANNOT
 
 import refkv.zarr
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
@@ -38,6 +39,9 @@ VSI = paths.of("vsi").fixtures
 SLIDES = sorted(p for p in VSI.glob("*.vsi") if not p.name.startswith(("vsi_reject", "vsi_left_out")))
 REJECTED = sorted(p for p in VSI.glob("vsi_reject_*.vsi"))
 URL = "https://data.test/slides/{}"
+# the prefix of the entries that reference the objects no other entry references whole (§14
+# <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#14-the-sources-bytes>)
+OBJECTS = "refkv_source/objects/"
 
 
 def expected_array(name: str, stack: int) -> np.ndarray | None:
@@ -64,6 +68,31 @@ def zarrified(path: Path, url: str | None = None) -> tuple[Output, zarr.Group]:
     assert fmt == "vsi"
     assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
+
+
+def assert_references_every_file(path: Path, out: Output) -> None:
+    """Every file of the slide's input is an object of the store at its size, and is referenced
+    whole (§14 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#14-the-sources-bytes>):
+    the `.vsi` file and each stack's tile file beside it, `frame_t.ets` or, where there is none,
+    `frame_t_0.ets` (§9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>);
+    each entry under `refkv_source/objects/` is the whole of the object its key names (no VSI key
+    ends in a name the profile escapes); and the source metadata lists the objects of no bytes as `empty`,
+    and nothing as `ignored` or as an empty directory."""
+    files = [path.name]
+    for stack in sorted((path.parent / f"_{path.stem}_").glob("stack*")):
+        tile_file = next((f for f in (stack / "frame_t.ets", stack / "frame_t_0.ets") if f.is_file()), None)
+        if tile_file is not None:
+            files.append(tile_file.relative_to(path.parent).as_posix())
+    assert out.sizes == {k: (path.parent / k).stat().st_size for k in files}
+    assert unreferenced(out) == []
+    objects = {k.removeprefix(OBJECTS): parts for k, parts in out.refs.items() if k.startswith(OBJECTS)}
+    assert objects == {k: [("object", k, 0, out.sizes[k])] for k in objects}
+    profile = at(json.loads(out.bytes_entries["zarr.json"]), "attributes", "refkv_zarrified", "profile")
+    source = out.bytes_entries.get("refkv_source/zarr.json")
+    own = mapping(at(json.loads(source), "attributes", "refkv_zarrified")).get(string(profile), {}) if source else {}
+    empty = sorted((k for k, n in out.sizes.items() if n == 0), key=str.encode)
+    assert {m: mapping(own).get(m, []) for m in ("empty", "ignored", "empty_dirs")} == {
+        "empty": empty, "ignored": [], "empty_dirs": []}
 
 
 @pytest.mark.parametrize("path", SLIDES, ids=lambda p: p.name)
@@ -94,10 +123,7 @@ def test_slides_match_their_known_pixels_and_reference_every_file(path, tmp_path
         assert np.array_equal(got, want), im["name"]
         checked += 1
     assert checked == len([im for im in images if im["source"] == "tiles"])
-    # every file of the input, referenced whole
-    assert path.name in out.sizes
-    assert out.sizes == {k: (path.parent / k).stat().st_size for k in out.sizes}
-    assert unreferenced(out) == []
+    assert_references_every_file(path, out)
     out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
@@ -264,9 +290,10 @@ def test_a_slide_keeps_its_pyramid_when_an_ifd_image_is_left_out(name, tmp_path)
     assert "1" not in root
     want = expected_array(path.stem, 10002)
     assert want is not None
-    assert np.array_equal(ndarray(root.get_array("0/0")[...]), want[0, 0, 0])
-    assert out.sizes == {k: (VSI / k).stat().st_size for k in out.sizes}
-    assert unreferenced(out) == []
+    got = ndarray(root.get_array("0/0")[...])
+    assert got.dtype == want.dtype
+    assert np.array_equal(got, want[0, 0, 0])
+    assert_references_every_file(path, out)
     out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
@@ -274,12 +301,14 @@ def test_a_slide_whose_one_image_is_left_out_has_no_image():
     """No image: no `ome` on the root and no `OME` group (formats/vsi/spec.md §4
     <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>); what was left
     out is recorded."""
-    out, root = zarrified(VSI / "vsi_left_out_only_image.vsi")
+    path = VSI / "vsi_left_out_only_image.vsi"
+    out, root = zarrified(path)
     assert "ome" not in root.attrs
     assert "OME" not in root
     assert out.summary["images"] == []
     assert at(root.attrs, "refkv_zarrified", "vsi", "not_presented") == left_out_macro(
         "IFD 0 (macro image) has compression 5")
+    assert_references_every_file(path, out)
 
 
 @pytest.mark.parametrize(("name", "codec", "labels"), [("vsi_png", "imagecodecs_png", ["R", "G", "B"]),
@@ -376,17 +405,17 @@ def test_the_files_store(server):
 
 # ---------------------------------------------------------------- Bio-Formats
 
-@pytest.mark.parametrize("name", ["vsi_rgb_jpeg", "vsi_raw_tzc", "vsi_jpeg2000_c", "vsi_lossless_jpeg", "vsi_png",
-                                  "vsi_bmp", "vsi_raw_bgr", "vsi_raw_gray_pyramid"])
-def test_matches_bioformats(name):
-    """Every level of every stack Bio-Formats reads from the synthetic slides is our array
-    (within 1 for JPEG 2000, whose decoders round differently), and so is the macro image;
+@pytest.mark.parametrize("path", [p for p in SLIDES if p.name not in BIOFORMATS_CANNOT], ids=lambda p: p.name)
+def test_matches_bioformats(path):
+    """Every level of every stack Bio-Formats reads from the synthetic slides it opens is our
+    array (within 1 for JPEG 2000, whose decoders round differently), and so is the macro image;
     the scenes are our images in order (Bio-Formats skips the focus maps); the channel names
-    and physical sizes agree. Bio-Formats reads in a process of its own (bioformats_process.py)."""
+    and physical sizes agree. Bio-Formats reads in a process of its own (bioformats_process.py).
+    The slides that leave an IFD image out are not compared: Bio-Formats reads what it can of it."""
     if why := bioformats_process.unavailable():
         pytest.skip(f"Bio-Formats is not available: {why}")
-    out, root = zarrified(VSI / f"{name}.vsi")
-    scenes = bioformats_process.read(VSI / f"{name}.vsi")
+    out, root = zarrified(path)
+    scenes = bioformats_process.read(path)
     assert scenes is not None
     images = [mapping(im) for im in sequence(out.summary["images"])]
     ours = [(k, im) for k, im in enumerate(images) if im["source"] == "tiles" or im["kind"] == "macro"]

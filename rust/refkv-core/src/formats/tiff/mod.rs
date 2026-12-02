@@ -2764,7 +2764,7 @@ impl crate::Parser for Tiff {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Tiff::finish(self)
     }
-    fn found(&self) -> Option<&'static str> {
+    fn chosen(&self) -> Option<&'static str> {
         Some(if self.ndpi {
             "ndpi"
         } else if self.qptiff {
@@ -2776,7 +2776,7 @@ impl crate::Parser for Tiff {
 }
 
 /// The TIFF profile's file run (formats/tiff/spec.md); a run of it becomes one of NDPI or
-/// QPTIFF when its parser finds the file is one (`Parser::found`).
+/// QPTIFF when its parser finds the file is one (`Parser::chosen`).
 pub struct Profile;
 
 impl crate::formats::File for Profile {

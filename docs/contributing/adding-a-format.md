@@ -201,6 +201,10 @@ the profile".
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
   it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
   one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
+  The profile is then a refinement of that profile's container: the container's module
+  defines in `refine.rs` the hooks its parser asks each refinement, by the trait `Refine`, and
+  the refinement's module implements it as its `Refinement`. The core's build script lists each
+  container's refinements from the registry, so the container's parser names none of them.
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
@@ -766,12 +770,10 @@ valid inputs, comparing every value, and one test per error case.
 ### Verification against an independent reader
 
 Every profile compares its output with the format's own library, value for
-value. For most, `formats/<p>/js/verify.py` serves the fixtures over HTTP, zarrifies
-them with the browser code, reads them back through zarr-python, and compares them
-with the reader. `just verify-of <p>` runs it; CI does not, so run it before
-the PR. GRIB and HDF5 have no such script: `formats/<p>/tests/test_<m>.py` makes their
-comparison, in `just test`, and `compare.py` holds the browser code to the same
-output. The readers so far:
+value: a test in `formats/<p>/tests/` zarrifies each accepted fixture, reads the output back
+through zarr-python, and compares it with the reader, in `just test` (and so in CI). The browser
+code is held to the same output by `compare.py`, which CI's `fixture-compare` job runs on every
+fixture. The readers so far:
 
 | format | independent reader |
 |---|---|
@@ -934,13 +936,6 @@ just outputs-check
 (`tools/digest.py`). A new format's inputs have no records yet: `just outputs-update` writes its
 manifest, `formats/<p>/conformance/manifest.jsonl`, which the PR commits. For a format that has
 one, the PR names each output it changes.
-
-```bash
-just verify-of <p>
-```
-
-`just verify-of` needs `formats/<p>/js/verify.py`. For a profile without one, such as
-GRIB or HDF5, `just test` runs the comparison instead.
 
 Stale builds gave agents false results more than once:
 - The core embeds the registry at compile time, so rebuild after editing a registry

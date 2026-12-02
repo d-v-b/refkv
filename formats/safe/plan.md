@@ -312,7 +312,11 @@ breaks it):
 
 ## 5. Verifier
 
-`formats/safe/js/verify.py`, like the other profiles' verifiers. It
+Planned as a script beside the browser code, like the other profiles'
+verifiers; its checks of the fixtures are now
+[formats/safe/tests/test_safe_gdal.py](tests/test_safe_gdal.py), with the
+Python code alone, and its remote checks (`--remote`, GDAL's SENTINEL2
+driver) were dropped. As planned, it
 virtualizes each fixture (served by the harness proxy with its S3 listing,
 and the zips as files) with the browser code
 (`js/conformance/zarrify.ts`) and the Python one, opens each archive

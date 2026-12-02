@@ -215,7 +215,7 @@ fn numcodec(id: &str, conf: &Jv) -> Option<Codec> {
 pub fn zarr2(z: &Jv) -> Option<Layout> {
     let shape = ints(z.get("shape"), 0)?;
     let n = shape.len();
-    let descr = z.get("dtype").map(crate::formats::zarr2::descr);
+    let descr = z.get("dtype").map(descr);
     let item = descr.as_ref().and_then(header::item_size);
     let item_bits = item.and_then(|i| i.checked_mul(8));
     let order = match z.get("order").and_then(Jv::as_str) {
@@ -284,7 +284,7 @@ fn zarr2_fill(z: &Jv, descr: &Lit, item: u64) -> Option<Vec<u8>> {
         b
     });
     match name.as_str() {
-        _ if t.trailing.is_some() || name == "struct" => padded(crate::formats::zarr2::base64(v.as_str()?)?),
+        _ if t.trailing.is_some() || name == "struct" => padded(crate::infra::text::from_base64(v.as_str()?)?),
         "bool" => bool_bytes(v),
         "fixed_length_utf32" => {
             let s = match v {
@@ -648,6 +648,25 @@ fn f16_bits(x: f64) -> Option<u16> {
 fn round_even(x: f64) -> f64 {
     let r = x.round();
     if (x - x.trunc()).abs() == 0.5 && r % 2.0 != 0.0 { r - x.signum() } else { r }
+}
+
+/// A `.zarray`'s `dtype` as [`header::dtype`] reads a header's: a string, or a list of fields.
+pub(crate) fn descr(v: &Jv) -> Lit {
+    fn part(v: &Jv) -> Lit {
+        match v {
+            Jv::Str(s) => Lit::Str(s.text.clone()),
+            Jv::Arr(a) => Lit::Tuple(a.iter().map(part).collect()),
+            other => Lit::Str(other.text()),
+        }
+    }
+    match v {
+        Jv::Arr(a) => Lit::List(a.iter().map(|f| match f {
+            // a field's type, the second of a pair, is a type string or a list of fields
+            Jv::Arr(p) => Lit::Tuple(p.iter().enumerate().map(|(i, x)| if i == 1 && matches!(x, Jv::Arr(_)) { descr(x) } else { part(x) }).collect()),
+            other => part(other),
+        }).collect()),
+        other => part(other),
+    }
 }
 
 #[cfg(test)]
