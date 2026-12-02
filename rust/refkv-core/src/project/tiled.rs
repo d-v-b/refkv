@@ -7,7 +7,6 @@
 
 use super::contiguous::Zeros;
 use super::{key, window, Copied};
-use crate::formats::qptiff::plan::QptiffPlan;
 use crate::formats::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, TiffPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, image_ome, rectilinear_array_json, tiff_codecs, transpose_codec, Out, Part};
@@ -41,18 +40,6 @@ impl Image for TiffPlan {
     }
     fn eer(&self) -> Option<&Eer> {
         self.eer.as_ref()
-    }
-}
-
-impl Image for QptiffPlan {
-    fn format(&self) -> &Format {
-        &self.format
-    }
-    fn axes(&self) -> &[&'static str] {
-        &self.axes
-    }
-    fn levels(&self) -> &[Level] {
-        &self.levels
     }
 }
 

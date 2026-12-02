@@ -298,8 +298,9 @@ fn a_sets_description_names_its_file_and_carries_the_ignored_keys() {
         let parsed = run_set(key, ignored.clone());
         assert_eq!(parsed.description.named_key(), Some(key));
         assert_eq!(parsed.description.unlisted().ignored, ignored);
-        assert!(refkv_core::project::ome_image_reads("tiff", &parsed.ir, &*parsed.description).unwrap().is_empty());
-        let (nodes, _) = refkv_core::project::ome_image("tiff", &parsed.ir, &*parsed.description, &parsed.read.copied, false).unwrap();
+        let origin = refkv_core::layouts::Origin::Store(refkv_core::run::store::StoreFormat::Tiff);
+        assert!(refkv_core::project::ome_image_reads(origin, &parsed.ir, &*parsed.description).unwrap().is_empty());
+        let (nodes, _) = refkv_core::project::ome_image(origin, &parsed.ir, &*parsed.description, &parsed.read.copied, false).unwrap();
         assert_eq!(nodes[0]["path"], "");
         let (_, description, _, _) = parsed.into_json().unwrap();
         let last = description.as_object().unwrap().iter().last().map(|(k, v)| (k.as_str(), v.clone()));

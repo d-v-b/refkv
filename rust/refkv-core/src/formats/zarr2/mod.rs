@@ -20,8 +20,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) in turn whether the
 //! store is theirs, reading the documents each test names and the batch did not (one batch
 //! each). A store one claims is that profile's ([`StoreParser::chosen`]), and the description's
-//! `profile` names it: the OME-Zarr projection's OME layer (`formats/ome_zarr/`) checks it and
-//! gives what the projection writes in place of the Zarr v2 convention's.
+//! `profile` names it: refkv's plan asks it for its layer ([`Refine::layer`]), which checks the
+//! store and gives what the projection writes in place of the Zarr v2 convention's.
 
 use crate::error::Error;
 
@@ -30,7 +30,7 @@ use crate::infra::json::{self, Jv};
 use crate::rules::Rules;
 use crate::run::store::{StoreParser, StoreStep};
 use crate::formats::refinements::ZARR2 as REFINEMENTS;
-use description::{Description, Document, Kind, Node, Profile, Read};
+use description::{Description, Document, Kind, Node, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -291,11 +291,8 @@ impl StoreParser for Zarr2 {
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
         let documents = parsed.iter().map(|(k, _)| keys[*k].0.clone()).collect();
-        // the profile the description names, which its projection reads: the refinement's, by name
-        let profile = match refined {
-            None => Profile::Zarr2,
-            Some(i) => Profile::from_name(REFINEMENTS[i].0).ok_or_else(|| Error::internal(format!("the description names no profile {}", REFINEMENTS[i].0)))?,
-        };
+        // the profile the description names, whose layer refkv's plan asks for (`refine::of`)
+        let profile = refined.map_or("zarr2", |i| REFINEMENTS[i].0);
         Ok((ir, Box::new(Description { profile, nodes, documents, ignored })))
     }
 }

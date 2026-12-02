@@ -10,7 +10,10 @@ use serde::Serialize;
 /// output's decisions: a node's `zarr.json` and its source metadata are the plan's.
 #[derive(Clone, Debug, Serialize)]
 pub struct Description {
-    pub profile: Profile,
+    /// the profile's name: the refinement's that claimed the store (`refine.rs`), or `zarr2`
+    /// (spec/zarrify.md §1.4
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)
+    pub profile: &'static str,
     pub nodes: Vec<Node>,
     /// the keys of the documents the IR holds, in the order of the nodes, each node's own
     /// document first
@@ -24,32 +27,6 @@ pub struct Description {
 impl crate::parsed::Description for Description {
     fn unlisted(&self) -> crate::parsed::Unlisted {
         crate::parsed::Unlisted { ignored: self.ignored.clone(), empty_dirs: Vec::new() }
-    }
-}
-
-/// The profile a Zarr v2 store is decided to be: Zarr v2's, or OME-Zarr's when its root
-/// declares OME-NGFF 0.4 (spec/zarrify.md §1.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum Profile {
-    #[serde(rename = "zarr2")]
-    Zarr2,
-    #[serde(rename = "ome-zarr")]
-    OmeZarr,
-}
-
-impl Profile {
-    /// The profile of the name `name`, if the description names it.
-    pub fn from_name(name: &str) -> Option<Profile> {
-        [Profile::Zarr2, Profile::OmeZarr].into_iter().find(|p| p.name() == name)
-    }
-
-    /// The profile's name, the convention the hierarchy declares.
-    pub fn name(self) -> &'static str {
-        match self {
-            Profile::Zarr2 => "zarr2",
-            Profile::OmeZarr => "ome-zarr",
-        }
     }
 }
 

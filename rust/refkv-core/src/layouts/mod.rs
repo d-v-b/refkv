@@ -54,6 +54,11 @@ pub trait Convention: Sync + 'static {
     fn summary_counts(&self) -> &'static [Count] {
         &[]
     }
+    /// Whether the hierarchy is an OME-Zarr image at the root that hosts give apart, for a layout
+    /// of theirs to copy (`project::ome_image`).
+    fn gives_ome_image(&self) -> bool {
+        false
+    }
 }
 
 /// A [`Convention`] of any format: its description is held as any format's, and taken as the
@@ -63,6 +68,7 @@ pub trait AnyConvention: Sync {
     fn reads(&self, ir: &Ir, description: &dyn AnyDescription, chunking: &Chunking) -> Res<Vec<(u64, u64)>>;
     fn write(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out>;
     fn summary_counts(&self) -> &'static [Count];
+    fn gives_ome_image(&self) -> bool;
 }
 
 impl<C: Convention> AnyConvention for C {
@@ -78,6 +84,9 @@ impl<C: Convention> AnyConvention for C {
     fn summary_counts(&self) -> &'static [Count] {
         Convention::summary_counts(self)
     }
+    fn gives_ome_image(&self) -> bool {
+        Convention::gives_ome_image(self)
+    }
 }
 
 /// The format that read a parse: a file run's, or a store run's.
@@ -88,6 +97,13 @@ pub enum Origin {
 }
 
 impl Origin {
+    /// The format's name: its profile's in the registry.
+    pub fn name(self) -> &'static str {
+        match self {
+            Origin::File(f) => f.name(),
+            Origin::Store(f) => f.name(),
+        }
+    }
     /// refkv's convention of the format.
     pub fn convention(self) -> &'static dyn AnyConvention {
         match self {

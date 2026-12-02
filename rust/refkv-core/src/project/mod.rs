@@ -30,7 +30,8 @@ include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 
 use crate::infra::fed::uint;
 use crate::ir::Ir;
-use crate::out::Out;
+use crate::layouts::{AnyConvention, Origin};
+use crate::out::{Chunking, Out};
 use crate::parsed::AnyDescription;
 use crate::infra::record::{Header, Num, width};
 use crate::infra::text::text_json;
@@ -45,48 +46,42 @@ pub type Copied = std::collections::HashMap<(u64, u64), Vec<u8>>;
 /// and length, and the padding's length.
 pub type CopiedChunk = (String, u64, u64, u64);
 
-/// The source's ranges the OME image of `profile` (`tiff`, `qptiff`, `ndpi` or `ims`, `ome_image`)
-/// samples for its `omero` windows, which a host reads before it asks for the image; none of an
-/// image across files, whose store run read them, and none of an NDPI's or an IMS input's. An
-/// error where refkv's plan rejects the input.
-pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
-    match profile {
-        "ims" => Ok(Vec::new()),
-        "qptiff" => qptiff::reads(ir, &crate::formats::qptiff::plan::plan(description.get()?)?),
-        "ndpi" => crate::formats::ndpi::plan::plan(description.get()?).map(|_| Vec::new()),
-        _ => tiff::ome_reads(ir, description),
+/// The source's ranges the OME image of what `origin` read (`ome_image`) samples for its `omero`
+/// windows, which a host reads before it asks for the image: those refkv's convention of the format
+/// reads (`Convention::reads`), none of a store run's, which the run read. An error where the
+/// convention refuses the input.
+pub fn ome_image_reads(origin: Origin, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
+    let convention = with_ome_image(origin)?;
+    convention.admit(ir, description, &Chunking::default())?;
+    match origin {
+        Origin::File(_) => convention.reads(ir, description, &Chunking::default()),
+        Origin::Store(_) => Ok(Vec::new()),
     }
 }
 
-/// The OME-Zarr 0.5 image refkv's convention writes at the root of a TIFF, QPTIFF, NDPI or IMS
-/// input (formats/tiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
-/// formats/qptiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>,
-/// formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>,
-/// formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>),
-/// as refkv's own output presents it but for the IR mirror; of the TIFF family, made from the
-/// parser's description through refkv's plan (each profile's `plan`). Its nodes: the root group, with
+/// refkv's convention of the format, which gives an OME image apart (`Convention::gives_ome_image`).
+fn with_ome_image(origin: Origin) -> crate::error::Res<&'static dyn AnyConvention> {
+    Some(origin.convention()).filter(|c| c.gives_ome_image()).ok_or_else(|| Error::internal(format!("no OME image of a {} input", origin.name())))
+}
+
+/// The OME-Zarr 0.5 image refkv's convention writes at the root of an input of a format whose
+/// convention gives one apart (`Convention::gives_ome_image`, each format's own spec's section on its
+/// image), as refkv's own output presents it but for the IR mirror: the convention's hierarchy
+/// (`Convention::write`) of the parser's description. Its nodes: the root group, with
 /// its attributes without refkv's declarations and its source metadata (`own`), then each level's
 /// array, by path; and its documents and chunks, the arrays sharded as the plan asks
 /// (`shard::apply_all`, ranges joined across inner chunks unless `checksums`). `copied` holds the
 /// bytes of the ranges `ome_image_reads` gives. The root's document is declared for the URL `""`; a
 /// caller declares it again for its own.
-pub fn ome_image(profile: &str, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
-    // each profile's projection takes the description as its own type
-    let mut out = match profile {
-        "ims" => ims::project(ir, description.get()?, "")?,
-        "ndpi" => ndpi::project(ir, &crate::formats::ndpi::plan::plan(description.get()?)?, "")?,
-        "qptiff" => qptiff::project(ir, &crate::formats::qptiff::plan::plan(description.get()?)?, "", copied)?,
-        // a file run's description, or a store run's of an image across files
-        "tiff" => tiff::ome_project(ir, description, "", copied)?,
-        other => return Err(Error::internal(format!("no OME image of a {other} input"))),
-    };
+pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
+    let mut out = with_ome_image(origin)?.write(ir, description, "", copied, &Chunking::default())?;
     crate::run::shard::apply_all(&mut out, !checksums)?;
     let mut nodes = Vec::new();
     for (key, bytes) in &out.entries {
         let Some(path) = key.strip_suffix("zarr.json").map(|p| p.trim_end_matches('/')) else { continue };
         let doc: J = serde_json::from_slice(bytes).map_err(crate::error::Error::internal)?;
         let mut attributes = doc["attributes"].as_object().cloned().unwrap_or_default();
-        let own = attributes.remove(crate::out::CONVENTION_KEY).and_then(|v| v.get(profile).cloned()).unwrap_or(J::Null);
+        let own = attributes.remove(crate::out::CONVENTION_KEY).and_then(|v| v.get(origin.name()).cloned()).unwrap_or(J::Null);
         attributes.remove("zarr_conventions");
         let mut node = serde_json::json!({"path": path, "attributes": attributes, "own": own});
         if doc["node_type"] == "array" {

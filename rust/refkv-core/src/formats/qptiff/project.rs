@@ -10,7 +10,7 @@ use super::tiled::{self, MAX_NAME};
 use super::{window, Copied};
 use crate::ir::Ir;
 use crate::formats::qptiff::plan::{QptiffChannel, QptiffPlan};
-use crate::formats::tiff::plan::Level;
+use crate::formats::tiff::plan::{Format, Level};
 use crate::out::{omero_channel, omero_json, root_json, sample_channels, type_window, Out};
 use serde_json::{json, Value as J};
 
@@ -28,6 +28,18 @@ fn color(v: Option<&str>) -> String {
 /// A channel's QPI `Name` when it is present, not empty and at most 256 bytes.
 fn label(v: Option<&str>) -> Option<&str> {
     v.filter(|s| !s.is_empty() && s.len() <= MAX_NAME)
+}
+
+impl tiled::Image for QptiffPlan {
+    fn format(&self) -> &Format {
+        &self.format
+    }
+    fn axes(&self) -> &[&'static str] {
+        &self.axes
+    }
+    fn levels(&self) -> &[Level] {
+        &self.levels
+    }
 }
 
 /// The `omero` member (formats/qptiff/spec.md §4.3

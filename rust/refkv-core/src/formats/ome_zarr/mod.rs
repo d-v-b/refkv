@@ -17,7 +17,7 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::ir::Res;
 use crate::infra::json::Jv;
-use crate::formats::zarr2::refine::Claim;
+use crate::formats::zarr2::refine::{Array, Claim, Found, Group, Layer};
 use crate::project::store::canonical_index;
 use crate::rules::{self, Rules, Vars};
 use serde_json::{json, Value as J};
@@ -115,12 +115,6 @@ fn got<T>(v: Option<T>) -> Res<T> {
     v.ok_or_else(|| Error::internal("a value the schema checked is not there"))
 }
 
-/// An array of the hierarchy, as the checks read it.
-pub struct ArrayInfo {
-    pub dims: usize,
-    pub data_type: String,
-}
-
 const OME_KEYS: [&str; 7] = ["multiscales", "omero", "labels", "image-label", "plate", "well", "bioformats2raw.layout"];
 const VERSIONED: [&str; 4] = ["omero", "image-label", "plate", "well"];
 
@@ -196,6 +190,26 @@ pub struct Refinement;
 impl crate::formats::zarr2::Refine for Refinement {
     fn claims(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<Claim> {
         declares_04(listed, doc)
+    }
+    /// The OME layer: the arrays that are not levels of an image (§2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#2-hierarchy>), the groups
+    /// that are not OME for them (`not_ome`), and what the others write (`layer`).
+    fn layer(&self, found: Found) -> Res<Layer> {
+        let Found { mut groups, arrays, not_presented, objects } = found;
+        let trailing = arrays.iter().filter(|(_, a)| a.trailing).map(|(p, _)| (p.clone(), "it has a trailing axis of bytes".to_string()));
+        let left_out = not_presented.iter().map(|(p, r)| (p.clone(), format!("it is not presented: {r}")));
+        let not_ome = not_ome(&mut groups, &trailing.chain(left_out).collect());
+        let mut out = layer(&groups, &arrays, &objects)?;
+        // a group that is not OME keeps its whole `.zattrs`, which the layer read without its OME
+        // members
+        out.groups.retain(|p, _| !not_ome.contains_key(p));
+        if !not_ome.is_empty() {
+            let counts = std::mem::take(&mut out.summary);
+            out.summary.insert("notOme".into(), json!(not_ome.len()));
+            out.summary.extend(counts);
+        }
+        out.reasons.push(("not_ome", not_ome));
+        Ok(out)
     }
 }
 
@@ -292,7 +306,7 @@ fn version(where_: &str, obj: &Jv) -> Res<()> {
 /// and why, each with its OME members taken from `attrs`, so that [`layer`] reads it as a plain
 /// group: an image with a level that `no_level` names, and then whatever names a group already
 /// found, until none does.
-pub fn not_ome(attrs: &mut BTreeMap<String, Jv>, no_level: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+fn not_ome(attrs: &mut BTreeMap<String, Jv>, no_level: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
     if no_level.is_empty() {
         return out;
@@ -371,7 +385,11 @@ pub fn not_ome(attrs: &mut BTreeMap<String, Jv>, no_level: &BTreeMap<String, Str
     out
 }
 
-pub fn layer(attrs: &BTreeMap<String, Jv>, arrays: &BTreeMap<String, ArrayInfo>, keys: &[(String, u64)]) -> Res<Ome> {
+/// What the output writes in place of the Zarr v2 convention's, of the explicit groups' attributes
+/// `attrs`, once the checks pass: for each group its `ome` (an OME group's) and the attributes and
+/// unversioned members of its source metadata, each level's `dimension_names`, the OME-XML keys,
+/// and the summary's counts.
+fn layer(attrs: &BTreeMap<String, Jv>, arrays: &BTreeMap<String, Array>, keys: &[(String, u64)]) -> Res<Layer> {
     for (path, a) in attrs {
         check("group", rules::env([("where", text(&place(path))), ("has_ome", flag(a.has("ome")))]))?;
     }
@@ -737,30 +755,14 @@ pub fn layer(attrs: &BTreeMap<String, Jv>, arrays: &BTreeMap<String, ArrayInfo>,
     let listed: HashMap<&str, u64> = keys.iter().map(|(k, n)| (k.as_str(), *n)).collect();
     let xml: Vec<(String, u64)> = collections.iter().map(|c| join(&join(c, "OME"), "METADATA.ome.xml"))
         .filter_map(|k| listed.get(k.as_str()).map(|&n| (k, n))).collect();
-    let summary = json!({
+    let J::Object(summary) = json!({
         "images": images.len(), "labels": label_images.len(), "droppedLabelLevels": dropped, "plates": plates.len(),
         "wells": wells.len(), "fields": well_images.values().map(|v| v.len()).sum::<usize>(),
         "omeXml": xml.iter().filter(|x| x.1 > 0).count(),
-    });
+    }) else { return Err(Error::internal("the counts are an object")) };
     let groups = groups.into_iter().map(|(p, a)| {
-        let u = unversioned.remove(&p).unwrap_or_default().into_iter().map(String::from).collect();
-        (p.clone(), OmeGroup { ome: omes.remove(&p), attributes: a, unversioned: u })
+        let own = unversioned.remove(&p).map(|u| ("unversioned", Jv::Arr(u.into_iter().map(Jv::str).collect())));
+        (p.clone(), Group { written: omes.remove(&p).map(|o| ("ome", o)).into_iter().collect(), attributes: a, own: own.into_iter().collect() })
     }).collect();
-    Ok(Ome { groups, dims, xml: xml.into_iter().map(|x| x.0).collect(), summary })
-}
-
-/// What the OME layer gives the projection: for each explicit group its `ome` (an OME group's)
-/// and the attributes and unversioned members of its source metadata, each level's
-/// `dimension_names`, the OME-XML keys, and the summary's counts.
-pub struct OmeGroup {
-    pub ome: Option<Jv>,
-    pub attributes: Jv,
-    pub unversioned: Vec<String>,
-}
-
-pub struct Ome {
-    pub groups: BTreeMap<String, OmeGroup>,
-    pub dims: HashMap<String, Jv>,
-    pub xml: Vec<String>,
-    pub summary: J,
+    Ok(Layer { groups, dims, reasons: Vec::new(), objects: xml.into_iter().map(|x| x.0).collect(), summary })
 }

@@ -11,9 +11,7 @@ use super::tiled::{self, MAX_NAME};
 use super::{along, window, Copied};
 use crate::ir::Ir;
 use crate::out::{full_window, omero_channel, omero_json, root_json, sample_channels, type_window, Out, Part};
-use crate::formats::tiff::description::FileSet;
-use crate::formats::tiff::plan::{plan_set, plan_tiff, Level, Sizes, TiffPlan};
-use crate::parsed::AnyDescription;
+use crate::formats::tiff::plan::{Level, Sizes, TiffPlan};
 use crate::formats::tiff::MAX_OMERO;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
@@ -219,24 +217,6 @@ pub fn project(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> crate
     out.json("zarr.json", &root_json(ome, "tiff", url, Some(tiled::own(&planned.format, planned.micromanager.as_ref()))));
     out.summary = json!({"axes": axes, "levels": shapes, "references": out.refs.len()});
     Ok(out)
-}
-
-/// The OME image of a TIFF input (`project::ome_image`): of a file run's description, its
-/// image (`project`); of a store run's, its image across files (`project_set`).
-pub fn ome_project(ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied) -> crate::error::Res<Out> {
-    match description.get::<FileSet>() {
-        Ok(set) => project_set(ir, &plan_set(set)?, url, copied),
-        Err(_) => project(ir, &plan_tiff(description.get()?)?, url, copied),
-    }
-}
-
-/// The ranges the OME image of a TIFF input samples (`project::ome_image_reads`): of a file run's
-/// description, those `reads` gives; none of a store run's, which the run read.
-pub fn ome_reads(ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
-    match description.get::<FileSet>() {
-        Ok(_) => Ok(Vec::new()),
-        Err(_) => reads(ir, &plan_tiff(description.get()?)?),
-    }
 }
 
 #[cfg(test)]
