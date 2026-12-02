@@ -1527,12 +1527,8 @@ crate::parser!(Czi, description::Description);
 /// The CZI profile's file run (formats/czi/spec.md).
 pub struct Profile;
 
-impl crate::run::FileProfile for Profile {
+impl crate::formats::File for Profile {
     type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
     /// `ZISRAWFILE` and six NULs.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 16 && &head[..16] == b"ZISRAWFILE\0\0\0\0\0\0"
@@ -1540,15 +1536,24 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Czi>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::czi::project(ir, &plan, url)
     }
-    /// Nothing to copy; refkv's plan is made here, so that an image its checks reject is rejected
-    /// before the run is done (`czi::plan`).
-    fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::run::FileProfile::plan(self, ir, description, chunking)?;
-        Ok(Vec::new())
+    /// An image refkv's plan's checks reject (`czi::plan`), before the run is done.
+    fn admit(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
 }
 
@@ -1557,22 +1562,30 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
     Ok(Box::new(crate::formats::czi::set::CziSet::new(ir, objects, keys)?))
 }
 
-/// The profile's store run (`crate::run::store::StoreProfile`).
+/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
+/// (`crate::layouts::Convention`).
 pub struct Store;
 
-impl crate::run::store::StoreProfile for Store {
+impl crate::formats::Store for Store {
     type Description = description::SetDescription;
-    type Plan = plan::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = description::SetDescription;
+    type Plan = plan::Plan;
     fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
         plan::plan_set(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
+    fn write(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::czi::project_set(ir, &plan, url)
     }
 }

@@ -26,9 +26,8 @@
 
 use crate::error::{Error, Res};
 use crate::ir::Ir;
-use crate::out::{Chunking, Out};
-use crate::parsed::{AnyDescription, Description};
-use crate::project::Copied;
+use crate::out::Chunking;
+use crate::parsed::AnyDescription;
 use serde_json::{json, Value as J};
 use std::sync::Arc;
 use std::collections::HashMap;
@@ -69,12 +68,12 @@ pub trait StoreParser: Send + Sync {
     fn ignored(&mut self, _keys: &[String]) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
-    /// description"), which its projection reads: its profile's `StoreProfile::Description`.
+    /// description"), which its layouts read: its format's `formats::Store::Description`.
     fn finish(self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)>;
     /// The bytes the parser read for the convention's projection apart from what it describes
     /// (edge chunks it copies, windows it samples), by their (offset, length) in the object that
     /// holds them, asked before [`StoreParser::finish`]: the projection's `copied`, as a file
-    /// run's [`crate::run::FileProfile::reads`] give a file projection's.
+    /// run's [`crate::layouts::Convention::reads`] give a file run's.
     fn copied(&mut self) -> crate::project::Copied {
         crate::project::Copied::new()
     }
@@ -111,42 +110,6 @@ pub trait StoreParser: Send + Sync {
     fn optional(&self, key: &str) -> bool {
         let _ = key;
         false
-    }
-}
-
-/// A store profile's half of a store run, which its module declares as `pub struct Store` (and
-/// `StoreFormat` names, as an [`AnyStoreProfile`]): its parser, and refkv's convention's
-/// projection, with the types they hand each other: the parser's description of the store
-/// (`Description`) and the convention's decisions made from it (`Plan`), as a file profile's
-/// (`crate::run::FileProfile`).
-pub trait StoreProfile: Sync + 'static {
-    /// What the parser finds of a store, which the projection reads.
-    type Description: Description;
-    /// refkv's convention's decisions of a store, made from its IR and description alone.
-    type Plan;
-    /// The parser of the store whose listing's IR is `ir` (`objects[k]` the element of listed
-    /// key `k`), whose `finish` gives a `Self::Description`.
-    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>>;
-    /// refkv's plan of the store, with `chunking`.
-    fn plan(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> Res<Self::Plan>;
-    /// The convention's projection of the store, without `refkv_source`; `copied` holds the
-    /// bytes the parser read for it ([`StoreParser::copied`]).
-    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out>;
-}
-
-/// A [`StoreProfile`] of any format, which `StoreFormat` dispatches to: its description is held as
-/// any format's, and taken as the profile's own type again where the profile reads it.
-pub trait AnyStoreProfile: Sync {
-    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>>;
-    fn project(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out>;
-}
-
-impl<P: StoreProfile> AnyStoreProfile for P {
-    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {
-        StoreProfile::parser(self, ir, objects, keys, chunking)
-    }
-    fn project(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out> {
-        StoreProfile::project(self, ir, description.get()?, url, copied, chunking)
     }
 }
 
@@ -269,7 +232,7 @@ impl StoreRun {
     /// `new`, for a run whose parser and projection cut the store's arrays as `chunking` says:
     /// it reads the ranges that projection copies, and its output is cut so.
     pub fn with_chunking(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, chunking, &|ir, objects, keys| format.store_profile().parser(ir, objects, keys, &chunking))
+        Self::build(format, keys, concurrency, chunking, &|ir, objects, keys| format.store().parser(ir, objects, keys, &chunking))
     }
 
     /// A run of the parser `make` gives (for the listing's IR, its objects and keys), as `format`,
@@ -730,7 +693,8 @@ impl StoreParsed {
 #[allow(clippy::too_many_arguments)]
 pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, stats: J, read: &Read, url: &str,
                     checksums: bool) -> Res<crate::out::Out> {
-    let mut out = format.store_profile().project(ir, description, url, &read.copied, &read.chunking)?;
+    let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(format), ir, description };
+    let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
     crate::run::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
     if let Some(m) = summary.as_object_mut() {

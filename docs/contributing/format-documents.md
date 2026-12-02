@@ -30,7 +30,8 @@ A format's convention starts with its declaration, its section 1, which shows it
 metadata object (CMO) at the version its header states, and the CMO's type and the rules of its
 versions ([spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**).
 Its section 1 also states the CMO's type, `ConventionMetadata`, which is the convention's own and so
-not repeated in Part 3. Unless the
+not repeated in Part 3; its table is written from the registry (`tools/tables.py`, the block
+`cmo-type`). Unless the
 declaration says otherwise:
 
 - the root declares the convention with `"profile": "<p>"`, the convention's version as `version`,

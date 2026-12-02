@@ -90,7 +90,7 @@ def test_chunks_decode_as_the_stream_does(path, tmp_path):
     """With 4 frames a chunk (so that every file has several chunks, each with its lead-in),
     the array read through the refkv.stream codec is its decoder's decoding of the audio
     frames in one pass, sample for sample (formats/mp3/spec.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>, §17.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>, §8.2
     <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>); the root's
     metadata and the summary agree with the array; the output references the file whole."""
     out, root, ir = zarrified(path, tmp_path, chunk_frames=4)

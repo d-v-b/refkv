@@ -118,7 +118,7 @@ images = [
     "imagecodecs>=2026.8.16",
     "imagecodecs-zarr>=2026.8.16",
 ]
-# the decoders of the refkv.stream codec, which reads zarrified MP3, FLAC and MP4 files:
+# the decoders of the refkv.stream codec, which reads zarrified audio and video files:
 # ffmpeg's, through PyAV
 media = [
     "refkv[zarr]",

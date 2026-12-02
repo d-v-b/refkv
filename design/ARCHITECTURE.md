@@ -43,6 +43,7 @@ and [§5](#5-how-to-test-the-proposal) are that review as it stood then.
 [§3](#3-proposal-an-intermediate-representation) and
 [§6](#6-open-questions) describe the design as built, and say where it departs
 from the proposal. [IR_NOTES.md](IR_NOTES.md) is the log of how it got there.
+[§7](#7-repository-layout), added on 2026-12-01, describes the repository's layout as it is now.
 
 ## 1. Verdict
 
@@ -271,6 +272,12 @@ These invariants give, for every format at once:
   [virtual shards](../spec/zarrify.md#21-virtual-shards) exist. Alternate chunkings,
   and a raw view next to a stitched one, have not been built as projections; two
   example layout plugins do each ([docs/layout-plugins.md](../docs/layout-plugins.md)).
+- In the core, a format is only what refkv reads (`formats::File`, `formats::Store`), and a
+  layout is what refkv writes of a parse (`layouts::Layout`: `admit`, `reads`, `write`).
+  refkv's convention is the layout at the hierarchy's root, each format giving its part
+  (`layouts::Convention`); the Python host's plugin layouts are its peers. The registry's layouts
+  (kind `layout`, such as `mrc-dataset`; `layouts::Beside`) are of the formats they name and are
+  written into the convention's hierarchy, beside its image, whose chunks they may repeat.
 
 JSON in the mirror becomes a view of the IR, not the record: it need not be
 lossless, because the record is the IR's extents. The tagged-form arms race
@@ -429,3 +436,111 @@ All four are decided; the first two were reversed on 2026-11-29.
    since revision 26 ([IR_NOTES §48](IR_NOTES.md#48-revision-26-stores-many-sources)).
    An object need not be referenced whole, as the question assumed: it may be held or
    described in place too ([§3.2](#32-the-ir)).
+
+## 7. Repository layout
+
+Written 2026-12-01, when d-v-b/refkv#459 reorganized the repository by format. Unlike the
+rest of this document, this section describes the repository as it is, and is kept current. (A
+"layout" elsewhere in refkv is an output's: a layout plugin, or the registry's kind `layout`.)
+
+**What refkv is for.** refkv presents files and chunked stores in many formats as Zarr
+hierarchies whose chunks are references to the source's bytes, and saves each as a small
+archive. Each format is parsed by one Rust core, which runs natively for Python and the CLI and
+as wasm in the browser, into an internal IR ([§3](#3-proposal-an-intermediate-representation)),
+from which refkv's own convention and other layouts are projected. Most work on it adds a format,
+extends one, or generalizes what several formats share.
+
+**The unit of organization is a format.** A format is a profile of the registry, named by its
+`formats/<p>/profile.json` (`<p>` its name, `<m>` the same with `-` as `_`). Its files are in
+three homes, each one directory:
+
+| home | what it holds |
+|---|---|
+| `formats/<p>/` | everything of the format that is not shipped code: its registry entry, document (`spec.md`), stored arrays, description, source metadata and source-model notes, changes, user docs, demo example, fixtures and their generators, conformance data (corpus, rejects, revised fixtures, output manifest), Python tests, JS tests and pixel check, and an optional plan |
+| `rust/refkv-core/src/formats/<m>/` | its Rust code (none for a dataset layout, such as `mrc-dataset`): `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
+| `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py`, and its other modules (DICOM's `store_form.py`) |
+
+The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES` is the one
+place that lists every kind of a format's file and where it goes, and the tools, tests and scripts
+take their paths from it (JS and the shell from the `tools/paths.json` it writes). A few places
+cannot, and name the same places themselves, so that a move of a template edits them too: the two
+`build.rs` scripts, which find the registry and the format's modules; the JS tests' globs, which
+`node --test` takes on its command line (`js/justfile`, `js/package.json`) and `js/tsconfig.json`'s
+`include`; the paths and globs of the `pyproject.toml` files (the root's pytest `testpaths` and
+pyrefly sub-config, `python/pyproject.toml`'s maturin `include` and uv `cache-keys`); and the
+convention's published URLs of a format's schema and document (`rust/refkv-core/src/out.rs`, and
+`js/src/zarrify/common.ts`, which `js/test/conventions.test.ts` checks against `paths.json`).
+Two of its kinds sit outside the homes, where their tools find them: the core's integration test,
+`rust/refkv-core/tests/<m>.rs` (where Cargo discovers integration tests), and, where it has one,
+the format's class in the Python bindings' crate, `rust/refkv-python/src/formats/<m>.rs`. A few
+older files of single formats are still in shared places, such as Python tests in `python/tests/`
+named for a format and GRIB's tables in `spec/zarrify/grib/`; the moves of #459 left them there, and they belong in their formats' homes. The frozen
+reference (`conformance/zarrify/reference/`) keeps its own layout.
+
+There are three homes, not one, because the Python sdist ships the Rust core and the Python
+package as source, and each must stay inside its package: maturin and Cargo package a crate's
+directory and the Python source directory, not files beside them. Data can live outside them: the
+sdist build stages a copy of what it needs, as `python/tools/registry.py` does for the registry.
+So the shipped code stays in the packages, and everything else lives with the format.
+
+`just new-format <p>` creates a new format's first two homes, and the directories below them
+(`tools/new_format.py`); the [guide to adding a format](../docs/contributing/adding-a-format.md)
+says what to write in each, in order.
+
+**Shared code, by role.** Code that serves every format names none, and lives by its role:
+
+- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers that name
+  no format: the bytes fed to a parser, text, JSON, XML, records, gzip and ZIP), `src/run/` (a run:
+  the parser driven by the read planner, store runs, seal, shards, sources beside the input),
+  `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
+  I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
+  `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's output), `routines.rs`
+  (the coding routines), `rules.rs` and `expr.rs` (the source model schema's checker and its
+  expressions), `error.rs` (the core's error), `wasm.rs` (the wasm32 hosts' C-ABI) and
+  `zarr_stored.rs` (Zarr's stored arrays, family code below), under `lib.rs`.
+- Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
+  inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
+  several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
+  (the core's IR and outputs as Python sees them). `refkv.zarrify` and `refkv.build` are thin
+  entry points over them. The other modules of `python/src/refkv/` (the stores, the archive
+  bindings, the public API) serve every format too.
+- Repository: [spec/](../spec/) holds the cross-format normative documents; [docs/](../docs/) the
+  user guides, and [docs/contributing/](../docs/contributing/) the contributor guide;
+  [design/](../design/) dated, non-normative notes such as this one; [tools/](../tools/) the
+  repository's tooling and its tests.
+
+**Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). There is no
+`families/` directory yet: step 10d of
+[d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459) restructures family code into
+refinements, and adds it then. Until then family code stays where it is, named for its role: the core's `zarr_stored.rs`,
+and `src/project/`'s `hdf5_nodes`, `zarr2_nodes`, `zarr3_nodes`, `tiled`, `window`, `audio` and
+`contiguous`.
+
+**Generated lists.** A list that enumerates formats is derived from the registry, the templates
+or the package's modules, never kept by hand:
+
+- the build scripts' tables, written at build time and never committed: the core's `build.rs`
+  (the format modules, projections, `Format` and `StoreFormat`, the registry, the source models,
+  the reject tests) and the bindings' (each format's class module);
+- committed, written by `just profiles` (`tools/profiles.py`): the profile classes
+  (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
+  the root `pyproject.toml`'s pyrefly search-path for each format's tests, and `tools/paths.json`.
+  `just sections` runs `tools/profiles.py check`, which fails while any is stale;
+- the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions),
+  rendered by `tools/blocks.py` when the site is built, and never committed.
+
+`docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`). The
+list that remains by hand, a format's examples in the `where` column of `design/TECHNIQUES.md`, is
+to be rendered too, in step 12 of #459.
+
+**What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
+which rightly belongs to shared code (or, once it exists, to `families/`) changes that code too,
+and its diff shows it; review judges whether the generalization is right. CI checks that each
+format's required files are where the templates put them (`tools/test_profiles.py`), that a
+registry entry is in its own format's directory (`profiles.load`), and that the generated files are
+current; no check stops a format's PR from editing shared code, which review judges.
+
+**When it changes.** The layout follows from what refkv is for, and is revisited when the
+package's purpose changes, and only then: not to suit one format, nor because a step of work
+would be easier in another shape.
