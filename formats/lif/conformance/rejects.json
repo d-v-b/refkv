@@ -32,6 +32,21 @@
       "message": "image 0 (plane) names memory block MemBlock_1, which the file holds 2 times"
     },
     {
+      "test": "edge_reject_lif_first_missing_block",
+      "input": "edge_reject_lif_first_missing_block.lif",
+      "message": "image 0 (a) names memory block MemBlock_9, which the file does not hold"
+    },
+    {
+      "test": "edge_reject_lif_first_no_memory",
+      "input": "edge_reject_lif_first_no_memory.lif",
+      "message": "image 0 (a) has no Memory element with a MemoryBlockID"
+    },
+    {
+      "test": "edge_reject_lif_first_not_integer",
+      "input": "edge_reject_lif_first_not_integer.lif",
+      "message": "image 0 (a): dimension 1's DimID, NumberOfElements or BytesInc (2, three, 4) is not an integer"
+    },
+    {
       "test": "edge_reject_lif_float8",
       "input": "edge_reject_lif_float8.lif",
       "message": "image 0 (plane): channel 0 is an unsupported float of 8 bits"
@@ -80,6 +95,11 @@
       "test": "edge_reject_lif_lof_xml_utf16",
       "input": "edge_reject_lif_lof_xml_utf16.lof",
       "message": "the XML header is not well-formed UTF-16"
+    },
+    {
+      "test": "edge_reject_lif_middle_shared_block",
+      "input": "edge_reject_lif_middle_shared_block.lif",
+      "message": "image 1 (b) names memory block MemBlock_1, which image 0 names too"
     },
     {
       "test": "edge_reject_lif_missing_block",

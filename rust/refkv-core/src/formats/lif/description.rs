@@ -105,7 +105,7 @@ pub struct Image {
     pub tile_scan: Option<TileScan>,
     pub block: Option<usize>,
     /// `[element, index]`: the element of the XML that declares the image's stored array, and the
-    /// image's index among the images that XML declares; none of an image with no stored array,
+    /// array's index among the arrays that XML declares; none of an image with no stored array,
     /// which refkv's plan rejects
     pub declared_by: Option<(u32, usize)>,
 }

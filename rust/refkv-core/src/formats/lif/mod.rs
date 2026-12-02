@@ -732,7 +732,7 @@ impl Lif {
 
     /// The finished IR, with its images described (`stored.rs`), and the description, each image's
     /// with `declared_by`, the key of its stored array: the element of the XML that declares it, and
-    /// its index among the images that XML declares.
+    /// its index among the arrays that XML declares.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let stats = self.asked.stats();
         let crate::parsed::Parsed { mut ir, description: facts, .. } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, stats)?;
@@ -741,10 +741,11 @@ impl Lif {
             return Ok(crate::parsed::Parsed { ir, description: facts, stats });
         }
         let key = stored::declaring(&ir).ok_or_else(|| Error::internal("no element holds the XML of the images"))?;
-        // none of an image with no stored array, which refkv's plan rejects
-        let arrays: std::collections::HashSet<usize> = self.reached.iter().map(|r| r.0).collect();
-        for (k, im) in facts.images.iter_mut().enumerate() {
-            im.declared_by = arrays.contains(&k).then_some((key, k));
+        // none of an image with no stored array, which refkv's plan rejects: the arrays after it
+        // are numbered without it (spec/stored-array.md §2.1
+        // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#21-keys>)
+        for (a, (k, _)) in self.reached.iter().enumerate() {
+            facts.images[*k].declared_by = Some((key, a));
         }
         // the chunk map's limit, of the file (spec/stored-array.md §6
         // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)

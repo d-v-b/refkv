@@ -115,15 +115,24 @@ fn two_spellings_of_a_key_are_one_object() {
 }
 
 /// An image the parser makes no stored array for, which refkv's plan rejects, has a null
-/// `declared_by` in the description: one whose dimensions are not integers, and the second of two
-/// images naming one block; the other images keep their keys.
+/// `declared_by` in the description: one whose dimensions are not integers, one that names no
+/// memory block of the file, and the second of two images naming one block. The other images'
+/// arrays are numbered without it, from 0 with no gap.
 #[test]
 fn an_image_with_no_stored_array_declares_nothing() {
-    for (input, keyed) in [("edge_reject_lif_not_integer.lif", vec![false]), ("edge_reject_lif_shared_block.lif", vec![true, false])] {
+    for (input, indexes) in [
+        ("edge_reject_lif_not_integer.lif", vec![None]),
+        ("edge_reject_lif_shared_block.lif", vec![Some(0), None]),
+        ("edge_reject_lif_first_not_integer.lif", vec![None, Some(0)]),
+        ("edge_reject_lif_first_no_memory.lif", vec![None, Some(0)]),
+        ("edge_reject_lif_first_missing_block.lif", vec![None, Some(0)]),
+        ("edge_reject_lif_middle_shared_block.lif", vec![Some(0), None, Some(1)]),
+    ] {
         let (ir, description) = refkv_core::parse_bytes::<Lif>(&std::fs::read(lif_dir().join(input)).unwrap()).unwrap();
-        let got: Vec<bool> = description["images"].as_array().unwrap().iter().map(|im| !im["declared_by"].is_null()).collect();
-        assert_eq!(got, keyed, "{input}");
-        assert_eq!(ir.stored.arrays.len(), keyed.iter().filter(|&&k| k).count(), "{input}");
+        let got: Vec<Option<u64>> = description["images"].as_array().unwrap().iter().map(|im| im["declared_by"][1].as_u64()).collect();
+        assert_eq!(got, indexes, "{input}");
+        let described: Vec<Option<u64>> = ir.stored.arrays.iter().map(|a| a.index).collect();
+        assert_eq!(described, indexes.into_iter().filter(Option::is_some).collect::<Vec<_>>(), "{input}");
     }
 }
 
@@ -142,9 +151,10 @@ fn an_unpredicted_long_block_id_is_read() {
 /// Each image of an accepted fixture names its description by its key (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): `declared_by`
 /// is the id of the element of the XML that declares it (`header/xml`, or a LOF's
-/// `description/xml`, under the LOF's object in a project's store) and the image's index among
-/// that XML's images. The IR's descriptions are the images', each with that element as its one
-/// declaration and a grid whose rows' element is the data of the image's memory block.
+/// `description/xml`, under the LOF's object in a project's store) and the array's index among
+/// that XML's, which is the image's where every image has one. The IR's descriptions are the
+/// images', each with that element as its one declaration and a grid whose rows' element is the
+/// data of the image's memory block.
 #[test]
 fn every_accepted_fixtures_images_name_their_descriptions() {
     let (mut files, mut projects, mut images, mut rows) = (0, 0, 0, 0);

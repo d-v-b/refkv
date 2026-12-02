@@ -866,7 +866,7 @@ An image is an object:
 | `dimensions`, `channels` | each `DimensionDescription`'s and each `ChannelDescription`'s attributes ([§2.4](#24-dimensions-and-channels)), in document order, as the XML writes them |
 | `tile_scan` | its first `Attachment` named `TileScanInfo` ([§4.4](#44-mosaics)): `attributes`, the attachment's, and `tiles`, each child `Tile`'s; null without one |
 | `block` | the first memory block of the ID its `MemoryBlockID` names (of a LOF, the file's one block), an index into `blocks`; null when the file holds none |
-| `declared_by` | the key of its stored array ([spec/stored-array.md §2.1](../../spec/stored-array.md#21-keys)): the IR element of the XML that declares it, and its index among the images; null of an image that has none (below), which the plan rejects |
+| `declared_by` | the key of its stored array ([spec/stored-array.md §2.1](../../spec/stored-array.md#21-keys)): the IR element of the XML that declares it, and its index among the arrays that XML declares, which is the image's index where every image has one; null of an image that has none (below), which the plan rejects |
 
 Attribute values are text, with references decoded; of a repeated name, the first.
 
@@ -889,8 +889,10 @@ plan's.
 What the parser still decides:
 
 - The IR's data of a memory block is the first image's that names it, and that image's stored
-  array is made where its dimensions and channels are integers; the plan rejects an image whose are
-  not, or which shares its block.
+  array is made where it has at least one dimension and one channel, and their `NumberOfElements`
+  (at least 1), `BytesInc` and `Resolution` (1 to 64) are integers. Any other image has none, and
+  the plan rejects it: one whose attributes are not so, one that names no memory block of the file,
+  and one that shares its block with an earlier image.
 
 # Part 3. The convention's general rules
 
