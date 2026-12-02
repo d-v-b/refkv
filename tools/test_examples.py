@@ -32,12 +32,15 @@ def fake_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
 
 
 def test_run(tmp_path, monkeypatch, capfd, example):
-    """The status of uv's run of the example with the wheel, its error in the log; it is ended with its children
+    """The status of uv's run of the example with the wheel, in the directory of the figures and with no display,
+    what it writes in the log; it is ended with its children
     at the limit, and a child that outlives it is ended and not waited for."""
-    fake_uv(tmp_path, monkeypatch, 'echo "$@" >&2; echo "Error: last" >&2; exit 3')
-    assert examples.run(example, WHEEL, tmp_path) == 3
+    fake_uv(tmp_path, monkeypatch, 'echo "$@"; pwd -P; echo "$MPLBACKEND"; echo "Error: last" >&2; exit 3')
+    out = tmp_path / "out"
+    out.mkdir()
+    assert examples.run(example, WHEEL, out) == 3
     asked = f"run --with refkv[zarr,images] @ {WHEEL.as_uri()} --script {example}"
-    assert capfd.readouterr().err == f"{asked}\nError: last\n"
+    assert capfd.readouterr() == (f"{asked}\n{out.resolve()}\nAgg\n", "Error: last\n")
     monkeypatch.setattr(examples, "TIMEOUT", 2)
     late = tmp_path / "late"
     for end, want in (("wait", None), ("exit 0", 0)):
@@ -64,15 +67,18 @@ def test_verdict(tmp_path, monkeypatch, example):
 
 
 def test_main(tmp_path, monkeypatch, capsys):
-    """Every example is run, whatever becomes of another; one that fails fails the run, and one that is retried
+    """Every example is run, with the wheel that was built, whatever becomes of another, and a directory without one
+    is passed over; one that fails fails the run, and one that is retried
     does not; both are annotated."""
     docs = {name: tmp_path / name for name in ("a", "b", "c")}
     for d in docs.values():
         d.mkdir()
         (d / "example.py").write_text(SCRIPT)
+    docs["none"] = tmp_path / "none"
     answers: dict[str, tuple[str, str]] = {"a": ("ok", ""), "b": ("retried", "why"), "c": ("ok", "")}
 
-    def verdict(example: Path, _wheel: Path, _out: Path) -> tuple[str, str]:
+    def verdict(example: Path, wheel: Path, out: Path) -> tuple[str, str]:
+        assert (wheel.name, out) == ("w.whl", tmp_path / "out")
         return answers[example.parent.name]
 
     monkeypatch.setattr(examples.paths, "each", lambda _kind: docs)
@@ -96,6 +102,7 @@ def test_requirement():
     wheel = Path("/w/refkv-0.0.0-cp312-abi3-linux.whl")
     assert examples.requirement(SCRIPT, wheel) == f"refkv[zarr,images] @ {wheel.as_uri()}"
     assert examples.requirement('# dependencies = ["refkv"]\n', wheel) == f"refkv @ {wheel.as_uri()}"
+    assert examples.requirement('# dependencies = ["refkv[a, b]"]\n', wheel) == f"refkv[a, b] @ {wheel.as_uri()}"
     for docs in paths.each("docs").values():
         if (docs / "example.py").is_file():
             assert wheel.as_uri() in examples.requirement((docs / "example.py").read_text(encoding="utf-8"), wheel)

@@ -8,6 +8,9 @@ shows here.
 Each writes its figure into `<out dir>`. One that fails is run once more, unless it ran past TIMEOUT, and fails
 the run if it fails again: the log has its error. One whose second run passes is reported. An example reads
 public data, so an outage of its server fails the run too: nothing here tells one from a bug of refkv's.
+
+The environment of the header stays beneath the wheel's, so a package that the header's refkv asks for and the
+wheel's no longer does is still there.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ TIMEOUT = 420  # seconds, of one run of one example, uv's building of its enviro
 
 def requirement(script: str, wheel: Path) -> str:
     """The requirement of the refkv of `wheel` with the extras the PEP 723 header of `script` asks of it."""
-    m = re.search(r'^# .*"refkv(\[[\w,-]+\])?[^"]*"', script, re.MULTILINE)
+    m = re.search(r'^# .*"refkv(\[[\w, -]+\])?[^"]*"', script, re.MULTILINE)
     if m is None:
         raise ValueError("the script's header does not name refkv")
     return f"refkv{m.group(1) or ''} @ {wheel.as_uri()}"
