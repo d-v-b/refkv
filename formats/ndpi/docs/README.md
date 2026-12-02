@@ -70,19 +70,16 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
   green and blue, each with the window 0 to 255. A single channel is labeled
   with the slide's fluorescence filter (`TxRed`), with its type's whole range
   as its window.
-- **Metadata:** the archive references the whole file at `refkv_source/file`,
-  so every IFD, tag, high word, strip and tile the layout does not present is
-  read from the file itself. The root holds a
-  fluorescence slide's filter, emission wavelength and exposure time
-  (`Fluorescence`, `Wavelength`, `ExposureTime`), and nothing for a
-  brightfield one of a single focal plane.
 
 ## Source metadata
 
-The hierarchy references the whole file at `refkv_source/file`, so a tag no layout uses is read from
-it. The root keeps a fluorescence slide's filter, wavelength and exposure time, the focal offsets of
-the planes kept, and each image left out of the levels, with the reason. The format's document says
-it in full ([ndpi §5](../spec.md#5-source-metadata)).
+The archive references the whole file at `refkv_source/file`, so every IFD, tag, high word, strip
+and tile the layout does not present is read from the file itself. The root holds a fluorescence
+slide's filter, emission wavelength and exposure time (`Fluorescence`, `Wavelength`,
+`ExposureTime`); the focal offsets of a slide with several focal planes (`FocalOffsets`); and each
+image of positive magnification that is in no level, with the reason (`LeftOut`; never the macro
+image or the slide map). The format's document says it in full
+([ndpi §5](../spec.md#5-source-metadata)).
 
 ## Try it
 
