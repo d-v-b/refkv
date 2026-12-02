@@ -189,10 +189,13 @@ data types and decoders, so some arrays are in the archive and are not shown:
 
 ## How it's verified
 
-`formats/zarr2/js/verify.py` zarrifies the synthetic Zarr v2 stores in
-[formats/zarr2/fixtures/](../fixtures/) (including
-stores to reject) with the browser code and compares every array, read
-through `python/src/refkv` and zarr-python, with zarr-python's own Zarr v2 reader.
+[formats/zarr2/tests/test_zarr2.py](../tests/test_zarr2.py) zarrifies every accepted
+synthetic Zarr v2 store in [formats/zarr2/fixtures/](../fixtures/) and compares every array,
+read through `python/src/refkv` and zarr-python, with zarr-python's own Zarr v2 reader
+([zarr2_reading.py](../tests/zarr2_reading.py)), and reads every object of the store back
+through the archive byte for byte; each store to reject is rejected
+([python/tests/ir/test_rejects.py](../../../python/tests/ir/test_rejects.py), from
+[rejects.json](../conformance/rejects.json)).
 `compare.py` checks that the Python and browser outputs are equivalent on
 those stores and on the 6 OpenOrganelle stores of
 [corpus.txt](../conformance/corpus.txt).

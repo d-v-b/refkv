@@ -661,11 +661,9 @@ of at most 1 MiB; a chunked dataset’s, HDF4’s chunk as stored.</p></li>
 has no wrapper, the HDF4 library itself, by
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf4/generators/write_fixtures.py">the generator</a>) and
 compares every dataset and table with what the HDF4 library reads through pyhdf:
-values, shape, dimension names, fields and attributes. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">hdf4</span></code>
-does the same through the browser code; given a directory, it checks the files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf4/conformance/corpus.txt">corpus.txt</a>: all 103
-datasets of GDAL’s 7 HDF4 samples and MO36’s <code class="docutils literal notranslate"><span class="pre">Calibration</span></code> table, and every SD
-dataset and table of the HDF4 library’s test files that pyhdf reads, match. The Rust tests check that every
+values, shape, dimension names, fields and attributes. It also checks that the output
+references the file whole. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on those files and on
+the public files of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf4/conformance/corpus.txt">corpus.txt</a>. The Rust tests check that every
 fixture’s IR partitions the file (its leaves rebuild it byte for byte,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/tests/partition.rs">rust/refkv-core/tests/partition.rs</a>) and parse
 thousands of corrupted copies without a panic.</p>

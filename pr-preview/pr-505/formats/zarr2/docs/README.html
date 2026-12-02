@@ -712,10 +712,13 @@ data types and decoders, so some arrays are in the archive and are not shown:</p
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/zarr2/js/verify.py</span></code> zarrifies the synthetic Zarr v2 stores in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/zarr2/fixtures">formats/zarr2/fixtures/</a> (including
-stores to reject) with the browser code and compares every array, read
-through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, with zarr-python’s own Zarr v2 reader.
+<p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/tests/test_zarr2.py">formats/zarr2/tests/test_zarr2.py</a> zarrifies every accepted
+synthetic Zarr v2 store in <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/zarr2/fixtures">formats/zarr2/fixtures/</a> and compares every array,
+read through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, with zarr-python’s own Zarr v2 reader
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/tests/zarr2_reading.py">zarr2_reading.py</a>), and reads every object of the store back
+through the archive byte for byte; each store to reject is rejected
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/tests/ir/test_rejects.py">python/tests/ir/test_rejects.py</a>, from
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/conformance/rejects.json">rejects.json</a>).
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on
 those stores and on the 6 OpenOrganelle stores of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/conformance/corpus.txt">corpus.txt</a>.</p>

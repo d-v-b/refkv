@@ -708,7 +708,9 @@ and a dataset has these besides:
 The projection rejects the input for an `error`, `unread` or `invalid` only of an object it
 presents, and for an attribute's `error` only of a node, as [§8.3](#83-checks) says. A store run's
 description ([§8.6](#86-external-files)) is `named_key`, the named file's key; `siblings`, the
-keys found beside it; and `files`, the description of each file read, by key.
+keys found beside it; `files`, the description of each file read, by key; and, read from a listed store,
+`ignored`, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order
+of their UTF-8 bytes, absent when there are none.
 
 The parser still reads to the convention's needs: it decodes the elements of the datasets that
 [§3.1](#31-data-types) presents as strings, references and records, and reads the Adler-32 that

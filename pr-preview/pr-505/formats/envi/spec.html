@@ -1356,6 +1356,9 @@ codecs, the chunk shape and the fill value (<a class="reference internal" href="
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
 <td><p>the ids of IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/envi/source-model.md#elements">ENVI’s source model</a>): <code class="docutils literal notranslate"><span class="pre">header</span></code>, the header file’s object, which keys the stored array, and <code class="docutils literal notranslate"><span class="pre">data</span></code>, the data file’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, its one unit</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
+<td><p>read from a listed store, the keys the listing ignored (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), in ascending order of their UTF-8 bytes; absent when there are none</p></td>
+</tr>
 </tbody>
 </table>
 </div>

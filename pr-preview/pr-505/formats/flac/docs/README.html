@@ -662,14 +662,13 @@ use.</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/flac/js/verify.py</span></code> zarrifies the synthetic FLAC files (including
-inputs to reject) with the browser code, reads them back through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>, zarr-python’s sharding codec and the <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code>
-codec, and checks the samples against STREAMINFO’s MD5, libsndfile’s
-decoding of the whole file (through soundfile, for 8, 16 and 24 bits) and
-ffmpeg’s. <code class="docutils literal notranslate"><span class="pre">formats/flac/tests/test_flac.py</span></code> does the same through Python, with
-shards of 3 frames as well, and checks that a read of a few samples reads
-only their frames.</p>
+<p><code class="docutils literal notranslate"><span class="pre">formats/flac/tests/test_flac.py</span></code> zarrifies the synthetic FLAC files with the
+Python host, in shards of the profile’s size and of 3 frames, reads them
+back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>, zarr-python’s sharding codec and the
+<code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, and checks the samples against STREAMINFO’s MD5,
+libsndfile’s decoding of the whole file (through soundfile, for 8, 16 and
+24 bits) and ffmpeg’s (through PyAV); it also checks that a read of a few
+samples reads only their frames.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/flac/spec.md</span></a></p></li>
 <li><p>Shards: <a class="reference internal" href="../../../spec/zarrify.html#virtual-shards"><span class="std std-ref">spec/zarrify.md §2.1</span></a></p></li>

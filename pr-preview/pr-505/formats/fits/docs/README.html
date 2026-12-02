@@ -688,11 +688,10 @@ tile-compressed image, one range of its tiles’ streams (about 170 KB for
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/fits/js/verify.py</span></code> zarrifies the synthetic FITS files (including
-inputs to reject) with the browser code, reads them back through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares every HDU’s values and
-cards with astropy’s. <code class="docutils literal notranslate"><span class="pre">formats/fits/tests/test_fits.py</span></code> does the same through
-Python, and the Rust core’s tests check the RICE decoder and the
+<p><code class="docutils literal notranslate"><span class="pre">formats/fits/tests/test_fits.py</span></code> zarrifies the synthetic FITS files, reads
+them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares every
+HDU’s values and cards with astropy’s; the inputs to reject are listed with
+their messages in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/fits/conformance/rejects.json">rejects.json</a>. The Rust core’s tests check the RICE decoder and the
 dequantizer against streams and values astropy’s codec produced.
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on
 those files and on the public files of

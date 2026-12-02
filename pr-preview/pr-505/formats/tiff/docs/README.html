@@ -806,9 +806,10 @@ shared header is in the archive, so it costs no request.</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/tiff/js/verify.py</span></code> zarrifies each synthetic file with the browser
-code (the Rust core as WebAssembly), reads every level back through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares it with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
+<p><code class="docutils literal notranslate"><span class="pre">formats/tiff/tests/test_tiff.py</span></code> zarrifies each synthetic file, reads every
+level back through zarr-python, and compares it with tifffile (the images across
+files and the Micro-Manager stacks with the planes they were written from, in
+<code class="docutils literal notranslate"><span class="pre">formats/tiff/tests/test_tiff_set.py</span></code>). <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
 (<a class="reference internal" href="../../../docs/zarrify/README.html#the-implementations-agree"><span class="std std-ref">overview</span></a>) on the 73 synthetic
 files (including inputs to reject), the 205 OME-TIFFs of idr0096 and the 4
 SVS slides of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">corpus.txt</a>:

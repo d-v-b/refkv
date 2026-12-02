@@ -678,6 +678,7 @@ It is a JSON object with these members:
 | `data_key` | the data's file's key: the header file's, or a detached header's data file's ([§8.3](#83-the-data-file)) |
 | `data` | the data's range in that file, `offset` and `bytes` ([§8.4](#84-the-data)) |
 | `elements` | the ids of its IR elements ([NRRD's source model](source-model.md#elements)) by name: `header_file` and `data_file`, the two objects (the same for an attached header); `lines`, the header's lines in order; and `data` |
+| `ignored` | read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 
 A number of `directions`, `origin` or `spacings` that is not finite is null. The array's stored
 description is keyed by `header_file` ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)).

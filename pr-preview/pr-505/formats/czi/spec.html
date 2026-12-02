@@ -2658,7 +2658,7 @@ Without row bands, the chunk at <code class="docutils literal notranslate"><span
 tile of that row and column, of the stored size <code class="docutils literal notranslate"><span class="pre">(W,</span> <span class="pre">H)</span></code>, or <code class="docutils literal notranslate"><span class="pre">W'</span></code> wide in
 the last column and <code class="docutils literal notranslate"><span class="pre">H'</span></code> high in the last row; with row bands, it holds the
 band of column <code class="docutils literal notranslate"><span class="pre">i</span></code> that <a class="reference internal" href="#image-arrays">§4.3</a> numbers <code class="docutils literal notranslate"><span class="pre">j</span></code>, of the band’s height
-(refkv’s verifier, <code class="docutils literal notranslate"><span class="pre">formats/czi/js/verify.py</span></code>, checks both ways).</p></li>
+(<code class="docutils literal notranslate"><span class="pre">formats/czi/tests/test_czi_read_back.py</span></code> checks both ways).</p></li>
 <li><p><strong>Codecs.</strong> <code class="docutils literal notranslate"><span class="pre">imagecodecs_jpegxr</span></code> (JPEG XR subblocks), <code class="docutils literal notranslate"><span class="pre">imagecodecs_lzw</span></code>,
 <code class="docutils literal notranslate"><span class="pre">imagecodecs_ljpeg</span></code> and <code class="docutils literal notranslate"><span class="pre">numcodecs.shuffle</span></code> (Zstd1 with hi-lo packing) are not
 in the zarr-extensions registry. zarr-python 3 has <code class="docutils literal notranslate"><span class="pre">numcodecs.shuffle</span></code>;
@@ -2802,22 +2802,25 @@ from the description as refkv’s plan of the image. Of an image across files
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">files</span></code></p></td>
 <td><p>of an image across files, each part’s <code class="docutils literal notranslate"><span class="pre">key</span></code> and <code class="docutils literal notranslate"><span class="pre">description</span></code> (a description of this form), in order; their elements are the store IR’s</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">file_header</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
+<td><p>of an image across files read from a listed store, the keys the listing ignored (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), in ascending order of their UTF-8 bytes; absent when there are none</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">file_header</span></code></p></td>
 <td><p>the file header’s fields (<a class="reference internal" href="#the-file-header">§2.2</a>): <code class="docutils literal notranslate"><span class="pre">major</span></code>, <code class="docutils literal notranslate"><span class="pre">minor</span></code>, <code class="docutils literal notranslate"><span class="pre">primary_file_guid</span></code> and <code class="docutils literal notranslate"><span class="pre">file_guid</span></code> (as text, in the form of <a class="reference internal" href="#the-file-header">§2.2</a>), <code class="docutils literal notranslate"><span class="pre">file_part</span></code>, <code class="docutils literal notranslate"><span class="pre">directory_position</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata_position</span></code>, <code class="docutils literal notranslate"><span class="pre">update_pending</span></code> and <code class="docutils literal notranslate"><span class="pre">attachment_directory_position</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">segments</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">segments</span></code></p></td>
 <td><p>the segments the profile read (<a class="reference internal" href="#segments">§2.1</a>), in file order, each <code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">id</span></code> (its bytes up to the first NUL when the rest are NUL, else all 16 escaped), <code class="docutils literal notranslate"><span class="pre">allocated_size</span></code>, <code class="docutils literal notranslate"><span class="pre">used_size</span></code> (the field, 0 kept) and <code class="docutils literal notranslate"><span class="pre">referenced</span></code> (false of one the walk found, <a class="reference internal" href="#structures-and-the-walk">§7.2</a>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">directory</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">directory</span></code></p></td>
 <td><p>the subblock directory’s <code class="docutils literal notranslate"><span class="pre">position</span></code> and <code class="docutils literal notranslate"><span class="pre">entry_count</span></code> (<a class="reference internal" href="#the-subblock-directory">§2.3</a>); null without one</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">entries</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entries</span></code></p></td>
 <td><p>the directory’s entries, in order (of a part, after the named file’s entries of its subblocks; of a part with no directory, the subblocks its walk finds, each copy of its entry taken as the entry), each an object below</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">metadata</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata</span></code></p></td>
 <td><p>the metadata segment (<a class="reference internal" href="#the-metadata-segment">§2.5</a>): <code class="docutils literal notranslate"><span class="pre">position</span></code>, <code class="docutils literal notranslate"><span class="pre">xml_size</span></code>, <code class="docutils literal notranslate"><span class="pre">attachment_size</span></code>, <code class="docutils literal notranslate"><span class="pre">xml</span></code> (the XML’s IR element, null when it has none) and <code class="docutils literal notranslate"><span class="pre">values</span></code>, below; null without one</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">attachments</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">attachments</span></code></p></td>
 <td><p>the attachment directory (<a class="reference internal" href="#attachments">§2.6</a>): <code class="docutils literal notranslate"><span class="pre">position</span></code>, <code class="docutils literal notranslate"><span class="pre">entry_count</span></code> and <code class="docutils literal notranslate"><span class="pre">entries</span></code>, each an object below; null without one</p></td>
 </tr>
 </tbody>

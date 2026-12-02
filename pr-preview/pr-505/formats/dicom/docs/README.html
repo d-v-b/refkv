@@ -746,16 +746,17 @@ are adjacent).</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/dicom/js/verify.py</span></code> zarrifies 81 synthetic DICOM files (including
-inputs to reject) with the browser code, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
-and zarr-python, and compares the pixels with pydicom. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks
+<p><code class="docutils literal notranslate"><span class="pre">formats/dicom/tests/test_dicom.py</span></code> zarrifies the synthetic DICOM files the
+profile accepts, reads them back through zarr-python, and compares the pixels
+with pydicom (and imagecodecs, for the encapsulated frames);
+<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_rejects.py</span></code> checks that the inputs to reject are
+rejected. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks
 that the Python and browser outputs are equivalent on those files and on the
 21 public files of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/conformance/corpus.txt">corpus.txt</a>:
 pydicom’s test files, four JPEG Lossless files from pydicom’s pylibjpeg-data,
 and six whole-slide levels from the IDC, with JPEG, JPEG 2000 and native
-tiles. <code class="docutils literal notranslate"><span class="pre">formats/dicom/tests/test_dicom.py</span></code> compares the lossless JPEG fixtures’
-pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.</p>
+tiles.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/dicom/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/dicom">rust/refkv-core/src/formats/dicom/</a>
