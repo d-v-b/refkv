@@ -8,19 +8,18 @@ native libraries; the suite stalled at the first in-process start of Bio-Formats
 limit cancelled it; and on macOS the process exited by SIGBUS after printing its summary, as the
 JVM shut down.
 
-Bio-Formats is fetched first, apart (bioformats_fetch.py): where it cannot be, the tests that need it
-skip, and say why. Once fetched, what goes wrong is a failure: its process runs each call under a
-watchdog, and a call that runs past `TIMEOUT` writes every thread's Python stack to the standard error
-(the test's captured output) and ends the process, so the test fails, named, where it would have
-hung. A process that ended fails the test whose call it was in, and the next call starts another,
-until `ENDINGS` have: then every call fails at once."""
+Bio-Formats is fetched before any call (bioformats_fetch.py): where its servers do not give it, the
+tests that need it skip, and say why. Anything else that goes wrong is a failure. The process runs
+each call under a watchdog: a call that runs past `TIMEOUT` writes every thread's Python stack to the
+standard error (the test's captured output) and ends the process, so the test fails, named, where it
+would have hung. A process that ended fails the test whose call it was in, and the next call starts
+another, until `ENDINGS` have: then every call fails at once."""
 
 import faulthandler
 import importlib.util
 import multiprocessing
 import os
-import subprocess
-import sys
+import shutil
 import traceback
 from collections.abc import Callable, Container
 from concurrent.futures import ProcessPoolExecutor
@@ -33,9 +32,7 @@ import bioformats_fetch
 import numpy as np
 
 # a call's limit, in seconds: the first starts the JVM
-TIMEOUT = 300
-# the limit of fetching Bio-Formats, in seconds: past the fetch's own, whose end says where it was
-FETCH_TIMEOUT = bioformats_fetch.LIMIT + 30
+TIMEOUT = 180
 # how many of its processes may end before every call fails: a call that always hangs would otherwise
 # take TIMEOUT in each test, past CI's limit, which leaves no log
 ENDINGS = 2
@@ -54,19 +51,6 @@ def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
         faulthandler.cancel_dump_traceback_later()
 
 
-def fetch(command: tuple[str, ...], seconds: float) -> str | None:
-    """Run `command`, which fetches Bio-Formats: None once it has, else why its upstream did not give it
-    (it exits with bioformats_fetch's UPSTREAM, or runs past `seconds`). An error of its own raises."""
-    try:
-        run = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=seconds, check=False)
-    except subprocess.TimeoutExpired as e:
-        said = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
-        return f"fetching it took over {seconds:g} s: {said[-1000:]}"
-    if run.returncode not in (0, bioformats_fetch.UPSTREAM):
-        raise RuntimeError(f"{command} exited with {run.returncode}: {run.stderr[-2000:]}")
-    return None if run.returncode == 0 else f"fetching it failed: {run.stderr[-1000:]}"
-
-
 @cache
 def unavailable() -> str | None:
     """Why the tests do not compare with Bio-Formats here, or None where they do: it is fetched."""
@@ -74,13 +58,33 @@ def unavailable() -> str | None:
         return "REFKV_NO_BIOFORMATS is set"
     if importlib.util.find_spec("bioio_bioformats") is None:
         return "bioio-bioformats is not installed"
-    return fetch((sys.executable, bioformats_fetch.__file__), FETCH_TIMEOUT)
+    if not (os.environ.get("JAVA_HOME") or shutil.which("java")):
+        if os.environ.get("CI"):
+            raise RuntimeError("no Java: pixi's environment, which CI runs in, has it")
+        return "no Java: run in pixi's environment (README.md, Development), which has it"
+    try:
+        bioformats_fetch.fetch()
+    except bioformats_fetch.UpstreamError as e:
+        return f"its servers do not give it: {e}"
+    return None
+
+
+def start_pinned(jar: str) -> None:
+    """In Bio-Formats' process, before its JVM starts: have it take the jar for its class path, and the
+    environment's Java, in place of what bioio-bioformats fetches."""
+    import bffile  # noqa: F401, PLC0415 (it adds the jars it fetches to scyjava's endpoints)
+    import scyjava.config  # noqa: PLC0415 (optional, and for this process only)
+
+    scyjava.config.endpoints.clear()
+    scyjava.config.add_classpath(jar)
+    scyjava.config.set_java_constraints(fetch="never")
 
 
 class Process:
     """The spawned process Bio-Formats runs in, and another after one that ended."""
 
-    def __init__(self) -> None:
+    def __init__(self, initializer: Callable[..., object] | None = None, initargs: tuple = ()) -> None:
+        self.initializer, self.initargs = initializer, initargs
         self.pool: ProcessPoolExecutor | None = None
         self.ended: list[str] = []  # the call each ended process was in
 
@@ -90,7 +94,7 @@ class Process:
                                "no other is started")
         if self.pool is None:
             self.pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"),
-                                            initializer=bioformats_fetch.pin)
+                                            initializer=self.initializer, initargs=self.initargs)
         try:
             return self.pool.submit(watched, f, args, seconds).result()
         except BrokenProcessPool:
@@ -100,7 +104,7 @@ class Process:
             raise
 
 
-PROCESS = Process()
+PROCESS = Process(start_pinned, (str(bioformats_fetch.JAR),))
 
 
 def available() -> bool:

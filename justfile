@@ -23,8 +23,8 @@ default:
 test *args: ir-build
     uv run pytest -q {{args}}
 
-# Fetch Bio-Formats, which the VSI tests compare with, and a JRE for it (formats/vsi/tests/bioformats_fetch.py;
-# network, unless the caches hold them): the tests fetch it themselves where this was not run
+# Fetch the Bio-Formats jar the VSI tests compare with (formats/vsi/tests/bioformats_fetch.py; network,
+# unless the user's cache holds it): the tests fetch it themselves where this was not run
 bioformats-fetch:
     uv run python formats/vsi/tests/bioformats_fetch.py
 

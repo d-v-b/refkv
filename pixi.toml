@@ -21,6 +21,8 @@ uv = "*"
 # wasm-opt, which shrinks the wasm32 module
 binaryen = "*"
 just = "*"
+# Java, for Bio-Formats, which the VSI tests compare with (formats/vsi/tests/bioformats_process.py)
+openjdk = "17.*"
 
 # Node, for the browser code (js/): the oldest js/package.json's engines allow, in the default
 # environment, and the newest in `node-newest` (`pixi run -e node-newest just js::test`)
