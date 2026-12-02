@@ -21,10 +21,10 @@ use crate::run::AnyParser;
 
 include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 
-/// The format families: for each container whose module has a `refine.rs`, its refinements (the
-/// profiles whose registry `chosen_by` names it), which its parser asks, by the hooks that file
-/// defines, whether the input is theirs; so its module imports no refinement, while a refinement
-/// imports its container (build.rs).
+/// The format families: each container's refinements (the profiles whose registry `chosen_by`
+/// names it), which its parser asks, by the hooks its module's `refine.rs` defines, whether the
+/// input is theirs; so its module imports no refinement, while a refinement imports its container
+/// (build.rs).
 pub mod refinements {
     include!(concat!(env!("OUT_DIR"), "/refinements.rs"));
 }

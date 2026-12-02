@@ -510,14 +510,12 @@ says what to write in each, in order.
   repository's tooling and its tests.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
-H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container whose
-module has a `refine.rs` (TIFF's and Zarr v2's; HDF5's comes with
-[d-v-b/refkv#505](https://github.com/d-v-b/refkv/pull/505), and its parser names IMS and H5J until
-then) defines there the hooks its parser asks a refinement, the trait `Refine`, and the
-refinement's module implements it as its `Refinement`. The core's `build.rs` lists each such
-container's refinements from the registry (`crate::formats::refinements`), so the container's
-module imports no refinement, and a refinement imports its container. There is no `families/`
-directory. Two places still name refinements: Zarr v2's description, whose `Profile` has a variant
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container's module
+defines in `refine.rs` the hooks its parser asks a refinement, the trait `Refine`, and the
+refinement's module implements it as its `Refinement`. The core's `build.rs` lists each container's
+refinements from the registry (`crate::formats::refinements`), and fails for a container without a
+`refine.rs`; so the container's module imports no refinement, and a refinement imports its
+container. There is no `families/` directory. Two places still name refinements: Zarr v2's description, whose `Profile` has a variant
 for OME-Zarr, so that a second refinement of Zarr v2 would add its own; and `src/project/`, where
 `zarr2_nodes` calls `formats::ome_zarr`, `tiled` imports QPTIFF's plan, and `project/mod.rs` finds
 the OME image of a TIFF-family or IMS input by the profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459),
@@ -531,7 +529,7 @@ and imported from there by another's, such as `formats::hdf5::types` by HDF4 and
 Leftovers).
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
-or the package's modules, never kept by hand:
+or the package's modules, not kept by hand, but for the exceptions below:
 
 - the build scripts' tables, written at build time and never committed: the core's `build.rs`
   (the format modules, projections, `Format` and `StoreFormat`, the dataset layouts, the
@@ -543,9 +541,11 @@ or the package's modules, never kept by hand:
 - the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions),
   rendered by `tools/blocks.py` when the site is built, and never committed.
 
-`docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`). The
-list that remains by hand, a format's examples in the `where` column of `design/TECHNIQUES.md`, is
-to be rendered too, in step 12 of #459.
+`docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
+
+Lists known to be kept by hand still: a format's examples in the `where` column of
+`design/TECHNIQUES.md`, to be rendered too, in step 12 of #459; and, in the core, the places above
+that name refinements (Zarr v2's `Profile`, and `src/project/mod.rs`'s matches on profile names).
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,

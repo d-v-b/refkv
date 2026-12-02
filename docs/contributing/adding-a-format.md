@@ -205,7 +205,7 @@ the profile".
   defines in `refine.rs` the hooks its parser asks each refinement, by the trait `Refine`, and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of
-  them (HDF5's still imports IMS and H5J, until [#505](https://github.com/d-v-b/refkv/pull/505)).
+  them, and the build fails for a container without a `refine.rs`.
   A second refinement of Zarr v2 also adds its profile to Zarr v2's description
   (`zarr2/description.rs`).
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
