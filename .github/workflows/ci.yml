@@ -36,12 +36,14 @@ on:
 permissions:
   contents: read
 
-# a newer push supersedes the run in progress, on a pull request's branch and on main: a burst of
-# landings would otherwise queue a full run for each commit, ahead of the pull requests' runs. A
-# commit on main may so have no result of its own; the next commit's run covers it
+# a newer push to a pull request's branch cancels its run in progress. Elsewhere (main, the merge
+# queue, manual runs) a run in progress always finishes: a burst of landings cancelling each run
+# in turn would leave main with no full-tier result at all. A burst still queues at most one run
+# behind the one in progress, since a newer pending run of the group replaces the older one, so a
+# commit on main may have no result of its own; the next finished run covers it
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job's toolchain is pixi's (pixi.toml, pixi.lock), which .github/actions/setup installs
 # and activates; development uses the same one (README.md, "Development").
