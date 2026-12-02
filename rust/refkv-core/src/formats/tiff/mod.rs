@@ -1742,7 +1742,7 @@ impl Tiff {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), where a
     /// file run stops and a store run probes them; and an ImageJ hyperstack, whose planes in one
     /// IFD the IR's elements follow (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>).
-    /// The image's decisions and checks are refkv's plan's (`plan::plan`).
+    /// The image's decisions and checks are refkv's plan's (`plan::plan_tiff`, `plan::plan_set`).
     fn discover(&self) -> Got<Layout> {
         if self.refined.is_some() || self.set.role == Role::Sibling || self.chain.is_empty() {
             return Ok(Layout { imagej: None });

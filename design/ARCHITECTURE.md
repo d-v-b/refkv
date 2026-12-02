@@ -510,11 +510,13 @@ says what to write in each, in order.
   repository's tooling and its tests.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
-H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). There is no
-`families/` directory yet: step 10d of
-[d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459) restructures family code into
-refinements, and adds it then. Until then family code stays where it is, named for its role: the core's `zarr_stored.rs`,
-and `src/project/`'s `hdf5_nodes`, `zarr2_nodes`, `zarr3_nodes`, `tiled`, `window`, `audio` and
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). The
+container's module defines in `refine.rs` the hooks its parser asks a refinement, the trait
+`Refine`, and the refinement's module implements it as its `Refinement`. The core's `build.rs`
+lists each container's refinements from the registry (`crate::formats::refinements`), so a
+refinement imports its container, never the reverse, and there is no `families/` directory. Code
+that formats of no one container share is named for its role: the core's `zarr_stored.rs`, and
+`src/project/`'s `hdf5_nodes`, `zarr2_nodes`, `zarr3_nodes`, `tiled`, `window`, `audio` and
 `contiguous`.
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
@@ -535,7 +537,7 @@ list that remains by hand, a format's examples in the `where` column of `design/
 to be rendered too, in step 12 of #459.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
-which rightly belongs to shared code (or, once it exists, to `families/`) changes that code too,
+which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
 and its diff shows it; review judges whether the generalization is right. CI checks that each
 format's required files are where the templates put them (`tools/test_profiles.py`), that a
 registry entry is in its own format's directory (`profiles.load`), and that the generated files are
