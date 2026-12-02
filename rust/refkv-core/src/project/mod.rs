@@ -16,6 +16,7 @@ use crate::error::Error;
 
 mod audio;
 mod contiguous;
+pub mod geo;
 pub mod hdf5_nodes;
 pub mod store;
 pub mod zarr2_nodes;

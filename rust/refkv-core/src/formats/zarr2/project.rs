@@ -15,7 +15,7 @@
 use crate::ir::Ir;
 use crate::infra::json::{self, Jv};
 use crate::out::{Out, Part};
-use super::store::{canonical_index, check_key, declare, object_key};
+use super::store::{check_key, declare, object_key, v2_chunk};
 use super::zarr2_nodes::{Plan, PlannedKind};
 use crate::formats::zarr2::description::Description;
 use serde_json::{json, Value as J};
@@ -27,19 +27,6 @@ fn group(attributes: Jv) -> Jv {
 
 fn doc_key(path: &str) -> String {
     if path.is_empty() { "zarr.json".into() } else { format!("{path}/zarr.json") }
-}
-
-/// Is `rest` (a key below an array) one of the array's chunk keys (formats/zarr2/spec.md
-/// §3.2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>)?
-pub fn is_chunk(rest: &str, grid: &[u64], sep: &str) -> bool {
-    if grid.is_empty() {
-        return rest == "0";
-    }
-    if sep == "." && rest.contains('/') {
-        return false;
-    }
-    let parts: Vec<&str> = rest.split(sep).collect();
-    parts.len() == grid.len() && parts.iter().zip(grid).all(|(s, &n)| canonical_index(s, n))
 }
 
 /// The hierarchy of a Zarr v2 store, or, when the plan says the root declares OME-NGFF 0.4
@@ -132,7 +119,7 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
                 owner = Some((&key[at + 1..], g, sep, *t));
             }
         }
-        let chunk = owner.is_some_and(|(rest, g, sep, _)| is_chunk(rest, g, sep));
+        let chunk = owner.is_some_and(|(rest, g, sep, _)| v2_chunk(rest, g, sep));
         if xml.contains(key.as_str()) && !chunk {
             // an OME-XML object of a collection, at its own key (formats/ome-zarr/spec.md
             // §7 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#7-chunks-and-ome-xml>)

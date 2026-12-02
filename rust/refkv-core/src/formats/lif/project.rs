@@ -10,7 +10,7 @@
 use crate::error::Error;
 
 use super::store::object_key;
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use super::key;
 use crate::formats::lif::description::{Description, File, SetDescription};
 use crate::formats::lif::plan::{ImagePlan, Plan, SetPlan};

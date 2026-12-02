@@ -17,8 +17,8 @@
 
 use crate::error::Error;
 
-use crate::formats::hdf5::types::{float_json, int_of};
-use crate::formats::hdf5::{Acc, Fail, Src, R};
+use crate::infra::number::{float_json, int_of};
+use crate::infra::replay::{bad, Acc, Fail, Src, R};
 use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::rules::{self, Rules};
@@ -75,10 +75,6 @@ const FIRST: u64 = 1 << 16;
 /// when a writer spaced them with the headers between (MODIS's, of 16 descriptors each, every
 /// kilobyte or so).
 const BLOCK_HINT: u64 = 1 << 16;
-
-fn bad<T>(m: impl Into<String>) -> R<T> {
-    Err(Fail::Bad(crate::error::Error::Rejected(m.into())))
-}
 
 /// A big-endian reader of a structure's bytes: each read None past their end.
 struct Rd<'a> {

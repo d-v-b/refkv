@@ -14,6 +14,7 @@
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Run, StoredArray};
 use crate::infra::json::Jv;
+use crate::infra::text::base64;
 use crate::formats::npy::header::{self, Lit};
 use crate::project::store::canonical_index;
 use serde_json::{json, Value as J};
@@ -149,19 +150,6 @@ impl Described {
             }
         }
     }
-}
-
-/// The bytes as a base64 string (RFC 4648 §4, with padding).
-fn base64(b: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
-        let n = c.iter().enumerate().fold(0u32, |n, (i, &x)| n | u32::from(x) << (16 - 8 * i));
-        for i in 0..4 {
-            out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
-    out
 }
 
 /// A list of integers from `lo` to 2^53 − 1.
@@ -695,15 +683,6 @@ mod tests {
         assert_eq!(int_bytes(&Jv::Int("256".into()), false, 1, true), None);
         assert_eq!(int_bytes(&Jv::Float(7.0), false, 2, false), Some(vec![0, 7]));
         assert_eq!(int_bytes(&Jv::Float(7.5), false, 2, false), None);
-    }
-
-    #[test]
-    fn base64_pads() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(&[0xff, 0xfe, 0xfd, 0xfc]), "//79/A==");
     }
 
     #[test]

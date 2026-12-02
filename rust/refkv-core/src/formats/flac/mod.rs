@@ -23,7 +23,7 @@ use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans::{self, Asked};
 use crate::infra::text::text_json;
 use description::{Block as BlockOf, BlockType, Description, Elements, SeekTable};
-use crate::formats::mp3::description::Id3v2;
+use crate::infra::id3::{self, Id3v2};
 use serde_json::{json, Value as J};
 
 /// The first read, and the most a metadata read asks for beyond what it needs.
@@ -45,9 +45,9 @@ pub const STREAMINFO_TYPE: &str = "{min_block_size:>u2,max_block_size:>u2,min_fr
 /// A seek point (RFC 9639 §8.5.1).
 pub const SEEK_POINT_TYPE: &str = "{sample:>u8,offset:>u8,samples:>u2}";
 /// An ID3v2 tag's 10-byte header (as the MP3 profile's).
-pub const ID3V2_HEADER_TYPE: &str = crate::formats::mp3::ID3V2_HEADER_TYPE;
+pub const ID3V2_HEADER_TYPE: &str = id3::ID3V2_HEADER_TYPE;
 /// The ID3v1 tag (as the MP3 profile's).
-pub const ID3V1_TYPE: &str = crate::formats::mp3::ID3V1_TYPE;
+pub const ID3V1_TYPE: &str = id3::ID3V1_TYPE;
 
 /// The frames of a shard (formats/flac/spec.md §4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the default of
@@ -802,7 +802,7 @@ impl Flac {
             blocks, seek_table: self.seek_table.clone(), vorbis_comment: self.vorbis_comment.clone(),
             cuesheets: self.cuesheets.clone(), pictures: self.pictures.iter().map(|p| p.0.clone()).collect(),
             applications: self.applications.clone(), id3v2: self.id3v2.clone(),
-            id3v1: self.id3v1.as_ref().map(|(_, b)| crate::formats::mp3::id3v1_json(b)),
+            id3v1: self.id3v1.as_ref().map(|(_, b)| id3::id3v1_json(b)),
             elements: Elements {
                 frames: first, streaminfo: self.info_value, id3v1, pictures: self.pictures.iter().map(|p| p.1).collect(),
             },

@@ -19,14 +19,13 @@
 use crate::error::Error;
 
 use crate::infra::fed::{Fed, Overlap};
-use crate::formats::hdf5::types::{float_json, int_of};
+use crate::infra::number::{float_json, int_of};
 use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::out::int_json;
 use crate::rules::{self, Rules};
 use crate::run::sans::Asked;
-use crate::formats::hdf5::file::hex;
-use crate::infra::text::{text_json, utf8_or_latin1};
+use crate::infra::text::{hex, text_json, utf8_or_latin1};
 use serde_json::Value as J;
 
 pub mod description;

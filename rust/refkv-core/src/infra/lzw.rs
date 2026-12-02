@@ -241,11 +241,11 @@ pub fn tail(data: &[u8], cut: Cut, zeros: u64) -> crate::error::Res<(u64, Vec<u8
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A plain TIFF LZW encoder (libtiff's, with the early change), for the tests.
-    fn encode(data: &[u8]) -> Vec<u8> {
+    pub(crate) fn encode(data: &[u8]) -> Vec<u8> {
         use std::collections::HashMap;
         let mut bits = Vec::new();
         let mut nbits = 0usize;
@@ -288,7 +288,7 @@ mod tests {
         bits
     }
 
-    fn sample(n: usize) -> Vec<u8> {
+    pub(crate) fn sample(n: usize) -> Vec<u8> {
         (0..n).map(|i| ((i * 7 + (i >> 5)) % 251) as u8).collect()
     }
 
@@ -328,27 +328,6 @@ mod tests {
         assert_eq!(&got[..300], &d[..]);
         assert!(got[300..].iter().all(|&b| b == 0));
         assert!(tail(&e, scan(&e, 300).unwrap(), 8_000_000).is_err());
-    }
-
-    #[test]
-    fn the_profiles_padding_limit_is_within_one_code_table() {
-        // the max_padding of TIFF's source model and of each refinement's that names one (QPTIFF's):
-        // a tail of that many zeros is one the padding role allows, so tail's own error is never
-        // what rejects an input
-        let d = sample(300);
-        let e = encode(&d);
-        let family = std::iter::once("tiff").chain(crate::formats::refinements::TIFF.iter().map(|r| r.0));
-        let mut padded = 0;
-        for profile in family {
-            let rules = crate::rules::of(profile);
-            if !rules.json.to_string().contains("max_padding") {
-                continue;
-            }
-            let most = rules.json["limits"]["max_padding"].as_u64().unwrap();
-            assert!(tail(&e, scan(&e, 300).unwrap(), most).is_ok(), "{profile}");
-            padded += 1;
-        }
-        assert!(padded >= 2, "{padded} profiles of the family pad strips");
     }
 
     #[test]

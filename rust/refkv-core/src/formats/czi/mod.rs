@@ -36,7 +36,7 @@ pub mod set;
 pub use plan::bands;
 
 use crate::array::Place;
-use coding::Head;
+use crate::infra::jpeg::{jpeg_frame_header, Head, JpegFrame};
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::run::step::Step;
@@ -153,7 +153,7 @@ struct Sub {
     /// `dimensions` value where the copy has any
     copy_els: Vec<u32>,
     /// the frame header of the stream of a JpgFile or lossless JPEG subblock, where it has one
-    frame: Option<coding::JpegFrame>,
+    frame: Option<JpegFrame>,
     /// whether its data, with no coded size, is a Zstandard frame that declares no content size
     unsized_frame: bool,
     /// the value that keeps the data of a subblock with no coded size
@@ -1153,7 +1153,7 @@ impl Czi {
                     // a JPEG stream's frame header, which its description is made from
                     // (`czi/stored.rs`): the coded size read it from these same bytes
                     let frame = match e.comp {
-                        coding::JPEG | coding::LJPEG => coding::jpeg_frame_header(&h).ok().flatten(),
+                        coding::JPEG | coding::LJPEG => jpeg_frame_header(&h).ok().flatten(),
                         _ => None,
                     };
                     // and a Zstandard frame of no declared size, which has no coded size

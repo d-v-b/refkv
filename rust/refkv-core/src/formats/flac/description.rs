@@ -3,7 +3,7 @@
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 
-use crate::formats::mp3::description::Id3v2;
+use crate::infra::id3::Id3v2;
 use serde::Serialize;
 use serde_json::Value as J;
 
@@ -28,7 +28,7 @@ pub struct Description {
     /// each APPLICATION block's id and size, as source metadata
     pub applications: Vec<J>,
     pub id3v2: Vec<Id3v2>,
-    /// the ID3v1 tag's fields, as source metadata (`mp3::id3v1_json`)
+    /// the ID3v1 tag's fields, as source metadata (`infra::id3::id3v1_json`)
     pub id3v1: Option<J>,
     pub elements: Elements,
 }

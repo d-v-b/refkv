@@ -16,7 +16,8 @@ use crate::error::Error;
 use crate::formats::safe::description::{Description, Form};
 use crate::out::{array_json, convention, declare_array, group_doc, payload_size, root_property, transpose_codec, Out, Part, CONVENTION_KEY, MAX_PAYLOAD};
 use crate::formats::safe::jp2;
-use crate::formats::safe::product::{band_metadata, multiscales_cmo, proj_cmo, root_metadata, spatial_cmo, wkt2};
+use crate::formats::safe::product::{band_metadata, multiscales_cmo, root_metadata, wkt2};
+use crate::project::geo::{proj_cmo, spatial_cmo};
 use std::collections::HashSet;
 use serde_json::{json, Map, Value as J};
 

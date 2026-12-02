@@ -202,7 +202,7 @@ pub const MAX_STREAM_READ: u64 = 1 << 16;
 /// (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>):
 /// Gray8, Gray16, 24bppBGR, 24bppRGB and 48bppRGB.
 pub fn pixel_format(guid: &[u8; 16]) -> Option<(&'static str, u64)> {
-    if guid[..15] != crate::formats::czi::coding::WIC {
+    if guid[..15] != crate::infra::jpeg::WIC {
         return None;
     }
     Some(match guid[15] {
@@ -228,7 +228,7 @@ pub type Stream = ([u8; 16], u64, u64);
 /// Err the bytes from the start to read next.
 pub fn stream(b: &[u8], n: u64) -> Result<Option<Stream>, u64> {
     let cap = n.min(MAX_STREAM_READ);
-    match crate::formats::czi::coding::jpegxr_header(&crate::formats::czi::coding::Head { have: b, bound: cap }) {
+    match crate::infra::jpeg::jpegxr_header(&crate::infra::jpeg::Head { have: b, bound: cap }) {
         Ok(h) => Ok(h),
         Err(k) => Err(cap.min(k.max(2 * b.len() as u64))),
     }
@@ -800,7 +800,7 @@ mod tests {
             b.extend(value.to_le_bytes());
         }
         b.extend([0; 4]); // the next directory's offset
-        b.extend(crate::formats::czi::coding::WIC);
+        b.extend(crate::infra::jpeg::WIC);
         b.push(last);
         b
     }
