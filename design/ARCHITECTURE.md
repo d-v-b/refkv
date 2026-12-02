@@ -458,8 +458,7 @@ The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES
 place that lists every kind of a format's file and where it goes, and the tools, tests and scripts
 take their paths from it (JS and the shell from the `tools/paths.json` it writes). A few places
 cannot, and name the same places themselves, so that a move of a template edits them too: the two
-`build.rs` scripts, which find the registry and the format's modules;
-the workflows' `paths:` filters (`.github/workflows/release.yml`); the JS tests' globs, which
+`build.rs` scripts, which find the registry and the format's modules; the JS tests' globs, which
 `node --test` takes on its command line (`js/justfile`, `js/package.json`) and `js/tsconfig.json`'s
 `include`; the paths and globs of the `pyproject.toml` files (the root's pytest `testpaths` and
 pyrefly sub-config, `python/pyproject.toml`'s maturin `include` and uv `cache-keys`); and the
