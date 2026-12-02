@@ -646,8 +646,9 @@ def rejected() -> dict[str, bytes]:
                                extra=[("MemBlock_1", bytes(12))]).build(),
         "shared_block": swap(pair(), 'MemoryBlockID="MemBlock_2"', block_id),
         # an image with no stored array before one that has one
-        "first_not_integer": Lif("s.lif", [Img("a", "xy", {"x": 4, "y": 3}, dim_attrs={"y": {"NumberOfElements": "three"}}),
-                                            Img("b", "xy", {"x": 4, "y": 3})]).build(),
+        "first_not_integer": Lif("s.lif", [Img("a", "xy", {"x": 4, "y": 3},
+                                               dim_attrs={"y": {"NumberOfElements": "three"}}),
+                                           Img("b", "xy", {"x": 4, "y": 3})]).build(),
         "first_no_memory": swap(pair(), block_id, 'MemoryBlockId="MemBlock_1"'),
         "first_missing_block": swap(pair(), block_id, 'MemoryBlockID="MemBlock_9"'),
         "middle_shared_block": swap(Lif("t.lif", [Img(n, "xy", {"x": 4, "y": 3}) for n in "abc"]),
