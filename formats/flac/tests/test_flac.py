@@ -62,6 +62,13 @@ def ffmpeg(path, bits: int) -> np.ndarray:
     return np.right_shift(a, 8 * a.dtype.itemsize - bits)
 
 
+# The files ffmpeg does not decode before libavcodec 62.28 (PyAV 18; measured with 15.0, 15.1, 16.0, 16.1 and
+# 17.0, whose versions are 61.19 and 62.11): it takes the ID3v1 tag after the last frame for a frame, and
+# fails ("Invalid data found when processing input"). Their samples are still compared with STREAMINFO's MD5
+# and with libsndfile's.
+FFMPEG_CANNOT = {"flac_id3v1"} if av.library_versions["libavcodec"] < (62, 28) else set()
+
+
 # the fixtures' cue sheet: a CD's two tracks and its lead-out
 CUESHEET = {"catalog": "1234567890123", "lead_in": 88200, "cd": True, "tracks": [
     {"offset": 0, "number": 1, "isrc": "USABC2600001", "audio": True, "pre_emphasis": False,
@@ -146,9 +153,10 @@ def test_zarrifies_the_synthetic_files(tmp_path, shard_frames):
         if bits in SOUNDFILE_BITS and known:
             want, _ = soundfile.read(path, dtype="int32", always_2d=True)
             assert np.array_equal(got, np.right_shift(want, 32 - bits)), name
-        want = ffmpeg(path, bits)
-        assert want.shape == got.shape, name
-        assert np.array_equal(got, want), name
+        if name not in FFMPEG_CANNOT:
+            want = ffmpeg(path, bits)
+            assert want.shape == got.shape, name
+            assert np.array_equal(got, want), name
         data = path.read_bytes()
         for q in range(-(-frames // per)):
             parts = out.refs[f"samples/c/{q}/0"]
