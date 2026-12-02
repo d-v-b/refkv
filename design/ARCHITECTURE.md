@@ -529,7 +529,7 @@ and imported from there by another's, such as `formats::hdf5::types` by HDF4 and
 Leftovers).
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
-or the package's modules, not kept by hand. Generated so far:
+or the package's modules, not kept by hand. Generated lists include:
 
 - the build scripts' tables, written at build time and never committed: the core's `build.rs`
   (the format modules, projections, `Format` and `StoreFormat`, the dataset layouts, the
