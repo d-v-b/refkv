@@ -5,6 +5,9 @@
     just compare-builds origin/main --public           # and the public corpus, through the proxy's cache
     just compare-builds origin/main --only czi/ --all  # some inputs, each difference printed
 
+The commit to give is the branch's base, `$(git merge-base HEAD origin/main)`: a `main` that has moved
+on shows its own changes too.
+
 For a change that should alter no output, or only what it lists. `just outputs-check` holds the
 fixtures' outputs to committed digests; this compares the IR, its forms, the stored arrays, the chunk
 map, the description and the outputs whole (tools/build_record.py lists a record's parts), over
@@ -16,8 +19,9 @@ default): the commit's files, with an environment of their own. Delete the direc
 This checkout's build is the environment this runs in, so run it through `just compare-builds`, which
 builds it. Each build answers from processes of its own, which read the same files at the same
 relative paths; a process that dies, or takes past `--timeout` seconds on an input, is started again,
-and the input's record says so. A slow machine can time one build out and not the other: a difference
-that names `timeout` alone is worth a second run with `--only`.
+and the input's record says so (a public input has half an hour, as in compare.py). A slow machine
+can time one build out and not the other: a difference that names `timeout` alone is worth a second
+run with `--only`.
 
 **Expected differences.** `--expect FILE` names a TOML file of the differences the change makes on
 purpose, for a reviewer to read. Each rule has every one of these members:
@@ -76,6 +80,7 @@ RECORD = Path(__file__).with_name("build_record.py")
 VARIANTS = ("plain", "checksums", "cut", "image", "dataset")
 MUTANTS = "mutants"  # the directory of the mutants, beside `fixtures`
 CANDIDATE = 500_000  # references of an output past which a grid-less array may have fallen back
+PUBLIC_TIMEOUT = 1800  # seconds a public input may take a build at least: its first reader fills the proxy's cache
 CHANGES = ("added", "removed", "changed")
 RULE = {"parts", "member", "change", "inputs", "why"}
 
@@ -132,7 +137,7 @@ class Worker:
             late.set()
             p.kill()
 
-        timer = threading.Timer(self.timeout, end)
+        timer = threading.Timer(max(self.timeout, PUBLIC_TIMEOUT) if request.get("private") else self.timeout, end)
         timer.start()
         try:
             p.stdin.write(json.dumps(request) + "\n")
