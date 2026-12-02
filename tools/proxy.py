@@ -174,13 +174,19 @@ class Upstream:
         self.sizes: dict[str, int] = {}
 
     def _fetch(self, req: urllib.request.Request, body: bool = True) -> tuple[bytes, Message]:
-        """The response's body, whole (or none of it, without `body`), and its headers: a body that is cut
-        short is asked for again, as a request that fails is."""
+        """The response's body, whole (or its first byte alone, without `body`), and its headers: a body that
+        is cut short is asked for again, as a request that fails is."""
         for attempt in range(6):
             try:
                 with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (an http(s) corpus URL)
-                    # a partial response's body is what was asked for, and shows where its headers were cut
-                    return r.read() if body or r.status == 206 else b"", r.headers
+                    if body:
+                        return r.read(), r.headers
+                    # no byte after headers that do not say there is none: the headers were cut, maybe in a size
+                    if not (first := r.read(1)) and r.headers.get("Content-Length") != "0":
+                        raise http.client.IncompleteRead(first, 1)
+                    if r.status == 206 and "Content-Range" not in r.headers:
+                        raise OSError(f"{req.full_url}: a part, without its Content-Range")
+                    return first, r.headers
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 5:
                     raise
@@ -198,8 +204,9 @@ class Upstream:
             else:
                 req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
                 headers = self._fetch(req, body=False)[1]
-                total = (headers.get("Content-Range") or "").rpartition("/")[2]
-                if not total.isdecimal() and (total := headers.get("Content-Length") or "") == "":
+                part = headers.get("Content-Range")  # beside which Content-Length is the part's
+                total = (headers.get("Content-Length") or "") if part is None else part.rpartition("/")[2]
+                if not total.isdecimal():
                     raise OSError(f"{url}: no size in the response's headers")
                 self.sizes[url] = int(total)
                 write_whole(f, str(self.sizes[url]).encode())

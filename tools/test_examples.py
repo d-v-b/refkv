@@ -1,6 +1,8 @@
 """tools/examples.py: what an example that does not run is put down to."""
 
+import errno
 import os
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -81,40 +83,54 @@ def test_outage(monkeypatch):
         assert list(left) == []
 
 
-def test_network():
-    """The last lines of errors of the network's, and of those that are not."""
-    for line in (
-        "ConnectionRefusedError: [Errno 111] Connection refused",
-        "http.client.RemoteDisconnected: Remote end closed connection without response",
-        "socket.gaierror: [Errno -2] Name or service not known",
-        "http.client.IncompleteRead: IncompleteRead(1015470 bytes read, 287747 more expected)",
-        "TimeoutError: The read operation timed out",
-        "urllib.error.HTTPError: HTTP Error 503: Service Unavailable",
-        "refkv.errors.ResolutionError: https://a.test/x.svs: HTTP 503",
-        "refkv.errors.ResolutionError: https://a.test/x.svs: HTTP 429",
-        "refkv.host.stores.ListingFailed: https://a.test/?list-type=2: <urlopen error [Errno 111] Connection refused>",
-        "it ran past 420 s",
-    ):
-        assert examples.NETWORK.search(line), line
-    for line in (
-        "AttributeError: 'ReferenceStore' object has no attribute 'save_vzip'",
-        "refkv.errors.Rejected: not a file of any supported format",
-        "refkv.host.planner._FatalError: https://a.test/x.czi: HTTP 404 for a range of its first bytes",
-        "refkv.errors.ResolutionError: https://a.test/x: HTTP 403",
-        "urllib.error.HTTPError: HTTP Error 401: Unauthorized",
-        "ValueError: the array is 503 wide",
-        "it wrote no error",
-    ):
-        assert not examples.NETWORK.search(line), line
-
-
 def test_run(tmp_path, monkeypatch, capfd):
-    """None of an example that runs; the end of the error of one that fails, whose whole error is shown."""
-    fake_uv(tmp_path, monkeypatch, 'case "$5" in *good*) exit 0;; esac; echo first >&2; echo "Error: last" >&2; exit 1')
-    for name, want in (("good.py", None), ("bad.py", "Error: last")):
-        (tmp_path / name).write_text(SCRIPT)
-        assert examples.run(tmp_path / name, Path("/w/x.whl"), tmp_path) == want
-    assert "first\nError: last\n" in capfd.readouterr().err
+    """None of an example that runs. Of one that fails, the exception that ended it, whatever is written after
+    it, and whether that is the network's: by its type, by its cause or what it replaced, or by its status; not
+    by what was handled when it was raised. Without one, its status and last line; and whether it started. Its
+    whole error is shown."""
+    fake_uv(tmp_path, monkeypatch, 'case "$5" in *unbuilt*) echo "cause: no route" >&2; exit 2;; esac; '
+                                   f'exec {sys.executable} "$5"')
+    head = ("import atexit, errno, http.client, os, socket, ssl, sys, urllib.error\n"
+            "atexit.register(lambda: print('Task was destroyed\\nRuntimeError: no', file=sys.stderr))\n")
+    caught = "try:\n    raise TimeoutError('late')\nexcept OSError as e:\n    raise ValueError('x')"
+    http404 = "urllib.error.HTTPError('u', 404, 'Gone', None, None)"
+    cases = [
+        ("pass", None),
+        *((f"raise {error}", (text, True)) for error, text in (
+            ("ConnectionRefusedError(111, 'no')", "ConnectionRefusedError: [Errno 111] no"),
+            ("http.client.RemoteDisconnected('gone')", "RemoteDisconnected: gone"),
+            ("http.client.IncompleteRead(b'a', 2)", "IncompleteRead: IncompleteRead(1 bytes read, 2 more expected)"),
+            ("socket.gaierror(-2, 'no name')", "gaierror: [Errno -2] no name"),
+            ("ssl.SSLError('eof')", "SSLError: ('eof',)"),
+            ("TimeoutError('timed\\n out')", "TimeoutError: timed out"),
+            ("OSError(errno.ENETUNREACH, 'no net')", f"OSError: [Errno {errno.ENETUNREACH}] no net"),
+            ("OSError(errno.EHOSTUNREACH, 'no host')", f"OSError: [Errno {errno.EHOSTUNREACH}] no host"),
+            ("urllib.error.URLError(TimeoutError('t'))", "URLError: <urlopen error t>"),
+            ("urllib.error.HTTPError('u', 503, 'Busy', None, None)", "HTTPError: HTTP Error 503: Busy"),
+            ("ValueError('https://a.test/x: HTTP 429')", "ValueError: https://a.test/x: HTTP 429"),
+        )),
+        (f"{caught} from e", ("ValueError: x", True)),
+        (f"{caught} from None", ("ValueError: x", True)),
+        (caught, ("ValueError: x", False)),
+        *((f"raise {error}", (text, False)) for error, text in (
+            ("AttributeError('no')", "AttributeError: no"),
+            ("ValueError('the array is 503 wide')", "ValueError: the array is 503 wide"),
+            ("FileNotFoundError(2, 'none')", "FileNotFoundError: [Errno 2] none"),
+            ("OSError('https://a.test/x: HTTP 404')", "OSError: https://a.test/x: HTTP 404"),
+            (http404, "HTTPError: HTTP Error 404: Gone"),
+        )),
+        ("print('detail', file=sys.stderr, flush=True); os._exit(3)", ("status 3: detail", False)),
+    ]
+    example = tmp_path / "e.py"
+    for body, want in cases:
+        example.write_text(f"{SCRIPT.partition('BASE')[0]}{head}{body}\n")
+        assert examples.run(example, Path("/w/x.whl"), tmp_path) == (want and examples.Failure(*want)), body
+        said = capfd.readouterr().err
+        assert want is None or want[0].partition(": ")[2].split()[-1] in said, body
+    example = tmp_path / "unbuilt.py"
+    example.write_text(SCRIPT)
+    unbuilt = examples.Failure("status 2: cause: no route", network=False, started=False)
+    assert examples.run(example, Path("/w/x.whl"), tmp_path) == unbuilt
 
 
 def test_run_past_its_limit(tmp_path, monkeypatch, capfd):
@@ -122,8 +138,18 @@ def test_run_past_its_limit(tmp_path, monkeypatch, capfd):
     fake_uv(tmp_path, monkeypatch, f"echo detail >&2; (sleep 3; touch {tmp_path}/late) & wait")
     monkeypatch.setattr(examples, "TIMEOUT", 1)
     (tmp_path / "e.py").write_text(SCRIPT)
-    assert examples.run(tmp_path / "e.py", Path("/w/x.whl"), tmp_path) == "it ran past 1 s"
+    late = examples.Failure("it ran past 1 s", network=True, started=False)
+    assert examples.run(tmp_path / "e.py", Path("/w/x.whl"), tmp_path) == late
     assert "detail" in capfd.readouterr().err
+    time.sleep(3)
+    assert not (tmp_path / "late").exists()
+
+
+def test_a_child_that_outlives_its_example(tmp_path, monkeypatch):
+    """It is ended too."""
+    fake_uv(tmp_path, monkeypatch, f"(sleep 2; touch {tmp_path}/late) 2> /dev/null & exit 0")
+    (tmp_path / "e.py").write_text(SCRIPT)
+    assert examples.run(tmp_path / "e.py", Path("/w/x.whl"), tmp_path) is None
     time.sleep(3)
     assert not (tmp_path / "late").exists()
 
@@ -139,46 +165,61 @@ def fake_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> None:
 
 def test_verdict():
     """An example that runs, at once or the second time; one with an error of the network's whose server fails
-    too, the first time or the second; and those that fail: with another error, whose server is not asked, and
-    with the network's twice, the server answering."""
-    net, other = "TimeoutError: timed out", "AttributeError: no"
-    cases = [
+    too, the first time or the second, and one that never started, whose packages' server fails; and those that
+    fail: with another error, whose server is not asked, and with either of the two, the servers answering."""
+    net, other = examples.Failure("late", network=True), examples.Failure("no", network=False)
+    unbuilt = examples.Failure("uv", network=False, started=False)
+    cases: list[tuple[list[examples.Failure | None], list[tuple[bool, str | None]], tuple[str, str]]] = [
         ([None], [], ("ok", "")),
-        ([net, None], [None], ("retried", net)),
-        ([net], ["a: down"], ("unavailable", f"a: down (it failed with: {net})")),
-        ([net, net], [None, "a: down"], ("unavailable", f"a: down (it failed with: {net})")),
-        ([other], [], ("failed", other)),
-        ([net, other], [None], ("failed", f"{net}; then: {other}")),
-        ([net, net], [None, None], ("failed", net)),
+        ([net, None], [(True, None)], ("retried", "late")),
+        ([net], [(True, "a: down")], ("unavailable", "a: down (it failed with: late)")),
+        ([net, net], [(True, None), (True, "a: down")], ("unavailable", "a: down (it failed with: late)")),
+        ([unbuilt], [(False, "p: down")], ("unavailable", "p: down (it failed with: uv)")),
+        ([other], [], ("failed", "no")),
+        ([net, other], [(True, None)], ("failed", "late; then: no")),
+        ([net, net], [(True, None), (True, None)], ("failed", "late")),
+        ([unbuilt, unbuilt], [(False, None), (False, None)], ("failed", "uv")),
     ]
-    for errors, down, want in cases:
-        e, d = iter(errors), iter(down)
-        assert examples.verdict(lambda e=e: next(e), lambda d=d: next(d)) == want
-        assert [list(e), list(d)] == [[], []]
+    for failures, answers, want in cases:
+        runs, left = iter(failures), iter(answers)
+        asked: list[bool] = []
+
+        def down(started: bool, asked: list[bool] = asked,
+                 left: Iterator[tuple[bool, str | None]] = left) -> str | None:
+            asked.append(started)
+            return next(left)[1]
+
+        assert examples.verdict(lambda runs=runs: next(runs), down) == want
+        assert [list(runs), asked] == [[], [started for started, _ in answers]]
 
 
-def test_a_host_that_hangs_is_waited_for_once(tmp_path, monkeypatch, capsys):
-    """The examples after one that ran past its limit in an outage of the same host are not run; the others are."""
-    docs = {name: tmp_path / name for name in ("a", "b", "c")}
+def test_an_outage_that_holds_an_example_is_waited_for_once(tmp_path, monkeypatch, capsys):
+    """The examples after one that an outage held past HELD are not run where they read the same host; the
+    others are, and so are those of a host whose outage showed at once."""
+    hosts = {"a": "hangs.test", "b": "hangs.test", "c": "up.test", "d": "refuses.test", "e": "refuses.test"}
+    docs = {name: tmp_path / name for name in hosts}
     for name, d in docs.items():
         d.mkdir()
-        host = "up.test" if name == "c" else "hangs.test"
-        (d / "example.py").write_text(f'# dependencies = ["refkv"]\nURL = "https://{host}/{name}"\n')
+        (d / "example.py").write_text(f'# dependencies = ["refkv"]\nURL = "https://{hosts[name]}/{name}"\n')
     ran: list[str] = []
+    now = [0.0]
 
-    def run(example: Path, _wheel: Path, _out: Path) -> str | None:
-        ran.append(example.parent.name)
-        return None if example.parent.name == "c" else f"{examples.LATE} 420 s"
+    def run(example: Path, _wheel: Path, _out: Path) -> examples.Failure | None:
+        name = example.parent.name
+        ran.append(name)
+        now[0] += examples.HELD + 1 if name == "a" else 1
+        return None if name == "c" else examples.Failure("late", network=True)
 
     monkeypatch.setattr(examples.paths, "each", lambda _kind: docs)
     monkeypatch.setattr(examples, "build", lambda d: d / "w.whl")
     monkeypatch.setattr(examples, "run", run)
     monkeypatch.setattr(examples, "outage", lambda url: f"{url}: TimeoutError")
+    monkeypatch.setattr(examples.time, "monotonic", lambda: now[0])
     assert examples.main([str(tmp_path / "out")]) == 0
-    assert ran == ["a", "c"]
+    assert ran == ["a", "c", "d", "e"]
     said = capsys.readouterr().out
     assert "ok: 1\n" in said
-    assert "unavailable: 2\n" in said
+    assert "unavailable: 4\n" in said
     assert "unavailable: b: https://hangs.test/a: TimeoutError" in said
 
 

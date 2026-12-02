@@ -6,6 +6,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterator
 from http.client import IncompleteRead, InvalidURL, RemoteDisconnected
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
@@ -141,40 +142,63 @@ def test_a_body_cut_short_is_asked_for_again(tmp_path, monkeypatch):
     try:
         assert upstream._fetch(req)[0] == DATA
         cut[0] = 99
-        assert upstream._fetch(req, body=False)[0] == b""  # its headers alone
+        assert upstream._fetch(req, body=False)[0] == DATA[:1]  # which came
         with pytest.raises(IncompleteRead):
             upstream._fetch(req)
     finally:
         server.shutdown()
 
 
-@pytest.mark.parametrize(("status", "headers", "error"), [
-    (206, {"Content-Range": "bytes 0-0/12", "Content-Length": "1"}, IncompleteRead),  # cut before its one byte
-    (200, {}, OSError),  # a size nowhere
-])
-def test_a_size_that_is_not_whole(tmp_path, monkeypatch, status, headers, error):
-    """Neither is taken for the size, or kept."""
-    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)
+@pytest.fixture
+def raw() -> Iterator[Callable[[bytes], str]]:
+    """The URL of a server that answers with the bytes given and closes the connection."""
+    answer = [b""]
 
-    class Short(BaseHTTPRequestHandler):
+    class Raw(BaseHTTPRequestHandler):
         @override
         def log_message(self, format, *args):
             pass
 
         def do_GET(self):
-            self.send_response(status)
-            for k, v in headers.items():
-                self.send_header(k, v)
-            self.end_headers()
+            self.wfile.write(answer[0])
             self.close_connection = True
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Short)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Raw)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        with pytest.raises(error):
-            proxy.Upstream(tmp_path).size(f"http://127.0.0.1:{server.server_address[1]}/x")
-    finally:
-        server.shutdown()
+
+    def url(response: bytes) -> str:
+        answer[0] = response
+        return f"http://127.0.0.1:{server.server_address[1]}/x"
+
+    yield url
+    server.shutdown()
+
+
+def test_size(raw, tmp_path):
+    """Of a part's Content-Range, else of the whole's Content-Length; kept."""
+    for i, (response, want) in enumerate((
+        (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/12345678\r\nContent-Length: 1\r\n\r\na", 12345678),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc", 3),
+        (b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", 0),
+    )):
+        assert proxy.Upstream(tmp_path / str(i)).size(raw(response)) == want
+        assert [f.read_text() for f in (tmp_path / str(i)).iterdir()] == [str(want)]
+
+
+@pytest.mark.parametrize(("response", "error"), [
+    (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/12\r\nContent-Length: 1\r\n\r\n", IncompleteRead),  # cut at its byte
+    (b"HTTP/1.1 206 P\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/123", IncompleteRead),  # cut in a size
+    (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/123", IncompleteRead),
+    (b"HTTP/1.1 200 OK\r\nContent-Length: 123", IncompleteRead),
+    (b"HTTP/1.1 206 P\r\nContent-Length: 1\r\n\r\na", OSError),  # a part's own length
+    (b"HTTP/1.1 206 P\r\nContent-Range: bytes 0-0/*\r\nContent-Length: 1\r\n\r\na", OSError),
+    (b"HTTP/1.1 200 OK\r\n\r\na", OSError),  # a size nowhere
+])
+def test_a_size_that_is_not_whole(raw, tmp_path, monkeypatch, response, error):
+    """None is taken for the size, or kept."""
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)
+    with pytest.raises(error):
+        proxy.Upstream(tmp_path).size(raw(response))
     assert list(tmp_path.iterdir()) == []
 
 

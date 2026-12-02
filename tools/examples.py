@@ -8,11 +8,14 @@ shows here.
 Each writes its figure into `<out dir>`. An example reads public data, and an outage of its server fails
 nothing, but is reported. An example that fails has an outage where both of two signs say so:
 
-- its error is the network's (NETWORK: no connection, a connection cut short, a timeout, HTTP 408, 429 or
-  5xx). Any other fails the run at once: 403 and 404, with which a server answers a wrong request of refkv's
-  or says that a file is gone, and every error of Python's;
+- the exception that ended it is the network's (example_site/sitecustomize.py: no connection, a connection cut
+  short, a timeout, HTTP 408, 429 or 5xx), or it ran past TIMEOUT. Any other fails the run at once: 403 and 404,
+  with which a server answers a wrong request of refkv's or says that a file is gone, and every error of Python's;
 - a server that its own code names fails one at least of ASKED requests made here, with no refkv, to the URL
   that code holds, never to one refkv built.
+
+One that never started, for uv did not make its environment, is judged by the second sign alone, of the
+servers uv reads (PACKAGES).
 
 Where its error is the network's and its servers answer every time, it is run once more, for an outage may have
 just ended; a second run that passes is reported, for a failure that comes and goes may be refkv's.
@@ -38,6 +41,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import paths
 from proxy import UA
@@ -47,13 +51,17 @@ ASKED = 5  # times, PAUSE seconds apart: EBI's server drops every other request 
 PAUSE = 2.0
 ASK_TIMEOUT = 20  # seconds, of one request
 OUTAGES = (408, 429)  # and any 5xx
-LATE = "it ran past"
-# the last line of an error of the network's: Python's, or refkv's of one (`...: HTTP 503`)
-NETWORK = re.compile(
-    rf"^{LATE} "
-    r"|\b(?:ConnectionError|Connection(?:Refused|Reset|Aborted)Error|BrokenPipeError|RemoteDisconnected"
-    r"|IncompleteRead|BadStatusLine|TimeoutError|timed out|gaierror|SSL\w*Error|URLError|urlopen error)\b"
-    r"|\bHTTP(?: Error)? (?:408|429|5\d\d)\b")
+HELD = 180  # seconds: an outage that held an example longer is not waited for again
+PACKAGES = ("https://pypi.org/simple/", "https://files.pythonhosted.org/", "https://github.com/")
+SITE = Path(__file__).parent / "example_site"
+
+
+class Failure(NamedTuple):
+    """How an example failed: its error, whether that is the network's, and whether the example started."""
+
+    error: str
+    network: bool
+    started: bool = True
 
 
 def urls(script: str) -> list[str]:
@@ -97,27 +105,39 @@ def requirement(script: str, wheel: Path) -> str:
     return f"refkv{m.group(1) or ''} @ {wheel.as_uri()}"
 
 
-def run(example: Path, wheel: Path, out: Path) -> str | None:
-    """None where the example ran, else the end of its error."""
+def run(example: Path, wheel: Path, out: Path) -> Failure | None:
+    """None where the example ran, else how it failed."""
     own = requirement(example.read_text(encoding="utf-8"), wheel)
     # --with: a layer above the script's environment, whose refkv the script then imports
     command = ["uv", "run", "--with", own, "--script", str(example)]
-    # a session of its own, whose processes end with it, so that none writes beside the next run
-    p = subprocess.Popen(command, cwd=out, stderr=subprocess.PIPE, text=True, errors="replace",
-                         start_new_session=True, env={**os.environ, "MPLBACKEND": "Agg"})
-    late, said = "", ""
-    try:
-        said = p.communicate(timeout=TIMEOUT)[1]
-    except subprocess.TimeoutExpired:
-        late = f"{LATE} {TIMEOUT} s"
-    finally:  # past the limit, and where this script is interrupted
-        if p.poll() is None:
+    with tempfile.TemporaryDirectory() as d:
+        report = Path(d) / "error"
+        path = os.pathsep.join(filter(None, (str(SITE), os.environ.get("PYTHONPATH"))))
+        env = {**os.environ, "MPLBACKEND": "Agg", "PYTHONPATH": path, "REFKV_EXAMPLE": str(example),
+               "REFKV_EXAMPLE_ERROR": str(report)}
+        # a session of its own, whose processes end with it, so that none writes beside the next run
+        p = subprocess.Popen(command, cwd=out, stderr=subprocess.PIPE, text=True, errors="replace",
+                             start_new_session=True, env=env)
+        late, said = False, ""
+        try:
+            said = p.communicate(timeout=TIMEOUT)[1]
+        except subprocess.TimeoutExpired:
+            late = True
+        finally:  # past the limit, where this script is interrupted, and of a process that outlives uv
             end(p.pid)
+        if late:
+            with contextlib.suppress(subprocess.TimeoutExpired):  # a process that left the session holds the pipe
+                said = p.communicate(timeout=10)[1]
+        sys.stderr.write(said)
+        wrote = report.read_text(encoding="utf-8").splitlines() if report.is_file() else []
     if late:
-        with contextlib.suppress(subprocess.TimeoutExpired):  # a process that left the session holds the pipe
-            said = p.communicate(timeout=10)[1]
-    sys.stderr.write(said)
-    return late or ((said.strip().splitlines() or ["it wrote no error"])[-1] if p.returncode else None)
+        return Failure(f"it ran past {TIMEOUT} s", network=True, started=bool(wrote))
+    if p.returncode == 0:
+        return None
+    if len(wrote) >= 3:  # its start, whether the error is the network's, and the error
+        return Failure(wrote[-1], network=wrote[-2] == "network")
+    last = (said.strip().splitlines() or ["it wrote no error"])[-1]
+    return Failure(f"status {p.returncode}: {last}", network=False, started=bool(wrote))
 
 
 def end(session: int) -> None:
@@ -126,19 +146,19 @@ def end(session: int) -> None:
         os.killpg(session, signal.SIGKILL)
 
 
-def verdict(once: Callable[[], str | None], down: Callable[[], str | None]) -> tuple[str, str]:
-    """Of an example that `once` runs and whose servers `down` asks: `ok`; `failed`, with its error;
-    `unavailable`, with the outage it failed in; or `retried`, where the second run passed, with the first's
-    error (the module's docstring says which is which)."""
+def verdict(once: Callable[[], Failure | None], down: Callable[[bool], str | None]) -> tuple[str, str]:
+    """Of an example that `once` runs and whose servers `down` asks, or with False those of its packages: `ok`;
+    `failed`, with its error; `unavailable`, with the outage it failed in; or `retried`, where the second run
+    passed, with the first's error (the module's docstring says which is which)."""
     errors: list[str] = []
     for _ in range(2):
-        if (error := once()) is None:
+        if (failure := once()) is None:
             return ("retried", errors[0]) if errors else ("ok", "")
-        errors.append(error)
-        if NETWORK.search(error) is None:
+        errors.append(failure.error)
+        if failure.started and not failure.network:
             break
-        if (why := down()) is not None:
-            return "unavailable", f"{why} (it failed with: {error})"
+        if (why := down(failure.started)) is not None:
+            return "unavailable", f"{why} (it failed with: {failure.error})"
     return "failed", "; then: ".join(dict.fromkeys(errors))
 
 
@@ -148,11 +168,16 @@ def build(to: Path) -> Path:
     return next(to.glob("refkv-*.whl"))
 
 
+def host(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc
+
+
 def main(argv: list[str]) -> int:
     out = Path(argv[0]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    found: dict[str, dict[str, str]] = {"ok": {}, "retried": {}, "unavailable": {}, "failed": {}}
-    hung: dict[str, str] = {}  # the hosts whose example ran past its limit in an outage, which the next would too
+    found: dict[str, list[str]] = {"ok": [], "retried": [], "unavailable": [], "failed": []}
+    levels = {"retried": "warning", "unavailable": "warning", "failed": "error"}
+    held: dict[str, str] = {}  # the hosts whose outage held an example for longer than HELD, and the outage
     with tempfile.TemporaryDirectory() as d:
         wheel = build(Path(d))
         for p, docs in paths.each("docs").items():
@@ -162,25 +187,27 @@ def main(argv: list[str]) -> int:
             print(f"== {p}", flush=True)
             try:
                 own = urls(example.read_text(encoding="utf-8"))
-                hosts = {urllib.parse.urlsplit(u).netloc for u in own}
-                if known := next((hung[h] for h in sorted(hosts) if h in hung), None):
+                if known := next((held[h] for h in map(host, (*own, *PACKAGES)) if h in held), None):
                     kind, why = "unavailable", f"{known}, and not run"
                 else:
-                    kind, why = verdict(lambda example=example: run(example, wheel, out),
-                                        lambda own=own: next((w for u in own if (w := outage(u))), None))
-                if kind == "unavailable" and f"failed with: {LATE}" in why:
-                    hung |= dict.fromkeys(hosts, why)
+                    at = time.monotonic()
+                    kind, why = verdict(
+                        lambda example=example: run(example, wheel, out),
+                        lambda started, own=own: next((w for u in (own if started else PACKAGES) if (w := outage(u))),
+                                                      None))
+                    if kind == "unavailable" and time.monotonic() - at > HELD:
+                        held[host(why.partition(": ")[0])] = why  # outage's, which starts with the URL
             except Exception as e:  # noqa: BLE001 (the example's own: the others still run)
                 kind, why = "failed", f"{type(e).__name__}: {e}"
-            found[kind][p] = why
+            found[kind].append(f"{kind}: {p}: {why}")
             print(f"   {kind} {why}", flush=True)
+            if kind in levels and os.environ.get("GITHUB_ACTIONS") == "true":
+                # now, not at the end, which a run past the job's limit does not reach
+                print(f"::{levels[kind]} title=The {p} example {kind}::{why}", flush=True)
     for kind, examples in found.items():
         print(f"{kind}: {len(examples)}")
-    for kind, level in (("retried", "warning"), ("unavailable", "warning"), ("failed", "error")):
-        for p, why in found[kind].items():
-            print(f"{kind}: {p}: {why}")
-            if os.environ.get("GITHUB_ACTIONS") == "true":
-                print(f"::{level} title=The {p} example {kind}::{why}")
+    for kind in levels:
+        print("".join(f"{line}\n" for line in found[kind]), end="")
     return 1 if found["failed"] else 0
 
 
