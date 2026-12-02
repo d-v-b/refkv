@@ -17,7 +17,7 @@ DATA = bytes(range(256)) * 4
 
 
 class Origin(BaseHTTPRequestHandler):
-    """An upstream server: /file.bin and /store/a are DATA, /down.bin answers 503, and
+    """An upstream server: /file.bin, /store/a and /files/file.bin/content are DATA, /down.bin answers 503, and
     anything else 404."""
 
     protocol_version = "HTTP/1.1"
@@ -37,7 +37,7 @@ class Origin(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/down.bin":
             return self._answer(503)
-        if self.path not in ("/file.bin", "/store/a"):
+        if self.path not in ("/file.bin", "/store/a", "/files/file.bin/content"):
             return self._answer(404)
         a, _, b = self.headers["Range"][6:].partition("-")
         start, end = int(a), int(b) + 1
@@ -80,6 +80,20 @@ def test_upstream_failure():
         assert proxy.upstream_failure(e) == want, e
 
 
+def test_served_name_and_the_files_beside_it():
+    """The name a remote file is served under, which has its suffix, and the URLs of two files beside it."""
+    cases = [
+        ("https://x.test/d/a.vsi", "a.vsi", "https://x.test/d/b.ets", "https://x.test/d/_a_/b.ets"),
+        ("https://x.test/d/a.tif?download=1", "a.tif", "https://x.test/d/b.ets", "https://x.test/d/_a_/b.ets"),
+        ("https://x.test/d/content", "content", "https://x.test/d/b.ets", "https://x.test/d/_a_/b.ets"),
+        ("https://zenodo.org/api/records/1/files/a.czi/content", "a.czi",
+         "https://zenodo.org/api/records/1/files/b.ets/content", "https://zenodo.org/api/records/1/files/_a_/b.ets/content"),
+    ]
+    for url, name, *beside in cases:
+        assert proxy.served_name(url) == name, url
+        assert [proxy.beside(url, key) for key in ("b.ets", "_a_/b.ets")] == beside, url
+
+
 def test_failures_unavailable():
     file, store = "https://x.test/d/a.vsi", "https://x.test/s/"
     f, s = proxy.encode_id(file), proxy.encode_id(store)
@@ -102,6 +116,9 @@ def test_proxy_answers_and_records_an_upstream_failure(origin, tmp_path, monkeyp
     monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)  # Upstream._open's backoff
     p = proxy.Proxy(tmp_path, tmp_path / "cache")
     served, missing, down = (p.remote(f"{origin}/{n}") for n in ("file.bin", "gone.bin", "down.bin"))
+    zenodo = p.remote(f"{origin}/files/file.bin/content")  # served under its name, and read from its URL
+    assert zenodo.endswith("/file.bin")
+    assert [status(zenodo), status(zenodo, "GET")] == [200, 206]
     beside = served.rsplit("/", 1)[0] + "/beside.bin"
     assert [status(served), status(served, "GET")] == [200, 206]
     assert status(beside) == 404  # a probe's 404 is passed on, and is not the input's

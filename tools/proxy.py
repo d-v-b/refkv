@@ -90,6 +90,22 @@ def decode_id(i: str) -> str:
     return base64.urlsafe_b64decode(i + "=" * (-len(i) % 4)).decode()
 
 
+def served_name(url: str) -> str:
+    """The name the proxy serves the remote file at `url` under, so that a zarrifier reads its suffix:
+    the URL's last component, or, of a Zenodo file (`.../files/<name>/content`), `<name>`."""
+    parts = url.split("?", maxsplit=1)[0].rstrip("/").split("/")
+    return (parts[-2] if parts[-1] == "content" and "files" in parts[-3:-2] else parts[-1]) or "file"
+
+
+def beside(url: str, key: str) -> str:
+    """The URL of the file `key` beside the remote file at `url`: in its directory, or, of a Zenodo file,
+    another of its record's."""
+    directory, _, last = url.split("?", maxsplit=1)[0].rpartition("/")
+    if last == "content" and served_name(url) != last:
+        return f"{directory.rpartition('/')[0]}/{key}/content"
+    return f"{directory}/{key}"
+
+
 def upstream_failure(e: BaseException) -> tuple[int, str] | None:
     """(the status the proxy answers with, the kind of failure) for the error an upstream
     request raised: 404 and "missing" for an object the server says is not there (404, 410),
@@ -365,10 +381,10 @@ def make_handler(fixtures: Fixtures, upstream: Upstream, page_size: int = 100, f
                 if not key:
                     return None
                 url += key
-            elif key and key != url.split("?")[0].rsplit("/", 1)[-1]:
+            elif key and key != served_name(url):
                 # a file beside the remote file (a VSI slide's tile files, a detached NRRD
                 # header's data file, probed by the zarrifiers at the file's directory)
-                url = url.rsplit("/", 1)[0] + "/" + key
+                url = beside(url, key)
             return sid, url
 
         def _hub(self) -> bool:
@@ -620,10 +636,7 @@ class Proxy:
         return f"{self.base}u/{encode_id(url)}/"
 
     def remote(self, url: str) -> str:
-        name = url.split("?", maxsplit=1)[0].rstrip("/").rsplit("/", 1)[-1] or "file"
-        if name == "content":  # Zenodo: .../files/<name>/content
-            name = url.rsplit("/files/", maxsplit=1)[-1].split("/", maxsplit=1)[0]
-        return f"{self.base}u/{encode_id(url)}/{name}"
+        return f"{self.base}u/{encode_id(url)}/{served_name(url)}"
 
 
 if __name__ == "__main__":
