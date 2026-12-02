@@ -40,6 +40,7 @@ that format's file. A line of it is one input's record, a JSON object:
 
     uv run python tools/digest.py            # check: exit 1 if any record differs
     uv run python tools/digest.py --update   # rewrite the manifests
+    uv run python tools/digest.py --format npy [--update]  # one format's inputs and manifests alone
     uv run python tools/digest.py --keys formats/npy/fixtures/x.npy
                                                            # one input's entries, a line each, to
                                                            # diff between two checkouts
@@ -194,9 +195,14 @@ def records(names: list[str], jobs: int) -> list[dict[str, Any]]:
         return list(pool.map(record, names))
 
 
-def inputs() -> list[str]:
-    """The corpus's inputs (conformance/corpus.py)."""
-    return sorted(corpus.inputs())
+def inputs(dirs: set[str] | None = None) -> list[str]:
+    """The corpus's inputs (conformance/corpus.py), or those of the fixture directories `dirs`."""
+    return sorted(n for n in corpus.inputs() if dirs is None or group(n) in dirs)
+
+
+def directories(p: str) -> set[str]:
+    """The fixture directories of the format `p`: its own, and its groups'."""
+    return {p} | {g for g, (f, _) in paths.GROUPS.items() if f == p}
 
 
 def differences(was: dict[str, Any] | None, now: dict[str, Any] | None) -> list[str]:
@@ -221,8 +227,12 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--update", action="store_true", help="rewrite the manifest")
     ap.add_argument("--keys", metavar="INPUT", help="print one input's entries and sources, in both modes")
+    ap.add_argument("--format", metavar="FORMAT", choices=paths.names(),
+                    help="only one format's inputs and manifests, its groups' included")
     ap.add_argument("--jobs", type=int, default=8)
     args = ap.parse_args()
+    if args.keys and args.format:
+        ap.error("--keys names an input, whose format --format would repeat")
     os.chdir(ROOT)
     key = ""
     if args.keys:
@@ -248,9 +258,14 @@ def run(args: argparse.Namespace, key: str) -> int:
             print("\n".join(f"{mode}\t{x}" for x in sources(store) + entries(store)))
         return 0
 
-    now = records(inputs(), args.jobs)
+    dirs = directories(args.format) if args.format else None
+    have = {d: text for d, text in committed().items() if dirs is None or d in dirs}
+    names = inputs(dirs)
+    if dirs is not None and not names and not have:
+        print(f"{args.format} has no inputs and no manifest", file=sys.stderr)
+        return 2
+    now = records(names, args.jobs)
     want = texts(now)
-    have = committed()
     if args.update:
         for stale in set(have) - set(want):
             paths.of(stale).manifest.unlink()
@@ -272,8 +287,8 @@ def run(args: argparse.Namespace, key: str) -> int:
             changed += 1
             print(f"{name}\n  " + "\n  ".join(found))
     print(f"\n{changed} of {len(now)} inputs differ from the manifests. If the change is "
-          "meant, run `just outputs-update` and commit the manifest; `--keys INPUT` on two checkouts "
-          "shows which entries changed.", file=sys.stderr)
+          "meant, run `just outputs-update` (with the same `--format`, if any) and commit the manifest; "
+          "`--keys INPUT` on two checkouts shows which entries changed.", file=sys.stderr)
     return 1
 
 if __name__ == "__main__":

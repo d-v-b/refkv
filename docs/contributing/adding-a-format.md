@@ -938,6 +938,15 @@ just outputs-check
 manifest, `formats/<p>/conformance/manifest.jsonl`, which the PR commits. For a format that has
 one, the PR names each output it changes.
 
+Most of these can run on your format alone, which is enough while you work on it; CI runs the rest.
+- `just outputs-check --format <p>` and `just outputs-update --format <p>` read and write only
+  your format's inputs and manifests.
+- `uv run python tools/corpus_hash.py record --format <p>` fingerprints only your format's corpus.
+- `just test formats/<p>/tests` passes its arguments to pytest.
+- `just cli-identical --only <p>` converts only the inputs whose name contains `<p>`.
+- `cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml --test <m>`
+  runs only your format's Rust tests (`<m>` the module's name).
+
 Stale builds gave agents false results more than once:
 - The core embeds the registry at compile time, so rebuild after editing a registry
   entry (`just ir-build`; `uv sync` does it too, since the registry is among the package's cache keys).

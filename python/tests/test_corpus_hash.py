@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import corpus_hash
 import pytest
@@ -62,3 +63,33 @@ def test_fingerprint_of_an_uncached_input_is_not_read(tmp_path):
     cached(tmp_path, "https://a.test/x.tif", ".0", b"\0" * BLOCK)  # the last block is not cached
     with pytest.raises(corpus_hash.NotCachedError):
         corpus_hash.fingerprint(upstream, "https://a.test/x.tif", cache_only=True)
+
+
+@pytest.fixture
+def corpora(tmp_path, monkeypatch):
+    """Two formats' corpora, each of one input without a fingerprint, which is `new`."""
+    found = {}
+    for p in ("a", "b"):
+        found[p] = tmp_path / f"{p}.txt"
+        found[p].write_text(f"https://a.test/{p}|{p}\n")
+    monkeypatch.setattr(corpus_hash, "paths", SimpleNamespace(each=lambda kind: {"corpus": found}[kind]))
+    monkeypatch.setattr(corpus_hash, "Upstream", lambda _cache: None)
+    monkeypatch.setattr(corpus_hash, "fingerprint", lambda _upstream, url, _cache_only: f"ends-sha256={url[-1]}")
+    return found
+
+
+def test_record_one_format(corpora):
+    """With `--format`, only that format's corpus is written; without, every one is."""
+    plain = {p: f"https://a.test/{p}|{p}\n" for p in corpora}
+    recorded = {p: f"https://a.test/{p}|{p}|ends-sha256={p}\n" for p in corpora}
+    for argv, want in ((["record", "--format", "a"], {**plain, "a": recorded["a"]}), (["record"], recorded)):
+        assert corpus_hash.main(argv) == 0
+        assert {p: f.read_text() for p, f in corpora.items()} == want, argv
+
+
+def test_record_refuses_a_format_without_a_corpus(corpora):
+    before = {p: f.read_text() for p, f in corpora.items()}
+    with pytest.raises(SystemExit) as e:
+        corpus_hash.main(["record", "--format", "c"])
+    assert e.value.code == 2
+    assert {p: f.read_text() for p, f in corpora.items()} == before
