@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d-v-b.github.io/refkv/conventions/nrrd/schema.json",
+  "title": "refkv NRRD convention, version 0",
+  "description": "The zarr.json of a node that declares the refkv NRRD convention (https://d-v-b.github.io/refkv/conventions/nrrd/)",
+  "type": "object",
+  "properties": {
+    "zarr_format": {
+      "type": "integer",
+      "const": 3
+    },
+    "node_type": {
+      "type": "string",
+      "enum": [
+        "group",
+        "array"
+      ]
+    },
+    "attributes": {
+      "type": "object",
+      "properties": {
+        "ome": {
+          "type": "object",
+          "description": "OME-NGFF 0.5 metadata"
+        },
+        "zarr_conventions": {
+          "type": "array",
+          "contains": {
+            "$ref": "#/$defs/conventionMetadata"
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        "refkv_zarrified": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/rootProperty"
+            },
+            {
+              "$ref": "#/$defs/nodeProperty"
+            }
+          ]
+        }
+      },
+      "required": [
+        "zarr_conventions",
+        "refkv_zarrified"
+      ],
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "zarr_format",
+    "node_type",
+    "attributes"
+  ],
+  "$defs": {
+    "conventionMetadata": {
+      "type": "object",
+      "description": "The NRRD convention's metadata object in zarr_conventions",
+      "properties": {
+        "uuid": {
+          "type": "string",
+          "const": "23e0c600-8da6-40f1-81e7-ab246e948e88"
+        },
+        "schema_url": {
+          "type": "string",
+          "const": "https://d-v-b.github.io/refkv/conventions/nrrd/schema.json"
+        },
+        "spec_url": {
+          "type": "string",
+          "const": "https://d-v-b.github.io/refkv/conventions/nrrd/"
+        },
+        "name": {
+          "type": "string",
+          "const": "refkv_zarrified"
+        },
+        "description": {
+          "type": "string",
+          "const": "The Zarr layout of a NRRD source zarrified by refkv, and the source's metadata"
+        }
+      },
+      "required": [
+        "uuid",
+        "schema_url",
+        "spec_url",
+        "name",
+        "description"
+      ],
+      "additionalProperties": false
+    },
+    "rootProperty": {
+      "type": "object",
+      "description": "The root's property: the profile and version that produced the hierarchy, its source, and the root's source metadata",
+      "properties": {
+        "profile": {
+          "type": "string",
+          "const": "nrrd"
+        },
+        "version": {
+          "type": "integer",
+          "const": 0
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "The URL of the source file"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "A file input's size in bytes (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)"
+            }
+          },
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        "layouts": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[^/]+(/[^/]+)*$"
+          },
+          "description": "The other layouts of the source in this hierarchy, by name, each the path of its node below the root (spec/conventions.md §9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>)"
+        },
+        "nrrd": {
+          "$ref": "#/$defs/sourceMetadata"
+        }
+      },
+      "required": [
+        "profile",
+        "version",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "sourceMetadata": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "The root's: the header's magic, fields, key/value pairs and comments, and what the layout derives from them (formats/nrrd/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#51-the-root>)",
+              "properties": {
+                "magic": {
+                  "enum": [
+                    "NRRD0001",
+                    "NRRD0002",
+                    "NRRD0003",
+                    "NRRD0004",
+                    "NRRD0005"
+                  ]
+                },
+                "fields": {
+                  "type": "object",
+                  "description": "Every field of the header, by the name the NRRD format gives it (an alternate identifier, such as `datafile`, named as its field), its descriptor as text",
+                  "propertyNames": {
+                    "enum": [
+                      "dimension",
+                      "type",
+                      "block size",
+                      "encoding",
+                      "endian",
+                      "content",
+                      "min",
+                      "max",
+                      "old min",
+                      "old max",
+                      "data file",
+                      "line skip",
+                      "byte skip",
+                      "number",
+                      "sample units",
+                      "sizes",
+                      "spacings",
+                      "thicknesses",
+                      "axis mins",
+                      "axis maxs",
+                      "centers",
+                      "labels",
+                      "units",
+                      "kinds",
+                      "space",
+                      "space dimension",
+                      "space units",
+                      "space origin",
+                      "space directions",
+                      "measurement frame"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "required": [
+                    "dimension",
+                    "type",
+                    "encoding",
+                    "sizes"
+                  ]
+                },
+                "key_values": {
+                  "type": "object",
+                  "description": "The key/value pairs, unescaped: each key's last value",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/text"
+                  }
+                },
+                "comments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/text"
+                  },
+                  "description": "The comments, in order, each without its leading # and spaces"
+                },
+                "data_type": {
+                  "enum": [
+                    "int8",
+                    "uint8",
+                    "int16",
+                    "uint16",
+                    "int32",
+                    "uint32",
+                    "int64",
+                    "uint64",
+                    "float32",
+                    "float64"
+                  ]
+                },
+                "encoding": {
+                  "enum": [
+                    "raw",
+                    "gzip"
+                  ]
+                },
+                "byte_order": {
+                  "enum": [
+                    "little",
+                    "big"
+                  ]
+                },
+                "axes": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "t",
+                      "c",
+                      "z",
+                      "y",
+                      "x"
+                    ]
+                  },
+                  "minItems": 2,
+                  "maxItems": 5,
+                  "description": "Each header axis's image axis, in the header's order (the fastest first)"
+                },
+                "data_file": {
+                  "type": "string",
+                  "description": "A detached header's data file: its key, below the header's directory"
+                },
+                "orientation": {
+                  "type": "object",
+                  "description": "Present when the header has space directions: whether they place the image",
+                  "properties": {
+                    "applied": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "applied"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "magic",
+                "fields",
+                "key_values",
+                "comments",
+                "data_type",
+                "encoding",
+                "axes"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "$ref": "#/$defs/storeSource"
+        }
+      ]
+    },
+    "headerValue": {
+      "description": "A translated header value (spec/conventions.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "#/$defs/text"
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "text": {
+      "description": "A text value: a string (UTF-8), or its ISO 8859-1 reading when it is not UTF-8",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "latin1": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "latin1"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "storeSource": {
+      "type": "object",
+      "description": "refkv_source's: the keys its references to a store's objects, or an archive file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
+      "properties": {
+        "empty_dirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
+        },
+        "empty": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The recorded keys of the listed objects that spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs> ignores, in the order of their UTF-8 bytes"
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "nodeProperty": {
+      "type": "object",
+      "description": "Any other node's property: its source metadata only",
+      "properties": {
+        "nrrd": {
+          "$ref": "#/$defs/sourceMetadata"
+        }
+      },
+      "required": [
+        "nrrd"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
