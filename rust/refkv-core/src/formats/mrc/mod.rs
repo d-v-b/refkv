@@ -29,12 +29,11 @@ use crate::run::step::Step;
 use crate::infra::record::{Field, Header};
 use crate::rules::{self, Rules, num, text};
 use crate::run::sans;
-use serde_json::json;
 
 pub mod description;
 mod stored;
 
-use description::{Data, Description, Elements, Gzip};
+use description::{Description, Elements, Gzip};
 
 /// The header's length.
 pub const HEADER: u64 = 1024;
@@ -217,7 +216,6 @@ impl Mrc {
                 ("size", num(size)),
             ]),
         )?;
-        let endian = if h.little { "little" } else { "big" };
         // what the array's description is built from, once its key and its data are elements
         let reached = |element: u32, data: u32, gzip: Option<u64>| stored::Reached {
             element,
@@ -227,12 +225,6 @@ impl Mrc {
             item_bits: bits.unwrap_or(bytes * 8),
             packed: bits.is_some(),
             gzip,
-        };
-        // its type as the header's mode gives it, not an output's data type, which is its
-        // projection's (formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>)
-        let geometry = match bits {
-            Some(k) => json!({"mode": code, "samples": 1, "bits": k}),
-            None => json!({"mode": code, "samples": 1}),
         };
         if let Some(isize) = isize {
             let stream = offset as u128 + total;
@@ -247,12 +239,11 @@ impl Mrc {
             if let Some(k) = bits {
                 self.rules.check("gzip_packed", rules::env([("nx", num(dims[0] as f64)), ("bits", num(k as f64))]))?;
             }
-            let form = Form::whole(Some(geometry), Some(json!({"encoding": "gzip", "endian": endian, "skip": offset})));
-            let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form)?;
+            let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &Form::bytes())?;
             // the key of the array's description is the stream
             self.reached = Some(reached(data, data, Some(offset)));
-            let gzip = Gzip { skip: offset, head: h.raw.to_vec() };
-            self.facts = Some(describe(&h, (offset, total as u64), Elements { header: None, extended: None, data }, Some(gzip)));
+            let gzip = Gzip { head: h.raw.to_vec() };
+            self.facts = Some(describe(&h, Elements { header: None, extended: None, stream: Some(data) }, Some(gzip)));
             return Ok(());
         }
         let header = self.ir.value(0, "header", NO_INDEX, &h.record_type(), 0, (0, HEADER), Some(h.raw))?;
@@ -261,11 +252,10 @@ impl Mrc {
         } else {
             None
         };
-        let form = Form::whole(Some(geometry), Some(json!({"endian": endian})));
-        let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &form)?;
+        let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &Form::bytes())?;
         // the key of the array's description is the header
         self.reached = Some(reached(header, data, None));
-        self.facts = Some(describe(&h, (offset, total as u64), Elements { header: Some(header), extended, data }, None));
+        self.facts = Some(describe(&h, Elements { header: Some(header), extended, stream: None }, None));
         Ok(())
     }
 
@@ -286,14 +276,13 @@ crate::parser!(Mrc, Description);
 
 /// The description of the file (formats/mrc/spec.md §8.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>): its byte
-/// order, every field of its header as the root's source metadata gives them, the data's range
-/// (in what a gzipped file's stream inflates to), a gzipped file's stream, and the ids of its IR
-/// elements. It holds none of the output's decisions: no data type, kind, axes or voxel size.
-fn describe(h: &Header, (offset, bytes): (u64, u64), elements: Elements, gzip: Option<Gzip>) -> Description {
+/// order, every field of its header as the root's source metadata gives them, a gzipped file's
+/// inflated header, and the ids of its IR elements. It holds none of the output's decisions, and
+/// nothing its stored array says.
+fn describe(h: &Header, elements: Elements, gzip: Option<Gzip>) -> Description {
     Description {
         byte_order: if h.little { "little" } else { "big" },
         header: crate::project::header_json(h),
-        data: Data { offset, bytes },
         elements,
         gzip,
     }

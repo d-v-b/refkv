@@ -7,15 +7,15 @@ use serde::{Serialize, Serializer};
 use serde_json::Value as J;
 
 /// The description: the byte order, every field of the header as the root's source metadata gives
-/// them, the data's range (in what a gzipped file's stream inflates to), a gzipped file's stream,
-/// and the ids of its IR elements. It holds none of the output's decisions: no data type, kind,
-/// axes or voxel size.
+/// them, a gzipped file's inflated header, and the ids of its IR elements. It holds none of the
+/// output's decisions (no data type, kind, axes or voxel size), and nothing of the array that its
+/// stored array says (`stored.rs`): its shape, the bits of an element, its codecs and where its
+/// data is.
 #[derive(Clone, Debug, Serialize)]
 pub struct Description {
     pub byte_order: &'static str,
     /// the header's fields, as source metadata (`project::header_json`)
     pub header: J,
-    pub data: Data,
     pub elements: Elements,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gzip: Option<Gzip>,
@@ -23,31 +23,23 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// The data's range: its offset and its bytes.
-#[derive(Clone, Copy, Debug, Serialize)]
-pub struct Data {
-    pub offset: u64,
-    pub bytes: u64,
-}
-
-/// The elements the projection reads: the header and the extended header (a file's, not a
-/// gzipped file's, which has neither), and the data.
+/// The file's elements: the header and the extended header, or of a gzipped file, which has
+/// neither, the stream. The header, or the stream, is the key of the array's description.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Elements {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub header: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extended: Option<u32>,
-    pub data: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream: Option<u32>,
 }
 
-/// A gzipped file's stream (formats/mrc/spec.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>): the bytes
-/// before its data, and its inflated header, which the IR cannot hold (its JSON: hex,
-/// `infra::gz::head`).
+/// Of a gzipped file (formats/mrc/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>), its inflated
+/// header, which the IR cannot hold (its JSON: hex, `infra::gz::head`).
 #[derive(Clone, Debug, Serialize)]
 pub struct Gzip {
-    pub skip: u64,
     #[serde(serialize_with = "hex")]
     pub head: Vec<u8>,
 }

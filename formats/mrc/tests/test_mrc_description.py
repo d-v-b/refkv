@@ -1,11 +1,13 @@
 """The description of every MRC fixture (formats/mrc/spec.md §8.5
 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>), compared with
 mrcfile, the reference reader: the byte order of its header; every field of the header, a float's
-bits included, its texts up to their first NUL, its opaque bytes and its labels; the data's offset,
-after the header and the extended header mrcfile reads, and its size, that of mrcfile's array (of a
-mode mrcfile reads no values of, the size `nx`, `ny` and `nz` give); whether mrcfile inflated the
-file, and of a gzipped file the header it read, byte for byte; and the IR elements it names. Each
-description is valid by its JSON Schema, and holds none of the output's decisions."""
+bits included, its texts up to their first NUL, its opaque bytes and its labels; whether mrcfile
+inflated the file, and of a gzipped file the header it read, byte for byte; and the IR elements it
+names. The array itself is the stored array's: the data's offset, after the header and the extended
+header mrcfile reads, and its size, that of mrcfile's array (of a mode mrcfile reads no values of,
+the size `nx`, `ny` and `nz` give) are those of its unit, or of a gzipped file of its chain's `skip`
+and its shape. Each description is valid by its JSON Schema, and holds none of the output's
+decisions."""
 
 import base64
 import json
@@ -25,6 +27,7 @@ import pytest
 from mrcfile.gzipmrcfile import GzipMrcFile
 
 from refkv.build import read
+from refkv.ir.stored import Value
 
 FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
 SCHEMA = json.loads(paths.of("mrc").description.read_text())
@@ -35,7 +38,7 @@ BITS = {0: 8, 1: 16, 2: 32, 3: 32, 4: 64, 6: 16, 12: 16, 101: 4}
 # members a description never has: the output's decisions (formats/mrc/spec.md §8.5
 # <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>)
 DECISIONS = {"data_type", "kind", "axes", "axis_map", "voxel_size", "translation", "chunks", "grid", "own",
-             "declared_by", "copy_threshold"}
+             "declared_by", "copy_threshold", "data"}
 # the header's fields by their kind (§2 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#2-the-header>)
 TEXTS, OPAQUE = {"exttyp", "map"}, {"extra1", "extra2"}
 FLOATS = {"cella", "cellb", "dmin", "dmax", "dmean", "origin", "rms"}
@@ -118,24 +121,37 @@ def test_the_description_is_mrcfiles_reading(path):
                 assert [f32_bits(x) for x in values] == [theirs_bits(x) for x in held], name
             else:
                 assert v == int(t), name
-        # the data, after the header and the extended header mrcfile reads, as long as its array
+        # the stored array's data, after the header and the extended header mrcfile reads, as long
+        # as its array
         nx, ny, nz, mode = (int(h[k]) for k in ("nx", "ny", "nz", "mode"))
-        assert d["data"]["offset"] == HEADER + theirs.extended
         size = theirs.data if theirs.data is not None else math.ceil(nx * BITS[mode] / 8) * ny * nz
-        assert d["data"]["bytes"] == size
+        stored = parsed.ir.stored_arrays()
+        (array,), (unit,) = stored.arrays, list(parsed.ir.units(0))
+        assert (array.shape, array.item_bits) == ((nz, ny, nx), BITS[mode])
+        assert array.shape is not None
+        assert array.item_bits is not None
+        assert math.ceil(nx * array.item_bits / 8) * ny * nz == size
+        assert unit.element is not None
+        start, length = parsed.ir.extent(unit.element)
+        if theirs.gzipped:
+            skip = stored.chains[array.chains[0]][-2].parameters["length"]
+            assert isinstance(skip, Value)
+            assert skip.value == HEADER + theirs.extended
+            assert (start, length) == (0, path.stat().st_size)
+        else:
+            assert (start, length) == (HEADER + theirs.extended, size)
         # a gzipped file's stream: the header mrcfile read from what it inflates to
         assert ("gzip" in d) == theirs.gzipped
         elements = d["elements"]
         if theirs.gzipped:
             assert bytes.fromhex(d["gzip"]["head"]) == h.tobytes()
-            assert d["gzip"]["skip"] == d["data"]["offset"]
-            assert set(elements) == {"data"}
+            assert set(elements) == {"stream"}
+            assert parsed.ir.path(elements["stream"]) == "data"
         else:
             assert parsed.ir.path(elements["header"]) == "header"
             assert ("extended" in elements) == (theirs.extended > 0)
             if theirs.extended:
                 assert parsed.ir.path(elements["extended"]) == "extended"
-        assert parsed.ir.path(elements["data"]) == "data"
+        assert parsed.ir.path(unit.element) == "data"
         # the stored array is keyed by the header, or by a gzipped file's stream
-        key = elements["data"] if theirs.gzipped else elements["header"]
-        assert [a.element for a in parsed.ir.stored_arrays().arrays] == [key]
+        assert array.element == elements["stream" if theirs.gzipped else "header"]

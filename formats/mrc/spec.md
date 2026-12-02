@@ -680,7 +680,9 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in MRC's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[mrc/description.json](description.json). It holds none of an output's decisions: the data type
+[mrc/description.json](description.json). It holds nothing of the array that its stored array says
+([formats/mrc/stored-arrays.md](stored-arrays.md)): its shape, the bits of an element, its codecs, and
+where its data is. It holds none of an output's decisions: the data type
 of a mode ([§3](#3-data-types)), the kind of file, its axes and their order, the voxel size and the
 position ([§4](#4-the-image)), the chunks ([§8.2](#82-chunks)) and the root's source metadata
 ([§5](#5-source-metadata)) are the projection's.
@@ -691,17 +693,14 @@ It is a JSON object with these members:
 |---|---|
 | `byte_order` | `little` or `big`, as the machine stamp gives it ([§8.1](#81-header)) |
 | `header` | every field of the header, as [`MrcHeader`](#type-mrcheader) gives it |
-| `data` | the data's range: `offset`, `1024 + nsymbt`, and `bytes`, its size `B` ([§8.1](#81-header)); of a gzipped file ([§8.4](#84-gzipped-files)), in the stream `S` |
-| `gzip` | of a gzipped file only: `skip`, `1024 + nsymbt`, and `head`, the first 1024 bytes of `S`, the header, as lowercase hexadecimal |
-| `elements` | the ids of its IR elements ([formats/mrc/source-model.md](source-model.md)) by name: `data`, and of a file that is not gzipped, `header` and, when `nsymbt > 0`, `extended` |
+| `gzip` | of a gzipped file ([§8.4](#84-gzipped-files)) only: `head`, the first 1024 bytes of the stream `S`, the header, as lowercase hexadecimal |
+| `elements` | the ids of its IR elements ([formats/mrc/source-model.md](source-model.md)) by name: `header` and, when `nsymbt > 0`, `extended`; or, of a gzipped file, `stream`, its `data` element |
 
-The array's stored description is keyed by `header`, or of a gzipped file by `data`, the stream
+The array's stored description is keyed by `header`, or of a gzipped file by `stream`
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). The projection reads the header
-from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes every decision of
-[§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata) and [§8.2](#82-chunks) from it.
-
-The parser still makes one decision of the output: the `data` element's form names the data type
-of [§3](#3-data-types) ([formats/mrc/source-model.md](source-model.md)).
+from the IR's `header` value, or a gzipped file's from `gzip.head`, and the array from its stored
+array, and makes every decision of [§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata)
+and [§8.2](#82-chunks) from them.
 
 # Part 3. The convention's general rules
 
