@@ -444,7 +444,7 @@ def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypa
     assert code == 0
     assert re.search(r"^ref +1 LEFT OUT$", said, re.MULTILINE)
     assert "      ref: it lacks images in strips" in said
-    assert "1 inputs compare py with web alone, the reference left out: fixture-a\n" in said
+    assert "1 inputs with the reference left out, the others compared with each other alone: fixture-a\n" in said
     code, said = main("reject", "")
     assert code == 1
     assert re.search(r"^py +1 UNDECLARED$", said, re.MULTILINE)

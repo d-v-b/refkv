@@ -158,9 +158,9 @@ fixture in [`REVISED.md`](REVISED.md) compares as its fixture does: without the 
 When a remote server does not serve an input (a timeout, a reset connection, an HTTP error
 after the proxy's retries, or a 404 for the input itself), the proxy answers the request
 with 404 or 502 instead of dropping the connection, and `compare.py` reports the input as
-`UNAVAILABLE` rather than comparing it, unless every implementation read it anyway. An
-unavailable input does not fail the run (but an `UNDECLARED` output of one does, below); the summary names how many there were and their
-hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
+`UNAVAILABLE` rather than comparing it, unless every implementation read it anyway (or every one but the
+reference, where that is `LEFT OUT`, below). An unavailable input does not fail the run (but an `UNDECLARED`
+output of one does, below); the summary names how many there were and their hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
 and is passed on as it is.
 
 The frozen reference cannot judge every input. `no-ref` inputs (a profile it never had, by the registry, and
@@ -168,7 +168,7 @@ the fixtures of [`REVISED.md`](REVISED.md)) run without it. Of the others, `comp
 `LEFT OUT`, says why, and compares `py` with `web` alone, where every other implementation reads the input, and
 
 - the reference rejects it, and they read it with a profile it never had;
-- the reference crashes on it, and they read it with a profile it never had; or
+- the reference crashes on it, its server having served it, and they read it with a profile it never had; or
 - the reference rejects it with a message that names a feature it is known to lack, which `LACKS` in
   `compare.py` lists with the section and the change that added the feature, and they read it with that
   feature's profile.

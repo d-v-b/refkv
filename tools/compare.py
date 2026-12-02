@@ -68,8 +68,8 @@ counts as a crash of the implementation that wrote it.
 An input whose server did not serve it (proxy.py's `Failures`) is UNAVAILABLE, not compared,
 and does not fail the run (conformance/zarrify/HARNESS.md).
 
-An output whose root declares no profile is UNDECLARED, and fails the run even where `py` and `web` agree on it,
-the reference rejects or crashes on the input, or its server did not serve it.
+An output, the reference's aside, whose root declares no profile of the registry is UNDECLARED, and fails the run
+even where `py` and `web` agree on it, the reference rejects or crashes on the input, or its server did not serve it.
 
 The frozen reference is LEFT OUT of an input it cannot judge, which every other implementation reads
 (`left_out`): one they read with a profile it never had, or one it rejects for a feature it is known
@@ -790,7 +790,8 @@ def main(argv: list[str]) -> int:
         if os.environ.get("GITHUB_ACTIONS") == "true":
             print(f"::warning title=corpus inputs unavailable::{note}")
     if without := [r["name"] for r in results if r["verdicts"].get("ref", ("",))[0] == "LEFT OUT"]:
-        note = f"{len(without)} inputs compare py with web alone, the reference left out: {', '.join(without)}"
+        note = (f"{len(without)} inputs with the reference left out, the others compared with each other alone: "
+                f"{', '.join(without)}")
         print(note)
         if os.environ.get("GITHUB_ACTIONS") == "true":
             print(f"::notice title=inputs the frozen reference cannot judge::{note}")

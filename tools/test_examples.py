@@ -36,12 +36,13 @@ def test_run(tmp_path, monkeypatch, capfd, example):
     """The status of uv's run of the example with the wheel, in the directory of the figures and with no display,
     what it writes in the log; it is ended with its children
     at the limit, and a child that outlives it is ended and not waited for."""
-    fake_uv(tmp_path, monkeypatch, 'echo "$@"; pwd -P; echo "$MPLBACKEND"; echo "Error: last" >&2; exit 3')
+    fake_uv(tmp_path, monkeypatch, 'echo "$@"; pwd -P; echo "$MPLBACKEND$KEPT"; echo "Error: last" >&2; exit 3')
+    monkeypatch.setenv("KEPT", " kept")
     out = tmp_path / "out"
     out.mkdir()
     assert examples.run(example, WHEEL, out) == 3
     asked = f"run --with refkv[zarr,images] @ {WHEEL.as_uri()} --script {example}"
-    assert capfd.readouterr() == (f"{asked}\n{out.resolve()}\nAgg\n", "Error: last\n")
+    assert capfd.readouterr() == (f"{asked}\n{out.resolve()}\nAgg kept\n", "Error: last\n")
     monkeypatch.setattr(examples, "TIMEOUT", 2)
     late = tmp_path / "late"
     for end, want in (("wait", None), ("exit 0", 0)):
@@ -70,7 +71,7 @@ def test_verdict(tmp_path, monkeypatch, example):
 def test_main(tmp_path, monkeypatch, capsys):
     """Every example is run, with the wheel that was built, whatever becomes of another, and a directory without one
     is passed over; one that fails fails the run, and one that is retried
-    does not; both are annotated."""
+    does not; both are annotated, on GitHub."""
     docs = {name: tmp_path / name for name in ("a", "b", "c")}
     for d in docs.values():
         d.mkdir()
@@ -96,6 +97,10 @@ def test_main(tmp_path, monkeypatch, capsys):
     said = capsys.readouterr().out
     assert "ok: 1\nretried: 0\nfailed: 2\nfailed: a: twice\nfailed: b: KeyError: 'b'\n" in said
     assert "::error title=The a example failed::twice" in said
+    answers |= {"a": ("ok", ""), "b": ("failed", "alone")}
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    assert examples.main([str(tmp_path / "out")]) == 1
+    assert "::" not in capsys.readouterr().out
 
 
 def test_the_jobs_limit():
