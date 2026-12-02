@@ -44,7 +44,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-layout)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"flac"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"flac"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/flac` | attribute | [`FlacRoot`](#type-flacroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `samples/zarr.json` | array | [`FlacArray`](#type-flacarray) | the decoded samples, a sharded array ([§4.1](#41-the-array)) |
 | `samples/c/<q>/0` | chunk | a [`Shard`](../../spec/zarrify.md#type-shard) of [`FlacInnerChunk`](#type-flacinnerchunk)s | every shard of the array, a run of `F` frames ([§8.2](#82-shards)) |
@@ -77,13 +77,15 @@ metadata of [§5.1](#51-the-root) as the member `"flac"`. Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"e9108d07-b24b-432f-a8ce-09d80c8073b4"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-flac-v<N>/formats/flac/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-flac-v<N>/formats/flac/spec.md"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-flac-v<N>/formats/flac/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-flac-v<N>/formats/flac/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a FLAC source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 There are no other members. The convention's version is in the URLs, and changes as
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.

@@ -24,7 +24,7 @@ from Python or in the browser, and saves the result as one small archive.
 ## Zarrify a file
 
 ```bash
-pip install "refkv[images]"   # or refkv[media] for MP3, FLAC and MP4
+pip install "refkv[images]"   # or refkv[media] for audio and video files
 ```
 
 ```python

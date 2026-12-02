@@ -584,7 +584,7 @@ node’s attributes are <code class="docutils literal notranslate"><span class="
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="#type-rootproperty"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;fits&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL and <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;fits&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> the convention’s version, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL and <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/fits</span></code></p></td>
 <td><p>attribute</p></td>
@@ -702,6 +702,7 @@ and <code class="docutils literal notranslate"><span class="pre">heap</span></co
 </pre></div>
 </div>
 <p><span id="type-conventionmetadata"></span><strong><code class="docutils literal notranslate"><span class="pre">ConventionMetadata</span></code></strong>, the CMO:</p>
+<!-- generated:cmo-type -->
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -720,12 +721,12 @@ and <code class="docutils literal notranslate"><span class="pre">heap</span></co
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema_url</span></code></p></td>
 <td><p>string</p></td>
 <td><p>required</p></td>
-<td><p>at version 0, <code class="docutils literal notranslate"><span class="pre">&quot;https://d-v-b.github.io/refkv/conventions/fits/schema.json&quot;</span></code>; at version <code class="docutils literal notranslate"><span class="pre">N</span></code> from 1, <code class="docutils literal notranslate"><span class="pre">&quot;https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v&lt;N&gt;/formats/fits/schema.json&quot;</span></code></p></td>
+<td><p>at version 0, <code class="docutils literal notranslate"><span class="pre">&quot;https://d-v-b.github.io/refkv/conventions/fits/schema.json&quot;</span></code>; at version <code class="docutils literal notranslate"><span class="pre">N</span></code> ≥ 1, <code class="docutils literal notranslate"><span class="pre">&quot;https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v&lt;N&gt;/formats/fits/schema.json&quot;</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spec_url</span></code></p></td>
 <td><p>string</p></td>
 <td><p>required</p></td>
-<td><p>at version 0, <code class="docutils literal notranslate"><span class="pre">&quot;https://d-v-b.github.io/refkv/conventions/fits/&quot;</span></code>; at version <code class="docutils literal notranslate"><span class="pre">N</span></code> from 1, <code class="docutils literal notranslate"><span class="pre">&quot;https://github.com/d-v-b/refkv/blob/zarrify-fits-v&lt;N&gt;/formats/fits/spec.md&quot;</span></code></p></td>
+<td><p>at version 0, <code class="docutils literal notranslate"><span class="pre">&quot;https://d-v-b.github.io/refkv/conventions/fits/&quot;</span></code>; at version <code class="docutils literal notranslate"><span class="pre">N</span></code> ≥ 1, <code class="docutils literal notranslate"><span class="pre">&quot;https://github.com/d-v-b/refkv/blob/zarrify-fits-v&lt;N&gt;/formats/fits/spec.md&quot;</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
 <td><p>string</p></td>
@@ -740,6 +741,7 @@ and <code class="docutils literal notranslate"><span class="pre">heap</span></co
 </tbody>
 </table>
 </div>
+<!-- /generated -->
 <p>There are no other members. The convention’s version is in the URLs, and changes as
 <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>, <strong>Conventions and versions</strong>, says.</p>
 </section>
