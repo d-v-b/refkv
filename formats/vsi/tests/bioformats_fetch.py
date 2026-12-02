@@ -14,6 +14,7 @@ other failure (no server has the version, another digest) is an error of this fi
 
 import hashlib
 import http.client
+import re
 import sys
 import tempfile
 import time
@@ -40,11 +41,10 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def body(url: str, seconds: float) -> bytes:
-    """The body at `url`, whole: an OSError or an HTTPException of the server's or the network's where it
+def body(request: urllib.request.Request, seconds: float) -> bytes:
+    """The body `request` gives, whole: an OSError or an HTTPException of the server's or the network's where it
     does not come within `seconds`."""
     end = time.monotonic() + seconds
-    request = urllib.request.Request(url, headers={"User-Agent": "refkv-tests"})  # noqa: S310 (SERVERS')
     got = bytearray()
     with urllib.request.urlopen(request, timeout=min(30, seconds)) as r:  # noqa: S310
         while chunk := r.read1(1 << 16):  # what has come: `read` would wait for all it asks for
@@ -65,8 +65,11 @@ def fetch(jar: Path = JAR, servers: tuple[str, ...] = SERVERS, sha256: str = SHA
     jar.parent.mkdir(parents=True, exist_ok=True)
     why, outage = [], False
     for url in servers:
+        if not re.fullmatch(r"https?://[!-~]+", url):  # an error of the pin's, and no outage
+            raise ValueError(f"not a URL: {url!r}")
+        request = urllib.request.Request(url, headers={"User-Agent": "refkv-tests"})  # noqa: S310 (SERVERS')
         try:
-            data = body(url, seconds)
+            data = body(request, seconds)
         # an HTTPError, a URLError and a timeout are OSErrors; an answer that is not HTTP's form, a ValueError
         except (OSError, http.client.HTTPException, ValueError) as e:
             why.append(f"{url}: {type(e).__name__}: {e}")

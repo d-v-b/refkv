@@ -83,3 +83,8 @@ def test_a_jar_no_server_has(tmp_path, server):
     with pytest.raises(ValueError, match=r"HTTPError: HTTP Error 404.*its SHA-256 is"):
         fetch(tmp_path / "x.jar", (f"{server}/404", f"{server}/other"), SHA)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_malformed_url(tmp_path):
+    with pytest.raises(ValueError, match="not a URL: 'https://a.test/9.0 rc2.jar'"):
+        fetch(tmp_path / "x.jar", ("https://a.test/9.0 rc2.jar",), SHA)

@@ -19,8 +19,6 @@ import faulthandler
 import importlib.util
 import multiprocessing
 import os
-import shutil
-import subprocess
 import traceback
 from collections.abc import Callable, Container
 from concurrent.futures import ProcessPoolExecutor
@@ -53,16 +51,15 @@ def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
 
 
 def has_java() -> bool:
-    """Whether the Java the process would take runs: JAVA_HOME's, which JPype takes first, or PATH's (macOS
-    has one there that only says there is no Java)."""
-    home = os.environ.get("JAVA_HOME")
-    java = shutil.which("java", path=str(Path(home) / "bin")) if home else shutil.which("java")
-    if java is None:
-        return False
+    """Whether there is a Java of 11 or later that runs, as the process looks for it: scyjava's lookup,
+    which starts none."""
+    from jgo.exec import JavaLocator, JavaSource  # noqa: PLC0415 (optional, as bioio-bioformats, which brings it)
+
     try:
-        return subprocess.run([java, "-version"], capture_output=True, check=False, timeout=60).returncode == 0
-    except OSError:  # a file that does not run
+        JavaLocator(java_source=JavaSource.SYSTEM, java_version="11+").locate()
+    except (RuntimeError, OSError):  # none, too old, or one that does not run or answer
         return False
+    return True
 
 
 @cache
