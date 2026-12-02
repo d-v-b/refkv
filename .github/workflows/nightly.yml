@@ -72,7 +72,7 @@ jobs:
 
   examples:
     # each format's example as a user runs it, with this commit's refkv, so that a change on main that
-    # breaks one shows here; an outage of an example's server is a warning (tools/examples.py)
+    # breaks one shows here; so does an outage of an example's server (tools/examples.py)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

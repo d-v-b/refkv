@@ -291,7 +291,7 @@ examples dir="examples-out": ir-build
 
 # Run every format's example as a user does, `uv run --script <script>`, each in the environment its PEP 723
 # header gives but with this checkout's refkv (network; a Rust toolchain), each figure saved as
-# <dir>/<format>.png; an example whose server has an outage is reported and fails nothing (tools/examples.py)
+# <dir>/<format>.png; an example that fails twice fails the recipe, an outage of its server too (tools/examples.py)
 examples-standalone dir="examples-out":
     uv run --no-project python tools/examples.py "{{dir}}"
 
