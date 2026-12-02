@@ -7,6 +7,7 @@ import io
 import re
 import sys
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import compare
@@ -282,9 +283,14 @@ verdict, _url, out = sys.argv[1:]
 if verdict == "reject":
     print("rejected: no", file=sys.stderr)
     sys.exit(3)
+if verdict.startswith("reject: "):
+    print("rejected: " + verdict[8:], file=sys.stderr)
+    sys.exit(3)
 if verdict == "crash":
-    sys.exit(1)
-root = {"zarr_format": 3, "node_type": "group", "attributes": {KEY: {"profile": verdict}}}
+    sys.exit("KeyError: 'zarr.json'")
+verdict, _, more = verdict.partition("+")  # a profile, and a member that makes the output another
+attributes = {KEY: {"profile": verdict}} | ({more: 1} if more else {})
+root = {"zarr_format": 3, "node_type": "group", "attributes": attributes}
 json.dump({"sources": [], "entries": {"zarr.json": {"json": root}}}, open(out, "w"))
 """.replace("KEY", repr(compare.CONVENTION_KEY))
 
@@ -305,24 +311,79 @@ def test_corpus_without_the_reference(tmp_path):
     assert any(e["reference"] is None for e in compare.REGISTRY)
 
 
-def test_check(tmp_path, monkeypatch):
+STRIPS = "reject: only tiled TIFFs are supported; the image at 16 is stored in strips"
+
+
+@pytest.fixture
+def check(tmp_path, monkeypatch) -> Callable[..., dict[str, str]]:
+    """`check(ref, py, web)`: compare.check's verdicts of an input that each implementation answers as given
+    (web as py by default): a profile, `reject`, `reject: <message>` or `crash`; `why` as proxy.py's
+    Failures, as if recorded."""
     fake = tmp_path / "fake.py"
     fake.write_text(FAKE)
     proxy = compare.Proxy(tmp_path, tmp_path / "cache")
 
-    def check(ref: str, others: str, why: str | None = None) -> dict:
+    def run(ref: str, py: str, web: str | None = None, *, why: str | None = None) -> dict[str, str]:
         impls = {n: ("json", [sys.executable, str(fake), v])
-                 for n, v in (("ref", ref), ("py", others), ("web", others))}
-        monkeypatch.setattr(proxy, "unavailable", lambda _url: why)  # proxy.py's Failures, as if recorded
+                 for n, v in (("ref", ref), ("py", py), ("web", py if web is None else web))}
+        monkeypatch.setattr(proxy, "unavailable", lambda _url: why)
         verdicts = compare.check(("x", proxy.remote("https://x.test/a")), impls, tmp_path, proxy)["verdicts"]
         return {n: v[0] for n, v in verdicts.items()}
 
-    # a profile the frozen reference never had: py and web alone; one it had: against it
-    assert check("reject", "hdf5") == {"py": "equivalent", "web": "equivalent"}
-    assert check("reject", "tiff") == {"ref": "rejects", "py": "DIVERGES", "web": "DIVERGES"}
-    # an input its server did not serve: not compared, unless every implementation read it
+    return run
+
+
+def test_check(check):
+    """An input of a profile the reference had, against it; one its server did not serve, not compared
+    unless every implementation read it."""
     every = ("ref", "py", "web")
-    assert check("crash", "crash", "https://x.test/a: TimeoutError") == dict.fromkeys(every, "UNAVAILABLE")
-    assert check("reject", "reject", "https://x.test/a: HTTPError 404") == dict.fromkeys(every, "UNAVAILABLE")
-    assert check("tiff", "tiff", "https://x.test/a: TimeoutError") == dict.fromkeys(every, "equivalent")
+    assert check("tiff", "tiff") == dict.fromkeys(every, "equivalent")
+    assert check("reject", "reject") == dict.fromkeys(every, "rejects")
     assert check("crash", "crash") == dict.fromkeys(every, "CRASHED")
+    down = "https://x.test/a: TimeoutError"
+    assert check("crash", "crash", why=down) == dict.fromkeys(every, "UNAVAILABLE")
+    assert check("reject", "reject", why="https://x.test/a: HTTPError 404") == dict.fromkeys(every, "UNAVAILABLE")
+    assert check("tiff", "tiff", why=down) == dict.fromkeys(every, "equivalent")
+
+
+def test_check_leaves_the_reference_out(check):
+    """Of an input the others read with a profile it never had, which it rejects or crashes on, and of one it
+    rejects for a feature it lacks: py with web alone, and the report says so."""
+    for ref, others in (("reject", "hdf5"), ("crash", "hdf5"), ("crash", "zarr3"), (STRIPS, "tiff")):
+        assert check(ref, others) == {"ref": "LEFT OUT", "py": "equivalent", "web": "equivalent"}, ref
+
+
+def test_check_a_crash_on_a_profile_the_reference_had(check):
+    assert check("crash", "tiff") == {"ref": "CRASHED", "py": "DIVERGES", "web": "DIVERGES"}
+
+
+def test_check_a_crash_on_an_input_that_was_not_served(check):
+    """The server's failure may be what it crashed of: its result stands."""
+    why = "https://x.test/a: TimeoutError"
+    assert check("crash", "hdf5", why=why) == dict.fromkeys(("ref", "py", "web"), "UNAVAILABLE")
+
+
+def test_check_a_rejection_that_is_not_listed(check):
+    """Another message, and a listed one of another profile than the others read the input with."""
+    fails = {"ref": "rejects", "py": "DIVERGES", "web": "DIVERGES"}
+    assert check("reject: unsupported compression 7", "tiff") == fails
+    assert check(STRIPS, "ndpi") == fails
+
+
+def test_check_where_the_others_disagree(check):
+    """One of them reads the input and the other does not: against the reference. Both read it, and not
+    alike: with it left out, against each other."""
+    for ref, py in (("crash", "hdf5"), ("reject", "hdf5"), (STRIPS, "tiff")):
+        assert "LEFT OUT" not in check(ref, py, "reject").values()
+        assert "DIVERGES" in check(ref, py, "reject").values()
+        assert check(ref, py, f"{py}+other") == {"ref": "LEFT OUT", "py": "equivalent", "web": "DIVERGES"}
+
+
+def test_lacks():
+    """Each feature the reference is said to lack is of a profile it had, and its change is recorded."""
+    for name, start, reason in compare.LACKS:
+        assert name in compare.REFERENCE_REVISIONS
+        assert start.startswith("rejected: ")
+        change = re.search(r"formats/[\w/-]+\.md(?=\))", reason)
+        assert change is not None
+        assert (compare.paths.ROOT / change.group()).is_file()

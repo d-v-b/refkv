@@ -163,6 +163,16 @@ unavailable input does not fail the run; the summary names how many there were a
 hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
 and is passed on as it is.
 
+The frozen reference cannot judge every input, and `compare.py` then reports it as `LEFT OUT`, says why,
+and compares `py` with `web` alone. The summary names each such input, and none of them fails the run
+for it. It is left out only where every other implementation reads the input, and
+
+- they read it with a profile the reference never had, which the reference rejects, or crashes on; or
+- the reference rejects it with a message that names a feature it is known to lack, which `LACKS` in
+  `compare.py` lists with the section and the change that added the feature.
+
+Its crash on a profile it had, any other rejection, and a disagreement between the others fail the run.
+
 ## The built-in implementations, and what a comparison proves
 
 `compare.py` runs three implementations of its own, and compares each output

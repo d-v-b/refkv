@@ -67,6 +67,10 @@ counts as a crash of the implementation that wrote it.
 
 An input whose server did not serve it (proxy.py's `Failures`) is UNAVAILABLE, not compared,
 and does not fail the run (conformance/zarrify/HARNESS.md).
+
+The frozen reference is LEFT OUT of an input it cannot judge, which every other implementation reads
+(`left_out`): one they read with a profile it never had, or one it rejects for a feature it is known
+to lack (LACKS). `py` and `web` are still compared, and the report names each such input and why.
 """
 
 from __future__ import annotations
@@ -155,6 +159,15 @@ ADDED = {"tiff": ("omero",), "ndpi": ("omero",)}
 # (formats/zarr2/spec.md §3.4
 # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>).
 REVISED_MUTANTS = ("zarr2", "ome-zarr")
+# The features the frozen reference lacks and a profile reads since the freeze, by the start of the message
+# it rejects an input for one with: (the profile, the message, why). An entry needs the section of the
+# profile's document that has the feature, and the change that added it.
+LACKS = (
+    # formats/tiff/spec.md §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>
+    ("tiff", "rejected: only tiled TIFFs are supported; the image at ",
+     ("images in strips, which TIFF reads since 2026-10-27 (formats/tiff/spec.md, Strips; "
+      "formats/tiff/changes/2026-10-27-images-strips-lzw-compression-5-have.md)")),
+)
 
 
 def unmutated(name: str) -> str:
@@ -371,23 +384,21 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
     if "no-ref" in item[2:]:
         impls = {k: v for k, v in impls.items() if k != "ref"}
     results = {n: run(impl, url, out_dir / f"{name}.{n}.out") for n, impl in impls.items()}
-    # an input that the frozen reference rejects and that the others zarrify with a profile it
-    # never had (an HDF5 file that is not an Imaris file, which the HDF5 profile now takes): the
-    # reference has no verdict to give, so py and web alone
-    others = [results[n] for n in results if n != "ref"]
-    if "ref" in results and results["ref"][0] == "rejected" and others and all(
-            status == "ok" and profile(mapping(value)) not in REFERENCE_REVISIONS for status, value in others):
+    why = proxy.unavailable(url) if proxy is not None else None
+    verdicts: dict[str, tuple[str, list[str]]] = {}
+    # an input the frozen reference has no verdict to give on: py and web alone
+    if "ref" in results and (reason := left_out(results["ref"], [results[n] for n in results if n != "ref"],
+                                                served=why is None)) is not None:
+        verdicts["ref"] = ("LEFT OUT", [reason])
         results.pop("ref")
         impls = {k: v for k, v in impls.items() if k != "ref"}
     # an input whose server did not serve it (proxy.py's Failures): not compared, unless every
     # implementation read it anyway
-    why = proxy.unavailable(url) if proxy is not None else None
     if why and any(status != "ok" for status, _ in results.values()):
         return {"name": name, "url": url, "verdicts": {n: ("UNAVAILABLE", [why]) for n in results}}
     ref_name = next(iter(impls))
     ref = results[ref_name]
     shipped = ref[0] == "ok" and profile(mapping(ref[1])) in IR_PROFILES
-    verdicts = {}
     for n, (status, value) in results.items():
         if status == "crashed":
             verdicts[n] = ("CRASHED", [str(value)])
@@ -414,6 +425,25 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
         if diffs:
             verdicts["web"] = ("DIVERGES", [f"from py: {d}" for d in diffs])
     return {"name": name, "url": url, "verdicts": verdicts}
+
+
+def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, served: bool) -> str | None:
+    """Why the frozen reference's result `ref` is no verdict on an input, or None where it is one. Every
+    other implementation must read the input, and either with a profile the reference never had (an HDF5
+    file that is not an Imaris file, which the HDF5 profile now takes), where the reference rejects it or,
+    of an input that was `served`, crashes; or with the profile of a feature of LACKS that the reference's
+    rejection names."""
+    status, message = ref[0], (str(ref[1]).strip().splitlines() or [""])[-1]  # of a crash, its traceback's end
+    if status not in ("rejected", "crashed") or not others or any(s != "ok" for s, _ in others):
+        return None
+    profiles = {profile(mapping(value)) for _, value in others}
+    if not profiles & {*REFERENCE_REVISIONS, None} and (status == "rejected" or served):
+        return f"it never had the profile {', '.join(sorted(map(str, profiles)))}; it {status}: {message}"
+    if status == "rejected":
+        for name, start, reason in LACKS:
+            if profiles == {name} and message.startswith(start):
+                return f"it lacks {reason}; it rejected: {message}"
+    return None
 
 
 def profile(output: Mapping[str, Any]) -> str | None:
@@ -706,7 +736,7 @@ def main(argv: list[str]) -> int:
             if n in r["verdicts"]:  # an input this implementation did not run (py-only, no-ref)
                 counts[r["verdicts"][n][0]] = counts.get(r["verdicts"][n][0], 0) + 1
         print(f"{n:10s} " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
-    passed = ("equivalent", "rejects", "UNAVAILABLE")
+    passed = ("equivalent", "rejects", "UNAVAILABLE", "LEFT OUT")
     bad = [r for r in results if any(v[0] not in passed for v in r["verdicts"].values())]
     # an UNAVAILABLE verdict's detail starts with the URL that failed (Failures.unavailable)
     unavailable = [v[1][0] for r in results for v in list(r["verdicts"].values())[:1] if v[0] == "UNAVAILABLE"]
@@ -717,6 +747,11 @@ def main(argv: list[str]) -> int:
         print(note)
         if os.environ.get("GITHUB_ACTIONS") == "true":
             print(f"::warning title=corpus inputs unavailable::{note}")
+    if without := [r["name"] for r in results if r["verdicts"].get("ref", ("",))[0] == "LEFT OUT"]:
+        note = f"{len(without)} inputs compare py with web alone, the reference left out: {', '.join(without)}"
+        print(note)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::notice title=inputs the frozen reference cannot judge::{note}")
     return 1 if bad else 0
 
 
