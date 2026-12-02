@@ -205,7 +205,7 @@
       ]
     },
     "data_file": {
-      "given": {"shown": "the data file field's descriptor", "several": "whether it names several files (LIST, or a %d pattern)", "relative": "whether it is a relative path whose segments are none of empty and .., and hold no \\ or :", "itself": "whether it names the header's own file"},
+      "given": {"shown": "the data file field's descriptor", "several": "whether it names several files (LIST, or a %d pattern)", "relative": "whether it is a relative path whose segments are none of empty and .., and hold no \\, : or NUL", "itself": "whether it names the header's own file"},
       "constraints": [
         {"require": "!several", "message": "the data file field \"{shown}\" names several data files, which the profile does not read"},
         {"require": "relative", "message": "the data file \"{shown}\" is not a path below the header's directory"},

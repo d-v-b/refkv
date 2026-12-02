@@ -222,6 +222,7 @@ def rejected() -> None:
     detached("nrrd_reject_detached_pattern", [3, 2, 2], "uchar", "slice%03d.raw 1 2 1 2", data=False)
     detached("nrrd_reject_detached_absolute", [3, 2], "uchar", "/data/image.raw", data=False)
     detached("nrrd_reject_detached_parent", [3, 2], "uchar", "../image.raw", data=False)
+    detached("nrrd_reject_detached_nul", [3, 2], "uchar", "ima\0ge.raw", data=False)
     detached("nrrd_reject_detached_missing", [3, 2], "uchar", "image.raw", data=False)
     detached("nrrd_reject_detached_itself", [3, 2], "uchar", "./nrrd_reject_detached_itself.nhdr", data=False)
     # a first line longer than the magic, which the signature does not take (named as NRRD, the

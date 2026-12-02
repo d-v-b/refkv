@@ -24,6 +24,7 @@
 {"checksums": "plain", "input": "nrrd/nrrd_reject_detached_itself.nhdr", "plain": {"error": "Rejected", "message": "the data file \"./nrrd_reject_detached_itself.nhdr\" is the header's own file"}}
 {"checksums": "plain", "input": "nrrd/nrrd_reject_detached_list.nhdr", "plain": {"error": "Rejected", "message": "the data file field \"LIST\" names several data files, which the profile does not read"}}
 {"checksums": "plain", "input": "nrrd/nrrd_reject_detached_missing.nhdr", "plain": {"error": "Rejected", "message": "the data file \"image.raw\" does not exist"}}
+{"checksums": "plain", "input": "nrrd/nrrd_reject_detached_nul.nhdr", "plain": {"error": "Rejected", "message": "the data file \"ima\u0000ge.raw\" is not a path below the header's directory"}}
 {"checksums": "plain", "input": "nrrd/nrrd_reject_detached_parent.nhdr", "plain": {"error": "Rejected", "message": "the data file \"../image.raw\" is not a path below the header's directory"}}
 {"checksums": "plain", "input": "nrrd/nrrd_reject_detached_pattern.nhdr", "plain": {"error": "Rejected", "message": "the data file field \"slice%03d.raw 1 2 1 2\" names several data files, which the profile does not read"}}
 {"checksums": "plain", "input": "nrrd/nrrd_reject_field_twice.nrrd", "plain": {"error": "Rejected", "message": "line 6 of the header: the encoding field is given twice"}}

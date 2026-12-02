@@ -555,6 +555,7 @@ def rejected_projects() -> dict[str, dict[str, bytes]]:
     # names that the steps of a written name reject
     add("outside", lambda name, _, __: {f"{name}.xlef": experiment(name, (written("../Solo.xlif"), uid("Solo")))})
     add("drive", lambda name, _, __: {f"{name}.xlef": experiment(name, (written("C:/Solo.xlif"), uid("Solo")))})
+    add("nul", lambda name, _, __: {f"{name}.xlef": experiment(name, (written("./So\0lo.xlif"), uid("Solo")))})
     add("absent", lambda name, d, _: {f"{name}.xlef": experiment(name, (written(f"./{d}/Solo.xlif"), uid("Solo")))})
     add("absent_lof", lambda name, d, im: {**named(name, d, im), f"{d}/Solo.lof": b""})
     out["absent_lof"].pop("_edge_reject_lif_xlef_absent_lof_/Solo.lof")
