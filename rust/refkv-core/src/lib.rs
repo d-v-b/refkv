@@ -8,6 +8,7 @@
 use crate::error::Error;
 
 pub mod array;
+pub mod codecs;
 pub mod error;
 pub mod expr;
 pub mod formats;

@@ -1826,6 +1826,102 @@ impl ChunkMap {
     }
 }
 
+/// An IR's descriptions as a projection looks them up: each by its key, with its rows.
+pub struct Arrays<'a> {
+    ir: &'a Ir,
+    at: HashMap<(u32, Option<u64>), usize>,
+    /// each array's rows: from `rows[k]` to `rows[k + 1]` (the map's rows are grouped by array)
+    rows: Vec<usize>,
+    /// a store IR's objects, by key
+    objects: HashMap<String, u32>,
+}
+
+/// A description a projection looked up, with its rows.
+pub struct Described<'a, 'b> {
+    of: &'b Arrays<'a>,
+    pub array: &'a StoredArray,
+    rows: std::ops::Range<usize>,
+}
+
+/// A run of bytes of the source: (offset, length) in the object that holds the element `of` (the
+/// file itself, in a file IR).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub of: u32,
+    pub offset: u64,
+    pub length: u64,
+}
+
+impl<'a> Arrays<'a> {
+    pub fn of(ir: &'a Ir) -> Arrays<'a> {
+        let stored = &ir.stored;
+        let at = stored.arrays.iter().enumerate().map(|(k, a)| ((a.element, a.index), k)).collect();
+        let rows = (0..=stored.arrays.len() as u32).map(|k| stored.map.array.partition_point(|&a| a < k)).collect();
+        let objects = match ir.store {
+            true => ir.sources().objects.iter().map(|&o| (ir.key(o), o)).collect(),
+            false => HashMap::new(),
+        };
+        Arrays { ir, at, rows, objects }
+    }
+
+    /// The description of the key `(element, index)`, if there is one.
+    pub fn get<'b>(&'b self, element: u32, index: Option<u64>) -> Option<Described<'a, 'b>> {
+        let &k = self.at.get(&(element, index))?;
+        Some(Described { of: self, array: &self.ir.stored.arrays[k], rows: self.rows[k]..self.rows[k + 1] })
+    }
+}
+
+impl<'a> Described<'a, '_> {
+    /// The chain of its units, where it has a grid and one chain.
+    pub fn chain(&self) -> Option<&'a Chain> {
+        match self.array.chains[..] {
+            [c] => Some(&self.of.ir.stored.chains[c as usize]),
+            _ => None,
+        }
+    }
+
+    /// The bytes of its one unit, as the source holds them; None where it has no grid, and so no
+    /// unit (which storage that is, the caller knows: spec/stored-array.md §2.3
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#23-the-grid>). A unit that is
+    /// not one run of a source's bytes, or an array of several units, is an error: a projection asks
+    /// only for what its format's parser makes.
+    pub fn one_unit(&self) -> Res<Option<Span>> {
+        let (ir, map) = (self.of.ir, &self.of.ir.stored.map);
+        let key = self.array.element;
+        let odd = |what: &str| Error::internal(format!("the stored array of {} {what}", named(ir, key)));
+        if self.array.grid.is_none() {
+            return Ok(None);
+        }
+        if self.rows.len() != 1 {
+            return Err(odd(&format!("has {} units, not one", self.rows.len())));
+        }
+        let row = self.rows.start;
+        if map.member[row].is_some() {
+            return Err(odd("has a unit in a run's member"));
+        }
+        if let Some(e) = map.element[row] {
+            let (start, length) = (ir.start[e as usize], ir.len[e as usize]);
+            if ir.space[e as usize] != 0 {
+                return Err(odd("has a unit in what another element decodes to"));
+            }
+            if let Some((o, n)) = map.range[row] {
+                return Ok(Some(Span { of: e, offset: start + o, length: n }));
+            }
+            if !identity_recipe(ir, e, length) {
+                return Err(odd("has a unit of several runs of bytes"));
+            }
+            return Ok(Some(Span { of: e, offset: start, length }));
+        }
+        let Some(ranges) = map.ranges_of(row).filter(|r| r.len() == 1) else { return Err(odd("has a unit of several ranges")) };
+        let r = ranges.start;
+        let of = match map.range_object[r] {
+            None => 0,
+            Some(k) => *self.of.objects.get(&map.objects[k as usize]).ok_or_else(|| odd("names no object of the IR"))?,
+        };
+        Ok(Some(Span { of, offset: map.range_offset[r], length: map.range_length[r] }))
+    }
+}
+
 /// Both checks of an IR's stored arrays, with the IR's codecs (spec/stored-array.md §5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>): a description or a
 /// row they refuse is a bug in its parser, an internal error naming the array's element.
@@ -3544,6 +3640,71 @@ mod tests {
             s.undescribed_keys.push("a/f.bin".into());
         })
         .contains("in an object marked undescribed"));
+    }
+
+    /// A finished file IR of 100 bytes: a header (element 1) and a data element (element 2) of the
+    /// form `form`, with one array, keyed by the header, of the one unit `row`.
+    fn one_unit(form: &Form, row: Row) -> Ir {
+        let mut ir = Ir::new(100);
+        ir.value(0, "header", NO_INDEX, "bytes[8]", 0, (0, 8), None).unwrap();
+        ir.data(0, "data", NO_INDEX, 0, (40, 10), form).unwrap();
+        crate::ir::check::finish(&mut ir).unwrap();
+        let array = StoredArray {
+            element: 1, index: None, declarations: Vec::new(), shape: Some(vec![10]), axes: None, item_bits: Some(8), pad_from: None,
+            grid: Some(Grid::dense(vec![AxisUnits::Each(10)], Edge::Short)), chains: vec![0], unit_parameters: Vec::new(),
+        };
+        let mut map = ChunkMap::default();
+        map.push(Row { array: 0, coords: vec![0], ..row }).unwrap();
+        ir.describe(vec![array], vec![vec![codec("zstd", &[])]], map).unwrap();
+        ir
+    }
+
+    /// An array is found by its key, its unit the element's bytes, a range of them, or a range of
+    /// the file, and, in a store, of the file's object; one with no grid has no unit.
+    #[test]
+    fn a_projection_finds_an_array_and_its_unit() {
+        let whole = Row { element: Some(2), ..Row::default() };
+        let part = Row { element: Some(2), range: Some((3, 4)), ..Row::default() };
+        let ranges = Row { ranges: Some(vec![(None, 50, 6)]), ..Row::default() };
+        for (row, of, (offset, length)) in [(whole.clone(), 2, (40, 10)), (part, 2, (43, 4)), (ranges.clone(), 0, (50, 6))] {
+            let ir = one_unit(&Form::bytes(), row);
+            let arrays = Arrays::of(&ir);
+            let found = arrays.get(1, None).unwrap();
+            assert_eq!(found.one_unit(), Ok(Some(Span { of, offset, length })));
+            assert_eq!(found.chain().map(|c| c[0].name.as_str()), Some("zstd"));
+            assert!(arrays.get(1, Some(0)).is_none() && arrays.get(2, None).is_none());
+        }
+        // in a store, a range of the file is one of its object, the second of two files
+        let mut store = Ir::new_store();
+        let o = store.listing(&[("a.bin".into(), 100), ("b.bin".into(), 100)]).unwrap();
+        store.graft(&one_unit(&Form::bytes(), whole), o[0]).unwrap();
+        let at = store.graft(&one_unit(&Form::bytes(), ranges), o[1]).unwrap();
+        let arrays = Arrays::of(&store);
+        assert_eq!(arrays.get(at[1], None).unwrap().one_unit(), Ok(Some(Span { of: o[1], offset: 50, length: 6 })));
+        // an array of no grid has no unit and no chain
+        let mut ir = one_unit(&Form::bytes(), Row { element: Some(2), ..Row::default() });
+        let mut stored = (*ir.stored).clone();
+        stored.arrays[0].fall_back();
+        stored.map = ChunkMap::default();
+        ir.stored = std::sync::Arc::new(stored);
+        let arrays = Arrays::of(&ir);
+        let found = arrays.get(1, None).unwrap();
+        assert_eq!((found.one_unit(), found.chain().is_none()), (Ok(None), true));
+    }
+
+    /// A unit whose element's recipe gives other bytes than its extent's is refused.
+    #[test]
+    fn a_unit_of_a_recipe_of_its_own_is_refused() {
+        let ir = one_unit(&Form::data(None, None, vec![src(2, Some(3))]), Row { element: Some(2), ..Row::default() });
+        let e = Arrays::of(&ir).get(1, None).unwrap().one_unit();
+        assert_eq!(e, Err(Error::internal("the stored array of element 1 (\"header\") has a unit of several runs of bytes")));
+    }
+
+    /// A unit of several ranges of the source is refused.
+    #[test]
+    fn a_unit_of_several_ranges_is_refused() {
+        let ir = one_unit(&Form::bytes(), Row { ranges: Some(vec![(None, 50, 3), (None, 60, 3)]), ..Row::default() });
+        assert!(Arrays::of(&ir).get(1, None).unwrap().one_unit().unwrap_err().to_string().contains("several ranges"));
     }
 }
 
