@@ -6,6 +6,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
 
@@ -74,6 +75,7 @@ def test_upstream_failure():
         (TimeoutError(), (502, "outage")),
         (ConnectionResetError(), (502, "outage")),
         (OSError("short block 3"), (502, "outage")),
+        (IncompleteRead(b"a", 3), (502, "outage")),
         (ValueError("a bug"), None),
     ]
     for e, want in cases:
@@ -112,8 +114,37 @@ def test_failures_unavailable():
     assert other.unavailable(s) == f"{store}: HTTPError: 404"  # the store's listing
 
 
+def test_a_body_cut_short_is_asked_for_again(tmp_path, monkeypatch):
+    """A response that ends early is fetched again, as long as `_fetch`'s attempts last; and is an outage
+    past them."""
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)
+    cut = [3]  # how many responses end early
+
+    class Cut(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(DATA)))
+            self.end_headers()
+            cut[0] -= 1
+            self.wfile.write(DATA[:5] if cut[0] >= 0 else DATA)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Cut)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/x")
+    upstream = proxy.Upstream(tmp_path)
+    assert upstream._fetch(req)[0] == DATA
+    cut[0] = 99
+    with pytest.raises(IncompleteRead):
+        upstream._fetch(req)
+    server.shutdown()
+
+
 def test_proxy_answers_and_records_an_upstream_failure(origin, tmp_path, monkeypatch):
-    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)  # Upstream._open's backoff
+    monkeypatch.setattr(proxy.time, "sleep", lambda _s: None)  # Upstream._fetch's backoff
     p = proxy.Proxy(tmp_path, tmp_path / "cache")
     served, missing, down = (p.remote(f"{origin}/{n}") for n in ("file.bin", "gone.bin", "down.bin"))
     zenodo = p.remote(f"{origin}/files/file.bin/content")  # served under its name, and read from its URL

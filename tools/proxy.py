@@ -37,7 +37,7 @@ and link the next page with a `Link` header whose URL is relative (the Hub's are
 resolve). A fixture file's `resolve` URL redirects to its `/f/` URL, as the Hub's redirect to
 their storage.
 
-An upstream request that fails, after `Upstream._open`'s retries, is answered as the
+An upstream request that fails, after `Upstream._fetch`'s retries, is answered as the
 upstream server answered it when it says the object is not there (404 or 410: a zarrifier's
 probe for a file beside the input expects that), and otherwise with 502; either way it is
 recorded (`Failures`) under the `<id>` it was made for, so that compare.py can tell an input
@@ -52,6 +52,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import sys
@@ -60,6 +61,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import override
@@ -113,7 +115,8 @@ def upstream_failure(e: BaseException) -> tuple[int, str] | None:
     connection, a short block); None for an error that is not the upstream server's."""
     if isinstance(e, urllib.error.HTTPError):
         return (404, "missing") if e.code in (404, 410) else (502, "outage")
-    if isinstance(e, OSError):  # URLError, ConnectionError, TimeoutError, Upstream.block's short block
+    # URLError, ConnectionError, TimeoutError, Upstream.block's short block; a body that is cut short
+    if isinstance(e, (OSError, http.client.HTTPException)):
         return 502, "outage"
     return None
 
@@ -166,14 +169,17 @@ class Upstream:
         self.lock = threading.Lock()
         self.sizes: dict[str, int] = {}
 
-    def _open(self, req):
+    def _fetch(self, req: urllib.request.Request) -> tuple[bytes, Message]:
+        """The response's body, whole, and its headers: a body that is cut short is asked for again, as a
+        request that fails is."""
         for attempt in range(6):
             try:
-                return urllib.request.urlopen(req, timeout=120)  # noqa: S310 (an http(s) corpus URL)
+                with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (an http(s) corpus URL)
+                    return r.read(), r.headers
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 5:
                     raise
-            except (urllib.error.URLError, ConnectionError, TimeoutError):
+            except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
                 if attempt == 5:
                     raise
             time.sleep(2**attempt)
@@ -186,9 +192,9 @@ class Upstream:
                 self.sizes[url] = int(f.read_text())
             else:
                 req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-                with self._open(req) as r:
-                    total = (r.headers.get("Content-Range") or "").rpartition("/")[2]
-                    self.sizes[url] = int(total) if total.isdecimal() else int(r.headers["Content-Length"])
+                headers = self._fetch(req)[1]
+                total = (headers.get("Content-Range") or "").rpartition("/")[2]
+                self.sizes[url] = int(total) if total.isdecimal() else int(headers["Content-Length"])
                 write_whole(f, str(self.sizes[url]).encode())
         return self.sizes[url]
 
@@ -199,8 +205,7 @@ class Upstream:
         if f.exists() and len(cached := f.read_bytes()) == end - start:
             return cached
         req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end - 1}", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-        with self._open(req) as r:
-            data = r.read()
+        data = self._fetch(req)[0]
         if len(data) != end - start:
             raise OSError(f"{url}: short block {i}")
         write_whole(f, data)
@@ -304,8 +309,7 @@ class RemoteListings:
             if token is not None:
                 q += f"&continuation-token={store.query_encode(token)}"
             req = urllib.request.Request(endpoint + q, headers={"User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-            with self.upstream._open(req) as r:
-                body = r.read()
+            body = self.upstream._fetch(req)[0]
             listed, token = store.parse_listing(body, full)
             out += [(k[len(prefix):], n) for k, n in listed]
             if token is None:
@@ -320,8 +324,7 @@ class RemoteListings:
         f = self.upstream.cache / (hashlib.sha256(f"hub:{url}".encode()).hexdigest() + ".json")
         if f.exists():
             return f.read_bytes()
-        with self.upstream._open(urllib.request.Request(url, headers={"User-Agent": UA})) as r:  # noqa: S310 (the Hub's API)
-            body = r.read()
+        body = self.upstream._fetch(urllib.request.Request(url, headers={"User-Agent": UA}))[0]  # noqa: S310 (the Hub's API)
         write_whole(f, body)
         return body
 
@@ -336,9 +339,9 @@ class RemoteListings:
         out: list[dict] = []
         link: str | None = url
         while link is not None:
-            with self.upstream._open(urllib.request.Request(link, headers={"User-Agent": UA})) as r:  # noqa: S310 (the Hub's API)
-                out += json.loads(r.read())
-                link = store.next_link(r.headers.get_all("Link") or [], link, HUB)
+            body, headers = self.upstream._fetch(urllib.request.Request(link, headers={"User-Agent": UA}))  # noqa: S310 (the Hub's API)
+            out += json.loads(body)
+            link = store.next_link(headers.get_all("Link") or [], link, HUB)
         write_whole(f, json.dumps(out).encode())
         return out
 

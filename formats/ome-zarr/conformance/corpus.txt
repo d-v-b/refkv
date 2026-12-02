@@ -1,6 +1,7 @@
 # url|name[|py-only] of the public OME-Zarr 0.4 stores in the corpus (store URLs end in "/"), from the
-# IDR's OME-NGFF samples (https://idr.github.io/ome-ngff-samples/, CC BY 4.0) on EMBL-EBI's
-# S3 (livingobjects.ebi.ac.uk, which replaced uk1s3.embassy.ebi.ac.uk with the same objects), listed anonymously with path-style ListObjectsV2 (bucket "idr"). Each is migrated to OME-Zarr
+# IDR's OME-NGFF samples (https://idr.github.io/ome-ngff-samples/, CC BY 4.0) on EMBL-EBI's S3
+# (livingobjects.ebi.ac.uk, which serves the same objects as uk1s3.embassy.ebi.ac.uk did), listed
+# anonymously with path-style ListObjectsV2 (bucket "idr"). Each is migrated to OME-Zarr
 # 0.5 by the OME-Zarr profile (formats/ome-zarr/spec.md, §11
 # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#11-ome-zarr-profile>).
 #
