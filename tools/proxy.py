@@ -437,7 +437,8 @@ def make_handler(fixtures: Fixtures, upstream: Upstream, page_size: int = 100, f
         def _target(self):
             parts = self.path.split("?")[0].split("/")
             if len(parts) >= 3 and parts[1] == "f":
-                path = source.path(urllib.request.url2pathname("/".join(parts[2:])))
+                # a key, "/"-separated wherever the proxy runs: url2pathname would give "\\" on Windows
+                path = source.path(urllib.parse.unquote("/".join(parts[2:])))
                 if path is None or not path.is_file():
                     return None
                 data = path.read_bytes()

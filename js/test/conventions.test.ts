@@ -4,17 +4,14 @@
 // `cmo` do: each one's test checks the same, so that the three agree before a version is raised.
 
 import assert from "node:assert/strict";
-import { relative } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { path, ROOT } from "../src/paths_node.ts";
+import { path, rel } from "../src/paths_node.ts";
 import { convention, PROFILES } from "../src/zarrify/common.ts";
 import type { Profile } from "../src/zarrify/profiles.ts";
 
 test("a tagged convention names its files where the templates put them", () => {
-  const root = fileURLToPath(ROOT);
-  const at = (kind: string, p: string): string => relative(root, fileURLToPath(path(kind, p)));
+  const at = (kind: string, p: string): string => rel(path(kind, p));
   const names = Object.keys(PROFILES) as Profile[];
   assert.ok(names.length > 0);
   for (const p of names) {
