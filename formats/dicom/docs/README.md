@@ -88,15 +88,15 @@ gives its own archive, unless you zarrify their prefix ([a series](#a-series)).
 - **Metadata:** the file's elements, private ones included, in the DICOM
   JSON Model under the root's `refkv_zarrified.dicom`, but for
   [those the convention omits](../../../formats/dicom/spec.md#52-the-datasets-as-json)
-  (group lengths and trailing padding, for example). The members that would make the root
-  large name their bytes in the file, `refkv_source/file?offset=<o>&length=<n>`, and the
-  archive references the whole file at `refkv_source/file`.
+  (group lengths and trailing padding, for example).
+  What the root leaves out is in [Source metadata](#source-metadata).
 
 ## Source metadata
 
 The root keeps the File Meta Information and the dataset in the DICOM JSON Model, without the
-members that would make it large ([dicom §5](../spec.md#5-source-metadata)): those name their bytes
-in the file, as `refkv_source/file?offset=<o>&length=<n>`.
+members that would make it large, which are only in the file: the hierarchy references it whole at
+`refkv_source/file`. A large value that the root keeps names its bytes in the file, as
+`refkv_source/file?offset=<o>&length=<n>` ([dicom §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

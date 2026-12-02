@@ -32,19 +32,17 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
   axis-aligned with a positive step; otherwise the directions' lengths (a flipped or oblique
   volume is not rotated, and has no translation), or `spacings`. Units from `space units` or
   `units` (`mm`, `um`, `s`, ...).
-- **Header:** every field, as written, every key/value pair (such as a diffusion scan's
-  gradients) and every comment, under `refkv_zarrified.nrrd`. The header file (and a detached
-  header's data file, where no chunk references it whole) is referenced under
-  `refkv_source/objects/`.
 - **omero:** R, G, B (A) channels for an `RGB-color` (`RGBA-color`) axis of `uint8`, or a
   display window from the `min` and `max` fields.
 
 ## Source metadata
 
 Read [as a store](../../../spec/zarrify.md#18-files-read-as-stores): the header file, and a detached
-header's data file. The root keeps every field as written, every key/value pair and comment, and
-what the layout derives from them (the data type, the encoding, each axis's image axis, whether the
-orientation is applied). The format's document says it in full
+header's data file. The root keeps every field as written, every key/value pair (such as a diffusion
+scan's gradients) and every comment, under `refkv_zarrified.nrrd`, and what the layout derives from
+them (the data type, the encoding, each axis's image axis, whether the orientation is applied). The
+header file (and a detached header's data file, where no chunk references it whole) is referenced
+under `refkv_source/objects/`. The format's document says it in full
 ([nrrd §5](../spec.md#5-source-metadata)).
 
 ## Try it

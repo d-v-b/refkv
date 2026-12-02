@@ -44,7 +44,7 @@ The layout and its reasons are in
 
 ## Source metadata
 
-The hierarchy keeps the `info` document, every member, each array's scale, and the scales it does
+The hierarchy keeps every member of the `info` document, each array's scale, and the scales it does
 not present, with the reason each. The format's document says it in full
 ([precomputed §7](../spec.md#7-source-metadata)).
 

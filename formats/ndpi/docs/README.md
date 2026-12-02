@@ -80,8 +80,9 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
 ## Source metadata
 
 The hierarchy references the whole file at `refkv_source/file`, so a tag no layout uses is read from
-it. The root keeps a fluorescence slide's filter, wavelength and exposure time. The format's
-document says it in full ([ndpi §5](../spec.md#5-source-metadata)).
+it. The root keeps a fluorescence slide's filter, wavelength and exposure time, the focal offsets of
+the planes kept, and each image left out of the levels, with the reason. The format's document says
+it in full ([ndpi §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

@@ -439,7 +439,7 @@ and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)), and the documents' gene
 Once the format has tests, it also adds their directory to the root `pyproject.toml`'s pyrefly
 search path.
 
-Commit them. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
+Commit what it wrote. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
 `docs/zarrify/README.md`, the list of each format's source metadata, the stored arrays of every
 format and the index of descriptions are not committed: the documentation site renders them from the
 registry and your format's own files when it is built (`just docs`,
@@ -486,8 +486,8 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
 
 One file of the format's own goes outside its homes: `rust/refkv-core/tests/<m>.rs`, which includes
 the reject tests that `build.rs` generates from the reject table
-([§6](#6-fixtures-tests-and-verification)). A few formats have a second, their class in the Python
-bindings, `rust/refkv-python/src/formats/<m>.rs`; a plain file profile needs none.
+([§6](#6-fixtures-tests-and-verification)). Some formats have a second, their class in the Python
+bindings (what `Run.view()` gives), `rust/refkv-python/src/formats/<m>.rs`, which is optional.
 
 **A model of a whole parser.** MRC's (`src/formats/mrc/`) is small: it reads a file in one round (a
 gzipped one takes more). `crate::parser!(Mrc, Description)` implements `crate::Parser` by the type's
@@ -880,12 +880,12 @@ Write `formats/<p>/docs/README.md` on the template the other pages share
 Add `formats/<p>/docs/example.py`, a self-contained script (PEP 723) that the
 nightly runs; `just examples` runs them locally.
 
-No list in the documentation needs a row, but a store input's table of root keys
-([§5.6](#56-a-store-input)). The documentation site renders the formats of
-[docs/zarrify/README.md](../zarrify/README.md), and where each one's source metadata is, from the
-format's own files. The table of
-[TECHNIQUES §7](../../design/TECHNIQUES.md#7-proposal-the-conventions-source-metadata) is not
-extended, and the formats its other tables name are examples.
+A plain file profile needs no row in a list of the documentation; a store input
+([§5.6](#56-a-store-input)) and a new codec ([§5.1](#51-the-registry)) do. The documentation site
+renders the formats of [docs/zarrify/README.md](../zarrify/README.md), and where each one's source
+metadata is, from the format's own files. The table of [TECHNIQUES
+§7](../../design/TECHNIQUES.md#7-proposal-the-conventions-source-metadata) is not extended, and the
+formats its other tables name are examples.
 
 A demo example is `formats/<p>/demo.html`, with a `<!-- credit: … -->`
 line. Check these first:
