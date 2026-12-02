@@ -43,7 +43,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)): no `ome` member, since the hierarchy is not an image |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"npy"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"npy"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/npy` | attribute | [`NpyRoot`](#type-npyroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<name>/zarr.json` | array | [`NpyArray`](#type-npyarray) | an array ([§4.3](#43-the-arrays)): `array` for a `.npy` file, each presented member for a `.npz` archive ([§4.2](#42-an-npz-archive)) |
 | `<name>/c/<coords>`, `<name>/c` | chunk | [`NpyChunk`](#type-npychunk) | every chunk of the array ([§8.4](#84-chunks)); `<name>/c` for an array of rank 0 |
@@ -74,6 +74,7 @@ metadata of [§5.1](#51-the-root) as the member `"npy"`. Its CMO is:
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"62b1d1ba-8eb3-465c-a333-75e096fce519"`, the same for every version |
@@ -81,6 +82,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-npy-v<N>/formats/npy/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NumPy source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

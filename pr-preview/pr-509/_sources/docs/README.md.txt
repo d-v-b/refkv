@@ -26,7 +26,7 @@ holds as the module `refkv._core`. Extras add the rest:
 `refkv[images]` for the JPEG, JPEG 2000 and JPEG XR codecs that
 archives of image files use (imagecodecs-zarr's) and the LZW one (refkv's),
 `refkv[media]` for the decoders of the `refkv.stream` codec, which reads
-zarrified MP3, FLAC and MP4 files (ffmpeg's, through PyAV),
+zarrified audio and video files (ffmpeg's, through PyAV),
 `refkv[precomputed]` for the decoders of the `compresso`, `crackle`, `fpzip`
 and `kempressed` encodings of the `refkv.precomputed` codec,
 `refkv[virtualizarr]` for virtual datasets from VirtualiZarr (below; refkv
@@ -37,7 +37,7 @@ includes it). `images`, `media` and `precomputed` include `zarr`.
 
 ```bash
 pip install "refkv[images]"   # zarrify image files and read them with zarr-python
-pip install "refkv[media]"    # the same for MP3, FLAC and MP4
+pip install "refkv[media]"    # the same for audio and video files
 ```
 
 [python/README.md](../python/README.md) lists every extra and the platforms

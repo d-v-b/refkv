@@ -47,7 +47,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4.4](#44-arrays)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.4](#44-arrays), one level per array; `omero` as [§4.4](#44-arrays) says, its channels [`TiffOmeroChannel`](#type-tiffomerochannel)s |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"tiff"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.4](#74-several-files)), `source.size` a file input's size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"tiff"`, `version` the convention's version, `source.url` the file's URL (the named file's, for an input read as a store, [§7.4](#74-several-files)), `source.size` a file input's size |
 | `zarr.json#/attributes/refkv_zarrified/tiff` | attribute | [`TiffRoot`](#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`TiffArray`](#type-tiffarray) | level `L` ([§4.2](#42-pyramid-levels), [§4.4](#44-arrays)); as a [`ShardedArray`](../../spec/zarrify.md#type-shardedarray) when the level shards its strips ([§4.5](#45-strips)) |
 | `<L>/c/<coords>` | chunk | [`TiffChunk`](#type-tiffchunk) | a tile or strip of a plane of level `L`, present when its byte count is more than 0 ([§4.4](#44-arrays), **Chunks**; [§7.3](#73-chunks)); of a level that shards its strips, a [`Shard`](../../spec/zarrify.md#type-shard) of them, present when one of them is |
@@ -79,13 +79,15 @@ has source metadata, of an input read as a store ([§13](#13-the-sources-bytes))
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"48e9ac4e-1156-4a62-955e-20467d9c2700"`, the same at every version |
+| `uuid` | string | required | `"48e9ac4e-1156-4a62-955e-20467d9c2700"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-tiff-v<N>/formats/tiff/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/formats/tiff/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a TIFF source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

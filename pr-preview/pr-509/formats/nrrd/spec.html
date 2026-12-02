@@ -573,7 +573,7 @@ or must be reordered.</p></li>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="#type-rootproperty"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nrrd&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the header file’s URL (the object URL of its key in the store, <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), for an attached or a detached header (<a class="reference internal" href="#declaration">§1</a>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nrrd&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> the convention’s version, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the header file’s URL (the object URL of its key in the store, <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), for an attached or a detached header (<a class="reference internal" href="#declaration">§1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/nrrd</span></code></p></td>
 <td><p>attribute</p></td>
@@ -632,6 +632,7 @@ as <code class="docutils literal notranslate"><span class="pre">source.url</span
 <p><span id="type-conventionmetadata"></span><strong><code class="docutils literal notranslate"><span class="pre">ConventionMetadata</span></code></strong>, the CMO
 (<a class="reference internal" href="../../docs/contributing/format-documents.html#layout-tables"><span class="std std-ref">docs/contributing/format-documents.md §5</span></a> says how to read
 this and the other type tables), with no other members:</p>
+<!-- generated:cmo-type -->
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -670,6 +671,7 @@ this and the other type tables), with no other members:</p>
 </tbody>
 </table>
 </div>
+<!-- /generated -->
 <p>The convention’s versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>, <strong>Conventions and
 versions</strong>.</p>

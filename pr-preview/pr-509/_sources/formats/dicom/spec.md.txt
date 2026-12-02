@@ -49,7 +49,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-output)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: no `name`, one level, the array `0`, with the scales of [§4](#4-output) and no translation, and `omero`, whose channels are [`DicomChannel`](#type-dicomchannel)s |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"dicom"`, `version` `0`, `source.url` the file's URL, `source.size` its size (the store form's: the store's URL alone, [§9.3](#93-source-metadata)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"dicom"`, `version` the convention's version, `source.url` the file's URL, `source.size` its size (the store form's: the store's URL alone, [§9.3](#93-source-metadata)) |
 | `zarr.json#/attributes/refkv_zarrified/dicom` | attribute | [`DicomRoot`](#type-dicomroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`DicomArray`](#type-dicomarray) | the pixels ([§4](#4-output)) |
 | `palette/zarr.json` | array | [`DicomPalette`](#type-dicompalette) | the lookup tables of a `PALETTE COLOR` image ([§4.1](#41-the-palette)) |
@@ -82,13 +82,15 @@ metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` ha
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"acf17198-e5a5-48d3-8187-22ec4bb40ea5"`, the same at every version |
+| `uuid` | string | required | `"acf17198-e5a5-48d3-8187-22ec4bb40ea5"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-dicom-v<N>/formats/dicom/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-dicom-v<N>/formats/dicom/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a DICOM source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
