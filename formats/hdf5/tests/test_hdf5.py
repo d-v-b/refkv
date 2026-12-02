@@ -25,7 +25,7 @@ from zarr.core.metadata import ArrayV3Metadata
 import refkv.zarr
 from refkv._narrow import mapping, number, sequence
 from refkv.ir import sniff
-from refkv.zarrify import zarrify
+from refkv.zarrify import Rejected, zarrify
 
 USER_BLOCKS = {"hdf5_user_block_512.h5": 512, "hdf5_user_block_1024.h5": 1024, "hdf5_user_block_4096.h5": 4096}
 ACCEPTED = sorted(p for p in paths.of("hdf5").fixtures.iterdir()
@@ -296,6 +296,45 @@ def test_a_linked_file_follows_no_further():
     assert "far" not in group
     assert [link["name"] for link in own(group)["external_links"]] == ["far"]
     assert own(group)["unpresented_attributes"]["self"] == "external_reference"
+
+
+def rooted_at(path, member: str, out) -> None:
+    """The file `path` (a superblock of version 0), its root object the object `member` of it."""
+    with h5py.File(path, "r") as f:
+        address = h5py.h5o.get_info(f[member].id).addr  # pyrefly: ignore
+    data = bytearray(path.read_bytes())
+    data[64:72] = address.to_bytes(8, "little")
+    out.write_bytes(data)
+
+
+def test_a_link_to_a_file_whose_root_is_no_group_stays_recorded(tmp_path):
+    with h5py.File(tmp_path / "group.h5", "w", libver="earliest") as f:
+        f["g/x"] = np.arange(3)
+        f["d"] = np.arange(4)
+        f["t"] = np.dtype("<i4")
+    rooted_at(tmp_path / "group.h5", "d", tmp_path / "dataset.h5")
+    rooted_at(tmp_path / "group.h5", "t", tmp_path / "datatype.h5")
+    with h5py.File(tmp_path / "named.h5", "w", libver="earliest") as f:
+        for name in ("group", "dataset", "datatype"):
+            f[name] = h5py.ExternalLink(f"{name}.h5", "/")
+    root, _ = opened(tmp_path / "named.h5")
+    assert sorted(root.group_keys()) == ["group"]
+    assert list(root.array_keys()) == []
+    assert np.array_equal(root["group/g/x"][()], np.arange(3))  # pyrefly: ignore
+    assert [link["name"] for link in own(root)["external_links"]] == ["dataset", "datatype", "group"]
+
+
+@pytest.mark.parametrize("value", [0x01, 0xFF])
+@pytest.mark.parametrize("name", ["ims_latest_many_channels.ims", "ims_reject_fill_value.ims"])
+def test_a_root_whose_continuation_message_is_lost_is_rejected(name, value, tmp_path):
+    """The root object header's first message is a continuation, whose block makes the root a group:
+    with its type changed, the root has neither a symbol table nor a link info message."""
+    data = bytearray((paths.of("ims").fixtures / name).read_bytes())
+    assert data[56] == 0x10
+    data[56] = value
+    (tmp_path / name).write_bytes(data)
+    with pytest.raises(Rejected, match=r"^/: object at 48 is not a group$"):
+        zarrify(str(tmp_path / name))
 
 
 def test_a_file_that_names_no_sibling_stays_a_file_input():

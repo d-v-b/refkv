@@ -134,7 +134,9 @@ where it is written as text ([§11](#11-source-metadata-as-json),
 
 An object with a symbol table or link info message is a group; one with a data layout message
 is a dataset ([§3](#3-datasets)); a named datatype (a committed datatype's object) is not
-presented (reason `named_datatype`), nor is any other object (reason `object`).
+presented (reason `named_datatype`), nor is any other object (reason `object`). The root object is
+the exception: the hierarchy's root is the root group, so a file whose root object is not a group is
+rejected ([§8.3](#83-checks)).
 
 ### 2.3 Links
 
@@ -567,6 +569,9 @@ structure the walk reaches, the message prefixed with the object's canonical pat
 lies outside the file`): its header, a group's links, its attributes, a dataset's messages and
 chunk index, and the storage of a presented dataset of strings, references or records. Besides:
 
+- **The root:** the superblock's root object MUST be a group ([ims.md §7.3](../ims/spec.md#73-groups-and-links)).
+  One of any other kind, a dataset or a named datatype among them, rejects the input
+  (`/: object at n is not a group`, `n` its address).
 - **Strings:** each element of a presented string dataset of length at least 1, with a
   collection address other than 0 and undefined, names a collection that was read
   (`<path>: element k names no global heap collection`), an object it holds (`… names no object
