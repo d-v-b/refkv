@@ -21,14 +21,16 @@ REJECTED = {"read": {"": {"rejected": "no"}}}
 
 def test_the_differences_of_two_dumps():
     """A section one has, a key one has, a member one has, and a value that JSON writes otherwise
-    (`1` and `true`, `0.0` and `-0.0`, an object's order), named by their field; a NaN is the same."""
+    (`1` and `true`, `0.0` and `-0.0`, an object's order), and the order of a key's members, though
+    another differs, named by their field; a NaN is the same."""
     was = {"a": {"x": {"m": 1, "n": 0.0, "o": {"p": 1, "q": 2}, "r": 1}, "y": {"m": 1}}, "b": {"": {"m": 1}},
-           "e": {"x": {"m": float("nan")}}}
+           "e": {"x": {"m": float("nan")}}, "f": {"x": {"m": 1, "n": 1, "o": 1}}}
     now = {"a": {"x": {"m": True, "n": -0.0, "o": {"q": 2, "p": 1}, "s": 1}, "z": {"m": 1}}, "c": {"": {"m": 1}},
-           "e": {"x": {"m": float("nan")}}}
+           "e": {"x": {"m": float("nan")}}, "f": {"x": {"n": 1, "m": 1}}}
     assert [(d.field, d.change, d.key) for d in differences(was, now)] == [
         ("a.m", "changed", "x"), ("a.n", "changed", "x"), ("a.o", "changed", "x"), ("a.r", "removed", "x"),
-        ("a.s", "added", "x"), ("a", "removed", "y"), ("a", "added", "z"), ("b", "removed", ""), ("c", "added", "")]
+        ("a.s", "added", "x"), ("a", "removed", "y"), ("a", "added", "z"), ("b", "removed", ""),
+        ("f.o", "removed", "x"), ("f order", "changed", "x"), ("c", "added", "")]
 
 
 def run(tmp_path: Path, base: list, here: list, *, expected: list[Rule] | None = None,
@@ -81,9 +83,10 @@ def test_the_expected_differences(tmp_path):
     was = {**WROTE, "forms": {"data": {"geometry": 1, "recipe": 2}}}
     now = {**WROTE, "forms": {"data": {"recipe": 2}}}
     assert run(tmp_path, lines(was, was), lines(now, now), expected=[rule]) == []
-    assert rule.count == 2
-    assert run(tmp_path, lines(was, was), lines(was, was), expected=rules(tmp_path / "expected.toml")) == [
-        "expected, but did not occur: forms.geometry removed of czi"]
+    assert rule.count["czi"] == 2 + 2  # and the two asked above
+    (tmp_path / "expected.toml").write_text(RULE.replace('["czi"]', '["czi", "nd2"]'))
+    assert run(tmp_path, lines(was, was), lines(now, now), expected=rules(tmp_path / "expected.toml")) == [
+        "expected, but did not occur: forms.geometry removed of nd2"]
 
 
 @pytest.mark.parametrize("text", [

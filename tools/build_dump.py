@@ -101,7 +101,7 @@ def ir(p: Parsed) -> dict[str, Section]:
                           "value": None if raw is None else digest(bytes(raw))}
         if text is not None:
             texts[path] = {"text": text}
-            forms[path] = json.loads(text)
+            forms[path] = dict(sorted(json.loads(text).items()))  # their order is the text's
             for step in forms[path].get("recipe") or []:
                 if step[0] == "shared":
                     step[1] = shared[int(step[1])]

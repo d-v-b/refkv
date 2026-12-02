@@ -5,8 +5,9 @@
 
 For a change that should alter nothing of what refkv makes of an input, or only what it lists. Each
 build dumps every input (tools/build_dump.py says what a dump holds), and the two dumps are diffed
-field by field: a **field** is `<section>.<member>`, as `forms.geometry`, or `<section>` alone for a key
-of it (an element, an array, an entry) that one build does not have.
+field by field: a **field** is `<section>.<member>`, as `forms.geometry`; `<section>` alone for a key of it (an
+element, an array, an entry) that one build does not have; or `<section> order` for the order of a
+key's members.
 
 A run passes only if all of these hold, and prints what failed otherwise:
 
@@ -25,7 +26,8 @@ purpose, for a reviewer to read. Each rule has every one of these members:
     [[expected]]
     field = "forms.geometry"
     change = "removed"           # "added", "removed" or "changed": of the member, or of the key
-    inputs = ["czi"]             # fixture directories (their mutants too), or inputs by their names
+    inputs = ["czi"]             # fixture directories (their mutants too), or inputs by their names;
+                                 # each must have the difference
     why = "its stored arrays state it (PR 4)"
 
 The base build is made once per commit, in `$XDG_CACHE_HOME/refkv-builds/<sha>` (`~/.cache` by
@@ -40,6 +42,7 @@ checkout's dumps with no grid.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import io
 import json
 import os
@@ -142,6 +145,9 @@ def differences(was: dict[str, Any], now: dict[str, Any]) -> Iterator[Difference
                     yield Difference(f"{section}.{m}", "removed" if m in a[key] else "added", key, x, y)
                 elif json.dumps(x) != json.dumps(y):
                     yield Difference(f"{section}.{m}", "changed", key, x, y)
+            orders = [m for m in a[key] if m in b[key]], [m for m in b[key] if m in a[key]]
+            if orders[0] != orders[1]:
+                yield Difference(f"{section} order", "changed", key, *orders)
 
 
 def show(d: Difference) -> str:
@@ -154,7 +160,8 @@ def show(d: Difference) -> str:
 
 
 def directory(name: str) -> str:
-    """An input's format: its fixture directory, a mutant's its fixture's."""
+    """An input's format: its fixture directory, and a mutant's the one mutate.py writes it below (a
+    group's mutants below its format's)."""
     return name.removeprefix(f"{MUTANTS}/").split("/", 1)[0]
 
 
@@ -164,11 +171,15 @@ class Rule:
     change: str
     inputs: list[str]
     why: str
-    count: int = 0
+    count: Counter[str] = dataclasses.field(default_factory=Counter)  # the differences it covered, by `inputs`
 
     def covers(self, name: str, d: Difference) -> bool:
-        return (d.field, d.change) == (self.field, self.change) and (
-            name in self.inputs or directory(name) in self.inputs)
+        """Whether it covers a difference, which it then counts."""
+        found = [i for i in self.inputs if i in (name, directory(name))]
+        if (d.field, d.change) != (self.field, self.change):
+            return False
+        self.count.update(found)
+        return bool(found)
 
 
 def rules(path: Path) -> list[Rule]:
@@ -217,16 +228,11 @@ def compare(inputs: list[Input], base: Path, here: Path, jobs: int, expected: li
                            for key, n in now.get("stored", {}).items() if key and n["grid"] is None]
                 left = []
                 for d in differences(was, now):
-                    covering = [r for r in expected if r.covers(name, d)]
-                    for r in covering:
-                        r.count += 1
-                    if not covering:
+                    if not [r for r in expected if r.covers(name, d)]:
                         left.append(d)
                         unexpected[f"{fmt}: {d.field} {d.change}"] += 1
                 if left:
                     shown.append(f"DIFFERS {name}, {len(left)} unexpected, the first:\n  {show(left[0])}")
-                elif a != b and not any(True for _ in differences(was, now)):
-                    failed.append(f"the dumps of {name} differ, in the order of their members alone")
     print("format: " + ", ".join(count))
     for fmt, n in sorted(count["inputs"].items()):
         got = [c[fmt] for c in count.values()]
@@ -238,9 +244,10 @@ def compare(inputs: list[Input], base: Path, here: Path, jobs: int, expected: li
     for what, n in sorted(unexpected.items()):
         failed.append(f"unexpected, {n}: {what}")
     for r in expected:
-        print(f"expected, {r.count}: {r.field} {r.change} of {', '.join(r.inputs)}: {r.why}")
-        if not r.count and not only:
-            failed.append(f"expected, but did not occur: {r.field} {r.change} of {', '.join(r.inputs)}")
+        for i in r.inputs:
+            print(f"expected, {r.count[i]}: {r.field} {r.change} of {i}: {r.why}")
+            if not r.count[i] and not only:
+                failed.append(f"expected, but did not occur: {r.field} {r.change} of {i}")
     if not inputs:
         failed.append("no input")
     print("\n".join(shown))
