@@ -199,7 +199,7 @@ Python-only path, and that is what decides the question:
 ## Recommendation
 
 **(a) Keep the Rust parsers**, and use the packages as they are used today: as independent
-verifiers (`formats/<format>/js/verify.py`), now with the measurements above to compare against.
+verifiers (in each format's tests, `formats/<format>/tests/`), now with the measurements above to compare against.
 
 - **(c), replacing parsers, is ruled out** by the hosts: the browser and the CLI would lose
   the format, and every host would lose the byte-identical guarantee, the spec'd rejections

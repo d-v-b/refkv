@@ -2,7 +2,9 @@
 <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md>) against pyhdf, the HDF4 library's
 binding: every dataset of every accepted fixture (formats/hdf4/fixtures) is presented with the values,
 shape, dimension names and attributes the library reads, or listed with the reason the fixture
-plants (hdf4_oracle.py). The fixtures' hierarchy, storage and source metadata are then checked
+plants (hdf4_oracle.py), and the output references the file whole (ir_helpers.zarrified checks it,
+spec/zarrify.md §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
+The fixtures' hierarchy, storage and source metadata are then checked
 against what the generator wrote. The rejected fixtures are test_rejects.py's.
 
 The kerchunk and VirtualiZarr HDF4 readers' bugs (the plan design/plans/hdf4.md lists them among
@@ -19,6 +21,7 @@ import numpy as np
 import paths
 import pytest
 import zarr
+from ir_helpers import zarrified
 
 import refkv.zarr
 from refkv._narrow import at, ndarray, sequence
@@ -38,9 +41,8 @@ def opened(path: Path) -> tuple[zarr.Group, dict]:
 
 
 @pytest.mark.parametrize("path", ACCEPTED, ids=lambda p: p.name)
-def test_datasets_are_what_pyhdf_reads(path):
-    root, info = opened(path)
-    assert info["format"] == "hdf4"
+def test_datasets_are_what_pyhdf_reads(path, tmp_path):
+    _, root, _ = zarrified(path, tmp_path, "hdf4")
     assert problems(path, root, UNPRESENTED.get(path.name, {})) == []
 
 

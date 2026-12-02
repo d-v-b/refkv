@@ -91,6 +91,28 @@ def text(v: Any) -> bytes:
     return v["latin1"].encode("latin-1") if isinstance(v, dict) else v.encode()
 
 
+def assert_header_is_nibabels(header: Any, h: Any) -> None:
+    """`header`, a header as the source metadata writes it (spec/conventions.md §6
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>), is
+    every field of `h`, nibabel's header class's reading, in its order: a float's bits included and
+    a text up to its first NUL. nibabel splits NIfTI-2's 8-byte magic into `magic` and `eol_check`,
+    which the text's first NUL ends."""
+    fields = h.structarr
+    names = [n for n in fields.dtype.names or () if n != "eol_check"]
+    assert list(header) == names
+    for name in names:
+        v, t = header[name], fields[name]
+        kind = fields.dtype[name].base.kind
+        if kind == "S":
+            assert text(v) == bytes(t).split(b"\0")[0], name
+        elif kind == "f":
+            values = v if isinstance(v, list) else [v]
+            width = fields.dtype[name].base.itemsize
+            assert [float_bits(x, width) for x in values] == [theirs_bits(x) for x in np.ravel(t)], name
+        else:
+            assert v == np.asarray(t).tolist(), name
+
+
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
 def test_the_description_is_nibabels_reading(path):
     theirs = nibabel_read(path)
@@ -100,28 +122,13 @@ def test_the_description_is_nibabels_reading(path):
     # the header as nibabel's header class reads it from the bytes: a loaded image's header has its
     # offset and scaling reset
     h: Any = type(theirs.header)(held[:length], check=False)
-    fields = h.structarr
     with read(path) as parsed:
         d: Any = parsed.description
         jsonschema.validate(d, SCHEMA)
         assert not DECISIONS & set(d), DECISIONS & set(d)
         assert d["version"] == (2 if isinstance(h, nib.Nifti2Header) else 1)
         assert d["byte_order"] == ("big" if h.endianness == ">" else "little")
-        # nibabel splits NIfTI-2's 8-byte magic into `magic` and `eol_check`, which the text's first
-        # NUL ends
-        names = [n for n in fields.dtype.names or () if n != "eol_check"]
-        assert list(d["header"]) == names
-        for name in names:
-            v, t = d["header"][name], fields[name]
-            kind = fields.dtype[name].base.kind
-            if kind == "S":
-                assert text(v) == bytes(t).split(b"\0")[0], name
-            elif kind == "f":
-                values = v if isinstance(v, list) else [v]
-                width = fields.dtype[name].base.itemsize
-                assert [float_bits(x, width) for x in values] == [theirs_bits(x) for x in np.ravel(t)], name
-            else:
-                assert v == np.asarray(t).tolist(), name
+        assert_header_is_nibabels(d["header"], h)
         # the voxels, where nibabel reads its raw values, of their size
         assert (d["voxels"]["offset"], d["voxels"]["bytes"]) == (theirs.offset, theirs.nbytes)
         extender = held[length:length + 4]

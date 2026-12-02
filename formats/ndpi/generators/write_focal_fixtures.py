@@ -21,7 +21,8 @@ valid JPEG stream that tifffile and imagecodecs decode.
 - `edge_ndpi_focal_sizes.ndpi`: two images of one magnification and of different sizes, without
   focal offsets: no `z` axis, and the second is left out.
 
-Pixels are checked against tifffile by verify.py.
+Pixels are checked against tifffile by formats/ndpi/tests/test_ndpi.py
+(test_every_level_reads_as_tifffile_reads_it).
 
 Usage: uv run python formats/ndpi/generators/write_focal_fixtures.py
 """

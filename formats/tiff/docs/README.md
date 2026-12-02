@@ -313,9 +313,10 @@ and 21 slices across two files, 4.7 GB, read with 26 MB of requests.
 
 ## How it's verified
 
-`formats/tiff/js/verify.py` zarrifies each synthetic file with the browser
-code (the Rust core as WebAssembly), reads every level back through
-`python/src/refkv` and zarr-python, and compares it with tifffile. `compare.py` compares three zarrifiers
+`formats/tiff/tests/test_tiff.py` zarrifies each synthetic file, reads every
+level back through zarr-python, and compares it with tifffile (the images across
+files and the Micro-Manager stacks with the planes they were written from, in
+`formats/tiff/tests/test_tiff_set.py`). `compare.py` compares three zarrifiers
 ([overview](../../../docs/zarrify/README.md#the-implementations-agree)) on the 73 synthetic
 files (including inputs to reject), the 205 OME-TIFFs of idr0096 and the 4
 SVS slides of [corpus.txt](../conformance/corpus.txt):

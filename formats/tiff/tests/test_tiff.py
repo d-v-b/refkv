@@ -227,6 +227,59 @@ def inner_of(meta):
     return grid.get("chunk_shape", grid.get("chunk_shapes")), meta["codecs"]
 
 
+# The accepted inputs whose levels are compared elsewhere than with tifffile's series, and where:
+# the images across files and the Micro-Manager stacks (whose planes tifffile's series flattens),
+# against the planes they were written from; EER, which tifffile decodes only in an EER
+# acquisition, against imagecodecs. (An `edge_` input is compared between the implementations,
+# by tools/compare.py.)
+ELSEWHERE = {
+    "ome_set_a.ome.tif": "test_tiff_set.py",
+    "ome_set_b.ome.tif": "test_tiff_set.py",
+    "ome_set_c.ome.tif": "test_tiff_set.py",
+    "mm_single_MMStack_Pos0.ome.tif": "test_tiff_set.py",
+    "mm_split_MMStack_Pos0.ome.tif": "test_tiff_set.py",
+    "mm_stopped_MMStack_Pos0.ome.tif": "test_tiff_set.py",
+    "eer_v0_frame.tif": "test_eer_frames_are_the_t_axis",
+    "eer_v1_frames.tif": "test_eer_frames_are_the_t_axis",
+    "eer_v2_frames.tif": "test_eer_frames_are_the_t_axis",
+}
+# files the TIFF profile rejects, whose names do not say so
+REJECTED = {"mm_split_MMStack_Pos0_1.ome.tif", "unsupported_predictor_2_float.tif"}
+COMPARED = [p for p in TIFFS if not p.name.startswith("edge_") and "reject" not in p.name
+            and p.name not in REJECTED and p.name not in ELSEWHERE]
+# the pages of the levels of a file whose later IFDs tifffile reads as series of their own, not as
+# levels: a pyramid in the main chain, its stripped thumbnail skipped (§4.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>)
+LEVEL_PAGES = {"svs_like_int16.tif": (0, 2)}
+
+
+@pytest.mark.parametrize("path", COMPARED, ids=lambda p: p.name)
+def test_every_level_reads_as_tifffile_reads_it(path, tmp_path):
+    """Every level of the file, read through zarr-python, is tifffile's level of its first series
+    (or its page, LEVEL_PAGES), of the same data type, tifffile's axes renamed and put in the
+    output's order; 1-bit samples are `uint8` (§4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>), which
+    tifffile reads as `bool`. The output references the file whole (`zarrified`)."""
+    _, g, _ = zarrified(path, tmp_path, "tiff")
+    ms = mapping(at(g.attrs, "ome", "multiscales", 0))
+    names = [string(at(a, "name")) for a in sequence(ms["axes"])]
+    with tifffile.TiffFile(path) as tf:
+        series = tf.series[0]
+        if path.name in LEVEL_PAGES:
+            want = [(tf.pages[i].asarray(), "YX") for i in LEVEL_PAGES[path.name]]
+        else:
+            want = [(level.asarray(), series.axes) for level in series.levels]
+    datasets = sequence(ms["datasets"])
+    assert len(datasets) == len(want)
+    for d, (data, axes) in zip(datasets, want, strict=True):
+        letters = [AXIS[a] for a in axes]
+        level = np.transpose(data, [letters.index(a) for a in names])
+        level = level.astype(np.uint8) if level.dtype == np.bool_ else level
+        got = ndarray(g.get_array(string(at(d, "path")))[...])
+        assert got.dtype == level.dtype, at(d, "path")
+        assert np.array_equal(got, level), at(d, "path")
+
+
 def test_strips_and_lzw_are_the_images_pixels(tmp_path):
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>,
     §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: LZW tiles and

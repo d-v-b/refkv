@@ -1,9 +1,13 @@
 """Helpers shared by the IR test modules (a plain module, named apart from python/tests/helpers.py:
 both directories are on sys.path)."""
 
+import contextlib
 import json
 import sys
+from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 import numpy as np
 import paths
@@ -15,6 +19,9 @@ from outputs import built_in, ir_of
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
+from refkv.pb import Concat, Range
+from refkv.policy import Policy
+from refkv.vzip.store import VZipStore
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
@@ -60,6 +67,97 @@ def unreferenced(out) -> list[str]:
     own = docs.get("refkv_source/zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get(profile, {})
     empty = set(own.get("empty", []))
     return [k for k, n in sorted(out.sizes.items()) if (k not in empty if n == 0 else (k, n) not in whole)]
+
+
+# The prefix of the entries that hold a store's objects no other entry references whole
+# (rust/refkv-core/src/run/source.rs), and the names of a Zarr node's documents, which a last
+# segment there is escaped from (formats/zarr2/spec.md §5
+# <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
+OBJECTS = "refkv_source/objects/"
+NODE_DOCUMENTS = ("zarr.json", ".zarray", ".zgroup")
+# The policy an archive of a store zarrified from its directory is read under: its url sources are
+# its objects' file: URLs.
+FILE_SOURCES = Policy(schemes=frozenset({"file"}))
+
+
+def object_key(key: str) -> str:
+    """The entry of a store's object `key` under `refkv_source/objects/`: `~` appended to a last
+    segment that is a node document's name followed by any number of `~`, so that no Zarr reader
+    opens a node there (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>)."""
+    base = key.rsplit("/", 1)[-1].rstrip("~")
+    return f"{OBJECTS}{key}{'~' if base in NODE_DOCUMENTS else ''}"
+
+
+def store_source_problems(out, root: Path, tmp_path: Path, *, empty_dirs: Iterable[str] = ()) -> list[str]:
+    """[] when `out`, the output of the store at the directory `root` zarrified from that
+    directory, keeps the store's objects (spec/zarrify.md §1.1
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>,
+    §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), else what
+    is wrong. Its archive, written to `tmp_path`, is read under FILE_SOURCES: each object that is
+    not empty is referenced whole by a range of some entry's reference; each url source's size pin
+    is its object's size; each entry under `refkv_source/objects/` is the `object_key` of an object
+    and reads as it byte for byte; no Zarr node, of either version, opens at a directory under
+    `refkv_source/objects/`; the keys of the empty objects and a SAFE product's empty directories
+    (`empty_dirs`) are those `refkv_source`'s source metadata lists, under the root's profile, in
+    the order of their UTF-8 bytes; and it lists no key the listing ignored (every file under
+    `root` is an object of the store)."""
+    archive = tmp_path / f"{root.name}.sources.vzip"
+    out.to_store().save_vzip(str(archive))
+    store = VZipStore(str(archive), policy=FILE_SOURCES)
+    objects = {p.relative_to(root).as_posix(): p for p in sorted(root.rglob("*")) if p.is_file()}
+    sizes = {k: f.stat().st_size for k, f in objects.items()}
+    base = unquote(urlsplit(out.url).path).rstrip("/") + "/"  # the path of the store's own URL
+
+    def key_of(url: str | None) -> str | None:
+        """The key of the object a url source names, or None for a URL outside the store."""
+        path = None if url is None else unquote(urlsplit(url).path)
+        return path[len(base):] if path is not None and path.startswith(base) else None
+
+    def ranges(key: str) -> tuple[Range, ...]:
+        value = store.value(key)
+        return value.parts if isinstance(value, Concat) else (value,) if isinstance(value, Range) else ()
+
+    problems = []
+    whole: set[tuple[str | None, int]] = set()  # (object key, length) of each source range from offset 0
+    for key in store.list():
+        for r in ranges(key):
+            if r.data is None and r.offset == 0 and r.source < len(store.sources):
+                whole.add((key_of(store.sources[r.source].url), r.length))
+    problems += [f"{k}: no entry references the whole object" for k, n in sorted(sizes.items())
+                 if n and (k, n) not in whole]
+    # each url source of an object pins its size (spec/zarrify.md §1.4
+    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)
+    for s in store.sources:
+        k = key_of(s.url)
+        if k is not None and sizes.get(k) != s.size:
+            problems.append(f"{k}: its url source pins {s.size} bytes, not {sizes.get(k)}")
+    kept = store.list(OBJECTS)
+    for key in kept:
+        k = key.removeprefix(OBJECTS)
+        k = k[:-1] if k.rsplit("/", 1)[-1].rstrip("~") in NODE_DOCUMENTS else k
+        if object_key(k) != key or k not in objects:
+            problems.append(f"{key}: not the entry of an object of the store")
+        elif store.get(key) != objects[k].read_bytes():
+            problems.append(f"{key}: does not read as the object {k}")
+    hierarchy = refkv.zarr.open(str(archive), policy=FILE_SOURCES)
+    for d in sorted({"/".join(n.split("/")[:i]) for n in kept for i in range(2, n.count("/") + 1)}):
+        for fmt in (None, 2, 3):
+            with contextlib.suppress(Exception):  # not a node, as it should be
+                zarr.open(hierarchy, path=d, mode="r", zarr_format=fmt)
+                problems.append(f"{d} opens as a Zarr node (zarr_format={fmt})")
+
+    def declared(key: str) -> dict:
+        raw = store.get(key)
+        return (json.loads(raw) if raw is not None else {}).get("attributes", {}).get("refkv_zarrified", {})
+
+    own = declared("refkv_source/zarr.json").get(declared("zarr.json").get("profile"), {})
+    for member, keys in [("empty_dirs", empty_dirs), ("empty", [k for k, n in sizes.items() if n == 0]),
+                         ("ignored", [])]:
+        want = sorted(keys, key=str.encode)
+        if own.get(member, []) != want:
+            problems.append(f"refkv_source lists {member} {own.get(member)}, not {want}")
+    return problems
 
 
 def assert_covers(ir, size: int) -> None:

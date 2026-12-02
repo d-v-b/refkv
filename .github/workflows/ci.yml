@@ -36,12 +36,14 @@ on:
 permissions:
   contents: read
 
-# a newer push supersedes the run in progress, on a pull request's branch and on main: a burst of
-# landings would otherwise queue a full run for each commit, ahead of the pull requests' runs. A
-# commit on main may so have no result of its own; the next commit's run covers it
+# a newer push to a pull request's branch cancels its run in progress. No other run in progress is
+# cancelled by a newer one, so that a burst of landings on main does not cancel each run in turn.
+# The runs of one ref still go one at a time, with at most one waiting: a newer run (a push or a
+# manual one) replaces the one that waits, so a commit on main may have no run of its own, and the
+# next run covers it. Each entry of the merge queue has a ref, and so a group, of its own
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job's toolchain is pixi's (pixi.toml, pixi.lock), which .github/actions/setup installs
 # and activates; development uses the same one (README.md, "Development").

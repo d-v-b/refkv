@@ -25,7 +25,9 @@ from refkv.build import read
 FILES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
 STORES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_dir())
 SCHEMA = json.loads(paths.of("safetensors").description.read_text())
-STORE_SCHEMA = {**SCHEMA, "$ref": "#/$defs/store"}
+# each of the schema's two descriptions alone: a file's and a store's
+FILE_SCHEMA = {k: v for k, v in SCHEMA.items() if k != "oneOf"} | {"$ref": "#/$defs/file"}
+STORE_SCHEMA = {k: v for k, v in SCHEMA.items() if k != "oneOf"} | {"$ref": "#/$defs/store"}
 
 
 def assert_header_is_the_librarys(header: dict[str, Any], path: Path, at: str) -> None:
@@ -60,7 +62,7 @@ def test_a_safetensors_files_description_is_what_the_library_reads():
         with read(path) as parsed:
             assert parsed.profile == "safetensors", path.name
             d: Any = parsed.description
-            assert not list(jsonschema.Draft202012Validator(SCHEMA).iter_errors(d)), path.name
+            assert not list(jsonschema.Draft202012Validator(FILE_SCHEMA).iter_errors(d)), path.name
             assert_header_is_the_librarys(d, path, path.name)
             ir, elements = parsed.ir, d["elements"]
             assert ir.path(elements["length"]) == "length", path.name

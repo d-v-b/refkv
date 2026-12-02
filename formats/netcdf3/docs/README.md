@@ -133,12 +133,12 @@ the format specification), and files netCDF-C writes through netCDF4-python in
 each of the three formats, and compares every variable with what netCDF-C reads,
 and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names and
 attributes. It then opens each with xarray, from the file and from the archive,
-and compares the datasets. `formats/netcdf3/tests/test_netcdf3_stored.py` compares the
-stored-array descriptions with netCDF-C's values. `just verify-of netcdf3` does
-the same through the browser code; given a directory, it checks the files of
-[corpus.txt](../conformance/corpus.txt): netCDF-C's
-own test files, scipy's, and xarray's tutorial datasets, every variable of which
-matches. The Rust tests rebuild every accepted fixture from its IR, and cut and
+and compares the datasets, and checks that each fixture's output references the file whole.
+`formats/netcdf3/tests/test_netcdf3_stored.py` compares the
+stored-array descriptions with netCDF-C's values. `compare.py` checks that the
+Python and browser outputs are equivalent on the fixtures and on the public files of
+[corpus.txt](../conformance/corpus.txt): netCDF-C's own test files, scipy's, and
+xarray's tutorial datasets. The Rust tests rebuild every accepted fixture from its IR, and cut and
 corrupt two of them byte by byte without a panic.
 
 netCDF-C 4.10 cannot read a streaming record count (it loops on CDF-1 and CDF-2

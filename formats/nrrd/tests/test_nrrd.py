@@ -7,7 +7,7 @@ reference; rust/refkv-core/tests/nrrd.rs checks the layout's details and each re
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import nrrd
 import numpy as np
@@ -79,13 +79,23 @@ def test_inputs_match_pynrrd_and_reference_every_file(path, tmp_path):
     assert got.dtype == want.dtype.newbyteorder("=")
     assert got.shape == want.shape
     assert np.array_equal(got, want, equal_nan=got.dtype.kind == "f")
-    assert all(n == (path.parent / k).stat().st_size for k, n in out.sizes.items())
-    assert path.name in out.sizes
+    # the input's files, as pynrrd reads the header: the header, and a detached header's data file
+    data_file = nrrd.read_header(str(path)).get("data file")
+    files = [path.name, *([str(PurePosixPath(data_file))] if data_file is not None else [])]
+    assert out.sizes == {k: (path.parent / k).stat().st_size for k in files}
     assert unreferenced(out) == []
     sources = out.table()[0]
     assert all(object_url(out.url, k) in sources for k in out.sizes)
     if "data_file" in mapping(at(root.attrs, "refkv_zarrified", "nrrd")):  # the header file, which no chunk references
         assert out.refs[f"refkv_source/objects/{path.name}"] == [("object", path.name, 0, out.sizes[path.name])]
+    # an entry under refkv_source/objects/ is an object of the input, whole: referenced or copied
+    for key, parts in out.refs.items():
+        if key.startswith("refkv_source/objects/"):
+            k = key.removeprefix("refkv_source/objects/")
+            assert parts == [("object", k, 0, out.sizes[k])], key
+    for key, value in out.bytes_entries.items():
+        if key.startswith("refkv_source/objects/"):
+            assert value == (path.parent / key.removeprefix("refkv_source/objects/")).read_bytes(), key
     out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 

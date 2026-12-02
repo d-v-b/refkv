@@ -221,9 +221,10 @@ requests.
 
 ## How it's verified
 
-`formats/ndpi/js/verify.py` zarrifies the synthetic NDPI files (including
-inputs to reject) with the browser code, reads every level back through `python/src/refkv`
-and zarr-python, compares the pixels with tifffile. `compare.py` checks that the Python and browser outputs are
+`formats/ndpi/tests/test_ndpi.py` zarrifies the synthetic NDPI files, reads every
+level back through zarr-python and compares the pixels with tifffile (a JPEG XR level's
+data type, samples and chunks with imagecodecs' decoding of its streams), and
+`python/tests/ir/test_rejects.py` checks the inputs to reject. `compare.py` checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference's outside `refkv_source`, on
 those files and on the 3 NDPI slides of
 [TIFF's corpus.txt](../../tiff/conformance/corpus.txt), among

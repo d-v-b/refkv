@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness against nibabel by
-formats/nifti/js/verify.py.
+the format's tests (formats/nifti/tests).
 """
 
 import json

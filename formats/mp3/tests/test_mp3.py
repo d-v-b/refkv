@@ -72,14 +72,16 @@ def audio_frames(path, ir):
     return [data[o:o + n] for o, n in frames_of(ir)]
 
 
-def sequential(frames: list[bytes], channels: int) -> np.ndarray:
+def sequential(frames: list[bytes], channels: int, sample_rate: int) -> np.ndarray:
     """ffmpeg's float MP3 decoder (through PyAV) decoding the audio frames in one pass, one
-    packet a frame: float32 [samples, channels]."""
+    packet a frame, each decoded frame of `channels` channels at `sample_rate`: float32 [samples,
+    channels]."""
     ctx = av.CodecContext.create("mp3float", "r")
     assert isinstance(ctx, av.AudioCodecContext)  # the stubs type an unlisted codec's context as the base
     out = []
     for f in [d for p in frames for d in ctx.decode(av.Packet(p))] + ctx.decode(None):
         assert f.layout.nb_channels == channels
+        assert f.sample_rate == sample_rate
         a = f.to_ndarray()
         out.append(a.T if f.format.is_planar else a.reshape(f.samples, -1))
     return np.concatenate(out).astype(np.float32)
@@ -107,7 +109,7 @@ def test_chunks_decode_as_the_stream_does(path, tmp_path):
     assert out.summary["chunks"] == chunks
     assert out.summary["chunkFrames"] == 4
     assert set(root.attrs) == {"zarr_conventions", "refkv_zarrified"}
-    want = sequential(audio_frames(path, ir), integer(meta["channels"]))
+    want = sequential(audio_frames(path, ir), integer(meta["channels"]), integer(meta["sample_rate"]))
     assert want.shape == got.shape
     assert np.array_equal(got, want)
     # each chunk keeps its own frames' samples; its ranges are the frames from its lead-in's
@@ -162,7 +164,7 @@ def test_a_long_stream_has_chunks_of_256_frames(tmp_path):
     frames = frames_of(ir)
     assert ranges1 == [(frames[249][0], frames[-1][0] + frames[-1][1] - frames[249][0])]
     got = ndarray(arr[...])
-    assert np.array_equal(got, sequential(audio_frames(path, ir), 1))
+    assert np.array_equal(got, sequential(audio_frames(path, ir), 1, integer(meta["sample_rate"])))
 
 
 # (summary members, root metadata members) each file must have
@@ -207,8 +209,13 @@ def test_every_accepted_fixture_has_a_case():
 
 
 def test_zarrifies_the_synthetic_files(tmp_path):
+    """Each file, in chunks of the profile's 256 frames: the summary and the root's metadata; the
+    array, float32 of the root's samples and channels, is the decoder's decoding of the audio
+    frames in one pass, at the root's sample rate (formats/mp3/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>)."""
     for name, (summary, members) in CASES.items():
-        out, root, _ = zarrified(paths.of("mp3").fixtures / f"{name}.mp3", tmp_path)
+        path = paths.of("mp3").fixtures / f"{name}.mp3"
+        out, root, ir = zarrified(path, tmp_path)
         assert {**out.summary, **summary} == out.summary, name
         meta = mapping(at(root.attrs, "refkv_zarrified", "mp3"))
         for k, v in members.items():
@@ -218,6 +225,11 @@ def test_zarrifies_the_synthetic_files(tmp_path):
         keys += [k for k in ("info", "id3v2", "id3v1", "ape") if k in meta] + ["stray_bytes"]
         assert list(meta) == keys, name
         assert set(root.attrs) == {"zarr_conventions", "refkv_zarrified"}, name
+        got = ndarray(root.get_array("samples")[...])
+        assert got.dtype == np.float32, name
+        assert got.shape == (meta["samples"], meta["channels"]), name
+        want = sequential(audio_frames(path, ir), integer(meta["channels"]), integer(meta["sample_rate"]))
+        assert np.array_equal(got, want), name
 
 
 def test_the_info_frame_is_read_and_not_audio(tmp_path):

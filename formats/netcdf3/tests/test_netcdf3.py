@@ -3,7 +3,8 @@
 netCDF4-python, and scipy's reader of CDF-1 and CDF-2: every variable of every accepted fixture
 (formats/netcdf3/fixtures), and of files netCDF-C writes here in each of the three formats, is presented
 with the values, shape, data type, dimension names and attributes the readers read, and xarray
-opens the zarrified file as it opens the file. The fixtures' chunks, unpresented variables and
+opens the zarrified file as it opens the file. Every accepted fixture's output, the two netCDF-C
+cannot read too, references the file whole. The fixtures' chunks, unpresented variables and
 source metadata are then checked against what the generator wrote. The rejected fixtures are
 test_rejects.py's.
 
@@ -21,6 +22,7 @@ import pytest
 import scipy.io
 import xarray as xr
 import zarr
+from ir_helpers import zarrified
 from netcdf3_oracle import array, attrs, own, problems, same
 
 import refkv.zarr
@@ -32,7 +34,8 @@ NETCDF3 = paths.of("netcdf3").fixtures
 # the fixtures netCDF-C reads: the unpresented one's names are not UTF-8, and the streaming one's
 # record count it cannot read
 UNREAD = ("netcdf3_unpresented", "netcdf3_streaming")
-READ = sorted(p for p in NETCDF3.glob("*.nc") if "reject" not in p.name and p.stem not in UNREAD)
+ACCEPTED = sorted(p for p in NETCDF3.glob("*.nc") if "reject" not in p.name)
+READ = [p for p in ACCEPTED if p.stem not in UNREAD]
 FORMATS: list[Literal["NETCDF3_CLASSIC", "NETCDF3_64BIT_OFFSET", "NETCDF3_64BIT_DATA"]] = [
     "NETCDF3_CLASSIC", "NETCDF3_64BIT_OFFSET", "NETCDF3_64BIT_DATA"]
 
@@ -67,6 +70,15 @@ def check(path: Path) -> None:
 @pytest.mark.parametrize("path", READ, ids=lambda p: p.name)
 def test_fixtures_are_what_netcdf_c_reads(path):
     check(path)
+
+
+@pytest.mark.parametrize("path", ACCEPTED, ids=lambda p: p.name)
+def test_fixtures_are_referenced_whole(path, tmp_path):
+    """The output references the file whole, at `refkv_source/file`, and its root records the
+    file's size (spec/zarrify.md §1.1
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>);
+    ir_helpers.zarrified checks it, and that the IR covers the file."""
+    zarrified(path, tmp_path, "netcdf3")
 
 
 @pytest.fixture(scope="module")
