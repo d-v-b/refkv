@@ -35,9 +35,9 @@ The table is rendered from the registry, [formats/](../formats/), when the docum
 <!-- /profiles -->
 
 The table says which profiles read a single file (a **file input**), which a store of many
-objects (a **store input**, [§1.4](#14-store-inputs)), and which either. The VSI, NRRD and GRIB
+objects (a **store input**, [§1.4](#14-store-inputs)), and which either. Some file
 profiles are named by a file and read it, with the files beside it, as a store they probe
-rather than list ([§1.8](#18-files-read-as-stores)). [Appendix A](#appendix-a-conformance) is informative:
+rather than list: [§1.8](#18-files-read-as-stores) lists them. [Appendix A](#appendix-a-conformance) is informative:
 the implementations and how they are compared.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be

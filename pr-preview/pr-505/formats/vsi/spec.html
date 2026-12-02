@@ -573,7 +573,7 @@ images of <a class="reference internal" href="#the-images">§4</a>:</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="#type-rootproperty"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;vsi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s object URL (<a class="reference internal" href="#declaration">§1</a>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;vsi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> the convention’s version, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s object URL (<a class="reference internal" href="#declaration">§1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/vsi</span></code></p></td>
 <td><p>attribute</p></td>
@@ -691,6 +691,7 @@ metadata (<a class="reference internal" href="#the-source-s-bytes">§14</a>). It
 </pre></div>
 </div>
 <p><span id="type-conventionmetadata"></span><strong><code class="docutils literal notranslate"><span class="pre">ConventionMetadata</span></code></strong>, the CMO, with no other members:</p>
+<!-- generated:cmo-type -->
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -704,7 +705,7 @@ metadata (<a class="reference internal" href="#the-source-s-bytes">§14</a>). It
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uuid</span></code></p></td>
 <td><p>string</p></td>
 <td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45&quot;</span></code>, the same at every version</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45&quot;</span></code>, the same for every version</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema_url</span></code></p></td>
 <td><p>string</p></td>
@@ -729,6 +730,7 @@ metadata (<a class="reference internal" href="#the-source-s-bytes">§14</a>). It
 </tbody>
 </table>
 </div>
+<!-- /generated -->
 <p>The convention’s versions, and what the URLs of each name, are those of
 <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>, <strong>Conventions and versions</strong>.</p>
 <p>Each image’s group (<a class="reference internal" href="#the-images">§4</a>) declares it too, with the image’s

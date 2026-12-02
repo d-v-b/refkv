@@ -573,7 +573,7 @@ or must be reordered.</p></li>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="#type-rootproperty"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (of a pair, its header file’s), and a file input’s size as <code class="docutils literal notranslate"><span class="pre">source.size</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> the convention’s version, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (of a pair, its header file’s), and a file input’s size as <code class="docutils literal notranslate"><span class="pre">source.size</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/nifti</span></code></p></td>
 <td><p>attribute</p></td>
@@ -642,6 +642,7 @@ it has source metadata (<a class="reference internal" href="#the-source-s-bytes"
 </pre></div>
 </div>
 <p><span id="type-conventionmetadata"></span><strong><code class="docutils literal notranslate"><span class="pre">ConventionMetadata</span></code></strong>, the CMO, with no other members:</p>
+<!-- generated:cmo-type -->
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -655,7 +656,7 @@ it has source metadata (<a class="reference internal" href="#the-source-s-bytes"
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uuid</span></code></p></td>
 <td><p>string</p></td>
 <td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;06e5809d-4d54-4b72-afd0-6bf61a7b4c85&quot;</span></code>, the same at every version</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;06e5809d-4d54-4b72-afd0-6bf61a7b4c85&quot;</span></code>, the same for every version</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema_url</span></code></p></td>
 <td><p>string</p></td>
@@ -680,6 +681,7 @@ it has source metadata (<a class="reference internal" href="#the-source-s-bytes"
 </tbody>
 </table>
 </div>
+<!-- /generated -->
 <p>The convention’s versions, and what the URLs of each name, are those of
 <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>, <strong>Conventions and versions</strong>.</p>
 <p>The array has no attributes.</p>

@@ -52,7 +52,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4.3](#43-arrays)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.3](#43-arrays), one level per array; `omero` with one [`QptiffOmeroChannel`](#type-qptiffomerochannel) per channel ([§4.3](#43-arrays)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"qptiff"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"qptiff"`, `version` the convention's version, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/qptiff` | attribute | [`TiffRoot`](../tiff/spec.md#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`QptiffArray`](#type-qptiffarray) | level `L` ([§3](#3-images-and-channels), [§4.3](#43-arrays)) |
 | `<L>/c/<coords>` | chunk | [`QptiffChunk`](#type-qptiffchunk) | a tile or strip of an image of level `L`, present when its byte count is more than 0 ([§4.3](#43-arrays), **Chunks**; [§7](#7-qptiff-profile)) |
@@ -81,13 +81,15 @@ metadata of [§5](#5-source-metadata) as the member `"qptiff"`; `refkv_source` h
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"329ea136-2f55-4c27-b6f4-8e60ca2109b8"`, the same at every version |
+| `uuid` | string | required | `"329ea136-2f55-4c27-b6f4-8e60ca2109b8"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-qptiff-v<N>/formats/qptiff/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-qptiff-v<N>/formats/qptiff/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a QPTIFF source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

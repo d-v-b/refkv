@@ -42,7 +42,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, of scale 1 along every axis, without units, translation or `omero` |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"envi"`, `version` `0`, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"envi"`, `version` the convention's version, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/envi` | attribute | [`EnviRoot`](#type-enviroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`EnviArray`](#type-enviarray) | the data's values ([§4.1](#41-the-array)) |
 | `0/c/<c>/<y>/<x>` | chunk | [`EnviChunk`](#type-envichunk) or [`EnviGzipChunk`](#type-envigzipchunk) | every chunk of the array ([§8.5](#85-chunks)): an `EnviChunk` for a raw file, the one `EnviGzipChunk` for a gzip file |
@@ -74,6 +74,7 @@ The root declares the convention
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"e9428528-2fe3-43f2-8c02-3850cfed2f62"`, the same for every version |
@@ -81,6 +82,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-envi-v<N>/formats/envi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ENVI source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and

@@ -62,7 +62,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json` | group | [`PrecomputedRoot`](#type-precomputedroot) | the root |
 | `zarr.json#/attributes/ome` | attribute | [`PrecomputedOme`](#type-precomputedome) | the presented scales as one image ([§5](#5-the-image)), when any is presented |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C]`, `C` the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"precomputed"`, `version` `0`, `source.url` the store's URL, ending in `/` |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"precomputed"`, `version` the convention's version, `source.url` the store's URL, ending in `/` |
 | `zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedInfo`](#type-precomputedinfo) | the root's source metadata ([§7](#7-source-metadata)) |
 | `<n>/zarr.json` | array | [`PrecomputedArray`](#type-precomputedarray) | presented scale `n` ([§3](#3-scales)) |
 | `<n>/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedScale`](#type-precomputedscale) | the scale's source metadata ([§7](#7-source-metadata)) |
@@ -99,6 +99,7 @@ source metadata ([§7.1](#71-the-source-metadata-node)). Each array declares it 
 ([docs/contributing/format-documents.md §5](../../docs/contributing/format-documents.md#5-layout-tables) says how to read
 this and the other type tables), with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"c499987a-9518-4b2b-a804-a70a8de1a911"`, the same for every version |
@@ -106,6 +107,7 @@ this and the other type tables), with no other members:
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/precomputed/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-precomputed-v<N>/formats/precomputed/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Neuroglancer precomputed source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
 does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
