@@ -10,11 +10,12 @@ import compare_builds
 import pytest
 from compare_builds import Difference, Worker, compared, matches, rules
 
+from refkv._core import Failed
 from refkv.errors import Rejected
 
 pytest.importorskip("pyarrow")  # what reads the chunk map
 
-import build_record  # noqa: E402
+import build_record
 
 WHY = 'why = "the arrays state it"'
 RULE = f"""[[expected]]
@@ -28,15 +29,17 @@ inputs = ["czi/*", "mutants/czi/*"]
 
 def test_the_differences_of_two_records():
     """Each member that differs, at the deepest path both have: one added or removed, one changed, a
-    list's tail, values that Python's `==` calls equal, a JSON document held as text (its members'
-    order and its spacing too, whether or not another member differs), and a part only one record
-    has; a NaN is no difference from itself."""
+    list's tail, values that Python's `==` calls equal, a JSON document held as text (its members' order;
+    and its text where that is not as Python writes the value, though a member differs too), a part
+    only one record has, and one refused in one; a NaN is no difference from itself."""
     was = {"forms": {"a/b": {"geometry": 1, "recipe": [1]}}, "elements": [1, 2, 3],
-           "shared": [1, 0.0, float("nan")], "description": '{"a": 1, "b": {"c": 2}}',
-           "output.plain": '{"a": 1, "b": 2}', "output.cut": '{"a":1}', "stored": {}}
+           "shared": [1, 0.0, float("nan")], "description": '{"a":1,"b":{"c":2}}',
+           "output.plain": '{"a":1,"b":2}', "output.cut": '{"a":1,"b":1e-7}', "stored": {},
+           "output.image": {"entries": {}}}
     now = {"forms": {"a/b": {"recipe": [1, 2]}}, "elements": [1, 5],
-           "shared": [True, -0.0, float("nan")], "description": '{"b": {"c": 3}, "a": 1}',
-           "output.plain": '{"b": 2, "a": 1}', "output.cut": '{"a": 1}', "chunk_map": []}
+           "shared": [True, -0.0, float("nan")], "description": '{"b":{"c":3},"a":1}',
+           "output.plain": '{"b":2,"a":1}', "output.cut": '{"a":2,"b":1e-7}', "chunk_map": [],
+           "output.image": {"error": "Rejected", "message": "m"}}
     assert compared(json.dumps(was), json.dumps(now)) == [
         Difference("forms", ("a/b", "geometry"), "removed", 1, None),
         Difference("forms", ("a/b", "recipe", "1"), "added", None, 2),
@@ -47,8 +50,10 @@ def test_the_differences_of_two_records():
         Difference("description", ("b", "c"), "changed", 2, 3),
         Difference("description", (), "reordered", ["a", "b"], ["b", "a"]),
         Difference("output.plain", (), "reordered", ["a", "b"], ["b", "a"]),
-        Difference("output.cut", (), "changed", '{"a":1}', '{"a": 1}'),
+        Difference("output.cut", ("a",), "changed", 1, 2),
+        Difference("output.cut", (), "changed", '{"a":1,"b":1e-7}', '{"a":2,"b":1e-7}'),
         Difference("stored", (), "removed", {}, None),
+        Difference("output.image", (), "changed", {"entries": {}}, {"error": "Rejected", "message": "m"}),
         Difference("chunk_map", (), "added", None, []),
     ]
 
@@ -63,8 +68,8 @@ def test_what_both_builds_fail_alike():
 
 
 def test_what_is_a_fault_and_what_a_refusal():
-    """An input's rejection is an answer, and a ValueError of `stored_array`; any other exception is a
-    fault, a ValueError elsewhere too."""
+    """An input's rejection is an answer, a ValueError of `stored_array`, and the core's failure past the
+    payload limit; any other is a fault, the core's other failures and what recording the IR raises too."""
     def raising(e: Exception):
         def f():
             raise e
@@ -74,11 +79,27 @@ def test_what_is_a_fault_and_what_a_refusal():
     faults = build_record.Faults()
     assert faults.attempt("read", raising(Rejected("no"))) == {"error": "Rejected", "message": "no"}
     assert faults.attempt("stored_array", raising(ValueError("grid"))) == {"error": "ValueError", "message": "grid"}
+    limit = "0/c/0: a payload of up to 82123 bytes with its checksums, more than 65519"
+    assert faults.attempt("output.checksums", raising(Failed(limit))) == {"error": "Failed", "message": limit}
     assert faults.attempt("read", lambda: 1) == 1
     assert faults == []
     assert faults.attempt("output.plain", raising(AttributeError("x"))) is None
     assert faults.attempt("output.plain", raising(ValueError("y"))) is None
-    assert faults == [("output.plain", "AttributeError", "x"), ("output.plain", "ValueError", "y")]
+    assert faults.attempt("output.plain", raising(Failed("internal: z"))) is None
+    assert faults.attempt("ir", raising(Rejected("w"))) is None
+    assert [f[:2] for f in faults] == [("output.plain", "AttributeError"), ("output.plain", "ValueError"),
+                                       ("output.plain", "Failed"), ("ir", "Rejected")]
+
+
+def test_the_variants_are_the_recorders():
+    assert list(compare_builds.VARIANTS) == list(build_record.VARIANTS)
+
+
+def test_an_input_neither_build_could_read():
+    """What an outage of a public input's server can excuse: no process that died, and no answer."""
+    assert compare_builds.unread({"faults": [["read", "OSError", "HTTP 502"]]})
+    assert not compare_builds.unread({"faults": [["read", "died", "timeout"]]})
+    assert not compare_builds.unread({"read": {"error": "Rejected", "message": "m"}})
 
 
 def test_what_a_rule_covers(tmp_path):
@@ -97,6 +118,8 @@ def test_what_a_rule_covers(tmp_path):
     assert matches(("**",), ("a", "b"))
     assert not matches(("**",), ())
     assert matches((), ())
+    assert matches(("img[0]",), ("img[0]",))
+    assert not matches(("img[0]",), ("img0",))
 
 
 @pytest.mark.parametrize("text", [

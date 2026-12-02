@@ -1,7 +1,8 @@
 """What one build of refkv makes of an input, for tools/compare_builds.py, which runs this file with
 the Python of each of the two builds it compares. It calls refkv only through `refkv.build.read`,
 `refkv.zarrify.zarrify` and the IR they give (`refkv.ir.Ir`, `refkv._core.Ir`), which both builds
-must have.
+must have. What only a plugin's layout reads (a format's own view, `Parsed.reference`, `members` and
+`gaps`, an element's decoded value) is in no part.
 
 It reads requests on stdin and answers each on stdout, a JSON line each. Its first line says where
 refkv was imported from. A request is `{"input", "where", "url", "private", "variants"}`: the input's
@@ -25,7 +26,7 @@ and which of VARIANTS to write outputs with. The answer is the input's record, b
 - `output.<variant>`: the output written so (VARIANTS): each document, each reference (a source by its
   URL, or by its data's digest), the sources, the keys' order, the placement and the summary; or the
   refusal;
-- `faults`: only where a part raised what is no refusal (REFUSALS): the part, the exception's name and
+- `faults`: only where a part raised what is no refusal (`refusal`): the part, the exception's name and
   its message. A fault may be this file's or the build's, so it fails a run even where both builds
   have it.
 """
@@ -46,7 +47,7 @@ import refkv
 from refkv import ReferenceStore
 from refkv._core import Chunking, Failed
 from refkv.build import NoIrError, Parsed, read, stored_array
-from refkv.errors import RefkvError, Rejected
+from refkv.errors import Rejected
 from refkv.pb import Reference, parts
 from refkv.policy import Policy
 from refkv.zarrify import Dataset, Image, zarrify
@@ -61,10 +62,19 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "dataset": {"layouts": [Image(), Dataset()]},
 }
 
-# what a part may raise as its answer: the input's refusal, or the core's own failure. `stored_array`
-# and a `layouts` the profile does not have are refused with a bare ValueError
-REFUSALS = (Rejected, RefkvError, NoIrError, Failed)
+# the parts that refuse with a bare ValueError: `stored_array`, and a `layouts` the profile does not have
 PLAIN_VALUE_ERRORS = ("stored_array", "output.dataset")
+
+
+def refusal(part: str, e: BaseException) -> bool:
+    """Whether `e` is the part's answer: the input is rejected, or its run keeps no IR; the core's failure
+    of an output whose payload passes the limit, and no other, since `Failed` is the core's own bugs
+    too; or a bare ValueError of PLAIN_VALUE_ERRORS. Recording the IR (`ir`) refuses nothing."""
+    if part == "ir":
+        return False
+    if isinstance(e, Failed):
+        return part.startswith("output.") and "a payload of up to " in str(e)
+    return isinstance(e, (Rejected, NoIrError)) or (type(e) is ValueError and part in PLAIN_VALUE_ERRORS)
 
 
 class Faults(list[tuple[str, str, str]]):
@@ -78,7 +88,7 @@ class Faults(list[tuple[str, str, str]]):
         except (KeyboardInterrupt, SystemExit):
             raise
         except BaseException as e:  # noqa: BLE001 (whatever it raises is recorded)
-            if isinstance(e, REFUSALS) or (type(e) is ValueError and part in PLAIN_VALUE_ERRORS):
+            if refusal(part, e):
                 return {"error": type(e).__name__, "message": str(e)}
             self.append((part, type(e).__name__, str(e)))
             return None
@@ -111,7 +121,8 @@ def output(store: ReferenceStore) -> dict[str, Any]:
         "open": sorted(store.read_at_open),
         "compressed": sorted(store.compressed),
         "page_size": store.page_size,
-        "summary": json.dumps({k: v for k, v in store.info.items() if k != "planner"}, ensure_ascii=False, default=str),
+        "summary": json.dumps({k: v for k, v in store.info.items() if k != "planner"}, separators=(",", ":"),
+                              ensure_ascii=False, default=str),
     }
 
 
@@ -166,7 +177,7 @@ def record(request: dict[str, Any]) -> dict[str, Any]:
 
     def parsed() -> dict[str, Any]:
         with read(where, url=url, policy=policy) as p:
-            out["description"] = json.dumps(p.description, ensure_ascii=False)
+            out["description"] = json.dumps(p.description, separators=(",", ":"), ensure_ascii=False)
             out.update(faults.attempt("ir", lambda: of_ir(p, faults)) or {})
             return {"profile": p.profile, "version": p.version}
 
