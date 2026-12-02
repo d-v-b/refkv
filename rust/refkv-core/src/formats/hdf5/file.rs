@@ -3,9 +3,11 @@
 //! first among them, as a Zarr hierarchy of its groups and datasets. Its phases, each run in
 //! rounds (the reader's replay):
 //!
-//! 1. **Sniff**: the root group's links. An Imaris file (a link `DataSet` to a group with a link
-//!    `ResolutionLevel 0`) is the IMS profile's: the parser hands every byte to the IMS parser
-//!    and is that parser from then on (`found`).
+//! 1. **Sniff**: whether the file is a refinement's (`super::refine`: a profile whose registry
+//!    `chosen_by` is `hdf5`), each one's test after the superblock. A file a refinement that
+//!    replaces the parse claims (an Imaris file, IMS's) is that refinement's: the parser hands
+//!    every byte to the refinement's parser and is that parser from then on (`chosen`). A file a
+//!    refinement that extends the parse claims (an H5J file) goes on through the phases below.
 //! 2. **Walk**: every object reachable from the root group by hard links, by level (the IMS
 //!    walk's `visit`), then each object read strictly, so that a structure the hierarchy
 //!    depends on rejects the input when it cannot be read.
@@ -16,6 +18,9 @@
 //! 4. **Description**: every object of the file as it gives it (formats/hdf5/spec.md §8.7
 //!    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>), with
 //!    none of the hierarchy's decisions: the projection makes them (`crate::project::hdf5_nodes`).
+//! 5. **Extension**: the phase of the refinement that extends the parse, given the description
+//!    (an H5J file's channels), which adds its member to the description, or finds the file is not
+//!    the refinement's after all.
 //!
 //! `finish` emits the IR as the IMS walk does (formats/ims/spec.md §5
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>), every
@@ -26,6 +31,8 @@ use crate::error::Error;
 use super::types::{self, describe, present, values_json, Dt, Field, FieldKind, Kind, Lookup, Present};
 use super::walk::{lenient, visit, Emit, Visit};
 use super::{le, Acc, Collection, Dataset, Fail, Index, Layout, Target, CHECKSUM, DEFLATE, FLETCHER32, H5, R, SHUFFLE, UNDEFINED};
+use super::refine::{Extension, Reading, Refining, Replacement};
+use crate::formats::refinements::HDF5 as REFINEMENTS;
 use crate::run::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
@@ -45,8 +52,8 @@ enum Phase {
     Names,
     Data,
     Facts,
-    /// an H5J file's channels, each an MP4 file (`crate::formats::h5j`)
-    Channels,
+    /// the phase of the refinement that extends the parse (`super::refine::Extension`)
+    Extension,
     Done,
 }
 
@@ -69,17 +76,15 @@ pub struct Hdf5 {
     h: H5,
     rules: &'static Rules,
     phase: Phase,
-    /// the IMS parser, once the file is found to be an Imaris file
-    ims: Option<Box<crate::formats::ims::Ims>>,
-    /// the bytes fed while sniffing, which the IMS parser is given
+    /// which refinements' claims count (`Refining`)
+    refining: Refining,
+    /// the refinement that replaced the parse, by name, with its parser, once one claims the file
+    replaced: Option<(&'static str, Box<dyn Replacement>)>,
+    /// the bytes fed while sniffing, which a replacing refinement's parser is given
     log: Vec<(u64, Vec<u8>)>,
-    /// the file is an H5J file (formats/h5j/spec.md): found so by the sniff, or required to be by
-    /// a run of the H5J profile; and its channels' parses, once the description is made
-    h5j: bool,
-    h5j_required: bool,
-    /// a parser of a store run, which reads an H5J file as HDF5: the H5J profile reads one file
-    h5j_off: bool,
-    channels: Option<crate::formats::h5j::Channels>,
+    /// the refinement that extends the parse, by name, with its phase: from the sniff that finds
+    /// the file is its, until its phase finds it is not
+    extended: Option<(&'static str, Box<dyn Extension>)>,
     rounds: u64,
     requests: u64,
     requested: u64,
@@ -124,12 +129,10 @@ impl Hdf5 {
             h,
             rules: rules::of("hdf5"),
             phase: Phase::Sniff,
-            ims: None,
+            refining: Refining::Any,
+            replaced: None,
             log: Vec::new(),
-            h5j: false,
-            h5j_required: false,
-            h5j_off: false,
-            channels: None,
+            extended: None,
             rounds: 0,
             requests: 0,
             requested: 0,
@@ -172,21 +175,20 @@ impl Hdf5 {
         &self.link_keys
     }
 
-    /// A parser that never finds the file to be an H5J file, as a store run's are (the H5J profile
-    /// reads one file, formats/h5j/spec.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>).
-    pub fn not_h5j(&mut self) {
-        self.h5j_off = true;
+    /// Which refinements' claims count (`Refining`), before the first step: a new parser counts
+    /// any's.
+    pub fn refining(&mut self, refining: Refining) {
+        self.refining = refining;
     }
 
-    /// Whether the parser handed the file to the IMS profile.
-    pub fn is_ims(&self) -> bool {
-        self.ims.is_some()
+    /// Whether the parser handed the file to a refinement that replaces the parse.
+    pub fn replaced(&self) -> bool {
+        self.replaced.is_some()
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
-        if let Some(ims) = self.ims.as_mut() {
-            ims.feed(offset, data);
+        if let Some((_, parser)) = self.replaced.as_mut() {
+            parser.feed(offset, data);
             return;
         }
         if self.phase == Phase::Sniff {
@@ -205,8 +207,8 @@ impl Hdf5 {
 
     pub fn step(&mut self) -> crate::error::Res<Step> {
         loop {
-            if let Some(ims) = self.ims.as_mut() {
-                return ims.step();
+            if let Some((_, parser)) = self.replaced.as_mut() {
+                return parser.step();
             }
             self.h.src.want.clear();
             let r = match self.phase {
@@ -216,28 +218,29 @@ impl Hdf5 {
                 Phase::Names => self.read_names(),
                 Phase::Data => self.data(),
                 Phase::Facts => self.make_description(),
-                Phase::Channels => self.read_channels(),
+                Phase::Extension => self.extend(),
                 Phase::Done => return Ok(Step::Done),
             };
             match r {
                 Ok(()) => {
-                    if self.ims.is_some() {
+                    if self.replaced.is_some() {
                         continue;
                     }
                     let named = self.phase == Phase::Names;
-                    let channels_read = self.phase == Phase::Channels;
+                    let extension_read = self.phase == Phase::Extension;
                     self.phase = match self.phase {
                         Phase::Sniff => Phase::Walk,
                         Phase::Walk => Phase::Check,
                         Phase::Check => Phase::Names,
                         Phase::Names => Phase::Data,
                         Phase::Data => Phase::Facts,
-                        Phase::Facts if self.h5j => Phase::Channels,
+                        Phase::Facts if self.extended.is_some() => Phase::Extension,
                         _ => Phase::Done,
                     };
-                    // an H5J file is read alone: the files it names are not read (formats/h5j/spec.md
-                    // §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)
-                    if (named || channels_read) && self.found.is_none() && !self.names.is_empty() && !self.h5j {
+                    // a file a refinement extends is read alone, until its phase finds the file is
+                    // not the refinement's: the files it names are not read (an H5J file's,
+                    // formats/h5j/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)
+                    if (named || extension_read) && self.found.is_none() && !self.names.is_empty() && self.extended.is_none() {
                         return Ok(Step::Beside);
                     }
                 }
@@ -271,68 +274,57 @@ impl Hdf5 {
         }
     }
 
-    // ---- phase 1: an Imaris file is the IMS profile's (formats/hdf5/spec.md §8.1
+    // ---- phase 1: the refinements' tests (formats/hdf5/spec.md §8.1
     // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#81-choosing-the-profile>)
 
+    /// Whether the file is a refinement's: each replacing refinement's test, then each extending
+    /// one's (the precedence `super::refine` sets, whatever the table's order), until one whose
+    /// claim counts (`Refining`) claims it. A run that requires an extension rejects a file it
+    /// does not claim.
     fn sniff(&mut self) -> R<()> {
         let sb = self.h.superblock()?;
-        let imaris = (|| -> R<bool> {
-            let Some(root) = lenient(self.h.links(sb.root))? else { return Ok(false) };
-            if !root.has("DataSet") {
-                return Ok(false);
+        for &(name, r) in REFINEMENTS {
+            let Reading::Replaces(start) = r.reading() else { continue };
+            if r.claims(&mut self.h, sb.root)? && self.refining.counts(name) {
+                let mut parser = start(self.h.file_size());
+                for (o, d) in std::mem::take(&mut self.log) {
+                    parser.feed(o, d);
+                }
+                self.replaced = Some((name, parser));
+                return Ok(());
             }
-            let Some(at) = lenient(self.h.follow(&root, b"DataSet"))? else { return Ok(false) };
-            Ok(lenient(self.h.links(at))?.is_some_and(|l| l.has("ResolutionLevel 0")))
-        })()?;
-        if imaris && !self.h5j_required {
-            let mut ims = Box::new(crate::formats::ims::Ims::new(self.h.file_size()));
-            for (o, d) in std::mem::take(&mut self.log) {
-                ims.feed(o, d);
+        }
+        if self.refining != Refining::Stored {
+            for &(name, r) in REFINEMENTS {
+                let Reading::Extends { start, .. } = r.reading() else { continue };
+                if r.claims(&mut self.h, sb.root)? && self.refining.counts(name) {
+                    self.extended = Some((name, start()));
+                    break;
+                }
             }
-            self.ims = Some(ims);
-        } else {
-            // an H5J file (formats/h5j/spec.md §8.1
-            // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)
-            self.h5j = !self.h5j_off && crate::formats::h5j::is_h5j(&mut self.h, sb.root)?;
-            if self.h5j_required && !self.h5j {
-                return super::bad("not an H5J file: the root has no group Channels of links Channel_<n>");
-            }
+        }
+        if let (Refining::Requires(name), None) = (self.refining, &self.extended) {
+            return match REFINEMENTS.iter().find(|r| r.0 == name).map(|r| r.1.reading()) {
+                Some(Reading::Extends { unclaimed, .. }) => super::bad(unclaimed),
+                _ => Err(Fail::Bad(Error::internal(format!("{name} is no extension of HDF5")))),
+            };
         }
         self.log.clear();
         Ok(())
     }
 
-    /// An H5J file's channels: each one's MP4 file read, its reads moved by its dataset's address
-    /// (`crate::formats::h5j::Channels`).
-    fn read_channels(&mut self) -> R<()> {
-        if self.channels.is_none() {
-            let description = self.facts.as_ref().ok_or(Fail::Bad(Error::internal("no description")))?;
-            let nodes = crate::project::hdf5_nodes::nodes(description).map_err(Fail::Bad)?;
-            match crate::formats::h5j::Channels::new(&nodes.nodes) {
-                Ok(c) => self.channels = Some(c),
-                Err(m) if self.h5j_required => return Err(Fail::Bad(m)),
-                // too many channels: a file the sniff chose is the HDF5 profile's (formats/h5j/spec.md
-                // §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>)
-                Err(_) => {
-                    self.h5j = false;
-                    return Ok(());
-                }
-            }
+    // ---- phase 5: the phase of the refinement that extends the parse (`super::refine::Extension`)
+
+    /// The extension's phase, given the description. A file it finds is not the refinement's after
+    /// all is the HDF5 profile's, and rejected by a run that requires the refinement.
+    fn extend(&mut self) -> R<()> {
+        let file = self.facts.as_ref().ok_or(Fail::Bad(Error::internal("no description")))?;
+        let Some((_, extension)) = self.extended.as_mut() else { return Ok(()) };
+        let Some(reason) = extension.read(file, &self.h.src.store, &mut self.h.src.want)? else { return Ok(()) };
+        if let Refining::Requires(_) = self.refining {
+            return Err(Fail::Bad(reason));
         }
-        let channels = self.channels.as_mut().expect("the channels");
-        if !channels.advance(&self.h.src.store, &mut self.h.src.want) {
-            return Err(Fail::Miss);
-        }
-        // with no channel to present, a file the sniff chose is the HDF5 profile's; one named as the
-        // H5J profile's input is rejected (formats/h5j/spec.md §8.3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>)
-        if let Some(m) = channels.none_presented() {
-            if self.h5j_required {
-                return Err(Fail::Bad(m));
-            }
-            self.h5j = false;
-            self.channels = None;
-        }
+        self.extended = None;
         Ok(())
     }
 
@@ -979,7 +971,7 @@ impl Hdf5 {
         for (at, segs) in self.order.clone() {
             objects.push(self.object_json(at, &segs)?);
         }
-        self.facts = Some(dsc::File { superblock: sb.version, user_block: self.h.src.base, objects, h5j: None });
+        self.facts = Some(dsc::File { superblock: sb.version, user_block: self.h.src.base, objects, refined: None });
         Ok(())
     }
 
@@ -987,9 +979,9 @@ impl Hdf5 {
     // ---- the IR
 
     pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
-        if let Some(ims) = self.ims.take() {
-            let crate::parsed::Parsed { ir, description, stats } = ims.finish()?;
-            return Ok(crate::parsed::Parsed { ir, description: Description::Ims(Box::new(description)), stats });
+        // a refinement that replaced the parse describes the file in its stead
+        if let Some((_, parser)) = self.replaced.take() {
+            return parser.finish();
         }
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
@@ -999,7 +991,7 @@ impl Hdf5 {
         // every dataset's storage is described, whatever the room: an output may present any of them
         let must: HashSet<u64> = facts.objects.iter().filter(|o| o.kind == dsc::Kind::Dataset).map(|o| o.address).collect();
         let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
-        let inner = self.channels.as_ref().map(|c| c.inner()).unwrap_or_default();
+        let inner = self.extended.as_ref().map(|(_, x)| x.inner()).unwrap_or_default();
         let mut e = Emit { ir: Ir::new(self.h.file_size()), h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner, grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
@@ -1057,10 +1049,11 @@ impl Hdf5 {
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
         let em = super::stored::Emitted { order: &order, structs: &structs, rec: &rec, data_of: &data_of };
-        let grafts = self.channels.as_ref().map(|c| c.grafts(&grafted)).unwrap_or_default();
+        let grafts = self.extended.as_ref().map(|(_, x)| x.grafts(&grafted)).unwrap_or_default();
         super::stored::describe(&mut ir, &mut self.h, &em, &self.visited, &self.slots, self.found.as_ref(), &grafts)?;
-        if let Some(c) = &self.channels {
-            facts.h5j = Some(c.description(&grafted)?);
+        // the extension's member of the description, by the refinement's name
+        if let Some((name, x)) = &self.extended {
+            facts.refined = Some((name, x.description(&grafted)?));
         }
         let stats = crate::parsed::ParseStats::all(self.requests, self.requested, self.rounds);
         Ok(crate::parsed::Parsed { ir, description: Description::Hdf5(Box::new(facts)), stats })
@@ -1234,39 +1227,9 @@ impl crate::Parser for Hdf5 {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Hdf5::finish(self)
     }
+    /// The refinement that replaced the parse, or that extends it; None for the HDF5 profile's own.
     fn chosen(&self) -> Option<&'static str> {
-        if self.ims.is_some() {
-            Some("ims")
-        } else if self.h5j {
-            Some("h5j")
-        } else {
-            None
-        }
-    }
-}
-
-/// The HDF5 parser of a run of the H5J profile, which requires the file to be an H5J file
-/// (formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>).
-pub struct H5jParser(Hdf5);
-
-impl crate::Parser for H5jParser {
-    type Description = Description;
-    fn new(size: u64) -> Self {
-        let mut h = Hdf5::new(size);
-        h.h5j_required = true;
-        H5jParser(h)
-    }
-    fn step(&mut self) -> crate::error::Res<Step> {
-        self.0.step()
-    }
-    fn feed(&mut self, offset: u64, data: Vec<u8>) {
-        self.0.feed(offset, data)
-    }
-    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
-        self.0.finish()
-    }
-    fn chosen(&self) -> Option<&'static str> {
-        crate::Parser::chosen(&self.0)
+        self.replaced.as_ref().map(|r| r.0).or(self.extended.as_ref().map(|x| x.0))
     }
 }
 

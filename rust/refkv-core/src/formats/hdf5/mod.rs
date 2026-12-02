@@ -20,6 +20,7 @@
 
 pub mod description;
 pub mod file;
+pub mod refine;
 pub mod store;
 pub mod stored;
 pub mod types;
@@ -27,6 +28,7 @@ pub mod walk;
 pub mod codec;
 
 pub use file::{hex, unhex, Convention, Hdf5, Profile};
+pub use refine::Refine;
 
 use crate::error::Error;
 use crate::infra::fed::{Fed, Overlap, uint};

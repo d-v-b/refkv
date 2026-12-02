@@ -1,16 +1,22 @@
 //! The H5J profile (formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>):
 //! Janelia's H5J file is an HDF5 file whose `/Channels` group holds a dataset a channel, each
-//! dataset's bytes a whole MP4 file of one HEVC track, a picture a slice. The HDF5 parser
-//! (`hdf5/file.rs`) reads the file as it reads any other, and finds it to be an H5J file
-//! ([`is_h5j`]); then [`Channels`] reads each channel's MP4 file with the MP4 parser (`formats/mp4/`),
-//! its reads moved by the dataset's address, and the HDF5 IR takes each MP4 IR in place of its
-//! channel's data ([`crate::ir::Ir::graft_file`]). The projection is `formats/h5j/project.rs`.
+//! dataset's bytes a whole MP4 file of one HEVC track, a picture a slice. The profile is a
+//! refinement of HDF5 that extends its parse ([`Refinement`], `crate::formats::hdf5::refine`): the
+//! HDF5 parser (`hdf5/file.rs`) reads a file H5J's test claims ([`is_h5j`]) as it reads any other;
+//! then H5J's phase ([`ReadChannels`]) reads each channel's MP4 file with the MP4 parser
+//! (`formats/mp4/`), its reads moved by the dataset's address ([`Channels`]), the HDF5 IR takes each
+//! MP4 IR in place of its channel's data ([`crate::ir::Ir::graft_file`]), and the description its
+//! member `h5j`. A run of the profile requires the file to be an H5J file ([`H5jParser`]). The
+//! projection is `formats/h5j/project.rs`.
 
 use crate::error::Error;
 
 use crate::infra::fed::Fed;
+use crate::formats::hdf5::description::{Description, File};
+use crate::formats::hdf5::refine::{Extension, Reading, Refining};
 use crate::formats::hdf5::walk::lenient;
-use crate::formats::hdf5::{R, H5};
+use crate::formats::hdf5::{Fail, Hdf5, R, H5};
+use crate::parsed::Refined;
 use crate::ir::Ir;
 use crate::formats::mp4::Mp4;
 use crate::run::step::Step;
@@ -247,14 +253,101 @@ impl Channels {
     }
 }
 
+/// The H5J refinement of HDF5 (its registry `chosen_by` is `hdf5`), which extends the HDF5 parse:
+/// a file [`is_h5j`] claims is read as HDF5, then its channels ([`ReadChannels`]).
+pub struct Refinement;
+
+impl crate::formats::hdf5::Refine for Refinement {
+    fn reading(&self) -> Reading {
+        Reading::Extends {
+            start: || -> Box<dyn Extension> { Box::new(ReadChannels::default()) },
+            // a file named as the profile's input that is not an H5J file (formats/h5j/spec.md §8.1
+            // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)
+            unclaimed: "not an H5J file: the root has no group Channels of links Channel_<n>",
+        }
+    }
+    fn claims(&self, h: &mut H5, root: u64) -> R<bool> {
+        is_h5j(h, root)
+    }
+}
+
+/// H5J's phase of the HDF5 parse, once the description is made: the channels the HDF5 hierarchy's
+/// nodes hold ([`Channels::new`]), each one's MP4 file read. The channels confirm the choice of the
+/// profile: too many channels, or none to present, make the file the HDF5 profile's
+/// (formats/h5j/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>).
+#[derive(Default)]
+pub struct ReadChannels {
+    channels: Option<Channels>,
+}
+
+impl Extension for ReadChannels {
+    fn read(&mut self, file: &File, store: &Fed, want: &mut Vec<(u64, u64)>) -> R<Option<Error>> {
+        if self.channels.is_none() {
+            let nodes = crate::project::hdf5_nodes::nodes(file).map_err(Fail::Bad)?;
+            match Channels::new(&nodes.nodes) {
+                Ok(c) => self.channels = Some(c),
+                Err(m) => return Ok(Some(m)),
+            }
+        }
+        let channels = self.channels.as_mut().expect("the channels");
+        if !channels.advance(store, want) {
+            return Err(Fail::Miss);
+        }
+        Ok(channels.none_presented())
+    }
+    fn inner(&self) -> HashMap<u64, &Ir> {
+        self.channels.as_ref().map(Channels::inner).unwrap_or_default()
+    }
+    fn grafts<'a>(&'a self, grafted: &'a HashMap<u64, Vec<u32>>) -> Vec<(&'a crate::array::Stored, &'a [u32], u64)> {
+        self.channels.as_ref().map(|c| c.grafts(grafted)).unwrap_or_default()
+    }
+    fn description(&self, grafted: &HashMap<u64, Vec<u32>>) -> crate::error::Res<Refined> {
+        let channels = self.channels.as_ref().ok_or_else(|| Error::internal("the channels are not read"))?;
+        Ok(Refined::new(channels.description(grafted)?))
+    }
+}
+
+/// The description's `h5j` member (`File::refined`, `Channels::description`), which an H5J file's
+/// has: an internal error for another refinement's member; None for a file without one.
+pub fn own(file: &File) -> crate::error::Res<Option<&H5j>> {
+    file.refined.as_ref().map(|(_, r)| r.get()).transpose()
+}
+
+/// The HDF5 parser of a run of the H5J profile, which requires the file to be an H5J file
+/// (formats/h5j/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>).
+pub struct H5jParser(Hdf5);
+
+impl crate::Parser for H5jParser {
+    type Description = Description;
+    fn new(size: u64) -> Self {
+        let mut h = Hdf5::new(size);
+        // the profile's name
+        h.refining(Refining::Requires(crate::run::Format::H5j.name()));
+        H5jParser(h)
+    }
+    fn step(&mut self) -> crate::error::Res<Step> {
+        self.0.step()
+    }
+    fn feed(&mut self, offset: u64, data: Vec<u8>) {
+        self.0.feed(offset, data)
+    }
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        self.0.finish()
+    }
+    fn chosen(&self) -> Option<&'static str> {
+        crate::Parser::chosen(&self.0)
+    }
+}
+
 /// The H5J profile's file run: the HDF5 parser, finding an H5J file (or, chosen by name, required
 /// to).
 pub struct Profile;
 
 impl crate::formats::File for Profile {
-    type Description = crate::formats::hdf5::description::Description;
+    type Description = Description;
     fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<crate::formats::hdf5::file::H5jParser>(size)
+        crate::run::AnyParser::of::<H5jParser>(size)
     }
 }
 
@@ -262,7 +355,7 @@ impl crate::formats::File for Profile {
 pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
-    type Description = crate::formats::hdf5::description::Description;
+    type Description = Description;
     type Plan = crate::project::h5j::Plan;
     fn plan(&self, _: &Ir, description: &Self::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
         crate::project::h5j::plan(description.file()?, chunking)

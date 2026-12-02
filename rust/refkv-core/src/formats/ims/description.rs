@@ -1,8 +1,9 @@
 //! The IMS profile's description of a file (formats/ims/spec.md §7.10
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>): what the
 //! layout read of the image, which refkv's plan and projection read (`project.rs`). Its JSON, a
-//! host's `description()`, is its `Serialize`'s. A run holds it as the HDF5 parser's description
-//! (`crate::formats::hdf5::description::Description::Ims`), whichever parser read the file.
+//! host's `description()`, is its `Serialize`'s. A run holds it in the HDF5 parser's description,
+//! as a refinement's (`crate::formats::hdf5::description::Description::Refined`), whichever parser
+//! read the file.
 
 use serde::Serialize;
 
@@ -20,7 +21,8 @@ pub struct Description {
     pub objects: usize,
 }
 
-/// A description of its own too: `Ims::finish` gives it, which the IMS parser's `Parser` impl wraps.
+/// A description of its own too: `Ims::finish` gives it, which the IMS parser's `Parser` impl holds
+/// in the HDF5 parser's.
 impl crate::parsed::Description for Description {}
 
 /// A resolution level's image size (z, y, x), chunk shape and filters.
