@@ -37,7 +37,7 @@ and link the next page with a `Link` header whose URL is relative (the Hub's are
 resolve). A fixture file's `resolve` URL redirects to its `/f/` URL, as the Hub's redirect to
 their storage.
 
-An upstream request that fails, after `Upstream._open`'s retries, is answered as the
+An upstream request that fails, after `Upstream._fetch`'s retries, is answered as the
 upstream server answered it when it says the object is not there (404 or 410: a zarrifier's
 probe for a file beside the input expects that), and otherwise with 502; either way it is
 recorded (`Failures`) under the `<id>` it was made for, so that compare.py can tell an input
@@ -52,6 +52,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import sys
@@ -60,6 +61,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import override
@@ -90,6 +92,26 @@ def decode_id(i: str) -> str:
     return base64.urlsafe_b64decode(i + "=" * (-len(i) % 4)).decode()
 
 
+def served_name(url: str) -> str:
+    """The name the proxy serves the remote file at `url` under, so that a zarrifier reads its suffix:
+    the URL's last component, or, of a Zenodo file (`.../files/<name>/content`), `<name>`."""
+    parts = url.split("?", maxsplit=1)[0].rstrip("/").split("/")
+    return (parts[-2] if parts[-1] == "content" and "files" in parts[-3:-2] else parts[-1]) or "file"
+
+
+def beside(url: str, key: str) -> str:
+    """The URL of the file `key` beside the remote file at `url`: in its directory, or, of a Zenodo file,
+    another of its record's."""
+    directory, _, last = url.split("?", maxsplit=1)[0].rpartition("/")
+    if last == "content" and served_name(url) != last:
+        return f"{directory.rpartition('/')[0]}/{key}/content"
+    return f"{directory}/{key}"
+
+
+# how a response that is cut short, or is none, shows: not InvalidURL, an HTTPException too, which is ours
+CUT = (http.client.IncompleteRead, http.client.BadStatusLine)
+
+
 def upstream_failure(e: BaseException) -> tuple[int, str] | None:
     """(the status the proxy answers with, the kind of failure) for the error an upstream
     request raised: 404 and "missing" for an object the server says is not there (404, 410),
@@ -97,7 +119,8 @@ def upstream_failure(e: BaseException) -> tuple[int, str] | None:
     connection, a short block); None for an error that is not the upstream server's."""
     if isinstance(e, urllib.error.HTTPError):
         return (404, "missing") if e.code in (404, 410) else (502, "outage")
-    if isinstance(e, OSError):  # URLError, ConnectionError, TimeoutError, Upstream.block's short block
+    # URLError, ConnectionError, TimeoutError, Upstream.block's short block; a body that is cut short
+    if isinstance(e, (OSError, *CUT)):
         return 502, "outage"
     return None
 
@@ -150,14 +173,24 @@ class Upstream:
         self.lock = threading.Lock()
         self.sizes: dict[str, int] = {}
 
-    def _open(self, req):
+    def _fetch(self, req: urllib.request.Request, body: bool = True) -> tuple[bytes, Message]:
+        """The response's body, whole (or its first byte alone, without `body`), and its headers: a body that
+        is cut short is asked for again, as a request that fails is."""
         for attempt in range(6):
             try:
-                return urllib.request.urlopen(req, timeout=120)  # noqa: S310 (an http(s) corpus URL)
+                with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (an http(s) corpus URL)
+                    if body:
+                        return r.read(), r.headers
+                    # no byte after headers that do not say there is none: the headers were cut, maybe in a size
+                    if not (first := r.read(1)) and r.headers.get("Content-Length") != "0":
+                        raise http.client.IncompleteRead(first, 1)
+                    if r.status == 206 and "Content-Range" not in r.headers:
+                        raise OSError(f"{req.full_url}: a part, without its Content-Range")
+                    return first, r.headers
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 5:
                     raise
-            except (urllib.error.URLError, ConnectionError, TimeoutError):
+            except (urllib.error.URLError, *CUT, ConnectionError, TimeoutError):
                 if attempt == 5:
                     raise
             time.sleep(2**attempt)
@@ -170,9 +203,12 @@ class Upstream:
                 self.sizes[url] = int(f.read_text())
             else:
                 req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-                with self._open(req) as r:
-                    total = (r.headers.get("Content-Range") or "").rpartition("/")[2]
-                    self.sizes[url] = int(total) if total.isdecimal() else int(r.headers["Content-Length"])
+                headers = self._fetch(req, body=False)[1]
+                part = headers.get("Content-Range")  # beside which Content-Length is the part's
+                total = (headers.get("Content-Length") or "") if part is None else part.rpartition("/")[2]
+                if not total.isdecimal():
+                    raise OSError(f"{url}: no size in the response's headers")
+                self.sizes[url] = int(total)
                 write_whole(f, str(self.sizes[url]).encode())
         return self.sizes[url]
 
@@ -183,8 +219,7 @@ class Upstream:
         if f.exists() and len(cached := f.read_bytes()) == end - start:
             return cached
         req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end - 1}", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-        with self._open(req) as r:
-            data = r.read()
+        data = self._fetch(req)[0]
         if len(data) != end - start:
             raise OSError(f"{url}: short block {i}")
         write_whole(f, data)
@@ -288,8 +323,7 @@ class RemoteListings:
             if token is not None:
                 q += f"&continuation-token={store.query_encode(token)}"
             req = urllib.request.Request(endpoint + q, headers={"User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-            with self.upstream._open(req) as r:
-                body = r.read()
+            body = self.upstream._fetch(req)[0]
             listed, token = store.parse_listing(body, full)
             out += [(k[len(prefix):], n) for k, n in listed]
             if token is None:
@@ -304,8 +338,7 @@ class RemoteListings:
         f = self.upstream.cache / (hashlib.sha256(f"hub:{url}".encode()).hexdigest() + ".json")
         if f.exists():
             return f.read_bytes()
-        with self.upstream._open(urllib.request.Request(url, headers={"User-Agent": UA})) as r:  # noqa: S310 (the Hub's API)
-            body = r.read()
+        body = self.upstream._fetch(urllib.request.Request(url, headers={"User-Agent": UA}))[0]  # noqa: S310 (the Hub's API)
         write_whole(f, body)
         return body
 
@@ -320,9 +353,9 @@ class RemoteListings:
         out: list[dict] = []
         link: str | None = url
         while link is not None:
-            with self.upstream._open(urllib.request.Request(link, headers={"User-Agent": UA})) as r:  # noqa: S310 (the Hub's API)
-                out += json.loads(r.read())
-                link = store.next_link(r.headers.get_all("Link") or [], link, HUB)
+            body, headers = self.upstream._fetch(urllib.request.Request(link, headers={"User-Agent": UA}))  # noqa: S310 (the Hub's API)
+            out += json.loads(body)
+            link = store.next_link(headers.get_all("Link") or [], link, HUB)
         write_whole(f, json.dumps(out).encode())
         return out
 
@@ -365,10 +398,10 @@ def make_handler(fixtures: Fixtures, upstream: Upstream, page_size: int = 100, f
                 if not key:
                     return None
                 url += key
-            elif key and key != url.split("?")[0].rsplit("/", 1)[-1]:
+            elif key and key != served_name(url):
                 # a file beside the remote file (a VSI slide's tile files, a detached NRRD
                 # header's data file, probed by the zarrifiers at the file's directory)
-                url = url.rsplit("/", 1)[0] + "/" + key
+                url = beside(url, key)
             return sid, url
 
         def _hub(self) -> bool:
@@ -620,10 +653,7 @@ class Proxy:
         return f"{self.base}u/{encode_id(url)}/"
 
     def remote(self, url: str) -> str:
-        name = url.split("?", maxsplit=1)[0].rstrip("/").rsplit("/", 1)[-1] or "file"
-        if name == "content":  # Zenodo: .../files/<name>/content
-            name = url.rsplit("/files/", maxsplit=1)[-1].split("/", maxsplit=1)[0]
-        return f"{self.base}u/{encode_id(url)}/{name}"
+        return f"{self.base}u/{encode_id(url)}/{served_name(url)}"
 
 
 if __name__ == "__main__":

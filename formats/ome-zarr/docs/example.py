@@ -16,7 +16,7 @@ import zarr
 import refkv.zarr
 from refkv.zarrify import zarrify
 
-URL = "https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/"
+URL = "https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/"
 
 root = zarr.open_group(refkv.zarr.store(zarrify(URL)), mode="r")
 image = root.get_array("0")  # [c, z, y, x], presented as OME-Zarr 0.5

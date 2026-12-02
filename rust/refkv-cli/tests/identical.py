@@ -2,9 +2,7 @@
 every input of the fixture corpus, and must give the same exit status and, on success, the same
 archive, byte for byte, and the same summary.
 
-The corpus is tools/compare.py's synthetic one: every file of a fixture directory (tools/paths.py)
-with the suffix of a profile of the registry (formats/*/profile.json), and every store directory
-in a store profile's (the rejected inputs included: both must reject them). Each
+The corpus is conformance/corpus.py's, the rejected inputs included: both must reject them. Each
 input is converted:
 
 - `local`: from its path (a store with `--url`, the URL it would be served from); and a file and
@@ -50,24 +48,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
 ROOT = paths.ROOT
+sys.path.insert(0, str(paths.CONFORMANCE))
 
+import corpus  # noqa: E402
 from proxy import Server, Upstream, make_handler  # noqa: E402
 
-from refkv._narrow import sequence, string  # noqa: E402
-from refkv.profiles import REGISTRY  # noqa: E402
-
-STORE_FORMATS = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
-SUFFIXES = tuple(string(s) for e in REGISTRY for s in sequence(e["suffixes"]))
 PAGE = 7  # keys a listing page holds
-
-
-def corpus() -> tuple[list[str], list[str]]:
-    """(files, stores), by key (`<fixture directory>/<path>`, tools/paths.py)."""
-    stores = sorted(d for f in STORE_FORMATS if paths.of(f).fixtures.is_dir() for d in paths.of(f).fixtures.iterdir()
-                    if d.is_dir())
-    files = sorted(p for d in paths.fixture_dirs() for p in paths.of(d).fixtures.rglob("*")
-                   if p.suffix in SUFFIXES and p.is_file() and not any(p.is_relative_to(s) for s in stores))
-    return [paths.fixture_key(p) for p in files], [paths.fixture_key(s) for s in stores]
 
 
 def server(cache: Path):
@@ -242,7 +228,7 @@ def main() -> int:
     vzip = Path(opts.vzip)
     if os.name == "nt" and not vzip.suffix:
         vzip = vzip.with_suffix(".exe")
-    files, stores = corpus()
+    files, stores = corpus.files(), corpus.stores()
     EMPTY.write_bytes(b"")
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp = Path(tmp_dir)

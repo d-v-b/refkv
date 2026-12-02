@@ -8,7 +8,7 @@ OME-Zarr 0.4 data to OME-Zarr 0.5.
 ## Who this is for
 
 Most published OME-Zarr is version 0.4 on Zarr v2: the IDR's OME-NGFF
-samples on EMBL-EBI's Embassy S3, BioImage Archive submissions, and the
+samples on EMBL-EBI's S3, BioImage Archive submissions, and the
 output of bioformats2raw and omero-zarr. OME-Zarr 0.5 moved to Zarr v3, and
 newer tools and viewers increasingly expect it. Migrating means rewriting
 every chunk's metadata path and, in practice, copying the data; for a public
@@ -56,7 +56,7 @@ An IDR image with a label image (idr0062, 1475 objects; CC BY 4.0), from
 Note the trailing `/`:
 
 ```bash
-uv run refkv zarrify https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/ 6001240.vzip
+uv run refkv zarrify https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/ 6001240.vzip
 ```
 
 ```
@@ -146,7 +146,7 @@ not migrated: the Zarr v2 profile keeps its attributes, unchanged, under
 ## Performance
 
 - **Listing:** S3 returns 1000 keys per request, sequentially. The IDR's
-  Embassy S3 is path-style (bucket `idr`).
+  S3 is path-style (bucket `idr`).
 - **The archive grows with the number of chunks:** one `url` source and one
   entry per chunk, about 140 bytes each here.
 - **Plates have many documents.** Every row, well and field is a group with
