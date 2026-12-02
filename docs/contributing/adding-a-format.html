@@ -709,7 +709,10 @@ one the same way, as Zarr v2 chooses OME-Zarr (<a class="reference internal" hre
 The profile is then a refinement of that profile’s container: the container’s module
 defines in <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code> the hooks its parser asks each refinement, by the trait <code class="docutils literal notranslate"><span class="pre">Refine</span></code>, and
 the refinement’s module implements it as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>. The core’s build script lists each
-container’s refinements from the registry, so the container’s parser names none of them.</p></li>
+container’s refinements from the registry, so the container’s module imports none of
+them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>.
+A second refinement of Zarr v2 also adds its profile to Zarr v2’s description
+(<code class="docutils literal notranslate"><span class="pre">zarr2/description.rs</span></code>).</p></li>
 <li><p>A new parent profile can change a child’s outputs: HDF5 had to revise IMS.</p></li>
 </ul>
 <p><strong>Chunks: the source’s own units.</strong> See
