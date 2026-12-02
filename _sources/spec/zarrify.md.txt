@@ -794,9 +794,10 @@ but its profile follows **Pins**, **Identity** and **Bounds** for the objects on
      whose format writes paths on Windows says so, and its names then have each `\` replaced by
      `/`. So LIF's `..%5Cseries010.lof` is `../series010.lof`. No other rewriting takes place, and
      case is kept (but see **Case**, below).
-  3. It MUST NOT start with `/`, hold a `\` or a `:` (a Windows path, a drive, a URL's scheme), or
-     have an empty segment (the parts between `/`). So it can name no other host and no absolute
-     path.
+  3. It MUST NOT start with `/`, hold a `\`, a `:` (a Windows path, a drive, a URL's scheme) or a
+     NUL (which no local file's name can hold, nor the bytes a `file:` URI's path decodes to,
+     [spec/refkv.md §5](refkv.md#5-source-table)), or have an empty segment (the parts between `/`).
+     So it can name no other host and no absolute path, and no host is asked for a name with a NUL.
   4. It is relative to the directory of the file that holds it. Starting from that directory's
      segments below the store URL (none, for the named file), a segment `.` is dropped, and any
      other is appended. A segment `..` removes the last one, and the name is rejected when none is

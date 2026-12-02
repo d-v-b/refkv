@@ -537,9 +537,9 @@ when:
   words of which the first holds `%` and the others are integers: `the data file field
   "<descriptor>" names several data files, which the profile does not read`;
 - the descriptor is not UTF-8, starts with `/`, has no segment but `.`, or has an empty segment,
-  a segment `..`, or a segment that holds `\` or `:` (a Windows path, a drive, a URL's scheme,
-  which could name a file outside the directory): `the data file "<descriptor>" is not a path
-  below the header's directory`;
+  a segment `..`, or a segment that holds `\`, `:` (a Windows path, a drive, a URL's scheme, which
+  could name a file outside the directory) or a NUL byte (which no local file's name can hold):
+  `the data file "<descriptor>" is not a path below the header's directory`;
 - the key is the header file's: `the data file "<descriptor>" is the header's own file`.
 
 The data file is then **probed**, as the VSI profile probes a tile file
