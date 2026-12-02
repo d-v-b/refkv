@@ -349,6 +349,8 @@ OME-NGFF readers ignore. Where each format's metadata is:
   type, the axis map and the voxel size. The archive also holds the
   file as a dataset for xarray under `dataset/`, declared by its own
   convention ([conventions §9](../../spec/conventions.md#9-dataset-layouts)).
+- **PNM:** the root keeps the header: its magic, width, height, maxval and every
+  comment.
 - **LIF, LOF and LIFEXT:** the root keeps the
   file's version; each image keeps its element of the XML (its name, its path
   in the file's tree), its memory block, and every attribute of its dimensions

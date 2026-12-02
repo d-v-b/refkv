@@ -1,0 +1,75 @@
+{
+  "source_model": "pnm",
+  "version": 1,
+  "about": "The source model of a binary PGM or PPM file (formats/pnm/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/pnm/source-model.md>): the elements a parser emits, the tables of formats and maxvals, and the roles the magic, the header, its numbers, the raster and the bytes after it play, each with the constraints a file must meet to have the PNM convention's layout (formats/pnm/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#82-checks>). The parser checks them in this order; projections read a valid IR and check nothing.",
+  "limits": {
+    "max_safe": 9007199254740991,
+    "max_header": 1048576
+  },
+  "tables": {
+    "formats": {
+      "about": "the magic: the samples of a pixel",
+      "P5": {"samples": 1},
+      "P6": {"samples": 3}
+    },
+    "unsupported": {
+      "about": "a Netpbm magic the profile names and does not present, with why",
+      "P1": "plain PBM holds its pixels as text, which no chunk can reference as binary",
+      "P2": "plain PGM holds its samples as text, which no chunk can reference as binary",
+      "P3": "plain PPM holds its samples as text, which no chunk can reference as binary",
+      "P4": "PBM packs 8 pixels in a byte, which the profile does not read",
+      "P7": "PAM's header and its tuple types are another format's, which the profile does not read"
+    },
+    "maxvals": {
+      "about": "maxval: Zarr data type, bytes per sample",
+      "255": {"dtype": "uint8", "bytes": 1},
+      "65535": {"dtype": "uint16", "bytes": 2}
+    }
+  },
+  "elements": {
+    "about": "The IR of a PNM file. n is the header's length, B the raster's.",
+    "header": {"kind": "value", "type": "ascii[n]", "extent": "(0, n): the magic to the one whitespace byte after the maxval, comments included"},
+    "data": {"kind": "data", "form": "{geometry: {maxval, samples}, codec: {endian: big} for samples of 2 bytes, recipe: [[src, 0, null]]}", "extent": "(n, B): the raster"},
+    "gaps/<offset>": {"kind": "gap", "about": "bytes after the raster"}
+  },
+  "roles": {
+    "magic": {
+      "given": {"magic": "the file's first two bytes, P1 to P7"},
+      "derive": {"why": "at(unsupported, magic)"},
+      "constraints": [
+        {"require": "!present(why)", "message": "the Netpbm format {magic} is not supported: {why}"}
+      ]
+    },
+    "header": {
+      "given": {"problem": "what is wrong with the header, or absent"},
+      "constraints": [
+        {"require": "!present(problem)", "message": "not a PNM header: {problem}"}
+      ]
+    },
+    "dimension": {
+      "given": {"name": "width or height", "value": "its value"},
+      "constraints": [
+        {"require": "value >= 1", "message": "the {name} is 0"}
+      ]
+    },
+    "maxval": {
+      "given": {"maxval": "the maxval", "shown": "the maxval in decimal"},
+      "derive": {"spec": "at(maxvals, maxval)"},
+      "constraints": [
+        {"require": "present(spec)", "message": "the maxval {shown} is not 255 or 65535, the two the profile reads"}
+      ]
+    },
+    "raster": {
+      "given": {"total": "B = width * height * samples * bytes, exactly", "total_shown": "B in decimal", "offset": "n", "size": "the file's size"},
+      "constraints": [
+        {"require": "total <= max_safe && offset + total <= size", "message": "the {total_shown}-byte raster at {offset} is outside the {size}-byte file"}
+      ]
+    },
+    "next": {
+      "given": {"image": "whether a Netpbm magic, as a header begins with one, follows the raster", "offset": "n + B"},
+      "constraints": [
+        {"require": "!image", "message": "another image follows the first, at {offset}: a file of several images is not supported"}
+      ]
+    }
+  }
+}

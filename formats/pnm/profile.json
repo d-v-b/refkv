@@ -1,0 +1,20 @@
+{
+  "name": "pnm",
+  "title": "PNM",
+  "uuid": "727acd32-a74f-4178-bfe0-87d24c89f98a",
+  "version": 0,
+  "kind": "file",
+  "store_run": null,
+  "sniff": 120,
+  "chosen_by": null,
+  "media": null,
+  "suffixes": [
+    ".pgm",
+    ".ppm",
+    ".pnm"
+  ],
+  "reference": null,
+  "source": "PNM (Netpbm)",
+  "inputs": "binary PGM and PPM files (Netpbm's `P5` and `P6`) of one image, with a maxval of 255 or 65535",
+  "for": "binary PGM and PPM images (`.pgm`, `.ppm`, `.pnm`)"
+}

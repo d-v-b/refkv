@@ -101,6 +101,7 @@
     "npy",
     "nrrd",
     "ome-zarr",
+    "pnm",
     "precomputed",
     "qptiff",
     "safe",

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/formats/pnm/description.json",
+  "title": "The description of a PNM file",
+  "description": "What refkv's PNM parser found of the file, beside the IR (https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#85-the-description). It holds none of an output's decisions.",
+  "type": "object",
+  "properties": {
+    "magic": {"enum": ["P5", "P6"]},
+    "width": {"$ref": "#/$defs/count"},
+    "height": {"$ref": "#/$defs/count"},
+    "maxval": {"enum": [255, 65535]},
+    "samples": {"enum": [1, 3]},
+    "item": {"enum": [1, 2]},
+    "comments": {
+      "description": "each comment's text, as the root's source metadata gives it (Text, https://github.com/d-v-b/refkv/blob/main/formats/pnm/spec.md#type-text)",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {"type": "string"},
+          {"type": "object", "properties": {"latin1": {"type": "string"}}, "required": ["latin1"], "additionalProperties": false}
+        ]
+      }
+    },
+    "raster": {
+      "type": "object",
+      "properties": {"offset": {"$ref": "#/$defs/count"}, "bytes": {"$ref": "#/$defs/count"}},
+      "required": ["offset", "bytes"],
+      "additionalProperties": false
+    },
+    "elements": {
+      "type": "object",
+      "properties": {"header": {"$ref": "#/$defs/count"}, "data": {"$ref": "#/$defs/count"}},
+      "required": ["header", "data"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["magic", "width", "height", "maxval", "samples", "item", "comments", "raster", "elements"],
+  "additionalProperties": false,
+  "$defs": {"count": {"type": "integer", "minimum": 1}}
+}

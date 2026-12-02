@@ -1,0 +1,8 @@
+# url|name|no-ref of the public PNM files in the corpus (there is no frozen PNM reference, so each compares
+# py with web alone): Pillow's test images (MIT-CMU), at the commit the URLs name: gray images of 16 and 8
+# bits, and two color ones of 8, one with a comment GIMP wrote, one with Adobe Photoshop's, not UTF-8
+https://raw.githubusercontent.com/python-pillow/Pillow/2890840ffa893abcc66f678807e8e9d4014d4ba8/Tests/images/hopper_16bit.pgm|pillow_hopper_16bit_gray|no-ref|ends-sha256=81e06875f473c936a75c390842f407489d0addd37d3c0bb1ae1a6a01ae029ac2
+https://raw.githubusercontent.com/python-pillow/Pillow/2890840ffa893abcc66f678807e8e9d4014d4ba8/Tests/images/hopper_8bit.pgm|pillow_hopper_8bit_gray|no-ref|ends-sha256=0145096a773e26e141f3fbde797edafa6bf6e1763879504bd9f855a0d3a8960f
+https://raw.githubusercontent.com/python-pillow/Pillow/2890840ffa893abcc66f678807e8e9d4014d4ba8/Tests/images/16_bit_binary.pgm|pillow_16_bit_binary|no-ref|ends-sha256=7b037d8eb271bf699530de273e30954d30c318022d475b9fe332c3340b05590f
+https://raw.githubusercontent.com/python-pillow/Pillow/2890840ffa893abcc66f678807e8e9d4014d4ba8/Tests/images/hopper.pnm|pillow_hopper_gimp_comment|no-ref|ends-sha256=5efc3085690ea8b2f4f954cb24bf26cd642a028a8b3dbbd403ae44cce1b79f58
+https://raw.githubusercontent.com/python-pillow/Pillow/2890840ffa893abcc66f678807e8e9d4014d4ba8/Tests/images/hopper.ppm|pillow_hopper_photoshop_comment|no-ref|ends-sha256=4aa333414b5289ff1423a31c6f661f1a356f0ee779fc895499ae747e00e072a3

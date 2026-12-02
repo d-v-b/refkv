@@ -2647,6 +2647,18 @@ wheels = [
 ]
 
 [[package]]
+name = "netpbmfile"
+version = "2026.10.15"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/6c/e6/a5886e471274cbe7b2e1d51148f1bb540cfe35adea399c8fc960db744dac/netpbmfile-2026.10.15.tar.gz", hash = "sha256:fd8b646c34aeccfe7f7dc221843790a558fa2c5ede6d8d8df795010b14f4c4ba", size = 32023, upload-time = "2026-10-15T16:22:36.38Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/0b/1414101de0d5bb3a72f3cf9a89689555da1ff61e0781269e639e449c04db/netpbmfile-2026.10.15-py3-none-any.whl", hash = "sha256:c3bd697bea50fe332ab440ac0c87f9366f3be32dd31984966751e466d990b233", size = 14683, upload-time = "2026-10-15T16:22:35.264Z" },
+]
+
+[[package]]
 name = "nibabel"
 version = "5.4.2"
 source = { registry = "https://pypi.org/simple" }
@@ -3881,6 +3893,7 @@ dev = [
     { name = "mrcfile" },
     { name = "nd2" },
     { name = "netcdf4" },
+    { name = "netpbmfile" },
     { name = "nibabel" },
     { name = "ome-zarr-models" },
     { name = "pillow" },
@@ -3943,6 +3956,7 @@ dev = [
     { name = "mrcfile", specifier = ">=1.5.0" },
     { name = "nd2", specifier = ">=0.12.0" },
     { name = "netcdf4", specifier = ">=1.7.2" },
+    { name = "netpbmfile", specifier = ">=2026.10.15" },
     { name = "nibabel", specifier = ">=5.4.2" },
     { name = "ome-zarr-models", specifier = ">=1.8.1" },
     { name = "pillow", specifier = ">=13.0.0" },

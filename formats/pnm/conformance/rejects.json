@@ -1,0 +1,120 @@
+{
+  "about": "The inputs the pnm profile rejects, each with the start of its message (the Rust tests' prefix, or what each store test's message contains), and, where the Python host rejects it earlier, the host's message. rust/refkv-core/build.rs writes a Rust test per case into tests/pnm.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
+  "cases": [
+    {
+      "test": "pnm_reject_p1",
+      "input": "pnm_reject_p1.pnm",
+      "message": "the Netpbm format P1 is not supported: plain PBM holds its pixels as text, which no chunk can reference as binary"
+    },
+    {
+      "test": "pnm_reject_p2",
+      "input": "pnm_reject_p2.pgm",
+      "message": "the Netpbm format P2 is not supported: plain PGM holds its samples as text, which no chunk can reference as binary"
+    },
+    {
+      "test": "pnm_reject_p3",
+      "input": "pnm_reject_p3.ppm",
+      "message": "the Netpbm format P3 is not supported: plain PPM holds its samples as text, which no chunk can reference as binary"
+    },
+    {
+      "test": "pnm_reject_p4",
+      "input": "pnm_reject_p4.pnm",
+      "message": "the Netpbm format P4 is not supported: PBM packs 8 pixels in a byte, which the profile does not read"
+    },
+    {
+      "test": "pnm_reject_p7",
+      "input": "pnm_reject_p7.pnm",
+      "message": "the Netpbm format P7 is not supported: PAM's header and its tuple types are another format's, which the profile does not read"
+    },
+    {
+      "test": "pnm_reject_maxval_1",
+      "input": "pnm_reject_maxval_1.pgm",
+      "message": "the maxval 1 is not 255 or 65535, the two the profile reads"
+    },
+    {
+      "test": "pnm_reject_maxval_79",
+      "input": "pnm_reject_maxval_79.pgm",
+      "message": "the maxval 79 is not 255 or 65535, the two the profile reads"
+    },
+    {
+      "test": "pnm_reject_maxval_4095",
+      "input": "pnm_reject_maxval_4095.pgm",
+      "message": "the maxval 4095 is not 255 or 65535, the two the profile reads"
+    },
+    {
+      "test": "pnm_reject_maxval_65536",
+      "input": "pnm_reject_maxval_65536.pgm",
+      "message": "the maxval 65536 is not 255 or 65535, the two the profile reads"
+    },
+    {
+      "test": "pnm_reject_maxval_0",
+      "input": "pnm_reject_maxval_0.pgm",
+      "message": "the maxval 0 is not 255 or 65535, the two the profile reads"
+    },
+    {
+      "test": "pnm_reject_width_zero",
+      "input": "pnm_reject_width_zero.pgm",
+      "message": "the width is 0"
+    },
+    {
+      "test": "pnm_reject_height_zero",
+      "input": "pnm_reject_height_zero.pgm",
+      "message": "the height is 0"
+    },
+    {
+      "test": "pnm_reject_width_sign",
+      "input": "pnm_reject_width_sign.pgm",
+      "message": "not a PNM header: the width is not a decimal number: the byte 2d at 3 follows \"\""
+    },
+    {
+      "test": "pnm_reject_height_letters",
+      "input": "pnm_reject_height_letters.pgm",
+      "message": "not a PNM header: the height is not a decimal number: the byte 78 at 6 follows \"1\""
+    },
+    {
+      "test": "pnm_reject_comment_magic",
+      "input": "pnm_reject_comment_magic.pgm",
+      "message": "not a PNM header: a comment follows the magic without whitespace between them, which readers of PNM files read in two ways"
+    },
+    {
+      "test": "pnm_reject_comment_maxval",
+      "input": "pnm_reject_comment_maxval.pgm",
+      "message": "not a PNM header: a comment follows the maxval without whitespace between them, which readers of PNM files read in two ways"
+    },
+    {
+      "test": "pnm_reject_header_cut",
+      "input": "pnm_reject_header_cut.pgm",
+      "message": "not a PNM header: the file ends before its header does"
+    },
+    {
+      "test": "pnm_reject_comment_open",
+      "input": "pnm_reject_comment_open.pgm",
+      "message": "not a PNM header: the file ends before its header does"
+    },
+    {
+      "test": "pnm_reject_header_long",
+      "input": "pnm_reject_header_long.pgm",
+      "message": "not a PNM header: it does not end within the file's first 1048576 bytes"
+    },
+    {
+      "test": "pnm_reject_raster_short",
+      "input": "pnm_reject_raster_short.pgm",
+      "message": "the 4-byte raster at 11 is outside the 14-byte file"
+    },
+    {
+      "test": "pnm_reject_raster_huge",
+      "input": "pnm_reject_raster_huge.ppm",
+      "message": "the 11068046444115050504557742690310-byte raster at 45 is outside the 46-byte file"
+    },
+    {
+      "test": "pnm_reject_two_images",
+      "input": "pnm_reject_two_images.pgm",
+      "message": "another image follows the first, at 12: a file of several images is not supported"
+    },
+    {
+      "test": "pnm_reject_two_formats",
+      "input": "pnm_reject_two_formats.ppm",
+      "message": "another image follows the first, at 14: a file of several images is not supported"
+    }
+  ]
+}

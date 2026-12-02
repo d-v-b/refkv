@@ -214,6 +214,7 @@ From [§1](#1-three-kinds-of-information), [§4](#4-numeric-metadata-as-arrays) 
 | NRRD | every field (its descriptor as text), every key/value pair and comment; the data type, encoding, byte order, each axis's image axis, whether the orientation is applied | none | none |
 | ENVI | every field of the header (its value as text) and every comment; the data type, interleave, byte order, compression and the data file's key | none | none |
 | MRC | the header; the kind of file, the data type, whether the axis map is applied, the voxel size; the extended header by reference | none | none |
+| PNM | the header: the magic, the width, the height, the maxval and every comment | none | none |
 | LIF | the version | none | none; each image's element, memory block, dimensions and channels (and a tile's stage position) on its image group; the XML header and every block by reference |
 | MP4 | the brands, the movie's timescale and duration, and every track (its handler, codec, and why it is not zarrified when it is not); each track's timescale, edit list, size or sample rate, and the SPS's profile and level, on its group | none | each track's samples, by reference; the boxes and their tables stay in the file's bytes |
 | MP3 | the stream's parameters (version, sample rate, channels, frames, bitrate), the Xing or Info frame's counts and LAME fields, the ID3v1 tag's fields; the ID3v2 and APE tags, and every frame, by reference | none | none |

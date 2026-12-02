@@ -189,6 +189,14 @@ class OmeZarrStore(Store):
 
 
 @dataclass(frozen=True)
+class PnmSource(Source):
+    """PNM (Netpbm): a file the `pnm` profile reads, its first bytes untested (`Source` lists
+    its read options)."""
+
+    profile: ClassVar[str] = "pnm"
+
+
+@dataclass(frozen=True)
 class PrecomputedStore(Store):
     """Neuroglancer precomputed: a store the `precomputed` profile reads, its root's keys
     untested (`Store` lists its read options)."""
@@ -300,6 +308,7 @@ CLASSES: dict[str, type[Source | Store]] = {
     "NpySource": NpySource,
     "NrrdSource": NrrdSource,
     "OmeZarrStore": OmeZarrStore,
+    "PnmSource": PnmSource,
     "PrecomputedStore": PrecomputedStore,
     "QptiffSource": QptiffSource,
     "SafeSource": SafeSource,
@@ -336,6 +345,7 @@ __all__ = [
     "NpySource",
     "NrrdSource",
     "OmeZarrStore",
+    "PnmSource",
     "PrecomputedStore",
     "QptiffSource",
     "SafeSource",
