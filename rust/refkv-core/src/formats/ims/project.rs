@@ -263,7 +263,10 @@ pub fn project(ir: &Ir, description: &Description, planned: Plan, url: &str) -> 
             // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#78-chunk-references>)
             let trim = level.trim;
             let parts = (trim > 0).then(|| vec![Part::Src(start, length.saturating_sub(trim))]);
-            refs.chunk(k, start, length, form, parts)?;
+            match parts {
+                Some(parts) => refs.chunk(k, parts)?,
+                None => refs.element(k, start, length, form)?,
+            }
             count += 1;
         }
     }

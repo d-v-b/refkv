@@ -34,14 +34,13 @@ pub struct Plan {
     pub unpresented: Vec<&'static str>,
 }
 
-/// A presented tensor: its `path`, `index` (its position in the header), `data` (its data
-/// element), `offset` and `length` (its bytes, from the file's start), `dtype`, Zarr `data_type`,
+/// A presented tensor: its `path`, `index` (its position in the header), `offset` and
+/// `length` (its bytes, from the file's start), `dtype`, Zarr `data_type`,
 /// element `bits`, `fill` value and `shape`.
 #[derive(Clone, Debug)]
 pub struct PlannedArray {
     pub path: String,
     pub index: usize,
-    pub data: Option<u32>,
     pub offset: u64,
     pub length: u64,
     pub dtype: String,
@@ -90,13 +89,11 @@ fn groups_of(path: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The plan of a file (or of a shard) whose header the description `header` gives (§8.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>), with
-/// its `elements`.
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>).
 pub fn plan(header: &Description) -> crate::error::Res<Plan> {
     let r = rules();
     let n_header = header.header_length;
     let tensors = &header.tensors;
-    let data = &header.elements.tensors;
     let mut paths: Vec<Result<String, &'static str>> = tensors.iter().map(|t| tensor_path(&t.name)).collect();
     // a path that is another's group is no array's
     let held: BTreeSet<String> = paths.iter().filter_map(|p| p.as_deref().ok()).flat_map(groups_of).map(str::to_string).collect();
@@ -125,7 +122,7 @@ pub fn plan(header: &Description) -> crate::error::Res<Plan> {
                 let ty = r.entry("types", dtype).ok_or_else(|| Error::internal(format!("an unknown data type {dtype}")))?;
                 let [begin, end] = t.data_offsets;
                 arrays.push(PlannedArray {
-                    path: p.clone(), index: i, data: data.get(i).copied().flatten(), offset: 8 + n_header + begin,
+                    path: p.clone(), index: i, offset: 8 + n_header + begin,
                     length: end - begin, dtype: dtype.to_string(), data_type: ty["dtype"].clone(), bits: ty["bits"].as_u64().unwrap_or(0),
                     fill: ty["fill"].clone(), shape: t.shape.clone(),
                 });

@@ -182,7 +182,7 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
                     return Err(Error::internal(format!("no element {el}")));
                 };
                 let coords = axes.iter().map(|a| along(a, [ti, if samples > 1 { 0 } else { ci }, zi, y, x]));
-                refs.chunk(key(&format!("{path}/{l}/c/"), coords), start, length, 0, Some(vec![Part::Obj(key_ets.clone(), start, length)]))?;
+                refs.chunk(key(&format!("{path}/{l}/c/"), coords), vec![Part::Obj(key_ets.clone(), start, length)])?;
                 chunks += 1;
             }
             summary = json!({"name": name, "kind": "stack", "source": "tiles", "id": stack.map(|s| s.id), "dataType": data_type, "samples": samples, "codec": codec,
@@ -236,8 +236,7 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
             } else {
                 parts = crate::formats::vsi::tiff::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
             }
-            let [_, start, length] = strips[0];
-            refs.chunk(key(&format!("{path}/0/c/"), vec![0; axes.len()]), start, length, 0, Some(parts))?;
+            refs.chunk(key(&format!("{path}/0/c/"), vec![0; axes.len()]), parts)?;
             summary = json!({"name": name, "kind": if stack.is_some() { "stack" } else { "macro" }, "source": "ifd", "id": stack.map(|s| s.id), "dataType": data_type, "samples": samples, "codec": if compression == 7 { "jpeg" } else { "raw" },
                              "axes": axes, "levels": [[w, h]], "chunks": 1});
             count = 1;

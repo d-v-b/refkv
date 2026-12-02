@@ -35,8 +35,6 @@ pub struct Image {
     pub data_type: &'static str,
     pub interleave: String,
     pub compression: &'static str,
-    /// the data's (start, length) in the data file
-    pub data_range: (u64, u64),
     /// the root's source metadata (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#51-the-root>)
     pub own: J,
     /// the array's document, `0/zarr.json` (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>),
@@ -122,7 +120,7 @@ pub fn image(d: &Description) -> crate::error::Res<Image> {
     own.insert("data_file".into(), json!(data_key));
     let header_key = d.header_file.key.clone();
     Ok(Image {
-        shape, chunk_shape, data_type, interleave: interleave.to_string(), compression, data_range: (start, length),
+        shape, chunk_shape, data_type, interleave: interleave.to_string(), compression,
         own: J::Object(own), array, chunks, header_key, data_key,
     })
 }
@@ -136,10 +134,9 @@ pub fn project(ir: &Ir, img: &Image, url: &str) -> crate::error::Res<Out> {
     out.json("zarr.json", &root_json(ome, "envi", &object_url(url, &img.header_key), Some(img.own.clone())));
     out.json("0/zarr.json", &img.array);
 
-    let (start, length) = img.data_range;
     let mut refs = Refs::new(ir, out);
     for (coords, (offset, len)) in &img.chunks {
-        refs.chunk(key("0/c/", *coords), start, length, 0, Some(vec![Part::Obj(img.data_key.clone(), *offset, *len)]))?;
+        refs.chunk(key("0/c/", *coords), vec![Part::Obj(img.data_key.clone(), *offset, *len)])?;
     }
     let mut out = refs.out;
     for k in out.entries.iter().map(|e| &e.0).chain(out.refs.iter().map(|r| &r.0)) {

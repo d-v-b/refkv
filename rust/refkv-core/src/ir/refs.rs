@@ -157,13 +157,14 @@ impl<'a> Refs<'a> {
         Ok(())
     }
 
-    /// The chunk `key` is the element at [start, start + length): its recipe (form
-    /// `form`), or `parts` of it.
-    pub fn chunk(&mut self, key: String, start: u64, length: u64, form: u32, parts: Option<Vec<Part>>) -> crate::error::Res<()> {
-        let parts = match parts {
-            Some(p) => p,
-            None => self.parts(start, length, form)?,
-        };
+    /// The chunk `key` is the element at [start, start + length), read by the recipe of form `form`.
+    pub fn element(&mut self, key: String, start: u64, length: u64, form: u32) -> crate::error::Res<()> {
+        let parts = self.parts(start, length, form)?;
+        self.chunk(key, parts)
+    }
+
+    /// The chunk `key` is `parts`.
+    pub fn chunk(&mut self, key: String, parts: Vec<Part>) -> crate::error::Res<()> {
         self.charge_ranges(&parts)?;
         let parts = self.placed(parts);
         if payload_size(&parts) > MAX_PAYLOAD {
@@ -213,20 +214,20 @@ mod tests {
     fn references_name_recipes_and_charge_repeats() {
         let ir = ir(100);
         let mut refs = Refs::new(&ir, Out::new("u"));
-        refs.chunk("a".into(), 10, 20, 0, None).unwrap();
-        refs.chunk("b".into(), 10, 20, 0, Some(vec![Part::Src(10, 5)])).unwrap();
-        refs.chunk("c".into(), 10, 20, 0, None).unwrap();
+        refs.element("a".into(), 10, 20, 0).unwrap();
+        refs.chunk("b".into(), vec![Part::Src(10, 5)]).unwrap();
+        refs.element("c".into(), 10, 20, 0).unwrap();
         // "b" names other bytes of the element, "c" the same ranges as "a": a repeat
-        refs.chunk("d".into(), 0, 4, 0, Some(vec![Part::Src(10, 5)])).unwrap();
-        // "d" names "b"'s ranges, from another element: a repeat too
+        refs.chunk("d".into(), vec![Part::Src(10, 5)]).unwrap();
+        // "d" names "b"'s ranges: a repeat too
         assert_eq!(refs.spent, [4, 2]);
         let whole = vec![Part::Src(14, 16), Part::Src(10, 2), Part::Data(1, 0, 4)];
         assert_eq!(refs.out.refs, vec![("a".into(), whole.clone()), ("b".into(), vec![Part::Src(10, 5)]), ("c".into(), whole),
                                        ("d".into(), vec![Part::Src(10, 5)])]);
         assert_eq!(refs.out.data, vec![b"tail".to_vec()]);
         // a chunk of an object's ranges, named again, is a repeat too
-        refs.chunk("e".into(), 0, 4, 0, Some(vec![Part::Obj("x".into(), 1, 2)])).unwrap();
-        refs.chunk("f".into(), 0, 4, 0, Some(vec![Part::Obj("x".into(), 1, 2)])).unwrap();
+        refs.chunk("e".into(), vec![Part::Obj("x".into(), 1, 2)]).unwrap();
+        refs.chunk("f".into(), vec![Part::Obj("x".into(), 1, 2)]).unwrap();
         assert_eq!(refs.spent, [6, 3]);
     }
 
@@ -337,9 +338,9 @@ mod tests {
         let mut refs = Refs::new(&ir, Out::new("u"));
         assert_eq!(refs.limits[0], (1 << 22) + 400);
         refs.limits[0] = 2;
-        refs.chunk("a".into(), 0, 8, 0, None).unwrap();
-        refs.chunk("b".into(), 8, 8, 0, None).unwrap();
-        assert_eq!(refs.chunk("c".into(), 16, 8, 0, None), Err(Error::budget("more than 2 refs")));
+        refs.element("a".into(), 0, 8, 0).unwrap();
+        refs.element("b".into(), 8, 8, 0).unwrap();
+        assert_eq!(refs.element("c".into(), 16, 8, 0), Err(Error::budget("more than 2 refs")));
     }
 
     #[test]
@@ -348,9 +349,9 @@ mod tests {
         let mut refs = Refs::new(&ir, Out::new("u"));
         assert_eq!(refs.limits[1], 1 << 20);
         refs.limits[1] = 1;
-        refs.chunk("a".into(), 0, 8, 0, None).unwrap();
-        refs.chunk("b".into(), 0, 8, 0, None).unwrap();
-        assert_eq!(refs.chunk("c".into(), 0, 8, 0, None), Err(Error::budget("more than 1 repeats")));
+        refs.element("a".into(), 0, 8, 0).unwrap();
+        refs.element("b".into(), 0, 8, 0).unwrap();
+        assert_eq!(refs.element("c".into(), 0, 8, 0), Err(Error::budget("more than 1 repeats")));
     }
 
     #[test]
@@ -358,6 +359,6 @@ mod tests {
         let ir = ir(1 << 40);
         let mut refs = Refs::new(&ir, Out::new("u"));
         let parts = (0..8192).map(|k| Part::Src(k << 30, 1 << 20)).collect();
-        assert_eq!(refs.chunk("k".into(), 0, 8, 0, Some(parts)), Err(Error::rejected("k: a reference payload of more than 65519 bytes")));
+        assert_eq!(refs.chunk("k".into(), parts), Err(Error::rejected("k: a reference payload of more than 65519 bytes")));
     }
 }

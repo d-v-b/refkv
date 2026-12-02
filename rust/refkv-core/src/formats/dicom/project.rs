@@ -40,7 +40,7 @@ fn palette(refs: &mut Refs, p: &Palette, endian: &str) -> crate::error::Res<()> 
     refs.out.json("palette/zarr.json", &array_json(&[3, entries], data_type, json!([1, entries]), json!([bytes_codec(cell, endian)]), &["c", "i"]));
     for (k, &table) in p.tables.iter().enumerate() {
         let (start, length) = (table, entries * cell);
-        refs.chunk(format!("palette/c/{k}/0"), start, length, 0, Some(vec![Part::Src(start, length)]))?;
+        refs.chunk(format!("palette/c/{k}/0"), vec![Part::Src(start, length)])?;
     }
     Ok(())
 }
@@ -218,7 +218,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
             mine.push(members[at]);
             at += 1;
         }
-        let (_, start, length, form) = *mine.first().ok_or_else(|| Error::internal(format!("frame {f} has no data element")))?;
+        let (_, start, length, _) = *mine.first().ok_or_else(|| Error::internal(format!("frame {f} has no data element")))?;
         let mut ranges: Vec<(u64, u64)> = mine.iter().map(|m| (m.1, m.2)).collect();
         let (row, col) = if whole_slide { (f / across, f % across) } else { (0, 0) };
         let samples = if planar { 3 } else { 1 };
@@ -244,7 +244,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
                 a if a == fa => f,
                 _ => 0,
             });
-            refs.chunk(key("0/c/", coords), start, length, form, Some(parts))?;
+            refs.chunk(key("0/c/", coords), parts)?;
         }
     }
     if let Some(p) = &d.palette {

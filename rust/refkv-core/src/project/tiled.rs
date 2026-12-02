@@ -140,7 +140,11 @@ pub fn plane(refs: &mut Refs, prefix: &str, e: Option<u64>, per: u64, across: u6
     for (k, start, length, form) in members {
         let (s, j) = (k / per, k % per);
         let (row, col) = (j / across, j % across);
-        refs.chunk(key(prefix, coords(s, row, col)), start, length, form, parts(k, row, start, length))?;
+        let name = key(prefix, coords(s, row, col));
+        match parts(k, row, start, length) {
+            Some(parts) => refs.chunk(name, parts)?,
+            None => refs.element(name, start, length, form)?,
+        }
     }
     Ok(())
 }

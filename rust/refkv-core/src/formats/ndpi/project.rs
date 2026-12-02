@@ -57,7 +57,7 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
                 // (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
                 &NdpiPlane::Jpegxr { tw, th, strip, length, tiles, .. } => {
                     match tiles {
-                        None => refs.chunk(format!("{at}0/0"), strip, length, 0, Some(vec![Part::Src(strip, length)]))?,
+                        None => refs.chunk(format!("{at}0/0"), vec![Part::Src(strip, length)])?,
                         Some(tiles) => {
                             let across = w.div_ceil(tw);
                             let per = across * h.div_ceil(th);
@@ -78,11 +78,11 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
                         }
                         None => vec![Part::Src(strip, length)],
                     };
-                    refs.chunk(format!("{at}0/0"), strip, length, 0, Some(parts))?;
+                    refs.chunk(format!("{at}0/0"), parts)?;
                     [3, h, w]
                 }
-                NdpiPlane::Jpeg { strip, length, grid: Some(grid), starts, high, .. } => {
-                    let (strip, length) = (*strip, *length);
+                NdpiPlane::Jpeg { length, grid: Some(grid), starts, high, .. } => {
+                    let length = *length;
                     let starts = values(ir, starts.as_ref()).ok_or_else(|| Error::internal("no McuStarts in the IR"))?;
                     let high = values(ir, high.as_ref());
                     let g = Grid::from_planned(grid, combine(starts, high.as_deref()), length);
@@ -93,7 +93,7 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
                     for u in 0..down {
                         for v in 0..across {
                             let parts = g.parts(u, v, g.b, &before, &sof, &after);
-                            refs.chunk(format!("{at}{u}/{v}"), strip, length, 0, Some(parts))?;
+                            refs.chunk(format!("{at}{u}/{v}"), parts)?;
                         }
                     }
                     g.chunk_shape()

@@ -152,9 +152,9 @@ pub fn pcm_parts(a: u64, b: u64, frame: u64, runs: &[(u64, u64)], at: &mut (usiz
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>, §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>), its `count` samples
 /// the IR's elements from `first` on, presented at `pts` with the sync samples `sync`: each chunk's
-/// length along the pictures' axis, with its first presented picture's range and its
-/// `refkv.stream` parts; and the pictures in presentation order, by decode index.
-pub fn video_chunks(ir: &Ir, pts: &[i64], sync: &[u64], first: usize, count: usize, chunk: u64) -> crate::error::Res<(Vec<(u64, (u64, u64), Vec<Part>)>, Vec<usize>)> {
+/// length along the pictures' axis, with its `refkv.stream` parts; and the pictures in presentation
+/// order, by decode index.
+pub fn video_chunks(ir: &Ir, pts: &[i64], sync: &[u64], first: usize, count: usize, chunk: u64) -> crate::error::Res<(Vec<(u64, Vec<Part>)>, Vec<usize>)> {
     if pts.len() != count || first + count > ir.len() || sync.iter().any(|&s| s as usize >= count) {
         return Err(Error::internal("a video track's samples are not its tables'"));
     }
@@ -180,7 +180,7 @@ pub fn video_chunks(ir: &Ir, pts: &[i64], sync: &[u64], first: usize, count: usi
                 (o, len, pos)
             })
             .collect();
-        chunks.push((len, sample(order[a]), stream_parts(&units)));
+        chunks.push((len, stream_parts(&units)));
     }
     Ok((chunks, order))
 }
@@ -640,7 +640,6 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
         let id = t.id;
         let dir = format!("tracks/{id}");
         let format = c.format();
-        let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a sample has no form"))?;
         let sample = |j: usize| (ir.start[first + j], ir.len[first + j]);
         let chunks;
         let chunk;
@@ -663,9 +662,10 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
                 };
                 refs.out.json(&format!("{dir}/pictures/zarr.json"), &doc);
                 let tail = if channels == 1 { "0/0" } else { "0/0/0" };
+                let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a sample has no form"))?;
                 for (q, &d) in order.iter().enumerate() {
                     let (o, len) = sample(d);
-                    refs.chunk(format!("{dir}/pictures/c/{q}/{tail}"), o, len, form, None)?;
+                    refs.element(format!("{dir}/pictures/c/{q}/{tail}"), o, len, form)?;
                 }
                 time_array(&mut refs.out, &dir, &order, pts);
             }
@@ -691,8 +691,10 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
                 for q in 0..chunks as u64 {
                     let (a, b) = (q * chunk, ((q + 1) * chunk).min(frames));
                     let parts = pcm_parts(a, b, frame, &runs, &mut at);
-                    let Some(&Part::Src(o, len)) = parts.first() else { return Err(Error::internal("a PCM chunk has no bytes")) };
-                    refs.chunk(format!("{dir}/samples/c/{q}/0"), o, len, form, Some(parts))?;
+                    if parts.is_empty() {
+                        return Err(Error::internal("a PCM chunk has no bytes"));
+                    }
+                    refs.chunk(format!("{dir}/samples/c/{q}/0"), parts)?;
                 }
             }
             Coding::Video { width, height, data_type, chroma, setup, .. } => {
@@ -715,8 +717,8 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
                     refs.out.json(&format!("{dir}/{p}/zarr.json"), &doc);
                 }
                 chunks = lengths.len();
-                for (q, (_, (o, len), parts)) in cut.into_iter().enumerate() {
-                    refs.chunk(format!("{dir}/y/c/{q}/0/0"), o, len, form, Some(parts.clone()))?;
+                for (q, (_, parts)) in cut.into_iter().enumerate() {
+                    refs.chunk(format!("{dir}/y/c/{q}/0/0"), parts.clone())?;
                     for &(p, _, _) in &planes[1..] {
                         refs.out.refs(&format!("{dir}/{p}/c/{q}/0/0"), parts.clone());
                     }
@@ -731,7 +733,7 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
                 let doc = array_json(&[count as u64 * spf, channels], "float32", json!([chunk * spf, channels]), stream_codec(format, setup.as_deref(), None), &["time", "channel"]);
                 refs.out.json(&format!("{dir}/samples/zarr.json"), &doc);
                 let sizes: Vec<u64> = (0..count).map(|j| sample(j).1).collect();
-                chunks = audio::chunks(&mut refs, ir, &format!("{dir}/samples"), first, count, chunk as usize, spf, form, |a| audio_lead(a, format, spf, &sizes))?;
+                chunks = audio::chunks(&mut refs, ir, &format!("{dir}/samples"), first, count, chunk as usize, spf, |a| audio_lead(a, format, spf, &sizes))?;
             }
         }
         let frames = match c {

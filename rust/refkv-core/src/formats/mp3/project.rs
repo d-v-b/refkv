@@ -97,9 +97,8 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let shape = [samples, channels];
     let array = array_json(&shape, "float32", json!([per_chunk as u64 * spf, channels]), json!([{"name": "refkv.stream", "configuration": {"format": "mp3"}}]), &["time", "channel"]);
     out.json(&format!("{ARRAY}/zarr.json"), &array);
-    let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a frame has no form"))?;
     let mut refs = Refs::new(ir, out);
-    let chunks = audio::chunks(&mut refs, ir, ARRAY, first, count, per_chunk, spf, form, |a| leads[a / per_chunk])?;
+    let chunks = audio::chunks(&mut refs, ir, ARRAY, first, count, per_chunk, spf, |a| leads[a / per_chunk])?;
     let mut out = refs.out;
     let tags: Vec<&str> = [("id3v2", has_id3v2), ("id3v1", d.id3v1.is_some()), ("ape", d.ape.is_some())]
         .into_iter()

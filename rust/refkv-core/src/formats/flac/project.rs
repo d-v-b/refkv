@@ -109,13 +109,12 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let codecs = json!([{"name": "refkv.stream", "configuration": {"format": "flac", "setup": base64(&setup(streaminfo))}}]);
     let array = array_json(&[samples, channels], dtype, json!([block, channels]), codecs, &["time", "channel"]);
     out.json(&format!("{ARRAY}/zarr.json"), &array);
-    let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a frame has no form"))?;
     let mut refs = Refs::new(ir, out);
     // each frame an inner chunk, a refkv.stream chunk of one frame; `per` frames a shard
     // (spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>)
     for j in 0..count {
         let (o, len) = (ir.start[first + j], ir.len[first + j]);
-        refs.chunk(format!("{ARRAY}/c/{j}/0"), o, len, form, Some(stream_parts(&[(o, len, 0)])))?;
+        refs.chunk(format!("{ARRAY}/c/{j}/0"), stream_parts(&[(o, len, 0)]))?;
     }
     refs.out.shard(ARRAY, &[per as u64, 1]);
     let shards = count.div_ceil(per);
@@ -135,8 +134,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
         refs.out.json(&format!("{path}/zarr.json"), &array_json(&[size], "uint8", json!([chunk]), json!([bytes_codec(1, "little")]), &["byte"]));
         for (c, k) in chunks {
             if let Chunk::Ranges(parts) = k {
-                // its own ranges, so no form's recipe is read (u32::MAX: none)
-                refs.chunk(format!("{path}/c/{}", c[0]), start, size, u32::MAX, Some(parts))?;
+                refs.chunk(format!("{path}/c/{}", c[0]), parts)?;
             }
         }
     }

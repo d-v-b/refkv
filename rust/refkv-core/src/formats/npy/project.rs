@@ -35,7 +35,7 @@ const CHUNK_BYTES: u64 = 1 << 20;
 /// A presented array as its declaration and its description give it: its header, parsed, and
 /// the data type its `descr` is presented as; its shape in storage order, and whether that is
 /// its header's reversed; and its data, the range of the source that holds it (of what a
-/// deflated member's stream inflates to) and its element's form.
+/// deflated member's stream inflates to).
 struct Presented {
     path: String,
     header: Header,
@@ -43,7 +43,6 @@ struct Presented {
     stored: Vec<u64>,
     reversed: bool,
     data: (u64, u64),
-    form: u32,
     deflate: Option<Deflated>,
 }
 
@@ -102,9 +101,9 @@ fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error
         let next = key as usize + 1;
         (next < ir.len() && ir.parent[next] == ir.parent[key as usize] && ir.names.get(ir.name[next]) == "data").then_some(next as u32)
     };
-    let (data, form) = match described.unit[k].or_else(beside) {
-        Some(e) => ((ir.start[e as usize], ir.len[e as usize]), ir.form_id(e).unwrap_or(0)),
-        None => ((ir.start[key as usize] + ir.len[key as usize], 0), 0),
+    let data = match described.unit[k].or_else(beside) {
+        Some(e) => (ir.start[e as usize], ir.len[e as usize]),
+        None => (ir.start[key as usize] + ir.len[key as usize], 0),
     };
     // the bytes the header's shape and the declared type give, as the parser counts them (none
     // for an array of no elements, whatever its other axes): a unit of another length is not
@@ -124,9 +123,7 @@ fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error
         (d, Some(f)) => Some(Deflated { stream: (ir.start[d as usize], ir.len[d as usize]), crc: f.crc, size: f.size }),
         _ => return Err(Error::internal(format!("the array at {path} is in a derived space, and its description names no stream"))),
     };
-    // a deflated member's data is its stream's, not a recipe of the file's bytes
-    let form = if deflate.is_some() { 0 } else { form };
-    Ok(Presented { path: path.to_string(), header, dtype, stored, reversed: array.axes.is_some(), data, form, deflate })
+    Ok(Presented { path: path.to_string(), header, dtype, stored, reversed: array.axes.is_some(), data, deflate })
 }
 
 /// An array's shape, chunk shape and chunks (their coordinates in the array's axis order), and
@@ -258,9 +255,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
         // a chunk of rank 0 is `<path>/c` (formats/npy/spec.md §8.4
         // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>)
         let prefix = if c.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
-        // a deflated member's chunk is its stream, which its derived element is
-        let element = a.deflate.as_ref().map_or(a.data, |d| d.stream);
-        contiguous::emit(&mut refs, c.chunks, (element.0, element.1, a.form), copied, &[&prefix], |k| k, &mut zeros)?;
+        contiguous::emit(&mut refs, c.chunks, copied, &[&prefix], |k| k, &mut zeros)?;
     }
     let mut out = refs.out;
     let mut unpresented: BTreeMap<&str, u64> = BTreeMap::new();

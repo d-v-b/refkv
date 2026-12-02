@@ -199,7 +199,6 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     let Plan { header_axes: nrrd_axes, axes, shape, stored, data_type, grid, chunks } = plan;
     let (item, encoding) = (a.item, a.encoding.as_str());
     let endian = a.endian.unwrap_or("little");
-    let (start, length) = (a.data.offset, a.data.bytes);
     let data_key = a.data_key.clone();
     let size_of = |x: &str| nrrd_axes.iter().position(|y| *y == x).map(|i| a.sizes[i]);
     let pos = |x: &str| stored.iter().position(|s| *s == x).unwrap_or(0);
@@ -264,7 +263,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
                     Part::Src(o, len) => Part::Obj(data_key.clone(), o, len),
                     other => other,
                 }).collect();
-                refs.chunk(k, start, length, 0, Some(parts))?;
+                refs.chunk(k, parts)?;
             }
             Chunk::Copy(o, len, pad) => {
                 let mut b = copied.get(&(o, len)).ok_or_else(|| Error::internal("a copied chunk's bytes were not read"))?.clone();
