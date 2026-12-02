@@ -112,6 +112,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(206, body, [("ETag", ETAG), ("Last-Modified", "Sunday, 06-Nov-94 08:49:37 GMT"), *cr])
         if p == "/wrongday":
             return self.send(206, body, [("ETag", ETAG), ("Last-Modified", "Mon, 06 Nov 1994 08:49:37 GMT"), *cr])
+        if p in {"/dupetag", "/dupelm", "/dupecr"}:  # a field repeated, with the same value
+            dupe = {"/dupetag": ("ETag", ETAG), "/dupelm": ("Last-Modified", LM), "/dupecr": cr[0]}[p]
+            return self.send(206, body, [*std, *cr, dupe])
         if p == "/nometa":
             return self.send(206, body, cr)
         return self.send(404)
@@ -195,6 +198,13 @@ class TestHTTP(unittest.TestCase):
         self.assertEqual(ar.get("k0", ("range", 0, 0)), b"")
         self.assertEqual(LOG, [])
         self.assertTrue(all(m != "HEAD" for m, _, _ in LOG))
+
+    def test_repeated_fields(self):
+        # a repeated Content-Range, ETag or Last-Modified field, even on an unpinned read
+        # (revision 8)
+        for path in ("/dupetag", "/dupelm", "/dupecr"):
+            with self.subTest(path=path):
+                self.fails(path)
 
     def test_size_pin_mismatch(self):
         self.fails("/obj", size=25)

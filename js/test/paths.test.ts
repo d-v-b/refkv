@@ -3,11 +3,10 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { each, fixture, ROOT } from "../src/paths_node.ts";
+import { each, fixture, rel, ROOT } from "../src/paths_node.ts";
 
 const root = fileURLToPath(ROOT);
 const python = (...args: string[]): string =>
@@ -17,7 +16,7 @@ test("each kind's files are tools/paths.py's, by the same names in the same orde
   const want: Record<string, [string, string][]> = JSON.parse(python("each"));
   assert.ok(Object.keys(want).length > 0);
   for (const [kind, files] of Object.entries(want)) {
-    const got = [...each(kind)].map(([name, url]): [string, string] => [name, relative(root, fileURLToPath(url))]);
+    const got = [...each(kind)].map(([name, url]): [string, string] => [name, rel(url)]);
     assert.deepEqual(got, files, kind);
   }
 });
@@ -25,6 +24,10 @@ test("each kind's files are tools/paths.py's, by the same names in the same orde
 test("a fixture by its key is where tools/paths.py puts it, a group's too", () => {
   for (const [dir, name] of [["tiff", "bilevel.tif"], ["dicom_series", "a/b"]]) {
     const at = python("fixtures", dir).trim();
-    assert.equal(relative(root, fileURLToPath(fixture(`${dir}/${name}`))), `${at}/${name}`);
+    assert.equal(rel(fixture(`${dir}/${name}`)), `${at}/${name}`);
   }
+});
+
+test("a URL outside the root has no path relative to it", () => {
+  assert.throws(() => rel(new URL("../outside", ROOT)), /is not inside the repository's root/);
 });

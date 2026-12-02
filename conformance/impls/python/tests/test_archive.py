@@ -349,6 +349,8 @@ class TestReadCLI(Base):
             [{"op": "get", "key": "a", "range": {"offset": -1}}],
             [{"op": "get", "key": "a", "range": {"offset": 1.0}}],
             {"op": "get", "key": "a"},
+            [{"op": "get", "key": "a", "range": {"offset": 2 ** 53}}],
+            [{"op": "get", "key": "a", "range": {"suffix": 2 ** 60}}],
         ]
         for q in bad:
             qp = self.put("q.json", json.dumps(q).encode())
@@ -356,6 +358,14 @@ class TestReadCLI(Base):
             self.assertNotEqual(r.returncode, 0, q)
         qp = self.put("q.json", b'[{"op":"get","key":"a","key":"b"}]')
         self.assertNotEqual(self.cli("read", p, qp).returncode, 0)
+        for lone in (b'[{"op":"get","key":"a\\ud800"}]', b'[{"op":"list","prefix":"\\udc00"}]'):
+            qp = self.put("q.json", lone)
+            self.assertNotEqual(self.cli("read", p, qp).returncode, 0, lone)
+        res = self.read_q(p, [{"op": "get", "key": "a", "range": {"offset": 2 ** 53 - 1}}])
+        self.assertEqual(res["results"][0]["value"], "")
+        # a list query's `key` is an unknown member, and ignored
+        res = self.read_q(p, [{"op": "list", "prefix": "a", "key": 5}, {"op": "list", "prefix": "", "key": "b"}])
+        self.assertEqual([r["keys"] for r in res["results"]], [["a"], ["a"]])
         res = self.read_q(p, [{"op": "get", "key": "a", "extra": 1, "range": {"offset": 0, "foo": 1}}])
         self.assertEqual(res["results"][0]["value"], "01")
 
@@ -399,9 +409,21 @@ class TestReaderErrors(Base):
 
     def test_cd_outside_file(self):
         data = bytearray(self.good([E("a", b"x")]))
-        eocd = len(data) - 44
-        struct.pack_into("<I", data, eocd + 16, len(data))  # cd offset beyond
+        z = len(data) - 44 - 20 - 56
+        struct.pack_into("<Q", data, z + 48, len(data))  # the zip64 record's cd offset beyond
         self.assertErr("archive", self.open, bytes(data))
+
+    def test_end_record_fields_ignored(self):
+        # the end record's counts, size and offset, whatever they hold, and the zip64 record's
+        # counts (spec/bindings/vzip.md §10.2)
+        for counts in (0, 7, 0xFFFF):
+            with self.subTest(counts=counts):
+                ar = self.open(self.good([E("a", b"x")], eocd_counts=counts))
+                self.assertEqual(ar.get("a"), b"x")
+        data = bytearray(self.good([E("a", b"x")]))
+        struct.pack_into("<HHII", data, len(data) - 44 + 8, 7, 9, 0xFFFFFFF0, 0x12345678)
+        struct.pack_into("<QQ", data, len(data) - 44 - 20 - 56 + 24, 0, 10 ** 9)
+        self.assertEqual(self.open(bytes(data)).get("a"), b"x")
 
     def test_cd_does_not_parse(self):
         data = self.good([E("a", b"x")], cd_extra=b"junk")
@@ -432,8 +454,23 @@ class TestReaderErrors(Base):
         for s in bad:
             self.assertErr("archive", self.open, self.good(sources_pb=s))
 
-    def test_zip64_locator_missing(self):
-        self.assertErr("archive", self.open, self.good(eocd_counts=0xFFFF))
+    def test_zip64_end_records_missing(self):
+        # an archive of revision 8 or earlier, which has none, however small (§10.2)
+        self.assertErr("archive", self.open, self.good(zip64=False))
+
+    def test_zip64_locator_not_adjacent(self):
+        data = self.good()
+        eocd = len(data) - 44
+        self.assertErr("archive", self.open, data[:eocd] + b"\0\0\0\0" + data[eocd:])
+
+    def test_zip64_record_bad(self):
+        data = self.good()
+        z, loc = len(data) - 44 - 20 - 56, len(data) - 44 - 20
+        for at, fmt, value in ((z, "<I", 0x06064B51), (z + 4, "<Q", 45), (loc + 8, "<Q", len(data) - 55)):
+            with self.subTest(at=at - z):
+                bad = bytearray(data)
+                struct.pack_into(fmt, bad, at, value)
+                self.assertErr("archive", self.open, bytes(bad))
 
     def test_page_index_malformed(self):
         recs = [E("a", b"1"), E("b", b"2")]
@@ -456,6 +493,7 @@ class TestReaderErrors(Base):
             pb.encode_cd_index([], [pb.encode_pinned(b"__vz__/sources", 0, 0, 0, 0)]),
             pb.encode_cd_index([], [pb.encode_pinned(b"a", 0, 0, 0, 1)]),
             pb.encode_cd_index([], [pb.encode_pinned(b"a", 10 ** 9, 0, 1, 0)]),
+            pb.encode_cd_index([], [pb.encode_pinned(b"a", 0, 0xFFFFFFFF, 1, 8)]),  # large, DEFLATE
         ]
         for idx in bad:
             with self.subTest(idx=idx):
@@ -483,8 +521,44 @@ class TestReaderErrors(Base):
         e = E("a", craft.deflate(b""), method=8, usize=0, extra=ref_extra(b""))
         self.assertErr("entry", self.open(self.good([e])).classify, "a")
 
+    def test_large_entries(self):
+        # both size fields all ones: the sizes are the block's first 16 bytes, then the offset if
+        # its field is all ones, and the body is 20 bytes further on (§10.1 rules 4 and 7, §10.2)
+        U = 0xFFFFFFFF
+        local = struct.pack("<HHQQ", 1, 16, 5, 5)
+        sizes = struct.pack("<HHQQ", 1, 16, 5, 5)
+        e = E("a", b"hello", usize=U, csize=U, extra=sizes, local_extra=local)
+        self.assertEqual(self.open(self.good([e])).get("a"), b"hello")
+        with_off = struct.pack("<HHQQQ", 1, 24, 5, 5, 0)
+        e = E("a", b"hello", usize=U, csize=U, offset=U, extra=with_off, local_extra=local)
+        ar = self.open(self.good([e]))
+        self.assertEqual(ar.get("a", ("range", 1, 3)), b"el")
+        self.assertEqual(ar.classify("a"), "bytes")
+
+    def test_entry_large_without_sizes(self):
+        U = 0xFFFFFFFF
+        for extra in (b"", struct.pack("<HHQ", 1, 8, 5)):
+            with self.subTest(extra=extra):
+                self.assertErr("entry", self.open(self.good([E("a", b"x", usize=U, csize=U, extra=extra)])).get, "a")
+
+    def test_entry_large_without_offset(self):
+        U = 0xFFFFFFFF
+        e = E("a", b"x", usize=U, csize=U, offset=U, extra=struct.pack("<HHQQ", 1, 16, 1, 1))
+        self.assertErr("entry", self.open(self.good([e])).get, "a")
+
+    def test_entry_large_deflate(self):
+        U = 0xFFFFFFFF
+        e = E("a", craft.deflate(b"x"), method=8, usize=U, csize=U, extra=struct.pack("<HHQQ", 1, 16, 1, 3))
+        self.assertErr("entry", self.open(self.good([e])).classify, "a")
+
+    def test_entry_large_reference(self):
+        U = 0xFFFFFFFF
+        e = E("a", b"", usize=U, csize=U, extra=struct.pack("<HHQQ", 1, 16, 0, 0) + ref_extra(b""))
+        self.assertErr("entry", self.open(self.good([e])).classify, "a")
+
     def test_entry_zip64_rules(self):
         self.assertErr("entry", self.open(self.good([E("a", b"x", csize=0xFFFFFFFF)])).get, "a")
+        self.assertErr("entry", self.open(self.good([E("a", b"x", usize=0xFFFFFFFF)])).get, "a")
         self.assertErr("entry", self.open(self.good([E("a", b"x", offset=0xFFFFFFFF)])).get, "a")
         short = struct.pack("<HHI", 1, 4, 0)
         self.assertErr("entry", self.open(self.good([E("a", b"x", offset=0xFFFFFFFF, extra=short)])).get, "a")
@@ -551,6 +625,53 @@ class TestReaderErrors(Base):
                 self.assertEqual(ar.classify("r"), "reference")
                 self.assertErr("payload", ar.get, "r", ("range", 0, 0))
                 self.assertErr("request", ar.get, "r", ("range", 1, 0))
+
+    def test_literal_with_crc32c(self):
+        pl = pb.encode_range(data=b"A") + bytes.fromhex("3000")  # field 6, crc32c 0
+        ar = self.open(self.good([E("r", b"", extra=ref_extra(pl))]))
+        self.assertErr("payload", ar.get, "r", ("range", 0, 0))
+
+    def test_crc32c(self):
+        # the check value (RFC 3720 §B.4), and a source range with a crc32c, read whole and checked
+        # before any byte of a window is returned (spec/refkv.md §4.2, §6.3)
+        self.assertEqual(reader.crc32c(b"123456789"), 0xE3069283)
+        self.assertEqual(reader.crc32c(b""), 0)
+
+        def with_crc(crc):
+            return range_payload(0, 2, 5) + b"\x30" + pb.enc_varint(crc)
+
+        ar = self.open(self.good([E("r", b"", extra=ref_extra(with_crc(reader.crc32c(b"23456"))))]))
+        self.assertEqual(ar.get("r"), b"23456")
+        self.assertEqual(ar.get("r", ("range", 1, 3)), b"34")
+        self.assertEqual(ar.get("r", ("range", 9, 9)), b"")
+
+    def test_crc32c_mismatch(self):
+        ar = self.open(self.good([E("r", b"", extra=ref_extra(range_payload(0, 2, 5) + b"\x30\x01"))]))
+        self.assertErr("resolution", ar.get, "r", ("range", 0, 1))
+
+    def test_too_many_sources(self):
+        src = pb.encode_source_table([pb.encode_source("data", b"x")] * 3)
+        limit = reader.MAX_SOURCES
+        reader.MAX_SOURCES = 2
+        try:
+            self.assertErr("archive", self.open, self.good(sources_pb=src))
+        finally:
+            reader.MAX_SOURCES = limit
+
+    def test_too_many_reads(self):
+        # more reads of url sources than a get may make: a request error before any is read
+        src = pb.encode_source_table([pb.encode_source("url", "nonexistent.bin")])
+        parts = [pb.encode_range(0, 0, 1)] * (reader.MAX_READS + 1)
+        ar = self.open(self.good([E("r", b"", extra=ref_extra(pb.encode_concat(parts), 0x7A77))], sources_pb=src))
+        self.assertErr("request", ar.get, "r")
+        self.assertErr("resolution", ar.get, "r", ("range", 0, reader.MAX_READS))
+
+    def test_too_many_bytes(self):
+        # a range with a crc32c is fetched and built from whole, whatever the window
+        src = pb.encode_source_table([pb.encode_source("url", "nonexistent.bin")])
+        pl = range_payload(0, 0, reader.MAX_BYTES + 1) + b"\x30\x01"
+        ar = self.open(self.good([E("r", b"", extra=ref_extra(pl))], sources_pb=src))
+        self.assertErr("request", ar.get, "r", ("range", 0, 1))
 
     def test_literal_zero_explicit(self):
         pl = bytes.fromhex("0800 1800 2000 2a0141".replace(" ", ""))

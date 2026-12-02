@@ -5,7 +5,7 @@ mod common;
 
 use common::{fixtures_dir, rebuilt};
 use refkv_core::ir::check;
-use refkv_core::formats::hdf5::file::H5jParser;
+use refkv_core::formats::h5j::H5jParser;
 
 // one test per case of formats/h5j/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
@@ -28,7 +28,7 @@ fn a_channel_s_mp4_file_takes_the_place_of_its_data() {
         assert_eq!(rebuilt(ir, &data), data, "{name}");
         // every channel whose MP4 file reads is grafted, presented or not: its track's first sample
         // is an element of the channel's dataset
-        for c in &file.h5j.as_ref().unwrap().channels {
+        for c in &refkv_core::formats::h5j::own(file).unwrap().unwrap().channels {
             let Some(mp4) = &c.mp4 else { continue };
             for t in &mp4.tracks {
                 let first = t.elements.first.unwrap() as usize;

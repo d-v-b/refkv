@@ -1,8 +1,9 @@
-# The Python implementation of the archive spec of revision 7
+# The Python implementation of the archive spec, written from revision 7
 # (<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md>, the tag history/vzip-spec-r7;
-# Python 3.12, standard library only).
-# Its URI resolution follows revision 12 (spec/refkv.md, "Source table"
-# <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
+# Python 3.12, standard library only). Its reader follows revision 12 (spec/bindings/vzip.md
+# <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md>, spec/refkv.md
+# <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md>) but for the reader policy's schemes and
+# hosts, and its writer writes revision 11's zip64 end records (vzip_impl/reader.py, writer.py).
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 

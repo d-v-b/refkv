@@ -1,7 +1,8 @@
 # Independent implementations written by agents from the specifications
 # alone (see README.md): readers and writers of the archive spec of revision 7
 # (<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md>, the tag
-# history/vzip-spec-r7) in rust/, typescript/ and python/.
+# history/vzip-spec-r7) in rust/, typescript/ and python/, the Rust and Python
+# ones since brought to later revisions.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 

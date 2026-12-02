@@ -14,11 +14,16 @@ For every implementation:
   2. write: write every valid description, validate the archive structurally,
             and read it back with every implementation (a cross-read matrix);
   3. reject: every invalid description must be rejected.
+
+The run fails (exit status 1) on any failure that `--known-gaps FILE` does not list, and on a gap
+listed there that no longer fails (`verdict`, which the phkv suite's runner shares); `just
+conformance` gives it known_gaps.json, beside this file.
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import shlex
 import shutil
@@ -176,6 +181,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--ref", default="uv run python -m refkv.vzip.cli --allow-private-hosts")
     ap.add_argument("--skip", action="append", default=[], help="skip descriptions by name")
+    ap.add_argument("--known-gaps", metavar="FILE", help=KNOWN_GAPS_HELP)
     args = ap.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -304,7 +310,7 @@ def main() -> int:
 
     (out / "report.json").write_text(json.dumps(report, indent=1, default=str))
     _summary(report, impls, out)
-    return 0
+    return verdict(report, Path(args.known_gaps) if args.known_gaps else None, out)
 
 
 def _summary(report: dict, impls: dict, out: Path) -> None:
@@ -355,6 +361,72 @@ def _summary(report: dict, impls: dict, out: Path) -> None:
                          + "; ".join(f"{k}={json.dumps(v)[:80]}" for k, v in d["by_impl"].items()))
     (out / "SUMMARY.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines[:4 + len(impls)]))
+
+
+
+# --known-gaps, as both runners (this one and conformance/phkv/run.py) describe it
+KNOWN_GAPS_HELP = (
+    "a JSON object of fnmatch patterns of failing case ids, each with its reason: failures that do not "
+    "make the run fail (a pattern that no longer matches one does). A pattern ID covers every failure of "
+    "the cases it matches, ID@KEY only their failing queries of keys that match KEY. The case ids are "
+    "read:<impl>:<vector>, cross:<writer>-><reader>:<description>, write:<impl>:<description> and "
+    "reject:<impl>:<case> (conformance/vzip/HARNESS.md, Known gaps)"
+)
+
+def failing(report: dict) -> dict[str, list[str | None]]:
+    """The cases that failed, by id (`read:ref:basic`, `cross:ref->js:basic`, `write:js:basic`...), each
+    with the keys of its failing queries (None for a failure that is no query's)."""
+    ids: dict[str, list[str | None]] = {}
+    for section in ("read", "cross"):
+        for k, v in report[section].items():
+            if v["failures"]:
+                ids[f"{section}:{k}"] = [f["query"].get("key") if isinstance(f["query"], dict) else None
+                                         for f in v["failures"]]
+    for k, v in report["write"].items():
+        if v["problems"]:
+            ids[f"write:{k}"] = [None]
+    for k, v in report["reject"].items():
+        if not v["ok"]:
+            ids[f"reject:{k}"] = [None]
+    return ids
+
+
+def _gap(pattern: str) -> tuple[str, str | None]:
+    """A known-gap pattern is `<case id glob>`, which covers every failure of the cases it matches, or
+    `<case id glob>@<key glob>`, which covers only their failing queries of such keys."""
+    case, _, key = pattern.partition("@")
+    return case, key or None
+
+
+def verdict(report: dict, known_path: Path | None, out: Path) -> int:
+    """Exit status: 1 for a failure that is not a known gap, or a known gap that no longer fails."""
+    ids = failing(report)
+    patterns = json.loads(known_path.read_text()) if known_path else {}
+    gaps = {p: _gap(p) for p in patterns}
+    used: set[str] = set()
+    why: dict[str, str] = {}
+    unexpected: list[str] = []
+    for i, keys in sorted(ids.items()):
+        for key in keys:
+            # every pattern that covers the failure is in use, so that one overlapping another is not stale
+            hits = [p for p, (case, k) in gaps.items() if fnmatch.fnmatch(i, case)
+                    and (k is None or (key is not None and fnmatch.fnmatch(key, k)))]
+            if not hits:
+                unexpected.append(i if key is None else f"{i} (query of {key!r})")
+            else:
+                used.update(hits)
+                why[i] = patterns[hits[0]]
+    unexpected = sorted(set(unexpected))
+    stale = [p for p in patterns if p not in used]
+    unexpected_ids = {u.split(" (")[0] for u in unexpected}
+    known = len(ids) - len(unexpected_ids)
+    lines = [f"{len(ids)} failing cases, {known} of them known gaps ({known_path or 'none given'})"]
+    lines += [f"UNEXPECTED {i}" for i in unexpected]
+    lines += [f"KNOWN {i}: {w}" for i, w in sorted(why.items())[:40]]
+    lines += [f"STALE known gap {p!r} (nothing it names fails now: remove it)" for p in stale]
+    (out / "VERDICT.md").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    return 1 if unexpected or stale else 0
 
 
 if __name__ == "__main__":

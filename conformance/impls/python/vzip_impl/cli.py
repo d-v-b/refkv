@@ -32,6 +32,16 @@ def _bad_constant(name):
     raise BadJSONError(f"invalid JSON constant {name}")
 
 
+def _number(kind):
+    """A JSON number of `kind` (int or float), which HARNESS.md bounds below 2^53 in magnitude."""
+    def parse(text):
+        v = kind(text)
+        if abs(v) >= 1 << 53:
+            raise BadJSONError(f"number {text} is 2^53 or more in magnitude")
+        return v
+    return parse
+
+
 def load_json(path):
     with open(path, "rb") as f:
         raw = f.read()
@@ -40,7 +50,8 @@ def load_json(path):
     except UnicodeDecodeError:
         raise BadJSONError("not UTF-8") from None
     try:
-        return json.loads(text, object_pairs_hook=_no_dupes, parse_constant=_bad_constant)
+        return json.loads(text, object_pairs_hook=_no_dupes, parse_constant=_bad_constant,
+                          parse_int=_number(int), parse_float=_number(float))
     except json.JSONDecodeError as e:
         raise BadJSONError(str(e)) from e
 
@@ -62,6 +73,11 @@ def parse_query(q):
             raise BadJSONError("list without a string prefix")
     elif "key" not in q or not isinstance(q["key"], str):
         raise BadJSONError(f"{op} without a string key")
+    target = q["prefix"] if op == "list" else q["key"]  # another member is unknown, and ignored
+    try:  # a lone surrogate is no Unicode string (HARNESS.md)
+        target.encode("utf-8")
+    except UnicodeEncodeError:
+        raise BadJSONError(f"{op} with a lone surrogate in its key or prefix") from None
     if "range" in q and op != "get":
         raise BadJSONError(f"range on {op}")
     req = ("whole",)
@@ -78,7 +94,7 @@ def parse_query(q):
                 raise BadJSONError("range numbers must be non-negative integers")
         name = {"start": "range", "offset": "offset", "suffix": "suffix"}[forms[0][0]]
         req = (name, *vals)
-    return op, q.get("key", q.get("prefix")), req
+    return op, target, req
 
 
 def run_query(ar, op, key, req):
