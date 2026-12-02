@@ -367,6 +367,7 @@ def test_left_out():
         (("rejected", "rejected: no"), ok("hdf5"), f"{never} hdf5; it rejected: rejected: no"),  # the rule of old
         (("rejected", "rejected: no"), ok(None, None), None),  # an output that declares no profile
         (("rejected", "rejected: no"), ok("hdf5", None), None),
+        (("rejected", "rejected: no"), ok("bogus", "bogus"), None),
         (crash, ok("zarr3", "zarr3"), f"{never} zarr3; it crashed: KeyError: 'zarr.json'"),
         (strips, ok("tiff", "tiff"), f"it lacks {compare.LACKS[0][2]}; it rejected: {strips[1]}"),
         (("ok", {}), ok("hdf5", "hdf5"), None),  # it reads the input
@@ -417,7 +418,10 @@ def test_undeclared():
     raw: tuple[str, object] = ("ok", {"entries": {"zarr.json": ("ranges", [])}})
     assert "not stored as a JSON document" in compare.undeclared({"py": raw})["py"]
     for attributes in ({compare.LEGACY_KEY: {"profile": "tiff"}}, {compare.CONVENTION_KEY: {"profile": ""}},
-                       {compare.CONVENTION_KEY: {"profile": "bogus"}}, {compare.CONVENTION_KEY: {}}):
+                       {compare.CONVENTION_KEY: {"profile": "bogus"}}, {compare.CONVENTION_KEY: {}},
+                       {compare.CONVENTION_KEY: {"profile": ["tiff"]}},
+                       *({compare.CONVENTION_KEY: {"profile": e["name"]}} for e in compare.REGISTRY
+                         if e["kind"] == "layout")):
         assert list(compare.undeclared({"py": ok({"attributes": attributes})})) == ["py"], attributes
 
 
@@ -445,6 +449,7 @@ def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypa
     assert code == 1
     assert re.search(r"^py +1 UNDECLARED$", said, re.MULTILINE)
     assert "      py: the root's attributes have no refkv_zarrified with a profile of the registry" in said
+    assert "      py: DIVERGES: ref rejected, this one ok" in said
     assert "left out" not in said
     with monkeypatch.context() as m:  # an input whose server failed, which only the reference did not read
         m.setattr(compare.Proxy, "unavailable", lambda _proxy, _url: "https://x.test/a: TimeoutError")
@@ -453,6 +458,11 @@ def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypa
         assert "1 inputs not compared: their server did not serve them (x.test)" in said
         assert re.search(r"^1 inputs, 1 with a divergence, a crash or an output that declares", said, re.MULTILINE)
         assert main("crash", "tiff")[0] == 0
+        assert "1 inputs not compared" in main("crash", "crash")[1]  # one input, though three verdicts
+        m.setattr(compare, "BUILTIN", {n: ("json", [sys.executable, str(fake), v])
+                                       for n, v in (("py", ""), ("web", "crash"))})
+        assert compare.main([str(tmp_path / "out"), "--fixtures", str(tmp_path / "in")]) == 1
+        assert "1 inputs not compared" in capsys.readouterr().out  # though its first verdict is UNDECLARED
     code, said = main("reject: unsupported compression 7", "tiff")
     assert code == 1
     assert "left out" not in said

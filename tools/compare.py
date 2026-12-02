@@ -140,7 +140,6 @@ BUILTIN = {
 # the frozen reference does not: every profile of the registry (formats/*/profile.json; a dataset
 # layout is no profile).
 IR_PROFILES = tuple(e["name"] for e in REGISTRY if e["kind"] != "layout")
-NAMES = frozenset(e["name"] for e in REGISTRY)
 SOURCE = SOURCE_NODE + "/"
 # The names the frozen reference writes, of the revisions it implements, and their translation.
 LEGACY_SOURCE = legacy.SOURCE_NODE + "/"
@@ -381,8 +380,9 @@ def run(impl: tuple[str, list[str]], url: str, out: Path) -> tuple[str, object]:
 
 
 def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -> dict:
-    """The verdict of each implementation on the input `item`, with its details. An output whose root declares
-    no profile is UNDECLARED, whatever else the input's comparison says of it (`undeclared`)."""
+    """The verdict of each implementation on the input `item`, with its details. An output, the reference's aside,
+    whose root declares no profile of the registry is UNDECLARED, whatever else the input's comparison says of it
+    (`undeclared`)."""
     name, url = item[:2]
     if "py-only" in item[2:]:  # past the browser's limit: every implementation but web
         impls = {k: v for k, v in impls.items() if k != "web"}
@@ -406,7 +406,7 @@ def undeclared(results: Mapping[str, tuple[str, object]]) -> dict[str, str]:
     (compare.py runs no layout plugin, whose output's root is the plugin's.)"""
     out = {}
     for n, (status, value) in results.items():
-        if n == "ref" or status != "ok" or profile(mapping(value), (CONVENTION_KEY,)) in NAMES:
+        if n == "ref" or status != "ok" or profile(mapping(value), (CONVENTION_KEY,)) in IR_PROFILES:
             continue
         root: Any = mapping(mapping(value)["entries"]).get("zarr.json")
         out[n] = ("the archive has no root zarr.json, which would declare the profile" if root is None else
@@ -473,9 +473,10 @@ def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, serve
     status, message = ref[0], (str(ref[1]).strip().splitlines() or [""])[-1]  # of a crash, its traceback's end
     if status not in ("rejected", "crashed") or not others or any(s != "ok" for s, _ in others):
         return None
+    if undeclared({str(i): other for i, other in enumerate(others)}):  # no reading of the input with a profile
+        return None
     profiles = {profile(mapping(value)) for _, value in others}
-    # (an output that declares no profile, None, is no reading of the input with one: `undeclared` fails it)
-    unknown = not profiles & {*REFERENCE_REVISIONS, None}
+    unknown = not profiles & set(REFERENCE_REVISIONS)
     if unknown and (status == "rejected" or (served and len(others) > 1)):
         return f"it never had the profile {', '.join(sorted(map(str, profiles)))}; it {status}: {message}"
     if status == "rejected" and len(others) > 1:
