@@ -77,6 +77,12 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
   (`Fluorescence`, `Wavelength`, `ExposureTime`), and nothing for a
   brightfield one of a single focal plane.
 
+## Source metadata
+
+As for [TIFF](../../tiff/docs/README.md#source-metadata). The root keeps a fluorescence slide's
+filter, wavelength and exposure time. The format's document says it in full
+([ndpi §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

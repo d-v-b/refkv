@@ -92,6 +92,12 @@ gives its own archive, unless you zarrify their prefix ([a series](#a-series)).
   large name their bytes in the file, `refkv_source/file?offset=<o>&length=<n>`, and the
   archive references the whole file at `refkv_source/file`.
 
+## Source metadata
+
+The root keeps the File Meta Information and the dataset in the DICOM JSON Model, without the
+members that would make it large ([dicom §5](../spec.md#5-source-metadata)): those name their bytes
+in the file, as `refkv_source/file?offset=<o>&length=<n>`.
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

@@ -64,6 +64,13 @@ wavelengths and the full LUTs stay in the metadata.
 [formats/vsi/spec.md §8](../../../formats/vsi/spec.md#8-what-the-layout-does-not-express)
 lists them.
 
+## Source metadata
+
+Read as a store: the `.vsi` file and every tile file. The root keeps the metadata tree as JSON, the
+list of stacks, the IFD images it left out and the file's size; each image keeps its stack's
+properties (scale, origin, channels, creation time, magnification) and its tile file's headers. The
+format's document says it in full ([vsi §6](../spec.md#6-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

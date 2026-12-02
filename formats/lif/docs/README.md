@@ -74,6 +74,13 @@ raw data (photon histograms) has no image; its block stays in the file.
 [formats/lif/spec.md §7.5](../../../formats/lif/spec.md#75-what-the-profile-does-not-read)
 says so.
 
+## Source metadata
+
+The root keeps the file's version; each image keeps its element of the XML (its name, its path in
+the file's tree), its memory block, and every attribute of its dimensions and channels, as text, and
+a tile of a tile scan its stage position. The format's document says it in full
+([lif §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib: a tile scan's

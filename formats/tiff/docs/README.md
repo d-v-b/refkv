@@ -94,6 +94,11 @@ it is held once in the archive as a `data` source, and reading a tile still
 reads only the tile from the file. SVS slides with JPEG 2000 tiles
 (compression 33003 and 33005) need nothing of the kind.
 
+## Source metadata
+
+The root keeps the file's byte order and its BigTIFF flag. The format's document says it in full
+([tiff §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

@@ -5,6 +5,14 @@ to its files' bytes, without copying them ([overview](../../../docs/zarrify/READ
 about Sentinel-2 Level-1C and Level-2A products, as a `.SAFE` directory or a `.SAFE.zip`; the convention and the profile are
 [formats/safe/spec.md](../../../formats/safe/spec.md).
 
+## Source metadata
+
+The product's identity on the root (its URI, level, type, baseline, tile, sensing time and CRS), and
+each band's radiometric values on its array. Every file of the product is kept: a `.SAFE`
+directory's under `refkv_source/objects/`, but for those a chunk references whole, and a `.SAFE.zip`
+whole at `refkv_source/file` ([safe §6.3](../spec.md#63-the-source-metadata-node)). The format's
+document says it in full ([safe §6](../spec.md#6-source-metadata)).
+
 ## Supported and not supported
 
 ### In the browser

@@ -5,6 +5,11 @@ to the file's bytes, without copying them ([overview](../../../docs/zarrify/READ
 about Zeiss CZI files; the convention and the profile are
 [formats/czi/spec.md](../../../formats/czi/spec.md).
 
+## Source metadata
+
+The root keeps the file's header. The format's document says it in full
+([czi §5](../spec.md#5-source-metadata)).
+
 ## Supported and not supported
 
 ### In the browser

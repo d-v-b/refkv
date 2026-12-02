@@ -43,6 +43,14 @@ A Zarr v3 hierarchy with a node at the path of every node of the store.
   `refkv_source/objects/`. A zip file is referenced whole at `refkv_source/file`
   instead.
 
+## Source metadata
+
+None beside the store's own: each node's attributes stay in place, and only an attribute
+`refkv_zarrified`, or a `zarr_conventions` that is not a list of other conventions' CMOs, moves
+under `refkv_zarrified.zarr3.attributes`; the root lists the nodes left out. A zip file is a file:
+`refkv_source/file` references it whole. The format's document says it in full
+([zarr3 §4](../spec.md#4-source-metadata)).
+
 ## Try it
 
 A store is a URL ending in `/`, or a directory with the URL it is served from:

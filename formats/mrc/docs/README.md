@@ -77,6 +77,13 @@ points) are recorded in the header or left in the file, but not in the layout.
 [formats/mrc/spec.md §7](../../../formats/mrc/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
+## Source metadata
+
+The root keeps the header, field by field, the kind of file, the data type, the axis map and the
+voxel size. The archive also holds the file as a dataset for xarray under `dataset/`, declared by
+its own convention ([conventions §9](../../../spec/conventions.md#9-dataset-layouts)). The format's
+document says it in full ([mrc §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

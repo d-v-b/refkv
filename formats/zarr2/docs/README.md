@@ -52,6 +52,13 @@ array.
 A store whose **root** declares OME-NGFF 0.4 is migrated to OME-Zarr 0.5
 instead; see [ome-zarr](../../ome-zarr/docs/README.md).
 
+## Source metadata
+
+Each node's own attributes and the layout members its `zarr.json` does not reproduce, on the node,
+as `{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other
+object that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+document says it in full ([zarr2 §4](../spec.md#4-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public store and plots it with matplotlib. Its

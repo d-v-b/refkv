@@ -323,124 +323,25 @@ into JSON. Every output's root records, under the key `refkv_zarrified`,
 the profile, the convention's version and the source. The nodes also hold what the source says about
 them, under the same key. The rest of the source's metadata stays in the
 source, whose bytes the hierarchy references under `refkv_source`, a prefix that
-OME-NGFF readers ignore. Where each format's metadata is:
+OME-NGFF readers ignore. Where the metadata is:
 
 - **Every file format:** the hierarchy references the whole file at
   `refkv_source/file`, and the root's `refkv_zarrified.source` gives its URL and
   size ([conventions §8](../../spec/conventions.md#8-the-sources-bytes)). Whatever
   the convention does not present (a TIFF tag no layout uses, an ND2 chunk, a CZI
   segment, an HDF5 object header) is read from the file itself, by the format's own
-  specification. The root keeps a little: a TIFF's byte order and BigTIFF flag, an
-  ND2 file's decoded metadata chunks (attributes, experiment, picture metadata, text
-  info) that fit its budget, and a CZI file's header.
-- **Every store, and every file read as one** (VSI, NRRD, GRIB, ENVI, and a set of
-  TIFF, CZI, LIF, NIfTI or HDF5 files): each object that no other entry references
+  specification.
+- **Every store, and every file read as one** ([zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores)
+  lists the formats that read a file so): each object that no other entry references
   whole is referenced at `refkv_source/objects/<key>`, and `refkv_source`'s source
   metadata lists the keys of the empty objects (`empty`) and those the listing
   ignored (`ignored`), so the listing is recovered from the hierarchy.
-- **NDPI:** as for TIFF. The root keeps a fluorescence slide's filter,
-  wavelength and exposure time.
-- **DICOM:** the root keeps the File Meta Information and the dataset in the DICOM
-  JSON Model, without the members that would make it large
-  ([dicom §5](../../formats/dicom/spec.md#5-source-metadata)): those name their
-  bytes in the file, as `refkv_source/file?offset=<o>&length=<n>`.
-- **NIfTI:** the root keeps the header, field by field, the scaling and the affine.
-- **MRC:** the root keeps the header, field by field, the kind of file, the data
-  type, the axis map and the voxel size. The archive also holds the
-  file as a dataset for xarray under `dataset/`, declared by its own
-  convention ([conventions §9](../../spec/conventions.md#9-dataset-layouts)).
-- **LIF, LOF and LIFEXT:** the root keeps the
-  file's version; each image keeps its element of the XML (its name, its path
-  in the file's tree), its memory block, and every attribute of its dimensions
-  and channels, as text, and a tile of a tile scan its stage position.
-- **NRRD:** read as a store: the header file, and a detached header's data
-  file. The root keeps every field as written, every
-  key/value pair and comment, and what the layout derives from them (the data
-  type, the encoding, each axis's image axis, whether the orientation is
-  applied).
-- **ENVI:** read as a store: the header file and the data file. The
-  root keeps every field as written (wavelengths, map info, band names, a
-  braced value with its line ends) and every comment, and what the layout
-  derives from them (the data type, the interleave, the byte order, the
-  compression and the data file's key).
-- **VSI:** read as a store: the `.vsi` file and every tile file. The root keeps the
-  metadata tree as JSON, the list of stacks, the IFD images it left out and the file's size; each
-  image keeps its stack's properties (scale, origin, channels, creation
-  time, magnification) and its tile file's headers.
-- **MP3:** the root keeps the stream's parameters
-  (version, sample rate, channels, frames, bitrate), the info frame's
-  counts and LAME fields, and the ID3v1 tag's fields.
-- **FLAC:** the root keeps the stream's parameters, STREAMINFO (with its
-  MD5), the Vorbis comments, the cue sheet, the pictures' fields and the tags'
-  fields; each picture's data is an array of bytes under `pictures`.
-- **FITS:** the root keeps a row per HDU (its type,
-  name, `BITPIX`, axes, offsets and any tile compression) and the primary header's
-  cards. Each HDU's node keeps its own header's cards, as keyword, value and comment
-  ([fits §5](../../formats/fits/spec.md#5-source-metadata), where a budget applies),
-  an image's scaling and unit, and a table's columns.
-- **GRIB:** read as a store: the GRIB file and every index file the run read.
-  The root keeps the counts of messages and fields, the index it used, and each field
-  it does not present, with the reason
-  ([grib §5](../../formats/grib/spec.md#5-source-metadata)).
-- **HDF5:** each group keeps its address, each attribute's HDF5 datatype, its
-  external links, and the children and attributes it does not present, with the
-  reason. Each dataset's array keeps its address, datatype, layout, chunk index,
-  filters and fill value bytes
-  ([hdf5 §7](../../formats/hdf5/spec.md#7-source-metadata)).
-- **H5J:** the
-  root keeps the file's attributes and `/Channels`'s, and each channel with its path or
-  the reason it is not presented; each channel's image keeps its dataset's attributes,
-  where its MP4 file is, and its track's codec, profile, level, size and sync samples
-  ([h5j §5](../../formats/h5j/spec.md#5-source-metadata)).
-- **HDF4:** the root keeps the library
-  version that wrote the file; each group its Vgroup's ref and class, each attribute's
-  type and count, the members the walk reached again, and those it does not present,
-  with the reason. Each dataset's array keeps its refs, number type, storage, chunk
-  shape and compression, and each table its ref, class, fields and record count
-  ([hdf4 §8](../../formats/hdf4/spec.md#8-source-metadata)).
-- **netCDF3:** the root keeps the format and version,
-  the header's record count and the one the arrays use, the record size, every
-  dimension, each global attribute's type and count, and the variables it does not
-  present, with the reason. Each variable's array keeps its position, type, `begin`
-  and `vsize`, whether it is a record variable, and its attributes' types
-  ([netcdf3 §6](../../formats/netcdf3/spec.md#6-source-metadata)).
-- **MP4:** the root
-  keeps the `ftyp` brands, the movie's timescale and duration, and a row per track
-  (its ID, handler and codec, with its path or the reason it is not presented). Each
-  track's group keeps its timescale, duration and edit list, and a video track's
-  size, bit depth, profile and level, or an audio track's sample rate and channels
-  ([mp4 §5](../../formats/mp4/spec.md#5-source-metadata)).
-- **NumPy:** the root keeps a `.npy` file's header, or each `.npz`
-  member's name, compression method and sizes, its header, and its path or the reason
-  it is not presented
-  ([npy §5](../../formats/npy/spec.md#5-source-metadata)).
-- **QPTIFF:** as for TIFF. The root keeps the byte order and BigTIFF
-  flag; the channel names and colors the layout reads are also in `omero`
-  ([qptiff §5](../../formats/qptiff/spec.md#5-source-metadata)).
-- **safetensors:** the root keeps the header's length, its `__metadata__`
-  members, and every tensor (its name, `dtype`, shape, `data_offsets` and any
-  other member of its entry), with its path or the reason it is not presented.
-  A store of shards is one group
-  ([safetensors §9](../../formats/safetensors/spec.md#9-the-store-form)): each
-  presented shard's group keeps that metadata, and the root keeps every shard's key
-  with its path or reason, each index's agreement with the headers, and each
-  configuration as written.
-- **Zarr v3:** none beside the store's own: each node's attributes stay in place, and only an
-  attribute `refkv_zarrified`, or a `zarr_conventions` that is not a list of other conventions'
-  CMOs, moves under `refkv_zarrified.zarr3.attributes`; the root lists the nodes left out.
-  A zip file is a file: `refkv_source/file` references it whole.
-- **Neuroglancer precomputed:** the `info` document, every member, and each array's scale;
-  the scales it does not present, with the reason each.
-- **N5, Zarr v2 and OME-Zarr:** each node's own attributes and the layout
-  members its `zarr.json` does not reproduce, on the node, as
-  `{"attributes": ..., "metadata": ...}` (with `"unversioned"` for an
-  OME-Zarr group). The node documents the profile reads, and every other object
-  that no chunk accounts for, are referenced whole under `refkv_source/objects/`.
-- **SAFE:** the product's identity on the root (its URI, level, type, baseline, tile,
-  sensing time and CRS), and each band's radiometric values on its array. Every file
-  of the product is kept: a `.SAFE` directory's under `refkv_source/objects/`, but for
-  those a chunk references whole, and a `.SAFE.zip` whole at `refkv_source/file`
-  ([safe §6.3](../../formats/safe/spec.md#63-the-source-metadata-node)).
+
+What each format's hierarchy keeps beside that is in its document's section on source metadata:
+
+<!-- profiles:source-metadata -->
+The list is rendered from each format's own files, [../../formats/](../../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/docs/zarrify/README.html#the-sources-metadata-and-where-it-came-from-refkv-zarrified).
+<!-- /profiles -->
 
 So a reader who needs, say, an ND2 file's objective or a DICOM series'
 acquisition parameters finds them in the hierarchy. For the NIfTI example

@@ -39,6 +39,13 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
 - **omero:** R, G, B (A) channels for an `RGB-color` (`RGBA-color`) axis of `uint8`, or a
   display window from the `min` and `max` fields.
 
+## Source metadata
+
+Read as a store: the header file, and a detached header's data file. The root keeps every field as
+written, every key/value pair and comment, and what the layout derives from them (the data type, the
+encoding, each axis's image axis, whether the orientation is applied). The format's document says it
+in full ([nrrd §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies two public files (a gzip `.nrrd`, and a detached `.nhdr` with

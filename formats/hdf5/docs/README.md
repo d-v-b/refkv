@@ -73,6 +73,13 @@ external files, and external links (not followed).
 [formats/hdf5/spec.md §7.4](../../../formats/hdf5/spec.md#74-what-is-not-presented)
 lists them.
 
+## Source metadata
+
+Each group keeps its address, each attribute's HDF5 datatype, its external links, and the children
+and attributes it does not present, with the reason. Each dataset's array keeps its address,
+datatype, layout, chunk index, filters and fill value bytes
+([hdf5 §7](../spec.md#7-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies an NWB file of the DANDI Archive, opens it with
