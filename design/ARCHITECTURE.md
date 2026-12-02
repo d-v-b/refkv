@@ -529,7 +529,7 @@ and imported from there by another's, such as `formats::hdf5::types` by HDF4 and
 Leftovers).
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
-or the package's modules, not kept by hand, but for the exceptions below:
+or the package's modules, not kept by hand. Generated so far:
 
 - the build scripts' tables, written at build time and never committed: the core's `build.rs`
   (the format modules, projections, `Format` and `StoreFormat`, the dataset layouts, the
@@ -543,11 +543,12 @@ or the package's modules, not kept by hand, but for the exceptions below:
 
 `docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
 
-Lists known to be kept by hand still: a format's examples in the `where` column of
-`design/TECHNIQUES.md`, to be rendered too, in step 12 of #459; and, in the core, the places above
-that name refinements (Zarr v2's `Profile`, and `src/project/mod.rs`'s matches on profile names);
-and, in Python, `IMAGES` of `refkv.layouts.examples.ome_zarr_06`, the same profiles as those
-matches.
+Not every list is generated yet. Some are still kept by hand, for example the format examples in the
+`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, the CLIs'
+usage texts, `ome_image`'s match on profile names in `src/project/mod.rs`, and Python's `IMAGES`
+(`refkv.layouts.examples.ome_zarr_06`), which names the same profiles as that match. These are
+examples, not a complete list; [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work
+(steps 4, 10 and 12, and Leftovers).
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
