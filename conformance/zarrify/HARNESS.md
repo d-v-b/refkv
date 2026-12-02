@@ -163,15 +163,19 @@ unavailable input does not fail the run; the summary names how many there were a
 hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
 and is passed on as it is.
 
-The frozen reference cannot judge every input, and `compare.py` then reports it as `LEFT OUT`, says why,
-and compares `py` with `web` alone. The summary names each such input, and none of them fails the run
-for it. It is left out only where every other implementation reads the input, and
+The frozen reference cannot judge every input. `no-ref` inputs (a profile it never had, by the registry, and
+the fixtures of [`REVISED.md`](REVISED.md)) run without it. Of the others, `compare.py` reports it as
+`LEFT OUT`, says why, and compares `py` with `web` alone, where every other implementation reads the input, and
 
-- they read it with a profile the reference never had, which the reference rejects, or crashes on; or
+- the reference rejects it, and they read it with a profile it never had, or give an output whose root
+  declares none;
+- the reference crashes on it, and they read it with a profile it never had; or
 - the reference rejects it with a message that names a feature it is known to lack, which `LACKS` in
-  `compare.py` lists with the section and the change that added the feature.
+  `compare.py` lists with the section and the change that added the feature, and they read it with that
+  feature's profile.
 
-Its crash on a profile it had, any other rejection, and a disagreement between the others fail the run.
+The summary names each such input, and none fails the run for it. The reference's crash on a profile it had,
+any other rejection, and a disagreement between the others fail the run.
 
 ## The built-in implementations, and what a comparison proves
 
@@ -190,8 +194,7 @@ with the first's:
   never implemented outside the core, so it has no reference: its inputs
   (`no-ref` in the corpus) compare `py` with `web` alone. So do the fixtures whose
   layout or verdict a profile changed after the freeze ([`REVISED.md`](REVISED.md)), the stores
-  listed the Hub's way, and an input the reference rejects that the others zarrify
-  with a profile it never had.
+  listed the Hub's way, and the inputs the reference cannot judge (`LEFT OUT`, above).
 - `py`: `python -m refkv.zarrify --allow-private-hosts`.
 - `web`: the browser code under Node, `js/conformance/zarrify.ts
   --allow-private-hosts`.

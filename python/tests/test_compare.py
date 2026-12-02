@@ -288,8 +288,8 @@ if verdict.startswith("reject: "):
     sys.exit(3)
 if verdict == "crash":
     sys.exit("KeyError: 'zarr.json'")
-verdict, _, more = verdict.partition("+")  # a profile, and a member that makes the output another
-attributes = {KEY: {"profile": verdict}} | ({more: 1} if more else {})
+verdict, _, more = verdict.partition("+")  # a profile (none: ""), and a member that makes the output another
+attributes = ({KEY: {"profile": verdict}} if verdict else {}) | ({more: 1} if more else {})
 root = {"zarr_format": 3, "node_type": "group", "attributes": attributes}
 json.dump({"sources": [], "entries": {"zarr.json": {"json": root}}}, open(out, "w"))
 """.replace("KEY", repr(compare.CONVENTION_KEY))
@@ -347,10 +347,69 @@ def test_check(check):
 
 
 def test_check_leaves_the_reference_out(check):
-    """Of an input the others read with a profile it never had, which it rejects or crashes on, and of one it
-    rejects for a feature it lacks: py with web alone, and the report says so."""
-    for ref, others in (("reject", "hdf5"), ("crash", "hdf5"), ("crash", "zarr3"), (STRIPS, "tiff")):
+    """Of an input the others read with a profile it never had, which it rejects or crashes on, or whose output
+    declares none, which it rejects; and of one it rejects for a feature it lacks: py with web alone."""
+    for ref, others in (("reject", "hdf5"), ("reject", ""), ("crash", "hdf5"), ("crash", "zarr3"), (STRIPS, "tiff")):
         assert check(ref, others) == {"ref": "LEFT OUT", "py": "equivalent", "web": "equivalent"}, ref
+
+
+def test_left_out():
+    """The reason, with what the reference said; and the results that are its verdict."""
+    def ok(*profiles: str | None) -> list[tuple[str, object]]:
+        return [("ok", {"entries": {"zarr.json": ("json", {"attributes": {compare.CONVENTION_KEY: {"profile": p}}})}
+                        if p else {}}) for p in profiles]
+
+    strips = ("rejected", "rejected: only tiled TIFFs are supported; the image at 16 is stored in strips")
+    crash = ("crashed", "Traceback\n  File x\nKeyError: 'zarr.json'")
+    never, none = "it never had the profile", "the output's root declares no profile"
+    cases = [
+        (("rejected", "rejected: no"), ok("hdf5", "hdf5"), f"{never} hdf5; it rejected: rejected: no"),
+        (("rejected", "rejected: no"), ok("hdf5"), f"{never} hdf5; it rejected: rejected: no"),  # the rule of old
+        (("rejected", "rejected: no"), ok(None, None), f"{none}; it rejected: rejected: no"),
+        (crash, ok("zarr3", "zarr3"), f"{never} zarr3; it crashed: KeyError: 'zarr.json'"),
+        (strips, ok("tiff", "tiff"), f"it lacks {compare.LACKS[0][2]}; it rejected: {strips[1]}"),
+        (("ok", {}), ok("hdf5", "hdf5"), None),  # it reads the input
+        (("rejected", "rejected: no"), [], None),
+        (("rejected", "rejected: no"), [*ok("hdf5"), ("rejected", "no")], None),  # the others disagree
+        (("rejected", "rejected: no"), ok("hdf5", "tiff"), None),  # one reads it with a profile it had
+        (crash, ok("hdf5"), None),  # no two others to compare with each other
+        (crash, ok(None, None), None),
+        (crash, ok("hdf5", None), None),
+        (crash, ok("tiff", "tiff"), None),
+        (strips, ok("tiff"), None),
+        (strips, ok("tiff", "ndpi"), None),
+        (strips, ok("ndpi", "ndpi"), None),
+        (("rejected", "rejected: only tiled TIFFs are read here"), ok("tiff", "tiff"), None),
+        (("crashed", strips[1]), ok("tiff", "tiff"), None),
+    ]
+    for ref, others, want in cases:
+        assert compare.left_out(ref, others, served=True) == want, (ref, others)
+    assert compare.left_out(crash, ok("zarr3", "zarr3"), served=False) is None
+
+
+def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypatch, capsys):
+    """They do not fail the run, and are counted, named and explained; a rejection that is a verdict fails it."""
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE)
+    (tmp_path / "in" / "tiff").mkdir(parents=True)
+    (tmp_path / "in" / "tiff" / "a.tif").write_bytes(b"II*")
+
+    monkeypatch.setenv("HF_ENDPOINT", "https://x.test")  # compare.main sets its own, which is undone with it
+
+    def main(ref: str, others: str) -> tuple[int, str]:
+        monkeypatch.setattr(compare, "BUILTIN", {n: ("json", [sys.executable, str(fake), v])
+                                                 for n, v in (("ref", ref), ("py", others), ("web", others))})
+        code = compare.main([str(tmp_path / "out"), "--fixtures", str(tmp_path / "in")])
+        return code, capsys.readouterr().out
+
+    code, said = main(STRIPS, "tiff")
+    assert code == 0
+    assert re.search(r"^ref +1 LEFT OUT$", said, re.MULTILINE)
+    assert "      ref: it lacks images in strips" in said
+    assert "1 inputs compare py with web alone, the reference left out: fixture-a\n" in said
+    code, said = main("reject: unsupported compression 7", "tiff")
+    assert code == 1
+    assert "left out" not in said
 
 
 def test_check_a_crash_on_a_profile_the_reference_had(check):

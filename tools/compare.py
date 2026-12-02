@@ -429,17 +429,24 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
 
 def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, served: bool) -> str | None:
     """Why the frozen reference's result `ref` is no verdict on an input, or None where it is one. Every
-    other implementation must read the input, and either with a profile the reference never had (an HDF5
-    file that is not an Imaris file, which the HDF5 profile now takes), where the reference rejects it or,
-    of an input that was `served`, crashes; or with the profile of a feature of LACKS that the reference's
-    rejection names."""
+    other implementation must read the input, and the reference
+
+    - rejects it, and they read it with a profile it never had (an HDF5 file that is not an Imaris file,
+      which the HDF5 profile now takes), or give an output whose root declares none;
+    - crashes on it, of an input that was `served`, and they read it with a profile it never had; or
+    - rejects it with a message that names a feature of LACKS, and they read it with its profile.
+
+    The last two need two others, to compare with each other."""
     status, message = ref[0], (str(ref[1]).strip().splitlines() or [""])[-1]  # of a crash, its traceback's end
     if status not in ("rejected", "crashed") or not others or any(s != "ok" for s, _ in others):
         return None
     profiles = {profile(mapping(value)) for _, value in others}
-    if not profiles & {*REFERENCE_REVISIONS, None} and (status == "rejected" or served):
-        return f"it never had the profile {', '.join(sorted(map(str, profiles)))}; it {status}: {message}"
-    if status == "rejected":
+    unknown = not profiles & {*REFERENCE_REVISIONS}
+    if unknown and (status == "rejected" or (served and None not in profiles and len(others) > 1)):
+        never = ", ".join(sorted(str(p) for p in profiles if p is not None))
+        how = f"it never had the profile {never}" if never else "the output's root declares no profile"
+        return f"{how}; it {status}: {message}"
+    if status == "rejected" and len(others) > 1:
         for name, start, reason in LACKS:
             if profiles == {name} and message.startswith(start):
                 return f"it lacks {reason}; it rejected: {message}"

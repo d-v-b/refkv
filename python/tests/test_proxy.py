@@ -6,7 +6,7 @@ import sys
 import threading
 import urllib.error
 import urllib.request
-from http.client import IncompleteRead
+from http.client import IncompleteRead, InvalidURL, RemoteDisconnected
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
 
@@ -76,6 +76,8 @@ def test_upstream_failure():
         (ConnectionResetError(), (502, "outage")),
         (OSError("short block 3"), (502, "outage")),
         (IncompleteRead(b"a", 3), (502, "outage")),
+        (RemoteDisconnected("closed"), (502, "outage")),
+        (InvalidURL("a space in it"), None),  # an HTTPException of a URL of ours
         (ValueError("a bug"), None),
     ]
     for e, want in cases:
@@ -136,11 +138,14 @@ def test_a_body_cut_short_is_asked_for_again(tmp_path, monkeypatch):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/x")
     upstream = proxy.Upstream(tmp_path)
-    assert upstream._fetch(req)[0] == DATA
-    cut[0] = 99
-    with pytest.raises(IncompleteRead):
-        upstream._fetch(req)
-    server.shutdown()
+    try:
+        assert upstream._fetch(req)[0] == DATA
+        cut[0] = 99
+        assert upstream._fetch(req, body=False)[0] == b""  # its headers alone
+        with pytest.raises(IncompleteRead):
+            upstream._fetch(req)
+    finally:
+        server.shutdown()
 
 
 def test_proxy_answers_and_records_an_upstream_failure(origin, tmp_path, monkeypatch):

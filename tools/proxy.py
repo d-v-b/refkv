@@ -108,6 +108,10 @@ def beside(url: str, key: str) -> str:
     return f"{directory}/{key}"
 
 
+# how a response that is cut short, or is none, shows: not InvalidURL, an HTTPException too, which is ours
+CUT = (http.client.IncompleteRead, http.client.BadStatusLine)
+
+
 def upstream_failure(e: BaseException) -> tuple[int, str] | None:
     """(the status the proxy answers with, the kind of failure) for the error an upstream
     request raised: 404 and "missing" for an object the server says is not there (404, 410),
@@ -116,7 +120,7 @@ def upstream_failure(e: BaseException) -> tuple[int, str] | None:
     if isinstance(e, urllib.error.HTTPError):
         return (404, "missing") if e.code in (404, 410) else (502, "outage")
     # URLError, ConnectionError, TimeoutError, Upstream.block's short block; a body that is cut short
-    if isinstance(e, (OSError, http.client.HTTPException)):
+    if isinstance(e, (OSError, *CUT)):
         return 502, "outage"
     return None
 
@@ -169,17 +173,17 @@ class Upstream:
         self.lock = threading.Lock()
         self.sizes: dict[str, int] = {}
 
-    def _fetch(self, req: urllib.request.Request) -> tuple[bytes, Message]:
-        """The response's body, whole, and its headers: a body that is cut short is asked for again, as a
-        request that fails is."""
+    def _fetch(self, req: urllib.request.Request, body: bool = True) -> tuple[bytes, Message]:
+        """The response's body, whole (or none of it, without `body`), and its headers: a body that is cut
+        short is asked for again, as a request that fails is."""
         for attempt in range(6):
             try:
                 with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (an http(s) corpus URL)
-                    return r.read(), r.headers
+                    return r.read() if body else b"", r.headers
             except urllib.error.HTTPError as e:
                 if e.code not in (429, 500, 502, 503, 504) or attempt == 5:
                     raise
-            except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
+            except (urllib.error.URLError, *CUT, ConnectionError, TimeoutError):
                 if attempt == 5:
                     raise
             time.sleep(2**attempt)
@@ -192,7 +196,7 @@ class Upstream:
                 self.sizes[url] = int(f.read_text())
             else:
                 req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": UA})  # noqa: S310 (an http(s) corpus URL)
-                headers = self._fetch(req)[1]
+                headers = self._fetch(req, body=False)[1]
                 total = (headers.get("Content-Range") or "").rpartition("/")[2]
                 self.sizes[url] = int(total) if total.isdecimal() else int(headers["Content-Length"])
                 write_whole(f, str(self.sizes[url]).encode())
