@@ -3,7 +3,7 @@ root of an input of the TIFF family or IMS (`OmeImage`)."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from refkv import _core
 from refkv.errors import Rejected
@@ -14,10 +14,7 @@ from ._hierarchy import _Hierarchy
 if TYPE_CHECKING:
     from refkv.pipeline.read import Parsed
 
-__all__ = ["OME_IMAGES", "OmeImage", "ome_image"]
-
-OME_IMAGES = frozenset(_core.OmeImage.profiles())
-"""The profiles whose inputs `ome_image` reads."""
+__all__ = ["OmeImage", "ome_image"]
 
 
 class OmeImage(_Hierarchy):
@@ -29,6 +26,9 @@ class OmeImage(_Hierarchy):
     refkv's own output presents it but for its declarations and its `refkv_source`: the root group, with
     its `ome` attributes and source metadata, and each level's array (`"0"`, `"1"`, ...), its
     document and chunks as values of the input. `ome_image` makes it."""
+
+    profiles: ClassVar[tuple[str, ...]] = tuple(_core.OmeImage.profiles())
+    """The profiles whose inputs `ome_image` reads, in the registry's order."""
 
     def __init__(self, parsed: Parsed, image: _core.OmeImage) -> None:
         try:

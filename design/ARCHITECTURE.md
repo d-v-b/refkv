@@ -512,8 +512,8 @@ says what to write in each, in order.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
 H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container's module
-defines in `refine.rs` the hooks its parser asks a refinement, the trait `Refine`, and the
-refinement's module implements it as its `Refinement`. The core's `build.rs` lists each container's
+defines in `refine.rs` the hooks it asks a refinement, the trait `Refine`, and the refinement's
+module implements it as its `Refinement`. The core's `build.rs` lists each container's
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
 `refine.rs`; so the container's module imports no refinement, and a refinement imports its
 container. There is no `families/` directory. The container's projection names no refinement
@@ -548,11 +548,10 @@ or the package's modules, not kept by hand. Generated lists include:
 `docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
 
 Not every list is generated yet. Some are still kept by hand, for example the format examples in the
-`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, the CLIs'
-usage texts, `ome_image`'s match on profile names in `src/project/mod.rs`, and Python's `IMAGES`
-(`refkv.layouts.examples.ome_zarr_06`), which names the same profiles as that match. These are
-examples, not a complete list; [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work
-(steps 4, 10 and 12, and Leftovers).
+`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, and the
+CLIs' usage texts. These are examples, not a complete list;
+[#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
+Leftovers).
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
