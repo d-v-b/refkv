@@ -289,6 +289,22 @@ json.dump({"sources": [], "entries": {"zarr.json": {"json": root}}}, open(out, "
 """.replace("KEY", repr(compare.CONVENTION_KEY))
 
 
+def test_corpus_without_the_reference(tmp_path):
+    """Every public input of a profile the frozen reference never had compares py with web alone, whatever
+    its corpus file says; one of a profile it had, where its corpus file says so."""
+    listing = tmp_path / "idr.html"
+    listing.write_text("")
+    proxy = compare.Proxy(tmp_path, tmp_path / "cache")
+    tree = compare.paths.FixtureTree.under(tmp_path)
+    items = compare.corpus(proxy, tree, False, False, large=True, idr_listing=str(listing))
+    flags = {name: set(rest) for name, _, *rest in items}
+    for e in compare.REGISTRY:
+        corpus = compare.paths.of(str(e["name"])).corpus
+        for _, name, said, _ in compare.corpus_entries(corpus) if corpus.is_file() else []:
+            assert flags[f"{e['name']}-{name}"] == {*said, *(["no-ref"] if e["reference"] is None else [])}, name
+    assert any(e["reference"] is None for e in compare.REGISTRY)
+
+
 def test_check(tmp_path, monkeypatch):
     fake = tmp_path / "fake.py"
     fake.write_text(FAKE)

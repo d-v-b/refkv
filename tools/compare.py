@@ -365,10 +365,10 @@ def run(impl: tuple[str, list[str]], url: str, out: Path) -> tuple[str, object]:
 
 def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -> dict:
     name, url = item[:2]
-    if len(item) > 2 and item[2] == "py-only":  # past the browser's limit: every implementation but web
+    if "py-only" in item[2:]:  # past the browser's limit: every implementation but web
         impls = {k: v for k, v in impls.items() if k != "web"}
     # a profile the frozen reference never had (its `reference` is null), or REVISED: py and web alone
-    if len(item) > 2 and item[2] == "no-ref":
+    if "no-ref" in item[2:]:
         impls = {k: v for k, v in impls.items() if k != "ref"}
     results = {n: run(impl, url, out_dir / f"{name}.{n}.out") for n, impl in impls.items()}
     # an input that the frozen reference rejects and that the others zarrify with a profile it
@@ -649,8 +649,10 @@ def corpus(proxy: Proxy, tree: paths.FixtureTree, quick: bool, local_only: bool,
         if not corpus_file.is_file():
             continue
         prefix = f"{e['name']}-"
-        listed = [(url, name, *flags) for url, name, flags, _ in corpus_entries(corpus_file)]
-        listed = [x for x in listed if large or x[2:] != ("py-only",)]
+        # a profile the frozen reference never had: no flag of the corpus file needs to say so
+        never = {"no-ref"} if e["reference"] is None else set()
+        listed = [(url, name, *sorted({*flags, *never})) for url, name, flags, _ in corpus_entries(corpus_file)]
+        listed = [x for x in listed if large or "py-only" not in x[2:]]
         for url, name, *flags in (listed[:3] if quick else listed):
             if url.startswith(f"{HUB}/"):  # a Hub store, served by the proxy's Hub endpoint
                 target = proxy.hub(url)
