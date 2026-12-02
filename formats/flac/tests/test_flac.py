@@ -62,6 +62,13 @@ def ffmpeg(path, bits: int) -> np.ndarray:
     return np.right_shift(a, 8 * a.dtype.itemsize - bits)
 
 
+# The files PyAV does not decode before 18.0 (measured with 15.0.0 to 19.0.2; 17.1.0 and 18.0.0 have the same
+# libavcodec but for its patch version): ffmpeg gives the last frame, then an error of the ID3v1 tag's bytes after
+# it, and PyAV raises it, where 18.0 and later keep the frame. Their samples are compared with STREAMINFO's MD5 and
+# with libsndfile's.
+PYAV_CANNOT = {"flac_id3v1"} if int(av.__version__.partition(".")[0]) < 18 else set()
+
+
 # the fixtures' cue sheet: a CD's two tracks and its lead-out
 CUESHEET = {"catalog": "1234567890123", "lead_in": 88200, "cd": True, "tracks": [
     {"offset": 0, "number": 1, "isrc": "USABC2600001", "audio": True, "pre_emphasis": False,
@@ -146,9 +153,10 @@ def test_zarrifies_the_synthetic_files(tmp_path, shard_frames):
         if bits in SOUNDFILE_BITS and known:
             want, _ = soundfile.read(path, dtype="int32", always_2d=True)
             assert np.array_equal(got, np.right_shift(want, 32 - bits)), name
-        want = ffmpeg(path, bits)
-        assert want.shape == got.shape, name
-        assert np.array_equal(got, want), name
+        if name not in PYAV_CANNOT:
+            want = ffmpeg(path, bits)
+            assert want.shape == got.shape, name
+            assert np.array_equal(got, want), name
         data = path.read_bytes()
         for q in range(-(-frames // per)):
             parts = out.refs[f"samples/c/{q}/0"]

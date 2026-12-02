@@ -129,20 +129,20 @@ pub struct Plan {
 /// refkv's plan of the H5J file `description` describes, from the HDF5 hierarchy's nodes.
 pub fn plan(description: &File, chunking: &Chunking) -> crate::error::Res<Plan> {
     let nodes = super::hdf5_nodes::nodes(description)?.nodes;
-    Ok(plan_of(description, &nodes, chunking))
+    plan_of(description, &nodes, chunking)
 }
 
 /// `plan`, of the HDF5 hierarchy's `nodes` of the file.
-pub fn plan_of(description: &File, nodes: &[J], chunking: &Chunking) -> Plan {
+pub fn plan_of(description: &File, nodes: &[J], chunking: &Chunking) -> crate::error::Res<Plan> {
     let group = attributes(nodes, crate::formats::h5j::GROUP);
     let pad = crate::formats::h5j::pad(group);
-    let described = description.h5j.as_ref().map_or(&[][..], |h| h.channels.as_slice());
-    Plan {
+    let described = crate::formats::h5j::own(description)?.map_or(&[][..], |h| h.channels.as_slice());
+    Ok(Plan {
         root: attributes(nodes, "").clone(),
         channels_attributes: group.clone(),
         channels: channels(described, &pad, chunking),
         pad: pad.ok(),
-    }
+    })
 }
 
 /// The output of the file refkv's plan `h` is of.

@@ -1003,7 +1003,7 @@ mod tests {
         };
         let utf8 = || Text::Utf8("é".into());
         let latin1 = || Text::Latin1 { latin1: "é".into() };
-        let description = File { superblock: 2, user_block: 0, h5j: None, objects: vec![
+        let description = File { superblock: 2, user_block: 0, refined: None, objects: vec![
             group(vec![]), group(vec![utf8()]), group(vec![latin1()]), group(vec![latin1(), Text::Utf8("kid".into())]),
         ]};
         let paths: Vec<J> = nodes(&description).unwrap().nodes.iter().map(|n| n["path"].clone()).collect();

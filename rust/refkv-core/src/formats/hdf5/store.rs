@@ -8,6 +8,7 @@
 use crate::error::Error;
 
 use super::file::Hdf5;
+use super::refine::Refining;
 use crate::run::beside::Tree;
 use crate::ir::{Ir, Res};
 use crate::run::step::Step;
@@ -51,7 +52,7 @@ impl Hdf5Store {
             elems: objects,
             named: {
                 let mut p = Hdf5::new(*size);
-                p.not_h5j();
+                p.refining(Refining::Stored);
                 p
             },
             stage: Stage::Named,
@@ -64,7 +65,7 @@ impl Hdf5Store {
         for (object, (key, size)) in self.keys.iter().enumerate().skip(1) {
             if self.named.link_keys().contains(key) {
                 let mut parser = Hdf5::new(*size);
-                parser.not_h5j();
+                parser.refining(Refining::Stored);
                 parser.resolve(HashMap::new());
                 self.followers.push(Follower { object, parser: Some(parser), done: false });
             }
@@ -167,7 +168,8 @@ impl StoreParser for Hdf5Store {
         let mut files: std::collections::BTreeMap<String, Description> = std::collections::BTreeMap::new();
         files.insert(keys[0].0.clone(), facts);
         for f in followers {
-            let Some(parser) = f.parser.filter(|p| !p.is_ims()) else { continue };
+            // a file a refinement took from the HDF5 parse (an Imaris file) is not followed
+            let Some(parser) = f.parser.filter(|p| !p.replaced()) else { continue };
             let Ok(crate::parsed::Parsed { ir: file_ir, description: mut file, .. }) = parser.finish() else { continue };
             ir.describe_in_place(elems[f.object])?;
             let map = ir.graft(&file_ir, elems[f.object])?;

@@ -7,6 +7,7 @@ use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::hdf5::description::Description;
 use refkv_core::formats::ims::Ims;
+use refkv_core::parsed::Refined;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of formats/ims/conformance/rejects.json (build.rs), each the message its check gives
@@ -33,7 +34,7 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, Descrip
         }
     }
     let p = p.finish().unwrap();
-    (p.ir, Description::Ims(Box::new(p.description)))
+    (p.ir, Description::Refined(Refined::new(p.description)))
 }
 
 #[test]

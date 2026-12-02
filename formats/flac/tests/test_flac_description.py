@@ -71,7 +71,7 @@ def metadata_blocks(data: bytes) -> list[tuple[int, bytes]]:
 
 
 def decoded(packet: av.Packet) -> int | None:
-    """The samples ffmpeg decodes a packet to, or None where it cannot: older ffmpeg refuses the last
+    """The samples ffmpeg decodes a packet to, or None where it cannot: PyAV before 18 refuses the last
     frame when an ID3v1 tag's bytes come with it."""
     try:
         return sum(f.samples for f in packet.decode() if isinstance(f, av.AudioFrame))
@@ -111,7 +111,7 @@ def test_the_description_is_what_ffmpeg_and_libsndfile_read(path):
             demuxed[-1] = (o, n - 128, k)
         assert [(o, n) for o, n, _ in demuxed] == frames
         # each frame's samples, as ffmpeg decodes them: every frame but the last the block size
-        # (older ffmpeg decodes no last frame an ID3v1 tag's bytes come with, which bounds the total)
+        # (PyAV before 18 decodes no last frame an ID3v1 tag's bytes come with, which bounds the total)
         counts = [k for _, _, k in demuxed]
         whole = [k for k in counts[:-1] if k is not None]
         assert len(whole) == len(counts) - 1, "ffmpeg decodes every frame but the last"

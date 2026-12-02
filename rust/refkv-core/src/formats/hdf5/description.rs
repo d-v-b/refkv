@@ -2,54 +2,75 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): every
 //! object of the file as the parser read it, with none of the hierarchy's decisions, which
 //! refkv's convention makes from it (`crate::project::hdf5_nodes`). The parser describes an HDF5
-//! file, an H5J file (the same, with its channels), or an Imaris file it handed to the IMS parser;
-//! the HDF5, H5J and IMS profiles each take the one type, [`Description`]. Its JSON, a host's
-//! `description()`, is its `Serialize`'s.
+//! file, one a refinement extends (the same, with the refinement's member: an H5J file's
+//! channels), or one it handed to a refinement that replaces the parse (an Imaris file, as the IMS
+//! parser describes it), each refinement's description held without its type
+//! ([`crate::parsed::Refined`], `super::refine`); the HDF5 profile and its refinements each take
+//! the one type, [`Description`]. Its JSON, a host's `description()`, is its `Serialize`'s.
 
 use crate::error::{Error, Res};
+use crate::parsed::Refined;
 use serde::ser::{SerializeMap, Serializer};
 use serde::Serialize;
 use serde_json::{Map, Value as J};
 use std::collections::BTreeMap;
 
-/// What the HDF5 parser describes: an HDF5 file (an H5J file's with its channels), or an Imaris
-/// file, as the IMS parser describes it.
+/// What the HDF5 parser describes: an HDF5 file (with the member of a refinement that extends the
+/// parse), or a file a refinement that replaces the parse read, as that refinement describes it
+/// (an Imaris file's, its JSON the IMS parser's).
 #[derive(Clone, Debug, Serialize)]
 #[serde(untagged)]
 pub enum Description {
     Hdf5(Box<File>),
-    Ims(Box<crate::formats::ims::description::Description>),
+    Refined(Refined),
 }
 
 impl crate::parsed::Description for Description {}
 
 impl Description {
-    /// The description of an HDF5 or H5J file: an internal error for an Imaris file's.
+    /// The description of an HDF5 file: an internal error for a replacing refinement's.
     pub fn file(&self) -> Res<&File> {
         match self {
             Description::Hdf5(f) => Ok(f),
-            Description::Ims(_) => Err(Error::internal("an Imaris file's description is not an HDF5 file's")),
+            Description::Refined(_) => Err(Error::internal("a refinement's description is not an HDF5 file's")),
         }
     }
 
-    /// The description of an Imaris file: an internal error for another HDF5 file's.
-    pub fn ims(&self) -> Res<&crate::formats::ims::description::Description> {
+    /// The description of a replacing refinement, which it takes as its own type
+    /// ([`Refined::get`]): an internal error for an HDF5 file's.
+    pub fn refined(&self) -> Res<&Refined> {
         match self {
-            Description::Ims(d) => Ok(d),
-            Description::Hdf5(_) => Err(Error::internal("an HDF5 file's description is not an Imaris file's")),
+            Description::Refined(d) => Ok(d),
+            Description::Hdf5(_) => Err(Error::internal("an HDF5 file's description is not a refinement's")),
         }
     }
 }
 
 /// An HDF5 file: its superblock's version, its user block's bytes, its objects in canonical
-/// order, and an H5J file's channels.
-#[derive(Clone, Debug, Serialize)]
+/// order, and the member a refinement that extends the parse adds (an H5J file's channels).
+#[derive(Clone, Debug)]
 pub struct File {
     pub superblock: u8,
     pub user_block: u64,
     pub objects: Vec<Object>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub h5j: Option<crate::formats::h5j::description::H5j>,
+    /// the refinement's member: its name, the refinement's profile's, and its description, which
+    /// the refinement takes as its own type ([`Refined::get`])
+    pub refined: Option<(&'static str, Refined)>,
+}
+
+/// The members in order, the refinement's last, named by its profile (an H5J file's `h5j`), when
+/// there is one.
+impl Serialize for File {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(None)?;
+        m.serialize_entry("superblock", &self.superblock)?;
+        m.serialize_entry("user_block", &self.user_block)?;
+        m.serialize_entry("objects", &self.objects)?;
+        if let Some((name, refined)) = &self.refined {
+            m.serialize_entry(name, refined)?;
+        }
+        m.end()
+    }
 }
 
 /// A segment of an object's path, or a link's name: its text, UTF-8, or else its bytes as Latin-1
