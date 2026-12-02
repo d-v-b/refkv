@@ -2,6 +2,7 @@
 
 import errno
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -31,7 +32,8 @@ def f():
 
 @pytest.fixture
 def server() -> Iterator[str]:
-    """A server that answers a path with the status it names, and closes the connection on /drop."""
+    """A server that answers a path with the status it names, closes the connection on /drop, and cuts its
+    body short on /cut."""
 
     class Handler(BaseHTTPRequestHandler):
         @override
@@ -42,9 +44,11 @@ def server() -> Iterator[str]:
             if self.path == "/drop":
                 self.close_connection = True
                 return
-            self.send_response(int(self.path[1:]))
-            self.send_header("Content-Length", "0")
+            cut = self.path == "/cut"
+            self.send_response(206 if cut else int(self.path[1:]))
+            self.send_header("Content-Length", "9" if cut else "0")
             self.end_headers()
+            self.wfile.write(b"12345" if cut else b"")
 
     s = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -63,11 +67,11 @@ def test_urls():
 
 
 def test_ask(server):
-    """A server that fails, limits the rate, drops the connection or is not there; not one that answers,
-    whatever it says of the request."""
+    """A server that fails, limits the rate, drops the connection, cuts a body or is not there; not one that
+    answers, whatever it says of the request."""
     for status in (408, 429, 500, 503):
         assert examples.ask(f"{server}/{status}") == f"{server}/{status}: HTTP {status}"
-    for url in (f"{server}/drop", "http://127.0.0.1:9/x", "http://no-such-host.invalid/x"):
+    for url in (f"{server}/drop", f"{server}/cut", "http://127.0.0.1:9/x", "http://no-such-host.invalid/x"):
         assert (examples.ask(url) or "").startswith(f"{url}: ")
     for status in (200, 206, 400, 401, 403, 404, 410, 416):
         assert examples.ask(f"{server}/{status}") is None
@@ -119,6 +123,7 @@ def test_run(tmp_path, monkeypatch, capfd):
             ("OSError('https://a.test/x: HTTP 404')", "OSError: https://a.test/x: HTTP 404"),
             (http404, "HTTPError: HTTP Error 404: Gone"),
         )),
+        ("a, b = ValueError('a'), ValueError('b')\na.__cause__, b.__cause__ = b, a\nraise a", ("ValueError: a", False)),
         ("print('detail', file=sys.stderr, flush=True); os._exit(3)", ("status 3: detail", False)),
     ]
     example = tmp_path / "e.py"
@@ -135,19 +140,30 @@ def test_run(tmp_path, monkeypatch, capfd):
 
 def test_run_past_its_limit(tmp_path, monkeypatch, capfd):
     """It is ended with its children, and what it wrote is shown."""
-    fake_uv(tmp_path, monkeypatch, f"echo detail >&2; (sleep 3; touch {tmp_path}/late) & wait")
-    monkeypatch.setattr(examples, "TIMEOUT", 1)
+    fake_uv(tmp_path, monkeypatch, f"echo detail >&2; (sleep 5; touch {tmp_path}/late) & wait")
+    monkeypatch.setattr(examples, "TIMEOUT", 2)
     (tmp_path / "e.py").write_text(SCRIPT)
-    late = examples.Failure("it ran past 1 s", network=True, started=False)
+    late = examples.Failure("it ran past 2 s", network=True, started=False)
     assert examples.run(tmp_path / "e.py", Path("/w/x.whl"), tmp_path) == late
     assert "detail" in capfd.readouterr().err
-    time.sleep(3)
+    time.sleep(4)
     assert not (tmp_path / "late").exists()
 
 
+def test_run_an_example_that_does_not_end(tmp_path, monkeypatch):
+    """Its exception, where it has one, which a thread outlives; else that it ran past its limit, and started."""
+    fake_uv(tmp_path, monkeypatch, f'exec {sys.executable} "$5"')
+    monkeypatch.setattr(examples, "TIMEOUT", 3)
+    thread = "import threading, time\nthreading.Thread(target=time.sleep, args=(30,)).start()\n"
+    for body, want in ((f"{thread}raise AttributeError('no')", examples.Failure("AttributeError: no", network=False)),
+                       (thread, examples.Failure("it ran past 3 s", network=True))):
+        (tmp_path / "e.py").write_text(f"{SCRIPT.partition('BASE')[0]}{body}\n")
+        assert examples.run(tmp_path / "e.py", Path("/w/x.whl"), tmp_path) == want
+
+
 def test_a_child_that_outlives_its_example(tmp_path, monkeypatch):
-    """It is ended too."""
-    fake_uv(tmp_path, monkeypatch, f"(sleep 2; touch {tmp_path}/late) 2> /dev/null & exit 0")
+    """It is ended too, and not waited for, though it holds the example's standard error."""
+    fake_uv(tmp_path, monkeypatch, f"(sleep 2; touch {tmp_path}/late) & exit 0")
     (tmp_path / "e.py").write_text(SCRIPT)
     assert examples.run(tmp_path / "e.py", Path("/w/x.whl"), tmp_path) is None
     time.sleep(3)
@@ -221,6 +237,50 @@ def test_an_outage_that_holds_an_example_is_waited_for_once(tmp_path, monkeypatc
     assert "ok: 1\n" in said
     assert "unavailable: 4\n" in said
     assert "unavailable: b: https://hangs.test/a: TimeoutError" in said
+
+
+def test_an_example_that_never_started(tmp_path, monkeypatch, capsys):
+    """The servers of the packages are asked, not its own; held by one of them, no other example is run; and each
+    is annotated."""
+    docs = {name: tmp_path / name for name in ("a", "b")}
+    for name, d in docs.items():
+        d.mkdir()
+        (d / "example.py").write_text(f'# dependencies = ["refkv"]\nURL = "https://{name}.test/x"\n')
+    now = [0.0]
+    asked: list[str] = []
+
+    def run(_example: Path, _wheel: Path, _out: Path) -> examples.Failure:
+        now[0] += examples.HELD + 1
+        return examples.Failure("uv", network=False, started=False)
+
+    def outage(url: str) -> str | None:
+        asked.append(url)
+        return f"{url}: down" if url == examples.PACKAGES[1] else None
+
+    monkeypatch.setattr(examples.paths, "each", lambda _kind: docs)
+    monkeypatch.setattr(examples, "build", lambda d: d / "w.whl")
+    monkeypatch.setattr(examples, "run", run)
+    monkeypatch.setattr(examples, "outage", outage)
+    monkeypatch.setattr(examples.time, "monotonic", lambda: now[0])
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert examples.main([str(tmp_path / "out")]) == 0
+    assert asked == list(examples.PACKAGES[:2])
+    said = capsys.readouterr().out
+    for name in docs:
+        assert f"::warning title=The {name} example unavailable::{examples.PACKAGES[1]}: down" in said
+
+
+def test_the_hook_imports_nothing(tmp_path):
+    """A module the example uses and does not import is as missing as without the hook."""
+    body = "import sys\nprint(*sorted(sys.modules))\n"
+    example = tmp_path / "e.py"
+    example.write_text(f"{SCRIPT.partition('BASE')[0]}{body}")
+    loaded = [subprocess.run([sys.executable, str(example)], check=True, capture_output=True, text=True,
+                             env={**os.environ, "PYTHONPATH": path, "REFKV_EXAMPLE": str(example),
+                                  "REFKV_EXAMPLE_ERROR": str(tmp_path / "error")}).stdout.split()
+              for path in ("", str(examples.SITE))]
+    assert (tmp_path / "error").read_text() == "started\n"
+    assert set(loaded[1]) - set(loaded[0]) <= {"sitecustomize"}
 
 
 def test_requirement():

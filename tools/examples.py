@@ -8,17 +8,20 @@ shows here.
 Each writes its figure into `<out dir>`. An example reads public data, and an outage of its server fails
 nothing, but is reported. An example that fails has an outage where both of two signs say so:
 
-- the exception that ended it is the network's (example_site/sitecustomize.py: no connection, a connection cut
-  short, a timeout, HTTP 408, 429 or 5xx), or it ran past TIMEOUT. Any other fails the run at once: 403 and 404,
-  with which a server answers a wrong request of refkv's or says that a file is gone, and every error of Python's;
+- the exception that ended it (which example_site/sitecustomize.py writes down), or one that was translated into
+  it, is the network's: no connection, a connection or a body cut short, a timeout, HTTP 408, 429 or 5xx; or it
+  ran past TIMEOUT without one. Any other fails the run at once: 403 and 404, with which a server answers a wrong
+  request of refkv's or says that a file is gone, and every error of Python's;
 - a server that its own code names fails one at least of ASKED requests made here, with no refkv, to the URL
   that code holds, never to one refkv built.
 
 One that never started, for uv did not make its environment, is judged by the second sign alone, of the
-servers uv reads (PACKAGES).
+servers uv reads (PACKAGES): so a requirement of refkv's that cannot be met passes on a night one of them fails.
 
 Where its error is the network's and its servers answer every time, it is run once more, for an outage may have
-just ended; a second run that passes is reported, for a failure that comes and goes may be refkv's.
+just ended; a second run that passes is reported, for a failure that comes and goes may be refkv's. One that fails
+again fails the run, for nothing then says that it is not refkv's: so does a server that fails few of its
+requests, which the ASKED do not meet.
 
 What this cannot tell from an outage is an error of refkv's that looks like the network's, on a night the
 server fails too: it is in the report, and fails the next night the server does not.
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import errno
 import http.client
 import os
 import re
@@ -53,6 +57,12 @@ ASK_TIMEOUT = 20  # seconds, of one request
 OUTAGES = (408, 429)  # and any 5xx
 HELD = 180  # seconds: an outage that held an example longer is not waited for again
 PACKAGES = ("https://pypi.org/simple/", "https://files.pythonhosted.org/", "https://github.com/")
+BODY = 1 << 20  # bytes, of one request, so that a body that is cut short shows
+# the classes and the errnos of the network's errors, and the text of refkv's own of a status
+NETWORK = {"builtins.ConnectionError", "builtins.TimeoutError", "socket.gaierror", "ssl.SSLError",
+           "http.client.IncompleteRead", "http.client.BadStatusLine"}
+UNREACHABLE = {str(n) for n in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN)}
+STATUS = re.compile(r"\bHTTP(?: Error)? (?:408|429|5\d\d)\b")
 SITE = Path(__file__).parent / "example_site"
 
 
@@ -76,10 +86,15 @@ def urls(script: str) -> list[str]:
 
 
 def ask(url: str) -> str | None:
-    """What is wrong with the server of `url`, requested once, or None where it answers."""
+    """What is wrong with the server of `url`, whose first BODY bytes are requested once and read, or None where
+    it answers."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Range": f"bytes=0-{BODY - 1}"})  # noqa: S310 (an example's)
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"}),  # noqa: S310 (an example's)
-                                    timeout=ASK_TIMEOUT):
+        with urllib.request.urlopen(req, timeout=ASK_TIMEOUT) as r:  # noqa: S310 (an example's)
+            whole = r.headers.get("Content-Length") or ""
+            # (of a server that ignores the range, the first BODY bytes; read(n) does not say that a body is cut)
+            if len(r.read(BODY)) < min(BODY, int(whole) if whole.isdecimal() else 0):
+                return f"{url}: a body cut short"
             return None
     except urllib.error.HTTPError as e:
         return f"{url}: HTTP {e.code}" if e.code in OUTAGES or e.code >= 500 else None
@@ -105,39 +120,44 @@ def requirement(script: str, wheel: Path) -> str:
     return f"refkv{m.group(1) or ''} @ {wheel.as_uri()}"
 
 
+def network(names: str, number: str, text: str) -> bool:
+    """Whether an exception is the network's, by a line of example_site/sitecustomize.py's."""
+    return bool(NETWORK & set(names.split()) or number in UNREACHABLE or STATUS.search(text))
+
+
 def run(example: Path, wheel: Path, out: Path) -> Failure | None:
     """None where the example ran, else how it failed."""
     own = requirement(example.read_text(encoding="utf-8"), wheel)
     # --with: a layer above the script's environment, whose refkv the script then imports
     command = ["uv", "run", "--with", own, "--script", str(example)]
     with tempfile.TemporaryDirectory() as d:
-        report = Path(d) / "error"
+        report, said = Path(d) / "error", Path(d) / "stderr"
         path = os.pathsep.join(filter(None, (str(SITE), os.environ.get("PYTHONPATH"))))
         env = {**os.environ, "MPLBACKEND": "Agg", "PYTHONPATH": path, "REFKV_EXAMPLE": str(example),
                "REFKV_EXAMPLE_ERROR": str(report)}
-        # a session of its own, whose processes end with it, so that none writes beside the next run
-        p = subprocess.Popen(command, cwd=out, stderr=subprocess.PIPE, text=True, errors="replace",
-                             start_new_session=True, env=env)
-        late, said = False, ""
-        try:
-            said = p.communicate(timeout=TIMEOUT)[1]
-        except subprocess.TimeoutExpired:
-            late = True
-        finally:  # past the limit, where this script is interrupted, and of a process that outlives uv
-            end(p.pid)
-        if late:
-            with contextlib.suppress(subprocess.TimeoutExpired):  # a process that left the session holds the pipe
-                said = p.communicate(timeout=10)[1]
-        sys.stderr.write(said)
+        # a session of its own, whose processes end with it, so that none writes beside the next run; and a file,
+        # not a pipe, which a process that outlives uv would hold open
+        with said.open("wb") as stderr:
+            p = subprocess.Popen(command, cwd=out, stderr=stderr, start_new_session=True, env=env)
+            try:
+                status = p.wait(timeout=TIMEOUT)
+            except subprocess.TimeoutExpired:
+                status = None
+            finally:  # past the limit, where this script is interrupted, and of a process that outlives uv
+                end(p.pid)
+                p.wait()
+        text = said.read_text(encoding="utf-8", errors="replace")
+        sys.stderr.write(text)
         wrote = report.read_text(encoding="utf-8").splitlines() if report.is_file() else []
-    if late:
-        return Failure(f"it ran past {TIMEOUT} s", network=True, started=bool(wrote))
-    if p.returncode == 0:
+    if status == 0:
         return None
-    if len(wrote) >= 3:  # its start, whether the error is the network's, and the error
-        return Failure(wrote[-1], network=wrote[-2] == "network")
-    last = (said.strip().splitlines() or ["it wrote no error"])[-1]
-    return Failure(f"status {p.returncode}: {last}", network=False, started=bool(wrote))
+    if chain := [line.split("\t", 2) for line in wrote[1:]]:  # after its start: also of one that then did not end
+        names, _, what = chain[0]
+        return Failure(f"{names.split()[0].rpartition('.')[2]}: {what}", network=any(network(*e) for e in chain))
+    if status is None:
+        return Failure(f"it ran past {TIMEOUT} s", network=True, started=bool(wrote))
+    last = (text.strip().splitlines() or ["it wrote no error"])[-1]
+    return Failure(f"status {status}: {last}", network=False, started=bool(wrote))
 
 
 def end(session: int) -> None:
