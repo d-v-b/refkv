@@ -75,14 +75,14 @@ pub fn jpeg_frame_header(h: &Head) -> Result<Option<JpegFrame>, Need> {
     }
 }
 
-/// The first 15 bytes of the GUIDs of the Windows Imaging Component's pixel formats, which a JPEG XR
-/// container's pixel format is one of.
+/// The first 15 bytes of the GUIDs of the pixel formats of JPEG XR containers that are Windows
+/// Imaging Component's, which the last byte tells apart.
 pub const WIC: [u8; 15] = [0x24, 0xC3, 0xDD, 0x6F, 0x03, 0x4E, 0xFE, 0x4B, 0xB1, 0x85, 0x3D, 0x77, 0x76, 0x8D, 0xC9];
 
 /// A JPEG XR container's pixel format (the GUID of its PixelFormat entry), ImageWidth and
 /// ImageHeight (formats/czi/spec.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>): None when the data does not start with one, or an entry is missing or
-/// malformed.
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>): None when the
+/// data does not start with one, or an entry is missing or malformed.
 pub fn jpegxr_header(h: &Head) -> Result<Option<([u8; 16], u64, u64)>, Need> {
     let Some(b) = h.get(0, 8)? else { return Ok(None) };
     if b[..4] != [0x49, 0x49, 0xbc, 0x01] {
