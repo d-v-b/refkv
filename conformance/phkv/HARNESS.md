@@ -71,13 +71,10 @@ descriptions that need a file are `files_*`, the others are self-contained (`key
 and the HTTP sources the runner serves). `--no-file-sources NAME` exempts one implementation from the
 `files_*` descriptions, and `--no-files` every implementation (on Windows).
 
-**Known gaps.** `--known-gaps FILE` is a JSON object of `fnmatch` patterns of failing case ids, each with
-its reason ([known_gaps.json](known_gaps.json)). A pattern `ID` excuses every failure of the cases it
-matches; `ID@KEY` only their failing queries about keys that match `KEY`, so that the rest of a vector
-stays protected. A failure that no pattern excuses fails the run, and so does a pattern that excuses no
-failure: the gap is closed, so remove it. The case ids are
-`read:<impl>:<vector>`, `cross:<writer>-><reader>:<description>`, `write:<impl>:<description>` and
-`reject:<impl>:<case>`.
+**Known gaps.** `--known-gaps FILE` excuses known failures as the vzip runner's does
+([vzip HARNESS.md, Known gaps](../vzip/HARNESS.md#known-gaps)): this suite's are
+[known_gaps.json](known_gaps.json), and [known_gaps_zstd.json](known_gaps_zstd.json) for the runs with
+Zstandard sections.
 
 ## Implementations
 

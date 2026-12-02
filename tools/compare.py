@@ -154,9 +154,14 @@ REVISED_MUTANTS = ("zarr2", "ome-zarr")
 
 
 def unmutated(name: str) -> str:
-    """A fixture's name without the `.m<k>` that mutate.py gives its mutants (`a.ome.m3.tif`:
-    `a.ome.tif`; the store `s.m3`: `s`); any other name as it is."""
-    return re.sub(r"\.m\d+(?=(\.[^.]+)?$)", "", name)
+    """A fixture's name without the `.m<k>` that mutate.py gives its mutants before the registry's
+    suffix the name ends in, the longest (`a.ome.m3.tif`: `a.ome.tif`; `a.m3.nii.gz`: `a.nii.gz`),
+    or at its end (the store `s.m3`: `s`); any other name as it is. (A mutant of a profile read with
+    the files beside it is a directory `<name>.m<k>/` that holds its fixture under its own name.)"""
+    for suffix in [*sorted((s for s in FILE_SUFFIXES if name.endswith(s)), key=len, reverse=True), ""]:
+        if m := re.fullmatch(r"(.*)\.m\d+", name[: len(name) - len(suffix)]):
+            return m.group(1) + suffix
+    return name
 # The profiles whose edge chunks' zero padding is a range of the output's zero data source since
 # the freeze, where the frozen reference pads with a literal range (formats/nifti/spec.md §7.2
 # <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>): compared with it,
@@ -192,12 +197,15 @@ def from_vzip(path: Path) -> dict:
 
 
 def _zip_view(path: Path) -> dict:
-    """An archive's output as zipfile reads it."""
+    """An archive's output as zipfile reads it, each entry by the name its records hold
+    (`orig_filename`: `filename` is cut at a NUL and, on Windows, has `/` for `\\`, where a key is
+    any UTF-8, spec/refkv.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#21-keys>)."""
     z = zipfile.ZipFile(path)
     sources = [_source(s) for s in decode_source_table(z.read("__vz__/sources"))]
     entries: dict[str, tuple[str, object]] = {}
     for info in z.infolist():
-        if info.filename.startswith("__vz__/"):
+        name = info.orig_filename
+        if name.startswith("__vz__/"):
             continue
         ex, p, ref = info.extra, 0, None
         while p < len(ex):
@@ -208,11 +216,11 @@ def _zip_view(path: Path) -> dict:
                 ref = [_range(r) for r in Concat.decode(ex[p + 4 : p + 4 + n]).parts]
             p += 4 + n
         if ref is not None:
-            entries[info.filename] = ("ranges", ref)
-        elif info.filename.endswith("zarr.json"):
-            entries[info.filename] = ("json", json.loads(z.read(info), object_pairs_hook=_no_duplicates))
+            entries[name] = ("ranges", ref)
+        elif name.endswith("zarr.json"):
+            entries[name] = ("json", json.loads(z.read(info), object_pairs_hook=_no_duplicates))
         else:
-            entries[info.filename] = ("bytes", hashlib.sha256(z.read(info)).hexdigest())
+            entries[name] = ("bytes", hashlib.sha256(z.read(info)).hexdigest())
     return {"sources": sources, "entries": entries}
 
 
@@ -574,8 +582,9 @@ FILE_SUFFIXES = {string(s): e for e in REGISTRY for s in sequence(e["suffixes"])
 def entry_of(key: str):
     """The registry entry of the fixture file `key`: the profile of its directory, `<p>/...`, when
     that is a profile's (NIfTI and ENVI share `.hdr`, SAFE and Zarr v3 `.zip`, and ND2's expected
-    arrays are `.npz`, NumPy's); else, for a file outside them such as a mutant, the profile of the
-    suffix its name ends in (`.nii.gz` has two)."""
+    arrays are `.npz`, NumPy's; mutate.py writes each mutant below its profile's directory); else,
+    for a file outside them (one at the top of a `--fixtures` directory), the profile of the suffix
+    its name ends in (`.nii.gz` has two)."""
     names = {string(e["name"]): e for e in REGISTRY}
     if (e := names.get(key.partition("/")[0])) is not None:
         return e
