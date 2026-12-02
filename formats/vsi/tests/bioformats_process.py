@@ -20,6 +20,7 @@ import importlib.util
 import multiprocessing
 import os
 import shutil
+import subprocess
 import traceback
 from collections.abc import Callable, Container
 from concurrent.futures import ProcessPoolExecutor
@@ -51,14 +52,21 @@ def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
         faulthandler.cancel_dump_traceback_later()
 
 
+def has_java() -> bool:
+    """Whether a `java` on PATH runs (macOS has one that only says there is no Java)."""
+    java = shutil.which("java")
+    return java is not None and subprocess.run([java, "-version"], capture_output=True, check=False).returncode == 0
+
+
 @cache
 def unavailable() -> str | None:
     """Why the tests do not compare with Bio-Formats here, or None where they do: it is fetched."""
     if os.environ.get("REFKV_NO_BIOFORMATS"):
         return "REFKV_NO_BIOFORMATS is set"
-    if importlib.util.find_spec("bioio_bioformats") is None:
-        return "bioio-bioformats is not installed"
-    if not (os.environ.get("JAVA_HOME") or shutil.which("java")):
+    for package in ("bioio_bioformats", "jpype"):  # CI's free-threaded job has no JPype
+        if importlib.util.find_spec(package) is None:
+            return f"{package} is not installed"
+    if not has_java():
         if os.environ.get("CI"):
             raise RuntimeError("no Java: pixi's environment, which CI runs in, has it")
         return "no Java: run in pixi's environment (README.md, Development), which has it"
@@ -125,8 +133,10 @@ def scenes(path: str, crop: int | None = None, pixels: Container[int] | None = N
     (`rgb`), its `levels` (each level's number to its pixels, TCZYX, with S last if `rgb`; of a level
     over `crop` pixels, the 512 by 512 square at its center), its `channel_names` and its
     `pixel_sizes` (X, Y, Z) at level 0. None where Bio-Formats does not open the slide."""
-    from bioio_bioformats import Reader  # noqa: PLC0415 (optional, and it starts a JVM: in this process only)
+    from bffile._java_stuff import start_jvm  # noqa: PLC0415 (optional, and it starts a JVM: in this process only)
+    from bioio_bioformats import Reader  # noqa: PLC0415 (as it)
 
+    start_jvm()  # here, so that a JVM that does not start raises, and is not a slide it does not open
     try:
         r = Reader(path)
     except Exception:  # noqa: BLE001  (whatever Bio-Formats raises of a file it does not read)

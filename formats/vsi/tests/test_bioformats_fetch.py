@@ -2,10 +2,10 @@
 
 import hashlib
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
-from urllib.error import HTTPError
 
 import pytest
 from bioformats_fetch import UpstreamError, fetch
@@ -35,10 +35,10 @@ def server() -> Iterator[str]:
             elif name == "cut":
                 self.wfile.write(BODY[:1000])
             elif name == "slow":
-                for i in range(0, len(BODY), 1 << 16):
-                    if stop.wait(0.3):
+                for i in range(600):
+                    if stop.wait(0.1):
                         return
-                    self.wfile.write(BODY[i:i + (1 << 16)])
+                    self.wfile.write(BODY[i:i + 1])
             elif name == "other":
                 self.wfile.write(bytes(len(BODY)))
 
@@ -50,10 +50,11 @@ def server() -> Iterator[str]:
 
 
 def test_fetch(tmp_path, server):
-    """The jar, from the first server that gives it whole; one that is there whole, with no server asked;
-    and one that is there but not whole, fetched again."""
+    """The jar, from the first server that gives it whole, whatever the ones before it answer; one that is
+    there whole, with no server asked; and one that is there but not whole, fetched again."""
     jar = tmp_path / "cache" / "x.jar"
-    assert fetch(jar, (f"{server}/503", f"{server}/429", f"{server}/cut", f"{server}/jar"), SHA).read_bytes() == BODY
+    before = tuple(f"{server}/{name}" for name in ("503", "429", "404", "cut", "other"))
+    assert fetch(jar, (*before, f"{server}/jar"), SHA).read_bytes() == BODY
     assert [p.name for p in jar.parent.iterdir()] == ["x.jar"]
     assert fetch(jar, (), SHA) == jar
     jar.write_bytes(BODY[:10])
@@ -61,26 +62,24 @@ def test_fetch(tmp_path, server):
 
 
 def test_no_server_gives_it(tmp_path, server):
-    """Every reason, and nothing left."""
-    jar = tmp_path / "x.jar"
-    urls = (f"{server}/503", f"{server}/cut", "http://127.0.0.1:9/jar")
-    with pytest.raises(UpstreamError, match=r"/503: HTTP 503; .*/cut: 1000 of 250000 bytes; .*:9/jar: URLError"):
-        fetch(jar, urls, SHA)
+    """An outage where one server's reason is one, with every reason, and nothing left."""
+    urls = (f"{server}/404", f"{server}/other", f"{server}/503", f"{server}/cut", "http://127.0.0.1:9/jar")
+    reasons = r"/404: .*/other: its SHA-256.*/503: .*/cut: IncompleteRead.*:9/jar: URLError"
+    with pytest.raises(UpstreamError, match=reasons):
+        fetch(tmp_path / "x.jar", urls, SHA)
     assert list(tmp_path.iterdir()) == []
 
 
 def test_a_server_past_the_limit(tmp_path, server):
-    with pytest.raises(UpstreamError, match=r"not whole after 0\.1 s"):
-        fetch(tmp_path / "x.jar", (f"{server}/slow",), SHA, seconds=0.1)
+    """One that sends a few bytes at a time, each within the socket's timeout."""
+    start = time.monotonic()
+    with pytest.raises(UpstreamError, match=r"not whole after 0\.5 s"):
+        fetch(tmp_path / "x.jar", (f"{server}/slow",), SHA, seconds=0.5)
+    assert time.monotonic() - start < 10  # /slow takes over a minute
 
 
-def test_a_version_no_server_has(tmp_path, server):
-    """Not an outage: a mistyped version must not look like one."""
-    with pytest.raises(HTTPError, match="404"):
-        fetch(tmp_path / "x.jar", (f"{server}/404",), SHA)
-
-
-def test_another_digest(tmp_path, server):
-    with pytest.raises(ValueError, match="its SHA-256 is"):
-        fetch(tmp_path / "x.jar", (f"{server}/other",), SHA)
+def test_a_jar_no_server_has(tmp_path, server):
+    """Every server answers: a mistyped version, or another digest, must not look like an outage."""
+    with pytest.raises(ValueError, match=r"HTTPError: HTTP Error 404.*its SHA-256 is"):
+        fetch(tmp_path / "x.jar", (f"{server}/404", f"{server}/other"), SHA)
     assert list(tmp_path.iterdir()) == []

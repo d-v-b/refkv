@@ -8,12 +8,15 @@ description: Restore or fetch Bio-Formats for the VSI tests
 runs:
   using: composite
   steps:
-    - uses: actions/cache@v4
+    # restored and saved in two steps: actions/cache saves only after a job that passed. One cache per
+    # system: the home directory is elsewhere from the workspace on each
+    - id: restore
+      uses: actions/cache/restore@v4
       with:
         path: ~/.cache/refkv/bioformats
-        key: bioformats-jar-${{ hashFiles('formats/vsi/tests/bioformats_fetch.py') }}
-        enableCrossOsArchive: true
-    - shell: bash
+        key: bioformats-jar-${{ runner.os }}-${{ hashFiles('formats/vsi/tests/bioformats_fetch.py') }}
+    - id: fetch
+      shell: bash
       run: |
         status=0
         uv run python formats/vsi/tests/bioformats_fetch.py || status=$?
@@ -23,4 +26,11 @@ runs:
           echo "REFKV_NO_BIOFORMATS=1" >> "$GITHUB_ENV"
         elif [ "$status" != 0 ]; then
           exit "$status"
+        else
+          echo "fetched=true" >> "$GITHUB_OUTPUT"
         fi
+    - if: steps.fetch.outputs.fetched == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.cache/refkv/bioformats
+        key: ${{ steps.restore.outputs.cache-primary-key }}

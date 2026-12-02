@@ -32,7 +32,7 @@ UPSTREAM = 75  # the exit status (sysexits.h's EX_TEMPFAIL)
 
 
 class UpstreamError(Exception):
-    """No server gave the jar, for a reason of the servers' or of the network's."""
+    """No server gave the jar, at least one for a reason of its own or of the network's."""
 
 
 def digest(path: Path) -> str:
@@ -40,46 +40,50 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def download(url: str, to: Path, seconds: float) -> None:
-    """The body at `url`, into `to`: an UpstreamError where the server or the network does not give it
-    within `seconds`."""
+def body(url: str, seconds: float) -> bytes:
+    """The body at `url`, whole: an OSError or an HTTPException of the server's or the network's where it
+    does not come within `seconds`."""
     end = time.monotonic() + seconds
     request = urllib.request.Request(url, headers={"User-Agent": "refkv-tests"})  # noqa: S310 (SERVERS')
-    try:
-        with urllib.request.urlopen(request, timeout=30) as r, to.open("wb") as f:  # noqa: S310
-            while chunk := r.read(1 << 16):
-                if time.monotonic() > end:
-                    raise UpstreamError(f"{url}: not whole after {seconds:g} s")
-                f.write(chunk)
-            if (length := r.headers["Content-Length"]) is not None and f.tell() != int(length):
-                raise UpstreamError(f"{url}: {f.tell()} of {length} bytes")
-    except urllib.error.HTTPError as e:
-        if e.code in (404, 410):  # the version is not there: no outage
-            raise
-        raise UpstreamError(f"{url}: HTTP {e.code}") from e
-    except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as e:
-        raise UpstreamError(f"{url}: {type(e).__name__}: {e}") from e
+    got = bytearray()
+    with urllib.request.urlopen(request, timeout=min(30, seconds)) as r:  # noqa: S310
+        while chunk := r.read1(1 << 16):  # what has come: `read` would wait for all it asks for
+            got += chunk
+            if time.monotonic() > end:
+                raise TimeoutError(f"not whole after {seconds:g} s")
+        if (length := r.headers["Content-Length"]) is not None and len(got) != int(length):
+            raise http.client.IncompleteRead(bytes(got), int(length) - len(got))
+    return bytes(got)
 
 
 def fetch(jar: Path = JAR, servers: tuple[str, ...] = SERVERS, sha256: str = SHA256, seconds: float = LIMIT) -> Path:
-    """`jar`, fetched from the first of `servers` that gives it unless it is already there whole."""
+    """`jar`, fetched from the first of `servers` that gives it unless it is already there whole. Where
+    every server answers, and none with this jar (it has no such version, or another digest), a
+    ValueError; else an UpstreamError."""
     if jar.is_file() and digest(jar) == sha256:
         return jar
     jar.parent.mkdir(parents=True, exist_ok=True)
-    refused = []
+    why, outage = [], False
     for url in servers:
+        try:
+            data = body(url, seconds)
+        except (OSError, http.client.HTTPException) as e:  # an HTTPError, a URLError and a timeout are OSErrors
+            why.append(f"{url}: {type(e).__name__}: {e}")
+            outage |= not (isinstance(e, urllib.error.HTTPError) and e.code in (404, 410))
+            continue
+        if (got := hashlib.sha256(data).hexdigest()) != sha256:
+            why.append(f"{url}: its SHA-256 is {got}, not {sha256}")
+            continue
         with tempfile.TemporaryDirectory(dir=jar.parent) as d:
             part = Path(d) / jar.name
+            part.write_bytes(data)
             try:
-                download(url, part, seconds)
-            except UpstreamError as e:
-                refused.append(str(e))
-                continue
-            if (got := digest(part)) != sha256:
-                raise ValueError(f"{url}: its SHA-256 is {got}, not {sha256}")
-            part.replace(jar)
-            return jar
-    raise UpstreamError("; ".join(refused))
+                part.replace(jar)
+            except PermissionError:  # Windows: another process put it there and its JVM has it open
+                if digest(jar) != sha256:
+                    raise
+        return jar
+    raise (UpstreamError if outage else ValueError)("; ".join(why))
 
 
 def main() -> int:
