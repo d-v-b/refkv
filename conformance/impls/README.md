@@ -13,7 +13,10 @@ The Rust one is no longer independent as a writer: its `write` command writes
 with the archive writer of [rust/refkv-vzip](../../rust/refkv-vzip), the one the
 `vzip convert` CLI uses (which writes Python's archives byte for byte), and its
 reader decodes the messages with that crate's codec. Its reader was brought to
-revisions 11 and 12, and the other two readers to revision 12 (below).
+revisions 11 and 12, and the other two readers to revision 12's URI resolution
+(below). The Python one, whose reader `tools/compare.py` uses as the strict reader of every
+archive the zarrifiers write, was then brought to revision 12 for reading local archives, and its
+writer to revision 11's end records (last section).
 
 | dir | language | dependencies | HTTP | run |
 |---|---|---|---|---|
@@ -71,3 +74,25 @@ revision 11: the Rust one passes every read query, and the TypeScript and
 Python ones fail the same 14 of the 5173. Their base URI is always the
 `file:` URI of a local path, so the rule that a base URI be absolute never
 applies to them.
+
+**The Python one at revision 12.** Its reader
+([vzip_impl/reader.py](python/vzip_impl/reader.py)) now requires the zip64 end records and takes
+the central directory from them alone, ignoring the end record's counts, size and offset
+([spec/bindings/vzip.md §10.2](../../spec/bindings/vzip.md#102-zip64)); reads entries of 4 GiB or
+more and gives the entry errors of large DEFLATE and large reference entries
+([§10.1](../../spec/bindings/vzip.md#101-structure) rule 7); refuses a page index pinning a large
+DEFLATE entry ([§12.2](../../spec/bindings/vzip.md#122-lookup)); checks a range's `crc32c` and
+refuses one on a literal range ([spec/refkv.md §4.2](../../spec/refkv.md#42-range),
+[§6.3](../../spec/refkv.md#63-resolving-a-reference)); decodes the source table's `revision`; has the
+limits of the reader policy's rules 4 to 6 ([§6.7](../../spec/refkv.md#67-reader-policy), documented
+in [SPEC_NOTES.md](python/SPEC_NOTES.md)); refuses a response with a repeated `Content-Range`,
+`ETag` or `Last-Modified` field; and its CLI refuses a query with a lone surrogate or a number of
+2^53 or more (HARNESS.md). Its writer writes the zip64 end records and the recorded revision.
+`just conformance` then reports it passing every check, as the Rust one does: 5173/5173 read
+queries, 11/11 write cases, 45/45 rejections and 19892/19892 cross-reads. What it still does not
+do is the reader policy's rules 1 to 3 and 7: it reads `file`, `http` and `https` sources from any
+host, which the suite does not test and `tools/compare.py`, which resolves no source, never needs.
+
+The TypeScript one's failures are the suite's known gaps
+([conformance/vzip/known_gaps.json](../vzip/known_gaps.json)), which `just conformance` and the
+nightly workflow fail on if one closes or another opens.

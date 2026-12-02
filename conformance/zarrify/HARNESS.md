@@ -148,8 +148,9 @@ include:
   (an OME-Zarr 0.4 plate from IDR, 24634 objects, path-style listing).
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
-[`mutate.py`](../../tools/mutate.py) writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
-`<p>` of the registry whose kind is `store` or `both`. `compare.py --local` compares only the
+[`mutate.py`](../../tools/mutate.py) writes them, for every profile of the registry): a file below `<dir>/<p>/`
+is an input of the profile `<p>` when its name ends in one of the registry's suffixes, and a store
+is a directory directly under `<dir>/<p>/`, for each profile `<p>` whose kind is `store` or `both`. `compare.py --local` compares only the
 repository's own fixtures, as CI does. `--large` adds the corpus
 inputs marked `py-only`, which every implementation but the browser's runs. A mutant of a
 fixture in [`REVISED.md`](REVISED.md) compares as its fixture does: without the frozen reference.

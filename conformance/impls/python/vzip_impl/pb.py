@@ -1,6 +1,9 @@
-"""Hand-written protobuf wire-format encoding/decoding for the vzip schema (spec §5
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#5-messages>, Appendix
-A)."""
+"""Hand-written protobuf wire-format encoding/decoding for the refkv and vzip schemas (spec/refkv.md
+§4 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#4-messages>, Appendix A
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#appendix-a-complete-schema>,
+and spec/bindings/vzip.md §12
+<https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#12-page-index-optional>),
+of revision 12: with `Range.crc32c` and `SourceTable.revision` (revision 9)."""
 
 from ._narrow import integer
 
@@ -123,6 +126,7 @@ RANGE = {
     3: ("offset", "uint64", "single"),
     4: ("length", "uint64", "single"),
     5: ("data", "bytes", "optional"),
+    6: ("crc32c", "uint32", "optional"),
 }
 CONCAT = {1: ("parts", RANGE, "repeated")}
 SOURCE = {
@@ -133,7 +137,7 @@ SOURCE = {
     5: ("etag", "string", "optional"),
     6: ("modified_not_after", "int64", "optional"),
 }
-SOURCE_TABLE = {1: ("sources", SOURCE, "repeated")}
+SOURCE_TABLE = {1: ("sources", SOURCE, "repeated"), 2: ("revision", "uint32", "optional")}
 PAGE = {
     1: ("first_key", "string", "single"),
     2: ("offset", "uint64", "single"),
@@ -203,8 +207,9 @@ def encode_source(kind, value, size=None, etag=None, mnf=None):
     return out
 
 
-def encode_source_table(encoded_sources):
-    return b"".join(_f_len(1, s) for s in encoded_sources)
+def encode_source_table(encoded_sources, revision=None):
+    out = b"".join(_f_len(1, s) for s in encoded_sources)
+    return out if revision is None else out + _f_varint(2, revision)
 
 
 def encode_page(first_key, offset, length):

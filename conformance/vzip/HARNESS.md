@@ -175,3 +175,14 @@ stderr, and do not create a file at `<out-path>`. The runner never passes an
 The written archive must satisfy the spec. The runner validates its
 structure, reads it back with the reference implementation and with your own
 `read`, and compares the results to the description.
+
+## Known gaps
+
+`run.py --known-gaps FILE` is a JSON object of `fnmatch` patterns of failing case ids, each with its
+reason ([known_gaps.json](known_gaps.json), which `just conformance` passes). A pattern `ID` excuses
+every failure of the cases it matches; `ID@KEY` only their failing queries about keys that match `KEY`,
+so that the rest of a vector stays protected. A failure that no pattern excuses fails the run, and so
+does a pattern that excuses no failure: the gap is closed, so remove it. The case ids are
+`read:<impl>:<vector>`, `cross:<writer>-><reader>:<description>`, `write:<impl>:<description>` and
+`reject:<impl>:<case>`. The phkv runner ([conformance/phkv/run.py](../phkv/run.py)) gives the same
+verdict.

@@ -1,6 +1,8 @@
-"""Byte-range reads over HTTP(S), spec §6.1
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#61-pins> and §6.2
-<https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#62-reading-over-http>."""
+"""Byte-range reads over HTTP(S), spec/refkv.md §5.1
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#51-pins> and §5.2
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#52-reading-over-http>:
+revision 7's, with revision 8's rule that a response with a repeated `Content-Range`, `ETag` or
+`Last-Modified` field is a resolution error, whatever the pins."""
 
 import calendar
 import http.client
@@ -146,6 +148,11 @@ def _http_read(target, start, end, size_pin, etag_pin, mnf_pin, limit, conns):
         if status == 416:
             raise res_err("object is shorter than the requested range: HTTP 416")
         raise res_err(f"unexpected HTTP status {status}")
+
+    for name in ("Content-Range", "ETag", "Last-Modified"):
+        if len(resp.msg.get_all(name) or []) > 1:
+            conn.close()
+            raise res_err(f"response has more than one {name} field")
 
     ces = resp.msg.get_all("Content-Encoding")
     if ces:

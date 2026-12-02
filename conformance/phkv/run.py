@@ -20,7 +20,6 @@ reads, and is read, only through descriptions without such sources.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import importlib.util
 import json
 import shlex
@@ -228,9 +227,7 @@ def main() -> int:
     ap.add_argument("--ref", default="uv run python -m refkv.phkv.cli --allow-private-hosts")
     ap.add_argument("--skip", action="append", default=[], help="skip descriptions by name")
     ap.add_argument("--no-file-sources", action="append", default=[], metavar="NAME")
-    ap.add_argument("--known-gaps", metavar="FILE",
-                    help="a JSON object of fnmatch patterns of failing case ids, each with its reason: "
-                         "failures that do not make the run fail (a pattern that no longer matches one does)")
+    ap.add_argument("--known-gaps", metavar="FILE", help=vzip_run.KNOWN_GAPS_HELP)
     ap.add_argument("--no-files", action="store_true",
                     help="skip every description with a `file:` source, for every implementation "
                          "(the oracle's file: URLs are POSIX's: on Windows, use this)")
@@ -348,62 +345,8 @@ def main() -> int:
 
     (out / "report.json").write_text(json.dumps(report, indent=1, default=str))
     vzip_run._summary(report, impls, out)
-    return _verdict(report, Path(args.known_gaps) if args.known_gaps else None, out)
-
-
-def failing(report: dict) -> dict[str, list[str | None]]:
-    """The cases that failed, by id (`read:ref:basic`, `cross:ref->js:basic`, `write:js:basic`...), each
-    with the keys of its failing queries (None for a failure that is no query's)."""
-    ids: dict[str, list[str | None]] = {}
-    for section in ("read", "cross"):
-        for k, v in report[section].items():
-            if v["failures"]:
-                ids[f"{section}:{k}"] = [f["query"].get("key") if isinstance(f["query"], dict) else None
-                                         for f in v["failures"]]
-    for k, v in report["write"].items():
-        if v["problems"]:
-            ids[f"write:{k}"] = [None]
-    for k, v in report["reject"].items():
-        if not v["ok"]:
-            ids[f"reject:{k}"] = [None]
-    return ids
-
-
-def _gap(pattern: str) -> tuple[str, str | None]:
-    """A known-gap pattern is `<case id glob>`, which covers every failure of the cases it matches, or
-    `<case id glob>@<key glob>`, which covers only their failing queries of such keys."""
-    case, _, key = pattern.partition("@")
-    return case, key or None
-
-
-def _verdict(report: dict, known_path: Path | None, out: Path) -> int:
-    """Exit status: 1 for a failure that is not a known gap, or a known gap that no longer fails."""
-    ids = failing(report)
-    patterns = json.loads(known_path.read_text()) if known_path else {}
-    gaps = {p: _gap(p) for p in patterns}
-    used: set[str] = set()
-    why: dict[str, str] = {}
-    unexpected: list[str] = []
-    for i, keys in sorted(ids.items()):
-        for key in keys:
-            hit = next((p for p, (case, k) in gaps.items() if fnmatch.fnmatch(i, case)
-                        and (k is None or (key is not None and fnmatch.fnmatch(key, k)))), None)
-            if hit is None:
-                unexpected.append(i if key is None else f"{i} (query of {key!r})")
-            else:
-                used.add(hit)
-                why[i] = patterns[hit]
-    unexpected = sorted(set(unexpected))
-    stale = [p for p in patterns if p not in used]
-    unexpected_ids = {u.split(" (")[0] for u in unexpected}
-    known = len(ids) - len(unexpected_ids)
-    lines = [f"{len(ids)} failing cases, {known} of them known gaps ({known_path or 'none given'})"]
-    lines += [f"UNEXPECTED {i}" for i in unexpected]
-    lines += [f"KNOWN {i}: {w}" for i, w in sorted(why.items())[:40]]
-    lines += [f"STALE known gap {p!r} (nothing it names fails now: remove it)" for p in stale]
-    (out / "VERDICT.md").write_text("\n".join(lines) + "\n")
-    print("\n".join(lines))
-    return 1 if unexpected or stale else 0
+    # the known gaps' verdict, the vzip suite's
+    return vzip_run.verdict(report, Path(args.known_gaps) if args.known_gaps else None, out)
 
 
 if __name__ == "__main__":
