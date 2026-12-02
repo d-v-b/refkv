@@ -140,7 +140,7 @@ source, fetched again (the files one reviewer said it left behind were not there
   (`pnm_reject_two_images_apart.pgm`).
 - **Serious (tests):** no fixture had bytes after the raster beyond the first read, so that read was
   never made. `pnm_trailing_far.pgm` and `pnm_reject_two_images_far.pgm` make it, and the test now
-  compares the batches and bytes read exactly.
+  compares the batches and the bytes the parser asks for exactly.
 - Minor: a raster ending past 2^53 - 1 passed the check, by binary64 rounding; the saturations of the numbers and
   of `B` were misdescribed (roborev's finding too); "libnetpbm's programs stop with an error" was
   wrong; XV thumbnails had PAM's reason; `not a Netpbm file` was missing from the spec and the
@@ -172,7 +172,9 @@ has such an edge, and its bytes stay in the referenced file.
 
 ### Round 3: a fresh reviewer of round 2's fixes alone
 
-(to fill in)
+No serious finding, so the review stops (two rounds in a row). Four minor ones, fixed in the next commit:
+no fixture pinned the height's check before the maxval's, a sentence of the spec and one of the
+generator were inexact, and one line of this log was stale.
 
 ## CI
 

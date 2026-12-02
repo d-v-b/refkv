@@ -313,9 +313,9 @@ The input is rejected when one of these holds, checked in this order:
   whitespace begin with a Netpbm signature, as [§8.1](#81-the-header) says a file's do: `another image
   follows the first, at <its offset>: a file of several images is not supported`. The Netpbm documents
   allow no bytes between images, but Netpbm's programs skip whitespace there (`pm_nextimage` in
-  `pmfileio.c`), as much of it as there is: an image after 62 bytes of it or more is not found, and is
-  among the bytes after the raster. Those change nothing: the documents say that most tools ignore what
-  follows the first image.
+  `pmfileio.c`), as much of it as there is: an image after 62 bytes of it or more is not found.
+  Any bytes after the raster but an image found so change nothing: the documents say that most tools
+  ignore what follows the first image.
 
 ### 8.3 Chunks
 

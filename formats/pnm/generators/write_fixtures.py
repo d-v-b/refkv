@@ -61,7 +61,7 @@ def accepted() -> None:
     # the longest header, 2^20 bytes
     write("pnm_header_limit.pgm", b"P5\n#" + b"c" * ((1 << 20) - 13) + b"\n5 3 255\n", values(15, 255))
     # bytes after the raster that are no image: a line end, ones that only start as a magic does (cut, or
-    # with another byte after its digit), and an image past the 64 bytes that tell, after a raster that
+    # with another byte after its digit), and an image whose magic the 64 bytes that tell cut, after a raster that
     # the first read does not hold
     write("pnm_trailing_bytes.pgm", b"P5\n5 3\n255\n", values(15, 255), b"\n\0\0\0\0")
     write("pnm_trailing_magic_like.pgm", b"P5\n5 3\n255\n", values(15, 255), b"P5")
@@ -89,7 +89,7 @@ def rejected() -> None:
         write(f"pnm_reject_maxval_{maxval}.pgm", f"P5 1 1 {maxval}\n".encode(), b"\0\0")
     write("pnm_reject_maxval_huge.pgm", b"P5 1 1 " + b"9" * 30 + b"\n", b"\0")
     write("pnm_reject_width_zero.pgm", b"P5 0 0 7\n")  # the checks' order: the width first
-    write("pnm_reject_height_zero.pgm", b"P5 1 0 255\n")
+    write("pnm_reject_height_zero.pgm", b"P5 1 0 7\n")  # then the height, before the maxval
     write("pnm_reject_width_sign.pgm", b"P5 -1 1 255\n", b"\0")
     write("pnm_reject_height_letters.pgm", b"P5 1 123456789012345678901234x 255\n", b"\0")
     write("pnm_reject_header_cut.pgm", b"P5 1 1 255")
