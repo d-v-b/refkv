@@ -140,6 +140,7 @@ BUILTIN = {
 # the frozen reference does not: every profile of the registry (formats/*/profile.json; a dataset
 # layout is no profile).
 IR_PROFILES = tuple(e["name"] for e in REGISTRY if e["kind"] != "layout")
+NAMES = frozenset(e["name"] for e in REGISTRY)
 SOURCE = SOURCE_NODE + "/"
 # The names the frozen reference writes, of the revisions it implements, and their translation.
 LEGACY_SOURCE = legacy.SOURCE_NODE + "/"
@@ -398,17 +399,20 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
 
 
 def undeclared(results: Mapping[str, tuple[str, object]]) -> dict[str, str]:
-    """The implementations, the frozen reference aside, whose output has no declaration of its profile at its
-    root, and what of it is missing. refkv's profiles always write one (each format's document, Attributes, such as
-    formats/hdf5/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#9-attributes>), so
-    it is a bug of theirs, however many implementations agree on it.
+    """The implementations, the frozen reference aside, whose output does not declare a profile of the registry at
+    its root, and what of that is missing. refkv's profiles always write one (each format's document,
+    Attributes, such as formats/hdf5/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#9-attributes>),
+    so it is a bug of theirs, however many implementations agree on it.
     (compare.py runs no layout plugin, whose output's root is the plugin's.)"""
     out = {}
     for n, (status, value) in results.items():
-        if n != "ref" and status == "ok" and profile(mapping(value)) is None:
-            root = mapping(mapping(value)["entries"]).get("zarr.json")
-            out[n] = ("the archive has no root zarr.json, which would declare the profile" if root is None else
-                      f"the root's attributes have no {CONVENTION_KEY} with the profile")
+        if n == "ref" or status != "ok" or profile(mapping(value), (CONVENTION_KEY,)) in NAMES:
+            continue
+        root: Any = mapping(mapping(value)["entries"]).get("zarr.json")
+        out[n] = ("the archive has no root zarr.json, which would declare the profile" if root is None else
+                  "the root zarr.json is not stored as a JSON document, which would declare the profile"
+                  if root[0] != "json" else
+                  f"the root's attributes have no {CONVENTION_KEY} with a profile of the registry")
     return out
 
 
@@ -481,13 +485,13 @@ def left_out(ref: tuple[str, object], others: list[tuple[str, object]], *, serve
     return None
 
 
-def profile(output: Mapping[str, Any]) -> str | None:
-    """The profile an output's root declares."""
+def profile(output: Mapping[str, Any], keys: tuple[str, ...] = (CONVENTION_KEY, LEGACY_KEY)) -> str | None:
+    """The profile an output's root declares, under the first of `keys` it has."""
     root = output["entries"].get("zarr.json")
     if not root or root[0] != "json":
         return None
     attrs = root[1].get("attributes", {})
-    return (attrs.get(CONVENTION_KEY) or attrs.get(LEGACY_KEY) or {}).get("profile")
+    return next((attrs[k] for k in keys if attrs.get(k)), {}).get("profile")
 
 
 def at_revision(output: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -773,9 +777,11 @@ def main(argv: list[str]) -> int:
         print(f"{n:10s} " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
     passed = ("equivalent", "rejects", "UNAVAILABLE", "LEFT OUT")
     bad = [r for r in results if any(v[0] not in passed for v in r["verdicts"].values())]
-    # an UNAVAILABLE verdict's detail starts with the URL that failed (Failures.unavailable)
-    unavailable = [v[1][0] for r in results for v in list(r["verdicts"].values())[:1] if v[0] == "UNAVAILABLE"]
-    print(f"\n{len(results)} inputs, {len(bad)} with a divergence or crash")
+    # an UNAVAILABLE verdict's detail starts with the URL that failed (Failures.unavailable); one an input, though
+    # others of its verdicts may be UNDECLARED
+    unavailable = [next(v[1][0] for v in r["verdicts"].values() if v[0] == "UNAVAILABLE") for r in results
+                   if any(v[0] == "UNAVAILABLE" for v in r["verdicts"].values())]
+    print(f"\n{len(results)} inputs, {len(bad)} with a divergence, a crash or an output that declares no profile")
     if unavailable:
         hosts = sorted({urllib.parse.urlsplit(why).hostname or "?" for why in unavailable})
         note = f"{len(unavailable)} inputs not compared: their server did not serve them ({', '.join(hosts)})"

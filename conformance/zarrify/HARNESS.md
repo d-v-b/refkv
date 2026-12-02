@@ -159,7 +159,7 @@ When a remote server does not serve an input (a timeout, a reset connection, an 
 after the proxy's retries, or a 404 for the input itself), the proxy answers the request
 with 404 or 502 instead of dropping the connection, and `compare.py` reports the input as
 `UNAVAILABLE` rather than comparing it, unless every implementation read it anyway. An
-unavailable input does not fail the run; the summary names how many there were and their
+unavailable input does not fail the run (but an `UNDECLARED` output of one does, below); the summary names how many there were and their
 hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
 and is passed on as it is.
 
@@ -174,13 +174,13 @@ the fixtures of [`REVISED.md`](REVISED.md)) run without it. Of the others, `comp
   feature's profile.
 
 The last two need two other implementations, to compare with each other (an input marked `py-only`, or a run with
-`--no-builtin web`, has one). The summary names each such input, and none fails the run for it. An output of `py` or `web` whose root declares no profile, an archive with no root `zarr.json` for one, is
-`UNDECLARED` and fails the run, for refkv's profiles always write the declaration: even where the two agree,
-where the reference has no verdict, and where the input's server failed. `compare.py` runs no layout plugin,
-whose output's root is the plugin's.
+`--no-builtin web`, has one). The summary names each such input, and none fails the run for it. The reference's
+crash on a profile it had, any other rejection, and a disagreement between the others fail the run.
 
-The reference's crash on a profile it had,
-any other rejection, and a disagreement between the others fail the run.
+An output of any implementation but the reference whose root does not declare a profile of the registry, an
+archive with no root `zarr.json` for one, is `UNDECLARED` and fails the run, for refkv's profiles always write
+the declaration: even where the others agree, where the reference has no verdict, and where the input's server
+failed. `compare.py` runs no layout plugin, whose output's root is the plugin's.
 
 ## The built-in implementations, and what a comparison proves
 

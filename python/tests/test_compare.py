@@ -390,8 +390,8 @@ def test_left_out():
 
 def test_check_an_output_that_declares_no_profile(check):
     """It fails under a verdict of its own, though py and web agree on it: whether the reference reads the input,
-    rejects it, for a feature it lacks too, or crashes on it, or its server did not serve it. One of them that
-    does not declare it and one that does diverge too, and the reference's own output is not held to it."""
+    rejects it, for a feature it lacks too, or crashes on it, or its server did not serve it. One that does not
+    declare it fails beside one that does, and the reference's own output is not held to it."""
     both = {"py": "UNDECLARED", "web": "UNDECLARED"}
     for ref in ("tiff", "reject", STRIPS, "crash"):
         got = check(ref, "")
@@ -413,7 +413,12 @@ def test_undeclared():
     got = compare.undeclared({"ref": ok(None), "py": ok(None), "web": ok({"attributes": {"ome": {}}})})
     assert list(got) == ["py", "web"]
     assert got["py"] == "the archive has no root zarr.json, which would declare the profile"
-    assert got["web"] == "the root's attributes have no refkv_zarrified with the profile"
+    assert got["web"] == "the root's attributes have no refkv_zarrified with a profile of the registry"
+    raw: tuple[str, object] = ("ok", {"entries": {"zarr.json": ("ranges", [])}})
+    assert "not stored as a JSON document" in compare.undeclared({"py": raw})["py"]
+    for attributes in ({compare.LEGACY_KEY: {"profile": "tiff"}}, {compare.CONVENTION_KEY: {"profile": ""}},
+                       {compare.CONVENTION_KEY: {"profile": "bogus"}}, {compare.CONVENTION_KEY: {}}):
+        assert list(compare.undeclared({"py": ok({"attributes": attributes})})) == ["py"], attributes
 
 
 def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypatch, capsys):
@@ -439,8 +444,15 @@ def test_main_reports_the_inputs_the_reference_is_left_out_of(tmp_path, monkeypa
     code, said = main("reject", "")
     assert code == 1
     assert re.search(r"^py +1 UNDECLARED$", said, re.MULTILINE)
-    assert "      py: the root's attributes have no refkv_zarrified with the profile" in said
+    assert "      py: the root's attributes have no refkv_zarrified with a profile of the registry" in said
     assert "left out" not in said
+    with monkeypatch.context() as m:  # an input whose server failed, which only the reference did not read
+        m.setattr(compare.Proxy, "unavailable", lambda _proxy, _url: "https://x.test/a: TimeoutError")
+        code, said = main("crash", "")
+        assert code == 1
+        assert "1 inputs not compared: their server did not serve them (x.test)" in said
+        assert re.search(r"^1 inputs, 1 with a divergence, a crash or an output that declares", said, re.MULTILINE)
+        assert main("crash", "tiff")[0] == 0
     code, said = main("reject: unsupported compression 7", "tiff")
     assert code == 1
     assert "left out" not in said
