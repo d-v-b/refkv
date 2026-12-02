@@ -1,5 +1,6 @@
 # Public DICOM files for compare.py (url|name).
-# pydicom's test files, pinned to v3.0.1:
+# pydicom's test files, pinned to v3.0.1 (SC_rgb_jpeg_gdcm is JPEG Lossless, 1.2.840.10008.1.2.4.70, which
+# the frozen reference rejects, as the pylibjpeg files below: no-ref):
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/CT_small.dcm|pydicom-CT_small|ends-sha256=b9dbf12ef51de7417507b05e8b43ba9f33d1fb738509764bbe7765bb21f04808
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/MR_small.dcm|pydicom-MR_small|ends-sha256=da5775e8a594f167d3e2185b413d3256025dfa37649ea8558a6656978171e6a7
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/MR_small_bigendian.dcm|pydicom-MR_small_bigendian|ends-sha256=a6ea3bca041bc9dd9a5c592ff58c5d7b3fca50c981dee566a313dbe5541c5513
@@ -7,7 +8,7 @@ https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb8
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/JPEG2000.dcm|pydicom-JPEG2000|ends-sha256=f91b1671ad7c4a9a5a15b93c16728ff7a2b167777e701a4b207a10779381a823
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/MR_small_jp2klossless.dcm|pydicom-MR_small_jp2klossless|ends-sha256=2c71709aad60ddf28ea0238c13c34874cf707b6bb8f7b973e6ce97ec6d04dc6b
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/SC_rgb_jpeg_dcmtk.dcm|pydicom-SC_rgb_jpeg_dcmtk|ends-sha256=0325d5cc1721ffb16072903e50c09a80762cfead0f7d569fdb4dfd3876fb5fa9
-https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/SC_rgb_jpeg_gdcm.dcm|pydicom-SC_rgb_jpeg_gdcm|ends-sha256=bfb52635407f5a4d4b57bb972bf68f101c7a1650433aa7bead12c4fbe2b6af80
+https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/SC_rgb_jpeg_gdcm.dcm|pydicom-SC_rgb_jpeg_gdcm|no-ref|ends-sha256=bfb52635407f5a4d4b57bb972bf68f101c7a1650433aa7bead12c4fbe2b6af80
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/SC_jpeg_no_color_transform.dcm|pydicom-SC_jpeg_no_color_transform|ends-sha256=efaaeb8e4929645d7b85c650011d58e3869eaef92b6fa6cc7c47f77e5ae7b52b
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/SC_rgb_small_odd_jpeg.dcm|pydicom-SC_rgb_small_odd_jpeg|ends-sha256=7f32f289c8915f0ab8db2568c975fa7fec8fb35dd391a384cd80ee0e7977d89d
 https://raw.githubusercontent.com/pydicom/pydicom/50cd981a068c74b01d854c6cac9bb897fe0b74a9/src/pydicom/data/test_files/rtdose.dcm|pydicom-rtdose|ends-sha256=582049346e2f0bb14bfc0b112c177286e7d5751def1628bc871221c0d741c244

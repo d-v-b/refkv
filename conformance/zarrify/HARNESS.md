@@ -144,7 +144,7 @@ include:
   (an N5 COSEM multiscale group, 831 objects);
 - `https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/labels/groundtruth/crop1/ves/`
   (a Zarr v2 OME-NGFF 0.4 multiscale group, read by the OME-Zarr profile);
-- `https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0072B/9512.zarr/`
+- `https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0072B/9512.zarr/`
   (an OME-Zarr 0.4 plate from IDR, 24634 objects, path-style listing).
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
@@ -158,10 +158,29 @@ fixture in [`REVISED.md`](REVISED.md) compares as its fixture does: without the 
 When a remote server does not serve an input (a timeout, a reset connection, an HTTP error
 after the proxy's retries, or a 404 for the input itself), the proxy answers the request
 with 404 or 502 instead of dropping the connection, and `compare.py` reports the input as
-`UNAVAILABLE` rather than comparing it, unless every implementation read it anyway. An
-unavailable input does not fail the run; the summary names how many there were and their
-hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
+`UNAVAILABLE` rather than comparing it, unless every implementation read it anyway (or every one but the
+reference, where that is `LEFT OUT`, below). An unavailable input does not fail the run (but an `UNDECLARED`
+output of one does, below); the summary names how many there were and their hosts. A 404 for a file beside the input, or for an object of a store, is a probe's answer
 and is passed on as it is.
+
+The frozen reference cannot judge every input. `no-ref` inputs (a profile it never had, by the registry, and
+the fixtures of [`REVISED.md`](REVISED.md)) run without it. Of the others, `compare.py` reports it as
+`LEFT OUT`, says why, and compares `py` with `web` alone, where every other implementation reads the input, and
+
+- the reference rejects it, and they read it with a profile it never had;
+- the reference crashes on it, its server having served it, and they read it with a profile it never had; or
+- the reference rejects it with a message that names a feature it is known to lack, which `LACKS` in
+  `compare.py` lists with the section and the change that added the feature, and they read it with that
+  feature's profile.
+
+The last two need two other implementations, to compare with each other (an input marked `py-only`, or a run with
+`--no-builtin web`, has one). The summary names each such input, and none fails the run for it. The reference's
+crash on a profile it had, any other rejection, and a disagreement between the others fail the run.
+
+An output of any implementation but the reference whose root does not declare a profile of the registry, an
+archive with no root `zarr.json` for one, is `UNDECLARED` and fails the run, for refkv's profiles always write
+the declaration: even where the others agree, where the reference has no verdict, and where the input's server
+failed. `compare.py` runs no layout plugin, whose output's root is the plugin's.
 
 ## The built-in implementations, and what a comparison proves
 
@@ -180,8 +199,7 @@ with the first's:
   never implemented outside the core, so it has no reference: its inputs
   (`no-ref` in the corpus) compare `py` with `web` alone. So do the fixtures whose
   layout or verdict a profile changed after the freeze ([`REVISED.md`](REVISED.md)), the stores
-  listed the Hub's way, and an input the reference rejects that the others zarrify
-  with a profile it never had.
+  listed the Hub's way, and the inputs the reference cannot judge (`LEFT OUT`, above).
 - `py`: `python -m refkv.zarrify --allow-private-hosts`.
 - `web`: the browser code under Node, `js/conformance/zarrify.ts
   --allow-private-hosts`.

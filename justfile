@@ -294,21 +294,11 @@ examples dir="examples-out": ir-build
     done
     if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
 
-# Run every format's example as a user does, `uv run <script>`: each in the environment its PEP 723
-# header gives, with refkv built from GitHub's main (network; a Rust toolchain), each figure saved
-# as <dir>/<format>.png
+# Run every format's example as a user does, `uv run --script <script>`, each in the environment its PEP 723
+# header gives but with this checkout's refkv (network; a Rust toolchain), each figure saved as
+# <dir>/<format>.png; one that fails twice, or runs past its limit, fails the recipe, an outage of its server too (tools/examples.py)
 examples-standalone dir="examples-out":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    root="$PWD"
-    docs="$({{paths}} docs '*')"
-    mkdir -p "{{dir}}" && cd "{{dir}}"
-    failed=()  # every example runs; the recipe fails after, naming the ones that failed
-    for f in "$root"/$docs/example.py; do
-        echo "== $f"
-        MPLBACKEND=Agg uv run --script "$f" || failed+=("$f")
-    done
-    if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
+    uv run --no-project python tools/examples.py "{{dir}}"
 
 # Store one virtual dataset as kerchunk JSON, kerchunk Parquet, Icechunk and vzip, and read each over HTTP (see design/comparison/README.md)
 compare-formats *args:
