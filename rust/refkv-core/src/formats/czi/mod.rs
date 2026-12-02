@@ -25,7 +25,7 @@
 
 use crate::error::Error;
 
-mod stored;
+pub(crate) mod stored;
 mod describe;
 pub mod description;
 pub mod plan;
@@ -44,7 +44,6 @@ use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans;
 use crate::ir::types;
-use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
 const HEADER: &str = "{id:cstr[16],allocated_size:<i8,used_size:<i8}";
@@ -271,8 +270,6 @@ pub struct Czi {
     walk_found: Vec<(u64, String, i64, i64)>,
     /// the attachment directory's entries, as the description holds them
     att_entries: Vec<description::Attachment>,
-    /// data forms by (pixel type, compression, form flag, coded width, coded height)
-    forms: HashMap<(i32, i32, bool, u64, u64), Form>,
     /// what the parse asked for
     pub asked: sans::Asked,
     pub held_max: u64,
@@ -341,7 +338,6 @@ impl Czi {
             walked: false,
             walk_found: Vec::new(),
             att_entries: Vec::new(),
-            forms: HashMap::new(),
             asked: sans::Asked::default(),
             held_max: 0,
         }
@@ -1187,39 +1183,20 @@ impl Czi {
         let start = o + 32 + sub.length + sub.m as u64;
         let n = sub.n as u64;
         let placed = if sub.agrees { sub.coded } else { None };
-        let Some((cw, ch, flag, skip)) = placed else {
+        let Some((cw, ch, _, skip)) = placed else {
             if n > 0 {
                 let kept = self.ir.value(s, "data", NO_INDEX, &format!("bytes[{n}]"), 0, (start, n), None)?;
                 self.subs[i].kept_el = Some(kept);
             }
             return Ok(());
         };
-        let (_, p, q) = coding::pixel_type(e.pt).unwrap();
+        let (_, _, q) = coding::pixel_type(e.pt).unwrap();
         let length = if e.comp == coding::UNCOMPRESSED { cw * ch * q } else { n - skip };
         if e.comp == coding::ZSTD1 {
             self.ir.value(s, "zstd1_header", NO_INDEX, &format!("bytes[{skip}]"), 0, (start, skip), None)?;
         }
-        let key = (e.pt, e.comp, flag, cw, ch);
-        let form = match self.forms.get(&key) {
-            Some(f) => f.clone(),
-            None => {
-                let mut shape = vec![json!(ch), json!(cw)];
-                if p > 1 {
-                    shape.push(json!(p));
-                }
-                // in the file's terms: its pixel type, its compression, and what its codec header
-                // says (a JpgFile stream's being lossless, Zstd1's hi-lo packing); the data type
-                // and codecs are an output's (design/IR.md §2
-                // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-                let codec = if e.comp == coding::JPEG { json!({"lossless": true}) } else { json!({"hi_lo_byte_unpacking": true}) };
-                let geometry = json!({"shape": shape, "pixel_type": e.pt, "compression": e.comp});
-                let f = Form::whole(Some(geometry), flag.then_some(codec));
-                self.forms.insert(key, f.clone());
-                f
-            }
-        };
         if length > 0 {
-            let d = self.ir.data(s, "data", NO_INDEX, 0, (start + skip, length), &form)?;
+            let d = self.ir.data(s, "data", NO_INDEX, 0, (start + skip, length), &Form::bytes())?;
             self.subs[i].data_el = Some(d);
         }
         if e.comp == coding::UNCOMPRESSED && n > length {
@@ -1455,12 +1432,7 @@ impl Czi {
             let encoding = pixels.and_then(|p| match e.comp {
                 coding::JPEG | coding::LJPEG => stored::jpeg_encoding(e.comp, &p, sub.frame.as_ref()?),
                 _ if sub.coded.is_none() && !sub.unsized_frame => None,
-                coding::UNCOMPRESSED => Some(stored::Encoding::Stored),
-                coding::LZW => Some(stored::Encoding::Lzw),
-                coding::JPEGXR => Some(stored::Encoding::JpegXr),
-                coding::ZSTD0 => Some(stored::Encoding::Zstd),
-                coding::ZSTD1 => Some(stored::Encoding::Zstd1),
-                _ => None,
+                compression => stored::Encoding::of(compression),
             });
             // an element the finished IR made a second name of another's bytes (its extent lies in
             // an earlier element's) holds none of its own: its bytes are then named as a range of
@@ -1540,8 +1512,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = description::Description;
     type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
+    fn plan(&self, ir: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(ir, description)
     }
     fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -1576,8 +1548,8 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = description::SetDescription;
     type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan_set(description)
+    fn plan(&self, ir: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan_set(ir, description)
     }
     fn write(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {

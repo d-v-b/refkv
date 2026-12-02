@@ -232,9 +232,8 @@ def check_entry(e: dict, named: Named, said: list[str], seen: Counter) -> None:
         said.append(f"entry at {theirs.offset}: {mine}, czifile's {them}")
     seen["pyramid types"] += e["pyramid_type"] != 0
     dims = [czifile.CziDimensionEntryDV1(raw[32 + 20 * k:52 + 20 * k]) for k in range(theirs.dimensions_count)]
-    theirs_dims = [(str(t.dimension), t.start, t.size, t.start_coordinate, t.stored_size) for t in dims]
-    mine_dims = [(m["dimension"], m["start"], m["size"], m["start_coordinate"], m["stored_size"])
-                 for m in e["dimensions"]]
+    theirs_dims = [(str(t.dimension), t.start, t.size, t.start_coordinate) for t in dims]
+    mine_dims = [(m["dimension"], m["start"], m["size"], m["start_coordinate"]) for m in e["dimensions"]]
     seen["dimension entries"] += len(mine_dims)
     if mine_dims != theirs_dims:
         said.append(f"entry at {theirs.offset}: dimensions {mine_dims}, czifile's {theirs_dims}")
@@ -316,8 +315,6 @@ def check_subblocks(d: dict, named: list[Named | None], part: int, c: czifile.Cz
             said.append(f"subblock at {pos}: agrees {s['agrees']}")
         if agrees:
             check_stream(s, e, segment, data, said, seen)
-        if (s["data"] is None) != (s["stream"] is None or not agrees):
-            said.append(f"subblock at {pos}: data {s['data']}")
 
 
 def check_metadata(d: dict, c: czifile.CziFile, path: Path, data: bytes, said: list[str], seen: Counter) -> None:

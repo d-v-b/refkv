@@ -1,17 +1,23 @@
 //! refkv's plan of a CZI image (formats/czi/spec.md §3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#3-placement>, §4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#4-output>), made from the parser's
-//! description alone (formats/czi/spec.md §7.10
-//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>): which
+//! description (formats/czi/spec.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), which says
+//! where each subblock lies among the others, and the subblocks' stored arrays (`stored.rs`), which
+//! say what its pixels are, how they are encoded and where they are: which
 //! subblocks are placed, their series, layers and levels, the images and tile arrays with their axes,
 //! sizes, chunks and row bands, the scales, units and position, and the root's source metadata. It
 //! belongs to refkv's convention, not to the IR: the parser's IR does not depend on it. The image's
 //! checks run here, in the profile's order and with its messages.
 
+use crate::array::{Arrays, Codec, Span};
+use crate::codecs::{self, Context, Stream};
+use crate::error::Error;
 use crate::formats::czi::coding;
 use crate::formats::czi::cxml;
 use crate::formats::czi::description::{Description, Entry, FileHeader, Part, SetDescription};
-use crate::ir::Res;
+use crate::ir::{Ir, Res};
+use crate::out::transpose_codec;
 use crate::rules::{self, Rules, flag, num};
 use serde::Serialize;
 use serde_json::{Value as J, json};
@@ -19,8 +25,23 @@ use std::collections::{BTreeMap, HashMap};
 
 const SERIES: &[u8] = b"SBHIRV";
 
-/// A subblock form: (pixel type, compression, hi-lo packing or a JpgFile stream's being lossless).
+/// A codec form (formats/czi/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>),
+/// which a level's or a tile array's subblocks share: (pixel type, compression, hi-lo packing or a
+/// JpgFile stream's being lossless).
 pub type Form = (i32, i32, bool);
+
+/// How an array's elements are encoded, by the stored array of its first subblock: its Zarr codecs,
+/// a pixel's samples and bytes, whether its data is uncompressed (which the array's row bands cut),
+/// and whether its samples decode to RGB order (JPEG and JPEG XR) and not to BGR.
+#[derive(Clone, Debug)]
+pub struct Coding {
+    pub codecs: Vec<J>,
+    pub samples: u64,
+    pub bytes: u64,
+    pub uncompressed: bool,
+    pub rgb: bool,
+}
 
 /// refkv's plan of a CZI image: the root's source metadata, the subblocks of the image's files,
 /// the images, the tile arrays, the XML's values the projection reads, and the named file's key
@@ -53,7 +74,7 @@ pub struct Root {
 /// An image (formats/czi/spec.md §4.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>): its series' dimensions,
 /// its scene's name, its axes, the least t, c and z of its planes and the extent along each, its
-/// form and data type, its units, each level's scales and translation, and its levels.
+/// coding and data type, its units, each level's scales and translation, and its levels.
 #[derive(Clone, Debug)]
 pub struct Image {
     pub dims: Vec<(char, i64)>,
@@ -61,7 +82,7 @@ pub struct Image {
     pub axes: Vec<&'static str>,
     pub lo: [i64; 3],
     pub extent: [i64; 3],
-    pub form: Form,
+    pub coding: Coding,
     pub dtype: &'static str,
     /// each axis's that has one: x, y, z, then t
     pub units: Vec<(&'static str, &'static str)>,
@@ -88,7 +109,7 @@ pub struct LevelPlan {
 
 /// A tile array (formats/czi/spec.md §4.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>): its series' dimensions,
-/// position, logical and stored size, least planes and copy, its axes, form, data type, shape,
+/// position, logical and stored size, least planes and copy, its axes, coding, data type, shape,
 /// chunk lengths and row bands, its members, and each member's subblock's struct.
 #[derive(Clone, Debug)]
 pub struct Tile {
@@ -101,7 +122,7 @@ pub struct Tile {
     pub planes: [i64; 3],
     pub copy: u64,
     pub axes: Vec<&'static str>,
-    pub form: Form,
+    pub coding: Coding,
     pub dtype: &'static str,
     pub shape: Vec<i64>,
     pub chunks: Vec<J>,
@@ -117,11 +138,11 @@ pub struct Band {
     pub per: u64,
 }
 
-/// A cell of an array: its pixels' element, its plane less the array's least, its column and row
-/// of tiles, and its stored size.
+/// A cell of an array: the bytes its codecs read, its plane less the array's least, its column and
+/// row of tiles, and its stored size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
-    pub el: u32,
+    pub data: Span,
     pub t: i64,
     pub c: i64,
     pub z: i64,
@@ -132,20 +153,21 @@ pub struct Cell {
 }
 
 /// The plan of the image a file's description describes.
-pub fn plan(d: &Description) -> Res<Plan> {
-    plan_of(d, &[])
+pub fn plan(ir: &Ir, d: &Description) -> Res<Plan> {
+    plan_of(ir, d, &[])
 }
 
 /// The plan of an image across files (its named file's description, with each part's).
-pub fn plan_set(d: &SetDescription) -> Res<Plan> {
-    let mut plan = plan_of(&d.named, &d.files)?;
+pub fn plan_set(ir: &Ir, d: &SetDescription) -> Res<Plan> {
+    let mut plan = plan_of(ir, &d.named, &d.files)?;
     plan.root.parts = Some(d.files.iter().map(|f| f.key.clone()).collect());
     plan.named_key = Some(d.named_key.clone());
     Ok(plan)
 }
 
 /// The plan of the image of the named file `d` and its parts `parts`.
-fn plan_of(d: &Description, parts: &[Part]) -> Res<Plan> {
+fn plan_of(ir: &Ir, d: &Description, parts: &[Part]) -> Res<Plan> {
+    let arrays = Arrays::of(ir);
     let files: Vec<&Description> = std::iter::once(d).chain(parts.iter().map(|f| &f.description)).collect();
     let mut ps = Vec::new();
     let mut index = 0;
@@ -153,7 +175,7 @@ fn plan_of(d: &Description, parts: &[Part]) -> Res<Plan> {
     for f in &files {
         for e in &f.entries {
             subblocks += usize::from(e.subblock.is_some());
-            if let Some(p) = placed(index, e) {
+            if let Some(p) = placed(&arrays, index, e)? {
                 ps.push(p);
             }
             index += 1;
@@ -182,22 +204,25 @@ fn values(v: &cxml::Values) -> cxml::Values {
 
 /// Entry `index` of the image's when it is placed (formats/czi/spec.md §3.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>):
-/// an entry that read its subblock, whose copy agrees, whose stream is what the entry says, with
-/// its pixels' element.
-fn placed(index: usize, e: &Entry) -> Option<Placed> {
-    let s = e.subblock.as_ref()?;
-    let el = s.data?;
-    let stream = s.stream.filter(|_| s.agrees == Some(true))?;
-    let dims: Vec<(u8, i64, i64, i64)> = e
-        .dimensions
-        .iter()
-        .map(|d| Some((*d.dimension.as_bytes().first()?, d.start as i64, d.size as i64, d.stored_size as i64)))
-        .collect::<Option<_>>()?;
-    let dim = |l: u8| dims.iter().find(|d| d.0 == l).map(|d| (d.1, d.2, d.3));
-    let (x, y) = (dim(b'X')?, dim(b'Y')?);
+/// an entry that read its subblock, whose copy agrees and whose stream is what the entry says.
+fn placed<'a>(arrays: &Arrays<'a>, index: usize, e: &Entry) -> Res<Option<Placed<'a>>> {
+    let Some(s) = &e.subblock else { return Ok(None) };
+    let (Some(key), Some(stream)) = (s.element, s.stream.filter(|_| s.agrees == Some(true))) else { return Ok(None) };
+    let reads = Stream {
+        lossless: stream.lossless.unwrap_or(e.compression == coding::LJPEG),
+        hi_lo: stream.hilo.unwrap_or(false),
+        header: stream.header_size.unwrap_or(0),
+    };
+    let pixels = pixels(arrays, key, &reads)?;
+    let dims: Option<Vec<(u8, i64, i64)>> =
+        e.dimensions.iter().map(|d| Some((*d.dimension.as_bytes().first()?, d.start as i64, d.size as i64))).collect();
+    let Some(dims) = dims else { return Ok(None) };
+    let dim = |l: u8| dims.iter().find(|d| d.0 == l).map(|d| (d.1, d.2));
+    let (Some(x), Some(y)) = (dim(b'X'), dim(b'Y')) else { return Ok(None) };
     let st = |l: u8| dim(l).map_or(0, |d| d.0);
     let flag = stream.lossless.unwrap_or(false) || stream.hilo.unwrap_or(false);
-    Some(Placed {
+    let (w, h) = (pixels.width as i64, pixels.height as i64);
+    Ok(Some(Placed {
         index,
         series: SERIES.iter().map(|&l| dim(l).map_or((0, 0), |d| (1, d.0))).collect(),
         plane: (st(b'T'), st(b'C'), st(b'Z')),
@@ -205,18 +230,50 @@ fn placed(index: usize, e: &Entry) -> Option<Placed> {
         y: y.0,
         wl: x.1,
         hl: y.1,
-        w: x.2,
-        h: y.2,
+        w,
+        h,
         cw: stream.width,
         ch: stream.height,
         form: (e.pixel_type, e.compression, flag),
-        layer: layer(x.1, y.1, x.2, y.2),
-        el,
-        key: s.element?,
-    })
+        layer: layer(x.1, y.1, w, h),
+        pixels,
+        reads,
+        key,
+    }))
 }
 
-struct Placed {
+/// A placed subblock's pixels, by its stored array: its stored size, a pixel's samples and bytes,
+/// the chain its data is encoded with, and the bytes its codecs read.
+struct Pixels<'a> {
+    width: u64,
+    height: u64,
+    samples: u64,
+    bytes: u64,
+    chain: &'a [Codec],
+    data: Span,
+}
+
+/// The pixels of the subblock whose struct is `key` and whose stream says `reads`. Every subblock
+/// refkv places has a grid, whose one unit is its data: a coded size is found under the conditions of
+/// a grid or narrower ones (formats/czi/stored-arrays.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/stored-arrays.md>), of the compressions the
+/// profile admits with the pixel type, and a subblock's description and row take fewer of the stored
+/// arrays' limits than its bytes allow.
+fn pixels<'a>(arrays: &Arrays<'a>, key: u32, reads: &Stream) -> Res<Pixels<'a>> {
+    let odd = |what: &str| Error::internal(format!("a placed subblock's {what}"));
+    let found = arrays.get(key, None).ok_or_else(|| odd("stored array is missing"))?;
+    let (&[height, width], rest) = found.array.shape.as_deref().and_then(|s| s.split_first_chunk()).ok_or_else(|| odd("stored array has no extent"))?;
+    let samples = rest.first().copied().unwrap_or(1);
+    let bits = found.array.item_bits.ok_or_else(|| odd("stored array has no element size"))?;
+    let unit = found.one_unit()?.ok_or_else(|| odd("stored array has no grid"))?;
+    let chain = found.chain().ok_or_else(|| odd("unit has no chain"))?;
+    // the bytes its codecs do not read, a Zstd1 header, are its first
+    let trim = codecs::trim(chain, reads);
+    let length = unit.length.checked_sub(trim).ok_or_else(|| odd("header is past its data"))?;
+    Ok(Pixels { width, height, samples, bytes: samples * bits / 8, chain, data: Span { offset: unit.offset + trim, length, ..unit } })
+}
+
+struct Placed<'a> {
     index: usize,
     series: Vec<(u8, i64)>,
     plane: (i64, i64, i64),
@@ -230,14 +287,32 @@ struct Placed {
     ch: u64,
     form: (i32, i32, bool),
     layer: Option<(u32, u32)>,
-    el: u32,
+    pixels: Pixels<'a>,
+    /// what its stream says, which the chain does not
+    reads: Stream,
     /// the subblock's struct, the key of its description
     key: u32,
 }
 
-impl Placed {
+impl Placed<'_> {
     fn conforming(&self) -> bool {
         self.cw as i64 == self.w && self.ch as i64 == self.h
+    }
+
+    fn uncompressed(&self) -> bool {
+        self.pixels.chain.is_empty()
+    }
+
+    /// The coding of an array of `axes` whose first subblock it is (formats/czi/spec.md §3.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>):
+    /// `transpose` for samples, then the chain's codecs.
+    fn coding(&self, axes: &[&str]) -> Res<Coding> {
+        let Pixels { samples, bytes, chain, .. } = self.pixels;
+        let context = Context { item: bytes / samples, endian: "little", stream: self.reads };
+        let mut all = if samples > 1 { vec![transpose_codec(axes)] } else { Vec::new() };
+        all.extend(codecs::zarr(chain, &context)?);
+        let rgb = chain.iter().any(|c| c.name == "jpegxr" || c.name == "jpeg" && !self.reads.lossless);
+        Ok(Coding { codecs: all, samples, bytes, uncompressed: self.uncompressed(), rgb })
     }
 }
 
@@ -440,6 +515,11 @@ fn checked_extent(rules: &Rules, v: i128) -> Res<i128> {
     Ok(v)
 }
 
+/// The Zarr data type of a pixel type's samples, which a stored array does not say.
+fn data_type(pixel_type: i32) -> Res<&'static str> {
+    coding::pixel_type(pixel_type).map(|t| t.0).ok_or_else(|| Error::internal(format!("pixel type {pixel_type}")))
+}
+
 /// A series' dimensions: each letter of `SERIES` the series has, with its start.
 fn dims_of(series: &[(u8, i64)]) -> Vec<(char, i64)> {
     SERIES.iter().zip(series).filter(|(_, k)| k.0 == 1).map(|(l, k)| (*l as char, k.1)).collect()
@@ -447,7 +527,7 @@ fn dims_of(series: &[(u8, i64)]) -> Vec<(char, i64)> {
 
 /// An array's cell: its pixels' element, its plane less `lo`, its column and row, its stored size.
 fn cell(s: &Placed, lo: [i64; 3], col: i64, row: i64) -> Cell {
-    Cell { el: s.el, t: s.plane.0 - lo[0], c: s.plane.1 - lo[1], z: s.plane.2 - lo[2], col, row, w: s.w, h: s.h }
+    Cell { data: s.pixels.data, t: s.plane.0 - lo[0], c: s.plane.1 - lo[1], z: s.plane.2 - lo[2], col, row, w: s.w, h: s.h }
 }
 
 /// The image of the subblocks `ps` placed, of `subblocks` subblocks in all, with the named file's
@@ -499,7 +579,9 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
     let py = v.py.map(|x| x * um);
     let mut images_out = Vec::new();
     for (key, levels) in &images {
-        let (dtype, p, q) = coding::pixel_type(levels[0].form.0).unwrap();
+        let dtype = data_type(levels[0].form.0)?;
+        let first = &ps[levels[0].cells[0].0];
+        let (p, q) = (first.pixels.samples, first.pixels.bytes);
         let planes: Vec<(i64, i64, i64)> = levels.iter().flat_map(|lv| lv.cells.iter().map(|c| ps[c.0].plane)).collect();
         let (axes, lo, extent) = plane_axes(&planes, p);
         let dims = dims_of(key);
@@ -543,7 +625,7 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
         let mut lvs = Vec::new();
         for lv in levels {
             let ((w, h), (w2, h2), (m, r)) = (lv.tile, lv.edge, lv.grid);
-            let (y_len, rows, per) = bands(h as u64, h2 as u64, r as u64, w as u64, q, lv.form.1 == coding::UNCOMPRESSED, max_band, floor);
+            let (y_len, rows, per) = bands(h as u64, h2 as u64, r as u64, w as u64, q, ps[lv.cells[0].0].uncompressed(), max_band, floor);
             let size = [
                 ("t", checked_extent(rules, extent[0] as i128)?),
                 ("c", checked_extent(rules, extent[1] as i128 * p as i128)?),
@@ -570,8 +652,8 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
             });
         }
         images_out.push(Image {
-            dims, name, axes, lo, extent,
-            form: levels[0].form, dtype,
+            coding: first.coding(&axes)?,
+            dims, name, axes, lo, extent, dtype,
             units, scales, translations, levels: lvs,
         });
     }
@@ -598,10 +680,11 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
     for key in &order {
         let members = &groups[key];
         let first = &ps[members[0]];
-        let (dtype, p, q) = coding::pixel_type(first.form.0).unwrap();
+        let dtype = data_type(first.form.0)?;
+        let (p, q) = (first.pixels.samples, first.pixels.bytes);
         let planes: Vec<(i64, i64, i64)> = members.iter().map(|&k| ps[k].plane).collect();
         let (axes, lo, extent) = plane_axes(&planes, p);
-        let (y_len, rows, per) = bands(first.ch, first.ch, 1, first.cw, q, first.form.1 == coding::UNCOMPRESSED, max_band, floor);
+        let (y_len, rows, per) = bands(first.ch, first.ch, 1, first.cw, q, first.uncompressed(), max_band, floor);
         let size = [
             ("t", checked_extent(rules, extent[0] as i128)?),
             ("c", checked_extent(rules, extent[1] as i128 * p as i128)?),
@@ -625,8 +708,8 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
             copy: key.1,
             shape: axes.iter().map(|a| size.iter().find(|x| x.0 == *a).unwrap().1 as i64).collect(),
             chunks: axes.iter().map(|a| lens(a)).collect(),
+            coding: first.coding(&axes)?,
             axes,
-            form: first.form,
             dtype,
             band: Band { rows, per },
             members: members.iter().map(|&k| cell(&ps[k], lo, 0, 0)).collect(),

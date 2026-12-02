@@ -7,6 +7,8 @@
 
 use crate::error::Error;
 
+use crate::codecs::{self, Context, Stream};
+use crate::formats::czi::coding::LJPEG;
 use crate::out::tiff_codecs;
 use crate::expr::V;
 use crate::rules::{self, num};
@@ -51,10 +53,11 @@ pub fn call(name: &str, p: &J) -> R<J> {
             let (pt, comp) = (int_of(p, "pixel_type")?, int_of(p, "compression")?);
             let flag = p.get("flag").and_then(J::as_bool).map_or_else(|| bad("flag is a bool"), Ok)?;
             let (data_type, _) = czi_type(pt)?;
-            if !CZI_COMPRESSIONS.contains(&comp) {
-                return Err(Refused::NoCodec(format!("unsupported compression {comp}")));
-            }
-            Ok(J::Array(crate::project::czi::chain((pt as i32, comp as i32, flag), data_type)))
+            let chain = i32::try_from(comp).ok().and_then(crate::formats::czi::stored::chain_of)
+                .ok_or_else(|| Refused::NoCodec(format!("unsupported compression {comp}")))?;
+            let stream = Stream { lossless: flag || comp == LJPEG as i64, hi_lo: flag, header: 0 };
+            let context = Context { item: crate::out::item_size(data_type), endian: "little", stream };
+            codecs::zarr(&chain, &context).map(J::Array).map_err(|e| Refused::Bad(e.to_string()))
         }
         "vsi_codecs" => {
             let codec = text(p, "codec")?;
@@ -125,13 +128,6 @@ pub fn call(name: &str, p: &J) -> R<J> {
         },
     }
 }
-
-/// The compressions the CZI profile reads (formats/czi/spec.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>).
-const CZI_COMPRESSIONS: [i64; 7] = [
-    crate::formats::czi::coding::UNCOMPRESSED as i64, crate::formats::czi::coding::JPEG as i64, crate::formats::czi::coding::LJPEG as i64,
-    crate::formats::czi::coding::LZW as i64, crate::formats::czi::coding::JPEGXR as i64, crate::formats::czi::coding::ZSTD0 as i64, crate::formats::czi::coding::ZSTD1 as i64,
-];
 
 /// A CZI pixel type's (data type, samples a pixel), or NoCodec.
 fn czi_type(pt: i64) -> R<(&'static str, u64)> {

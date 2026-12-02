@@ -148,9 +148,9 @@ impl CziSet {
         let facts = SetDescription { named, named_key: self.named_key.clone(), files };
         // refkv's plan of the image, made here as the file run's `reads` makes it, so that an image
         // its checks reject is rejected before the run is done (as the TIFF store run's sampled
-        // reads make TIFF's)
-        crate::formats::czi::plan::plan_set(&facts)?;
+        // reads make TIFF's): from the finished IR, whose stored arrays the plan reads
         let parsed = crate::run::sans::finish(true, ir, facts, Default::default())?;
+        crate::formats::czi::plan::plan_set(&parsed.ir, &parsed.description)?;
         self.finished = Some((parsed.ir, parsed.description));
         Ok(())
     }
@@ -260,8 +260,8 @@ impl StoreParser for CziSet {
     }
 }
 
-/// A file's description with each IR element it names (an entry's, its subblock's and its pixels',
-/// and the XML's) the store IR's, `at` mapping the file IR's to it.
+/// A file's description with each IR element it names (an entry's, its subblock's and the XML's) the
+/// store IR's, `at` mapping the file IR's to it.
 fn remap(d: &mut Description, at: &[u32]) {
     let map = |v: &mut Option<u32>| {
         if let Some(e) = v {
@@ -272,7 +272,6 @@ fn remap(d: &mut Description, at: &[u32]) {
         map(&mut e.element);
         if let Some(s) = &mut e.subblock {
             map(&mut s.element);
-            map(&mut s.data);
         }
     }
     if let Some(m) = &mut d.metadata {

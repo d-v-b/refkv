@@ -2,8 +2,9 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), and of an
 //! image across files (§7.9 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>):
 //! what the parser found of the file's known structures, in CZI's own terms, beside the IR
-//! (`describe.rs` builds it). refkv's plan (`plan.rs`) reads it. Its JSON, a host's
-//! `description()`, is its `Serialize`'s.
+//! (`describe.rs` builds it). refkv's plan (`plan.rs`) reads it, with the stored arrays (`stored.rs`),
+//! which say what a subblock's pixels are: its stored size, its samples, their bits, its codecs and
+//! where its data is. Its JSON, a host's `description()`, is its `Serialize`'s.
 
 use crate::formats::czi::cxml;
 use serde::{Serialize, Serializer};
@@ -112,7 +113,10 @@ pub struct Directory {
 /// A directory entry (formats/czi/spec.md §2.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#23-the-subblock-directory>): its
 /// element (none where its file's IR has none of its bytes), its fields and dimension entries, and
-/// its subblock where this file holds it.
+/// its subblock where this file holds it. `compression` is the entry's field, which the chain of the
+/// subblock's stored array does not stand for: JpgFile's lossless streams and lossless JPEG's are one
+/// `jpeg`, and two codec forms of the profile's (formats/czi/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>).
 #[derive(Clone, Debug, Serialize)]
 pub struct Entry {
     pub element: Option<u32>,
@@ -126,7 +130,8 @@ pub struct Entry {
     pub subblock: Option<Subblock>,
 }
 
-/// A dimension entry: its letter, start, size, start coordinate and stored size.
+/// A dimension entry: its letter, start, size and start coordinate. The stored sizes of X and Y are
+/// the shape of the subblock's stored array; no other dimension's is read.
 #[derive(Clone, Debug, Serialize)]
 pub struct Dimension {
     /// the letter's byte as a Latin-1 character
@@ -134,14 +139,13 @@ pub struct Dimension {
     pub start: i32,
     pub size: i32,
     pub start_coordinate: Float,
-    pub stored_size: i32,
 }
 
 /// A subblock's header (formats/czi/spec.md §2.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#24-subblocks>): its struct (the
 /// key of its description), sizes and header length, whether its copy of its entry agrees (none
-/// where the IR has no struct of it), what its stream's codec header gives where the copy agrees,
-/// and its pixels' element.
+/// where the IR has no struct of it), and what its stream's codec header gives where the copy
+/// agrees.
 #[derive(Clone, Debug, Serialize)]
 pub struct Subblock {
     pub element: Option<u32>,
@@ -151,7 +155,6 @@ pub struct Subblock {
     pub header_length: u64,
     pub agrees: Option<bool>,
     pub stream: Option<Stream>,
-    pub data: Option<u32>,
 }
 
 /// What a subblock's stream gives: its coded size, of a JpgFile stream whether it is lossless, and

@@ -7,7 +7,7 @@
 //! the parser read, on its finished IR.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, StoredArray};
-use crate::formats::czi::coding::JPEG;
+use crate::formats::czi::coding::{JPEG, JPEGXR, LJPEG, LZW, UNCOMPRESSED, ZSTD0, ZSTD1};
 use crate::infra::jpeg::JpegFrame;
 use crate::ir::Res;
 use serde_json::Value as J;
@@ -53,6 +53,27 @@ pub(super) enum Encoding {
     Zstd,
     /// Zstd1: its header, then a Zstandard frame
     Zstd1,
+}
+
+impl Encoding {
+    /// How the data of an entry of `compression` is encoded, if it is what the entry says.
+    pub(super) fn of(compression: i32) -> Option<Encoding> {
+        Some(match compression {
+            UNCOMPRESSED => Encoding::Stored,
+            JPEG | LJPEG => Encoding::Jpeg,
+            LZW => Encoding::Lzw,
+            JPEGXR => Encoding::JpegXr,
+            ZSTD0 => Encoding::Zstd,
+            ZSTD1 => Encoding::Zstd1,
+            _ => return None,
+        })
+    }
+}
+
+/// The chain of the data of an entry of `compression`, for `czi_codecs` (`routines.rs`), which has no
+/// stored array.
+pub fn chain_of(compression: i32) -> Option<Chain> {
+    Encoding::of(compression).map(chain)
 }
 
 /// Where a subblock's unit is.

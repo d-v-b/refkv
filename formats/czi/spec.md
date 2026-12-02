@@ -1207,13 +1207,16 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in CZI's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[czi/description.json](description.json). It holds none of an output's decisions: which subblocks
+[czi/description.json](description.json). It says where a subblock lies among the others, not what its
+pixels are: its stored size, its samples and their bits, its codecs and where its data is are its
+stored array's ([formats/czi/stored-arrays.md](stored-arrays.md)), but for the directory entry's own
+PixelType and Compression. It holds none of an output's decisions: which subblocks
 are placed ([§3.2](#32-conforming-and-unplaced-subblocks)), the series, layers and levels
 ([§3.3](#33-series)–[§3.5](#35-regular-levels)), the images and tile arrays with their axes, data
 types, codecs, chunks and row bands ([§4](#4-output)), the scales, units and position, the `omero`
 and the root's source metadata ([§5](#5-source-metadata)) are the projection's, which makes them,
 and the image's checks ([§7.3](#73-rejection): the levels, images, translation and extent limits),
-from the description as refkv's plan of the image. Of an image across files
+from the description and the stored arrays, as refkv's plan of the image. Of an image across files
 ([§7.9](#79-several-files)), the description is the named file's, with `named_key` and `files`.
 
 It is a JSON object with these members:
@@ -1238,7 +1241,7 @@ An entry is an object:
 |---|---|
 | `element` | its IR value (`directory/entries/<i>`, [formats/czi/source-model.md](source-model.md#elements)); null of an entry the file's IR holds no value of (one the named file gives a part, or a copy a part's walk finds) |
 | `schema`, `pixel_type`, `file_position`, `file_part`, `compression`, `pyramid_type` | its fields ([§2.3](#23-the-subblock-directory)), the pyramid type its byte 22 |
-| `dimensions` | its dimension entries, in order, each `dimension` (the letter), `start`, `size`, `start_coordinate` and `stored_size` |
+| `dimensions` | its dimension entries, in order, each `dimension` (the letter), `start`, `size` and `start_coordinate` |
 | `subblock` | its subblock ([§2.4](#24-subblocks)), below; null of an entry of the named file whose subblock is in a part |
 
 A subblock is an object:
@@ -1250,7 +1253,6 @@ A subblock is an object:
 | `header_length` | its header length `L` |
 | `agrees` | whether its copy of its entry agrees with the entry; null of an entry that names a segment an earlier entry named, whose copy is not compared |
 | `stream` | where its copy agrees and its data is what the entry says ([§7.4](#74-codec-headers)), the image the data holds: `width` and `height`, as its codec header gives them (an uncompressed, LZW or Zstd0 stream's are the entry's stored size), with, of a JpgFile stream, `lossless`, whether its frame is lossless, and, of a Zstd1 stream, `hilo`, whether its header says hi-lo packing, and `header_size`, its header's bytes; else null |
-| `data` | the IR element of its pixels ([formats/czi/source-model.md](source-model.md#elements)); null without a `stream`, and of an entry that names a segment an earlier entry named |
 
 `values` holds the values [§2.7](#27-the-metadata-xml) reads, as it reads them, before any
 conversion: `px`, `py` and `pz` (in meters), `inc` (in seconds) and `bits`; `info` and `display`,
@@ -1267,8 +1269,8 @@ text values ([§12](#12-source-metadata-as-json)), bytes after an earlier
 NUL kept.
 
 What the projection makes from it, as refkv's plan: the placed subblocks are those of the entries,
-the named file's and then each part's, whose `subblock` has `agrees` true and a `stream` and a
-`data`, each a cell of its `stream`'s coded size; the root's `version`, GUIDs, `file_part` and
+the named file's and then each part's, whose `subblock` has `agrees` true and a `stream`,
+each a cell of its `stream`'s coded size, its stored size, codecs and bytes those of its stored array; the root's `version`, GUIDs, `file_part` and
 `update_pending` are the named file's `file_header`'s, and its `parts` the keys of `files`; the
 summary's `subblocks` counts the entries with a `subblock`.
 

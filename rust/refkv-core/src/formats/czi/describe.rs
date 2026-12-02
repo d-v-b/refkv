@@ -87,9 +87,9 @@ impl Czi {
             .dims
             .iter()
             .enumerate()
-            .map(|(k, &(l, start, size, stored))| {
+            .map(|(k, &(l, start, size, _))| {
                 let coordinate = f32::from_le_bytes(b[32 + 20 * k + 12..32 + 20 * k + 16].try_into().unwrap());
-                Dimension { dimension: (l as char).to_string(), start, size, start_coordinate: Float(coordinate as f64), stored_size: stored }
+                Dimension { dimension: (l as char).to_string(), start, size, start_coordinate: Float(coordinate as f64) }
             })
             .collect();
         let subblock = self.subs.get(i).filter(|s| !self.elsewhere(e) && s.key.is_some()).map(|s| {
@@ -110,7 +110,6 @@ impl Czi {
                 metadata_size: s.m, attachment_size: s.a, data_size: s.n, header_length: s.length,
                 agrees: s.el.map(|_| s.agrees),
                 stream,
-                data: s.data_el,
             }
         });
         description::Entry {

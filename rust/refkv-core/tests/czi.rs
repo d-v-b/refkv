@@ -16,7 +16,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(fixture(concat!("czi/", $input))).unwrap();
-            match parse_typed::<Czi>(&data).and_then(|p| refkv_core::formats::czi::plan::plan(&p.description)) {
+            match parse_typed::<Czi>(&data).and_then(|p| refkv_core::formats::czi::plan::plan(&p.ir, &p.description)) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
             }
@@ -48,7 +48,7 @@ fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::
         Err(m) if m.to_string().starts_with("the file names siblings") => {}
         Err(m) => return Err(m),
         Ok(p) => {
-            let plan = refkv_core::formats::czi::plan::plan(&p.description)?;
+            let plan = refkv_core::formats::czi::plan::plan(&p.ir, &p.description)?;
             let (ir, description) = p.into_json_typed()?;
             return Ok((ir, description, plan));
         }
@@ -70,7 +70,7 @@ fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::
         }
     }
     let parsed = run.finish()?;
-    let plan = refkv_core::formats::czi::plan::plan_set(parsed.description.get::<SetDescription>()?)?;
+    let plan = refkv_core::formats::czi::plan::plan_set(&parsed.ir, parsed.description.get::<SetDescription>()?)?;
     let (ir, facts, _, _) = parsed.into_json()?;
     Ok((ir, facts, plan))
 }
@@ -81,8 +81,9 @@ fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::
 /// description's entries, the named file's then each part's, have an id for each entry whose
 /// subblock the run read (its subblock's `element`), each description is keyed by one of
 /// them, with no index, and an id that several entries give is one description's. Each cell of a
-/// level and each member of a tile array names, in its `declared_by`, the description of the
-/// subblock that holds its data element, which has a grid and one row. An image across files
+/// level and each member of a tile array names, in its `declared_by`, the description of its
+/// subblock, which has a grid and one row, and has the bytes of the subblock's `data` element, whose
+/// form says nothing of them but its recipe. An image across files
 /// names them as its store IR numbers them, each in the file that holds the subblock.
 #[test]
 fn every_accepted_fixtures_plan_names_their_descriptions() {
@@ -131,10 +132,11 @@ fn every_accepted_fixtures_plan_names_their_descriptions() {
         for (members, declared) in lists.chain(tiles) {
             assert_eq!(members.len(), declared.len(), "{name}");
             for (m, &key) in members.iter().zip(declared) {
-                let data = m.el;
-                let at = format!("{name} {}", ir.path(data));
+                let at = format!("{name} {}", ir.path(key));
                 assert!(named.contains(&key), "{at}");
-                assert_eq!(ir.parent[data as usize], key, "{at}");
+                let data = *ir.children(key).iter().find(|&&c| ir.name_of(c) == "data").unwrap();
+                assert_eq!((m.data.offset, m.data.length), (ir.start[data as usize], ir.len[data as usize]), "{at}");
+                assert_eq!(ir.form(data), Some(&refkv_core::ir::Form::bytes()), "{at}");
                 let [k] = described(key)[..] else { panic!("{at}: {} descriptions", described(key).len()) };
                 assert!(s.arrays[k].grid.is_some(), "{at}");
                 let rows: Vec<usize> = (0..s.map.len()).filter(|&r| s.map.array[r] == k as u32).collect();

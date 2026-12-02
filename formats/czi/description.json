@@ -98,10 +98,9 @@
         "dimension": {"type": "string", "pattern": "^[XYZCTRSIHVBM]$"},
         "start": {"$ref": "#/$defs/i32"},
         "size": {"$ref": "#/$defs/i32"},
-        "start_coordinate": {"$ref": "#/$defs/float"},
-        "stored_size": {"$ref": "#/$defs/i32"}
+        "start_coordinate": {"$ref": "#/$defs/float"}
       },
-      "required": ["dimension", "start", "size", "start_coordinate", "stored_size"],
+      "required": ["dimension", "start", "size", "start_coordinate"],
       "additionalProperties": false
     },
     "entry": {
@@ -129,10 +128,9 @@
         "data_size": {"$ref": "#/$defs/uint"},
         "header_length": {"type": "integer", "minimum": 256},
         "agrees": {"oneOf": [{"type": "null"}, {"type": "boolean"}]},
-        "stream": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/stream"}]},
-        "data": {"$ref": "#/$defs/element"}
+        "stream": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/stream"}]}
       },
-      "required": ["element", "metadata_size", "attachment_size", "data_size", "header_length", "agrees", "stream", "data"],
+      "required": ["element", "metadata_size", "attachment_size", "data_size", "header_length", "agrees", "stream"],
       "additionalProperties": false
     },
     "stream": {

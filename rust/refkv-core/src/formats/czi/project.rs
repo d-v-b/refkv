@@ -1,7 +1,7 @@
 //! The CZI image projection (formats/czi/spec.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#4-output>) from a valid IR and the
 //! parser's description, through refkv's plan (`czi::plan`): each image level's cells and each tile
-//! array's members name the IR's data elements. Row bands come from the plan: `rows` a band holds
+//! array's members name the bytes their codecs read, by the stored arrays. Row bands come from the plan: `rows` a band holds
 //! and `per` bands a tile row
 //! (formats/czi/spec.md §4.3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>, with the
@@ -10,12 +10,12 @@
 use crate::error::Error;
 
 use super::{along, key};
-use crate::formats::czi::coding::{pixel_type, JPEG, JPEGXR, LJPEG, LZW, UNCOMPRESSED, ZSTD0, ZSTD1};
+use crate::array::Span;
 use crate::formats::czi::cxml;
 use crate::formats::czi::description::SetDescription;
-use crate::formats::czi::plan::{Band, Cell, Plan};
+use crate::formats::czi::plan::{Band, Cell, Coding, Plan};
 use crate::ir::Ir;
-use crate::out::{bioformats2raw, bytes_codec, declare_array, declared_group, image_ome, item_size, metadata_group, omero_channel, omero_json, omero_window, rectilinear_array_json, transpose_codec, Out, Part, RGBA};
+use crate::out::{bioformats2raw, declare_array, declared_group, image_ome, metadata_group, omero_channel, omero_json, omero_window, rectilinear_array_json, Out, Part, RGBA};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
@@ -27,14 +27,6 @@ const MAX_OMERO: u64 = 64;
 /// The most bytes of a channel name, in UTF-8.
 const MAX_NAME: usize = 256;
 
-pub use crate::formats::czi::plan::Form;
-
-/// A form's samples a pixel and bytes a sample.
-fn form_of(f: Form) -> crate::error::Res<(Form, u64, u64)> {
-    let (_, p, q) = pixel_type(f.0).ok_or_else(|| Error::internal(format!("pixel type {}", f.0)))?;
-    Ok((f, p, q))
-}
-
 /// A count of the plan as an extent: none below 0.
 fn whole(v: i64) -> u64 {
     v.max(0) as u64
@@ -45,43 +37,8 @@ fn dims_json(dims: &[(char, i64)]) -> Map<String, J> {
     dims.iter().map(|(l, v)| (l.to_string(), json!(v))).collect()
 }
 
-/// The codecs of a form (formats/czi/spec.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>):
-/// `transpose` for samples, then the compression's (`chain`).
-fn codecs(form: Form, data_type: &str, p: u64, axes: &[&str]) -> J {
-    let mut out = if p > 1 { vec![transpose_codec(axes)] } else { vec![] };
-    out.extend(chain(form, data_type));
-    J::Array(out)
-}
-
-/// The codecs of a form after any `transpose` (formats/czi/spec.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>):
-/// the compression's, for samples of `data_type`.
-pub fn chain(form: Form, data_type: &str) -> Vec<J> {
-    let mut out = Vec::new();
-    match form.1 {
-        JPEG if !form.2 => out.push(json!({"name": "imagecodecs_jpeg"})),
-        JPEG | LJPEG => out.push(json!({"name": "imagecodecs_ljpeg"})),
-        LZW => {
-            out.push(bytes_codec(item_size(data_type), "little"));
-            out.push(json!({"name": "imagecodecs_lzw"}));
-        }
-        JPEGXR => out.push(json!({"name": "imagecodecs_jpegxr"})),
-        ZSTD0 | ZSTD1 => {
-            out.push(bytes_codec(item_size(data_type), "little"));
-            if form.2 {
-                out.push(json!({"name": "numcodecs.shuffle", "configuration": {"elementsize": 2}}));
-            }
-            out.push(json!({"name": "zstd", "configuration": {"level": 0, "checksum": false}}));
-        }
-        _ => out.push(bytes_codec(item_size(data_type), "little")),
-    }
-    out
-}
-
-/// The sample letters of a pixel's `p` samples (JPEG and JPEG XR decode to RGB order).
-fn sample_letters(p: u64, compression: i32) -> &'static [&'static str] {
-    let rgb = compression == JPEG || compression == JPEGXR;
+/// The sample letters of a pixel's `p` samples, in RGB order or in BGR.
+fn sample_letters(p: u64, rgb: bool) -> &'static [&'static str] {
     match (p, rgb) {
         (3, false) => &["B", "G", "R"],
         (4, false) => &["B", "G", "R", "A"],
@@ -93,9 +50,9 @@ fn sample_letters(p: u64, compression: i32) -> &'static [&'static str] {
 
 /// An array's zarr.json, with the rectilinear chunk grid when a length is not one integer
 /// (`rectilinear_array_json`).
-fn array_doc(shape: &[i64], data_type: &str, lengths: &[J], codecs: J, axes: &[&str]) -> J {
+fn array_doc(shape: &[i64], data_type: &str, lengths: &[J], codecs: &[J], axes: &[&str]) -> J {
     let shape: Vec<u64> = shape.iter().map(|&v| whole(v)).collect();
-    rectilinear_array_json(&shape, data_type, &J::Array(lengths.to_vec()), codecs, axes)
+    rectilinear_array_json(&shape, data_type, &J::Array(lengths.to_vec()), json!(codecs), axes)
 }
 
 /// A channel's name when it is a nonempty string of at most 256 bytes.
@@ -111,11 +68,12 @@ fn times(v: f64, full: i64) -> J {
 /// The `omero` channels of an image (formats/czi/spec.md §4.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>), or None past 64
 /// channel indexes.
-fn omero(values: &cxml::Values, form: Form, data_type: &str, p: u64, lo_c: i64, channels: u64) -> Option<J> {
+fn omero(values: &cxml::Values, coding: &Coding, data_type: &str, lo_c: i64, channels: u64) -> Option<J> {
+    let p = coding.samples;
     if channels * p > MAX_OMERO {
         return None;
     }
-    let letters = sample_letters(p, form.1);
+    let letters = sample_letters(p, coding.rgb);
     let type_bits: Option<i64> = match data_type {
         "uint8" => Some(8),
         "uint16" => Some(16),
@@ -160,25 +118,22 @@ fn omero(values: &cxml::Values, form: Form, data_type: &str, p: u64, lo_c: i64, 
 }
 
 /// Each cell's chunks: one per band of `rows` rows, at row × per + k.
-fn cell_refs(refs: &mut Refs, path: &str, axes: &[&str], compression: i32, q: u64, band: Band, cells: &[Cell]) -> crate::error::Res<()> {
-    let ir = refs.ir;
+fn cell_refs(refs: &mut Refs, path: &str, axes: &[&str], coding: &Coding, band: Band, cells: &[Cell]) -> crate::error::Res<()> {
+    let q = coding.bytes;
     let (rows, per) = (band.rows, band.per);
     if rows == 0 {
         return Err(Error::internal("a band of no rows"));
     }
     let prefix = format!("{path}/c/");
     for cell in cells {
-        let el = cell.el as u64;
+        let Span { of, offset: start, length } = cell.data;
         let [t, c, z, col, row, w, h] = [cell.t, cell.c, cell.z, cell.col, cell.row, cell.w, cell.h].map(whole);
-        let (Some(&start), Some(&length)) = (ir.start.get(el as usize), ir.len.get(el as usize)) else {
-            return Err(Error::internal(format!("no element {el}")));
-        };
-        let pieces: Vec<(u64, u64)> = if compression != UNCOMPRESSED {
+        let pieces: Vec<(u64, u64)> = if !coding.uncompressed {
             vec![(start, length)]
         } else {
             (0..h.div_ceil(rows)).map(|k| (start + k * rows * w * q, rows.min(h - k * rows) * w * q)).collect()
         };
-        refs.in_object_of(el as u32);
+        refs.in_object_of(of);
         for (k, (o, len)) in pieces.into_iter().enumerate() {
             let y = row * per + k as u64;
             let coords = axes.iter().map(|a| along(a, [t, c, z, y, col]));
@@ -214,14 +169,14 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
     let mut refs = Refs::new(ir, out);
     for (k, im) in images.iter().enumerate() {
         let axes = &im.axes;
-        let (form, p, q) = form_of(im.form)?;
+        let coding = &im.coding;
         let dtype = im.dtype;
         let units: Map<String, J> = im.units.iter().map(|&(a, u)| (a.to_string(), json!(u))).collect();
         let scales: Vec<J> = im.scales.iter().map(|s| json!(s)).collect();
         let translations: Vec<J> = im.translations.iter().map(|t| json!(t)).collect();
         let translations = (!translations.is_empty()).then_some(translations.as_slice());
         let mut ome = image_ome(axes, &units, &scales, Some(&json!(im.name)), translations)?;
-        if let Some(o) = omero(values, form, dtype, p, im.lo[1], whole(im.extent[1])) {
+        if let Some(o) = omero(values, coding, dtype, im.lo[1], whole(im.extent[1])) {
             ome["omero"] = o;
         }
         let mut a = Map::new();
@@ -230,8 +185,8 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
         refs.out.json(&format!("{k}/zarr.json"), &declared_group(a, "czi", None, own));
         for (di, lv) in im.levels.iter().enumerate() {
             let path = format!("{k}/{di}");
-            refs.out.json(&format!("{path}/zarr.json"), &array_doc(&lv.shape, dtype, &lv.chunks, codecs(form, dtype, p, axes), axes));
-            cell_refs(&mut refs, &path, axes, form.1, q, lv.band, &lv.cells)?;
+            refs.out.json(&format!("{path}/zarr.json"), &array_doc(&lv.shape, dtype, &lv.chunks, &coding.codecs, axes));
+            cell_refs(&mut refs, &path, axes, coding, lv.band, &lv.cells)?;
         }
     }
     if !tiles.is_empty() {
@@ -239,7 +194,7 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
     }
     for (k, t) in tiles.iter().enumerate() {
         let axes = &t.axes;
-        let (form, p, q) = form_of(t.form)?;
+        let coding = &t.coding;
         let dtype = t.dtype;
         let mut own = Map::new();
         if !t.dims.is_empty() {
@@ -251,11 +206,11 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
         own.insert("stored_size".into(), json!(t.stored_size));
         own.insert("planes".into(), json!({"t": t.planes[0], "c": t.planes[1], "z": t.planes[2]}));
         own.insert("copy".into(), json!(t.copy));
-        let mut doc = array_doc(&t.shape, dtype, &t.chunks, codecs(form, dtype, p, axes), axes);
+        let mut doc = array_doc(&t.shape, dtype, &t.chunks, &coding.codecs, axes);
         declare_array(&mut doc, "czi", J::Object(own));
         let path = format!("{TILES}/{k}");
         refs.out.json(&format!("{path}/zarr.json"), &doc);
-        cell_refs(&mut refs, &path, axes, form.1, q, t.band, &t.members)?;
+        cell_refs(&mut refs, &path, axes, coding, t.band, &t.members)?;
     }
     let mut out = refs.out;
     let summary_images: Vec<J> = images
@@ -268,5 +223,5 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
 
 /// The projection of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_project(ir: &Ir, description: &SetDescription, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project_set(ir, &crate::formats::czi::plan::plan_set(description)?, url)
+    project_set(ir, &crate::formats::czi::plan::plan_set(ir, description)?, url)
 }
