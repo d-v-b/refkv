@@ -4,9 +4,10 @@
 //! refkv's convention, made from NDPI's description of the file (`description.rs`) and nothing
 //! else: the levels and their focal planes, each plane's chunks (its tiles, its strip, or its
 //! restart intervals), the pixels' data type and codec, the scales and the position. The plan is
-//! public data (`NdpiPlan`), which the projection (`formats/ndpi/project.rs`) reads by field. It is
-//! made over TIFF's plan's `Src` (`tiff::plan`), with NDPI's tables and source model, its every IFD
-//! the main chain, and reads what TIFF's description does not hold of NDPI's from NDPI's own.
+//! public data (`NdpiPlan`), which the projection (`src/formats/ndpi/project.rs`) reads by field.
+//! It is made over TIFF's plan's `Src` (`tiff::plan`), with NDPI's tables and source model, its
+//! every IFD the main chain, and reads what TIFF's description does not hold of NDPI's from NDPI's
+//! own.
 
 use super::description::{EntryElements, McuStarts, NdpiFile, Stream, TileTables};
 use super::describe::NVals;
@@ -214,7 +215,7 @@ impl Planner<'_> {
     }
 
     /// The NDPI layout: levels, chunk grids, scales and translation, as facts for
-    /// `formats/ndpi/project.rs`. Asks for the values and strip headers not read yet.
+    /// `src/formats/ndpi/project.rs`. Asks for the values and strip headers not read yet.
     fn derive(&self) -> Got<NdpiPlan> {
         let mut need = Vec::new();
         let mut mags = Vec::new();

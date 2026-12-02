@@ -1012,8 +1012,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.starts_with(&MAGIC)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Hdf4>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Hdf4>(size)
     }
 }
 

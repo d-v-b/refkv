@@ -3,7 +3,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>): whether
 //! a Zarr v2 store's root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), then, on the
-//! hierarchy `formats/zarr2/` read, the OME groups, the checks of §4
+//! hierarchy `src/formats/zarr2/` read, the OME groups, the checks of §4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> (each a role of
 //! `src/formats/ome_zarr/schema.json`), and what the projection writes in place of the Zarr v2 convention's:
 //! `ome` 0.5 for each OME group, the attributes the inverse of §5

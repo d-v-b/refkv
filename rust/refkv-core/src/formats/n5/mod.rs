@@ -14,8 +14,8 @@
 //! Every other object stays referenced. Beside the IR, the parser returns a description of the
 //! store (formats/n5/spec.md §8.3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>): each node,
-//! by path and kind, with its document as parsed, from which the projection (`formats/n5/project.rs`)
-//! makes the hierarchy.
+//! by path and kind, with its document as parsed, from which the projection
+//! (`src/formats/n5/project.rs`) makes the hierarchy.
 
 use crate::error::Error;
 

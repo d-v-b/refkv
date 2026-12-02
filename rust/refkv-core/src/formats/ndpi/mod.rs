@@ -1,13 +1,13 @@
 //! What NDPI adds to TIFF (formats/ndpi/spec.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), beyond its
-//! IFD layout (which `formats/tiff/` reads, as `Refinement` says): a level's strip is one JPEG stream
-//! whose restart intervals McuStarts locates, and each chunk is a JPEG stream rebuilt from the
-//! strip's header (its parts around SOF0 shared, a literal SOF0 of the chunk's size), `a × b`
+//! IFD layout (which `src/formats/tiff/` reads, as `Refinement` says): a level's strip is one JPEG
+//! stream whose restart intervals McuStarts locates, and each chunk is a JPEG stream rebuilt from
+//! the strip's header (its parts around SOF0 shared, a literal SOF0 of the chunk's size), `a × b`
 //! intervals of the strip, and literal restart markers and EOI.
 //!
 //! The parser reads the header and checks it (`header`), and chooses each level's chunk size
-//! (`Grid::new`); the projection (`formats/ndpi/project.rs`) writes the chunks (`Grid::parts`). Both
-//! use the code here, so the payload the parser checks is the one the projection writes.
+//! (`Grid::new`); the projection (`src/formats/ndpi/project.rs`) writes the chunks (`Grid::parts`).
+//! Both use the code here, so the payload the parser checks is the one the projection writes.
 //!
 //! As a refinement of TIFF (`tiff::refine`), NDPI describes the file itself (`describe.rs`, of the
 //! types of `description.rs`), gives its images' restart intervals and JPEG XR samples to their
@@ -626,8 +626,8 @@ pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = crate::formats::tiff::description::Description;
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<crate::formats::tiff::Tiff>(size)
     }
 }
 

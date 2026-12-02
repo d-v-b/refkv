@@ -702,8 +702,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && &head[..4] == b"PK\x03\x04"
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Safe>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Safe>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {

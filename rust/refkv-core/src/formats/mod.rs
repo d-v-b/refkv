@@ -1,4 +1,4 @@
-//! Every format's module, `formats/<m>/mod.rs` (`<m>` the profile's name, `-` as `_`), by the
+//! Every format's module, `src/formats/<m>/mod.rs` (`<m>` the profile's name, `-` as `_`), by the
 //! registry (formats/<name>/profile.json at the repository's root; build.rs), so that adding a
 //! format adds its own directory and edits no shared list. A format's directory holds its parser,
 //! its own modules (its description, plan, stored arrays, codecs, store run), its source model
@@ -17,7 +17,7 @@ use crate::ir::Ir;
 use crate::out::Chunking;
 use crate::parsed::Description;
 use crate::run::store::StoreParser;
-use crate::run::AnyParser;
+use crate::run::{AnyParser, FileParser};
 
 include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 
@@ -54,9 +54,9 @@ pub trait File: Sync + 'static {
         let _ = inflated;
         false
     }
-    /// A parser of a file of `size` bytes, whose description is `Self::Description` (or that of
-    /// the profile of its family it chooses, `Parser::chosen`).
-    fn parser(&self, size: u64) -> AnyParser;
+    /// A parser of a file of `size` bytes, whose description is `Self::Description`, whichever
+    /// profile of its family it chooses (`Parser::chosen`).
+    fn parser(&self, size: u64) -> FileParser<Self::Description>;
     /// Whether the parser takes whole responses (it finds each range in them), rather than
     /// exactly the ranges it asked for.
     fn whole(&self) -> bool {
@@ -84,7 +84,7 @@ impl<P: File> AnyFile for P {
         File::detect_gzipped(self, inflated)
     }
     fn parser(&self, size: u64) -> AnyParser {
-        File::parser(self, size)
+        File::parser(self, size).erase()
     }
     fn whole(&self) -> bool {
         File::whole(self)
@@ -115,7 +115,7 @@ impl<P: Store> AnyStore for P {
 
 /// Compiles only when the format `P` and the convention `C` of it take one description type: a
 /// layout reads what the format declares its parser gives. build.rs asserts it of each format.
-/// (That a parser gives what its format declares is not checked: `File::parser` erases it.)
+/// (That the parser gives it is the type of `File::parser`.)
 #[allow(dead_code)]
 pub(crate) const fn same_description<P, C>()
 where
@@ -124,7 +124,8 @@ where
 {
 }
 
-/// [`same_description`], of a store format.
+/// [`same_description`], of a store format. (That a store's parser gives what its format declares
+/// is not checked: `Store::parser` erases it.)
 #[allow(dead_code)]
 pub(crate) const fn same_store_description<P, C>()
 where

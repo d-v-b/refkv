@@ -1024,8 +1024,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && head[..4] == [0xda, 0xce, 0xbe, 0x0a]
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Nd2>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Nd2>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {

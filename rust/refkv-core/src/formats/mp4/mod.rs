@@ -1261,7 +1261,7 @@ fn presentation(t: &Track) -> Vec<i64> {
 /// presented after the sync sample before it. So a sample after a sync sample in decode order
 /// may be presented before it (a leading picture: a camera's B-frames after an IDR picture, or
 /// an open group's, which may reference the group before) but not before the sync sample
-/// before; a chunk that holds one decodes from that sync sample (formats/mp4/project.rs,
+/// before; a chunk that holds one decodes from that sync sample (src/formats/mp4/project.rs,
 /// `video_units`), and never from one further back.
 pub fn gops(pts: &[i64], sync: &[u64]) -> crate::error::Res<()> {
     let n = pts.len();
@@ -1614,8 +1614,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Mp4>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Mp4>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {

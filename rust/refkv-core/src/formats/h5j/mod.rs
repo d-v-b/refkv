@@ -4,10 +4,10 @@
 //! refinement of HDF5 that extends its parse ([`Refinement`], `crate::formats::hdf5::refine`): the
 //! HDF5 parser (`hdf5/file.rs`) reads a file H5J's test claims ([`is_h5j`]) as it reads any other;
 //! then H5J's phase ([`ReadChannels`]) reads each channel's MP4 file with the MP4 parser
-//! (`formats/mp4/`), its reads moved by the dataset's address ([`Channels`]), the HDF5 IR takes each
-//! MP4 IR in place of its channel's data ([`crate::ir::Ir::graft_file`]), and the description its
-//! member `h5j`. A run of the profile requires the file to be an H5J file ([`H5jParser`]). The
-//! projection is `formats/h5j/project.rs`.
+//! (`src/formats/mp4/`), its reads moved by the dataset's address ([`Channels`]), the HDF5 IR takes
+//! each MP4 IR in place of its channel's data ([`crate::ir::Ir::graft_file`]), and the description
+//! its member `h5j`. A run of the profile requires the file to be an H5J file ([`H5jParser`]). The
+//! projection is `src/formats/h5j/project.rs`.
 
 use crate::error::Error;
 
@@ -346,8 +346,8 @@ pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = Description;
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<H5jParser>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<H5jParser>(size)
     }
 }
 

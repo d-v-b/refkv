@@ -1,5 +1,5 @@
 //! The QPTIFF profile (formats/qptiff/spec.md): an Akoya QPTIFF is a TIFF, which the TIFF
-//! parser reads (formats/tiff/) and finds to be QPTIFF; its projection is project.rs.
+//! parser reads (src/formats/tiff/) and finds to be QPTIFF; its projection is project.rs.
 
 use crate::formats::tiff::refine::{Claim, FirstIfd};
 
@@ -17,8 +17,8 @@ pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = crate::formats::tiff::description::Description;
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<crate::formats::tiff::Tiff>(size)
     }
 }
 

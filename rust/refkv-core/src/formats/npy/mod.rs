@@ -624,7 +624,7 @@ impl Npy {
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
         // of the output's decisions but those: a data type, a chunk and a codec are the plan's
-        // (formats/npy/project.rs), from the header's text and the stored arrays
+        // (src/formats/npy/project.rs), from the header's text and the stored arrays
         self.facts = Some(Description { own, arrays });
         Ok(Step::Done)
     }
@@ -650,8 +650,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Npy>(size)
+    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
+        crate::run::FileParser::of::<Npy>(size)
     }
 }
 

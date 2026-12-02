@@ -8,8 +8,8 @@
 //! node that fails below the root left out and recorded; a zipped array with a chunk the zip file
 //! compresses left out; and what the projection writes of each node, its own `zarr.json` with its
 //! attributes in place but those the convention moves into the source metadata `S`, and
-//! `consolidated_metadata` dropped. [`hierarchy`] gives them as the projection (`formats/zarr3/project.rs`) writes
-//! them.
+//! `consolidated_metadata` dropped. [`hierarchy`] gives them as the projection
+//! (`src/formats/zarr3/project.rs`) writes them.
 //!
 //! The parser runs [`classify`] too, for one thing: the documents the IR holds are those of the
 //! candidates the classification reaches, so the mirror follows it.
@@ -32,7 +32,7 @@ fn schema() -> &'static Rules {
 }
 
 /// refkv's plan of a Zarr v3 store, of either form, which the hierarchy is written from
-/// (`formats/zarr3/project.rs`): each node presented, with what it writes of it and its chunk
+/// (`src/formats/zarr3/project.rs`): each node presented, with what it writes of it and its chunk
 /// keys, the nodes left out, the documents the IR holds, and, of the zip form, its stored
 /// objects and its entries' counts. A document the hierarchy writes is held as its JSON text,
 /// which the projection reads back within the bounds of a document (spec/zarrify.md §1.6
@@ -70,9 +70,9 @@ pub enum PlannedKind {
     Implicit,
 }
 
-/// The plan the hierarchy is written from (`formats/zarr3/project.rs`), of the store's description:
-/// each node presented, with what it writes of it and its chunk keys, and the nodes left out and
-/// why. A root that fails rejects the store.
+/// The plan the hierarchy is written from (`src/formats/zarr3/project.rs`), of the store's
+/// description: each node presented, with what it writes of it and its chunk keys, and the nodes
+/// left out and why. A root that fails rejects the store.
 pub fn hierarchy(description: &Description) -> Res<Plan> {
     let form = description.form;
     let mut cands = Vec::new();

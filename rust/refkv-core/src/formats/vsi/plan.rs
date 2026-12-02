@@ -11,8 +11,8 @@
 //! strips and JPEG prefix (§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>);
 //! the channels' names, colors and display limits (§4.2
 //! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>); and the units the
-//! table `units` names. The plan is public data, which the convention's projection (`formats/vsi/project.rs`)
-//! reads; it belongs to refkv's convention, not to the IR.
+//! table `units` names. The plan is public data, which the convention's projection
+//! (`src/formats/vsi/project.rs`) reads; it belongs to refkv's convention, not to the IR.
 
 use crate::error::Error;
 

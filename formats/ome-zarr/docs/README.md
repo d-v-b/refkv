@@ -175,7 +175,7 @@ with the Python command only).
 - Profile: [formats/ome-zarr/spec.md](../../../formats/ome-zarr/spec.md#part-2-the-profile), which
   builds on [formats/zarr2/spec.md](../../../formats/zarr2/spec.md#part-2-the-profile)
 - Rust core: the Zarr v2 store format ([rust/refkv-core/src/formats/zarr2/mod.rs](../../../rust/refkv-core/src/formats/zarr2/mod.rs),
-  [formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs)) and its OME layer,
+  [rust/refkv-core/src/formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs)) and its OME layer,
   [rust/refkv-core/src/formats/ome_zarr/mod.rs](../../../rust/refkv-core/src/formats/ome_zarr/mod.rs), whose checks are the roles of
   [rust/refkv-core/src/formats/ome_zarr/schema.json](../../../rust/refkv-core/src/formats/ome_zarr/schema.json)
 - Python host: [python/src/refkv/host/runs.py](../../../python/src/refkv/host/runs.py); browser host:

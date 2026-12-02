@@ -6,8 +6,8 @@
 //! listing's keys alone, which is what makes a volume of a billion chunks a few hundred
 //! thousand references. Each scale is read into a [`Scale`], or a reason it is not presented
 //! (the roles `scale` and `sharding`, and the rules of [`read_scale`]), which the projection
-//! (`formats/precomputed/project.rs`) calls. Beside the IR, the parser returns a description of the store
-//! (formats/precomputed/spec.md §11.4
+//! (`src/formats/precomputed/project.rs`) calls. Beside the IR, the parser returns a description of
+//! the store (formats/precomputed/spec.md §11.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#114-the-description>):
 //! `info` as parsed, from which the projection makes the hierarchy.
 
