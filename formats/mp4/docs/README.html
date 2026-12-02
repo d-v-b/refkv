@@ -698,17 +698,16 @@ it the planes’ references, the same for <code class="docutils literal notransl
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/mp4/js/verify.py</span></code> zarrifies the synthetic MP4 and MOV files
-(including inputs to reject) with the browser code, reads every track
-through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>, zarr-python and the <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, and
-compares it with ffmpeg’s decoding of the file (through PyAV, whose demuxer
-reads the tables itself): every plane of every picture, the presentation
-times and every audio sample, exactly; the HEVC files, 8- and 10-bit, in
-MP4 and QuickTime, are x265’s (<code class="docutils literal notranslate"><span class="pre">formats/mp4/generators/write_fixtures.py</span></code>). <code class="docutils literal notranslate"><span class="pre">formats/mp4/tests/test_mp4.py</span></code> does
-the same through Python, also with chunks of 7 frames, so that every track
-has several chunks and lead-ins. AAC coded with noise substitution is
-compared by its level, since a chunk decodes its noise bands from a
-generator of its own.</p>
+<p><code class="docutils literal notranslate"><span class="pre">formats/mp4/tests/test_mp4.py</span></code> zarrifies the synthetic MP4 and MOV files
+with the Python host, reads every track through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>,
+zarr-python and the <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, and compares it with ffmpeg’s
+decoding of the file (through PyAV, whose demuxer reads the tables itself):
+every plane of every picture, the presentation times and every audio
+sample, exactly, in chunks of the profile’s size and of 7 frames, so that
+every track has several chunks and lead-ins; the HEVC files, 8- and 10-bit,
+in MP4 and QuickTime, are x265’s (<code class="docutils literal notranslate"><span class="pre">formats/mp4/generators/write_fixtures.py</span></code>).
+AAC coded with noise substitution is compared by its level in chunks of 7
+frames, since a chunk decodes its noise bands from a generator of its own.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/mp4/spec.md</span></a></p></li>
 <li><p>Codec: <a class="reference internal" href="../../../spec/conventions.html#coded-streams"><span class="std std-ref">conventions §10</span></a>,

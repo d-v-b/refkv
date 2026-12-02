@@ -675,14 +675,13 @@ frame).</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/mp3/js/verify.py</span></code> zarrifies the synthetic MP3 files (including
-inputs to reject) with the browser code, reads them back through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>, zarr-python and the <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, and compares
-every sample with its decoder’s decoding of the whole stream (exactly) and
-with the ffmpeg command line’s 16-bit output (within one unit, where the
-generator stored it).
-<code class="docutils literal notranslate"><span class="pre">formats/mp3/tests/test_mp3.py</span></code> does the same through Python, with chunks of
-4 frames so that every file has several chunks and lead-ins. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code>
+<p><code class="docutils literal notranslate"><span class="pre">formats/mp3/tests/test_mp3.py</span></code> zarrifies the synthetic MP3 files with the
+Python host, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>, zarr-python and
+the <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, and compares every sample with its decoder’s
+decoding of the whole stream (exactly) and with the ffmpeg command line’s
+16-bit output (within one unit, where the generator stored it), in chunks
+of the profile’s size and of 4 frames, so that every file has several
+chunks and lead-ins. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code>
 checks that the Python and browser outputs are equivalent on those files
 and on the public file of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp3/conformance/corpus.txt">corpus.txt</a>.</p>

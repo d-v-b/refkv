@@ -716,6 +716,7 @@ It is a JSON object with these members:
 | `gzip` | of a gzipped file only: `skip`, `v`; `head`, the header's bytes in the stream, as lowercase hexadecimal; and `extensions`, each extension of the chain the stream's start holds, its `esize` and `ecode`, and the `data` of a text code's of at most 1024 bytes as a text value ([§12](#12-source-metadata-as-json)) |
 | `elements` | the ids of its IR elements ([formats/nifti/source-model.md](source-model.md)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
 | `header_key`, `data_key` | of a pair only: the header file's and the image file's keys |
+| `ignored` | read from a listed store, the keys the listing ignored ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), in ascending order of their UTF-8 bytes; absent when there are none |
 
 The voxels' stored description is keyed by `header`, or of a gzipped file by `voxels`, the stream
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). The projection reads the header

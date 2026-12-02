@@ -1593,7 +1593,9 @@ object with these members:</p>
 <p>The projection rejects the input for an <code class="docutils literal notranslate"><span class="pre">error</span></code>, <code class="docutils literal notranslate"><span class="pre">unread</span></code> or <code class="docutils literal notranslate"><span class="pre">invalid</span></code> only of an object it
 presents, and for an attribute’s <code class="docutils literal notranslate"><span class="pre">error</span></code> only of a node, as <a class="reference internal" href="#checks">§8.3</a> says. A store run’s
 description (<a class="reference internal" href="#external-files">§8.6</a>) is <code class="docutils literal notranslate"><span class="pre">named_key</span></code>, the named file’s key; <code class="docutils literal notranslate"><span class="pre">siblings</span></code>, the
-keys found beside it; and <code class="docutils literal notranslate"><span class="pre">files</span></code>, the description of each file read, by key.</p>
+keys found beside it; <code class="docutils literal notranslate"><span class="pre">files</span></code>, the description of each file read, by key; and, read from a listed store,
+<code class="docutils literal notranslate"><span class="pre">ignored</span></code>, the keys the listing ignored (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), in ascending order
+of their UTF-8 bytes, absent when there are none.</p>
 <p>The parser still reads to the convention’s needs: it decodes the elements of the datasets that
 <a class="reference internal" href="#data-types">§3.1</a> presents as strings, references and records, and reads the Adler-32 that
 <a class="reference internal" href="#chunks">§3.2</a>’s literals need.</p>

@@ -184,11 +184,12 @@ Notes:
 
 ## How it's verified
 
-`formats/n5/js/verify.py` zarrifies the synthetic N5 stores in
-[formats/n5/fixtures/](../fixtures/) (including stores to
-reject) with the browser code, and compares every array, read through
-`python/src/refkv` and zarr-python's `n5_default`, with an independent block reader
-in the script and with `zarr-n5`. `compare.py` checks that the Python and
+[formats/n5/tests/test_n5_blocks.py](../tests/test_n5_blocks.py) zarrifies every accepted
+synthetic N5 store in [formats/n5/fixtures/](../fixtures/), compares every array, read through
+`python/src/refkv` and zarr-python's `n5_default`, with an independent block reader in the test
+and with `zarr-n5`, and reads every object of the store back through the archive byte for byte;
+each store to reject is rejected ([python/tests/ir/test_rejects.py](../../../python/tests/ir/test_rejects.py),
+from [rejects.json](../conformance/rejects.json)). `compare.py` checks that the Python and
 browser outputs, and the frozen reference's outside `refkv_source`, are equivalent on those stores and on the 7 OpenOrganelle
 stores of [corpus.txt](../conformance/corpus.txt)
 (the full-resolution level with the Python command only).

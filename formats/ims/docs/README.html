@@ -666,10 +666,11 @@ time-lapse on Zenodo.</p></li>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p>IMS is zarrified by refkv’s Rust core, natively in Python and as
-WebAssembly in the browser. <code class="docutils literal notranslate"><span class="pre">formats/ims/js/verify.py</span></code> zarrifies the synthetic
-IMS files (including inputs to reject) with the browser code, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
-and zarr-python, and compares the pixels with h5py (cropped to the image
-size).
+WebAssembly in the browser. <code class="docutils literal notranslate"><span class="pre">formats/ims/tests/test_ims.py</span></code> zarrifies the
+synthetic IMS files, reads every level back through zarr-python, and compares
+the pixels with h5py (cropped to the image size);
+<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_rejects.py</span></code> checks that the inputs to reject are
+rejected.
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are identical, and
 equivalent outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> to the frozen reference (the Python
 profile of revision 25), on those files and on the 21 public files of

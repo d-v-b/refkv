@@ -606,11 +606,10 @@ array; a few of GDAL’s own test files end with a stray byte.)</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/envi/js/verify.py</span></code> zarrifies the synthetic inputs of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/envi/fixtures">formats/envi/fixtures/</a>
-(including inputs to reject) with the browser code, reads them back through zarr-python, and
-compares the values with GDAL’s ENVI driver’s reading (through rasterio) and NumPy’s reading of the
-data file, and every header field with GDAL’s. <code class="docutils literal notranslate"><span class="pre">formats/envi/tests/test_envi.py</span></code> does the same for the
-Python host and checks that the chunks are the byte ranges <a class="reference external" href="https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py"><code class="docutils literal notranslate"><span class="pre">ENVIParser</span></code>’s source</a>
+<p><code class="docutils literal notranslate"><span class="pre">formats/envi/tests/test_envi.py</span></code> zarrifies the synthetic inputs of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/envi/fixtures">formats/envi/fixtures/</a>
+with the Python host, reads them back through zarr-python, and compares the values and axes with
+GDAL’s ENVI driver’s reading (through rasterio) and NumPy’s reading of the data file, and every
+header field with GDAL’s; it also checks that the chunks are the byte ranges <a class="reference external" href="https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py"><code class="docutils literal notranslate"><span class="pre">ENVIParser</span></code>’s source</a>
 gives, restated in the test, since the VirtualiZarr release refkv locks predates the parser;
 <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/tests/envi.rs</span></code> checks the layout and each rejection. GDAL’s own ENVI test rasters
 are in the public corpus (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/envi/conformance/corpus.txt">corpus.txt</a>).</p>

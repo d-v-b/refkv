@@ -683,9 +683,10 @@ after one request for the file’s size.</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">formats/nifti/js/verify.py</span></code> zarrifies 88 synthetic NIfTI files (including
-inputs to reject) with the browser code, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
-and zarr-python, and compares the values with nibabel’s unscaled data.
+<p><code class="docutils literal notranslate"><span class="pre">formats/nifti/tests/test_nifti_nibabel.py</span></code> zarrifies the synthetic NIfTI files,
+reads them back through zarr-python, and compares the values with nibabel’s
+unscaled data and the root’s source metadata with nibabel’s reading of the
+header; <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_rejects.py</span></code> checks the inputs to reject.
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on
 those files and on the 12 public files of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nifti/conformance/corpus.txt">corpus.txt</a>

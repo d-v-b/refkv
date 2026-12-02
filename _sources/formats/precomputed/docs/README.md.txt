@@ -118,6 +118,6 @@ is 2.1 GB when decoded, but the codec allocates only what a read selects.
 
 [formats/precomputed/tests/test_precomputed.py](../tests/test_precomputed.py) compares every
 fixture's arrays with the values its generator wrote and with tensorstore's reading of the same
-store, an independent implementation of the format, value for value. `just verify-of precomputed`
-does the same through the browser's zarrifier, and with `--remote` checks a region of a public
-volume. Harris15 and BANC were checked that way, across scales, the volume's edge included.
+store, an independent implementation of the format, value for value, and reads every object of
+each store back through the archive byte for byte. Harris15 and BANC were checked against
+tensorstore across scales, the volume's edge included.
