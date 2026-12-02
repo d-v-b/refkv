@@ -7,7 +7,8 @@
 //! the parser read, on its finished IR.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, StoredArray};
-use crate::formats::czi::coding::{JpegFrame, JPEG};
+use crate::formats::czi::coding::JPEG;
+use crate::infra::jpeg::JpegFrame;
 use crate::ir::Res;
 use serde_json::Value as J;
 use std::collections::BTreeMap;

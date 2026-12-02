@@ -13,7 +13,7 @@
 
 use crate::error::Error;
 
-use crate::formats::czi::coding::{Head, JpegFrame, jpeg_frame_header};
+use crate::infra::jpeg::{Head, JpegFrame, jpeg_frame_header};
 use crate::expr::V;
 use crate::infra::fed::{Fed, Word, uint};
 use crate::ir::*;

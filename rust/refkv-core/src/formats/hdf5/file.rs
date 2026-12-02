@@ -38,7 +38,7 @@ use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::project::hdf5_nodes::{chunk_parts, ChunkPart};
 use crate::rules::{self, num, Rules, Vars};
-use crate::infra::text::utf8_or_latin1;
+use crate::infra::text::{hex, utf8_or_latin1};
 use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -1187,14 +1187,6 @@ fn adler32(b: &[u8]) -> u32 {
 }
 
 /// Bytes as lowercase hexadecimal, and back.
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
-pub fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2).filter_map(|k| u8::from_str_radix(&s[2 * k..2 * k + 2], 16).ok()).collect()
-}
-
 /// How a dataset whose elements the description decodes is presented (formats/hdf5/spec.md §8.7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): one of
 /// variable-length strings, object references or records, of no external files, held in as many

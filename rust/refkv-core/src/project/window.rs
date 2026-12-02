@@ -112,7 +112,7 @@ fn encoded(out: &Out, key: &str, copied: &Copied) -> Option<Vec<u8>> {
 fn decode(compression: u64, b: Vec<u8>, size: u64) -> Option<Vec<u8>> {
     let d = match compression {
         1 => b,
-        5 => crate::formats::tiff::lzw::decode(&b, size).ok()?,
+        5 => crate::infra::lzw::decode(&b, size).ok()?,
         8 | 32946 => miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&b, size as usize).ok()?,
         _ => return None,
     };

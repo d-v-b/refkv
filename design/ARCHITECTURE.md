@@ -524,9 +524,11 @@ profile's name ([d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459), Le
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
 `window`, `audio` and `contiguous`. `src/project/` also holds the hierarchies `hdf5_nodes`,
-`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. Some shared code is still in one format's module
-and imported from there by another's, such as `formats::hdf5::types` by HDF4 and NetCDF-3 (#459,
-Leftovers).
+`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. What parsers share is in `src/infra/`.
+One format's module imports another's only for what that format is: a refinement its container (NDPI
+and QPTIFF TIFF, IMS and H5J HDF5, OME-Zarr Zarr v2), VSI the TIFF parser, as it embeds TIFFs, H5J the
+MP4 parser, as its channels are MP4 files, and the MRC dataset layout MRC. Outside the
+formats, `out.rs` and `routines.rs` still take constants of one (#459, step 10b).
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, not kept by hand. Generated lists include:

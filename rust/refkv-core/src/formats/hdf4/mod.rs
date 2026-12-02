@@ -17,8 +17,8 @@
 
 use crate::error::Error;
 
-use crate::formats::hdf5::types::{float_json, int_of};
-use crate::formats::hdf5::{Acc, Fail, Src, R};
+use crate::infra::number::{float_json, int_of};
+use crate::infra::replay::{Acc, Fail, Src, R};
 use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::rules::{self, Rules};
