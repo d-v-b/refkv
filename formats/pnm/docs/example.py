@@ -23,9 +23,9 @@ image = np.asarray(root.get_array("0")[...])  # [c, y, x]
 fig, axes = plt.subplots(1, 4, figsize=(12, 3.4))
 axes[0].imshow(np.moveaxis(image, 0, -1))
 axes[0].set_title("color")
-for ax, sample, channel in zip(axes[1:], image, root.attrs["ome"]["omero"]["channels"], strict=True):
+for ax, sample, name in zip(axes[1:], image, ["red", "green", "blue"], strict=True):
     ax.imshow(sample, cmap="gray", vmin=0, vmax=255)
-    ax.set_title(channel["label"])
+    ax.set_title(name)
 for ax in axes:
     ax.axis("off")
 

@@ -13,7 +13,7 @@ from ir_helpers import zarrified as shared_zarrified
 from PIL import Image
 
 from refkv import _core
-from refkv._narrow import at, ndarray
+from refkv._narrow import at, integer, ndarray
 
 FILES = sorted(p for p in paths.of("pnm").fixtures.iterdir() if "reject" not in p.name)
 # the files whose header is longer than the 4096 bytes netpbmfile looks for it in: Pillow reads them
@@ -64,7 +64,7 @@ def test_matches_the_readers(path, tmp_path):
     assert out.summary["sizes"] == dict(zip("yx" if want.ndim == 2 else "cyx", want.shape, strict=True))
     size = path.stat().st_size
     limit = 2 * FIRST_READ if path.name in LONG_HEADERS else FIRST_READ
-    assert at(out.summary, "planner", "bytes") <= min(size, limit + MORE)
+    assert integer(at(out.summary, "planner", "bytes")) <= min(size, limit + MORE)
 
 
 GRAY, COLOR = [("C0", "FFFFFF")], [("R", "FF0000"), ("G", "00FF00"), ("B", "0000FF")]
@@ -126,7 +126,7 @@ def test_zarrifies_the_synthetic_files(tmp_path):
         assert attributes["ome"]["omero"] == {"channels": [
             {"label": label, "color": color, "active": True, "window": window} for label, color in channels]}, name
         summary = {"magic": meta["magic"], "dataType": array["data_type"], "maxval": meta["maxval"],
-                   "chunkShape": chunk_shape, "comments": len(meta["comments"]),
+                   "chunkShape": chunk_shape, "comments": len(header[-1]),
                    "chunks": sum(k.startswith("0/c/") for k in out.refs)}
         assert {**out.summary, **summary} == out.summary, name
 

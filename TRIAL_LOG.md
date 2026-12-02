@@ -1,31 +1,126 @@
 # Trial log: adding PNM by following the guide
 
 Started 2026-12-02 23:30 CET, branch `trial/pnm` at d0cd95769, by an agent (Claude Code, Opus 5.5).
+The trial asks whether someone new can add a format by following
+[docs/contributing/adding-a-format.md](docs/contributing/adding-a-format.md). This branch is never merged.
+
+The format's three homes are `formats/pnm/`, `rust/refkv-core/src/formats/pnm/` and
+`python/src/refkv/formats/pnm/` (PNM needs nothing in the third: it was not created).
 
 ## Files edited by hand outside the three homes
 
-(none yet, but this log)
+| file | why | does the guide ask for it |
+|---|---|---|
+| `TRIAL_LOG.md` | this log, the trial's own | no (the trial's) |
+| `rust/refkv-core/tests/pnm.rs` | the Rust tests: the reject tests `build.rs` makes of `rejects.json`, and one over the accepted fixtures. Cargo finds integration tests there only | yes, [§5.2](docs/contributing/adding-a-format.md#52-the-rust-core) and [ARCHITECTURE §7](design/ARCHITECTURE.md#7-repository-layout) |
+| `pyproject.toml` (the `dev` group) | `netpbmfile`, the independent reader: one line. `just profiles` also writes a line of this file (below) | yes, [§6](docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification) |
+| `docs/zarrify/README.md` | the format's bullet on source metadata | yes, [§7](docs/contributing/adding-a-format.md#7-docs-and-the-demo), against [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) and `CLAUDE.md` (problem 3) |
+| `design/TECHNIQUES.md` | the format's row of the source metadata table | yes, [§7](docs/contributing/adding-a-format.md#7-docs-and-the-demo), against [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) and `CLAUDE.md` (problem 3) |
+
+Files that the guide's own words might have had me edit, and I did not:
+
+- `docs/contributing/adding-a-format.md`'s table "The readers so far" ([§6](docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification)). It is a hand-kept list of
+  formats; no step says to add a row, and [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) says to add to no shared list. It will fall behind.
 
 ## Files a tool wrote
 
-(none yet)
+| file | tool | does the guide name it |
+|---|---|---|
+| the empty directories of the format's homes | `just new-format pnm` | yes, [§2](docs/contributing/adding-a-format.md#2-research-the-format-and-its-files) |
+| `uv.lock` | `uv lock` | yes, [§6](docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification) |
+| `python/src/refkv/pipeline/profile_classes.py` | `just profiles` | yes, [§5.1](docs/contributing/adding-a-format.md#51-the-registry) |
+| `pyproject.toml`, pyrefly's `search-path` | `just profiles` | yes, but in [§6](docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification) ("Tests"), not in [§5.1](docs/contributing/adding-a-format.md#51-the-registry), whose list of what `just profiles` writes leaves it out |
+| `tools/paths.json`, the list of formats | `just profiles` | **no** |
+| `formats/pnm/spec.md`, the CMO type's table | `just profiles` (`tools/tables.py`) | yes, [§4](docs/contributing/adding-a-format.md#4-write-the-document) |
+| `formats/pnm/schema.json` | `uv run python tools/generate_schemas.py` | yes, [§4](docs/contributing/adding-a-format.md#4-write-the-document) and [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) |
+| `formats/pnm/fixtures/` (41 files) | `just fixtures-of pnm` | yes, [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) |
+| `formats/pnm/conformance/corpus.txt`, its fingerprints | `tools/corpus_hash.py record`'s own code, run for PNM's corpus alone (problem 5) | yes, [§6](docs/contributing/adding-a-format.md#6-fixtures-tests-and-verification), but only for every format's corpus |
+| `formats/pnm/conformance/manifest.jsonl` | `tools/digest.py`'s own code, run for PNM's inputs alone (problem 4) | yes, [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request), but only for every format's outputs |
 
 ## Where the guide was wrong, out of date or silent
 
 1. `CLAUDE.md` says preflight's `just independence` lists files outside the format's paths, by
-   `spec/tools/independence.py`. Neither the recipe nor the script exists at this base, in `tools/`
-   or `spec/tools/`. The guide's own §8 uses `git diff --stat` instead, so the two disagree.
+   `spec/tools/independence.py`. Neither the recipe nor the script exists at this base. The guide's
+   [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request) uses `git diff --stat origin/main...` instead, so the two disagree.
+2. **`formats/<p>/description.json`**, the JSON Schema of the description, is never mentioned by the
+   guide. `tools/paths.py` lists it, `python/tests/test_description_documented.py` checks it if it is
+   there, and MRC and NRRD have one. Nor does [§4](docs/contributing/adding-a-format.md#4-write-the-document)'s list of sections say that the document needs one
+   titled "The description" in Part 2: only that same test does.
+3. **Two shared rows.** [§7](docs/contributing/adding-a-format.md#7-docs-and-the-demo) asks for hand-written rows in `docs/zarrify/README.md` and
+   `design/TECHNIQUES.md`; [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request), the skill and `CLAUDE.md` say never to add the format to a list in a
+   shared file, and that a new format "should need neither". A contributor can't obey both. Both
+   lists could be rendered from a file of each format's, as the profile tables already are.
+4. **`just outputs-update` can't do one format.** It makes every format's outputs (and its `--update`
+   deletes the manifest of a format whose inputs it was not given). The log of the trial's limits asks
+   to run it only if it can be restricted: a 20-line scratch script, not committed, called
+   `digest.py`'s `inputs`, `laid_out`, `records(…, 1)` and `texts` for PNM's 41 inputs and wrote PNM's
+   manifest alone. Whether every other format's outputs are unchanged was **not checked here**: CI's
+   `outputs` job checks it.
+5. **`tools/corpus_hash.py record` can't do one format**: it fingerprints every public input of every
+   corpus over the network, and would rewrite any that changed. A scratch wrapper ran its `main` over
+   PNM's corpus alone. A `--format` option on both tools, as `fixtures-of` is to `fixtures`, would do.
+6. **The parser's skeleton is nowhere.** [§5.2](docs/contributing/adding-a-format.md#52-the-rust-core) names the parts of a module, but not `crate::parser!`,
+   `sans::finish`, `Asked`, `Fed` and its `Overlap` modes, nor how `schema.json` states roles, tables
+   and limits, nor `Form::whole`. Another format's code had to be read for each (below).
+7. **The layout of `changes/` for a new format.** [§4](docs/contributing/adding-a-format.md#4-write-the-document)'s header line links `changes/`, and says each
+   *later* change is a file there. A new format has no file, git keeps no empty directory, and the link
+   would be dead; see "Preflight" for what the checks say.
+8. **The scope, and "record, don't reject".** The brief's scope takes the maxvals 255 and 65535. [§1](docs/contributing/adding-a-format.md#1-check-that-the-format-fits)'s
+   check, whether the format fits, doesn't object. But [§3](docs/contributing/adding-a-format.md#3-decide-the-layout) and mistake 3 of [§9](docs/contributing/adding-a-format.md#9-the-mistakes-that-recurred) say to record what can't
+   be presented rather than reject, and real files with other maxvals are common (jburkardt's
+   `pgmb_io_prb_02.pgm` has 79; a GitHub code search for `P5` with 1023 finds hundreds of files).
+   The layout would hold them unchanged but for the display window: `uint8` up to 255, else `uint16`.
+   The brief's scope was kept, the reject is stated with its reason, and the spec's [§7](formats/pnm/spec.md#7-what-the-layout-does-not-express) says what
+   extending it takes. A real contribution should accept every maxval from 1 to 65535.
+9. [§8](docs/contributing/adding-a-format.md#8-before-opening-the-pull-request)'s list of commands has no form for one format, but for `fixtures-of`. `just fixtures-check`,
+    `just test`, `just ir-rust-test` and `just cli-identical` are whole-repository runs, and
+    nothing says which parts of them a new format's author could run alone. A developer with a small
+    machine has to find the commands (Cargo's `--test <m>`, `pytest formats/<p>/tests`) themselves.
+10. The independent reader `netpbmfile` is new to the repository, so it needs a dependency in the
+    root's `dev` group: the one shared file a new format nearly always has to change by hand.
 
 ## Other formats' code read to find out what to do
 
-- MRC's `mod.rs`, `project.rs`, `stored.rs`, `schema.json`: the guide names `stored.rs` as a model;
-  the rest was read for the schema's form and the parser's skeleton, which the guide does not show.
-- NRRD's `mod.rs` (start), `project.rs`, `stored.rs`: a text header, and contiguous data.
+- `rust/refkv-core/src/formats/mrc/{mod,project,stored}.rs` and `schema.json`: the guide names
+  `stored.rs` as a model. The rest was read for the parser's skeleton, the schema's roles, and the
+  contiguous cut (`grid_chunks`).
+- `rust/refkv-core/src/formats/nrrd/{mod,project,stored}.rs`: a text header, and contiguous data.
+- `rust/refkv-core/src/formats/npy/{mod,description}.rs`: the guide names `description.rs` as a model.
+- `formats/mrc/` whole, as [§4](docs/contributing/adding-a-format.md#4-write-the-document) and [§7](docs/contributing/adding-a-format.md#7-docs-and-the-demo) say: `spec.md` (Part 3 copied and cut to what PNM's output needs,
+  as [§4](docs/contributing/adding-a-format.md#4-write-the-document) says), `stored-arrays.md`, `source-model.md`, `description.json`, `source-metadata.py`,
+  `docs/`, `demo.html`, `conformance/`, `tests/` (its four files; the guide names only
+  `test_mrc_stored.py`). `formats/nrrd/` beside it.
+- Shared code the guide does not name, read to find rules: `tools/paths.py`,
+  `python/tests/ir/{ir_helpers,described}.py`, `python/tests/test_description_documented.py`,
+  `conformance/corpus.py`, `tools/digest.py`, `tools/corpus_hash.py`.
+
+## Verification
+
+- 57 Python tests (`formats/pnm/tests`), one process: values against netpbmfile, and Pillow where it is
+  exact (it reduces 16-bit color to 8 bits; netpbmfile reads no header longer than 4096 bytes).
+- 24 Rust tests (`cargo test --test pnm -j 4`): 23 rejects, and one over the accepted fixtures.
+- Ten public files (six of Pillow's, four of opencv_extra's, which states no license, so it is not in the
+  corpus), zarrified by URL: every value equals netpbmfile's.
+- The fixtures regenerate byte for byte.
+- The example script runs and its figure looks right.
+
+**Not run here**, by the trial's limits, and left to CI: `just test`, `just ir-rust-test` (beyond
+`--test pnm`), `just ir-wasm`, `just js::wasm`, `just js::test`, `just cli-test`, `just cli-identical`,
+`just outputs-check` for the other formats, `just fixtures-check` (PNM's generator alone was run twice),
+`compare.py`. The demo's headless Chromium check (`demo/e2e_examples.mjs`) was not run at all.
+
+## Preflight
+
+(to fill in)
+
+## Review
+
+(to fill in)
+
+## CI
+
+(to fill in)
 
 ## Time
 
-- Reading the guide, the skill, CLAUDE.md, ARCHITECTURE §7: see the end.
-(interim notes, sorted at the end)
-
-- `rust/refkv-core/tests/pnm.rs` written by hand, outside the three homes: Cargo finds integration
-  tests there. The guide (§5.2) and ARCHITECTURE §7 both say so.
+(to fill in)
