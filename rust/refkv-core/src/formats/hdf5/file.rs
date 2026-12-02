@@ -1234,7 +1234,7 @@ impl crate::Parser for Hdf5 {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Hdf5::finish(self)
     }
-    fn found(&self) -> Option<&'static str> {
+    fn chosen(&self) -> Option<&'static str> {
         if self.ims.is_some() {
             Some("ims")
         } else if self.h5j {
@@ -1265,8 +1265,8 @@ impl crate::Parser for H5jParser {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         self.0.finish()
     }
-    fn found(&self) -> Option<&'static str> {
-        crate::Parser::found(&self.0)
+    fn chosen(&self) -> Option<&'static str> {
+        crate::Parser::chosen(&self.0)
     }
 }
 

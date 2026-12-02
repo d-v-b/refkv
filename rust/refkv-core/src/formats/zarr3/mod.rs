@@ -233,10 +233,6 @@ impl StoreParser for Zarr3Store {
         Ok(StoreStep::Done)
     }
 
-    fn profile(&self) -> Option<&'static str> {
-        Some(PROFILE)
-    }
-
     fn feed(&mut self, object: usize, _offset: u64, data: &[u8]) {
         self.got.insert(object, data.to_vec());
     }

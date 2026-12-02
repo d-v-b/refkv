@@ -1619,7 +1619,7 @@ impl StoredArray {
         if let (Some(Fill::Given(f)), Some(bits)) = (self.fill(), self.item_bits) {
             let want = bits.div_ceil(8);
             let got = match f {
-                Param::Value(J::String(s)) => crate::formats::zarr2::base64(s).map(|b| b.len() as u64).ok_or_else(|| Error::rejected("its fill value is not base64"))?,
+                Param::Value(J::String(s)) => crate::infra::text::from_base64(s).map(|b| b.len() as u64).ok_or_else(|| Error::rejected("its fill value is not base64"))?,
                 Param::Value(_) => return Err(Error::rejected("its fill value is not a base64 string")),
                 Param::Source(p) => {
                     ctx.place(p).map_err(|e| e.context(|m| format!("its fill {m}")))?;

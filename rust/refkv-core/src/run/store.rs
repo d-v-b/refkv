@@ -82,9 +82,11 @@ pub trait StoreParser: Send + Sync {
     fn counts(&self) -> J {
         J::Null
     }
-    /// The profile the store is decided to be, once the parser has decided (a Zarr v2 store
-    /// is OME-Zarr's when its root declares OME-NGFF 0.4); None before that.
-    fn profile(&self) -> Option<&'static str> {
+    /// The profile of the format's family the parser chose the store to be, once it has decided:
+    /// the format's own, or a refinement of it (a profile whose registry `chosen_by` is the
+    /// format), from its table (`crate::formats::refinements`; a Zarr v2 store is OME-Zarr's when
+    /// its root declares OME-NGFF 0.4). None for the format's own, and before the parser decides.
+    fn chosen(&self) -> Option<&'static str> {
         None
     }
     /// A probed key (`StoreStep::Probe`), in the order asked: `index` is its listing index when
@@ -332,7 +334,7 @@ impl StoreRun {
     /// decides otherwise), which a rejection names: a host asks it after the last poll, before
     /// the output, whose checks are that profile's.
     pub fn profile(&self) -> &'static str {
-        self.parser.as_ref().and_then(|p| p.profile()).unwrap_or(self.format.profile())
+        self.parser.as_ref().and_then(|p| p.chosen()).unwrap_or(self.format.profile())
     }
 
     /// The requests to make now, concurrently; None when the parser is done. An empty list is
@@ -569,7 +571,11 @@ impl StoreRun {
         }
         let mut p = self.parser.take().ok_or_else(|| Error::internal("no parser"))?;
         let read = Read { copied: p.copied(), counts: p.counts(), chunking: self.chunking };
-        let profile = p.profile().unwrap_or(self.format.profile());
+        let profile = match p.chosen() {
+            Some(c) if crate::formats::refinements::chosen_by(c).unwrap_or(c) == self.format.name() => c,
+            Some(c) => return Err(Error::internal(format!("{c} is no profile of {}'s family", self.format.name()))),
+            None => self.format.profile(),
+        };
         let (mut ir, mut description) = p.finish()?;
         // the keys the listing ignored are the description's `ignored`, as a host sees it, and
         // `unlisted` gives them, whatever its parser kept of them
@@ -768,6 +774,42 @@ mod tests {
         assert_eq!(p.description.unlisted().ignored, vec!["b".to_string(), "z".to_string()]);
         // the projection takes it as the parser's own type
         assert!(p.description.get::<Bare>().is_ok());
+    }
+
+
+    /// A parser done at once that chooses the profile `.1` (`StoreParser::chosen`).
+    struct Chooses(Option<Ir>, &'static str);
+
+    impl StoreParser for Chooses {
+        fn step(&mut self) -> crate::ir::Res<StoreStep> {
+            Ok(StoreStep::Done)
+        }
+        fn feed(&mut self, _: usize, _: u64, _: &[u8]) {}
+        fn chosen(&self) -> Option<&'static str> {
+            Some(self.1)
+        }
+        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
+            let mut ir = self.0.take().unwrap();
+            crate::ir::check::finish(&mut ir)?;
+            Ok((ir, Box::new(Bare {})))
+        }
+    }
+
+    #[test]
+    fn a_run_is_the_profile_of_its_family_its_parser_chose() {
+        for (chosen, want) in [("ome-zarr", "ome-zarr"), ("zarr2", "zarr2")] {
+            let mut run = StoreRun::with(StoreFormat::Zarr2, vec![("a".into(), 1)], 1, &|ir, _, _| Ok(Box::new(Chooses(Some(ir), chosen)))).unwrap();
+            assert!(run.poll().unwrap().is_none());
+            assert_eq!(run.profile(), want);
+            assert_eq!(run.finish().unwrap().profile, want);
+        }
+    }
+
+    #[test]
+    fn a_parser_that_chooses_a_profile_outside_its_family_is_an_internal_error() {
+        let mut run = StoreRun::with(StoreFormat::Zarr2, vec![("a".into(), 1)], 1, &|ir, _, _| Ok(Box::new(Chooses(Some(ir), "ndpi")))).unwrap();
+        assert!(run.poll().unwrap().is_none());
+        assert_eq!(run.finish().err(), Some(Error::internal("ndpi is no profile of zarr2's family")));
     }
 
 

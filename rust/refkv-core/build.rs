@@ -18,6 +18,10 @@
 //!   which the hosts' `choose_profile` reads;
 //! - `layouts.rs`, included by src/layouts/mod.rs: `BESIDE`, each layout of the registry (kind
 //!   `layout`), its module's `Layout` (`crate::layouts::Beside`), by name;
+//! - `refinements.rs`, included by src/formats/mod.rs: for each container (a profile some profile's
+//!   `chosen_by` names) whose module has the hooks its refinements fill, src/formats/<c>/refine.rs,
+//!   the table of its refinements, by name, each its module's `Refinement`, and `chosen_by`, the
+//!   container of a profile;
 //! - `registry.rs`, included by src/out.rs: the registry's entries, by name;
 //! - `schemas.rs`, included by src/rules.rs: the source models, src/formats/<m>/schema.json, by the
 //!   profile's name;
@@ -36,6 +40,8 @@ struct Entry {
     title: String,
     kind: String,
     sniff: Option<i64>,
+    /// the profile whose reading chooses this one (a refinement of that profile's container)
+    chosen_by: Option<String>,
     store_run: Option<StoreRun>,
     path: PathBuf,
 }
@@ -137,6 +143,46 @@ fn store_formats(all: &[Entry]) -> String {
     text
 }
 
+/// `refinements.rs`: for each container `<c>` whose module has src/formats/<c>/refine.rs, which
+/// defines the trait `Refine`, the static `<C>` (the container's module name in upper case): its
+/// refinements (the profiles whose `chosen_by` is `<c>`), by name, each with its module's
+/// `Refinement`, which implements that trait; and `chosen_by`, every profile's container.
+fn refinements(all: &[Entry], src: &Path) -> String {
+    let mut text = String::from(
+        "/// The profile whose reading chooses the profile `name` (the registry's `chosen_by`): the\n\
+         /// container that `name` refines; None for a profile that refines none.\n\
+         pub fn chosen_by(name: &str) -> Option<&'static str> {\n    match name {\n",
+    );
+    for e in all {
+        if let Some(c) = &e.chosen_by {
+            writeln!(text, "        {:?} => Some({c:?}),", e.name).unwrap();
+        }
+    }
+    text.push_str("        _ => None,\n    }\n}\n");
+    let mut containers: Vec<&str> = all.iter().filter_map(|e| e.chosen_by.as_deref()).collect();
+    containers.sort();
+    containers.dedup();
+    for c in containers {
+        let container = all.iter().find(|e| e.name == c).unwrap_or_else(|| panic!("chosen_by names no profile {c}"));
+        let m = container.module();
+        if !src.join("formats").join(&m).join("refine.rs").is_file() {
+            continue;
+        }
+        writeln!(
+            text,
+            "\n/// The refinements of {} (the profiles whose `chosen_by` is `{c}`), by name.\npub static {}: &[(&str, &dyn crate::formats::{m}::Refine)] = &[",
+            container.title,
+            m.to_uppercase()
+        )
+        .unwrap();
+        for e in all.iter().filter(|e| e.chosen_by.as_deref() == Some(c)) {
+            writeln!(text, "    ({:?}, &crate::formats::{}::Refinement),", e.name, e.module()).unwrap();
+        }
+        text.push_str("];\n");
+    }
+    text
+}
+
 /// The registry's files, formats/<name>/profile.json, by name.
 fn registry_files(formats: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = std::fs::read_dir(formats)
@@ -161,6 +207,7 @@ fn entries(formats: &Path) -> Vec<Entry> {
             assert_eq!(dir, Some(name.as_str()), "{}: not in its profile's directory", path.display());
             let kind = v["kind"].as_str().unwrap_or_else(|| panic!("{name}: no kind")).to_string();
             let sniff = v["sniff"].as_i64();
+            let chosen_by = v["chosen_by"].as_str().map(str::to_string);
             let title = v["title"].as_str().unwrap_or_else(|| panic!("{name}: no title")).to_string();
             let store_run = v["store_run"].as_object().map(|run| StoreRun {
                 form: run["form"].as_str().unwrap_or_else(|| panic!("{name}: no store run form")).to_string(),
@@ -174,7 +221,7 @@ fn entries(formats: &Path) -> Vec<Entry> {
                     suffix: k.get("suffix").and_then(|s| s.as_str()).map(str::to_string),
                 }),
             });
-            Entry { name, title, kind, sniff, store_run, path }
+            Entry { name, title, kind, sniff, chosen_by, store_run, path }
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -260,6 +307,7 @@ fn main() {
     layouts.push_str("];\n");
 
     let store_formats = store_formats(&all);
+    let refinements = refinements(&all, &src);
 
     let mut registry = String::from("/// The registry's entries (formats/<name>/profile.json), by name.\nstatic REGISTRY_TEXT: &[&str] = &[\n");
     for e in &all {
@@ -280,6 +328,7 @@ fn main() {
 
     let mut generated = vec![("modules.rs".to_string(), modules), ("projections.rs".into(), projections), ("formats.rs".into(), formats),
                              ("store_formats.rs".into(), store_formats), ("layouts.rs".into(), layouts),
+                             ("refinements.rs".into(), refinements),
                              ("registry.rs".into(), registry), ("schemas.rs".into(), schema)];
     generated.extend(rejects(&root.join("../..")));
     // a table removed: its file goes, so that no test reads its cases

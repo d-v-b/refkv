@@ -39,6 +39,11 @@ pub enum Profile {
 }
 
 impl Profile {
+    /// The profile of the name `name`, if the description names it.
+    pub fn from_name(name: &str) -> Option<Profile> {
+        [Profile::Zarr2, Profile::OmeZarr].into_iter().find(|p| p.name() == name)
+    }
+
     /// The profile's name, the convention the hierarchy declares.
     pub fn name(self) -> &'static str {
         match self {

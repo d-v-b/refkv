@@ -15,24 +15,29 @@
 //! cannot present, below a root group, is left out and recorded instead (§3.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>).
 //!
-//! After the batch it decides whether the root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), reading the
-//! documents that test names and the batch did not (one batch each). A store that does is the
-//! OME-Zarr profile's: the OME layer (`formats/ome_zarr/`) checks it and gives what the projection
-//! writes in place of the Zarr v2 convention's, and the facts' `profile` is `ome-zarr`.
+//! After the batch it asks its refinements (`refine.rs`: the profiles whose registry `chosen_by`
+//! is `zarr2`, such as OME-Zarr, whose root declares OME-NGFF 0.4, spec/zarrify.md §1.4
+//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) in turn whether the
+//! store is theirs, reading the documents each test names and the batch did not (one batch
+//! each). A store one claims is that profile's ([`StoreParser::chosen`]), and the description's
+//! `profile` names it: the OME-Zarr projection's OME layer (`formats/ome_zarr/`) checks it and
+//! gives what the projection writes in place of the Zarr v2 convention's.
 
 use crate::error::Error;
 
 use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Jv};
-use crate::formats::npy::header::Lit;
 use crate::rules::Rules;
 use crate::run::store::{StoreParser, StoreStep};
+use crate::formats::refinements::ZARR2 as REFINEMENTS;
 use description::{Description, Document, Kind, Node, Profile, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 pub mod description;
+pub mod refine;
+
+pub use refine::Refine;
 
 pub static ZARR2_SCHEMA: &str = include_str!("schema.json");
 
@@ -75,9 +80,12 @@ pub struct Zarr2 {
     docs: Vec<usize>,
     asked: bool,
     got: HashMap<usize, Vec<u8>>,
-    /// whether the root declares OME-NGFF 0.4 (the OME-Zarr profile's store), once decided
-    ome: Option<bool>,
-    /// the documents the test of OME-NGFF 0.4 read, parsed
+    /// the refinement whose test runs next (its index in `REFINEMENTS`), until one claims the store
+    testing: usize,
+    /// the refinement that claimed the store (its index in `REFINEMENTS`), once decided: None
+    /// within for a store none claims, Zarr v2's own
+    refined: Option<Option<usize>>,
+    /// the documents the refinements' tests read, parsed
     tested: HashMap<usize, Res<Jv>>,
     /// the recorded ignored keys (`StoreParser::ignored`)
     ignored: Vec<String>,
@@ -159,15 +167,14 @@ impl Zarr2 {
             }
         }
         Ok(Zarr2 { ir, objects, keys: keys.to_vec(), index, nodes, implicit, docs, asked: false, got: HashMap::new(),
-                   ome: None, tested: HashMap::new(), ignored: Vec::new() })
+                   testing: 0, refined: None, tested: HashMap::new(), ignored: Vec::new() })
     }
 
-    /// Whether the root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), or the
-    /// document to read first. A document the test reads and cannot parse rejects the store.
-    fn detect(&mut self) -> Res<crate::formats::ome_zarr::Detect> {
+    /// Whether the store is the refinement `r`'s (`Refine::claims`), or the document to read
+    /// first. A document the test reads and cannot parse rejects the store.
+    fn claims(&mut self, r: &dyn Refine) -> Res<refine::Claim> {
         let (keys, index, got, tested) = (&self.keys, &self.index, &self.got, &mut self.tested);
-        crate::formats::ome_zarr::declares_04(&|key| index.contains_key(key), &mut |key| {
+        r.claims(&|key| index.contains_key(key), &mut |key| {
             let k = index[key];
             if let Some(r) = tested.get(&k) {
                 return Some(r.clone());
@@ -205,53 +212,6 @@ impl Zarr2 {
     }
 }
 
-/// A `.zarray`'s `dtype` as [`header::dtype`] reads a header's: a string, or a list of fields.
-pub(crate) fn descr(v: &Jv) -> Lit {
-    fn part(v: &Jv) -> Lit {
-        match v {
-            Jv::Str(s) => Lit::Str(s.text.clone()),
-            Jv::Arr(a) => Lit::Tuple(a.iter().map(part).collect()),
-            other => Lit::Str(other.text()),
-        }
-    }
-    match v {
-        Jv::Arr(a) => Lit::List(a.iter().map(|f| match f {
-            // a field's type, the second of a pair, is a type string or a list of fields
-            Jv::Arr(p) => Lit::Tuple(p.iter().enumerate().map(|(i, x)| if i == 1 && matches!(x, Jv::Arr(_)) { descr(x) } else { part(x) }).collect()),
-            other => part(other),
-        }).collect()),
-        other => part(other),
-    }
-}
-
-/// The bytes of a base64 string (RFC 4648 §4, with padding).
-pub(crate) fn base64(s: &str) -> Option<Vec<u8>> {
-    let digits = s.trim_end_matches('=');
-    if s.len() % 4 != 0 || s.len() - digits.len() > 2 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(s.len() / 4 * 3);
-    let (mut bits, mut have) = (0u32, 0u32);
-    for c in digits.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        bits = bits << 6 | u32::from(v);
-        have += 6;
-        if have >= 8 {
-            have -= 8;
-            out.push((bits >> have) as u8);
-            bits &= (1 << have) - 1;
-        }
-    }
-    Some(out)
-}
-
 impl StoreParser for Zarr2 {
     fn step(&mut self) -> Res<StoreStep> {
         if !self.asked {
@@ -259,13 +219,17 @@ impl StoreParser for Zarr2 {
             // every node's documents, which the listing names, in one batch
             return Ok(StoreStep::Read(self.docs.iter().map(|&k| (k, 0, self.keys[k].1)).collect()));
         }
-        if self.ome.is_none() {
-            // then whether the root declares OME-NGFF 0.4: the documents its test names that
-            // the batch did not read (one inside an array, say), one batch each
-            match self.detect()? {
-                crate::formats::ome_zarr::Detect::Yes => self.ome = Some(true),
-                crate::formats::ome_zarr::Detect::No => self.ome = Some(false),
-                crate::formats::ome_zarr::Detect::Need(key) => {
+        // then whether a refinement claims the store, each in turn: the documents its test
+        // names that the batch did not read (one inside an array, say), one batch each
+        while self.refined.is_none() {
+            let Some(&(_, r)) = REFINEMENTS.get(self.testing) else {
+                self.refined = Some(None);
+                break;
+            };
+            match self.claims(r)? {
+                refine::Claim::Yes => self.refined = Some(Some(self.testing)),
+                refine::Claim::No => self.testing += 1,
+                refine::Claim::Need(key) => {
                     let k = self.index[&key];
                     return Ok(StoreStep::Read(vec![(k, 0, self.keys[k].1)]));
                 }
@@ -274,8 +238,8 @@ impl StoreParser for Zarr2 {
         Ok(StoreStep::Done)
     }
 
-    fn profile(&self) -> Option<&'static str> {
-        self.ome.map(|o| if o { "ome-zarr" } else { "zarr2" })
+    fn chosen(&self) -> Option<&'static str> {
+        self.refined.flatten().map(|i| REFINEMENTS[i].0)
     }
 
     fn feed(&mut self, object: usize, _offset: u64, data: &[u8]) {
@@ -291,7 +255,7 @@ impl StoreParser for Zarr2 {
     /// each node's documents as parsed, with none of the output's decisions, which the projection
     /// makes (`project/zarr2_nodes.rs`).
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
-        let ome = self.ome.ok_or_else(|| Error::internal("the parser is not done"))?;
+        let refined = self.refined.ok_or_else(|| Error::internal("the parser is not done"))?;
         let mut nodes = Vec::new();
         // each document read (a listing index) and its top-level members' extents, which the IR
         // holds, in the order of the nodes, each node's own document first
@@ -327,7 +291,11 @@ impl StoreParser for Zarr2 {
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
         let documents = parsed.iter().map(|(k, _)| keys[*k].0.clone()).collect();
-        let profile = if ome { Profile::OmeZarr } else { Profile::Zarr2 };
+        // the profile the description names, which its projection reads: the refinement's, by name
+        let profile = match refined {
+            None => Profile::Zarr2,
+            Some(i) => Profile::from_name(REFINEMENTS[i].0).ok_or_else(|| Error::internal(format!("the description names no profile {}", REFINEMENTS[i].0)))?,
+        };
         Ok((ir, Box::new(Description { profile, nodes, documents, ignored })))
     }
 }

@@ -104,6 +104,40 @@ impl std::fmt::Debug for dyn AnyDescription {
     }
 }
 
+/// A refinement's description, which its container's description holds without knowing its
+/// type (a TIFF's of an NDPI file, an HDF5 file's of an Imaris file), so that the container's
+/// module names no refinement's types. Its JSON is the refinement's own; the refinement's
+/// projection takes its type again ([`Refined::get`]).
+#[derive(Clone)]
+pub struct Refined(pub std::sync::Arc<dyn AnyDescription>);
+
+impl Refined {
+    pub fn new<D: Description>(d: D) -> Self {
+        Refined(std::sync::Arc::new(d))
+    }
+    /// The description as the refinement's own type `D` ([`AnyDescription::get`]).
+    pub fn get<D: Description>(&self) -> Res<&D> {
+        self.0.get()
+    }
+}
+
+impl std::fmt::Debug for Refined {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// The refinement's own JSON, through `serde_json`'s value, which keeps every number's text and
+/// every object's order (the crate's `arbitrary_precision` and `preserve_order`). That holds for
+/// `serde_json`'s serializer, the one a description is written with (`AnyDescription::to_json`,
+/// `to_text`); another serializer would see `arbitrary_precision`'s numbers as its private
+/// struct.
+impl Serialize for Refined {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.0.to_json().map_err(serde::ser::Error::custom)?.serialize(s)
+    }
+}
+
 /// One of a parser's counts (`ParseStats`), which a profile names for its output's summary
 /// (`layouts::Convention::summary_counts`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -202,5 +236,42 @@ impl<D: Description> Parsed<D> {
     /// `into_json`, of a parse of a known format.
     pub fn into_json_typed(self) -> Res<(Ir, J)> {
         self.erase().into_json()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Serialize)]
+    struct Inner {
+        big: u128,
+        x: f64,
+        z: u8,
+        a: u8,
+    }
+    impl Description for Inner {}
+
+    #[derive(Serialize)]
+    struct Outer {
+        before: u8,
+        refined: Refined,
+    }
+
+    #[test]
+    fn a_refined_description_is_the_refinements_own_json_and_type() {
+        let r = Refined::new(Inner { big: u128::MAX, x: 0.1, z: 1, a: 2 });
+        let own = r#"{"big":340282366920938463463374607431768211455,"x":0.1,"z":1,"a":2}"#;
+        assert_eq!(serde_json::to_string(&Outer { before: 0, refined: r.clone() }).unwrap(), format!(r#"{{"before":0,"refined":{own}}}"#));
+        assert_eq!(r.get::<Inner>().unwrap().z, 1);
+    }
+
+    #[test]
+    fn a_refined_description_taken_as_another_type_is_an_internal_error() {
+        #[derive(Serialize)]
+        struct Other {}
+        impl Description for Other {}
+        let r = Refined::new(Inner { big: 0, x: 0.0, z: 0, a: 0 });
+        assert!(matches!(r.get::<Other>(), Err(Error::Internal(_))));
     }
 }

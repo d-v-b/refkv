@@ -21,6 +21,14 @@ use crate::run::AnyParser;
 
 include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 
+/// The format families: each container's refinements (the profiles whose registry `chosen_by`
+/// names it), which its parser asks, by the hooks its module's `refine.rs` defines, whether the
+/// input is theirs; so no container names a refinement, and a refinement imports its container,
+/// never the reverse (build.rs).
+pub mod refinements {
+    include!(concat!(env!("OUT_DIR"), "/refinements.rs"));
+}
+
 /// A format of files: its signature and its parser, which its module declares as `pub struct
 /// Profile` (and `Format::file` names, as an [`AnyFile`]). The run and the hosts read a file
 /// through nothing else; what is written of it is a layout's.
@@ -47,7 +55,7 @@ pub trait File: Sync + 'static {
         false
     }
     /// A parser of a file of `size` bytes, whose description is `Self::Description` (or that of
-    /// the profile it finds the file to be, `Parser::found`).
+    /// the profile of its family it chooses, `Parser::chosen`).
     fn parser(&self, size: u64) -> AnyParser;
     /// Whether the parser takes whole responses (it finds each range in them), rather than
     /// exactly the ranges it asked for.
