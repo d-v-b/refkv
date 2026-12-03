@@ -40,6 +40,9 @@ The IR's elements become values through the `Parsed`:
 - `p.reference(i)`: element `i`'s bytes as refkv's profile reads them, its recipe applied (a JPEG
   tile's tables spliced in);
 - `p.span(i)`: its own bytes, as one `Ref`;
+- `p.unit(u)`: the bytes of a unit of a stored array, a row of the chunk map (`p.ir.units(k)`,
+  below), as its chain decodes them: its ranges, or its element's bytes in the member of a run it
+  names, or a range of them;
 - `p.bytes(i)`, `p.bytes((source, offset, length))`: the bytes themselves, from the IR where the
   parser kept them and otherwise read from the source, several together, within `max_bytes`
   (64 MiB by default); an element in a derived space (inside a gzip stream, say) gives the
@@ -136,7 +139,8 @@ one projection of the input, and nothing else in `refkv.build` needs it.
 ## Arrays as the source stores them
 
 The IR describes each array the source stores (`p.ir.stored_arrays()`), and the units it holds
-(`p.ir.units(k)`, the chunk map's rows of the array at position `k`). `stored_array` is the plainest
+(`p.ir.units(k)`, the chunk map's rows of the array at position `k`), each of whose bytes
+`p.unit(u)` gives. `stored_array` is the plainest
 projection of one: a Zarr array with the description's shape and grid, a chunk for each unit, its
 bytes referenced where they lie.
 

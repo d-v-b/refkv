@@ -29,7 +29,7 @@ from refkv.errors import NoIrError, RefkvError, ResolutionError
 from refkv.host.inputs import is_store, local_path
 from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
-from refkv.ir import Ir, Kind
+from refkv.ir import Ir, Kind, Unit
 from refkv.ir.output import Output, reading_own_files
 from refkv.pipeline import parse as stage
 from refkv.pipeline.options import Options, ReadOptions, keywords
@@ -297,8 +297,9 @@ class Parsed:
         """The value that reads element `i`'s bytes (or its data member `member`'s) as the profile
         reads them: a `Ref` of the source that holds them, or the parts of its form's recipe, a
         shared string as `Shared`. An alias is read by its own extent, which lies within its
-        target's. ValueError for an element that holds no bytes of a source, or a chunk whose form
-        skips a filter."""
+        target's. `member` is a struct's data member (`members`), not the member of a run a row of the
+        chunk map names (`unit` places those). ValueError for an element that holds no bytes of a
+        source, or a chunk whose form skips a filter."""
         i = self._element(i)
         path = self._ir.path(i)
         if member is not None:
@@ -320,7 +321,11 @@ class Parsed:
         if isinstance(codec, dict) and codec.get("mask"):
             raise ValueError(f"{path!r}: its form skips filters (mask {codec['mask']}), so it decodes otherwise "
                              "than its siblings")
-        source = self.source_of(i)
+        return self._recipe(path, self.source_of(i), start, length, form)
+
+    def _recipe(self, path: str, source: int, start: int, length: int, form: object) -> Value:
+        """The bytes `start` and `length` of source `source` as the recipe of `form` (a parsed form,
+        or None) reads them: the range alone where it has none."""
         recipe = form.get("recipe") if isinstance(form, dict) else None
         if not recipe:
             return Value((Ref(self, source, start, length),))
@@ -340,9 +345,66 @@ class Parsed:
                 raise ValueError(f"{path!r}: its recipe has a part {step[0]!r} this refkv does not read")
         return Value(tuple(parts))
 
+    def unit(self, unit: Unit) -> Value:
+        """The bytes of a unit of a stored array, a row of the chunk map (`ir.units(k)`;
+        spec/stored-array.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#42-rows>),
+        as its chain decodes them, each part a `Ref` of the source that holds it or a `Shared`:
+
+        - its `ranges`, each of the object its key names (the parsed source for none);
+        - else its element's extent, in the member of a run the row's `member` names (the run's
+          stride further for each member before it), read by the element's recipe (a struct has
+          none, and an alias is read by its own extent and its own form, else its target's);
+        - with `range`, that range of the extent, taken before any recipe.
+
+        ValueError for a unit in a derived space, which no range of a source holds: the element
+        `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
+        the transform its form names decodes; and for a key that names no object the run listed."""
+        if unit.ranges is not None:
+            return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
+        if unit.element is None:
+            raise ValueError(f"the unit at {unit.coords} names neither an element nor ranges")
+        i = self._element(unit.element)
+        path = self._ir.path(i)
+        space = self._ir.space(i)
+        if self._ir.kind(i) == DERIVED or space != 0:
+            at = path if space == 0 else self._ir.path(space)
+            raise ValueError(f"the unit at {unit.coords} lies in what {at!r} decodes to, which no range of a source "
+                             "holds: `encoded` gives that element's own bytes, which the transform its form names "
+                             "decodes")
+        if self._ir.kind(i) == ALIAS:
+            start, length = self._alias_extent(i, (DATA, VALUE))
+            text = self._ir.form(i) or self._ir.form(self._target(i))
+        else:
+            start, length = self._ir.extent(i)
+            text = self._ir.form(i)
+        if unit.member is not None:
+            start += unit.member * self._run_stride(i)
+        source = self.source_of(i)
+        if unit.range is not None:
+            return Value((Ref(self, source, start + unit.range[0], unit.range[1]),))
+        return self._recipe(path, source, start, length, None if text is None else json.loads(text))
+
+    def _key_source(self, key: str | None) -> int:
+        """The index in `sources` of the object a unit's range names by its key: the parsed source for
+        none."""
+        if key is None:
+            return 0
+        if key not in self._objects:
+            raise ValueError(f"the object {key!r} is not among the sources the run listed")
+        return self._objects.index(key)
+
+    def _run_stride(self, i: int) -> int:
+        """The stride of the run whose subtree holds element `i`: its members' distance apart."""
+        at = i
+        while at >= 0:
+            if (run := self._ir.run(at)) is not None:
+                return run[1]
+            at = self._ir.parent(at)
+        raise ValueError(f"{self._ir.path(i)!r} is in no run, so no member of one holds it")
+
     def span(self, i: int, member: int | None = None) -> Ref:
-        """The bytes element `i` (or its data member `member`) takes in its source, no recipe applied.
-        ValueError for an element that holds no bytes of a source."""
+        """The bytes element `i` (or its data member `member`, as for `reference`) takes in its
+        source, no recipe applied. ValueError for an element that holds no bytes of a source."""
         i = self._element(i)
         if member is not None:
             t = self._target(i)
