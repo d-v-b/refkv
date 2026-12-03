@@ -2,9 +2,10 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): a file presented as VirtualiZarr's own
 parsers present it, so that code written against VirtualiZarr's parser of its format finds the
 arrays, dimension names and attributes it expects. Its chunk references, chunk grids and codecs are
-those of refkv's own output, and it writes none of refkv's declarations and no `refkv_source`
-node. Each input's are made from its parser's description (and, where its module says so, the
-IR) with its convention's routines (`refkv.routines`), with no output of refkv's: the layout
+those of refkv's own output, or, where its module says so, the IR's stored arrays', and it writes
+none of refkv's declarations and no `refkv_source` node. Each input's are made from its parser's
+description (and, where its module says so, the IR) with its convention's routines
+(`refkv.routines`) or, where its module says so, none of them, with no output of refkv's: the layout
 is that output's peer for every format it presents.
 It writes its documents with `dump`, so it runs without the `layouts` extra.
 

@@ -1,110 +1,139 @@
 """How the layout `refkv.virtualizarr` presents a netCDF3 file, as VirtualiZarr 2.8.0's `NetCDF3Parser`
-does (`virtualizarr/parsers/netcdf3.py`).
+does (`virtualizarr/parsers/netcdf3.py`), with nothing of refkv's own layout: each array's shape,
+chunk grid, codecs and chunks from the IR's stored arrays and their units (`refkv.build.stored_array`),
+and its type, dimension names and attributes from the parser's description (formats/netcdf3/spec.md §7.7
+<https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>).
 
-**netCDF3** (`NetCDF3Parser`): the variables and dimension names the netCDF3 convention presents
-(`refkv.build.netcdf3_hierarchy`, made from the parser's description: no output of refkv's), the
-attributes it presents with a float attribute's values as numbers, and a variable's fill value
-its `_FillValue` in its data type, else zarr-python's default, 0.
+**netCDF3** (`NetCDF3Parser`): the root, and an array per variable, a fixed-size variable of one
+chunk and a record variable of a chunk per record; the attributes, a float attribute's values as
+numbers; and a variable's fill value its `_FillValue` in its data type, else zarr-python's
+default, 0.
 
-Where `NetCDF3Parser`'s presentation is a defect rather than a contract, the layout keeps refkv's:
+Where `NetCDF3Parser`'s presentation is a defect rather than a contract, the layout decides:
 
-- netCDF3 text that is not UTF-8 is refkv's `{"latin1": T}` (spec/conventions.md §6
+- netCDF3 text that is not UTF-8 is `{"latin1": T}`, as the description gives it
+  (spec/conventions.md §6
   <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>), where
-  `NetCDF3Parser` writes replacement characters, and fails on such a name;
-- the netCDF3 variables refkv does not present (formats/netcdf3/spec.md §2
-  <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#2-the-hierarchy>), and a
-  variable's `_FillValue` it does not present (§5
-  <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>), which
-  `NetCDF3Parser` fails to encode or encodes as no reader decodes it, the variable's fill value
-  then refkv's;
-- a netCDF3 variable's integer `_FillValue` that its data type does not hold, on which
-  `NetCDF3Parser` fails, leaves the variable refkv's fill value.
-
-Given refkv's own output as a base, `check` would report `copy` at a variable whose fill value is
-`NetCDF3Parser`'s rather than that of refkv's own output."""
+  `NetCDF3Parser` writes replacement characters; a dimension's or an attribute's name that is not is
+  `T`, where `NetCDF3Parser` fails;
+- a variable whose name no Zarr node may have, or that is not UTF-8, is left out, and one named
+  `refkv_source`, refkv's own node; of two variables or two attributes of one name, which netCDF
+  forbids, the first is kept, where `NetCDF3Parser` keeps the last;
+- an attribute named `zarr_conventions` or `refkv_zarrified` is left out: it would declare a
+  convention the output does not follow;
+- a variable's `_FillValue` xarray's Zarr backend has no form for (several values, text, a float that
+  is no 64-bit integer on an integer variable, and any on an `NC_CHAR` variable), which `NetCDF3Parser`
+  fails to encode or encodes as no reader decodes it, is left out;
+- where that is so, or an integer `_FillValue` is one the variable's data type does not hold, on
+  which `NetCDF3Parser` fails, the variable's fill value is what netCDF reads where nothing was
+  written: the `_FillValue` where it is one value of the variable's type, else the type's default
+  (netCDF-C's `NC_FILL_*`). An `NC_CHAR` variable's always is."""
 
 import base64
-import math
-import struct
 from collections.abc import Mapping
 from typing import Any
 
-from refkv.formats.netcdf3.routines import Netcdf3Hierarchy, netcdf3_hierarchy
+from refkv.build import stored_array
+from refkv.errors import Rejected
 from refkv.layouts import dump
-from refkv.layouts.virtualizarr._common import _float32, _int_range, _nonfinite
-from refkv.pipeline.convention import filled
+from refkv.layouts.virtualizarr._common import _fill_value_coded, _float32, _int_range, _node_name, _nonfinite
 from refkv.pipeline.read import Parsed
 from refkv.pipeline.values import Written
 from refkv.routines.coding import hdf5_value
 
-NC_FLOAT_SIZES = {"NC_FLOAT": 4, "NC_DOUBLE": 8}
+# each type's Zarr data type, as zarr-python names the numpy type NetCDF3Parser gives it, and netCDF-C's
+# default fill value (`netcdf.h`)
+TYPES: Mapping[str, tuple[str, int | float]] = {
+    "NC_BYTE": ("int8", -127), "NC_SHORT": ("int16", -32767), "NC_INT": ("int32", -2147483647),
+    "NC_FLOAT": ("float32", 15.0 * 2**119), "NC_DOUBLE": ("float64", 15.0 * 2**119),
+    "NC_UBYTE": ("uint8", 255), "NC_USHORT": ("uint16", 65535), "NC_UINT": ("uint32", 4294967295),
+    "NC_INT64": ("int64", -9223372036854775806), "NC_UINT64": ("uint64", 18446744073709551614)}
+CHARACTER = {"name": "null_terminated_bytes", "configuration": {"length_bytes": 1}}  # NC_CHAR's data type
+FLOAT_SIZES = {"NC_FLOAT": 4, "NC_DOUBLE": 8}
+DECLARATIONS = frozenset({"zarr_conventions", "refkv_zarrified"})
 
 
-def _zarr_float(value: float) -> object:
-    """A float as a Zarr v3 fill value: a number, or `"NaN"`, `"Infinity"`, `"-Infinity"`."""
-    if math.isnan(value):
-        return "NaN"
-    if math.isinf(value):
-        return "Infinity" if value > 0 else "-Infinity"
-    return value
+def _text(text: str | Mapping[str, str]) -> str:
+    """A text value's characters: a string, or `{"latin1": T}`'s `T`."""
+    return text if isinstance(text, str) else text["latin1"]
 
 
-def _netcdf3_attributes(pr: Netcdf3Hierarchy, path: str, token: bool) -> dict[str, Any]:
-    """The netCDF3 attributes of the node at `path` as `NetCDF3Parser` presents them: a float
-    attribute's float values (netcdf3.md §5
-    <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes> writes them as
-    hdf5.md's float values) as numbers, NaN and the infinities as `_nonfinite` writes them."""
-    metadata = pr.source_metadata(path) or {}
-    types = metadata.get("attributes", {}) if isinstance(metadata, dict) else {}
-    out: dict[str, Any] = {}
-    for name, given in pr.attributes(path).items():
-        size = NC_FLOAT_SIZES.get(str((types.get(name) or {}).get("type")))
-        floats = size is not None and not (name == "_FillValue" and path)  # a variable's: FillValueCoder's form
-        out[name] = _nonfinite(hdf5_value(given, {"class": "float", "size": size}) if floats else given, token)
+def _value(attribute: Mapping[str, Any]) -> Any:  # noqa: ANN401 (a netCDF value)
+    """An attribute's value: integers, floats (the description writes one as formats/hdf5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes> does), or text."""
+    size = FLOAT_SIZES.get(attribute["type"])
+    return attribute["value"] if size is None else hdf5_value(attribute["value"], {"class": "float", "size": size})
+
+
+def _first(attributes: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Attributes by name, the first of each, less those that would declare a convention."""
+    out: dict[str, dict[str, Any]] = {}
+    for a in attributes:
+        if _text(a["name"]) not in DECLARATIONS:
+            out.setdefault(_text(a["name"]), a)
     return out
 
 
-def _netcdf3_fill(doc: Mapping[str, Any], attributes: Mapping[str, Any], unpresented: Mapping[str, Any]) -> object:
-    """The fill value `NetCDF3Parser` gives a variable: its `_FillValue`, in the variable's data
-    type, else zarr-python's default (0); refkv's where netcdf3.md §5
-    <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes> does not
-    present the `_FillValue` (one `NetCDF3Parser` fails to encode, or one on an `NC_CHAR` variable)
-    or the variable's data type does not hold it."""
-    data_type = doc.get("data_type")
-    if not isinstance(data_type, str) or "_FillValue" in unpresented:
-        return doc.get("fill_value")
-    fill = attributes.get("_FillValue")
-    if data_type.startswith("float"):
-        if isinstance(fill, str):  # the Base64 of its binary64 (FillValueCoder's)
-            value = float(struct.unpack("<d", base64.standard_b64decode(fill))[0])
-            return _zarr_float(_float32(value) if data_type == "float32" else value)
-        return 0.0
-    if not isinstance(fill, int) or isinstance(fill, bool):
-        return 0
-    # an integer of another type the variable's does not hold, on which NetCDF3Parser fails: refkv's
-    return fill if _int_range(data_type)[0] <= fill <= _int_range(data_type)[1] else doc.get("fill_value")
+def _coded(kind: str, attribute: Mapping[str, Any]) -> object:
+    """A variable's `_FillValue` as `NetCDF3Parser` writes the attribute, for a variable of the type
+    `kind`: the form xarray's `FillValueCoder` decodes, or None where it has none."""
+    if kind == "NC_CHAR" or attribute["type"] == "NC_CHAR" or attribute["count"] != 1:
+        return None
+    value = _value(attribute)
+    if kind not in FLOAT_SIZES and isinstance(value, float) and not (value.is_integer() and -2**63 <= value < 2**64):
+        return None
+    return _fill_value_coded(value, "float" if kind in FLOAT_SIZES else "integer")
 
 
-def _netcdf3(pr: Netcdf3Hierarchy, token: bool) -> Written:
-    out = Written()
-    for path in pr.nodes():
-        prefix = f"{path}/" if path else ""
-        attributes = _netcdf3_attributes(pr, path, token)
-        if pr.node_type(path) == "group":
-            out[f"{prefix}zarr.json"] = dump({"zarr_format": 3, "node_type": "group", "attributes": attributes},
-                                             allow_nan=token)
-            continue
-        doc, chunks = pr.array_entries(path)
-        metadata = pr.source_metadata(path) or {}
-        unpresented = metadata.get("unpresented_attributes", {}) if isinstance(metadata, dict) else {}
-        doc = {**doc, "attributes": attributes, "fill_value": _netcdf3_fill(doc, attributes, unpresented)}
-        out[f"{prefix}zarr.json"] = dump(doc, allow_nan=token)
-        out.update({f"{prefix}{k}": filled(v) for k, v in chunks.items()})
-    return out
+def _fill_value(kind: str, attribute: Mapping[str, Any] | None) -> object:
+    """The fill value of a variable of the type `kind` whose `_FillValue` is `attribute`:
+    `NetCDF3Parser`'s, or what netCDF reads where the parser fails."""
+    if kind == "NC_CHAR":  # one character, which a `null_terminated_bytes` value is the Base64 of
+        if attribute is None or attribute["type"] != kind or attribute["count"] != 1:
+            return ""
+        return base64.standard_b64encode(bytes.fromhex(attribute["data"]).rstrip(b"\0")).decode()
+    data_type, default = TYPES[kind]
+    if attribute is None:
+        return 0.0 if kind in FLOAT_SIZES else 0
+    if _coded(kind, attribute) is None:  # not of the variable's type, then
+        return default
+    value = _value(attribute)
+    if kind in FLOAT_SIZES:
+        # a NaN or an infinity as its text, whatever the option: a Zarr v3 fill value's form
+        return _nonfinite(_float32(float(value)) if kind == "NC_FLOAT" else float(value), token=False)
+    least, greatest = _int_range(data_type)
+    return int(value) if least <= value <= greatest else default
 
 
 def write(parsed: Parsed, token: bool) -> Written:
     """A netCDF3 file as `NetCDF3Parser` presents it; `token` whether a NaN or infinite attribute
     is a bare JSON token (the option `nonfinite`)."""
-    return _netcdf3(netcdf3_hierarchy(parsed), token)
-
+    found = parsed.description
+    root = {name: _nonfinite(_value(a), token) for name, a in _first(found["attributes"]).items()}
+    out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": root}, allow_nan=token)})
+    # a variable's stored array, by its position in the header's list; one the IR describes past its
+    # limits has no grid, and so no units (spec/stored-array.md §6
+    # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
+    stored = {a.index: i for i, a in enumerate(parsed.ir.stored_arrays().arrays)
+              if a.element == found["elements"]["header"] and a.grid is not None}
+    for k, variable in enumerate(found["variables"]):
+        name, kind = variable["name"], variable["type"]
+        if not isinstance(name, str) or not _node_name(name) or name in ("zarr.json", "refkv_source"):
+            continue
+        if f"{name}/zarr.json" in out:
+            continue
+        attributes = _first(variable["attributes"])
+        fill = attributes.get("_FillValue")
+        values = {n: _coded(kind, a) if a is fill else _nonfinite(_value(a), token) for n, a in attributes.items()}
+        if fill is not None and values["_FillValue"] is None:
+            del values["_FillValue"]
+        if k not in stored:
+            raise Rejected(f"the IR does not describe the units of variable {name!r}")
+        array = stored_array(
+            parsed, stored[k], TYPES[kind][0] if kind in TYPES else CHARACTER,
+            endian=None if kind in ("NC_BYTE", "NC_CHAR", "NC_UBYTE") else "big",
+            fill_value=_fill_value(kind, fill), attributes=values,
+            dimension_names=[_text(found["dimensions"][d]["name"]) for d in variable["dimensions"]])
+        out |= array.entries(to=name)
+        out[f"{name}/zarr.json"] = dump(array.document(), allow_nan=token)
+    return out

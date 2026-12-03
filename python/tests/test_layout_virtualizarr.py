@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import types
 import zipfile
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
@@ -41,11 +42,24 @@ from zarr.core.metadata import ArrayV3Metadata
 from zarr.core.sync import sync
 
 import refkv._core
+import refkv.build
 import refkv.zarr
-from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
+from refkv.build import (
+    Parsed,
+    Projected,
+    Ref,
+    Value,
+    Written,
+    netcdf3_hierarchy,
+    project,
+    project_async,
+    read,
+    seal,
+)
 from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
 from refkv.layouts.hierarchy import check
 from refkv.layouts.virtualizarr import VirtualiZarr, writers
+from refkv.routines._hierarchy import _Hierarchy
 from refkv.zarrify import zarrify
 
 # the FITS oracle's helpers are VirtualiZarr's private ones, of 2.8.0 on: refkv's floor, 2.7.3, which
@@ -311,7 +325,7 @@ CASES: list[tuple[str, frozenset[str]]] = [
     ("store.zarr.zip", frozenset()),
     *((f"netcdf3/{n}.nc", frozenset()) for n in ["netcdf3_classic", "netcdf3_64bit_offset", "netcdf3_64bit_data",
                                                  "netcdf3_empty", "netcdf3_nothing", "netcdf3_streaming"]),
-    ("netcdf3/netcdf3_chunked.nc", frozenset({"big"})),
+    ("netcdf3/netcdf3_chunked.nc", frozenset()),
     ("attributes.nc", frozenset()),
     *((f"envi/{p.name}", frozenset()) for p in sorted(paths.of("envi").fixtures.glob("envi_*"))
       if p.suffix.lower() == ".hdr" and "reject" not in p.name and p.name != "envi_gzip_header_offset.hdr"),
@@ -491,7 +505,8 @@ def test_the_layout_presents_a_file_as_virtualizarr_s_parser_does(tmp_path, name
                 continue
 
             chunks = _chunks(out, doc, node)
-            assert sorted(map(repr, chunks.values())) in defaults, key
+            if profile != "netcdf3":  # whose chunks are the source's units
+                assert sorted(map(repr, chunks.values())) in defaults, key
             if doc.get("data_type") != "string" and node not in regridded:
                 assert {c: r for c, v in chunks.items() if (r := _range(v)) is not None} == references[node], key
 
@@ -650,6 +665,51 @@ def test_the_layout_writes_with_refkv_s_own_output_refused(monkeypatch, tmp_path
         monkeypatch.setattr(refkv._core, "project", refuse, raising=False)  # raising=False: Phase D removes it
         out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
         assert "zarr.json" in out
+        seal(out, [parsed])
+
+
+def _refuse_refkv_s_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Makes refkv's own layout raise, however Python reaches it: the core but for the IR's own class
+    (every function of `refkv._core`, and every method of every class of it, a `hierarchy()` among
+    them), the input's built-in output, and the Python that asks for either, wherever a module of
+    refkv's holds it."""
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("refkv's own layout was asked for")
+
+    for name, held in list(vars(refkv._core).items()):
+        if isinstance(held, type):
+            if held is not refkv._core.Ir and not issubclass(held, BaseException):
+                for method in [m for m in vars(held) if not m.startswith("_")]:
+                    monkeypatch.setattr(held, method, refuse)
+        elif callable(held):
+            monkeypatch.setattr(refkv._core, name, refuse)
+    monkeypatch.setattr(Parsed, "_output", refuse)
+    monkeypatch.setattr(Parsed, "_output_async", refuse)
+    monkeypatch.setattr(_Hierarchy, "__init__", refuse)
+    for kind in _Hierarchy.__subclasses__():
+        monkeypatch.setattr(kind, "__init__", refuse)
+    own = {project, project_async, netcdf3_hierarchy}
+    for module in [m for n, m in sys.modules.items() if n.partition(".")[0] == "refkv"]:
+        for name, held in list(vars(module).items()):
+            if isinstance(held, types.FunctionType) and held in own:
+                monkeypatch.setattr(module, name, refuse)
+
+
+@pytest.mark.parametrize("name", [n for n in PEER_INPUTS if n.endswith(".nc")])
+def test_a_netcdf3_file_is_written_with_refkv_s_layout_refused(monkeypatch, tmp_path, name):
+    """The layout writes a netCDF3 file from its IR, its stored arrays and its description alone:
+    with every entry point of refkv's own layout made to raise while it writes, it writes what it
+    writes otherwise."""
+    with read(_input(name, tmp_path)) as parsed:
+        view: Any = parsed._view
+        with monkeypatch.context() as patched:
+            _refuse_refkv_s_layout(patched)
+            for asked in (view.hierarchy, lambda: refkv.build.netcdf3_hierarchy(parsed),
+                          lambda: refkv.build.project(parsed), lambda: refkv._core.grid_chunks(0, [1], 1, 1, 1)):
+                with pytest.raises(AssertionError, match="refkv's own layout was asked for"):
+                    asked()
+            out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
+        assert dict(out) == dict(VirtualiZarr().write([parsed], {"nonfinite": "token"}))
         seal(out, [parsed])
 
 

@@ -46,6 +46,7 @@ class Ir:
     def __init__(self, core: _core.Ir) -> None:
         self._core = core
         self._paths: dict[str, int] | None = None
+        self._stored: Stored | None = None  # frozen, as the IR is, so read once
 
     def __len__(self) -> int:
         return len(self._core)
@@ -116,7 +117,9 @@ class Ir:
         """The arrays the source stores, as the IR describes them (spec/stored-array.md
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>): the chain table, the
         descriptions and the `undescribed` mark."""
-        return _read_stored(self._core.stored_arrays())
+        if self._stored is None:
+            self._stored = _read_stored(self._core.stored_arrays())
+        return self._stored
 
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of
