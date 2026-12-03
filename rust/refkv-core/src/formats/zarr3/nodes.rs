@@ -163,8 +163,8 @@ pub struct Walk {
 /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
 /// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#33-nodes-that-are-not-presented>).
 /// Each node goes to `node` as it is found: its path, its document as parsed, and an array's chunk
-/// keys (None of a group). The walk keeps no document, so that one is in memory at a time. A root
-/// that fails rejects the store.
+/// keys (None of a group). The walk keeps no parsed document itself. A root that fails rejects the
+/// store.
 pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, mut node: impl FnMut(&str, Jv, Option<ArrayInfo>)) -> Res<Walk> {
     let mut w = Walk::default();
     // the arrays and the nodes left out: a candidate below one is not a node
