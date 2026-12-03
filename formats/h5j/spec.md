@@ -295,7 +295,8 @@ these holds, checked in this order; the first that holds is its **reason** ([§5
 ### 8.3 Checks
 
 In this order, after the HDF5 profile's checks that its parser makes, and before those that its
-hierarchy's nodes make (a dataset's or an attribute's that does not read, or data outside the file). A file the HDF5 profile took for an H5J file
+hierarchy's nodes make (a dataset's or an attribute's that does not read, the budget of strings, or
+data outside the file). A file the HDF5 profile took for an H5J file
 ([§8.1](#81-choosing-the-profile)) that fails one is the HDF5 profile's instead; a file named as the
 H5J profile's input is rejected with the message.
 

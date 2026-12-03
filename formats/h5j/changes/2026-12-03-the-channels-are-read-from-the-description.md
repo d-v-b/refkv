@@ -8,8 +8,8 @@ has a description, and the projection rejects it with the same message. Some inp
 As [§8.2](../spec.md#82-channels) and [§8.3](../spec.md#83-checks) already had it, objects that are no
 node count toward the limit of 1024 channels: past it a file is the HDF5 profile's, and a named H5J
 input is rejected. `pad_right` and `pad_bottom` are read also where the HDF5 hierarchy leaves them out
-for its budget of attributes: they can crop a channel where they did not, and where one is no padding,
-no channel is zarrified, so the file is the HDF5 profile's, and a named H5J input is rejected. A
+for its budget of attributes: they can crop a channel where they did not, and where one is no padding
+or is not less than the pictures' size, no channel is zarrified, so the file is the HDF5 profile's, and a named H5J input is rejected. A
 message quotes at most 200 characters of their values. The order of the checks changes: a named H5J
 input that fails one of these has its message also where the HDF5 hierarchy rejects the file. The
 message names the channels that are no node.
