@@ -497,7 +497,7 @@ length)` ranges, or `Step::Done`. `feed` hands their bytes to a `Fed` (`src/infr
 `get` and `from` give them back. `Fed::default()` keeps the ranges apart; `Fed::new` takes an
 `Overlap`, what a feed does to the bytes held where it meets them, such as `Overlap::MergeKeep` for
 a header read in growing windows. A parser of several rounds can ask through `sans::Asked`
-(`src/run/sans.rs`), as safetensors's does: `ask` drops a round's empty and repeated ranges, sorts
+(`src/parse/sans.rs`), as safetensors's does: `ask` drops a round's empty and repeated ranges, sorts
 the rest and counts them, and `stats` gives the counts, for which a parser without any passes
 `Default::default()`. `Form::whole(geometry, codec)` (`src/ir/form.rs`) is the form of a `data`
 element whose bytes are read whole. `sans::finish(done, ir, description, stats)` sorts and checks
