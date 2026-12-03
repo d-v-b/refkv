@@ -48,9 +48,6 @@ pub fn schema() -> &'static Rules {
     S.get_or_init(|| Rules::new(ZARR2_SCHEMA).expect("the Zarr v2 schema is valid"))
 }
 
-/// The group the references to the store's objects go in (spec/conventions.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>).
-pub const SOURCE_GROUP: &str = "refkv_source";
 pub use crate::infra::json::MAX_MEMBERS;
 
 /// A document's top-level members: key, and the extent (start, end) of the value's text.
@@ -97,8 +94,9 @@ impl Zarr2 {
     /// The nodes of the listing (formats/zarr2/spec.md
     /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>), and the
     /// documents to read; a store with no root node, a candidate with both `.zarray` and
-    /// `.zgroup`, a node where the source metadata goes, or a document that cannot be read as
-    /// JSON for its size is rejected.
+    /// `.zgroup`, or a document that cannot be read as JSON for its size is rejected. A node
+    /// where refkv's convention puts the source metadata is refkv's plan's to reject
+    /// (`project/zarr2_nodes.rs`).
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Zarr2> {
         let index: HashMap<String, usize> = keys.iter().enumerate().map(|(i, (k, _))| (k.clone(), i)).collect();
         let mut candidates: BTreeMap<&str, bool> = BTreeMap::new();
@@ -140,12 +138,6 @@ impl Zarr2 {
                 if !nodes.contains_key(a) {
                     implicit.insert(a.to_string());
                 }
-            }
-        }
-        // the source metadata (the IR's mirror, the other objects) is the group refkv_source
-        for p in nodes.keys().chain(implicit.iter()) {
-            if p == SOURCE_GROUP || p.starts_with("refkv_source/") {
-                return Err(Error::rejected(format!("the node {p} is where the store's source metadata goes ({SOURCE_GROUP}/)")));
             }
         }
         // an array's document that is not read (empty or too large) is described as such; a
