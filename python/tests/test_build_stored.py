@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import astropy.io.fits
+import av
 import h5py
 import netCDF4
 import numpy as np
@@ -189,8 +190,9 @@ def test_a_unit_is_the_bytes_that_hold_it():
     """`Parsed.unit` places every kind of row of the chunk map where another reader of the format
     finds its bytes: a DICOM frame in a run's member (pydicom), a row of a padded ND2 frame, a
     range of a run's member (the file's own chunk records), an H5J channel's stream, a struct (h5py),
-    a FITS heap, a range of a struct (astropy), a DICOM frame's fragments, ranges of the file
-    (pydicom), and a Zarr v2 chunk, an object of a store (the file). A row of an element alone, a
+    a FITS heap, a range of a struct (astropy), MP4 video samples, aliases among them, one past its
+    target's extent (ffmpeg), a DICOM frame's fragments, ranges of the file (pydicom), and a Zarr v2
+    chunk, an object of a store (the file). A row of an element alone, a
     data element or an alias, is what `Parsed.reference` gives it, its recipe applied."""
     seen: dict[str, int] = {}
     for name in ("dicom_explicit_signed16_frames.dcm", "dicom_rgb_planar.dcm"):
@@ -229,6 +231,19 @@ def test_a_unit_is_the_bytes_that_hold_it():
                and parsed.ir.kind(u.element) == Kind.STRUCT]
         assert value_bytes(parsed, parsed.unit(u)) == path.read_bytes()[heap:heap + header["PCOUNT"]]
         seen["range of a struct"] = 1
+    path = paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov"
+    with av.open(str(path)) as container:
+        packets = [bytes(p) for p in container.demux(container.streams.video[0]) if p.size]
+    with read(path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        for k, a in enumerate(stored.arrays):
+            units = parsed.ir.units(k) if a.grid is not None else []
+            aliases = [u for u in units if u.element is not None and parsed.ir.kind(u.element) == Kind.ALIAS]
+            if aliases:
+                assert [value_bytes(parsed, parsed.unit(u)) for u in units] == packets, a.path
+                past = [u for u in aliases if sum(parsed.ir.extent(cast("int", u.element)))
+                        > sum(parsed.ir.extent(parsed.ir.target(cast("int", u.element))))]
+                seen["an alias past its target"] = seen.get("an alias past its target", 0) + len(past)
     path = paths.of("dicom").fixtures / "dicom_jpeg_rgb_fragments_bot.dcm"
     ds = pydicom.dcmread(path)
     want = list(pydicom.encaps.generate_frames(ds.PixelData, number_of_frames=int(ds.NumberOfFrames)))

@@ -356,15 +356,14 @@ class Parsed:
         - else its element's extent, in the member of a run the row's `member` names (the run's
           stride further for each member before it), read by the element's recipe: an element of
           any kind with no recipe, a struct among them, by its extent, and an alias by its own
-          extent and its own form, else its target's;
+          extent, which may reach past its target's, and its own form, else its target's;
         - with `range`, that range of the extent, taken before any recipe.
 
         ValueError for a unit in a derived space, which no range of a source holds: the element
         `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
-        the transform its form names decodes; for a unit whose element is itself derived; for an
-        alias whose target holds no bytes of its own (a struct) or whose extent is not within its
-        target's; for a member of an element in no run, or past its run's count; for a range not within
-        the element's extent; and for a key that names no object the run listed."""
+        the transform its form names decodes; for a unit whose element is itself derived; for a
+        member of an element in no run, or past its run's count; for a range not within the element's
+        extent; and for a key that names no object the run listed."""
         if unit.ranges is not None:
             return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
         if unit.element is None:
@@ -379,13 +378,10 @@ class Parsed:
         if self._ir.kind(i) == DERIVED:
             raise ValueError(f"the unit at {unit.coords} is {path!r}, derived: its bytes are what the transform its "
                              "form names decodes `encoded` to, which no range of a source holds")
-        if self._ir.kind(i) == ALIAS:
-            # as `span` reads one for a range of it, and as `reference` reads it whole
-            start, length = self._alias_extent(i, (DATA, VALUE, GAP) if unit.range is not None else (DATA, VALUE))
-            text = self._ir.form(i) or self._ir.form(self._target(i))
-        else:
-            start, length = self._ir.extent(i)
-            text = self._ir.form(i)
+        start, length = self._ir.extent(i)
+        # an alias by its own extent (design/IR.md §1 does not hold it within its target's), and its
+        # own form, else its target's
+        text = self._ir.form(i) or (self._ir.form(self._target(i)) if self._ir.kind(i) == ALIAS else None)
         if unit.member is not None:
             count, stride = self._run_of(i)
             if not 0 <= unit.member < count:
