@@ -127,7 +127,7 @@ pub enum PlannedKind {
 /// description: each node presented, with its `zarr.json` and source metadata, the arrays not
 /// presented and why, and the layer of the refinement that claimed the store, if one did.
 pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
-    // the source metadata (the IR's mirror, the other objects) is the group refkv_source,
+    // the source metadata (the listing's, and the objects kept whole) is the group refkv_source,
     // which no node of the store may be at or below: the first, explicit nodes before implicit
     for n in &description.nodes {
         let p = &n.path;
