@@ -20,7 +20,8 @@
 
 use crate::error::Error;
 
-use super::description::{ByteOrder, Description, Entry, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
+use super::refine::ViewIfd;
+use super::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
 use super::*;
 use crate::parsed::Refined;
 use serde::{Serialize, Serializer};
@@ -421,12 +422,11 @@ impl<'a> PIfd<'a> {
         PIfd { offset: f.offset, el: f.element, subs: f.subifds.clone(), tags, tiles: f.tiles, strips: f.strips, refined }
     }
 
-    /// An IFD of a refinement's own description of a file (`refine::Refine::view`): at `offset`,
-    /// of the element `el`, its tags' values read by their field types, its `tiles` element; no
-    /// SubIFDs nor `strips`.
-    pub(crate) fn of_typed(offset: u64, el: u32, tags: &'a [Entry<Typed>], tiles: Option<u32>) -> PIfd<'a> {
-        let tags = tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Typed(&e.value) })).collect();
-        PIfd { offset, el, subs: Vec::new(), tags, tiles, strips: None, refined: None }
+    /// An IFD of a refinement's own description of a file (`refine::Refine::view`): its tags'
+    /// values read by their field types; no SubIFDs nor `strips`.
+    fn of_view(f: ViewIfd<'a>) -> PIfd<'a> {
+        let tags = f.tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Typed(&e.value) })).collect();
+        PIfd { offset: f.offset, el: f.element, subs: Vec::new(), tags, tiles: f.tiles, strips: None, refined: None }
     }
 
     /// The refinement's description of the IFD (QPTIFF's QPI description), as the description
@@ -434,15 +434,6 @@ impl<'a> PIfd<'a> {
     pub(crate) fn refined(&self) -> Option<&'a Refined> {
         self.refined
     }
-}
-
-/// A file a refinement's own description describes, as TIFF's plan reads a file
-/// (`refine::Refine::view`): its header and its IFDs.
-pub struct View<'a> {
-    pub(crate) byte_order: ByteOrder,
-    pub(crate) bigtiff: bool,
-    pub(crate) size: u64,
-    pub(crate) ifds: Vec<PIfd<'a>>,
 }
 
 /// The file a description describes, as the plan reads it: TIFF's plan's, and the API of the
@@ -478,7 +469,7 @@ impl<'a> Src<'a> {
             Description::Tiff(t) => (t.ifds.iter().map(PIfd::of_tiff).collect(), Some(&**t), t.byte_order, t.bigtiff, t.size),
             Description::Refined(r) => {
                 let v = r.refinement.view(&r.description)?;
-                (v.ifds, None, v.byte_order, v.bigtiff, v.size)
+                (v.ifds.into_iter().map(PIfd::of_view).collect(), None, v.byte_order, v.bigtiff, v.size)
             }
         };
         Ok(Src {

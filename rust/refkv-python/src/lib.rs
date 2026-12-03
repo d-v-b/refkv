@@ -462,7 +462,7 @@ fn czi_xml_values(data: &[u8]) -> String {
 /// CZI level of r tile rows of height h (the last h2), w pixels of q bytes wide.
 #[pyfunction]
 fn czi_bands(h: u64, h2: u64, r: u64, w: u64, q: u64, uncompressed: bool) -> (String, u64, u64) {
-    let (y, rows, per) = refkv_core::formats::czi::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
+    let (y, rows, per) = refkv_core::formats::czi::plan::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
     (y.to_string(), rows, per)
 }
 

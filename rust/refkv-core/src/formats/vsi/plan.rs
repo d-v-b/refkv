@@ -18,9 +18,9 @@ use crate::error::Error;
 
 use super::description::{self, Description, TagValue, TileFile};
 use super::tree::Value;
-use super::{tiff, MACRO_NAME};
+use super::MACRO_NAME;
 use crate::infra::fed::Word;
-use crate::out::{payload_size, MAX_PAYLOAD};
+use crate::out::{payload_size, Part, MAX_PAYLOAD};
 use crate::rules::{self, num, Rules};
 use serde::Serialize;
 use serde_json::{json, Value as J};
@@ -421,7 +421,7 @@ fn ifd_image(rules: &Rules, d: &Description, k: usize, what: &str) -> crate::err
     if els.len() != strips.len() {
         return Err(Error::rejected(format!("IFD {k} ({what}) has both strips and tiles")));
     }
-    if compression != 7 && payload_size(&tiff::runs("", strips.iter().copied())) > MAX_PAYLOAD {
+    if compression != 7 && payload_size(&runs("", strips.iter().copied())) > MAX_PAYLOAD {
         return Err(Error::rejected(format!("IFD {k} ({what}): its strips do not fit in a reference of {MAX_PAYLOAD} bytes")));
     }
     Ok(IfdImage {
@@ -553,4 +553,18 @@ fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid>
         tiles: inside,
         tiles_outside: outside,
     })
+}
+
+/// The ranges of an uncompressed image's chunk (formats/vsi/spec.md §9.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#94-chunks>): its strips
+/// (offset, length) in order, one range of the object `key` per run of contiguous strips.
+pub fn runs(key: &str, strips: impl IntoIterator<Item = (u64, u64)>) -> Vec<Part> {
+    let mut parts: Vec<Part> = Vec::new();
+    for (o, n) in strips {
+        match parts.last_mut() {
+            Some(Part::Obj(_, po, pn)) if *po + *pn == o => *pn += n,
+            _ => parts.push(Part::Obj(key.to_string(), o, n)),
+        }
+    }
+    parts
 }

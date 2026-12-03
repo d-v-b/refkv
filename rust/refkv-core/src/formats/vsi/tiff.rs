@@ -9,7 +9,6 @@ use crate::error::Error;
 
 use crate::infra::fed::Word;
 use crate::ir::{GAP, Ir, NO_INDEX, Res};
-use crate::out::Part;
 use crate::rules::{self, Rules, num};
 use crate::formats::tiff::{jpeg_frame, tile_forms, type_size, Unit};
 use serde_json::json;
@@ -156,20 +155,6 @@ fn jpeg_prefix(ifd: &Ifd, b: &[u8], samples: u64, photometric: u64) -> Vec<u8> {
     // malformed tables are left out, silently
     let p = jpeg_frame(samples, photometric == 2, ifd.bytes(b, 347)).0;
     p
-}
-
-/// The ranges of an uncompressed image's chunk (formats/vsi/spec.md §9.4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#94-chunks>): its strips
-/// (offset, length) in order, one range of the object `key` per run of contiguous strips.
-pub fn runs(key: &str, strips: impl IntoIterator<Item = (u64, u64)>) -> Vec<Part> {
-    let mut parts: Vec<Part> = Vec::new();
-    for (o, n) in strips {
-        match parts.last_mut() {
-            Some(Part::Obj(_, po, pn)) if *po + *pn == o => *pn += n,
-            _ => parts.push(Part::Obj(key.to_string(), o, n)),
-        }
-    }
-    parts
 }
 
 /// What `emit_region` made of an IFD of the chain, which the description of its image reads

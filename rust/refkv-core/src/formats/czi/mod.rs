@@ -33,8 +33,6 @@ pub mod cxml;
 pub mod coding;
 pub mod set;
 
-pub use plan::bands;
-
 use crate::array::Place;
 use crate::infra::jpeg::{jpeg_frame_header, Head, JpegFrame};
 use crate::infra::fed::{Fed, Word};

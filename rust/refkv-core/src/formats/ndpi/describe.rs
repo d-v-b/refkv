@@ -9,8 +9,7 @@
 use super::description::{Elements, EntryElements, Frame, McuStarts, NdpiFile, NdpiIfd, NdpiImage, Stream, TileTables, XrHeader};
 use crate::error::{Error, Res};
 use crate::formats::tiff::description::{ByteOrder, Entry};
-use crate::formats::tiff::plan::{PIfd, View};
-use crate::formats::tiff::refine::{combine, Described};
+use crate::formats::tiff::refine::{combine, Described, View, ViewIfd};
 use crate::formats::tiff::{type_size, Tiff, Typed, MAX_SAFE};
 use crate::infra::fed::Word;
 use crate::parsed::Refined;
@@ -295,6 +294,6 @@ pub(super) fn remap(d: &Refined, at: &dyn Fn(u32) -> u32) -> Res<Refined> {
 /// The NDPI the description `d` describes, as TIFF's plan reads a file: its header and IFDs.
 pub(super) fn view(d: &Refined) -> Res<View<'_>> {
     let n = d.get::<NdpiFile>()?;
-    let ifds = n.ifds.iter().map(|f| PIfd::of_typed(f.offset, f.element, &f.tags, f.tiles)).collect();
+    let ifds = n.ifds.iter().map(|f| ViewIfd { offset: f.offset, element: f.element, tags: &f.tags, tiles: f.tiles }).collect();
     Ok(View { byte_order: n.byte_order, bigtiff: n.bigtiff, size: n.size, ifds })
 }
