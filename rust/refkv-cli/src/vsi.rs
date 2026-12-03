@@ -163,7 +163,7 @@ impl Files {
     /// The size and key of the file `written` once opened, or None when it does not exist.
     fn probe(&mut self, written: &str) -> Result<Option<(u64, String)>, Fail> {
         let found = if self.case {
-            match refkv_core::run::beside::found_key(written, |d| self.listdir(d)) {
+            match refkv_core::parse::beside::found_key(written, |d| self.listdir(d)) {
                 Ok(Some(k)) => k,
                 Ok(None) => return Ok(None),
                 Err((a, b)) => return Err(Fail::Rejected(format!("the file \"{written}\" matches both \"{a}\" and \"{b}\""))),

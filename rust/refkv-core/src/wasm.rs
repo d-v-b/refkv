@@ -7,8 +7,8 @@
 //! and `vz_finish` drive it.
 
 use crate::error::Error;
-use crate::run::step::Step;
-use crate::run::AnyParser;
+use crate::parse::step::Step;
+use crate::parse::AnyParser;
 use std::cell::RefCell;
 
 thread_local! {
@@ -127,7 +127,7 @@ fn step_out(r: crate::error::Res<Step>) -> i64 {
     }
 }
 
-fn finish_out(r: crate::error::Res<crate::run::AnyParsed>) -> i64 {
+fn finish_out(r: crate::error::Res<crate::parse::AnyParsed>) -> i64 {
     // the description as JSON, with the parser's counts among its members, as the harness reads it
     match r.and_then(crate::parsed::Parsed::into_json) {
         Ok((ir, description)) => {
@@ -167,7 +167,7 @@ pub unsafe extern "C" fn vz_sniff(head: *mut u8, n: usize) -> i64 {
 pub unsafe extern "C" fn vz_new(format: *mut u8, n: usize, size: u64) -> *mut AnyParser {
     let name = String::from_utf8(unsafe { Vec::from_raw_parts(format, n, n) }).unwrap_or_default();
     match Format::from_name(&name) {
-        Some(f) => Box::into_raw(Box::new(AnyParser::new(f, size))),
+        Some(f) => Box::into_raw(Box::new(f.file().parser(size))),
         None => std::ptr::null_mut(),
     }
 }

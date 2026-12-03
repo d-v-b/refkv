@@ -2,7 +2,7 @@
 //! profile's §8 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>),
 //! in both forms:
 //!
-//! - **the directory form**, a store ([`crate::run::store::StoreParser`]): a store IR whose objects
+//! - **the directory form**, a store ([`crate::parse::store::StoreParser`]): a store IR whose objects
 //!   are the listing's. The XML documents it reads whole are held (the product and tile
 //!   metadata, and every other XML document of at most 2^16 bytes); the band files, read in
 //!   ranges, are described in place (design/IR.md §4
@@ -27,9 +27,9 @@ pub mod product;
 mod stored;
 
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use jp2::{BandReader, Codestream};
 use product::{Geocoding, Image};
@@ -702,8 +702,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && &head[..4] == b"PK\x03\x04"
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Safe>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Safe>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
@@ -727,7 +727,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Safe::new_store(ir, objects, keys)))
 }
 
@@ -753,7 +753,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = description::Description;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

@@ -40,9 +40,9 @@ use crate::infra::jpeg::{jpeg_frame_header, Head, JpegFrame};
 use crate::infra::fed::{Fed, Word};
 use crate::ir::transform::Transform;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::ir::types;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -1529,8 +1529,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 16 && &head[..16] == b"ZISRAWFILE\0\0\0\0\0\0"
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Czi>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Czi>(size)
     }
 }
 
@@ -1554,7 +1554,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::czi::set::CziSet::new(ir, objects, keys)?))
 }
 
@@ -1565,7 +1565,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = description::SetDescription;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

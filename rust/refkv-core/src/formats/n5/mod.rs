@@ -22,7 +22,7 @@ use crate::error::Error;
 use crate::ir::{Ir, Res};
 use crate::rules::{self, num, text, Vars};
 use crate::infra::json::{self, Doc, Jv};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use description::{Description, Kind, Node};
 use std::collections::HashMap;
 
@@ -240,7 +240,7 @@ fn description(nodes: &[(String, bool)], docs: &[(usize, Doc)], ignored: Vec<Str
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(N5::new(ir, objects, keys)))
 }
 
@@ -251,7 +251,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = Description;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

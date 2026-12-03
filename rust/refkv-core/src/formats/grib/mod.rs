@@ -1,6 +1,6 @@
 //! A sans-IO parser of GRIB edition 2 files (formats/grib/spec.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#8-grib-profile>) as a store run
-//! ([`crate::run::store::StoreParser`]) whose objects are the GRIB file and, when one exists beside it,
+//! ([`crate::parse::store::StoreParser`]) whose objects are the GRIB file and, when one exists beside it,
 //! its index: NOAA's `<file>.idx` or ECMWF's `<stem>.index`, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The GRIB file, whose
 //! messages the chunks reference, is described in place; an index, which no chunk references, is
@@ -27,7 +27,7 @@ mod stored;
 use crate::infra::fed::{Fed, Overlap};
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use meta::{Grid, Ident, Product};
 use sections::{END, INDICATOR, Section};
 use serde_json::{Value as J, json};
@@ -687,8 +687,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::refused("a GRIB file is zarrified as a store run, with its index")
+    fn parser(&self, _size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::refused("a GRIB file is zarrified as a store run, with its index")
     }
 }
 
@@ -708,7 +708,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Grib::new(ir, objects, keys)?))
 }
 
@@ -739,7 +739,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = description::Description;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

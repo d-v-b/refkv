@@ -529,7 +529,7 @@ only `refkv.zarr` and zarr's entry points load.
 A file read as a store run ([zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
 headers, VSI's tiles and GRIB's index files are) follows
 [zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
-section's sibling table. `refkv_core::run::beside::written_key` turns a written name into a key. A
+section's sibling table. `refkv_core::parse::beside::written_key` turns a written name into a key. A
 profile whose file may name no sibling reads it **on demand**: its file parser returns
 `Step::Beside` on finding one, each host then starts over with a store run of the format, and a
 file that names none keeps its file run's output.
@@ -660,7 +660,7 @@ A store's source is a listing of objects, not one byte stream
 In the core, and in place of
 [§5.2](#52-the-rust-core)'s `formats::File`, add:
 
-- a type implementing `StoreParser` (`rust/refkv-core/src/run/store.rs`: `step`, `feed`,
+- a type implementing `StoreParser` (`rust/refkv-core/src/parse/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
   `StoreFormat` that `build.rs` generates, and `Store` and `StoreConvention` in `src/formats/<m>/mod.rs`

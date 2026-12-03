@@ -1,6 +1,6 @@
 //! A sans-IO parser of Olympus VSI slides (formats/vsi/spec.md, the profile's §9
 //! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>) as a store
-//! run ([`crate::run::store::StoreParser`]) whose objects are the `.vsi` file and the tile files
+//! run ([`crate::parse::store::StoreParser`]) whose objects are the `.vsi` file and the tile files
 //! beside it, every one described in place (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 //!
@@ -28,7 +28,7 @@ pub mod tree;
 use crate::infra::fed::Word;
 use crate::ir::{Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use description::Description;
@@ -645,8 +645,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::refused("a VSI file is zarrified as a store run, with its tile files")
+    fn parser(&self, _size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::refused("a VSI file is zarrified as a store run, with its tile files")
     }
 }
 
@@ -666,7 +666,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Vsi::new(ir, objects, keys)?))
 }
 
@@ -677,7 +677,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = Description;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

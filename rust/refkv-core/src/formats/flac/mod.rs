@@ -17,10 +17,10 @@ mod stored;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::out::int_json;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans::{self, Asked};
+use crate::parse::sans::{self, Asked};
 use crate::infra::text::text_json;
 use description::{Block as BlockOf, BlockType, Description, Elements, SeekTable};
 use crate::infra::id3::{self, Id3v2};
@@ -839,8 +839,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Flac>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Flac>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {

@@ -25,10 +25,10 @@ use crate::error::Error;
 use crate::infra::fed::Fed;
 use crate::infra::gz;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::infra::record::{Field, Header};
 use crate::rules::{self, Rules, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use serde_json::json;
 
 pub mod description;
@@ -313,8 +313,8 @@ impl crate::formats::File for Profile {
     fn detect_gzipped(&self, inflated: &[u8]) -> bool {
         detect(inflated)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Mrc>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Mrc>(size)
     }
 }
 

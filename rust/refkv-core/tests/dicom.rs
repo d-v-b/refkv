@@ -71,7 +71,7 @@ fn a_long_fragment_chain_is_walked_to_its_end() {
 
 #[test]
 fn rejects_a_dicom_range_asked_for_and_not_fed() {
-    use refkv_core::run::step::Step;
+    use refkv_core::parse::step::Step;
     let err = |r: refkv_core::error::Res<Step>| match r {
         Err(m) => m,
         Ok(_) => panic!("stepped on"),

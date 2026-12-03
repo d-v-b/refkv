@@ -20,7 +20,7 @@ use crate::infra::text::utf8_or_latin1;
 use crate::infra::xml;
 use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 
 pub mod description;
 pub mod plan;
@@ -1024,8 +1024,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && head[..4] == [0xda, 0xce, 0xbe, 0x0a]
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Nd2>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Nd2>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {

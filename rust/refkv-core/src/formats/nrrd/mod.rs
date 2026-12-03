@@ -1,6 +1,6 @@
 //! A sans-IO parser of NRRD inputs (formats/nrrd/spec.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>) as a store run
-//! ([`crate::run::store::StoreParser`]) whose objects are the header file and, for a detached header,
+//! ([`crate::parse::store::StoreParser`]) whose objects are the header file and, for a detached header,
 //! the data file its `data file` field names, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The files the chunks
 //! reference are described in place; a detached header's file, which no chunk references, is held.
@@ -20,7 +20,7 @@ use crate::expr::V;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::out::{Chunk, grid_chunks};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
 use serde_json::{Map, Value as J, json};
 
@@ -532,7 +532,7 @@ fn data_file(rules: &Rules, d: &[u8], header_key: &str) -> Res<String> {
     let w = words(d);
     let several = w.first().is_some_and(|f| *f == b"LIST")
         || ((4..=5).contains(&w.len()) && w[0].contains(&b'%') && w[1..].iter().all(|x| integer(x).is_some()));
-    let key = crate::run::beside::written_key(d, "", Default::default());
+    let key = crate::parse::beside::written_key(d, "", Default::default());
     rules.check("data_file", rules::env([("shown", text(&s)), ("several", flag(several)), ("relative", flag(key.is_some())),
                                           ("itself", flag(key.as_deref() == Some(header_key)))]))?;
     Ok(key.unwrap_or_default())
@@ -1012,8 +1012,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::refused("a NRRD file is zarrified as a store run, with its data file")
+    fn parser(&self, _size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::refused("a NRRD file is zarrified as a store run, with its data file")
     }
 }
 
@@ -1033,7 +1033,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Nrrd::new(ir, objects, keys, *chunking)?))
 }
 
@@ -1044,7 +1044,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = Description;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

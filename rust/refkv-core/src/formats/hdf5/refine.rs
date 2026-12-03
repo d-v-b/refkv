@@ -31,7 +31,7 @@ use crate::error::{Error, Res};
 use crate::infra::fed::Fed;
 use crate::ir::Ir;
 use crate::parsed::{Parsed, Refined};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use std::collections::HashMap;
 
 /// A refinement of HDF5, which its module's `Refinement` implements.

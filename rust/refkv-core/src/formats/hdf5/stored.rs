@@ -7,7 +7,7 @@
 use super::walk::{Recorded, Visit};
 use super::{le, parse_dataspace, parse_datatype, parse_filters, ravel, ExternalSlot, Filter, Header, Layout, Msg, H5};
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Sparse, StoredArray};
-use crate::run::beside::{written_key, Written};
+use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, Res};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, HashMap};

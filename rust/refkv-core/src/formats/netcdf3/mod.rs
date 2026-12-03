@@ -21,10 +21,10 @@ use crate::error::Error;
 use crate::infra::fed::{Fed, Overlap};
 use crate::infra::number::{float_json, int_of};
 use crate::ir::{Form, Ir, NO_INDEX};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::out::int_json;
 use crate::rules::{self, Rules};
-use crate::run::sans::Asked;
+use crate::parse::sans::Asked;
 use crate::infra::text::{hex, text_json, utf8_or_latin1};
 use serde_json::Value as J;
 
@@ -510,7 +510,7 @@ impl Netcdf3 {
             Some(span) => Some(ir.data(0, "records", NO_INDEX, 0, span, &form)?),
             None => None,
         };
-        let mut parsed = crate::run::sans::finish(true, ir, description(&h, &p, header), self.asked.stats())?;
+        let mut parsed = crate::parse::sans::finish(true, ir, description(&h, &p, header), self.asked.stats())?;
         let vars: Vec<stored::Var> = h.vars.iter().enumerate().map(|(k, v)| {
             let l = &p.layouts[k];
             stored::Var {
@@ -557,8 +557,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Netcdf3>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Netcdf3>(size)
     }
 }
 

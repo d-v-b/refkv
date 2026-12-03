@@ -15,14 +15,14 @@
 
 use crate::error::Error;
 
-use crate::run::beside::{self, Written};
+use crate::parse::beside::{self, Written};
 use crate::expr::V;
 use crate::ir::{Ir, Res, NO_INDEX};
 use crate::formats::lif::{self, Lif, Tree};
 use crate::formats::lif::description::{self as described, Description, Entry, Lof, Reference, SetDescription};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use serde_json::{Map, Value as J};
 use std::collections::{HashMap, HashSet};
 
@@ -470,7 +470,7 @@ impl Xlef {
             lofs,
             ignored: std::mem::take(&mut self.ignored),
         };
-        let parsed = crate::run::sans::finish(true, ir, description, Default::default())?;
+        let parsed = crate::parse::sans::finish(true, ir, description, Default::default())?;
         self.finished = Some((parsed.ir, parsed.description));
         Ok(())
     }

@@ -27,6 +27,7 @@
 use crate::error::{Error, Res};
 use crate::ir::Ir;
 use crate::out::Chunking;
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::parsed::AnyDescription;
 use serde_json::{json, Value as J};
 use std::sync::Arc;
@@ -35,83 +36,6 @@ use std::collections::HashMap;
 /// The most spans of one object a request holds (the hosts read a request's spans in turn, and
 /// its requests concurrently).
 const SPANS_PER_REQUEST: usize = 16;
-
-/// A batch of reads a store parser asks for, or done.
-pub enum StoreStep {
-    /// (object, offset, length): `object` indexes the listing.
-    Read(Vec<(usize, u64, u64)>),
-    /// Keys the parser needs to know about, which the listing does not have (a VSI input's
-    /// tile files, formats/vsi/spec.md §9.2
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>): the
-    /// host tells which exist, and their sizes ([`StoreRun::found`]), each found one becoming an
-    /// object of the run and of the IR ([`StoreParser::found`]).
-    Probe(Vec<String>),
-    Done,
-}
-
-/// A store format's sans-IO parser: it starts from the IR of the listing (`ir`, with
-/// `objects[k]` the element of listed key `k`) and adds the held objects' elements.
-pub trait StoreParser: Send + Sync {
-    fn step(&mut self) -> crate::ir::Res<StoreStep>;
-    fn feed(&mut self, object: usize, offset: u64, data: &[u8]);
-    /// The empty objects whose keys end in `/` (each with its `/`), which the listing ignores
-    /// and does not record (spec/zarrify.md §1.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), told before
-    /// the first step ([`StoreRun::ignore`]): a SAFE directory's are its directories. The
-    /// recorded ignored keys are told apart ([`StoreParser::ignored`]).
-    fn folders(&mut self, _folders: &[String]) {}
-    /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
-    /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
-    /// them, and keeps them in its own description: a projection takes the description as its own
-    /// type, which holds only what the parser kept. Whatever it keeps, the run gives the
-    /// description a host sees its `ignored`, and `refkv_source` records them (`Listed`).
-    fn ignored(&mut self, _keys: &[String]) {}
-    /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
-    /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
-    /// description"), which its layouts read: its format's `formats::Store::Description`.
-    fn finish(self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)>;
-    /// The bytes the parser read for the convention's projection apart from what it describes
-    /// (edge chunks it copies, windows it samples), by their (offset, length) in the object that
-    /// holds them, asked before [`StoreParser::finish`]: the projection's `copied`, as a file
-    /// run's [`crate::layouts::Convention::reads`] give a file run's.
-    fn copied(&mut self) -> crate::project::Copied {
-        crate::project::Copied::new()
-    }
-    /// The parser's own counts (its batches), which the output's summary holds after the
-    /// projection's members, asked before [`StoreParser::finish`]; null for none.
-    fn counts(&self) -> J {
-        J::Null
-    }
-    /// The profile of the format's family the parser chose the store to be, once it has decided:
-    /// the format's own, or a refinement of it (a profile whose registry `chosen_by` is the
-    /// format), from its table (`crate::formats::refinements`; a Zarr v2 store is OME-Zarr's when
-    /// its root declares OME-NGFF 0.4). None for the format's own, and before the parser decides.
-    fn chosen(&self) -> Option<&'static str> {
-        None
-    }
-    /// A probed key (`StoreStep::Probe`), in the order asked: `index` is its listing index when
-    /// it exists (`size` its size), and the parser adds it to the IR as an object, whose element
-    /// it returns; None for a key that does not exist.
-    fn found(&mut self, key: &str, index: usize, size: Option<u64>) -> crate::ir::Res<Option<u32>> {
-        let _ = (key, index, size);
-        Err(Error::internal("this store format probes no keys"))
-    }
-    /// The host found the probed key `written` at the key `key` (spec/zarrify.md §1.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>,
-    /// **Case**), told before its [`StoreParser::found`]: `found`'s key is `key`, and is not called
-    /// when that key is an object already.
-    fn resolved(&mut self, written: &str, key: &str) -> crate::ir::Res<()> {
-        let _ = (written, key);
-        Err(Error::internal("this store format's keys are found as written"))
-    }
-    /// Whether the probed key `key` is a sibling whose absence the profile reads as the named
-    /// file having none (GRIB's index files): a run given a scope ([`StoreRun::scope`]) answers
-    /// such a probe outside it absent, and rejects any other.
-    fn optional(&self, key: &str) -> bool {
-        let _ = key;
-        false
-    }
-}
 
 // `StoreFormat`: one variant per profile of the registry with a store run (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/store_formats.rs"));
@@ -400,8 +324,8 @@ impl StoreRun {
                     }
                 }
                 self.probed += keys.len() as u64;
-                if self.probed > crate::run::beside::MAX_FILES {
-                    return Err(Error::budget(format!("the input names more than {} files", crate::run::beside::MAX_FILES)));
+                if self.probed > crate::parse::beside::MAX_FILES {
+                    return Err(Error::budget(format!("the input names more than {} files", crate::parse::beside::MAX_FILES)));
                 }
                 self.stats.batches += 1;
                 self.outside = vec![false; keys.len()];
@@ -847,10 +771,10 @@ mod tests {
     #[test]
     fn a_run_probes_at_most_the_bound_on_files() {
         let mut run = StoreRun::with(StoreFormat::Nrrd, vec![("a".into(), 1)], 1, &|ir, _, _| {
-            Ok(Box::new(Prober::new(crate::run::beside::MAX_FILES as usize, ir)))
+            Ok(Box::new(Prober::new(crate::parse::beside::MAX_FILES as usize, ir)))
         }).unwrap();
         assert!(run.poll().unwrap().is_some());
-        for _ in 0..crate::run::beside::MAX_FILES {
+        for _ in 0..crate::parse::beside::MAX_FILES {
             run.found(None).unwrap();
         }
         assert_eq!(run.poll().err(), Some(Error::budget("the input names more than 65536 files")));

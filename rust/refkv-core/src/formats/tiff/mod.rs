@@ -31,10 +31,10 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::formats::refinements::TIFF as REFINEMENTS;
 use crate::rules::{self, Rules, flag, int, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::infra::lzw;
 use crate::infra::xml::{self, Ev};
 use serde_json::{Value as J, json};
@@ -1708,7 +1708,7 @@ impl Tiff {
                         self.rules.check("set_uuid", rules::env([("uuid", self::text(id)), ("ok", flag(own_uuid))]))?;
                         0
                     } else {
-                        let key = crate::run::beside::written_key(id.as_bytes(), "", Default::default());
+                        let key = crate::parse::beside::written_key(id.as_bytes(), "", Default::default());
                         self.rules.check("set_name", rules::env([("name", self::text(id)), ("ok", flag(key.is_some()))]))?;
                         let key = key.unwrap_or_default();
                         if key == *own {
@@ -2454,7 +2454,7 @@ impl crate::Parser for Tiff {
     fn new(size: u64) -> Self {
         Tiff::new(size)
     }
-    fn step(&mut self) -> crate::error::Res<crate::run::step::Step> {
+    fn step(&mut self) -> crate::error::Res<crate::parse::step::Step> {
         Tiff::step(self)
     }
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -2478,8 +2478,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && [b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"].iter().any(|m| head[..4] == m[..])
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Tiff>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Tiff>(size)
     }
 }
 
@@ -2505,7 +2505,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::tiff::set::TiffSet::new(ir, objects, keys)?))
 }
 
@@ -2575,7 +2575,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = description::FileSet;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

@@ -25,10 +25,10 @@ use crate::error::Error;
 
 use crate::ir::{Ir, Res, NO_INDEX};
 use crate::infra::json::{self, Jv};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::project::zarr3_nodes::classify;
 use crate::rules::{self, Rules};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::array::Row;
 use crate::zarr_stored::Layout;
 use crate::infra::zip::{self, DEFLATE_FORM};
@@ -646,8 +646,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         is_zipped(head)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Zarr3Zip>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Zarr3Zip>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
@@ -677,7 +677,7 @@ pub struct Store;
 impl crate::formats::Store for Store {
     type Description = Description;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
 }

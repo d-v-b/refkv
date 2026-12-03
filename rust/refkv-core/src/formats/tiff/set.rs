@@ -9,10 +9,10 @@
 
 use crate::error::Error;
 
-use crate::run::beside::Tree;
+use crate::parse::beside::Tree;
 use crate::ir::{Ir, Res};
-use crate::run::step::Step;
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::step::Step;
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::tiff::description::{Description, FileSet, SetFile};
 use crate::formats::tiff::Tiff;
 
@@ -138,7 +138,7 @@ impl TiffSet {
         }
         let named = named.ok_or_else(|| Error::internal("no named file"))?;
         let facts = FileSet { named, named_key: self.named_key.clone(), files, ignored: std::mem::take(&mut self.ignored) };
-        let crate::parsed::Parsed { ir, description: facts, .. } = crate::run::sans::finish(true, ir, facts, Default::default())?;
+        let crate::parsed::Parsed { ir, description: facts, .. } = crate::parse::sans::finish(true, ir, facts, Default::default())?;
         let sources = ir.sources();
         let mut asked = Vec::new();
         let mut ranges = crate::project::tiff::set_reads(&ir, &super::plan::plan_set(&facts)?)?;

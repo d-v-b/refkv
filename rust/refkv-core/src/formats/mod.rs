@@ -16,8 +16,8 @@
 use crate::ir::Ir;
 use crate::out::Chunking;
 use crate::parsed::Description;
-use crate::run::store::StoreParser;
-use crate::run::{AnyParser, FileParser};
+use crate::parse::store::StoreParser;
+use crate::parse::{AnyParser, FileParser};
 
 include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 

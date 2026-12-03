@@ -26,10 +26,10 @@ mod stored;
 
 use crate::infra::fed::Word;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::out::{payload_size, Part};
 use crate::rules::{self, Rules, Vars, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::infra::text::{is_decimal, latin1};
 use description::{Attributes, Description, Elements, Eot, Nested, PixelData, Span, Structure};
 use elements::*;
@@ -1746,8 +1746,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 132 && &head[128..132] == b"DICM"
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Dicom>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Dicom>(size)
     }
 }
 

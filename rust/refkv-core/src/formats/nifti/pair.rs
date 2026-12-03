@@ -15,7 +15,7 @@ use crate::error::Error;
 use crate::ir::*;
 use crate::formats::nifti::{chain_values, check_header, detect_pair, stored};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::nifti::description::{Description, Elements};
 use serde_json::json;
 use std::collections::HashMap;

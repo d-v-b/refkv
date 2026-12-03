@@ -5,7 +5,8 @@
 use serde_json::{json, Value as J};
 use refkv_core::ir::{Ir, Res, NO_INDEX};
 use refkv_core::error::Error;
-use refkv_core::run::store::{ObjectRequest, StoreFormat, StoreParser, StoreRun, StoreStep};
+use refkv_core::parse::store::{StoreParser, StoreStep};
+use refkv_core::run::store::{ObjectRequest, StoreFormat, StoreRun};
 
 /// A parser that asks for `batches` in turn, then holds the objects `hold` (one value each).
 struct Asks {
