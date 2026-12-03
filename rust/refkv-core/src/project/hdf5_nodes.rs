@@ -4,8 +4,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): which
 //! objects are nodes and why the others are not, each array's Zarr data type, codecs, fill value,
 //! dimension names and storage, each node's attributes within their budget, and its source
-//! metadata. The projection (`super::hdf5`) writes the nodes; the H5J parser reads its channels from
-//! them.
+//! metadata. The projection (`super::hdf5`) writes the nodes, and H5J's takes its channels' attributes
+//! from them.
 
 use crate::error::Error;
 

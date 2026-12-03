@@ -8,6 +8,7 @@ it rejects. The IR covers the file, which the output references whole (ir_helper
 import io
 import json
 import re
+import shutil
 
 import av
 import h5py
@@ -18,6 +19,7 @@ from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
+from refkv.build import read
 from refkv.host import planner
 
 FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
@@ -139,6 +141,24 @@ def test_records_the_channels_it_does_not_zarrify(tmp_path):
     assert sorted(root.group_keys()) == ["Channel_0"]
     skipped = [at(s, "name") for s in sequence(out.summary["skipped"])]
     assert skipped == ["Channel_1", "Channel_2", "Channel_3", "Channel_4"]
+
+
+def test_a_channel_that_is_no_node_is_described_and_not_listed(tmp_path):
+    """The description has a channel the HDF5 hierarchy has no node of (here a null dataspace's), and
+    refkv's output leaves it out (formats/h5j/spec.md §8.6
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#86-the-description>)."""
+    path = tmp_path / "null.h5j"
+    shutil.copyfile(paths.of("h5j").fixtures / "h5j_8bit.h5j", path)
+    with h5py.File(path, "r+") as f:
+        f["Channels"].create_dataset("Channel_1", data=h5py.Empty("u1"))
+    with read(path) as parsed:
+        described = [(at(c, "name"), at(c, "unread")) for c in sequence(at(parsed.description, "h5j", "channels"))]
+    reason = "a dataset of uint8 of shape [], not bytes of one dimension"
+    assert described == [("Channel_0", None), ("Channel_1", reason)]
+    out, root = zarrified(path, tmp_path)
+    listed = at(root.attrs, "refkv_zarrified", "h5j", "channels")
+    assert listed == [{"name": "Channel_0", "path": "Channel_0", "reason": None}]
+    assert out.summary["skipped"] == []
 
 
 def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):

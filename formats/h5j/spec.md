@@ -331,9 +331,8 @@ each channel `/Channels/Channel_<n>`, in order of `n`:
 
 | member | value |
 |---|---|
-| `name`, `path` | its name, `Channel_<n>`, and its dataset's path, `Channels/Channel_<n>` |
-| `offset`, `length` | where its contiguous data is in the file, and its bytes |
-| `attributes` | its dataset's attributes, as the HDF5 hierarchy presents them |
+| `name`, `path` | its name, `Channel_<n>`, and its object's path, `Channels/Channel_<n>`, among the HDF5 description's `objects`, which give its attributes |
+| `offset`, `length` | where its contiguous data is in the file, and its bytes; 0 and 0 of a channel whose data is not read as an MP4 file for one of the first three reasons of [§8.2](#82-channels) |
 | `unread` | why its bytes are not read as an MP4 file (the first four reasons of [§8.2](#82-channels)), or null |
 | `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](../mp4/spec.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
 ([formats/h5j/source-model.md](source-model.md)), or null when `unread` is not |
@@ -342,7 +341,9 @@ It holds none of an output's decisions: which channels are zarrified and each on
 ([§8.2](#82-channels)), the padding, and the arrays' data types, shapes, chunks and codecs
 ([§4](#4-the-layout)) are the projection's, made from the description through refkv's plan of the
 file. The profile's check of [§8.3](#83-checks) that some channel is zarrified, which chooses the
-profile ([§8.1](#81-choosing-the-profile)), applies that plan.
+profile ([§8.1](#81-choosing-the-profile)), needs the reasons too: the parser and the plan find them
+from the description by the same rules. The parser reads the channels from the HDF5 description,
+not from the hierarchy. The plan leaves out a channel that the hierarchy has no node of.
 
 # Part 3. The convention's general rules
 
