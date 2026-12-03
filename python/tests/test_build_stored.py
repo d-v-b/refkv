@@ -319,9 +319,10 @@ def test_unit_refuses_a_member_past_its_runs_count():
 
 
 def test_unit_refuses_a_unit_in_a_run_without_its_member():
-    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+    with read(paths.of("nd2").fixtures / "nd2_compressed_positions.nd2") as parsed:
         u = units_of(parsed)[0]
-        with pytest.raises(ValueError, match="without its member"):
+        assert parsed.ir.run(cast("int", u.element)) is None  # below the run's root, in its subtree
+        with pytest.raises(ValueError, match="'frames/0/pixels', in the run 'frames/0', without its member"):
             parsed.unit(dataclasses.replace(u, member=None))
 
 
@@ -444,10 +445,17 @@ def test_place_refuses_a_member_past_its_runs_count():
 
 
 def test_place_refuses_an_element_in_a_run_without_its_member():
-    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+    with read(paths.of("nd2").fixtures / "nd2_compressed_positions.nd2") as parsed:
         e = cast("int", units_of(parsed)[0].element)
-        with pytest.raises(ValueError, match="without its member"):
+        assert parsed.ir.run(e) is None  # below the run's root, in its subtree
+        with pytest.raises(ValueError, match="'frames/0/pixels', in the run 'frames/0', without its member"):
             parsed.place(ElementPlace(e, None, None))
+
+
+def test_place_refuses_a_null_key_in_a_stores_ir():
+    with read(paths.of("zarr2").fixtures / "zarr2_codecs") as parsed, \
+            pytest.raises(ValueError, match=r"names the parsed source \(a null key\) in a store's IR"):
+        parsed.place(ExtentPlace(None, 0, 4))
 
 
 def test_place_refuses_a_range_past_its_objects_size():

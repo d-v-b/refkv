@@ -354,7 +354,7 @@ class Parsed:
         form that skips filters, as `reference` does), each part a `Ref` of the source that holds it
         or a `Shared`:
 
-        - its `ranges`, each of the object its key names (the parsed source for none);
+        - its `ranges`, each of the object its key names (the parsed source for none, in a file's IR);
         - else its element's extent, in the member of a run the row's `member` names (the run's
           stride further for each member before it), read by the element's recipe: an element of
           any kind with no recipe, a struct among them, by its extent, and an alias by its own
@@ -367,7 +367,7 @@ class Parsed:
         member of an element in no run, or past its run's count; for a range not within the element's
         extent; for an element in a run's subtree without a member; for an alias with no extent of its
         own (one that names its target alone); for bytes not within their source's size; and for a key
-        that names no object the run listed."""
+        that names no object the run listed, or for a null key in a store's IR."""
         if unit.ranges is not None:
             what = f"the unit at {unit.coords}"
             return Value(tuple(self._held(self._key_source(key), offset, length, what)
@@ -397,14 +397,14 @@ class Parsed:
         declaration, or a codec parameter's or a given fill value's `Source`. Of an `ElementPlace`, its
         element's extent (an alias's own), in the member of a run its `member` names (the run's stride
         further for each member before it), or its `range` of that; of an `ExtentPlace`, that range of
-        the object its key names (the parsed source for none). No recipe applies: a derived element's
+        the object its key names (the parsed source for none, in a file's IR). No recipe applies: a derived element's
         are the bytes it is derived from (`encoded`'s).
 
         ValueError for an element in a derived space, whose bytes are what the element
         `ir.space(element)` names decodes to; for a member of an element in no run, or past its run's
-        count, or in a run's subtree without one; for a range not within the element's extent; for an
+        count; for no member of an element in a run's subtree; for a range not within the element's extent; for an
         alias with no extent of its own; for bytes not within their source's size; and for a key that
-        names no object the run listed."""
+        names no object the run listed, or for a null key in a store's IR."""
         if not isinstance(place, ElementPlace):
             return self._held(self._key_source(place.object), place.offset, place.length, f"the place {place}")
         i = self._element(place.element)
@@ -465,8 +465,10 @@ class Parsed:
 
     def _key_source(self, key: str | None) -> int:
         """The index in `sources` of the object a unit's range names by its key: the parsed source for
-        none."""
+        none, which a store's IR does not have (the checks refuse a null key there, as this does)."""
         if key is None:
+            if self._objects:
+                raise ValueError("a range names the parsed source (a null key) in a store's IR, which has none")
             return 0
         if (k := self._object_index.get(key)) is None:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
@@ -491,7 +493,9 @@ class Parsed:
         """The range `start`, `length` of source `source`, which `what` reads: ValueError for one not
         within the source's size, where it is known."""
         size = self.sources[source].size
-        if start < 0 or length < 0 or (size is not None and start + length > size):
+        if start < 0 or length < 0:
+            raise ValueError(f"{what} reads [{start}, {start + length}), a range of negative offset or length")
+        if size is not None and start + length > size:
             raise ValueError(f"{what} reads [{start}, {start + length}), which is not within the {size} bytes of "
                              "its source")
         return Ref(self, source, start, length)
