@@ -92,7 +92,7 @@ fn named(v: Option<&Jv>) -> (Option<String>, Option<&Jv>, bool) {
     }
 }
 
-/// What the projection needs of an array that is presented.
+/// What an array's document says of its chunk keys, and whether its chunks are shards.
 #[derive(Clone, Debug)]
 pub struct ArrayInfo {
     pub grid: Grid,
@@ -148,17 +148,9 @@ fn check(shown: &str, key: &str, d: &Jv) -> Res<Option<ArrayInfo>> {
     Ok(Some(ArrayInfo { grid: Grid { v2, sep, counts }, sharded }))
 }
 
-/// A node: its document as parsed, and an array's chunk keys, None of a group.
-pub struct Node {
-    pub document: Jv,
-    pub array: Option<ArrayInfo>,
-}
-
-/// A store's nodes, walked.
+/// What a walk of a store's candidates finds beside its nodes.
 #[derive(Default)]
 pub struct Walk {
-    /// the nodes, by path
-    pub nodes: BTreeMap<String, Node>,
     /// the nodes left out, by path: why
     pub left_out: BTreeMap<String, String>,
     /// the nodes whose document was read: path -> its top-level members' extents, empty when it
@@ -170,8 +162,10 @@ pub struct Walk {
 /// were not read (formats/zarr3/spec.md
 /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
 /// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#33-nodes-that-are-not-presented>).
-/// A root that fails rejects the store.
-pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Walk> {
+/// Each node goes to `node` as it is found: its path, its document as parsed, and an array's chunk
+/// keys (None of a group). The walk keeps no document, so that one is in memory at a time. A root
+/// that fails rejects the store.
+pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, mut node: impl FnMut(&str, Jv, Option<ArrayInfo>)) -> Res<Walk> {
     let mut w = Walk::default();
     // the arrays and the nodes left out: a candidate below one is not a node
     let mut closed: HashSet<&str> = HashSet::new();
@@ -193,7 +187,7 @@ pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
                 if array.is_some() {
                     closed.insert(p);
                 }
-                w.nodes.insert(p.clone(), Node { document: d, array });
+                node(p, d, array);
             }
             Err(reason) if p.is_empty() => return Err(reason),
             Err(reason) => {

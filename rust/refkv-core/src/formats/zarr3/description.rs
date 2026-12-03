@@ -8,8 +8,9 @@ use serde::Serialize;
 
 /// The description: the store's form, each candidate's document, the documents the IR holds,
 /// and, of the zip form, its stored objects, its compressed ones, the keys it ignored and its
-/// entries' counts. It holds none of the output's decisions: which candidates are nodes, and
-/// what the hierarchy writes of each, are the plan's.
+/// entries' counts. It holds none of the output's decisions: which nodes are presented, and what
+/// the hierarchy writes of each, are the plan's. Which candidates are nodes follows from their
+/// documents (`super::nodes::walk`).
 #[derive(Clone, Debug, Serialize)]
 pub struct Description {
     pub form: Form,

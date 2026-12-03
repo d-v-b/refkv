@@ -78,8 +78,32 @@ fn a_node_at_refkv_source_rejects_the_output_alone() {
     let description: &refkv_core::formats::zarr3::description::Description = parsed.description.get().unwrap();
     assert_eq!(description.documents, ["zarr.json", "refkv_source/x/zarr.json"]);
     check::check(&parsed.ir).unwrap();
-    assert_eq!(parsed.output("https://data.test/s/", false).err().map(String::from).as_deref(),
-               Some("the node refkv_source is where the store's source metadata goes (refkv_source/)"));
+    let message = "the node refkv_source is where the store's source metadata goes (refkv_source/)";
+    assert_eq!(parsed.output("https://data.test/s/", false).err().map(String::from).as_deref(), Some(message));
+    // zipped
+    let data = zipped(&files);
+    let parsed = refkv_core::parse_typed::<refkv_core::formats::zarr3::Zarr3Zip>(&data).unwrap();
+    assert_eq!(parsed.description.documents, ["zarr.json", "refkv_source/x/zarr.json"]);
+    check::check(&parsed.ir).unwrap();
+    assert_eq!(zip(&data).err().map(String::from).as_deref(), Some(message));
+}
+
+/// A zip file of `files`, each stored.
+fn zipped(files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+    let (mut out, mut directory) = (Vec::new(), Vec::new());
+    for (name, b) in files {
+        let at = out.len() as u32;
+        // version, flags, method, time and date, CRC-32, the sizes, and the name's and extra's lengths
+        let mut fields = [&20u16.to_le_bytes()[..], &[0; 8], &refkv_core::infra::zip::crc32(b).to_le_bytes()].concat();
+        fields.extend([b.len() as u32; 2].iter().flat_map(|n| n.to_le_bytes()));
+        fields.extend((name.len() as u16).to_le_bytes());
+        fields.extend([0; 2]);
+        out.extend([b"PK\x03\x04", &fields[..], name.as_bytes(), b].concat());
+        directory.extend([b"PK\x01\x02\x14\0", &fields[..], &[0; 10], &at.to_le_bytes(), name.as_bytes()].concat());
+    }
+    let (at, n) = (out.len() as u32, (files.len() as u16).to_le_bytes());
+    out.extend([&directory[..], b"PK\x05\x06", &[0; 4], &n, &n, &(directory.len() as u32).to_le_bytes(), &at.to_le_bytes(), &[0; 2]].concat());
+    out
 }
 
 #[test]

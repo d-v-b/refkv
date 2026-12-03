@@ -187,5 +187,7 @@ def test_the_dicom_json_is_pydicoms_reading(path: Path):
             assert f"{t:08X}" in ours, f"{t:08X}"
     # a value kept out of the JSON names its bytes relative to the file, none of an output's paths
     assert "refkv_source" not in json.dumps(model)
-    for uri in re.findall(r'"BulkDataURI": "([^"]*)"', json.dumps(model)):
+    uris = re.findall(r'"BulkDataURI": "([^"]*)"', json.dumps(model))
+    assert uris or path.name != "dicom_large_values.dcm"
+    for uri in uris:
         assert re.fullmatch(r"\?offset=[0-9]+&length=[1-9][0-9]*", uri), uri

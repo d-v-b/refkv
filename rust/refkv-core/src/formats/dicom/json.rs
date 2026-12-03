@@ -897,6 +897,21 @@ mod tests {
         assert_eq!(value_json("OB", &[], true, false), json!({"vr": "OB"}));
     }
 
+    /// The size of a gathered sequence's `Structures` counts each `BulkDataURI` as the hierarchy has
+    /// it: the sequence is gathered at 65536 bytes so counted, and not at one more.
+    #[test]
+    fn a_gathered_sequences_structures_are_bounded_as_written() {
+        let b = Bytes::new(0);
+        for (pad, gathers) in [(0, true), (1, false)] {
+            let item = |text: String| json!({"00091001": {"vr": "OB", "BulkDataURI": bulk_data_uri(8, 2)}, "00091002": {"vr": "LO", "Value": [text]}});
+            let items = |n: usize| -> Vec<J> { vec![item("a".repeat(n)), item("b".into()), item("c".into())] };
+            let base = json_size(&J::Array(items(0)));
+            let filled = items(MAX_STRUCTURES - 3 * URI_PATH - base + pad);
+            assert_eq!(json_size(&J::Array(filled.clone())), MAX_STRUCTURES - 3 * URI_PATH + pad);
+            assert_eq!(Translator::new(&b).gathered(filled, 0, 1 << 20).is_some(), gathers, "{pad}");
+        }
+    }
+
     #[test]
     fn dictionary_vrs() {
         assert_eq!(dictionary_vr(0x0028_0010), Some("US"));

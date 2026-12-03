@@ -1,7 +1,7 @@
 //! What a chunk's size and filter mask say of the bytes it stores (formats/hdf5/spec.md §3.2
 //! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>): the chunks a filter
-//! of the dataset's pipeline skipped, which the parser reads of deflate's, and whose references
-//! refkv's convention frames (`crate::project::hdf5_nodes`).
+//! of the dataset's pipeline skipped. The parser reads those deflate skipped, and refkv's
+//! convention frames the references of those it presents (`crate::project::hdf5_nodes`).
 
 use super::{CHECKSUM, DEFLATE, FLETCHER32};
 

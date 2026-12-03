@@ -99,8 +99,8 @@ fn place_uris(v: &mut J) {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#51-the-root>), from the
 /// description's file in the DICOM JSON Model (`dicom_json`): the preamble where it is not all
 /// zeros; `meta` and `dataset` without the Per-Frame Functional Groups Sequence and the members
-/// that would make the root large (`move_large`), each value kept out of the JSON naming its path
-/// under the source node; and the paths of the pixel data's extra bytes, unreferenced bytes,
+/// that would make the root large (`move_large`), each value kept out of the JSON naming its bytes
+/// under the source node (`place_uris`); and the paths of the pixel data's extra bytes, unreferenced bytes,
 /// fragments and the trailing bytes, where the file has them.
 pub fn root(d: &Description) -> J {
     let model = &d.dicom_json;

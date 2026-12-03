@@ -3,21 +3,25 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>), made from
 //! the parser's description of the store (§7.6
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>): its
-//! nodes, as the source model finds them of its candidates (`crate::formats::zarr3::nodes`); a zipped array with a chunk the zip file
-//! compresses left out; and what the projection writes of each node, its own `zarr.json` with its
-//! attributes in place but those the convention moves into the source metadata `S`, and
-//! `consolidated_metadata` dropped. [`hierarchy`] gives them as the projection
-//! (`src/formats/zarr3/project.rs`) writes them.
+//! nodes, as the source model finds them of its candidates (`crate::formats::zarr3::nodes`); a
+//! zipped array with a chunk the zip file compresses left out; and what the projection writes of
+//! each node, its own `zarr.json` with its attributes in place but those the convention moves into
+//! the source metadata `S`, and `consolidated_metadata` dropped. [`hierarchy`] gives them as the
+//! projection (`src/formats/zarr3/project.rs`) writes them.
 
 use crate::error::Error;
 
 use crate::ir::Res;
 use crate::infra::json::Jv;
 use crate::project::zarr3::is_chunk;
-use crate::formats::zarr3::nodes::{walk, ArrayInfo, Grid, Walk};
-use crate::formats::zarr3::{ancestors, PROFILE, SOURCE_GROUP};
+use crate::formats::zarr3::nodes::{walk, ArrayInfo, Grid};
+use crate::formats::zarr3::{ancestors, PROFILE};
 use crate::formats::zarr3::description::{Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// The group the source's other objects go in (formats/zarr3/spec.md
+/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#5-other-objects>).
+const SOURCE_GROUP: &str = "refkv_source";
 
 /// refkv's plan of a Zarr v3 store, of either form, which the hierarchy is written from
 /// (`src/formats/zarr3/project.rs`): each node presented, with what it writes of it and its chunk
@@ -132,9 +136,9 @@ fn rewrite(d: &Jv) -> (Jv, Jv) {
 /// A store's nodes, classified: what the projection writes of each.
 struct Classified {
     /// path -> (its `zarr.json` before the declaration, its moved attributes, its array)
-    pub presented: BTreeMap<String, (Jv, Jv, Option<ArrayInfo>)>,
-    pub left_out: BTreeMap<String, String>,
-    pub implicit: BTreeSet<String>,
+    presented: BTreeMap<String, (Jv, Jv, Option<ArrayInfo>)>,
+    left_out: BTreeMap<String, String>,
+    implicit: BTreeSet<String>,
 }
 
 /// Classifies the candidates `cands` (from the root down), each with its document's bytes or why
@@ -142,11 +146,11 @@ struct Classified {
 /// hierarchy writes of each node. A node where the hierarchy keeps the source metadata rejects the
 /// store.
 fn classify(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Classified> {
-    let Walk { nodes, left_out, .. } = walk(cands, docs)?;
-    let presented = nodes.into_iter().map(|(p, n)| {
-        let (doc, moved) = rewrite(&n.document);
-        (p, (doc, moved, n.array))
-    }).collect();
+    let mut presented = BTreeMap::new();
+    let left_out = walk(cands, docs, |p, document, array| {
+        let (doc, moved) = rewrite(&document);
+        presented.insert(p.to_string(), (doc, moved, array));
+    })?.left_out;
     let mut c = Classified { presented, left_out, implicit: BTreeSet::new() };
     for p in c.presented.keys().chain(c.left_out.keys()) {
         for a in ancestors(p) {

@@ -38,9 +38,6 @@ pub mod description;
 pub mod nodes;
 
 pub const PROFILE: &str = "zarr3";
-/// The group the mirror and the other objects go in (formats/zarr3/spec.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#5-other-objects>).
-pub const SOURCE_GROUP: &str = "refkv_source";
 /// The rejection of a store, listed or zipped, whose root has no node.
 const NOT_ZARR: &str = "not a Zarr v3 store: the root has no zarr.json";
 
@@ -128,7 +125,7 @@ fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::R
 /// candidates the walk of the store's nodes reaches ([`nodes::walk`]); none where it rejects the
 /// store, which the projection then rejects.
 fn held(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> BTreeMap<String, Vec<(String, u64, u64)>> {
-    nodes::walk(cands, docs).map(|w| w.held).unwrap_or_default()
+    nodes::walk(cands, docs, |_, _, _| {}).map(|w| w.held).unwrap_or_default()
 }
 
 /// The arrays a store's documents declare (spec/stored-array.md §7

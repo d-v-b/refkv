@@ -564,7 +564,7 @@ This section is not part of the convention: nothing it specifies is written in a
 parser returns, beside the IR, a **description** of the store, listed or zipped: what it found of
 the source, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), which give each array's chunks. It
-holds none of an output's decisions: which candidates are nodes, which nodes are presented and why
+holds none of an output's decisions: which nodes are presented and why
 the others are not ([the convention §3.3](#33-nodes-that-are-not-presented)), an array the zip
 file compresses a chunk of ([§7.4](#74-the-zip-form)), and what the hierarchy writes of each node
 (the attributes moved into the source metadata, [§4](#4-source-metadata)) are the projection's,
@@ -576,7 +576,7 @@ is a JSON object with these members:
 | `form` | `store` (listed) or `zip` |
 | `profile` | `zarr3` |
 | `candidates` | each candidate ([the convention §2](#2-nodes)), the root first, then by depth and path: `path`, and one of `json`, its `zarr.json` as parsed, as text (its integers and strings as written, its members in order, a repeated key kept); `error`, why it does not parse; or `unread`, why it was not read (empty, too large, or, zipped, of a compression method the profile does not read) |
-| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](source-model.md#a-listed-store)): those of the candidates that are not below an array or a node left out ([the convention §2](#2-nodes)), none where the root fails, in the order of their paths |
+| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](source-model.md#a-listed-store)): those read, of the candidates that are not below an array or a node left out ([the convention §2](#2-nodes)), in the order of their paths; none where the root's document fails its checks |
 | `ignored` | the keys the listing, or the zip file's names, ignored ([the convention §5](#5-other-objects)); listed, where there are any |
 
 and, zipped, these:
@@ -587,8 +587,8 @@ and, zipped, these:
 | `compressed` | each object of a length the zip file compresses: `[key, method]` |
 | `counts` | `entries`, the zip file's entries; `objects`, the store's objects; `superseded`, the entries a later one of the same name supersedes; `emptyObjects`, the objects of no bytes |
 
-Which documents the IR holds follows which candidates are nodes, so the parser checks the
-candidates' documents as the projection does. It does not know where an output keeps its source
+Which candidates are nodes follows from their documents, and which documents the IR holds from
+that, so the parser checks the candidates' documents as the projection does. It does not know where an output keeps its source
 metadata: a store with a node at `refkv_source` ([the convention §5](#5-other-objects)) is parsed,
 and the projection rejects it.
 

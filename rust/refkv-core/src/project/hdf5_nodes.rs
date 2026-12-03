@@ -230,8 +230,8 @@ struct ChunkPart {
 /// The reference of each chunk (its size and filter mask) of a dataset of `filters` whose chunks
 /// hold `bytes` bytes (formats/hdf5/spec.md §3.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>), None for a chunk that
-/// has none: one a filter with no literal form skipped, or that is not all there
-/// (`crate::formats::hdf5::masks`); None for all when the chunks deflate skipped pass `budget`
+/// has none: one `stored_chunks` gives nothing of (`crate::formats::hdf5::masks`), or one skipped by a
+/// filter that has no literal form of its length; None for all when the chunks deflate skipped pass `budget`
 /// bytes, which the parser then did not read.
 fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, u32)>, budget: u64) -> Option<Vec<Option<ChunkPart>>> {
     let chunks = stored_chunks(filters, bytes, chunks, budget)?;
