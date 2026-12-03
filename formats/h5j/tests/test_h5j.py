@@ -8,6 +8,7 @@ it rejects. The IR covers the file, which the output references whole (ir_helper
 import io
 import json
 import re
+import shutil
 
 import av
 import h5py
@@ -18,6 +19,7 @@ from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
+from refkv.build import read
 from refkv.host import planner
 
 FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
@@ -139,6 +141,60 @@ def test_records_the_channels_it_does_not_zarrify(tmp_path):
     assert sorted(root.group_keys()) == ["Channel_0"]
     skipped = [at(s, "name") for s in sequence(out.summary["skipped"])]
     assert skipped == ["Channel_1", "Channel_2", "Channel_3", "Channel_4"]
+
+
+def test_a_channel_that_is_no_node_is_described_and_not_listed(tmp_path):
+    """The description has a channel the HDF5 hierarchy has no node of (here a null dataspace's), and
+    refkv's output leaves it out (formats/h5j/spec.md §8.6
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#86-the-description>)."""
+    path = tmp_path / "null.h5j"
+    shutil.copyfile(paths.of("h5j").fixtures / "h5j_8bit.h5j", path)
+    with h5py.File(path, "r+") as f:
+        f["Channels"].create_dataset("Channel_1", data=h5py.Empty("u1"))
+    with read(path) as parsed:
+        described = [(at(c, "name"), at(c, "unread")) for c in sequence(at(parsed.description, "h5j", "channels"))]
+    reason = "a dataset of uint8 of shape [], not bytes of one dimension"
+    assert described == [("Channel_0", None), ("Channel_1", reason)]
+    out, root = zarrified(path, tmp_path)
+    listed = at(root.attrs, "refkv_zarrified", "h5j", "channels")
+    assert listed == [{"name": "Channel_0", "path": "Channel_0", "reason": None}]
+    assert out.summary["skipped"] == []
+
+
+def test_a_channel_that_is_no_node_does_not_choose_the_profile(tmp_path):
+    """A file whose one channel the HDF5 hierarchy has no node of, an MP4 file in netCDF-4's dataset of
+    a dimension without a variable, is the HDF5 profile's, and rejected as a named H5J input
+    (formats/h5j/spec.md §8.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)."""
+    path = tmp_path / "dimension.h5j"
+    shutil.copyfile(paths.of("h5j").fixtures / "h5j_8bit.h5j", path)
+    with h5py.File(path, "r+") as f:
+        f["Channels/Channel_0"].attrs["CLASS"] = np.bytes_("DIMENSION_SCALE")
+        f["Channels/Channel_0"].attrs["NAME"] = np.bytes_("This is a netCDF dimension but not a netCDF variable")
+    with read(path) as parsed:
+        assert parsed.profile == "hdf5"
+    t = planner.open_transport(str(path))
+    run = planner.new_run("h5j", t)
+    message = "no channel can be zarrified: Channel_0: a netCDF dimension without a variable"
+    with pytest.raises(planner.Rejected, match=f"^{re.escape(message)}$"):
+        planner.drive(run, t)
+
+
+def test_the_padding_is_read_past_the_budget_of_attributes(tmp_path):
+    """The padding crops a channel also where `/Channels` has more attributes than the HDF5 hierarchy
+    keeps, and the padding is not among those kept (formats/h5j/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>)."""
+    path = tmp_path / "budget.h5j"
+    shutil.copyfile(paths.of("h5j").fixtures / "h5j_8bit.h5j", path)
+    with h5py.File(path, "r+", libver="latest") as f:
+        g = f["Channels"]
+        # each of these is smaller than the padding, and together they pass the budget of 65536 bytes
+        g.attrs["pad_right"] = np.array([3], dtype=np.int64)
+        for k in range(8000):
+            g.attrs[f"{k:x}"] = np.int64(1)
+    _, root = zarrified(path, tmp_path)
+    assert "pad_right" not in mapping(at(root.attrs, "refkv_zarrified", "h5j", "channels_attributes"))
+    assert root.get_array("Channel_0/0").shape == (12, 16, 29)
 
 
 def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):

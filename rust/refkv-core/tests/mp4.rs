@@ -34,7 +34,8 @@ fn planned(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_jso
 /// `frames`; its sample count as `count`, its first sample's element as `first`, and a video or
 /// audio track's key as `declared_by`.
 fn with_plan(description: &Description) -> refkv_core::error::Res<serde_json::Value> {
-    use refkv_core::project::mp4::{plan, Coding};
+    use refkv_core::formats::mp4::coding::Coding;
+    use refkv_core::project::mp4::plan;
     let p = plan(description, &Default::default())?;
     let tracks: Vec<serde_json::Value> = description.tracks.iter().zip(&p.tracks)
         .map(|(t, f)| {

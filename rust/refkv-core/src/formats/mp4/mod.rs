@@ -26,6 +26,7 @@ use serde_json::{json, Value as J};
 
 mod stored;
 mod describe;
+pub mod coding;
 pub mod description;
 use description::{Brand, Description};
 

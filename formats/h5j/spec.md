@@ -294,7 +294,9 @@ these holds, checked in this order; the first that holds is its **reason** ([§5
 
 ### 8.3 Checks
 
-In this order, after the HDF5 profile's. A file the HDF5 profile took for an H5J file
+In this order, after the HDF5 profile's checks that its parser makes, and before those that its
+hierarchy's nodes make (a dataset's or an attribute's that does not read, the budget of strings, or
+data outside the file). A file the HDF5 profile took for an H5J file
 ([§8.1](#81-choosing-the-profile)) that fails one is the HDF5 profile's instead; a file named as the
 H5J profile's input is rejected with the message.
 
@@ -331,10 +333,9 @@ each channel `/Channels/Channel_<n>`, in order of `n`:
 
 | member | value |
 |---|---|
-| `name`, `path` | its name, `Channel_<n>`, and its dataset's path, `Channels/Channel_<n>` |
-| `offset`, `length` | where its contiguous data is in the file, and its bytes |
-| `attributes` | its dataset's attributes, as the HDF5 hierarchy presents them |
-| `unread` | why its bytes are not read as an MP4 file (the first four reasons of [§8.2](#82-channels)), or null |
+| `name`, `path` | its name, `Channel_<n>`, and its object's path, `Channels/Channel_<n>`, among the HDF5 description's `objects`, which give its attributes |
+| `offset`, `length` | where its contiguous data is in the file, and its bytes; 0 and 0 of one whose bytes are not read (`unread` without an MP4 file's rejection) |
+| `unread` | why its bytes are not read as an MP4 file, or null: one of the first four reasons of [§8.2](#82-channels), or that its data does not read or lies outside the file, or why the HDF5 hierarchy has no node of it |
 | `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](../mp4/spec.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
 ([formats/h5j/source-model.md](source-model.md)), or null when `unread` is not |
 
@@ -342,7 +343,10 @@ It holds none of an output's decisions: which channels are zarrified and each on
 ([§8.2](#82-channels)), the padding, and the arrays' data types, shapes, chunks and codecs
 ([§4](#4-the-layout)) are the projection's, made from the description through refkv's plan of the
 file. The profile's check of [§8.3](#83-checks) that some channel is zarrified, which chooses the
-profile ([§8.1](#81-choosing-the-profile)), applies that plan.
+profile ([§8.1](#81-choosing-the-profile)), needs the reasons too: the parser and the plan find them
+from the description by the same rules. The parser reads the channels from the HDF5 description,
+not from the hierarchy. A channel that the hierarchy has no node of has an `unread`, and the plan
+leaves it out.
 
 # Part 3. The convention's general rules
 
