@@ -18,13 +18,15 @@ input whose server does not serve it (proxy.py's `upstream_failure`: a timeout, 
 connection, an HTTP error) is reported as unavailable, and does not fail `check`, as
 compare.py does not compare it.
 
-Usage: python tools/corpus_hash.py record|check [--cache-only <host>]...
+Usage: python tools/corpus_hash.py record|check [--format <format>] [--cache-only <host>]...
   record: add each line's fingerprint, or replace it (prints the ones that changed);
-  check:  exit 1 if a fingerprint differs from the input's, or is missing.
+  check:  exit 1 if a fingerprint differs from the input's, or is missing;
+  --format: only that format's corpus, and no other is read or written.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import sys
 import urllib.parse
@@ -83,14 +85,19 @@ def fingerprint(upstream: Upstream, url: str, cache_only: bool = False) -> str:
 
 
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in ("record", "check"):
-        print(__doc__, file=sys.stderr)
-        return 2
-    mode = argv[0]
-    cache_only = {argv[i + 1] for i, a in enumerate(argv) if a == "--cache-only"}
+    corpora = paths.each("corpus")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("mode", choices=("record", "check"))
+    ap.add_argument("--format", metavar="FORMAT", choices=sorted(corpora))
+    ap.add_argument("--cache-only", metavar="HOST", action="append", default=[])
+    args = ap.parse_args(argv)
+    mode, cache_only = args.mode, set(args.cache_only)
     upstream = Upstream(CACHE)
     bad = unavailable = 0
-    for p, path in paths.each("corpus").items():
+    for p, path in corpora.items():
+        if args.format not in (None, p):
+            continue
         lines = path.read_text().split("\n")
         for j, line in enumerate(lines):
             if not line or line.startswith("#"):

@@ -822,7 +822,7 @@ Add the reader to the root `pyproject.toml`'s `dev` group, then run `uv lock`.
 List public inputs in `formats/<p>/conformance/corpus.txt`, one
 `url|name|no-ref|ends-sha256=…` line each.
 - Record the fingerprints with
-  `uv run python tools/corpus_hash.py record`. 31 inputs added
+  `uv run python tools/corpus_hash.py record --format <p>`. 31 inputs added
   with seven profiles had none, and the nightly's fingerprint check failed on
   every run until [#138](https://github.com/d-v-b/refkv/pull/138).
 - Pin URLs to a commit or version.
@@ -937,6 +937,19 @@ just outputs-check
 (`tools/digest.py`). A new format's inputs have no records yet: `just outputs-update` writes its
 manifest, `formats/<p>/conformance/manifest.jsonl`, which the PR commits. For a format that has
 one, the PR names each output it changes.
+
+While you work, some of these can run on your format alone:
+- `just outputs-check --format <p>` and `just outputs-update --format <p>` read and write only the
+  manifests of your format's fixture directories. They leave out another format's fixtures that your
+  parser reads, so run `just outputs-check` whole before the PR.
+- `uv run python tools/corpus_hash.py record --format <p>` fingerprints only your format's corpus.
+- `just test formats/<p>/tests` passes its arguments to pytest.
+- `just cli-identical --only <p>` converts only the inputs whose name contains `<p>`.
+- `cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml --test <m>`
+  runs `rust/refkv-core/tests/<m>.rs`; `--lib formats::<m>::` in place of `--test <m>` runs the unit
+  tests of `src/formats/<m>/`.
+
+A PR runs CI's light tier alone, which the header of `.github/workflows/ci.yml` lists.
 
 Stale builds gave agents false results more than once:
 - The core embeds the registry at compile time, so rebuild after editing a registry
