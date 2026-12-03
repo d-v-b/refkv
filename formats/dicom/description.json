@@ -611,7 +611,7 @@
     },
     "dicom_json": {
       "type": "object",
-      "description": "the file in the DICOM JSON Model (PS3.18 §F.2): a value the model keeps out of the JSON names its element's path in the file in BulkDataURI",
+      "description": "the file in the DICOM JSON Model (PS3.18 §F.2): a value the model keeps out of the JSON names its bytes in the file in BulkDataURI, relative to the file",
       "properties": {
         "preamble": {
           "oneOf": [

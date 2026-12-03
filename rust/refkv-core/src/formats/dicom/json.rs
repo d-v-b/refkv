@@ -5,8 +5,7 @@
 //! (formats/dicom/spec.md §5
 //! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>): without
 //! the members that would make the root large (`crate::project::dicom::root`). A value the model
-//! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]), which the
-//! hierarchy references whole at `refkv_source/file`.
+//! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]).
 
 use super::elements::*;
 use crate::infra::fed::{Word, uint};
@@ -14,7 +13,6 @@ use crate::infra::text::base64;
 use crate::infra::text::{is_decimal, latin1};
 use crate::infra::json::json_size;
 use crate::infra::number::{int_json, int_text};
-use crate::out::MAX_CHUNK;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -36,6 +34,12 @@ const GATHER_ITEMS: usize = 64;
 const MAX_PATHS: usize = 1024;
 const MAX_STRUCTURES: usize = 1 << 16;
 const MAX_COST: u64 = 16;
+/// the most bytes of a gathered column's row
+const MAX_ROW: u64 = 1 << 24;
+/// the bytes a `BulkDataURI` has in the hierarchy before its query (`refkv_source/file`), which the
+/// size of a gathered sequence's `Structures` counts (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>)
+pub const URI_PATH: usize = 17;
 const AS_BYTES: [&str; 3] = ["InlineBinary", "BulkDataURI", "Gathered"];
 const MAX_EXPONENT_DIGITS: usize = 5;
 
@@ -323,12 +327,20 @@ pub fn value_json(vr: &str, data: &[u8], little: bool, multibyte: bool) -> J {
     json!({"vr": vr, "InlineBinary": base64(data)})
 }
 
-/// The `BulkDataURI` of the `n` bytes at `offset` of the file: a URI reference, relative to the
-/// file's hierarchy, to the entry that references the file whole, with the range as dcm4che writes
-/// one (formats/dicom/spec.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
+/// The `BulkDataURI` of the `n` bytes at `offset` of the file: a URI reference relative to the file
+/// itself, its range as dcm4che writes one (formats/dicom/spec.md §7.8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>).
 pub fn bulk_data_uri(offset: u64, n: u64) -> String {
-    format!("{}?offset={offset}&length={n}", crate::run::source::FILE)
+    format!("?offset={offset}&length={n}")
+}
+
+/// The `BulkDataURI`s `v` holds.
+fn uris(v: &J) -> usize {
+    match v {
+        J::Object(m) => m.iter().map(|(k, v)| if k == "BulkDataURI" { 1 } else { uris(v) }).sum(),
+        J::Array(a) => a.iter().map(uris).sum(),
+        _ => 0,
+    }
 }
 
 /// A dataset's members sorted by name.
@@ -679,7 +691,7 @@ impl<'a> Translator<'a> {
         }
         let structures = J::Array(structures);
         let cost: u64 = columns.values().map(|m| gathered_cost(m, count as u64)).sum();
-        if columns.len() > MAX_PATHS || json_size(&structures) > MAX_STRUCTURES || cost > MAX_COST * length {
+        if columns.len() > MAX_PATHS || json_size(&structures) + URI_PATH * uris(&structures) > MAX_STRUCTURES || cost > MAX_COST * length {
             return None;
         }
         self.extents.truncate(mark);
@@ -798,12 +810,12 @@ fn gathered_kind(members: &[&Extent]) -> Option<u64> {
         members.iter().map(|e| match e.values { Some((t, n)) => (t, n, true), None => (e.data_type, e.n, e.little) }).collect();
     if kinds.len() == 1 {
         let (_, n, _) = kinds.into_iter().next().unwrap();
-        if n <= MAX_CHUNK {
+        if n <= MAX_ROW {
             return Some(n);
         }
     }
     let lengths: HashSet<u64> = members.iter().map(|e| e.n).collect();
-    if lengths.len() == 1 && members[0].n <= MAX_CHUNK {
+    if lengths.len() == 1 && members[0].n <= MAX_ROW {
         return Some(members[0].n);
     }
     None
@@ -883,6 +895,21 @@ mod tests {
         assert_eq!(value_json("SV", &i64::MIN.to_le_bytes(), true, false), json!({"vr": "SV", "Value": [i64::MIN]}));
         assert_eq!(value_json("PN", b"a\\b", true, true), json!({"vr": "PN", "InlineBinary": "YVxi"}));
         assert_eq!(value_json("OB", &[], true, false), json!({"vr": "OB"}));
+    }
+
+    /// The size of a gathered sequence's `Structures` counts each `BulkDataURI` as the hierarchy has
+    /// it: the sequence is gathered at 65536 bytes so counted, and not at one more.
+    #[test]
+    fn a_gathered_sequences_structures_are_bounded_as_written() {
+        let b = Bytes::new(0);
+        for (pad, gathers) in [(0, true), (1, false)] {
+            let item = |text: String| json!({"00091001": {"vr": "OB", "BulkDataURI": bulk_data_uri(8, 2)}, "00091002": {"vr": "LO", "Value": [text]}});
+            let items = |n: usize| -> Vec<J> { vec![item("a".repeat(n)), item("b".into()), item("c".into())] };
+            let base = json_size(&J::Array(items(0)));
+            let filled = items(MAX_STRUCTURES - 3 * URI_PATH - base + pad);
+            assert_eq!(json_size(&J::Array(filled.clone())), MAX_STRUCTURES - 3 * URI_PATH + pad);
+            assert_eq!(Translator::new(&b).gathered(filled, 0, 1 << 20).is_some(), gathers, "{pad}");
+        }
     }
 
     #[test]

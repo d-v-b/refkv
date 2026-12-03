@@ -10,6 +10,7 @@
 use crate::error::Error;
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
+use crate::formats::hdf5::masks::stored_chunks;
 use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
 use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
 use crate::rules::{self, num};
@@ -221,44 +222,23 @@ fn presented_filters(ds: &Ds, decoded: bool) -> bool {
 /// How a chunk's reference reads it: the `stored` bytes before any checksum, in the literal framing
 /// of the filter `wrap`, the one that skipped it, if any.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ChunkPart {
-    pub stored: u64,
-    pub wrap: Option<u64>,
+struct ChunkPart {
+    stored: u64,
+    wrap: Option<u64>,
 }
 
 /// The reference of each chunk (its size and filter mask) of a dataset of `filters` whose chunks
 /// hold `bytes` bytes (formats/hdf5/spec.md §3.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>), None for a chunk that
-/// has none; None for all when the chunks deflate skipped, which are read, pass `budget` bytes.
-pub fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, u32)>, budget: u64) -> Option<Vec<Option<ChunkPart>>> {
-    let bit = |id: u64| filters.iter().position(|&f| f == id).map_or(0u32, |k| 1 << k);
-    let checksum = bit(FLETCHER32);
-    let every = 1u32.checked_shl(filters.len() as u32).map_or(u32::MAX, |b| b - 1);
-    let mut read = 0u64;
-    let mut out = Vec::new();
-    for (size, mask) in chunks {
-        let trim = if checksum != 0 && mask & checksum == 0 { CHECKSUM } else { 0 };
-        let rest = mask & every & !checksum;
-        let part = if size <= trim {
-            None
-        } else if rest == 0 {
-            Some(ChunkPart { stored: size - trim, wrap: None })
-        } else {
-            // one filter skipped, of those with a literal form, and all the chunk's bytes are there
-            let skipped = filters.iter().copied().find(|&f| bit(f) == rest).filter(|f| super::hdf5::framed(*f, size - trim));
-            match skipped {
-                Some(f) if (size - trim) as u128 == bytes => {
-                    if f == DEFLATE {
-                        read = read.saturating_add(size - trim);
-                    }
-                    Some(ChunkPart { stored: size - trim, wrap: Some(f) })
-                }
-                _ => None,
-            }
-        };
-        out.push(part);
-    }
-    (read <= budget).then_some(out)
+/// has none: one `stored_chunks` gives nothing of (`crate::formats::hdf5::masks`), or one skipped by a
+/// filter that has no literal form of its length; None for all when the chunks deflate skipped pass `budget`
+/// bytes, which the parser then did not read.
+fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, u32)>, budget: u64) -> Option<Vec<Option<ChunkPart>>> {
+    let chunks = stored_chunks(filters, bytes, chunks, budget)?;
+    Some(chunks.into_iter().map(|c| {
+        let c = c?;
+        c.skipped.is_none_or(|f| super::hdf5::framed(f, c.stored)).then_some(ChunkPart { stored: c.stored, wrap: c.skipped })
+    }).collect())
 }
 
 /// The deflate budget of the chunks a filter skipped (the bytes the parser reads of them).

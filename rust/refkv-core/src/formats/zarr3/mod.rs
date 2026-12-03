@@ -13,7 +13,7 @@
 //!   records, central directory and the local header and data of each object that is not empty.
 //!
 //! Both find the candidates (the directories with a `zarr.json`), read every candidate's
-//! `zarr.json` in one batch, and classify them from the root down ([`classify`]): a node's
+//! `zarr.json` in one batch, and classify them from the root down ([`nodes::walk`]): a node's
 //! document is checked by the source model schema (`src/formats/zarr3/schema.json`), a node below an array
 //! or a node left out is not a node, and a node that fails below the root is left out and
 //! recorded. What the projection writes of a node is its own `zarr.json`, its attributes in place
@@ -26,7 +26,6 @@ use crate::error::Error;
 use crate::ir::{Ir, Res, NO_INDEX};
 use crate::infra::json::{self, Jv};
 use crate::parse::step::Step;
-use crate::project::zarr3_nodes::classify;
 use crate::rules::{self, Rules};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::array::Row;
@@ -36,11 +35,9 @@ use description::{Candidate, Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub mod description;
+pub mod nodes;
 
 pub const PROFILE: &str = "zarr3";
-/// The group the mirror and the other objects go in (formats/zarr3/spec.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#5-other-objects>).
-pub const SOURCE_GROUP: &str = "refkv_source";
 /// The rejection of a store, listed or zipped, whose root has no node.
 const NOT_ZARR: &str = "not a Zarr v3 store: the root has no zarr.json";
 
@@ -125,11 +122,10 @@ fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::R
 }
 
 /// The documents the IR holds, by node, with their top-level members' extents: those of the
-/// candidates the profile's classification reaches (`project/zarr3_nodes.rs`), so that the
-/// mirror follows it; none where the classification rejects the store, which the projection
-/// then rejects.
+/// candidates the walk of the store's nodes reaches ([`nodes::walk`]); none where it rejects the
+/// store, which the projection then rejects.
 fn held(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> BTreeMap<String, Vec<(String, u64, u64)>> {
-    classify(cands, docs).map(|c| c.held).unwrap_or_default()
+    nodes::walk(cands, docs, |_, _, _| {}).map(|w| w.held).unwrap_or_default()
 }
 
 /// The arrays a store's documents declare (spec/stored-array.md §7
