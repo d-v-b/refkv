@@ -1,12 +1,10 @@
 //! What the description of an object says of it, which refkv's hierarchy (`crate::project::hdf5_nodes`)
 //! and the parser of a refinement (H5J's) both read: its dataset, netCDF-4's and HDF5's dimension
-//! scales, its fill value as JSON, and its attributes within their budget.
+//! scales, and its fill value as JSON.
 
 use super::description::{Dataset, Object};
 use super::types::{self, Dt, Present};
-use crate::rules;
 use serde_json::{json, Value as J};
-use std::collections::HashSet;
 
 /// The start of the `NAME` of a netCDF-4 dimension scale that is no variable.
 const NOT_A_VARIABLE: &str = "This is a netCDF dimension but not a netCDF variable";
@@ -58,23 +56,4 @@ pub fn fill_json(dt: &Dt, p: &Present, f: &[u8]) -> Option<J> {
         // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
         Present::Fixed { .. } => types::value_json(dt, f, &NoLookup),
     }
-}
-
-/// The attributes (name, value) of an object past their budget, by index: the largest, until the rest
-/// fit (formats/hdf5/spec.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>).
-pub fn over_budget(values: &[(&str, &J)]) -> HashSet<usize> {
-    let budget = rules::of("hdf5").limit("attribute_bytes") as usize;
-    let mut sizes: Vec<(usize, usize)> = values.iter().enumerate().map(|(k, (n, v))| (crate::infra::json::json_size(v) + n.len() + 4, k)).collect();
-    let mut total: usize = sizes.iter().map(|s| s.0).sum();
-    sizes.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut dropped = HashSet::new();
-    for (s, k) in sizes {
-        if total <= budget {
-            break;
-        }
-        total -= s;
-        dropped.insert(k);
-    }
-    dropped
 }

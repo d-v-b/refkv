@@ -332,8 +332,8 @@ each channel `/Channels/Channel_<n>`, in order of `n`:
 | member | value |
 |---|---|
 | `name`, `path` | its name, `Channel_<n>`, and its object's path, `Channels/Channel_<n>`, among the HDF5 description's `objects`, which give its attributes |
-| `offset`, `length` | where its contiguous data is in the file, and its bytes; 0 and 0 of one whose data is not a contiguous dataset of bytes |
-| `unread` | why its bytes are not read as an MP4 file, or null: one of the first four reasons of [§8.2](#82-channels), or why the HDF5 hierarchy has no node of its dataset or rejects the file for it |
+| `offset`, `length` | where its contiguous data is in the file, and its bytes; 0 and 0 of one whose data is not a contiguous dataset of one dimension of bytes |
+| `unread` | why its bytes are not read as an MP4 file, or null: one of the first four reasons of [§8.2](#82-channels), or that its data does not read or lies outside the file, or why the HDF5 hierarchy has no node of it |
 | `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](../mp4/spec.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
 ([formats/h5j/source-model.md](source-model.md)), or null when `unread` is not |
 

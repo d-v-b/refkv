@@ -285,8 +285,9 @@ impl TrackPlan {
 /// refkv's plan of the file a description describes (formats/mp4/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>, §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>): `tracks`, each
-/// track's plan (its coding, `crate::formats::mp4::coding::codings`, or why it has none), in the description's order, and `chunk_frames`, the most frames of
-/// a chunk (`chunking`'s). The plan is public data that belongs to refkv's convention, not to the IR.
+/// track's plan (its coding, or why it has none, `crate::formats::mp4::coding::codings`), in the
+/// description's order, and `chunk_frames`, the most frames of a chunk (`chunking`'s). The plan is
+/// public data that belongs to refkv's convention, not to the IR.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
     pub tracks: Vec<TrackPlan>,

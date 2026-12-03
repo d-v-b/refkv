@@ -15,7 +15,7 @@ use crate::infra::fed::Fed;
 use crate::formats::hdf5::description::{Dataset, Description, File, Layout, Object, StorageKind};
 use crate::formats::hdf5::refine::{Extension, Reading, Refining};
 use crate::formats::hdf5::walk::lenient;
-use crate::formats::hdf5::objects::{dimension_only, fill_json, over_budget};
+use crate::formats::hdf5::objects::{dimension_only, fill_json};
 use crate::formats::hdf5::types::{self, Present};
 use crate::formats::hdf5::{unhex, Fail, Hdf5, R, H5};
 use crate::parsed::Refined;
@@ -83,40 +83,37 @@ pub struct Channels {
     pad: crate::error::Res<(u64, u64)>,
 }
 
-/// The padding (right, bottom) the attributes of `/Channels` within their budget give: 0 for one it
-/// lacks; Err when one
+/// The most characters of an attribute's value that a message quotes.
+const QUOTED: usize = 200;
+
+/// The padding (right, bottom) the attributes of `/Channels` give: 0 for one it lacks; Err when one
 /// is not one integer of at least 0 (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
 pub fn pad(file: &File) -> crate::error::Res<(u64, u64)> {
     let group = file.objects.iter().find(|o| matches!(o.segments.as_slice(), [g] if g.text() == (GROUP, true)));
-    let values: Vec<(&str, &serde_json::Value)> = group
-        .iter()
-        .flat_map(|g| &g.attributes)
-        .filter(|a| a.shared != Some(true))
-        .filter_map(|a| Some((a.name.as_str(), a.value.as_ref()?)))
-        .collect();
-    let dropped = over_budget(&values);
-    let side = |name: &str| {
-        let v = values.iter().enumerate().rev().find(|(k, (n, _))| *n == name && !dropped.contains(k)).map(|(_, (_, v))| *v);
-        v.map_or(Ok(0), |v| one_integer(name, v))
-    };
+    let side = |name| group.and_then(|g| one_integer(g, name)).transpose().map(|x| x.unwrap_or(0));
     Ok((side("pad_right")?, side("pad_bottom")?))
 }
 
-/// The integer of an attribute's value `v`, a JSON array of one integer of at least 0.
-fn one_integer(name: &str, v: &serde_json::Value) -> crate::error::Res<u64> {
+/// An integer attribute of one element of an object, whose value is a JSON array of one integer.
+fn one_integer(o: &Object, name: &str) -> Option<crate::error::Res<u64>> {
+    let v = o.attributes.iter().rev().filter(|a| a.name == name && a.shared != Some(true)).find_map(|a| a.value.as_ref())?;
     let x = v.as_array().filter(|a| a.len() == 1).and_then(|a| a[0].as_i64()).or_else(|| v.as_i64());
-    match x {
+    Some(match x {
         Some(x) if x >= 0 => Ok(x as u64),
-        _ => Err(Error::rejected(format!("/{GROUP}'s {name} is {v}, not one integer of at least 0"))),
-    }
+        _ => {
+            let v = v.to_string();
+            let quoted: String = v.chars().take(QUOTED).collect();
+            let more = if quoted.len() < v.len() { "..." } else { "" };
+            Err(Error::rejected(format!("/{GROUP}'s {name} is {quoted}{more}, not one integer of at least 0")))
+        }
+    })
 }
 
 /// Where a channel's bytes are in the file, its offset and length: a contiguous dataset of one
 /// dimension of bytes; or why it is none (formats/h5j/spec.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). One that refkv's
-/// hierarchy has no node of, or rejects the file for, is none, so that the profile is chosen only for
-/// a channel that is presented.
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). One whose data
+/// lies outside the file, or that refkv's hierarchy has no node of, is none.
 fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
     let no_bytes = || "not a dataset of bytes".to_string();
     let d: &Dataset = match &o.dataset {
@@ -527,9 +524,11 @@ mod tests {
             let want = Error::rejected(format!("/Channels's pad_bottom is {bad}, not one integer of at least 0"));
             assert_eq!(of(vec![attribute("pad_bottom", bad)]), Err(want));
         }
-        // past the attributes' budget, it is none of them
-        let large = json!("a".repeat(1 << 16));
-        assert_eq!(of(vec![attribute("pad_right", large), attribute("pad_bottom", json!([2]))]), Ok((0, 2)));
+        // a long value is quoted in part
+        let want = format!("/Channels's pad_right is \"{}..., not one integer of at least 0", "a".repeat(QUOTED - 1));
+        assert_eq!(of(vec![attribute("pad_right", json!("a".repeat(1 << 16)))]), Err(Error::rejected(want)));
+        // and the padding is read beside any other attributes
+        assert_eq!(of(vec![attribute("other", json!("a".repeat(1 << 17))), attribute("pad_bottom", json!([2]))]), Ok((0, 2)));
     }
 
     #[test]

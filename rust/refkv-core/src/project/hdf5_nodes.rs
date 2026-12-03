@@ -11,7 +11,7 @@ use crate::error::Error;
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use crate::formats::hdf5::masks::stored_chunks;
-use crate::formats::hdf5::objects::{dataset_of, dimension_only, fill_json, is_scale, over_budget};
+use crate::formats::hdf5::objects::{dataset_of, dimension_only, fill_json, is_scale};
 use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
 use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
 use crate::rules::{self, num};
@@ -403,7 +403,19 @@ fn attributes_of(o: &Object) -> crate::error::Res<(Map<String, J>, Map<String, J
             }
         }
     }
-    let dropped = over_budget(&values.iter().map(|(n, v)| (n.as_str(), v)).collect::<Vec<_>>());
+    // the budget: the largest attributes left out first, until the rest fit
+    let budget = rules::of("hdf5").limit("attribute_bytes") as usize;
+    let mut sizes: Vec<(usize, usize)> = values.iter().enumerate().map(|(k, (n, v))| (crate::infra::json::json_size(v) + n.len() + 4, k)).collect();
+    let mut total: usize = sizes.iter().map(|s| s.0).sum();
+    sizes.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut dropped = HashSet::new();
+    for (s, k) in sizes {
+        if total <= budget {
+            break;
+        }
+        total -= s;
+        dropped.insert(k);
+    }
     let mut out = Map::new();
     for (k, (n, v)) in values.into_iter().enumerate() {
         if dropped.contains(&k) {
