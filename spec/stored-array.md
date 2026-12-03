@@ -90,8 +90,8 @@ leaves where it is.
 A **place** is bytes of the source:
 
 - an IR element (`element`), with `member`, for an element in a run's subtree, the position j of
-  the run's member it is in, and `range`, an (offset, length) within the element's extent (its
-  bytes in its own space); or
+  the run's member it is in (whose extents are the element's, j of the run's strides further), and
+  `range`, an (offset, length) within the element's extent (its bytes in its own space); or
 - where no element holds them, a range of an object by its key (`object`; none for the parsed
   source itself), the `offset` counted from the object's start, and its `length`. In a store IR,
   an object is one of the store's objects, and an external file of a file IR is named by the
@@ -323,8 +323,8 @@ interface (`__arrow_c_array__` and `__arrow_c_stream__`), of this schema:
 | --- | --- | --- | --- |
 | `array` | `UInt32` | no | the array, by its position in the IR's descriptions |
 | `coords` | `LargeList<UInt64>` (items not null) | no | the unit's coordinates in the array's grid (empty for rank 0) |
-| `element` | `UInt32` | yes | the IR element holding the unit's bytes: its recipe gives them, or, with `range`, the range of its extent (taken before any recipe) |
-| `member` | `UInt64` | yes | where `element` is in a run's subtree, the position j of the run's member it is in |
+| `element` | `UInt32` | yes | the IR element holding the unit's bytes: its recipe gives them (an element with no recipe, a struct among them, gives its extent), or, with `range`, the range of its extent (taken before any recipe) |
+| `member` | `UInt64` | yes | where `element` is in a run's subtree, the position j of the run's member it is in, whose extents are the element's, j of the run's strides further ([design/IR.md §1](../design/IR.md#1-elements)) |
 | `range` | `Struct<offset: UInt64, length: UInt64>` | yes | where the unit is part of `element`: its offset and length within the element's bytes, the same form as a place's `range` ([§2.2](#22-places-and-parameters)) |
 | `ranges` | `LargeList<Struct<object: Dictionary<Int32, Utf8>, offset: UInt64, length: UInt64>>` (items not null; `object` null for the parsed source) | yes | where no element holds the unit's bytes: its bytes, in order (a unit in part of an element is `element` and `range`); `offset` counts from the object's start |
 | `chain` | `UInt32` | yes | the unit's chain, a position in its array's `chains`; null for the first |
