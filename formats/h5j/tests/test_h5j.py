@@ -180,6 +180,23 @@ def test_a_channel_that_is_no_node_does_not_choose_the_profile(tmp_path):
         planner.drive(run, t)
 
 
+def test_the_padding_is_read_past_the_budget_of_attributes(tmp_path):
+    """The padding crops a channel also where `/Channels` has more attributes than the HDF5 hierarchy
+    keeps, and the padding is not among those kept (formats/h5j/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>)."""
+    path = tmp_path / "budget.h5j"
+    shutil.copyfile(paths.of("h5j").fixtures / "h5j_8bit.h5j", path)
+    with h5py.File(path, "r+", libver="latest") as f:
+        g = f["Channels"]
+        # each of these is smaller than the padding, and together they pass the budget of 65536 bytes
+        g.attrs["pad_right"] = np.array([3], dtype=np.int64)
+        for k in range(8000):
+            g.attrs[f"{k:x}"] = np.int64(1)
+    _, root = zarrified(path, tmp_path)
+    assert "pad_right" not in mapping(at(root.attrs, "refkv_zarrified", "h5j", "channels_attributes"))
+    assert root.get_array("Channel_0/0").shape == (12, 16, 29)
+
+
 def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):
     """Groups of 8 pictures (sync samples presented at 0, 8, 16 and 24) in chunks of at most 7: each
     group split, its last picture a chunk of its own, and the last 7 pictures one chunk, since they
