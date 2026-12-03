@@ -90,8 +90,8 @@ leaves where it is.
 A **place** is bytes of the source:
 
 - an IR element (`element`), with `member`, for an element in a run's subtree, the position j of
-  the run's member it is in, and `range`, an (offset, length) within the element's extent (its
-  bytes in its own space); or
+  the run's member it is in (whose extents are the element's, j of the run's strides further), and
+  `range`, an (offset, length) within the element's extent (its bytes in its own space); or
 - where no element holds them, a range of an object by its key (`object`; none for the parsed
   source itself), the `offset` counted from the object's start, and its `length`. In a store IR,
   an object is one of the store's objects, and an external file of a file IR is named by the

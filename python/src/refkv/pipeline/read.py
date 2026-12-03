@@ -284,9 +284,9 @@ class Parsed:
                 raise ValueError(f"{self._ir.path(i)!r} is in no object of the store")
             return 0
         key = self._ir.path(o)
-        if key not in self._objects:
+        if (k := self._object_index.get(key)) is None:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
-        return self._objects.index(key)
+        return k
 
     def _source_space(self, i: int) -> None:
         if self._ir.kind(i) == DERIVED or self._ir.space(i) != 0:
@@ -348,17 +348,23 @@ class Parsed:
     def unit(self, unit: Unit) -> Value:
         """The bytes of a unit of a stored array, a row of the chunk map (`ir.units(k)`;
         spec/stored-array.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#42-rows>),
-        as its chain decodes them, each part a `Ref` of the source that holds it or a `Shared`:
+        as its chain decodes them, less the codecs the row's `skips` names (this does not refuse a
+        form that skips filters, as `reference` does), each part a `Ref` of the source that holds it
+        or a `Shared`:
 
         - its `ranges`, each of the object its key names (the parsed source for none);
         - else its element's extent, in the member of a run the row's `member` names (the run's
-          stride further for each member before it), read by the element's recipe (a struct has
-          none, and an alias is read by its own extent and its own form, else its target's);
+          stride further for each member before it), read by the element's recipe: an element of
+          any kind with no recipe, a struct among them, by its extent, and an alias by its own
+          extent and its own form, else its target's;
         - with `range`, that range of the extent, taken before any recipe.
 
         ValueError for a unit in a derived space, which no range of a source holds: the element
         `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
-        the transform its form names decodes; and for a key that names no object the run listed."""
+        the transform its form names decodes; for a unit whose element is itself derived; for an
+        alias whose target holds no bytes of its own (a struct) or whose extent is not within its
+        target's; for a member of an element in no run; and for a key that names no object the run
+        listed."""
         if unit.ranges is not None:
             return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
         if unit.element is None:
@@ -366,13 +372,16 @@ class Parsed:
         i = self._element(unit.element)
         path = self._ir.path(i)
         space = self._ir.space(i)
-        if self._ir.kind(i) == DERIVED or space != 0:
-            at = path if space == 0 else self._ir.path(space)
-            raise ValueError(f"the unit at {unit.coords} lies in what {at!r} decodes to, which no range of a source "
-                             "holds: `encoded` gives that element's own bytes, which the transform its form names "
-                             "decodes")
+        if space != 0:
+            raise ValueError(f"the unit at {unit.coords} lies in what {self._ir.path(space)!r} decodes to, which no "
+                             "range of a source holds: `encoded` gives that element's own bytes, which the transform "
+                             "its form names decodes")
+        if self._ir.kind(i) == DERIVED:
+            raise ValueError(f"the unit at {unit.coords} is {path!r}, derived: its bytes are what the transform its "
+                             "form names decodes `encoded` to, which no range of a source holds")
         if self._ir.kind(i) == ALIAS:
-            start, length = self._alias_extent(i, (DATA, VALUE))
+            # as `span` reads one for a range of it, and as `reference` reads it whole
+            start, length = self._alias_extent(i, (DATA, VALUE, GAP) if unit.range is not None else (DATA, VALUE))
             text = self._ir.form(i) or self._ir.form(self._target(i))
         else:
             start, length = self._ir.extent(i)
@@ -384,14 +393,19 @@ class Parsed:
             return Value((Ref(self, source, start + unit.range[0], unit.range[1]),))
         return self._recipe(path, source, start, length, None if text is None else json.loads(text))
 
+    @functools.cached_property
+    def _object_index(self) -> dict[str, int]:
+        """Each object the run listed, by key: its index in `sources`."""
+        return {key: k for k, key in enumerate(self._objects)}
+
     def _key_source(self, key: str | None) -> int:
         """The index in `sources` of the object a unit's range names by its key: the parsed source for
         none."""
         if key is None:
             return 0
-        if key not in self._objects:
+        if (k := self._object_index.get(key)) is None:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
-        return self._objects.index(key)
+        return k
 
     def _run_stride(self, i: int) -> int:
         """The stride of the run whose subtree holds element `i`: its members' distance apart."""

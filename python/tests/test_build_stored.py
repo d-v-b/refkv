@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 from typing import Any, cast
 
+import astropy.io.fits
 import h5py
 import netCDF4
 import numpy as np
@@ -188,19 +189,19 @@ def test_a_unit_is_the_bytes_that_hold_it():
     """`Parsed.unit` places every kind of row of the chunk map where another reader of the format
     finds its bytes: a DICOM frame in a run's member (pydicom), a row of a padded ND2 frame, a
     range of a run's member (the file's own chunk records), an H5J channel's stream, a struct (h5py),
-    a DICOM frame's fragments, ranges of the file (pydicom), and a Zarr v2 chunk, an object of a
-    store (the file). A row of an element alone, a data element or an alias, is what
-    `Parsed.reference` gives it, its recipe applied."""
+    a FITS heap, a range of a struct (astropy), a DICOM frame's fragments, ranges of the file
+    (pydicom), and a Zarr v2 chunk, an object of a store (the file). A row of an element alone, a
+    data element or an alias, is what `Parsed.reference` gives it, its recipe applied."""
     seen: dict[str, int] = {}
     for name in ("dicom_explicit_signed16_frames.dcm", "dicom_rgb_planar.dcm"):
         path = paths.of("dicom").fixtures / name
-        frames = pydicom.dcmread(path).PixelData
+        ds = pydicom.dcmread(path)
+        frame = ds.Rows * ds.Columns * ds.SamplesPerPixel * ds.BitsAllocated // 8
         with read(path) as parsed:
             units = units_of(parsed)
-            assert [u.member for u in units] == list(range(len(units)))
+            assert [u.member for u in units] == list(range(int(ds.NumberOfFrames)))
             for j, u in enumerate(units):
-                got = value_bytes(parsed, parsed.unit(u))
-                assert got == frames[j * len(got):(j + 1) * len(got)], (name, j)
+                assert value_bytes(parsed, parsed.unit(u)) == ds.PixelData[j * frame:(j + 1) * frame], (name, j)
                 seen["run member"] = seen.get("run member", 0) + 1
     path = paths.of("nd2").fixtures / "nd2_padded_rgb.nd2"
     data = path.read_bytes()
@@ -219,6 +220,15 @@ def test_a_unit_is_the_bytes_that_hold_it():
         [u] = [u for u in units_of(parsed) if parsed.ir.kind(cast("int", u.element)) == Kind.STRUCT]
         assert value_bytes(parsed, parsed.unit(u)) == f["Channels/Channel_0"][()].tobytes()
         seen["struct"] = 1
+    path = paths.of("fits").fixtures / "fits_comp_gzip1.fits"
+    with read(path) as parsed, astropy.io.fits.open(path, disable_image_compression=True) as opened:
+        hdus = cast("Any", opened)
+        header = hdus[1].header
+        heap = hdus.fileinfo(1)["datLoc"] + header.get("THEAP", header["NAXIS1"] * header["NAXIS2"])
+        [u] = [u for u in units_of(parsed) if u.range is not None and u.element is not None
+               and parsed.ir.kind(u.element) == Kind.STRUCT]
+        assert value_bytes(parsed, parsed.unit(u)) == path.read_bytes()[heap:heap + header["PCOUNT"]]
+        seen["range of a struct"] = 1
     path = paths.of("dicom").fixtures / "dicom_jpeg_rgb_fragments_bot.dcm"
     ds = pydicom.dcmread(path)
     want = list(pydicom.encaps.generate_frames(ds.PixelData, number_of_frames=int(ds.NumberOfFrames)))
@@ -230,8 +240,8 @@ def test_a_unit_is_the_bytes_that_hold_it():
     store = paths.of("zarr2").fixtures / "zarr2_codecs"
     with read(store) as parsed:
         for u in units_of(parsed):
-            [(key, offset, length)] = cast("Any", u.ranges)
-            assert value_bytes(parsed, parsed.unit(u)) == (store / key).read_bytes()[offset:offset + length]
+            [(key, _, _)] = cast("Any", u.ranges)
+            assert value_bytes(parsed, parsed.unit(u)) == (store / key).read_bytes()  # a chunk is a whole object
             seen["ranges of a store's object"] = seen.get("ranges of a store's object", 0) + 1
     for path in (paths.of("tiff").fixtures / "edge_shared_tables.tif", paths.of("czi").fixtures / "czi_bgr24_raw.czi"):
         with read(path) as parsed:
@@ -262,6 +272,13 @@ def test_unit_refuses_a_unit_in_a_derived_space():
         [u, *_] = units_of(parsed)
         with pytest.raises(ValueError, match="lies in what 'entries/0/data' decodes to"):
             parsed.unit(u)
+
+
+def test_unit_refuses_a_unit_whose_element_is_derived():
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed:
+        stream = parsed.ir.index("entries/0/data")
+        with pytest.raises(ValueError, match="is 'entries/0/data', derived"):
+            parsed.unit(Unit((0,), stream, None, None, None, None, None))
 
 
 def test_unit_refuses_a_unit_of_no_element_and_no_ranges():
