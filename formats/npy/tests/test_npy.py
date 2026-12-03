@@ -3,6 +3,7 @@
 the members an archive does not present, and the edge chunks it copies. NumPy has no frozen
 Python reference: `np.load` is the independent reader."""
 
+import io
 import json
 import struct
 import zipfile
@@ -12,7 +13,7 @@ import paths
 import pytest
 from ir_helpers import zarrified as shared_zarrified
 
-from refkv import _core
+from refkv import _core, build, zarrify
 from refkv._narrow import mapping, ndarray, sequence, string
 
 ACCEPTED = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
@@ -164,6 +165,43 @@ def test_records_the_members_it_does_not_present(tmp_path):
         "reserved": 1,
         "size": 2,
     }
+
+
+def test_only_refkvs_output_leaves_out_a_member_at_refkv_source(tmp_path):
+    """The parser reads a member `refkv_source.npy` as any other, and refkv's output leaves it out
+    (formats/npy/spec.md §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#86-the-description>),
+    whether its array can be presented or not."""
+    broken = b"no array"
+    for name, members, read_as, presented in (
+        ("beside", {"a.npy": True, "refkv_source.npy": True}, "refkv_source", ["a"]),
+        ("broken", {"refkv_source.npy": False, "a.npy": True}, "header", ["a"]),
+    ):
+        path = tmp_path / f"{name}.npz"
+        with zipfile.ZipFile(path, "w") as z:
+            for member, whole in members.items():
+                f = io.BytesIO()
+                np.save(f, np.arange(3))
+                z.writestr(member, f.getvalue() if whole else broken)
+        with build.read(str(path)) as parsed:
+            described = mapping(parsed.description)
+        by_name = {m["name"]: m for m in map(mapping, sequence(mapping(described["own"])["members"]))}
+        member = by_name["refkv_source.npy"]
+        assert member.get("path", member.get("reason")) == read_as, name
+        out, _, _ = zarrified(path, tmp_path)
+        assert [mapping(a)["path"] for a in sequence(out.summary["arrays"])] == presented, name
+        assert out.summary["unpresented"] == {"reserved": 1}, name
+        assert "refkv_source/zarr.json" not in out.bytes_entries, name
+
+
+def test_rejects_an_archive_whose_only_array_is_at_refkv_source(tmp_path):
+    """refkv's output rejects it, with the member's reason, and its IR and description can be read."""
+    path = tmp_path / "only.npz"
+    np.savez(path, refkv_source=np.arange(3))
+    with build.read(str(path)) as parsed:
+        arrays = sequence(mapping(parsed.description)["arrays"])
+        assert [mapping(a)["path"] for a in arrays] == ["refkv_source"]
+    with pytest.raises(zarrify.Rejected, match=r"^no member can be presented: refkv_source\.npy \(reserved\)$"):
+        zarrify.zarrify(str(path))
 
 
 def test_writes_a_deflated_member_as_one_gzip_chunk(tmp_path):

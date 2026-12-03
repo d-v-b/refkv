@@ -290,7 +290,7 @@ in its bytes, which the hierarchy references at `refkv_source/file`
 | `compressed_size` | integer | required | its size as stored |
 | `path` | string | when presented | `K`, its array's path |
 | `reason` | string | when not presented | why ([§4.2](#42-an-npz-archive)): `not_npy` (its file name does not end with `.npy`), `name` (`K` is not a node name), `reserved` (`K` is `refkv_source`), `method` (it is neither stored nor deflated), `header` (its preamble or header is not [§2](#2-the-npy-format)'s, or its deflate data ends or is invalid before its header does), `datatype` (its data type is not [§3](#3-data-types)'s), `size` (its data does not lie within its stored bytes, or does not end its stream) |
-| `header` | [`NpyHeader`](#type-npyheader) | when it was read | its header: a stored or deflated `.npy` member whose header is [§2](#2-the-npy-format)'s, presented or not |
+| `header` | [`NpyHeader`](#type-npyheader) | when it was read | its header: a stored or deflated `.npy` member whose header is [§2](#2-the-npy-format)'s, presented or not, but for a `reserved` one, which has none |
 
 ## 6. Example
 
@@ -442,7 +442,9 @@ whatever its size. Besides:
   inflates no more of a member than that to read its header); and a deflated member's data
   that does not end its stream, `p + n + B = us` (`size`). A member that is neither stored nor deflated is not read (`method`).
 - **Arrays:** at least one member is presented; otherwise the input is rejected, with each
-  member's reason: `no member can be presented: a.npy (method), b.txt (not_npy)`.
+  member's reason: `no member can be presented: a.npy (method), b.txt (not_npy)`. The parser
+  checks this without the reason `reserved`, which is an output's of this convention
+  ([§8.6](#86-the-description)), and refkv's plan checks it with that reason.
 
 ### 8.4 Chunks
 
@@ -506,7 +508,7 @@ types, codecs or chunks. It is a JSON object with two members:
 
 | member | value |
 |---|---|
-| `own` | the root's source metadata ([§5.1](#51-the-root)) |
+| `own` | the root's source metadata ([§5.1](#51-the-root)), but for a member `refkv_source.npy` (below) |
 | `arrays` | the arrays the profile presents, in the output's order: a `.npy` file's one, or a `.npz` archive's presented members in its central directory's order |
 
 and an entry of `arrays` has these:
@@ -532,9 +534,10 @@ as `S<n>`. The projection then reads the declaring structure for the rest
 beside its header.
 
 The parser still decides which members are presented and at which path
-([§8.3](#83-the-archive)), and gives the `data` element a form that names its data type
-([formats/npy/source-model.md](source-model.md)): both are in the IR and the
-source metadata as before.
+([§8.3](#83-the-archive)), but for a member `refkv_source.npy`, which it reads as any other: where
+its array can be presented, `own` gives its path and `arrays` has it. The profile's projection
+leaves that array out, and gives the member the reason `reserved` and no header, whatever `own`
+says of it.
 
 # Part 3. The convention's general rules
 
