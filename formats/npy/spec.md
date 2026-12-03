@@ -537,8 +537,8 @@ The parser still decides which members are presented and at which path
 ([§8.3](#83-the-archive)), but for a member `refkv_source.npy`, which it reads as any other: where
 its array can be presented, `own` gives its path and `arrays` has it. The profile's projection
 leaves that array out, and gives the member the reason `reserved` and no header, whatever `own`
-says of it. Another projection that also writes references under `refkv_source` leaves the array
-out too, or puts it elsewhere. [source-model.md](source-model.md) and
+says of it. Another projection that declares this convention does the same. One that does not,
+and writes references under `refkv_source`, may put the array elsewhere. [source-model.md](source-model.md) and
 [stored-arrays.md](stored-arrays.md) call an array presented when the parser's `arrays` has it, so
 that one among them.
 

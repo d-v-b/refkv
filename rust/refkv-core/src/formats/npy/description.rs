@@ -55,9 +55,10 @@ pub struct Member {
     pub header: Option<J>,
 }
 
-/// An array the profile presents, or one at `refkv_source`: its path, its header's text (None: not text the profile reads), the
-/// element that keys its stored array's description (its `header` element; None: no stored
-/// array), and, for a deflated member, its stream's CRC-32 and the size of what it inflates to.
+/// An array the profile presents, or one at `refkv_source`: its path, its header's text (None: not
+/// text the profile reads), the element that keys its stored array's description (its `header`
+/// element; None: no stored array), and, for a deflated member, its stream's CRC-32 and the size of
+/// what it inflates to.
 #[derive(Clone, Debug, Serialize)]
 pub struct PresentedArray {
     pub path: String,

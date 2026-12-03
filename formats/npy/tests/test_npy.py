@@ -189,6 +189,8 @@ def test_only_refkvs_output_leaves_out_a_member_at_refkv_source(tmp_path):
         by_name = {m["name"]: m for m in map(mapping, sequence(mapping(described["own"])["members"]))}
         member = by_name["refkv_source.npy"]
         assert member.get("path", member.get("reason")) == read_as, name
+        paths_read = [mapping(a)["path"] for a in sequence(described["arrays"])]
+        assert paths_read == (["refkv_source", "a"] if read_as == "refkv_source" else ["a"]), name
         out, _, _ = zarrified(path, tmp_path)
         assert [mapping(a)["path"] for a in sequence(out.summary["arrays"])] == ["a"], name
         assert out.summary["unpresented"] == {"reserved": 1}, name
