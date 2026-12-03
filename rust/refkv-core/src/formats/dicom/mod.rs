@@ -27,7 +27,6 @@ mod stored;
 use crate::infra::fed::Word;
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::out::{payload_size, Part};
 use crate::rules::{self, Rules, Vars, flag, num, text};
 use crate::parse::sans;
 use crate::infra::text::{is_decimal, latin1};
@@ -39,9 +38,6 @@ use std::collections::{HashMap, HashSet};
 
 const FIRST: u64 = 1 << 16;
 const MAX_WINDOW: u64 = 1 << 24;
-/// SOI and the Adobe APP14 marker, without its last byte, the color transform
-/// (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
-pub const ADOBE: [u8; 17] = [0xFF, 0xD8, 0xFF, 0xEE, 0x00, 0x0E, 0x41, 0x64, 0x6F, 0x62, 0x65, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00];
 /// The bytes of a lossless JPEG frame read at once for its markers up to the first SOS, which
 /// writers keep within a few hundred bytes (more are read when they are not).
 const LOSSLESS_HEAD: u64 = 512;
@@ -978,12 +974,12 @@ impl Dicom {
         Ok(lay)
     }
 
-    /// Each frame's ranges: their data, the SOI of a JPEG with three samples, and their
-    /// references' sizes.
+    /// Each frame's ranges: their data, the SOI of a JPEG with three samples, and that they are
+    /// within the file.
     fn frames_check(&mut self, img: &Image, lay: &Layout) -> R<()> {
         let r = self.rules;
         if img.codec == "native" {
-            return check(r, "window", &mut rules::env([("finite", flag(plan::window(&img.read).1))]));
+            return Ok(());
         }
         let adobe = img.codec == "jpeg" && img.spp == 3;
         let frames = frame_ranges(img, lay);
@@ -1005,15 +1001,8 @@ impl Dicom {
             ]);
             check(r, "frame", &mut env)?;
         }
-        check(r, "window", &mut rules::env([("finite", flag(plan::window(&img.read).1))]))?;
-        for (f, ranges) in frames.iter().enumerate() {
-            let parts = parts_of(ranges, adobe.then(|| adobe_marker(&img.photometric)));
-            for p in &parts {
-                if let Part::Src(o, m) = p {
-                    check(r, "range", &mut rules::env([("start", num(*o as f64)), ("end", num((o + m) as f64)), ("size", num(self.size as f64))]))?;
-                }
-            }
-            check(r, "payload", &mut rules::env([("f", num(f as f64)), ("payload", num(payload_size(&parts) as f64))]))?;
+        for &(o, m) in frames.iter().flatten() {
+            check(r, "range", &mut rules::env([("start", num(o as f64)), ("end", num((o + m) as f64)), ("size", num(self.size as f64))]))?;
         }
         match img.codec {
             "ljpeg" => self.lossless_check(img, &frames, "lossless_frame")?,
@@ -1033,7 +1022,7 @@ impl Dicom {
         let mut heads = Vec::with_capacity(frames.len());
         let mut want = Vec::new();
         for ranges in frames {
-            match stream_bytes(&self.b, ranges, 0, RLE_HEAD) {
+            match Stream::new(&self.b, ranges).get(0, RLE_HEAD) {
                 Ok(h) => heads.push(h),
                 Err(Fail::Miss(o, n)) => want.push((o, n)),
                 Err(e) => return Err(e),
@@ -1149,11 +1138,6 @@ fn fail_text(f: Fail) -> Error {
     }
 }
 
-/// The last byte of the Adobe marker: the color transform (0 for RGB, 1 for YCbCr).
-pub fn adobe_marker(photometric: &str) -> u8 {
-    u8::from(photometric != "RGB")
-}
-
 /// What a lossless JPEG frame's markers up to its first SOS give (formats/dicom/spec.md §7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
 #[derive(Clone, Copy, Default, Debug)]
@@ -1212,28 +1196,43 @@ fn palette_tables(v: &Vals, bits_allocated: u64) -> R<Option<Palette>> {
 /// (formats/dicom/spec.md §7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG 2000).
 fn half_width_chroma(b: &Bytes, ranges: &[(u64, u64)]) -> R<bool> {
-    let Some(h) = stream_bytes(b, ranges, 0, 51)? else { return Ok(false) };
+    let Some(h) = Stream::new(b, ranges).get(0, 51)? else { return Ok(false) };
     Ok(h[..4] == [0xFF, 0x4F, 0xFF, 0x51] && h[40..42] == [0, 3] && h[43..45] == [1, 1] && h[46..48] == [2, 1] && h[49..51] == [2, 1])
 }
 
-/// `n` bytes of a frame's stream from `k`, which runs through its ranges in order: None past
-/// its end, or Miss for the first range's bytes not held.
-fn stream_bytes(b: &Bytes, ranges: &[(u64, u64)], k: u64, n: u64) -> R<Option<Vec<u8>>> {
-    let mut out = Vec::with_capacity(n as usize);
-    let mut skip = k;
-    for &(o, m) in ranges {
-        if out.len() as u64 == n {
-            break;
-        }
-        if skip >= m {
-            skip -= m;
-            continue;
-        }
-        let take = (m - skip).min(n - out.len() as u64);
-        out.extend_from_slice(b.get(o + skip, take)?);
-        skip = 0;
+/// A frame's stream, which runs through its ranges in order.
+struct Stream<'a> {
+    b: &'a Bytes,
+    ranges: &'a [(u64, u64)],
+    /// where each range starts in the stream
+    starts: Vec<u64>,
+}
+
+impl<'a> Stream<'a> {
+    /// The stream of `ranges`, none of them empty.
+    fn new(b: &'a Bytes, ranges: &'a [(u64, u64)]) -> Self {
+        let starts = ranges.iter().scan(0, |at, &(_, m)| Some(std::mem::replace(at, *at + m))).collect();
+        Stream { b, ranges, starts }
     }
-    Ok((out.len() as u64 == n).then_some(out))
+
+    /// `n` bytes of the stream from `k`: None past its end, or Miss for the first range's bytes
+    /// not held.
+    fn get(&self, k: u64, n: u64) -> R<Option<Vec<u8>>> {
+        let mut out = Vec::with_capacity(n as usize);
+        let first = self.starts.partition_point(|&s| s <= k).saturating_sub(1);
+        for (&(o, m), &start) in self.ranges[first..].iter().zip(&self.starts[first..]) {
+            if out.len() as u64 == n {
+                break;
+            }
+            let skip = k.saturating_sub(start);
+            if skip >= m {
+                continue;
+            }
+            let take = (m - skip).min(n - out.len() as u64);
+            out.extend_from_slice(self.b.get(o + skip, take)?);
+        }
+        Ok((out.len() as u64 == n).then_some(out))
+    }
 }
 
 /// A lossless JPEG frame's markers, from its SOI up to its first SOS: None when its stream
@@ -1241,7 +1240,8 @@ fn stream_bytes(b: &Bytes, ranges: &[(u64, u64)], k: u64, n: u64) -> R<Option<Ve
 /// before an SOS that follows a frame header. Fill bytes (FF) before a marker are skipped,
 /// and so are markers without a length (TEM, RSTn) and the segments not read.
 fn lossless_head(b: &Bytes, ranges: &[(u64, u64)]) -> R<Option<LosslessHead>> {
-    let at = |k: u64, n: u64| stream_bytes(b, ranges, k, n);
+    let stream = Stream::new(b, ranges);
+    let at = |k: u64, n: u64| stream.get(k, n);
     if at(0, 2)?.as_deref() != Some(&[0xFF, 0xD8]) {
         return Ok(None);
     }
@@ -1295,31 +1295,9 @@ fn lossless_head(b: &Bytes, ranges: &[(u64, u64)]) -> R<Option<LosslessHead>> {
     }
 }
 
-/// Each frame's ranges of data, in order, without empty ones (the parts before the JPEG
-/// color marker).
-pub fn frame_ranges(img: &Image, lay: &Layout) -> Vec<Vec<(u64, u64)>> {
-    if let Some((data, _, _)) = &lay.eot {
-        return data.iter().map(|&r| if r.1 > 0 { vec![r] } else { vec![] }).collect();
-    }
-    let frags = &lay.items[1..];
-    lay.bounds
-        .windows(2)
-        .take(img.n as usize)
-        .map(|w| frags[w[0] as usize..w[1] as usize].iter().filter(|x| x.2 > 0).map(|&(_, o, m)| (o, m as u64)).collect())
-        .collect()
-}
-
-/// A frame's reference parts: its ranges, the first made explicit about its color
-/// transform when `adobe` gives it.
-pub fn parts_of(ranges: &[(u64, u64)], adobe: Option<u8>) -> Vec<Part> {
-    let mut parts: Vec<Part> = ranges.iter().map(|&(o, m)| Part::Src(o, m)).collect();
-    if let (Some(t), Some(&(o, m))) = (adobe, ranges.first()) {
-        let mut lit = ADOBE.to_vec();
-        lit.push(t);
-        parts[0] = Part::Src(o + 2, m - 2);
-        parts.insert(0, Part::Lit(lit));
-    }
-    parts
+/// Each frame's ranges of data (`description::frame_ranges`).
+fn frame_ranges(img: &Image, lay: &Layout) -> Vec<Vec<(u64, u64)>> {
+    description::frame_ranges(lay.eot.as_ref().map(|e| &e.0[..]), &lay.items, &lay.bounds, img.n)
 }
 
 /// The description of the file (formats/dicom/spec.md §7.8
@@ -1763,5 +1741,42 @@ impl crate::layouts::Convention for Convention {
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::dicom::project(ir, description, &plan, url)
+    }
+    /// A file whose window or whose frames' references refkv's output cannot hold (`plan::admit`).
+    fn admit(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        plan::admit(description)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stream in three ranges reads the same within a range, across them and to its end.
+    #[test]
+    fn a_stream_runs_through_its_ranges() {
+        let mut b = Bytes::new(20);
+        b.feed(0, (0..20).collect());
+        let ranges = [(2, 3), (10, 1), (15, 4)]; // 2 3 4 10 15 16 17 18
+        let stream = Stream::new(&b, &ranges);
+        for (k, n, want) in [
+            (0, 2, Some(vec![2, 3])),
+            (2, 1, Some(vec![4])),
+            (2, 3, Some(vec![4, 10, 15])),
+            (3, 2, Some(vec![10, 15])),
+            (4, 4, Some(vec![15, 16, 17, 18])),
+            (5, 4, None),
+            (8, 1, None),
+        ] {
+            assert_eq!(stream.get(k, n), Ok(want), "{k} {n}");
+        }
+        assert_eq!(Stream::new(&b, &[]).get(0, 1), Ok(None));
+    }
+
+    #[test]
+    fn a_streams_bytes_not_held_are_missed() {
+        let mut b = Bytes::new(20);
+        b.feed(0, (0..5).collect());
+        assert_eq!(Stream::new(&b, &[(2, 3), (10, 4)]).get(2, 3), Err(Fail::Miss(10, 2)));
     }
 }

@@ -123,6 +123,21 @@ pub enum Structure {
     },
 }
 
+/// Each of `n` frames' ranges of data, in order, without empty ones: an Extended Offset Table's
+/// (`eot`), or the data of the fragments `bounds` gives it, of the items after the Basic Offset
+/// Table's (the parts before the JPEG color marker).
+pub fn frame_ranges(eot: Option<&[(u64, u64)]>, items: &[(u64, u64, u32)], bounds: &[u64], n: u64) -> Vec<Vec<(u64, u64)>> {
+    if let Some(data) = eot {
+        return data.iter().map(|&r| if r.1 > 0 { vec![r] } else { vec![] }).collect();
+    }
+    let frags = &items[1..];
+    bounds
+        .windows(2)
+        .take(n as usize)
+        .map(|w| frags[w[0] as usize..w[1] as usize].iter().filter(|x| x.2 > 0).map(|&(_, o, m)| (o, m as u64)).collect())
+        .collect()
+}
+
 /// An Extended Offset Table: each frame's (offset, length) of its data, whether their item
 /// headers precede them, and whether bytes between their items are skipped.
 #[derive(Clone, Debug, Serialize)]
