@@ -183,7 +183,7 @@ pub fn set_reads(ir: &Ir, planned: &TiffPlan) -> crate::error::Res<Vec<(u64, u64
 /// The image of the TIFF store run (formats/tiff/spec.md §7.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): as `project`,
 /// its references ranges of the files that hold the planes, `copied` the bytes its windows sample,
-/// which the store run read (by virtual offset and length).
+/// which the store run read (by virtual offset and length, as `set_reads` gives them).
 pub fn project_set(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let axes = &planned.axes;
     let data_type = tiled::data_type(&planned.format)?;

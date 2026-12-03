@@ -2574,7 +2574,7 @@ pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::FileSet;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _: &crate::out::Chunking)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys)
     }
@@ -2593,6 +2593,11 @@ impl crate::layouts::Convention for StoreConvention {
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::tiff::project_set(ir, &plan, url, copied)
+    }
+    /// The bytes the image's windows sample (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>).
+    fn reads(&self, ir: &crate::ir::Ir, description: &description::FileSet, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::project::tiff::set_reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
     }
     fn gives_ome_image(&self) -> bool {
         true

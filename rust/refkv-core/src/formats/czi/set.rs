@@ -146,10 +146,6 @@ impl CziSet {
         }
         let named = named.ok_or_else(|| Error::internal("no named file"))?;
         let facts = SetDescription { named, named_key: self.named_key.clone(), files };
-        // refkv's plan of the image, made here as the file run's `reads` makes it, so that an image
-        // its checks reject is rejected before the run is done (as the TIFF store run's sampled
-        // reads make TIFF's)
-        crate::formats::czi::plan::plan_set(&facts)?;
         let parsed = crate::parse::sans::finish(true, ir, facts, Default::default())?;
         self.finished = Some((parsed.ir, parsed.description));
         Ok(())

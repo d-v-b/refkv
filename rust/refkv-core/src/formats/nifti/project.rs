@@ -116,18 +116,16 @@ fn parts<'a>(ir: &'a Ir, description: &'a Description) -> crate::error::Res<(&'a
     Ok((raw, elements.voxels()))
 }
 
-/// The image file's ranges of the edge chunks a pair's projection copies (§7.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>), of voxels at `vox`,
-/// cut as `chunking` says.
-pub fn copy_ranges(h: &Header, vox: u64, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-    // a pair is not gzipped: only a gzip stream's chunk takes the length
-    Ok(contiguous::copy_reads(&cut(h, (vox, 0), false, chunking)?.chunks).collect())
-}
-
 /// The source's ranges of the edge chunks the projection copies (§7.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>).
 pub fn reads(plan: &Plan) -> Vec<(u64, u64)> {
     contiguous::copy_reads(&plan.chunks).collect()
+}
+
+/// `reads` of a pair, by virtual offset, in the image file (§7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>).
+pub fn store_reads(ir: &Ir, description: &Description, plan: &Plan) -> crate::error::Res<Vec<(u64, u64)>> {
+    contiguous::object_reads(ir, description.elements.voxels(), &plan.chunks)
 }
 
 /// The output of the input `description` describes, as `plan` cuts it.
@@ -299,8 +297,8 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
 /// header-and-image pair (§7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), its
 /// store URL `url`: the single file's, of the image file's voxels, with the header file's URL as its
-/// source's. `copied` holds the edge chunks the store run read, by their (offset, length) in the
-/// image file.
+/// source's. `copied` holds the edge chunks the store run read, by the (virtual offset, length)
+/// `store_reads` gave.
 pub fn store_project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     project(ir, description, plan, url, copied)
 }

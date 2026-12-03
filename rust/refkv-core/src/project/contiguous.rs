@@ -9,6 +9,7 @@
 use crate::error::Error;
 
 use super::{key, Copied};
+use crate::ir::Ir;
 use crate::out::{grid_chunks, payload_size, Chunk, Out, Part};
 use crate::ir::refs::Refs;
 
@@ -54,6 +55,21 @@ pub fn copy_reads(chunks: &[(Vec<u64>, Chunk)]) -> impl Iterator<Item = (u64, u6
         Chunk::Copy(o, n, _) => Some((*o, *n)),
         _ => None,
     })
+}
+
+/// `copy_reads`, as a store run reads them: by virtual offset (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), of chunks whose ranges are
+/// of the object that holds element `e`.
+pub fn object_reads(ir: &Ir, e: u32, chunks: &[(Vec<u64>, Chunk)]) -> crate::error::Res<Vec<(u64, u64)>> {
+    let base = object_base(ir, e)?;
+    Ok(copy_reads(chunks).map(|(o, n)| (base + o, n)).collect())
+}
+
+/// The virtual offset of the object of a store IR that holds element `e`.
+pub fn object_base(ir: &Ir, e: u32) -> crate::error::Res<u64> {
+    let sources = ir.sources();
+    let o = sources.of.get(e as usize).filter(|&&o| o != crate::ir::NONE).ok_or_else(|| Error::internal("an element in no object"))?;
+    Ok(sources.base[*o as usize])
 }
 
 /// The zero padding of a chunk's reference: its literal of zero bytes after its range, as
@@ -123,8 +139,8 @@ pub fn padded(mut parts: Vec<Part>, zeros: &mut Zeros, out: &mut Out) -> crate::
 /// Writes `chunks`: the i-th at the key of each of `prefixes` and `coords` of its coordinates
 /// (`project::key`). A chunk of ranges is a reference, charged to the budget at the first key and
 /// the same ranges, not charged, at the others, its zero padding a range of the output's zero data
-/// source `zeros`; a copied chunk is its bytes of `copied` then its zero padding, and a chunk of
-/// bytes its bytes, at every key.
+/// source `zeros`; a copied chunk is its bytes of `copied` (by virtual offset, in a store run) then
+/// its zero padding, and a chunk of bytes its bytes, at every key.
 pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, copied: &Copied,
             prefixes: &[&str], coords: impl Fn(Vec<u64>) -> Vec<u64>, zeros: &mut Zeros) -> crate::error::Res<()> {
     for (c, chunk) in chunks {
@@ -144,7 +160,7 @@ pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, copied: &Copied,
             // an edge chunk whose padding does not fit in a reference: its bytes, then the padding
             Chunk::Copy(o, len, pad) => {
                 let mut b = copied
-                    .get(&(o, len))
+                    .get(&(refs.base() + o, len))
                     .ok_or_else(|| Error::rejected("a copied chunk's bytes were not read: project a run's IR with the bytes its last batch read"))?
                     .clone();
                 b.resize(b.len() + pad as usize, 0);
@@ -164,7 +180,6 @@ pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, copied: &Copied,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ir::Ir;
 
     /// Two arrays' chunks, written by two calls with one `Zeros`, the first at two keys: each
     /// zero padding is a prefix of the one data source, of the larger padding, at every key; a

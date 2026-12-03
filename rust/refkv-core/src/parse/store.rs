@@ -40,15 +40,9 @@ pub trait StoreParser: Send + Sync {
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
     /// description"), which its layouts read: its format's `formats::Store::Description`.
     fn finish(self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)>;
-    /// The bytes the parser read for the convention's projection apart from what it describes
-    /// (edge chunks it copies, windows it samples), by their (offset, length) in the object that
-    /// holds them, asked before [`StoreParser::finish`]: the projection's `copied`, as a file
-    /// run's [`crate::layouts::Convention::reads`] give a file run's.
-    fn copied(&mut self) -> crate::project::Copied {
-        crate::project::Copied::new()
-    }
     /// The parser's own counts (its batches), which the output's summary holds after the
-    /// projection's members, asked before [`StoreParser::finish`]; null for none.
+    /// projection's members, asked before [`StoreParser::finish`]; null for none. The run adds its
+    /// layouts' batch to `batches`.
     fn counts(&self) -> J {
         J::Null
     }

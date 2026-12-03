@@ -59,7 +59,9 @@ impl<'a> Refs<'a> {
             .map(|&o| (ir.key(o), sources.base[o as usize]));
     }
 
-    fn base(&self) -> u64 {
+    /// The virtual offset of the object the ranges being added are of (`in_object_of`); 0 in a file
+    /// IR, which has none.
+    pub fn base(&self) -> u64 {
         self.object.as_ref().map_or(0, |o| o.1)
     }
 
