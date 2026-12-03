@@ -576,7 +576,7 @@ is a JSON object with these members:
 | `form` | `store` (listed) or `zip` |
 | `profile` | `zarr3` |
 | `candidates` | each candidate ([the convention §2](#2-nodes)), the root first, then by depth and path: `path`, and one of `json`, its `zarr.json` as parsed, as text (its integers and strings as written, its members in order, a repeated key kept); `error`, why it does not parse; or `unread`, why it was not read (empty, too large, or, zipped, of a compression method the profile does not read) |
-| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](source-model.md#a-listed-store)): those read, of the candidates that are not below an array or a node left out ([the convention §2](#2-nodes)), in the order of their paths; none where the root fails ([the convention §3.3](#33-nodes-that-are-not-presented)) |
+| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](source-model.md#a-listed-store)): those read, of the candidates that are not below an array or a node left out ([the convention §2](#2-nodes)), in the order of their paths; none where the root's was not read, does not parse, or fails the checks of its document ([the convention §2](#2-nodes), [§3](#3-arrays)) |
 | `ignored` | the keys the listing, or the zip file's names, ignored ([the convention §5](#5-other-objects)); listed, where there are any |
 
 and, zipped, these:
