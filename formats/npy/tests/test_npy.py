@@ -171,25 +171,30 @@ def test_only_refkvs_output_leaves_out_a_member_at_refkv_source(tmp_path):
     """The parser reads a member `refkv_source.npy` as any other, and refkv's output leaves it out
     (formats/npy/spec.md §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#86-the-description>),
     whether its array can be presented or not."""
-    broken = b"no array"
-    for name, members, read_as, presented in (
-        ("beside", {"a.npy": True, "refkv_source.npy": True}, "refkv_source", ["a"]),
-        ("broken", {"refkv_source.npy": False, "a.npy": True}, "header", ["a"]),
+    f = io.BytesIO()
+    np.save(f, np.arange(3))
+    whole = f.getvalue()
+    for name, held, method, read_as in (
+        ("stored", whole, zipfile.ZIP_STORED, "refkv_source"),
+        ("deflated", whole, zipfile.ZIP_DEFLATED, "refkv_source"),
+        ("broken", b"no array", zipfile.ZIP_STORED, "header"),
+        ("bzip2", whole, zipfile.ZIP_BZIP2, "method"),
     ):
         path = tmp_path / f"{name}.npz"
         with zipfile.ZipFile(path, "w") as z:
-            for member, whole in members.items():
-                f = io.BytesIO()
-                np.save(f, np.arange(3))
-                z.writestr(member, f.getvalue() if whole else broken)
+            z.writestr("refkv_source.npy", held, method)
+            z.writestr("a.npy", whole)
         with build.read(str(path)) as parsed:
             described = mapping(parsed.description)
         by_name = {m["name"]: m for m in map(mapping, sequence(mapping(described["own"])["members"]))}
         member = by_name["refkv_source.npy"]
         assert member.get("path", member.get("reason")) == read_as, name
         out, _, _ = zarrified(path, tmp_path)
-        assert [mapping(a)["path"] for a in sequence(out.summary["arrays"])] == presented, name
+        assert [mapping(a)["path"] for a in sequence(out.summary["arrays"])] == ["a"], name
         assert out.summary["unpresented"] == {"reserved": 1}, name
+        root = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["npy"]["members"][0]
+        assert {k: root.get(k) for k in ("name", "path", "reason", "header")} == {
+            "name": "refkv_source.npy", "path": None, "reason": "reserved", "header": None}, name
         assert "refkv_source/zarr.json" not in out.bytes_entries, name
 
 

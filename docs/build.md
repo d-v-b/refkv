@@ -162,7 +162,10 @@ with read("weights.npz") as p:
 
 A description stops at the bytes of an element: the data type, its byte order and the fill value
 are what the source declares, which a profile's routine reads (`npy_array_type` for an NPY
-header), and the caller gives them. Nothing here asks for refkv's own output. `p.description` is
+header), and the caller gives them. Nothing here asks for refkv's own output. The parser also reads a
+member `refkv_source.npy`, whose path refkv's own output leaves to the source's bytes: a projection that
+adds `source(p)` (below) skips or renames that array, and its `own`
+([npy §8.6](../formats/npy/spec.md#86-the-description)). `p.description` is
 the profile's description of the input, where its parser returns one, and None where it does not
 yet. Each profile that returns one specifies it in its own document, in the section of Part 2
 titled "The description" (`formats/<profile>/spec.md`), and

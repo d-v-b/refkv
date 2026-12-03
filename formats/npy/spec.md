@@ -509,7 +509,7 @@ types, codecs or chunks. It is a JSON object with two members:
 | member | value |
 |---|---|
 | `own` | the root's source metadata ([§5.1](#51-the-root)), but for a member `refkv_source.npy` (below) |
-| `arrays` | the arrays the profile presents, in the output's order: a `.npy` file's one, or a `.npz` archive's presented members in its central directory's order |
+| `arrays` | the arrays the profile presents, and one at `refkv_source` (below), in the output's order: a `.npy` file's one, or a `.npz` archive's presented members in its central directory's order |
 
 and an entry of `arrays` has these:
 
@@ -537,7 +537,10 @@ The parser still decides which members are presented and at which path
 ([§8.3](#83-the-archive)), but for a member `refkv_source.npy`, which it reads as any other: where
 its array can be presented, `own` gives its path and `arrays` has it. The profile's projection
 leaves that array out, and gives the member the reason `reserved` and no header, whatever `own`
-says of it.
+says of it. Another projection that also writes references under `refkv_source` leaves the array
+out too, or puts it elsewhere. [source-model.md](source-model.md) and
+[stored-arrays.md](stored-arrays.md) call an array presented when the parser's `arrays` has it, so
+that one among them.
 
 # Part 3. The convention's general rules
 
