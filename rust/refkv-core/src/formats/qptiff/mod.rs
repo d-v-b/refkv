@@ -17,8 +17,8 @@ pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = crate::formats::tiff::description::Description;
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<crate::formats::tiff::Tiff>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<crate::formats::tiff::Tiff>(size)
     }
 }
 

@@ -75,7 +75,7 @@ pub(crate) use reject;
 /// parser chose (TIFF's `plan_tiff`, or a refinement's `plan`): Err with the parser's rejection,
 /// or the plan's. The plan's JSON names the profile (`profile`) of a refinement's.
 pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
-    use refkv_core::run::step::Step;
+    use refkv_core::parse::step::Step;
     let mut p = refkv_core::formats::tiff::Tiff::new(data.len() as u64);
     loop {
         match p.step()? {

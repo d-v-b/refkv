@@ -606,7 +606,7 @@ impl<'a> Src<'a> {
                 None => 0,
                 Some(id) if Some(id) == o.uuid_texts.get(&k) => 0,
                 Some(id) => {
-                    let key = crate::run::beside::written_key(id.as_bytes(), "", Default::default()).unwrap_or_default();
+                    let key = crate::parse::beside::written_key(id.as_bytes(), "", Default::default()).unwrap_or_default();
                     if key == *own { 0 } else { keys.iter().position(|w| *w == key).map_or(0, |i| i + 1) }
                 }
             };

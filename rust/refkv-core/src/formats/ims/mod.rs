@@ -26,7 +26,7 @@ use crate::formats::hdf5::{self, le, Acc, Fail, Links, R, Target, H5};
 use crate::formats::hdf5::refine::{Reading, Replacement};
 use crate::parsed::Refined;
 use crate::ir::{Ir, NO_INDEX};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, flag, num, text, Rules, Vars};
 use crate::expr::V;
 use crate::infra::text::{is_decimal, utf8_or_latin1};
@@ -891,8 +891,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 8 && &head[..8] == crate::formats::hdf5::SIGNATURE
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Ims>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Ims>(size)
     }
 }
 

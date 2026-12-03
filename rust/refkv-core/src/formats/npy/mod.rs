@@ -28,9 +28,9 @@ use crate::infra::fed::{Fed, Overlap, uint};
 use crate::infra::gz::inflate_prefix;
 use crate::ir::transform::Transform;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, int, num, text};
-use crate::run::sans::{self, Asked};
+use crate::parse::sans::{self, Asked};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use description::{Description, Own, PresentedArray};
 use header::{Dtype, Header};
@@ -650,8 +650,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Npy>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Npy>(size)
     }
 }
 

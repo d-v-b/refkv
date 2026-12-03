@@ -19,7 +19,7 @@ use crate::formats::hdf5::{Fail, Hdf5, R, H5};
 use crate::parsed::Refined;
 use crate::ir::Ir;
 use crate::formats::mp4::Mp4;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, num, text, Rules};
 use serde_json::Value as J;
 use std::collections::HashMap;
@@ -323,7 +323,7 @@ impl crate::Parser for H5jParser {
     fn new(size: u64) -> Self {
         let mut h = Hdf5::new(size);
         // the profile's name
-        h.refining(Refining::Requires(crate::run::Format::H5j.name()));
+        h.refining(Refining::Requires("h5j"));
         H5jParser(h)
     }
     fn step(&mut self) -> crate::error::Res<Step> {
@@ -346,8 +346,8 @@ pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = Description;
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<H5jParser>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<H5jParser>(size)
     }
 }
 

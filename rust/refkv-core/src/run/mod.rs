@@ -2,25 +2,21 @@
 //! loops `poll()` (the requests to make now, concurrently), `complete()` (each
 //! one's bytes and time), until `poll()` gives None; then `finish()`.
 
-pub mod beside;
 pub mod plan;
-pub mod sans;
 pub mod seal;
 pub mod shard;
 pub mod source;
-pub mod step;
 pub mod store;
 
 use crate::error::{Error, Res};
 use crate::ir::Ir;
-use crate::run::step::Step;
+use crate::parse::step::Step;
+use crate::parse::AnyParser;
 use crate::out::Chunking;
 use crate::run::plan::{Planner, Request};
 use crate::layouts::Origin;
-use crate::parsed::{AnyDescription, Description, ParseStats, Parsed};
-use crate::Parser;
+use crate::parsed::{AnyDescription, ParseStats, Parsed};
 use serde_json::Value as J;
-use std::marker::PhantomData;
 use std::sync::Arc;
 
 /// The bytes a file's signatures test, and of what a gzipped file inflates to (spec/zarrify.md §1.2
@@ -55,90 +51,6 @@ impl Format {
                 let inflated = crate::infra::gz::start(head, SNIFF as u64)?;
                 Format::SNIFFED.iter().copied().find(|f| f.file().detect_gzipped(&inflated))
             })
-    }
-}
-
-/// A file run's parser, of any format.
-pub struct AnyParser(Box<dyn Parse>);
-
-/// A parse whose description is held as any format's.
-pub type AnyParsed = Parsed<Box<dyn AnyDescription>>;
-
-/// `Parser`, as a trait object (a run is sent between threads: the Python host releases the GIL).
-trait Parse: Send + Sync {
-    fn step(&mut self) -> crate::error::Res<Step>;
-    fn feed(&mut self, o: u64, b: Vec<u8>);
-    fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed>;
-    fn chosen(&self) -> Option<&'static str>;
-}
-
-impl<P: Parser + Send + Sync> Parse for P {
-    fn step(&mut self) -> crate::error::Res<Step> {
-        Parser::step(self)
-    }
-    fn feed(&mut self, o: u64, b: Vec<u8>) {
-        Parser::feed(self, o, b)
-    }
-    fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed> {
-        Parser::finish(*self).map(Parsed::erase)
-    }
-    fn chosen(&self) -> Option<&'static str> {
-        Parser::chosen(self)
-    }
-}
-
-/// A file run's parser whose description is a `D`: what a format gives (`formats::File::parser`),
-/// of which a run holds an [`AnyParser`].
-pub struct FileParser<D>(Box<dyn Parse>, PhantomData<fn() -> D>);
-
-impl<D: Description> FileParser<D> {
-    /// A parser `P` of a file of `size` bytes.
-    pub fn of<P: Parser<Description = D> + Send + Sync + 'static>(size: u64) -> Self {
-        FileParser(Box::new(P::new(size)), PhantomData)
-    }
-    /// The parser of a format no file run reads, which rejects with `message` and so gives no
-    /// description.
-    pub fn refused(message: &'static str) -> Self {
-        FileParser(Box::new(Refused(message)), PhantomData)
-    }
-    /// The parser, as any format's.
-    pub fn erase(self) -> AnyParser {
-        AnyParser(self.0)
-    }
-}
-
-/// The parser of a format no file run reads: it rejects with its message.
-struct Refused(&'static str);
-
-impl Parse for Refused {
-    fn step(&mut self) -> crate::error::Res<Step> {
-        Err(Error::rejected(self.0))
-    }
-    fn feed(&mut self, _: u64, _: Vec<u8>) {}
-    fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed> {
-        Err(Error::rejected(self.0))
-    }
-    fn chosen(&self) -> Option<&'static str> {
-        None
-    }
-}
-
-impl AnyParser {
-    pub fn new(f: Format, size: u64) -> Self {
-        f.file().parser(size)
-    }
-    pub fn step(&mut self) -> crate::error::Res<Step> {
-        self.0.step()
-    }
-    pub fn feed(&mut self, o: u64, b: Vec<u8>) {
-        self.0.feed(o, b)
-    }
-    pub fn finish(self) -> crate::error::Res<AnyParsed> {
-        self.0.finish()
-    }
-    /// The profile of its format's family the parser chose the file to be (`Parser::chosen`).
-    pub fn chosen(&self) -> Option<&'static str> {
-        self.0.chosen()
     }
 }
 
@@ -181,7 +93,7 @@ impl Run {
     pub fn with_chunking(format: Format, size: u64, remote: bool, concurrency: usize, chunking: Chunking) -> Self {
         Run {
             format,
-            parser: Some(AnyParser::new(format, size)),
+            parser: Some(format.file().parser(size)),
             parsed: None,
             copies: Vec::new(),
             copied: Default::default(),
@@ -500,6 +412,8 @@ fn run_in_memory(format: Format, data: &[u8]) -> Res<Run> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::FileParser;
+    use crate::Parser;
 
     /// A parser that finds, at its first step, that the file names siblings.
     struct NamesSiblings;

@@ -19,9 +19,9 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::infra::text::latin1;
 use crate::ir::transform::Transform;
 use serde_json::{json, Value as J};
@@ -1263,8 +1263,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Fits>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Fits>(size)
     }
 }
 

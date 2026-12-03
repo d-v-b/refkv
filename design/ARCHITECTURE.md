@@ -491,8 +491,9 @@ says what to write in each, in order.
 
 - Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
   formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the headers
-  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4), `src/run/` (a run:
-  the parser driven by the read planner, store runs, seal, shards, sources beside the input),
+  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4), `src/parse/` (what a
+  parser is, of a file or a store, and the names of sources beside the input), `src/run/` (a run: the
+  parser driven by the read planner, store runs, seal, shards),
   `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
   I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
   `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's output), `routines.rs`

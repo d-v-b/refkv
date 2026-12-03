@@ -20,7 +20,7 @@ use crate::error::Error;
 use crate::infra::number::{float_json, int_of};
 use crate::infra::replay::{bad, Acc, Fail, Src, R};
 use crate::ir::{Form, Ir, NO_INDEX};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules};
 use crate::infra::text::text_json;
 use serde_json::Value as J;
@@ -259,7 +259,7 @@ pub struct Hdf4 {
     size: u64,
     src: Src,
     rules: &'static Rules,
-    asked: crate::run::sans::Asked,
+    asked: crate::parse::sans::Asked,
     started: bool,
     found: Option<Found>,
     /// the description of the file (`describe`)
@@ -989,7 +989,7 @@ impl Hdf4 {
             }
         }
         let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;
-        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::run::sans::finish(true, ir, description, self.asked.stats())?;
+        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::parse::sans::finish(true, ir, description, self.asked.stats())?;
         let (arrays, chains, map) = stored::described(&found.descs, &found.dds, &el)?;
         // each dataset's stored array, by the element that keys it, its Vgroup's ref
         let key_of: HashMap<u64, u32> = arrays.iter().map(|a| (ir.nidx[a.element as usize], a.element)).collect();
@@ -1012,8 +1012,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.starts_with(&MAGIC)
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Hdf4>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Hdf4>(size)
     }
 }
 

@@ -33,9 +33,9 @@ use super::walk::{lenient, visit, Emit, Visit};
 use super::{le, Acc, Collection, Dataset, Fail, Index, Layout, Target, CHECKSUM, DEFLATE, FLETCHER32, H5, R, SHUFFLE, UNDEFINED};
 use super::refine::{Extension, Reading, Refining, Replacement};
 use crate::formats::refinements::HDF5 as REFINEMENTS;
-use crate::run::beside::{written_key, Written};
+use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::project::hdf5_nodes::{chunk_parts, ChunkPart};
 use crate::rules::{self, num, Rules, Vars};
 use crate::infra::text::{hex, utf8_or_latin1};
@@ -1237,8 +1237,8 @@ impl crate::formats::File for Profile {
     fn detect_late(&self, head: &[u8]) -> bool {
         super::user_block(head).is_some()
     }
-    fn parser(&self, size: u64) -> crate::run::FileParser<Self::Description> {
-        crate::run::FileParser::of::<Hdf5>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Hdf5>(size)
     }
 }
 

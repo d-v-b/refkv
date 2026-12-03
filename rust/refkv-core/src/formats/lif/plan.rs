@@ -656,7 +656,7 @@ pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {
         if !seen.insert(target) {
             continue;
         }
-        if stack.len() as u32 >= crate::run::beside::MAX_DEPTH {
+        if stack.len() as u32 >= crate::parse::beside::MAX_DEPTH {
             return Err(crate::formats::lif::xlef::depth());
         }
         stack.push((target, 0));
