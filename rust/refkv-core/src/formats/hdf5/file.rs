@@ -31,12 +31,12 @@ use crate::error::Error;
 use super::types::{self, describe, present, values_json, Dt, Field, FieldKind, Kind, Lookup, Present};
 use super::walk::{lenient, visit, Emit, Visit};
 use super::{le, Acc, Collection, Dataset, Fail, Index, Layout, Target, CHECKSUM, DEFLATE, FLETCHER32, H5, R, SHUFFLE, UNDEFINED};
+use super::masks::{stored_chunks, StoredChunk};
 use super::refine::{Extension, Reading, Refining, Replacement};
 use crate::formats::refinements::HDF5 as REFINEMENTS;
 use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
 use crate::parse::step::Step;
-use crate::project::hdf5_nodes::{chunk_parts, ChunkPart};
 use crate::rules::{self, num, Rules, Vars};
 use crate::infra::text::{hex, utf8_or_latin1};
 use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
@@ -549,10 +549,10 @@ impl Hdf5 {
         }
         let ch = self.h.chunks(at, ds, true)?;
         let bytes = super::product(&ds.chunk).saturating_mul(size as u128);
-        let Some(parts) = chunk_parts(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), self.limit("max_storage_bytes")) else { return Ok(()) };
+        let Some(chunks) = stored_chunks(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), self.limit("max_storage_bytes")) else { return Ok(()) };
         let mut acc = Acc::default();
-        for (c, part) in ch.list.iter().zip(parts) {
-            let Some(ChunkPart { stored, wrap: Some(DEFLATE) }) = part else { continue };
+        for (c, chunk) in ch.list.iter().zip(chunks) {
+            let Some(StoredChunk { stored, skipped: Some(DEFLATE) }) = chunk else { continue };
             let idx = super::ravel(&c.0, &ds.grid);
             if self.adlers.contains_key(&(at, idx)) {
                 continue;

@@ -11,6 +11,7 @@ Each description is valid by its JSON Schema, and holds none of the output's dec
 import base64
 import json
 import math
+import re
 import struct
 from pathlib import Path
 from typing import Any
@@ -184,3 +185,7 @@ def test_the_dicom_json_is_pydicoms_reading(path: Path):
                     or (d["trailing"] is not None and t > PIXEL_DATA)):
                 continue
             assert f"{t:08X}" in ours, f"{t:08X}"
+    # a value kept out of the JSON names its bytes relative to the file, none of an output's paths
+    assert "refkv_source" not in json.dumps(model)
+    for uri in re.findall(r'"BulkDataURI": "([^"]*)"', json.dumps(model)):
+        assert re.fullmatch(r"\?offset=[0-9]+&length=[1-9][0-9]*", uri), uri

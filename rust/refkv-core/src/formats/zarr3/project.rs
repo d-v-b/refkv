@@ -84,7 +84,7 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     let zip = planned.form == Form::Zip;
     let mut out = Out::new(url);
     let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
-    let mut arrays: HashMap<String, &super::zarr3_nodes::Grid> = HashMap::new();
+    let mut arrays: HashMap<String, &crate::formats::zarr3::nodes::Grid> = HashMap::new();
     let (mut groups, mut narrays, mut sharded) = (0u64, 0u64, 0u64);
     for n in &planned.nodes {
         let path = n.path.as_str();

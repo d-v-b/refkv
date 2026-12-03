@@ -68,6 +68,20 @@ fn check_zip(path: &Path, data: &[u8], out: &Out, ir: &refkv_core::ir::Ir) {
     assert_source_referenced(out, ir, "zarr3");
 }
 
+/// A node where refkv's hierarchy keeps the source metadata rejects refkv's output alone: the store
+/// is parsed, its documents held.
+#[test]
+fn a_node_at_refkv_source_rejects_the_output_alone() {
+    let files = walk(&fixtures().join("zarr3_reject_objects_collision"));
+    let bytes: Vec<&Vec<u8>> = files.values().collect();
+    let parsed = run_store_parsed(StoreFormat::Zarr3, listing(&files), &|k| bytes[k].clone()).unwrap();
+    let description: &refkv_core::formats::zarr3::description::Description = parsed.description.get().unwrap();
+    assert_eq!(description.documents, ["zarr.json", "refkv_source/x/zarr.json"]);
+    check::check(&parsed.ir).unwrap();
+    assert_eq!(parsed.output("https://data.test/s/", false).err().map(String::from).as_deref(),
+               Some("the node refkv_source is where the store's source metadata goes (refkv_source/)"));
+}
+
 #[test]
 fn the_fixtures_have_their_hierarchies_and_rebuild() {
     let cases = [
