@@ -58,6 +58,12 @@ reads one when it is there and asks for every message's header at once, rather t
 file a message at a time. The index is a hint: every message is read and checked either way, and
 the archive is the same.
 
+## Source metadata
+
+Read [as a store](../../../spec/zarrify.md#18-files-read-as-stores): the GRIB file and every index
+file the run read. The root keeps the counts of messages and fields, the index it used, and each
+field it does not present, with the reason ([grib §5](../spec.md#5-source-metadata)).
+
 ## Supported and not supported
 
 Supported:

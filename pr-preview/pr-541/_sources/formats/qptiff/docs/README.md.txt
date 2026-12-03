@@ -67,6 +67,12 @@ level, `0` the full resolution.
   image's whole XML description, the scan profile included) is read from the
   file itself.
 
+## Source metadata
+
+As for [TIFF](../../tiff/docs/README.md#source-metadata), the whole file is referenced, and the root
+keeps the byte order and BigTIFF flag; the channel names and colors the layout reads are also in
+`omero` ([qptiff §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

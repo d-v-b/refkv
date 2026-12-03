@@ -544,13 +544,19 @@ past a reader’s default bytes per <code class="docutils literal notranslate"><
 axis-aligned with a positive step; otherwise the directions’ lengths (a flipped or oblique
 volume is not rotated, and has no translation), or <code class="docutils literal notranslate"><span class="pre">spacings</span></code>. Units from <code class="docutils literal notranslate"><span class="pre">space</span> <span class="pre">units</span></code> or
 <code class="docutils literal notranslate"><span class="pre">units</span></code> (<code class="docutils literal notranslate"><span class="pre">mm</span></code>, <code class="docutils literal notranslate"><span class="pre">um</span></code>, <code class="docutils literal notranslate"><span class="pre">s</span></code>, …).</p></li>
-<li><p><strong>Header:</strong> every field, as written, every key/value pair (such as a diffusion scan’s
-gradients) and every comment, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.nrrd</span></code>. The header file (and a detached
-header’s data file, where no chunk references it whole) is referenced under
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
 <li><p><strong>omero:</strong> R, G, B (A) channels for an <code class="docutils literal notranslate"><span class="pre">RGB-color</span></code> (<code class="docutils literal notranslate"><span class="pre">RGBA-color</span></code>) axis of <code class="docutils literal notranslate"><span class="pre">uint8</span></code>, or a
 display window from the <code class="docutils literal notranslate"><span class="pre">min</span></code> and <code class="docutils literal notranslate"><span class="pre">max</span></code> fields.</p></li>
 </ul>
+</section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Read <a class="reference internal" href="../../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">as a store</span></a>: the header file, and a detached
+header’s data file. The root keeps every field as written, every key/value pair (such as a diffusion
+scan’s gradients) and every comment, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.nrrd</span></code>, and what the layout derives from
+them (the data type, the encoding, each axis’s image axis, whether the orientation is applied). The
+header file (and a detached header’s data file, where no chunk references it whole) is referenced
+under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. The format’s document says it in full
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">nrrd §5</span></a>).</p>
 </section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
@@ -678,6 +684,7 @@ every header field with pynrrd’s, and
 <li><a class="reference internal" href="#">NRRD</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>
 <li><a class="reference internal" href="#how-it-s-verified">How it’s verified</a></li>

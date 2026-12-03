@@ -54,6 +54,11 @@ array, and an archive with no member to present, are rejected.
 [formats/npy/spec.md §7](../../../formats/npy/spec.md#7-what-the-layout-does-not-express)
 lists what the layout does not express.
 
+## Source metadata
+
+The root keeps a `.npy` file's header, or each `.npz` member's name, compression method and sizes,
+its header, and its path or the reason it is not presented ([npy §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) saves an archive with `np.savez`, zarrifies it, and plots its

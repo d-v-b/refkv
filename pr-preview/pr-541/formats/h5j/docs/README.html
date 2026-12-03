@@ -559,6 +559,12 @@ one monochrome video track in a contiguous dataset of bytes. The HEVC streams
 are lossy against the microscope’s data: the arrays are the decoded stream,
 which is all any H5J reader gives.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the file’s attributes and <code class="docutils literal notranslate"><span class="pre">/Channels</span></code>’s, and each channel with its path or the reason
+it is not presented; each channel’s image keeps its dataset’s attributes, where its MP4 file is, and
+its track’s codec, profile, level, size and sync samples (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">h5j §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/h5j/docs/example.py">example.py</a> zarrifies a FlyLight brain stack from Janelia’s S3
@@ -704,6 +710,7 @@ byte, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/ma
 <li><a class="reference internal" href="#">H5J</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>

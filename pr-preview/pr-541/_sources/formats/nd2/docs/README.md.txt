@@ -53,6 +53,12 @@ each stage position `p` is an image at `<p>/` with one array, `<p>/0`.
   everything else (every chunk, the chunk map, the frames' timestamps) is read
   from the file itself.
 
+## Source metadata
+
+The root keeps the file's signature and its decoded metadata chunks (attributes, experiment, picture
+metadata, text info) that fit its budget. The format's document says it in full
+([nd2 §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

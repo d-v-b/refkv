@@ -583,6 +583,13 @@ orders. <a class="reference internal" href="../spec.html#what-is-not-presented">
 lists them, and design/plans/hdf4.md (<a class="reference external" href="https://github.com/d-v-b/refkv/pull/326">#326</a>) the
 order of the work.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the library version that wrote the file; each group its Vgroup’s ref and class, each
+attribute’s type and count, the members the walk reached again, and those it does not present, with
+the reason. Each dataset’s array keeps its refs, number type, storage, chunk shape and compression,
+and each table its ref, class, fields and record count (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">hdf4 §8</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf4/docs/example.py">example.py</a> zarrifies a MODIS surface reflectance tile from
@@ -734,6 +741,7 @@ thousands of corrupted copies without a panic.</p>
 <li><a class="reference internal" href="#">HDF4 and HDF-EOS2</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>

@@ -61,6 +61,12 @@ picture is kept as its bytes; an ID3v2 tag's frames are not translated.
 [formats/flac/spec.md §7](../../../formats/flac/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
+## Source metadata
+
+The root keeps the stream's parameters, STREAMINFO (with its MD5), the Vorbis comments, the cue
+sheet, the pictures' fields and the tags' fields; each picture's data is an array of bytes under
+`pictures`. The format's document says it in full ([flac §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it, and its cover,

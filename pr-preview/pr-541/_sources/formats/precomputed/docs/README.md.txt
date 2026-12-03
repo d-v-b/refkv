@@ -42,6 +42,12 @@ A Zarr v3 hierarchy whose root is an OME-NGFF 0.5 image, one array per scale, fu
 The layout and its reasons are in
 [formats/precomputed/spec.md](../../../formats/precomputed/spec.md).
 
+## Source metadata
+
+The hierarchy keeps every member of the `info` document, each array's scale, and the scales it does
+not present, with the reason each. The format's document says it in full
+([precomputed §7](../spec.md#7-source-metadata)).
+
 ## Try it
 
 ```bash

@@ -582,6 +582,13 @@ raw data (photon histograms) has no image; its block stays in the file.
 <a class="reference internal" href="../spec.html#what-the-profile-does-not-read"><span class="std std-ref">formats/lif/spec.md §7.5</span></a>
 says so.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the file’s version; each image keeps its element of the XML (its name, its path in
+the file’s tree), its memory block, and every attribute of its dimensions and channels, as text, and
+a tile of a tile scan its stage position. The format’s document says it in full
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">lif §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/lif/docs/example.py">example.py</a> zarrifies a public file and plots it with matplotlib: a tile scan’s
@@ -713,6 +720,7 @@ are neither planar nor interleaved
 <li><a class="reference internal" href="#">LIF</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>
 <li><a class="reference internal" href="#checked-against">Checked against</a></li>
