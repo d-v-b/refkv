@@ -134,7 +134,6 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
         Present::Strings | Present::References => "string".to_string(),
         Present::Records(_) => "records".to_string(),
     };
-
     if name != "uint8" || shape.len() != 1 {
         return Err(format!("a dataset of {name} of shape {}, not bytes of one dimension", json!(shape)));
     }

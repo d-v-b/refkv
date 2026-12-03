@@ -88,7 +88,6 @@ pub fn of(t: &StoredType) -> Res<Dtype> {
                 Ok(Dtype { zarr: json!("uint8"), item, little: None, trailing: Some(*size), fill: json!(0) })
             }
             (Logical::Enum { .. }, s @ StoredType::Int { .. }) => of(s),
-
             _ => Err(Error::rejected("a logical type of no Zarr data type")),
         },
         _ => Err(Error::rejected("a type of no Zarr data type")),
@@ -187,7 +186,6 @@ mod tests {
 
     #[test]
     fn refuses_a_type_not_of_whole_bytes() {
-
         assert_eq!(refused(int(4, false, None)), "a type not of whole bytes");
     }
 

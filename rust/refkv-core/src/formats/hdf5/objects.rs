@@ -56,6 +56,5 @@ pub fn fill_json(dt: &Dt, p: &Present, f: &[u8]) -> Option<J> {
         // level and as an enumeration's or a compound's member alike (formats/hdf5/spec.md §6
         // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
         Present::Typed(_) => types::value_json(dt, f, &NoLookup),
-
     }
 }

@@ -313,7 +313,6 @@ fn value_json(v: i128) -> J {
 
 #[cfg(test)]
 mod tests {
-
     use super::*;
 
     fn int(bits: u64, signed: bool, order: Option<Order>) -> StoredType {
@@ -451,7 +450,6 @@ mod tests {
 
     #[test]
     fn two_members_of_one_name_are_a_problem() {
-
         let byte = |offset| Member { name: "a".into(), offset, of: int(8, false, None) };
         assert_eq!(StoredType::Struct { size: 2, members: vec![byte(0), byte(1)] }.problem().unwrap(), "two members named \"a\"");
     }

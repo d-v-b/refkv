@@ -276,12 +276,42 @@ def h5py_datasets(path: Path) -> list[tuple[StoredArray, h5py.Dataset]]:
     return out
 
 
+def h5_name(b: bytes) -> str:
+    """A name the HDF5 library gives, as the IR reads it: UTF-8, else Latin-1."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("latin-1")
+
+
+def same_declarations(t: StoredType, tid: h5py.h5t.TypeID, at: str) -> None:
+    """What a NumPy dtype does not hold, checked against the HDF5 library's datatype `tid`: an
+    enumeration's members, and a fixed-length string's character set and padding, at any depth."""
+    match t:
+        case EnumType(members, _):
+            names = [h5_name(tid.get_member_name(i)) for i in range(tid.get_nmembers())]
+            assert members == tuple(EnumMember(n, tid.get_member_value(i)) for i, n in enumerate(names)), at
+        case StringType(encoding, end, BytesType(_)):
+            assert encoding == ("ascii", "utf8")[tid.get_cset()], at
+            assert end == ("null_terminated", "null_padded", "space_padded")[tid.get_strpad()], at
+        case StructType(_, members):
+            assert len(members) == tid.get_nmembers(), at
+            for i, m in enumerate(members):
+                same_declarations(m.type, tid.get_member_type(i), f"{at}.{m.name}")
+        case ArrayType(_, of):
+            same_declarations(of, tid.get_super(), at)
+
 
 @pytest.mark.parametrize("path", HDF5, ids=[p.name for p in HDF5])
 def test_hdf5_stored_types_are_h5pys(path):
     """The goal of the stored type for HDF5: from the IR alone, every described dataset's elements
-    are h5py's dtype, read or not. The IR gives none only where h5py's elements are objects:
-    variable-length strings and sequences, and references, alone or in a compound."""
+    are h5py's dtype, read or not, with the members of its enumerations and the character set and
+    padding of its fixed-length strings the library's. The IR gives none where h5py's elements are
+    objects: variable-length strings and sequences, and references, alone or in a compound. Where
+    h5py reads more than the datatype declares, the IR keeps to the declaration, and no fixture has
+    one: an opaque type h5py tags as a datetime is bytes, an enumeration of FALSE and TRUE wider
+    than a byte an `enum`, and a float not IEEE's or an integer of fewer bits than its bytes,
+    which h5py converts, has none."""
     for d, ds in h5py_datasets(path):
         at = f"{path.name}: {ds.name}"
         if ds.dtype.hasobject:
@@ -289,7 +319,7 @@ def test_hdf5_stored_types_are_h5pys(path):
             continue
         assert d.stored_type is not None, at
         assert numpy_dtype(d.stored_type) == ds.dtype, at
-
+        same_declarations(d.stored_type, ds.id.get_type(), at)
 
 
 def document(**changes: object) -> dict:
@@ -439,6 +469,17 @@ def test_refuses_an_unknown_string_end():
     refused(ValueError, r"stored_type\.end: 'exact' is not one of", document(stored_type=t))
 
 
+def test_refuses_an_unknown_string_encoding():
+    t = {"kind": "string", "encoding": "utf16", "end": "null_padded", "storage": {"kind": "bytes", "size": 2}}
+    refused(ValueError, r"stored_type\.encoding: 'utf16' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_enumeration_name_that_is_not_a_string():
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    t = {"kind": "enum", "members": [{"name": 1, "value": 1}], "storage": u8}
+    refused(TypeError, r"stored_type\.members\[0\]\.name", document(stored_type=t))
+
+
 def test_refuses_an_enumeration_value_that_is_not_an_integer():
     u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
     t = {"kind": "enum", "members": [{"name": "A", "value": 1.5}], "storage": u8}
@@ -446,7 +487,6 @@ def test_refuses_an_enumeration_value_that_is_not_an_integer():
 
 
 def test_refuses_an_unknown_time_unit():
-
     t = {"kind": "duration", "unit": "fortnight", "count": 1, "storage": {"kind": "bytes", "size": 8}}
     refused(ValueError, r"stored_type\.unit: 'fortnight' is not one of", document(stored_type=t))
 

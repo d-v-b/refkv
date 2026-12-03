@@ -213,7 +213,6 @@ The logical types, each over its `storage`, the type it lays its meaning on:
 | `complex` | none | an `array` of shape `[2]` of a `float` or an `int` | a complex number: its real part, then its imaginary part |
 | `string` | `encoding`: null (none the source declares), `"ascii"`, `"utf8"` or `"utf32"`; `end`: `"null_padded"`, `"null_terminated"` or `"space_padded"` | `bytes` (`encoding` null, `"ascii"` or `"utf8"`), or an `array` of one axis of unsigned 32-bit `int` (`"utf32"`) | a string of a fixed width: its characters, then zeros to the width (`"null_padded"`), a zero unless they fill it, after which the bytes are not the string's (`"null_terminated"`), or spaces to the width, which are not the string's (`"space_padded"`) |
 | `enum` | `members`, each `{"name": …, "value": v}`, their names unique | an `int` of at most 64 bits, each `v` of its range | one of named values; a value no member names is still the integer's |
-
 | `instant` | `unit`; `count`, at least 1 | a signed `int` of 64 bits | `count` × `unit` from 1970-01-01T00:00:00 UTC, the integer's least value none |
 | `duration` | `unit`; `count`, at least 1 | a signed `int` of 64 bits | a length of `count` × `unit`, the integer's least value none |
 
@@ -438,8 +437,9 @@ list names its objects, once each, none of which holds a description's key or a 
 - **The stored type.** Its bits are `item_bits`, which is then set. An `int` has at least one
   bit, and a byte order exactly when it has more than 8 of whole bytes; a `struct`'s members have
   unique names and end within its size; an `array` has at least one axis; a logical type is over a
-  storage its row of [§2.6](#26-the-stored-type) allows, and an `instant`'s or a `duration`'s unit
-  is one of those listed there; and every type it is made of is so too.
+  storage its row of [§2.6](#26-the-stored-type) allows, an `instant`'s or a `duration`'s unit
+  is one of those listed there, and an `enum`'s members have unique names and values in its
+  integer's range; and every type it is made of is so too.
 - **`unit_parameters`.** None is listed twice. Each names a chain of the description, a codec of
   that chain that appears once there, a parameter the codec's entry allows as a column, and no
   parameter the codec gives itself.

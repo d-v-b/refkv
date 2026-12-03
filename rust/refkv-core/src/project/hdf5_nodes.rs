@@ -668,7 +668,6 @@ pub fn nodes(description: &File) -> crate::error::Res<Nodes> {
                 *counts.entry("arrays").or_default() += 1;
                 let mut attrs = attributes;
                 let (mut data_type, codecs, mut fill, trailing) = array_type(&ds, &p).map_err(|e| e.context(|m| format!("{}: {m}", path(o))))?;
-
                 let mut record_type: Option<(J, J)> = None;
                 let d = ds.d;
                 let storage = &d.storage;

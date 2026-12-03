@@ -466,7 +466,6 @@ def _type(v: JSON, where: str) -> StoredType:
                 mm = _members(mapping(x, at), frozenset({"name", "value"}), at)
                 members.append(EnumMember(string(mm["name"], f"{at}.name"), integer(mm["value"], f"{at}.value")))
             return EnumType(tuple(members), storage)
-
         case "instant":
             return InstantType(_one_of(m["unit"], _UNITS, f"{where}.unit"), _count(m["count"], f"{where}.count", 1),
                                storage)
