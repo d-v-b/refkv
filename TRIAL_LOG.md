@@ -202,3 +202,12 @@ The second round, another fresh agent on both commits, found nothing serious. Wh
 
 The third round, a fresh agent on the second round's fixes alone, found nothing serious: wording, which was fixed.
 roborev's reviews of b46a37357 and fb80d5a77 found nothing.
+
+## CI
+
+The one run, [47074131101](https://github.com/d-v-b/refkv/actions/runs/47074131101), on 9e70872b5: 26 of 32 jobs
+passed, `outputs`, `fixture-compare` and `virtualizarr-parity` among them. The five pytest jobs failed on one test each,
+`test_no_layer_imports_one_above_it` ([python/tests/test_layering.py](python/tests/test_layering.py)), and `ci-ok` with
+them: the writer imported `stored_array` from `refkv.build`, a layer above the formats' modules. The agent had not run
+that test. The next commit imports the same function from `refkv.pipeline.stored`, where it is defined. The agent was
+to start CI once, so no run has checked that commit: the layering tests and the netCDF3 tests passed on it locally.

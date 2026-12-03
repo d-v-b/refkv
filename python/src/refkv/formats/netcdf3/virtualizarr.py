@@ -50,11 +50,11 @@ import base64
 from collections.abc import Mapping
 from typing import Any
 
-from refkv.build import stored_array
 from refkv.errors import Rejected
 from refkv.layouts import dump
 from refkv.layouts.virtualizarr._common import _fill_value_coded, _float32, _int_range, _node_name, _nonfinite
 from refkv.pipeline.read import Parsed
+from refkv.pipeline.stored import stored_array
 from refkv.pipeline.values import Written
 from refkv.routines.coding import hdf5_value
 
