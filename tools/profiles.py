@@ -36,8 +36,9 @@ it by. Everything else is derived from it:
   formats/<name>/demo.html);
 - when the documentation site is built (docs-site/, `just docs`), the cross-format blocks of the
   documents, where the profiles' own documents come together: the profile tables of
-  spec/zarrify.md, spec/conventions.md and docs/zarrify/README.md, each format's stored arrays
-  and the index of the profiles that return a description, each between a pair of marker
+  spec/zarrify.md, spec/conventions.md and docs/zarrify/README.md, each format's stored arrays,
+  the index of the profiles that return a description and the list of where each format's source
+  metadata is, each between a pair of marker
   comments (`<!-- profiles:<block> -->` and `<!-- /profiles -->`), rendered by
   tools/blocks.py and never committed, so that a format's own files are all that adding it
   edits;

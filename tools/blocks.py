@@ -37,6 +37,9 @@ ROOT = paths.ROOT
 BLOCK = re.compile(r"(<!-- profiles:([\w-]+) -->\n)(.*?)(\n[ \t]*<!-- /profiles -->)", re.DOTALL)
 # a format document's section titled "The description" (python/tests/test_description_documented.py)
 DESCRIPTION = re.compile(r"^#{2,4} ([\d.]+ The description)$", re.MULTILINE)
+# a format document's section on its source metadata, of its Part 1, and a user's README's
+SOURCE_METADATA = re.compile(r"^## ((\d+)\. Source metadata)$", re.MULTILINE)
+README_SOURCE_METADATA = re.compile(r"^## Source metadata$", re.MULTILINE)
 # a format document's part of the convention's general rules (docs/contributing/format-documents.md §1)
 GENERAL = re.compile(r"^# Part \d\. The convention's general rules$", re.MULTILINE)
 # a shared type's anchor, and the name a document gives it there
@@ -169,6 +172,22 @@ def descriptions(entries: list[dict], link: Link) -> str:
     return ";\n".join(items) + "."
 
 
+def source_metadata(entries: list[dict], link: Link) -> str:
+    """Each profile's section on its source metadata, and its user's README's where it has one."""
+    items = []
+    for e in profiles.profiles(entries):
+        doc = document(e)
+        m = SOURCE_METADATA.search((ROOT / doc).read_text(encoding="utf-8"))
+        if m is None:
+            raise ValueError(f"{e['name']}: {doc} has no section titled 'Source metadata'")
+        item = f"- {e['title']}: [{e['name']}.md §{m.group(2)}]({link(f'{doc}#{profiles.slug(m.group(1))}')})"
+        readme = f"{paths.template('docs', e['name'])}/README.md"
+        if (ROOT / readme).is_file() and README_SOURCE_METADATA.search((ROOT / readme).read_text(encoding="utf-8")):
+            item += f", and in short, [its README]({link(f'{readme}#source-metadata')})"
+        items.append(item)
+    return ";\n".join(items) + "."
+
+
 def general(e: dict) -> tuple[str, str]:
     """A document's path, and its part of the general rules (docs/contributing/format-documents.md §1)."""
     doc = document(e)
@@ -234,6 +253,7 @@ RENDERERS: dict[str, Callable[[list[dict], Link], str]] = {
     "docs-table": docs_table,
     "stored-arrays": stored_arrays,
     "descriptions": descriptions,
+    "source-metadata": source_metadata,
     "shared-types": shared_types,
 }
 

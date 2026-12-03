@@ -50,6 +50,13 @@ A Zarr v3 hierarchy with a node at the path of every N5 group and dataset.
   translations, the COSEM C-order transforms reversed onto N5's dimension
   order; each level array gets `dimension_names`.
 
+## Source metadata
+
+Each node keeps its own attributes and the layout members its `zarr.json` does not reproduce, as
+`{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other object
+that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+document says it in full ([n5 §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public store and plots it with matplotlib. Its

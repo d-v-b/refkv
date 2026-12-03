@@ -51,13 +51,8 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
 - **Translation:** the header's `origin` (angstroms), for a volume, when it
   is finite and not all zero. IMOD's older files store the origin with the
   opposite sign and say so with IMOD's stamp and flags, so those volumes are
-  placed at `-origin`; `header` keeps the stored value. An image's origin is a
+  placed at `-origin`; `refkv_zarrified.mrc.header` keeps the stored value. An image's origin is a
   phase origin in pixels and is not applied.
-- **Header:** every field of the MRC header, under
-  `refkv_zarrified.mrc.header`, with the kind of file, the data type,
-  whether the axis map was applied and the voxel size beside it. The archive
-  references the whole file at `refkv_source/file`, so anything else (the
-  extended header, any bytes after the values) is read from the file itself.
 - **omero:** a display window from `dmin` and `dmax`.
 - **A dataset for xarray:** the same values again under `dataset/`, as a
   group xarray opens directly: the data variable `data` with the
@@ -76,6 +71,16 @@ stack's index (micrographs or particles, not z-slices; volumes, not time
 points) are recorded in the header or left in the file, but not in the layout.
 [formats/mrc/spec.md §7](../../../formats/mrc/spec.md#7-what-the-layout-does-not-express)
 lists them.
+
+## Source metadata
+
+The root keeps every field of the MRC header, under `refkv_zarrified.mrc.header`, with the kind of
+file, the data type, whether the axis map was applied and the voxel size beside it. The archive
+references the whole file at `refkv_source/file`, so anything else (the extended header, any bytes
+after the values) is read from the file itself. The archive also holds the file as a dataset for
+xarray under `dataset/`, declared by its own convention
+([conventions §9](../../../spec/conventions.md#9-dataset-layouts)). The format's document says it in
+full ([mrc §5](../spec.md#5-source-metadata)).
 
 ## Try it
 
