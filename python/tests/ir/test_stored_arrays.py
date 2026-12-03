@@ -5,10 +5,12 @@ read through the Arrow PyCapsule interface; the reader's reading of every form o
 and one test per form it refuses."""
 
 import ast
+import contextlib
 import io
 import json
 import struct
 import zipfile
+from collections.abc import Generator
 from dataclasses import replace
 from pathlib import Path
 
@@ -255,25 +257,35 @@ def test_npy_stored_types_are_numpys(path):
         assert numpy_dtype(d.stored_type) == dtype, d.path
 
 
-def h5py_datasets(path: Path) -> list[tuple[StoredArray, h5py.Dataset]]:
-    """Each description of an HDF5 file's datasets with the dataset h5py opens: the description of
-    the object the parser listed `k`th, by its element's path `objects/<k>`, is of the object at
-    the path the description gives it. A file that names siblings is read as a store, whose
-    description holds each file's by key, the key its elements' paths start with."""
+def latin1_name(s: str) -> str:
+    """A link name the description gives as Latin-1 text, as h5py gives it: its bytes kept as
+    surrogates."""
+    return s.encode("latin-1").decode("utf-8", "surrogateescape")
+
+
+@contextlib.contextmanager
+def h5py_datasets(path: Path) -> Generator[list[tuple[StoredArray, h5py.Dataset]]]:
+    """Each description of an HDF5 file's datasets with the dataset h5py opens, its files open
+    while the context lasts: the description of the object the parser listed `k`th, by its
+    element's path `objects/<k>`, is of the object at the path the description gives it. A file
+    that names siblings is read as a store, whose description holds each file's by key, the key
+    its elements' paths start with."""
     with build_read(path) as parsed:
         description = parsed.description
         stored = parsed.ir.stored_arrays()
         paths_of = [(a, parsed.ir.path(a.element)) for a in stored.arrays]
     assert isinstance(description, dict)
-    out = []
-    for a, at in paths_of:
-        key, k = at.rsplit("/objects/", 1) if "files" in description else (None, at.removeprefix("objects/"))
-        objects = (description if key is None else description["files"][key])["objects"]
-        name = "/".join(s if isinstance(s, str) else s["latin1"].encode("latin-1").decode("utf-8", "surrogateescape")
-                        for s in objects[int(k)]["segments"])
-        f = h5py.File(path if key is None else path.parent / key, "r")
-        out.append((a, f[name.encode("utf-8", "surrogateescape")]))
-    return out
+    with contextlib.ExitStack() as stack:
+        files: dict[str | None, h5py.File] = {}
+        out = []
+        for a, at in paths_of:
+            key, k = at.rsplit("/objects/", 1) if "files" in description else (None, at.removeprefix("objects/"))
+            objects = (description if key is None else description["files"][key])["objects"]
+            name = "/".join(s if isinstance(s, str) else latin1_name(s["latin1"]) for s in objects[int(k)]["segments"])
+            if key not in files:
+                files[key] = stack.enter_context(h5py.File(path if key is None else path.parent / key, "r"))
+            out.append((a, files[key][name.encode("utf-8", "surrogateescape")]))
+        yield out
 
 
 def h5_name(b: bytes) -> str:
@@ -285,21 +297,36 @@ def h5_name(b: bytes) -> str:
 
 
 def same_declarations(t: StoredType, tid: h5py.h5t.TypeID, at: str) -> None:
-    """What a NumPy dtype does not hold, checked against the HDF5 library's datatype `tid`: an
-    enumeration's members, and a fixed-length string's character set and padding, at any depth."""
-    match t:
-        case EnumType(members, _):
-            names = [h5_name(tid.get_member_name(i)) for i in range(tid.get_nmembers())]
-            assert members == tuple(EnumMember(n, tid.get_member_value(i)) for i, n in enumerate(names)), at
-        case StringType(encoding, end, BytesType(_)):
-            assert encoding == ("ascii", "utf8")[tid.get_cset()], at
-            assert end == ("null_terminated", "null_padded", "space_padded")[tid.get_strpad()], at
-        case StructType(_, members):
-            assert len(members) == tid.get_nmembers(), at
-            for i, m in enumerate(members):
-                same_declarations(m.type, tid.get_member_type(i), f"{at}.{m.name}")
-        case ArrayType(_, of):
-            same_declarations(of, tid.get_super(), at)
+    """What a NumPy dtype does not hold, checked against the HDF5 library's datatype `tid`, by its
+    class, so that a declaration the IR drops shows, at any depth: an enumeration is an `enum` of
+    its members, a `bool` where it is one byte of exactly FALSE = 0 and TRUE = 1, or its integer
+    where two of its names read alike; a fixed-length string is a `string` of its character set
+    and padding."""
+    cls = tid.get_class()
+    if cls == h5py.h5t.ENUM:
+        names = [h5_name(tid.get_member_name(i)) for i in range(tid.get_nmembers())]
+        members = tuple(EnumMember(n, tid.get_member_value(i)) for i, n in enumerate(names))
+        if len(set(names)) < len(names):
+            assert isinstance(t, IntType), at
+        elif isinstance(t, BoolType):
+            assert tid.get_size() == 1, at
+            assert sorted(members, key=lambda m: m.name) == [EnumMember("FALSE", 0), EnumMember("TRUE", 1)], at
+        else:
+            assert isinstance(t, EnumType), at
+            assert t.members == members, at
+    elif cls == h5py.h5t.STRING:
+        assert isinstance(t, StringType), at
+        assert isinstance(t.storage, BytesType), at
+        assert t.encoding == ("ascii", "utf8")[tid.get_cset()], at
+        assert t.end == ("null_terminated", "null_padded", "space_padded")[tid.get_strpad()], at
+    elif cls == h5py.h5t.COMPOUND:
+        assert isinstance(t, StructType), at
+        assert len(t.members) == tid.get_nmembers(), at
+        for i, m in enumerate(t.members):
+            same_declarations(m.type, tid.get_member_type(i), f"{at}.{m.name}")
+    elif cls == h5py.h5t.ARRAY:
+        assert isinstance(t, ArrayType), at
+        same_declarations(t.of, tid.get_super(), at)
 
 
 @pytest.mark.parametrize("path", HDF5, ids=[p.name for p in HDF5])
@@ -310,16 +337,18 @@ def test_hdf5_stored_types_are_h5pys(path):
     objects: variable-length strings and sequences, and references, alone or in a compound. Where
     h5py reads more than the datatype declares, the IR keeps to the declaration, and no fixture has
     one: an opaque type h5py tags as a datetime is bytes, an enumeration of FALSE and TRUE wider
-    than a byte an `enum`, and a float not IEEE's or an integer of fewer bits than its bytes,
-    which h5py converts, has none."""
-    for d, ds in h5py_datasets(path):
-        at = f"{path.name}: {ds.name}"
-        if ds.dtype.hasobject:
-            assert d.stored_type is None, at
-            continue
-        assert d.stored_type is not None, at
-        assert numpy_dtype(d.stored_type) == ds.dtype, at
-        same_declarations(d.stored_type, ds.id.get_type(), at)
+    than a byte an `enum`, a compound of two floats h5py reads as a complex number (its members
+    named `r` and `i`) a `struct`, and a float not IEEE's or an integer of fewer bits than its
+    bytes, which h5py converts, has none."""
+    with h5py_datasets(path) as datasets:
+        for d, ds in datasets:
+            at = f"{path.name}: {ds.name}"
+            if ds.dtype.hasobject:
+                assert d.stored_type is None, at
+                continue
+            assert d.stored_type is not None, at
+            assert numpy_dtype(d.stored_type) == ds.dtype, at
+            same_declarations(d.stored_type, ds.id.get_type(), at)
 
 
 def document(**changes: object) -> dict:

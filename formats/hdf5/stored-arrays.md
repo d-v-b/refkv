@@ -25,17 +25,19 @@ attribute's value is not described yet.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
   the type of the datatype the first declaration holds, where `item_bits` is given: an integer
   or bitfield of all its bits, an `int` (a bitfield unsigned); an IEEE float, a `float`; an
-  opaque type, `bytes` (h5py's datetimes, opaque types it tags `NUMPY:<M8…`, included); a
-  fixed-length string, a `string` over `bytes` of its character set (`ascii` or `utf8`) and
-  padding (`null_terminated`, `null_padded` or `space_padded`); an enumeration of a 1-byte
-  integer whose members are exactly `FALSE = 0` and `TRUE = 1`, a `bool` (h5py reads such an
-  enumeration of any size as a boolean; a wider one is an `enum` here); another enumeration of an
-  integer, an `enum` of its members' names and values; a compound, a `struct` of its members in
-  the order the datatype lists them; an array, an `array`. A dataset has none where its
-  datatype, or a part of it, is of another kind (a time, a reference, a variable-length type, a
-  float not IEEE's), is an integer or bitfield of fewer bits than its bytes', or has a compound
-  member's name that is not UTF-8 (an enumeration's is read as Latin-1), two members of one name,
-  a padding or character set the format reserves, or parts that do not fill its size as it says.
+  opaque type, `bytes`; a fixed-length string, a `string` over `bytes` of its character set
+  (`ascii` or `utf8`) and padding (`null_terminated`, `null_padded` or `space_padded`); an
+  enumeration of a 1-byte integer whose members are exactly `FALSE = 0` and `TRUE = 1`, a
+  `bool`; another enumeration of an integer of at most 8 bytes, an `enum` of its members' names
+  (one not UTF-8 read as Latin-1) and values, or that integer where two names read alike; a
+  compound, a `struct` of its members in the order the datatype lists them; an array, an
+  `array`. A dataset has none where its datatype, or a part of it, is of another kind (a time, a
+  reference, a variable-length type, a float not IEEE's), is an integer or bitfield of fewer bits
+  than its bytes', or has a compound member's name that is not UTF-8, two compound members of one
+  name, a padding or character set the format reserves, or parts whose sizes disagree with the
+  datatype's. The type is the datatype's declaration where h5py reads more into it: h5py's
+  datetimes (an opaque type it tags `NUMPY:<M8…`) are `bytes`, its booleans wider than a byte an
+  `enum`, and its complex numbers (a compound of two floats named `r` and `i`) a `struct`.
 - **A chunked dataset** whose chunk index and filter pipeline the parser read has the grid of its
   chunk shape, `Each` on every axis, under `full`, and one chain: its filter pipeline's codecs
   ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)), in the pipeline's order. A filter the list has no name for, or whose

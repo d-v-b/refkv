@@ -205,11 +205,14 @@ pub fn plain(dt: &Dt) -> bool {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): an integer
 /// or bitfield of all its bits, an integer; an IEEE float, a float; an opaque type, bytes; a
 /// fixed-length string, a string over bytes, of its character set and padding; h5py's `bool`, a
-/// bool; another enumeration of an integer, an enum; a compound, a struct of its members in the
+/// bool; another enumeration of an integer, an enum, or that integer where two of its names are
+/// alike as read (the model holds no names twice); a compound, a struct of its members in the
 /// order the datatype lists them; an array, an array. None for a type the model has no form of:
 /// an integer or bitfield of fewer bits than its bytes', a float not IEEE's, a time, a reference,
 /// a variable-length type, a string of a padding or character set the format reserves, a compound
-/// member's name that is not UTF-8, or a datatype whose parts do not fill its size as it says. An enumeration's name that is not UTF-8 is read as Latin-1, as
+/// member's name that is not UTF-8, two compound members of one name, or parts whose sizes
+/// disagree with the datatype's (an enumeration's base, an array's elements, a member past its
+/// compound's end). An enumeration's name that is not UTF-8 is read as Latin-1, as
 /// `describe` reads it.
 pub fn stored_type(dt: &Dt) -> Option<StoredType> {
     let t = typed(dt)?;
@@ -257,10 +260,15 @@ fn typed(dt: &Dt) -> Option<StoredType> {
             if base.size > 8 {
                 return None;
             }
-            let members = members
+            let members: Vec<EnumMember> = members
                 .iter()
                 .map(|(name, v)| EnumMember { name: crate::infra::text::utf8_or_latin1(name), value: int_of(v, *big, *signed) })
                 .collect();
+            // names the model cannot hold, two of them alike as read: the integer they name
+            let mut names = std::collections::HashSet::new();
+            if !members.iter().all(|m| names.insert(m.name.as_str())) {
+                return Some(storage);
+            }
             StoredType::Logical { logical: Logical::Enum { members }, storage: Box::new(storage) }
         }
         Kind::Compound(members) => StoredType::Struct {
@@ -777,6 +785,22 @@ mod tests {
     #[test]
     fn an_enumeration_of_another_size_than_its_bases_has_no_stored_type() {
         assert!(untyped(&enumeration(2, int(1, false), &[0])));
+    }
+
+    #[test]
+    fn a_compound_with_a_reference_member_has_no_stored_type() {
+        assert!(untyped(&compound(12, &[(b"i\0\0\0\0\0\0\0", 0, int(4, true)), (b"r\0\0\0\0\0\0\0", 4, head(7, 0, 8))])));
+    }
+
+    /// An enumeration whose names read alike, one UTF-8 and one Latin-1 (`é`), is its integer: the
+    /// model holds no name twice.
+    #[test]
+    fn an_enumeration_of_names_alike_as_read_is_its_integer() {
+        let mut e = head(8, 2, 1);
+        e.extend(int(1, false));
+        e.extend_from_slice(b"\xc3\xa9\0\0\0\0\0\0\xe9\0\0\0\0\0\0\0");
+        e.extend_from_slice(&[0, 1]);
+        assert_eq!(stored_type(&parse(&e).unwrap()), Some(st_int(8, false)));
     }
 
     #[test]

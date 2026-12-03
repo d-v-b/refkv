@@ -437,6 +437,12 @@ mod tests {
     }
 
     #[test]
+    fn an_enumeration_over_an_integer_past_64_bits_is_a_problem() {
+        let t = over(Logical::Enum { members: vec![] }, int(128, false, Some(Order::Little)));
+        assert_eq!(t.problem().unwrap(), "an enum over int");
+    }
+
+    #[test]
     fn an_enumerations_value_past_its_integer_is_a_problem() {
         let t = over(Logical::Enum { members: vec![enum_member("A", 128)] }, int(8, true, None));
         assert_eq!(t.problem().unwrap(), "its member \"A\" of 128, past its integer");
