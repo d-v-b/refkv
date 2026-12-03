@@ -10,7 +10,7 @@ use crate::error::Error;
 use super::mp4::{codec_of, grid_lengths, stream_codec, video_chunk, video_chunks};
 use crate::formats::h5j::coded;
 use crate::formats::h5j::description::Channel;
-use crate::formats::hdf5::description::File;
+use crate::formats::hdf5::description::{Description, File};
 use crate::formats::mp4::coding::{pts_of, sync_of, Coding};
 use crate::formats::mp4::description::{Brand, Track};
 use crate::ir::Ir;
@@ -204,6 +204,21 @@ pub fn project(ir: &Ir, h: &Plan, url: &str) -> crate::error::Res<Out> {
     let skipped: Vec<J> = channels.iter().filter_map(|c| Some(json!({"name": c.name, "reason": c.reason.as_ref()?}))).collect();
     out.summary = json!({"channels": summary, "skipped": skipped});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description.file()?, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
 }
 
 #[cfg(test)]

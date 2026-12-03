@@ -190,3 +190,34 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     }
     Ok(out)
 }
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::zarr3_nodes::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = crate::project::zarr3_nodes::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+}

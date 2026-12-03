@@ -1268,24 +1268,6 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::fits::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::fits::plan(ir, description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::fits::project(ir, description, plan, url, copied)
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::fits::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

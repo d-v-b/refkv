@@ -461,11 +461,6 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   - a `pub struct Profile`, the format, implementing `formats::File` (`src/formats/mod.rs`), what
     refkv reads: the parser's `Description` of the source, `detect` and `parser`, and optionally
     `whole`;
-  - a `pub struct Convention`, refkv's convention of it, implementing `layouts::Convention`
-    (`src/layouts/mod.rs`), what refkv writes: the same `Description`, refkv's `Plan` of the
-    source, `plan` and `write` (from the IR, the description and the run's `out::Chunking`), and
-    optionally `admit` (a source the convention refuses before the run is done), `reads` and
-    `summary_counts`;
   - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`, which gives a
     `parsed::Parsed` (the IR, the description and the parser's `ParseStats`);
 - `description.rs`, the description: Rust types deriving `Serialize`, which the parser builds and
@@ -474,7 +469,12 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   projection read; a value the output only copies as source metadata may stay a
   `serde_json::Value`;
 - `project.rs`, the projection to the Zarr layout (which `build.rs` mounts as
-  `crate::project::<m>`, beside the projections' shared helpers in `src/project/`);
+  `crate::project::<m>`, beside the projections' shared helpers in `src/project/`), with a
+  `pub struct Convention`, refkv's convention of the format, implementing `layouts::Convention`
+  (`src/layouts/mod.rs`), what refkv writes: the same `Description`, refkv's `Plan` of the
+  source, `plan` and `write` (from the IR, the description and the run's `out::Chunking`), and
+  optionally `admit` (a source the convention refuses before the run is done), `reads` and
+  `summary_counts`. The parser's modules use none of it;
 - `stored.rs`, which builds the stored-array descriptions, their codec
   chains and the chunk map from what the parser reached. The parser's `finish`
   passes them to `Ir::describe` once its IR is finished
@@ -572,8 +572,8 @@ rejection names it and `section` is the anchor of the section of the profile's d
 The documentation site lists it in the table of [zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores). Then
 add to `src/formats/<m>/mod.rs`, which the `StoreFormat` that `build.rs` generates names, a
 `pub struct Store`, the format, implementing `formats::Store` (its `Description` and
-`parser(ir, objects, keys)`), and a `pub struct StoreConvention`, refkv's convention of it,
-implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
+`parser(ir, objects, keys)`), and to `src/formats/<m>/project.rs` a `pub struct StoreConvention`,
+refkv's convention of it, implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
 `write(ir, description, url, copied, chunking)`), as a file profile's `Convention` does.
 
 `chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a projection
@@ -689,17 +689,17 @@ A store's source is a listing of objects, not one byte stream
 `store`, or `both` when it has a file form too, and the generated classes follow:
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
-In the core, and in place of
-[§5.2](#52-the-rust-core)'s `formats::File`, add:
+In the core, and for kind `store` in place of
+[§5.2](#52-the-rust-core)'s `formats::File` and its `Convention`, add:
 
 - a type implementing `StoreParser` (`rust/refkv-core/src/parse/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
-  `StoreFormat` that `build.rs` generates, and `Store` and `StoreConvention` in `src/formats/<m>/mod.rs`
+  `StoreFormat` that `build.rs` generates, and `Store` in `src/formats/<m>/mod.rs`
   ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
   store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
   `suffix`, which a key at any depth that ends in it chooses it by;
-- the projection in `src/formats/<m>/project.rs`, which `StoreConvention::write` calls.
+- the projection in `src/formats/<m>/project.rs`, with the `StoreConvention` whose `write` calls it.
 
 Decide what each object is in the IR
 ([design/IR.md §4](../../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,

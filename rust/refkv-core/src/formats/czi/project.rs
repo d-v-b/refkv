@@ -12,7 +12,7 @@ use crate::error::Error;
 use super::{along, key};
 use crate::formats::czi::coding::{pixel_type, JPEG, JPEGXR, LJPEG, LZW, UNCOMPRESSED, ZSTD0, ZSTD1};
 use crate::formats::czi::cxml;
-use crate::formats::czi::description::SetDescription;
+use crate::formats::czi::description::{Description, SetDescription};
 use crate::formats::czi::plan::{Band, Cell, Plan};
 use crate::ir::Ir;
 use crate::out::{bioformats2raw, bytes_codec, declare_array, declared_group, image_ome, item_size, metadata_group, omero_channel, omero_json, omero_window, rectilinear_array_json, transpose_codec, Out, Part, RGBA};
@@ -269,4 +269,43 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
 /// The projection of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_project(ir: &Ir, description: &SetDescription, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
     project_set(ir, &crate::formats::czi::plan::plan_set(description)?, url)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::formats::czi::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::czi::plan::Plan> {
+        crate::formats::czi::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+    /// An image refkv's plan's checks reject (`czi::plan`), before the run is done.
+    fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::czi::description::SetDescription;
+    type Plan = crate::formats::czi::plan::Plan;
+    fn plan(&self, _: &Ir, description: &crate::formats::czi::description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::czi::plan::Plan> {
+        crate::formats::czi::plan::plan_set(description)
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::czi::description::SetDescription, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project_set(ir, &plan, url)
+    }
+    /// An image refkv's plan's checks reject (`czi::plan`), before the run is done.
+    fn admit(&self, ir: &Ir, description: &crate::formats::czi::description::SetDescription, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    }
 }

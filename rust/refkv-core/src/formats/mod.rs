@@ -6,12 +6,12 @@
 //! `crate::project::<m>` beside the projections' shared helpers.
 //!
 //! A format is what refkv reads: [`File`] for a format whose input is a file (its module's
-//! `Profile`), [`Store`] for one whose input is a store, or a file with its siblings (its
-//! `Store`). What refkv writes of what it read is a layout's ([`crate::layouts`]): refkv's
-//! convention of the format is its module's `Convention` (and `StoreConvention`), a
-//! [`crate::layouts::Convention`]. A layout of the registry (kind `layout`) is not a format, but
-//! has its home here too, as every entry of the registry does: its module declares the layout
-//! (`Layout`, a [`crate::layouts::Beside`]).
+//! `Profile`), [`Store`] for one whose input is a store, or a file with its siblings (its `Store`).
+//! What refkv writes of what it read is a layout's ([`crate::layouts`]): refkv's convention of the
+//! format is its projection's `Convention` (and `StoreConvention`), a
+//! [`crate::layouts::Convention`] in its `project.rs`, which no parser uses. A layout of the
+//! registry (kind `layout`) is not a format, but has its home here too, as every entry of the
+//! registry does: its module declares the layout (`Layout`, a [`crate::layouts::Beside`]).
 
 use crate::ir::Ir;
 use crate::parsed::Description;
@@ -109,25 +109,4 @@ impl<P: Store> AnyStore for P {
     fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>> {
         Store::parser(self, ir, objects, keys)
     }
-}
-
-/// Compiles only when the format `P` and the convention `C` of it take one description type: a
-/// layout reads what the format declares its parser gives. build.rs asserts it of each format.
-/// (That the parser gives it is the type of `File::parser`.)
-#[allow(dead_code)]
-pub(crate) const fn same_description<P, C>()
-where
-    P: File,
-    C: crate::layouts::Convention<Description = P::Description>,
-{
-}
-
-/// [`same_description`], of a store format. (That a store's parser gives what its format declares
-/// is not checked: `Store::parser` erases it.)
-#[allow(dead_code)]
-pub(crate) const fn same_store_description<P, C>()
-where
-    P: Store,
-    C: crate::layouts::Convention<Description = P::Description>,
-{
 }

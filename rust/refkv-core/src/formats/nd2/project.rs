@@ -413,6 +413,21 @@ pub fn project(ir: &Ir, description: &Description, p: &Plan, url: &str) -> crate
     Ok(out)
 }
 
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::formats::nd2::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::nd2::plan::Plan> {
+        crate::formats::nd2::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

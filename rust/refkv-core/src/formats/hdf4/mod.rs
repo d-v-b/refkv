@@ -1017,25 +1017,6 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = crate::project::hdf4::Plan;
-    fn plan(&self, _: &Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::hdf4::plan(description)
-    }
-    fn write(&self, ir: &Ir, description: &description::Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::hdf4::project(ir, &plan, url)
-    }
-    /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
-        &[crate::parsed::Count::Rounds]
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

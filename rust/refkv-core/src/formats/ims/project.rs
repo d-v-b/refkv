@@ -13,7 +13,7 @@ use super::{along, key};
 use crate::formats::ims::description::{Channel, Datatype, Description};
 use crate::formats::hdf5;
 use crate::ir::Ir;
-use crate::formats::ims::{decimals, integer, jf, length_unit, timestamp, unit_rgb, WS};
+use crate::formats::ims::{decimals, integer, jf, length_unit, own, timestamp, unit_rgb, WS};
 use crate::out::{array_json, image_ome, omero_channel, omero_json, omero_window, root_json, Out, Part};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
@@ -275,4 +275,22 @@ pub fn project(ir: &Ir, description: &Description, planned: Plan, url: &str) -> 
     summary["chunks"] = json!(count);
     out.summary = summary;
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = crate::formats::hdf5::description::Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(plan(own(description)?))
+    }
+    fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, own(description)?, plan, url)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
 }

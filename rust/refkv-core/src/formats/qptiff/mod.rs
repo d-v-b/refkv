@@ -22,27 +22,6 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = crate::formats::tiff::description::Description;
-    type Plan = plan::QptiffPlan;
-    fn plan(&self, _: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        plan::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::qptiff::project(ir, &plan, url, copied)
-    }
-    fn reads(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::qptiff::reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
-    }
-    fn gives_ome_image(&self) -> bool {
-        true
-    }
-}
-
 /// What a `PerkinElmer-QPI-ImageDescription` says (`qpi_description`): the root element's direct
 /// children ImageType, Name, Color and SlideID (the first of each), references decoded and
 /// white space trimmed.

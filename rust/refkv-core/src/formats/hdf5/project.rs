@@ -576,6 +576,46 @@ pub fn store_project(ir: &Ir, description: &Store, url: &str, _copied: &super::C
     project_store(ir, description, url)
 }
 
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::hdf5::description::Store;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`), the plan of each file, are made
+    /// by `write` itself: a layout reads them as JSON (`hierarchy`).
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &crate::formats::hdf5::description::Store, _: &Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::hdf5::description::Store, url: &str, copied: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        store_project(ir, description, url, copied, chunking)
+    }
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
+    /// `write` itself: a layout reads them as JSON (`project::hdf5::hierarchy`).
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        project(ir, description, url, copied, chunking)
+    }
+    /// The summary holds the parser's `rounds`.
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, description, chunking)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
