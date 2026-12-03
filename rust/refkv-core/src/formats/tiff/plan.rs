@@ -345,7 +345,7 @@ pub(crate) fn done<T>(made: Got<T>) -> crate::error::Res<T> {
 /// stream of its own, which the sharding codec finds through the shard's index. A level stays
 /// one strip a chunk when it has one strip, when two do not fit, or when its last strip is short
 /// and cannot be padded: the sharding codec refuses the `rectilinear` grid that then needs.
-pub(super) fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u64, compression: u64) {
+fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u64, compression: u64) {
     if !matches!(compression, 5 | 8 | 32946 | 50000) {
         return;
     }
