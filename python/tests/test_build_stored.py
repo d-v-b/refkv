@@ -318,6 +318,22 @@ def test_unit_refuses_a_member_past_its_runs_count():
             parsed.unit(dataclasses.replace(u, member=4))
 
 
+def test_unit_refuses_a_unit_in_a_run_without_its_member():
+    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+        u = units_of(parsed)[0]
+        with pytest.raises(ValueError, match="without its member"):
+            parsed.unit(dataclasses.replace(u, member=None))
+
+
+def test_unit_refuses_a_range_past_its_objects_size():
+    store = paths.of("zarr2").fixtures / "zarr2_codecs"
+    with read(store) as parsed:
+        [(key, _, _)] = cast("Any", units_of(parsed)[0].ranges)
+        size = (store / key).stat().st_size
+        with pytest.raises(ValueError, match=f"which is not within the {size} bytes of its source"):
+            parsed.unit(Unit((0,), None, None, None, ((key, 1, size),), None, None))
+
+
 def test_unit_refuses_a_range_past_its_elements_extent():
     with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
         [u] = units_of(parsed)
@@ -358,12 +374,19 @@ def ref_bytes(parsed: Parsed, ref: Ref) -> bytes:
 def test_a_place_is_the_bytes_that_hold_it():
     """`Parsed.place` reads a place's bytes where the file holds them, no recipe applied: an
     element whole (`span`'s), a DICOM frame in a run's member and a range of one (by its declared
-    size, pydicom), a derived element (`encoded`'s), and a range of the parsed source or of an
-    object of a store (the file)."""
+    size, pydicom), a derived element (`encoded`'s), an alias by its own extent, past its target's,
+    a range of the parsed source or of an object of a store, and declarations in a store's objects
+    (the files)."""
     with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
         e = cast("int", units_of(parsed)[0].element)
         assert parsed.place(ElementPlace(e, None, None)) == parsed.span(e)
         assert ref_bytes(parsed, parsed.place(ExtentPlace(None, 0, 6))) == b"\x93NUMPY"
+        assert parsed.key_of(0) is None
+    with read(paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov") as parsed:
+        alias = parsed.ir.index("samples/0/10")
+        start, length = parsed.ir.extent(alias)
+        assert start + length > sum(parsed.ir.extent(parsed.ir.target(alias)))
+        assert parsed.place(ElementPlace(alias, None, None)) == Ref(parsed, 0, start, length)
     path = paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm"
     ds = pydicom.dcmread(path)
     frame = ds.Rows * ds.Columns * ds.SamplesPerPixel * ds.BitsAllocated // 8
@@ -381,6 +404,22 @@ def test_a_place_is_the_bytes_that_hold_it():
         held = parsed.place(ExtentPlace(key, 1, 3))
         assert parsed.key_of(held.source) == key
         assert ref_bytes(parsed, held) == (store / key).read_bytes()[1:4]
+    store = paths.of("safetensors").fixtures / "st_store_mixed"
+    with read(store) as parsed:
+        declared = [d for a in parsed.ir.stored_arrays().arrays for d in a.declarations]
+        keys = {e: key for key, e in zip([k for k, _, _ in parsed.ir.object_bases()],
+                                          [i for i in range(len(parsed.ir)) if parsed.ir.kind(i) == Kind.OBJECT],
+                                          strict=True)}
+        assert len({parsed.place(d).source for d in declared}) > 1
+        for d in declared:
+            assert isinstance(d, ElementPlace)
+            assert d.range is not None
+            start = parsed.ir.extent(d.element)[0] + d.range[0]
+            # the key the IR gives the object above the element
+            at = d.element
+            while at not in keys:
+                at = parsed.ir.parent(at)
+            assert ref_bytes(parsed, parsed.place(d)) == (store / keys[at]).read_bytes()[start:start + d.range[1]]
 
 
 def test_place_refuses_an_element_in_a_derived_space():
@@ -402,6 +441,20 @@ def test_place_refuses_a_member_past_its_runs_count():
         e = cast("int", units_of(parsed)[0].element)
         with pytest.raises(ValueError, match="is in member 4 of a run of 4"):
             parsed.place(ElementPlace(e, 4, None))
+
+
+def test_place_refuses_an_element_in_a_run_without_its_member():
+    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        with pytest.raises(ValueError, match="without its member"):
+            parsed.place(ElementPlace(e, None, None))
+
+
+def test_place_refuses_a_range_past_its_objects_size():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        size = cast("int", parsed.sources[0].size)
+        with pytest.raises(ValueError, match=f"which is not within the {size} bytes of its source"):
+            parsed.place(ExtentPlace(None, 1, size))
 
 
 def test_place_refuses_a_range_past_its_elements_extent():

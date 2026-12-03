@@ -60,7 +60,10 @@ class Described:
         IR in no object."""
         try:
             return self.parsed.key_of(self.parsed.source_of(element))
-        except ValueError:
+        except ValueError as e:
+            # an object the run did not list is an error, not an element in no object
+            if "is in no object" not in str(e):
+                raise
             return None
 
     def _held(self, ref: Ref) -> tuple[str | None, int, int]:

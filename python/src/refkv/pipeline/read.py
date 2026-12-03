@@ -365,11 +365,13 @@ class Parsed:
         `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
         the transform its form names decodes; for a unit whose element is itself derived; for a
         member of an element in no run, or past its run's count; for a range not within the element's
-        extent; for an alias with no extent of its own (one that names its target alone); for an
-        element whose bytes reach past its source's size; and for a key that names no object the run
-        listed."""
+        extent; for an element in a run's subtree without a member; for an alias with no extent of its
+        own (one that names its target alone); for bytes not within their source's size; and for a key
+        that names no object the run listed."""
         if unit.ranges is not None:
-            return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
+            what = f"the unit at {unit.coords}"
+            return Value(tuple(self._held(self._key_source(key), offset, length, what)
+                               for key, offset, length in unit.ranges))
         if unit.element is None:
             raise ValueError(f"the unit at {unit.coords} names neither an element nor ranges")
         i = self._element(unit.element)
@@ -400,11 +402,11 @@ class Parsed:
 
         ValueError for an element in a derived space, whose bytes are what the element
         `ir.space(element)` names decodes to; for a member of an element in no run, or past its run's
-        count; for a range not within the element's extent; for an alias with no extent of its own; for
-        an element whose bytes reach past its source's size; and for a key that names no object the run
-        listed."""
+        count, or in a run's subtree without one; for a range not within the element's extent; for an
+        alias with no extent of its own; for bytes not within their source's size; and for a key that
+        names no object the run listed."""
         if not isinstance(place, ElementPlace):
-            return Ref(self, self._key_source(place.object), place.offset, place.length)
+            return self._held(self._key_source(place.object), place.offset, place.length, f"the place {place}")
         i = self._element(place.element)
         what = f"the place {place}"
         if (space := self._ir.space(i)) != 0:
@@ -427,8 +429,8 @@ class Parsed:
         has its own extent, which design/IR.md §1
         <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements> does not hold within its
         target's, in its target's source. ValueError for an alias with no extent of its own, a member
-        of no run or past its run's count, bytes past the source's size, and a range not within the
-        extent."""
+        of no run or past its run's count, no member of an element in a run's subtree, bytes past the
+        source's size, and a range not within the extent."""
         path = self._ir.path(i)
         start, length = self._ir.extent(i)
         if self._ir.kind(i) == ALIAS and length == 0:
@@ -441,11 +443,14 @@ class Parsed:
             if not 0 <= member < count:
                 raise ValueError(f"{what} is in member {member} of a run of {count}")
             start += member * stride
+        elif (root := self._run_root(i)) is not None:
+            # as the checks refuse it of a place and of a row (spec/stored-array.md §5.1
+            # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>, §5.2
+            # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#52-the-chunk-map>)
+            raise ValueError(f"{what} is {path!r}, in the run {self._ir.path(root)!r}, without its member")
         source = self.source_of(i)
         # the IR's check bounds every extent but an alias's
-        if (size := self.sources[source].size) is not None and start + length > size:
-            raise ValueError(f"{what} is {path!r}, at [{start}, {start + length}), which is not within the {size} "
-                             "bytes of its source")
+        self._held(source, start, length, f"{what} ({path!r})")
         if at is not None:
             offset, n = at
             if offset < 0 or n < 0 or offset + n > length:
@@ -467,14 +472,29 @@ class Parsed:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
         return k
 
-    def _run_of(self, i: int) -> tuple[int, int]:
-        """The member count and stride of the run whose subtree holds element `i`."""
+    def _run_root(self, i: int) -> int | None:
+        """The root of the run whose subtree holds element `i`, or None."""
         at = i
         while at >= 0:
-            if (run := self._ir.run(at)) is not None:
-                return run
+            if self._ir.run(at) is not None:
+                return at
             at = self._ir.parent(at)
-        raise ValueError(f"{self._ir.path(i)!r} is in no run, so no member of one holds it")
+        return None
+
+    def _run_of(self, i: int) -> tuple[int, int]:
+        """The member count and stride of the run whose subtree holds element `i`."""
+        if (root := self._run_root(i)) is None:
+            raise ValueError(f"{self._ir.path(i)!r} is in no run, so no member of one holds it")
+        return cast("tuple[int, int]", self._ir.run(root))
+
+    def _held(self, source: int, start: int, length: int, what: str) -> Ref:
+        """The range `start`, `length` of source `source`, which `what` reads: ValueError for one not
+        within the source's size, where it is known."""
+        size = self.sources[source].size
+        if start < 0 or length < 0 or (size is not None and start + length > size):
+            raise ValueError(f"{what} reads [{start}, {start + length}), which is not within the {size} bytes of "
+                             "its source")
+        return Ref(self, source, start, length)
 
     def span(self, i: int, member: int | None = None) -> Ref:
         """The bytes element `i` (or its data member `member`, as for `reference`) takes in its
