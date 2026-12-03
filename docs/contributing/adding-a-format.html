@@ -827,7 +827,8 @@ the registry of kind <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/mod.rs</span></code>, declaring a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Layout</span></code> that implements <code class="docutils literal notranslate"><span class="pre">layouts::Beside</span></code>: the
 group it writes under the root (<code class="docutils literal notranslate"><span class="pre">node</span></code>), the formats it is of (<code class="docutils literal notranslate"><span class="pre">of</span></code>), and <code class="docutils literal notranslate"><span class="pre">admit</span></code>, <code class="docutils literal notranslate"><span class="pre">reads</span></code> and
 <code class="docutils literal notranslate"><span class="pre">write_into</span></code>, which writes it into refkv’s convention’s hierarchy of the parse
-(<code class="docutils literal notranslate"><span class="pre">src/formats/mrc_dataset/mod.rs</span></code>). <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> registers it.</p>
+(<code class="docutils literal notranslate"><span class="pre">src/formats/mrc_dataset/mod.rs</span></code>). <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> registers it, and mounts the module as
+<code class="docutils literal notranslate"><span class="pre">crate::layouts::&lt;m&gt;</span></code>, since it is output code.</p>
 <p><strong>Virtual shards: consider them whenever units are small and many.</strong> See
 <a class="reference internal" href="../../spec/zarrify.html#virtual-shards"><span class="std std-ref">zarrify §2.1</span></a> and
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md#2-chunks-from-the-sources-own-units">TECHNIQUES §2</a>. A projection writes its
@@ -993,6 +994,10 @@ projection read; a value the output only copies as source metadata may stay a
 source, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and <code class="docutils literal notranslate"><span class="pre">write</span></code> (from the IR, the description and the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>), and
 optionally <code class="docutils literal notranslate"><span class="pre">admit</span></code> (a source the convention refuses before the run is done), <code class="docutils literal notranslate"><span class="pre">reads</span></code> and
 <code class="docutils literal notranslate"><span class="pre">summary_counts</span></code>. The parser’s modules use none of it;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">plan.rs</span></code>, refkv’s plan of a source, where the format has one apart from <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>: its file
+is beside the parser’s, but <code class="docutils literal notranslate"><span class="pre">project.rs</span></code> declares it (<code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">mod</span> <span class="pre">plan;</span></code>), so that it is
+<code class="docutils literal notranslate"><span class="pre">crate::project::&lt;m&gt;::plan</span></code>, on the output side, and reaches the parser’s items by
+<code class="docutils literal notranslate"><span class="pre">crate::formats::&lt;m&gt;::</span></code>. <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code> does not declare it;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">stored.rs</span></code>, which builds the stored-array descriptions, their codec
 chains and the chunk map from what the parser reached. The parser’s <code class="docutils literal notranslate"><span class="pre">finish</span></code>
 passes them to <code class="docutils literal notranslate"><span class="pre">Ir::describe</span></code> once its IR is finished
@@ -1527,7 +1532,8 @@ parser reads, so run <code class="docutils literal notranslate"><span class="pre
 <li><p><code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">cli-identical</span> <span class="pre">--only</span> <span class="pre">&lt;p&gt;</span></code> converts only the inputs whose name contains <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">cargo</span> <span class="pre">test</span> <span class="pre">--release</span> <span class="pre">--features</span> <span class="pre">zarrs,arrow</span> <span class="pre">--manifest-path</span> <span class="pre">rust/refkv-core/Cargo.toml</span> <span class="pre">--test</span> <span class="pre">&lt;m&gt;</span></code>
 runs <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/tests/&lt;m&gt;.rs</span></code>; <code class="docutils literal notranslate"><span class="pre">--lib</span> <span class="pre">formats::&lt;m&gt;::</span></code> in place of <code class="docutils literal notranslate"><span class="pre">--test</span> <span class="pre">&lt;m&gt;</span></code> runs the unit
-tests of <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/</span></code>.</p></li>
+tests of the parser’s modules in <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/</span></code>, and <code class="docutils literal notranslate"><span class="pre">--lib</span> <span class="pre">project::&lt;m&gt;::</span></code> those of
+<code class="docutils literal notranslate"><span class="pre">project.rs</span></code> and the plan.</p></li>
 </ul>
 <p>A PR runs CI’s light tier alone, which the header of <code class="docutils literal notranslate"><span class="pre">.github/workflows/ci.yml</span></code> lists.</p>
 <p>Stale builds gave agents false results more than once:</p>

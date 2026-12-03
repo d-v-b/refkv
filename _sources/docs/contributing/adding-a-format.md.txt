@@ -314,7 +314,8 @@ the registry of kind `layout`, with a module of its own in the Rust core,
 `src/formats/<m>/mod.rs`, declaring a `pub struct Layout` that implements `layouts::Beside`: the
 group it writes under the root (`node`), the formats it is of (`of`), and `admit`, `reads` and
 `write_into`, which writes it into refkv's convention's hierarchy of the parse
-(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it.
+(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it, and mounts the module as
+`crate::layouts::<m>`, since it is output code.
 
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
@@ -475,6 +476,10 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   source, `plan` and `write` (from the IR, the description and the run's `out::Chunking`), and
   optionally `admit` (a source the convention refuses before the run is done), `reads` and
   `summary_counts`. The parser's modules use none of it;
+- `plan.rs`, refkv's plan of a source, where the format has one apart from `project.rs`: its file
+  is beside the parser's, but `project.rs` declares it (`pub mod plan;`), so that it is
+  `crate::project::<m>::plan`, on the output side, and reaches the parser's items by
+  `crate::formats::<m>::`. `mod.rs` does not declare it;
 - `stored.rs`, which builds the stored-array descriptions, their codec
   chains and the chunk map from what the parser reached. The parser's `finish`
   passes them to `Ir::describe` once its IR is finished
@@ -984,7 +989,8 @@ While you work, some of these can run on your format alone:
 - `just cli-identical --only <p>` converts only the inputs whose name contains `<p>`.
 - `cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml --test <m>`
   runs `rust/refkv-core/tests/<m>.rs`; `--lib formats::<m>::` in place of `--test <m>` runs the unit
-  tests of `src/formats/<m>/`.
+  tests of the parser's modules in `src/formats/<m>/`, and `--lib project::<m>::` those of
+  `project.rs` and the plan.
 
 A PR runs CI's light tier alone, which the header of `.github/workflows/ci.yml` lists.
 
