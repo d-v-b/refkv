@@ -7,7 +7,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>),
 //! each array's `zarr.json` (its data type, codecs, fill value and chunk grid), each node's source
 //! metadata `S`, and, for a store a refinement claimed, its layer's
-//! (`src/formats/zarr2/refine.rs`). [`hierarchy`] gives them as the projection
+//! (`src/formats/zarr2/layer.rs`). [`hierarchy`] gives them as the projection
 //! (`src/formats/zarr2/project.rs`) writes them. A check a node fails rejects the store where the
 //! convention says: at the root, or at any group.
 
@@ -22,7 +22,7 @@ use crate::formats::zarr2::schema;
 use crate::infra::text::from_base64 as base64;
 use crate::zarr_stored::descr;
 use crate::formats::zarr2::description::{Description, Document, Kind, Node, Read};
-use crate::formats::zarr2::refine;
+use crate::project::zarr2::layer;
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 
@@ -126,7 +126,7 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
     let s = schema();
     // each node: its plan, its attributes (an explicit group's, for a refinement's layer) and M
     let mut found: Vec<(PlannedNode, Option<Jv>, Jv)> = Vec::new();
-    let mut arrays: BTreeMap<String, refine::Array> = BTreeMap::new();
+    let mut arrays: BTreeMap<String, layer::Array> = BTreeMap::new();
     // the arrays left out, and why
     let mut left_out: BTreeMap<String, String> = BTreeMap::new();
     let mut implicit = Vec::new();
@@ -138,7 +138,7 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
                 Ok((a, attrs)) => {
                     let dims = a.grid.len();
                     let data_type = a.doc.get("data_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    arrays.insert(path.clone(), refine::Array { dims, data_type, trailing: a.trailing });
+                    arrays.insert(path.clone(), layer::Array { dims, data_type, trailing: a.trailing });
                     let kind = PlannedKind::Array { zarr: a.doc.text(), sep: a.sep, grid: a.grid, trailing: a.trailing };
                     found.push((PlannedNode { path, kind, s: None, written: Vec::new(), dims: None }, attrs, a.meta));
                 }
@@ -166,15 +166,15 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
         }
     }
     // the refinement's layer: its checks, and what it writes in place of the Zarr v2 convention's
-    let mut layer = match refine::of(description.profile) {
-        Some(r) => r.layer(refine::Found {
+    let mut layer = match layer::of(description.profile) {
+        Some(r) => r.layer(layer::Found {
             groups: found.iter().filter(|(n, _, _)| matches!(n.kind, PlannedKind::Group))
                 .map(|(n, a, _)| (n.path.clone(), a.clone().unwrap_or(Jv::Obj(Vec::new())))).collect(),
             arrays,
             not_presented: &left_out,
             objects: ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect(),
         })?,
-        None => refine::Layer::default(),
+        None => layer::Layer::default(),
     };
     let mut nodes = Vec::new();
     for (mut node, a, meta) in found {

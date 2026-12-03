@@ -29,6 +29,13 @@ mod window;
 // Every profile's projection (src/formats/<m>/project.rs), by the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 
+/// What the refinements of a container add to refkv's convention of it, where its `layer.rs` says
+/// (build.rs): each refinement's projection's `Refinement`, by name, so that the container's
+/// projection imports no refinement.
+pub mod refinements {
+    include!(concat!(env!("OUT_DIR"), "/layers.rs"));
+}
+
 use crate::ir::Ir;
 use crate::layouts::{AnyConvention, Origin};
 use crate::out::{Chunking, Out};

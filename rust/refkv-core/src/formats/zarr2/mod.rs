@@ -20,8 +20,9 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) in turn whether the
 //! store is theirs, reading the documents each test names and the batch did not (one batch
 //! each). A store one claims is that profile's ([`StoreParser::chosen`]), and the description's
-//! `profile` names it: refkv's plan asks it for its layer ([`Refine::layer`]), which checks the
-//! store and gives what the projection writes in place of the Zarr v2 convention's.
+//! `profile` names it: refkv's plan asks that profile's projection for its layer
+//! (`crate::project::zarr2::layer`), which checks the store and gives what the projection writes in
+//! place of the Zarr v2 convention's.
 
 use crate::error::Error;
 

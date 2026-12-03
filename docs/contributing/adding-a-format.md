@@ -208,7 +208,11 @@ the profile".
   defines in `refine.rs` the hooks it asks each refinement, by the trait `Refine`, and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of
-  them, and the build fails for a container without a `refine.rs`.
+  them, and the build fails for a container without a `refine.rs`. Where a refinement adds to
+  the container's convention, as OME-Zarr adds its layer to Zarr v2's, those hooks are the
+  container's `layer.rs`, declared by its `project.rs`, and the refinement's `project.rs`
+  implements them as its `Refinement`: the refinement's `mod.rs` keeps only what its parser
+  needs.
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
