@@ -1,5 +1,6 @@
 //! The DICOM parser (src/formats/dicom/; formats/dicom/spec.md): one test per rejected fixture, a
-//! long fragment chain built here, and a range asked for and not fed.
+//! long fragment chain built here, files that are read and that refkv's output refuses, and a range
+//! asked for and not fed.
 
 mod common;
 
@@ -102,7 +103,7 @@ fn a_file_whose_frame_has_too_many_fragments_is_read_and_refkvs_output_refuses_i
     read_and_refused(&dicom("1.2.840.10008.1.2.4.90", &body), "frame 0's reference payload exceeds 65519 bytes");
 }
 
-/// The parser reads `data`, and a run, which makes refkv's output, rejects it with `message`.
+/// The parser reads `data`, and a run for refkv's output rejects it with `message`.
 fn read_and_refused(data: &[u8], message: &str) {
     assert!(refkv_core::parse_typed::<Dicom>(data).is_ok());
     let refused = refkv_core::run::run_bytes(refkv_core::run::Format::Dicom, data).map(drop);

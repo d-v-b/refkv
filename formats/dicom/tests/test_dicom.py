@@ -16,9 +16,12 @@ import pytest
 from ir_helpers import REVISED, as_the_reference, zarrified
 from outputs import built_in
 from pydicom.data import get_testdata_file
-from pydicom.encaps import generate_frames
+from pydicom.encaps import encapsulate, generate_frames
+from pydicom.uid import JPEG2000Lossless
 
 from refkv._narrow import at, integer, ndarray, sequence
+from refkv.build import project, read
+from refkv.zarrify import Rejected, zarrify
 
 
 def pydicom_file(name: str) -> Path:
@@ -342,3 +345,43 @@ def test_every_image_reads_as_pydicom_and_imagecodecs_read_it(path, tmp_path):
     want = pydicom_image(pydicom.dcmread(path))
     assert (got.dtype, got.shape) == (want.dtype, want.shape)
     np.testing.assert_array_equal(got, want)
+
+
+def infinite_window(ds: pydicom.Dataset) -> None:
+    """A VOI window that overflows when it is mapped back through the rescale."""
+    ds.WindowCenter = ds.WindowWidth = "1e300"
+    ds.RescaleSlope = "1e-300"
+
+
+def many_fragments(ds: pydicom.Dataset) -> None:
+    """One frame in more fragments than a chunk's reference holds."""
+    ds.PixelData = encapsulate([bytes(20_000)], fragments_per_frame=10_000, has_bot=False)
+    ds["PixelData"].VR = "OB"
+    ds.file_meta.TransferSyntaxUID = JPEG2000Lossless
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    (infinite_window, "the VOI window is not finite"),
+    (many_fragments, "frame 0's reference payload exceeds 65519 bytes"),
+])
+def test_a_file_only_refkvs_output_refuses_is_read(change, reason, tmp_path):
+    """§7.8 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>: the
+    parser reads it, so `read` gives its IR; `project`, asked twice, and `zarrify` reject it, and a
+    store of files records it as rejected."""
+    path = tmp_path / "a.dcm"
+    ds = pydicom.dcmread(pydicom_file("CT_small.dcm"))
+    change(ds)
+    ds.save_as(path)
+    with read(path) as parsed:
+        assert parsed.description["attributes"]["rows"] == ds.Rows
+        assert parsed.ir.path(parsed.description["elements"]["pixel_data"]) == "dataset/7FE00010"
+        for _ in range(2):
+            with pytest.raises(Rejected, match=reason):
+                project(parsed)
+    with pytest.raises(Rejected, match=reason):
+        zarrify(str(path))
+    (tmp_path / "b.dcm").write_bytes(pydicom_file("CT_small.dcm").read_bytes())
+    document = zarrify(f"{tmp_path}/").mapping["zarr.json"]
+    assert isinstance(document, bytes)
+    rejected = json.loads(document)["attributes"]["refkv_zarrified"]["dicom"]["rejected"]
+    assert rejected == [{"key": "a.dcm", "reason": reason}]

@@ -974,8 +974,8 @@ impl Dicom {
         Ok(lay)
     }
 
-    /// Each frame's ranges: their data, the SOI of a JPEG with three samples, and that they are
-    /// within the file.
+    /// Checks encapsulated frames: that their ranges hold data and lie within the file, that a JPEG
+    /// with three samples starts with its SOI, and the codec's own role, where it has one.
     fn frames_check(&mut self, img: &Image, lay: &Layout) -> R<()> {
         let r = self.rules;
         if img.codec == "native" {
