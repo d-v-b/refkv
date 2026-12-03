@@ -50,10 +50,12 @@ pub fn fill_json(dt: &Dt, p: &Present, f: &[u8]) -> Option<J> {
     }
     match p {
         Present::Strings | Present::References | Present::Records(_) => Some(json!("")),
-        Present::Bytes { .. } => f.iter().all(|&b| b == f[0]).then(|| json!(f.first().copied().unwrap_or(0))),
+        // a fixed-length string's bytes, each the one value
+        Present::Typed(t) if types::is_text(t) => f.iter().all(|&b| b == f[0]).then(|| json!(f.first().copied().unwrap_or(0))),
         // an integer's exact value whatever its magnitude, as Zarr v3 writes one, at the top
         // level and as an enumeration's or a compound's member alike (formats/hdf5/spec.md §6
         // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
-        Present::Fixed { .. } => types::value_json(dt, f, &NoLookup),
+        Present::Typed(_) => types::value_json(dt, f, &NoLookup),
+
     }
 }

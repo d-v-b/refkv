@@ -170,7 +170,7 @@ class ArrayType:
 
 @dataclass(frozen=True)
 class BoolType:
-    """A truth value over an unsigned integer of 8 bits: 0 false, any other true."""
+    """A truth value over an integer of 8 bits: 0 false, any other true."""
 
     storage: StoredType
 
@@ -184,10 +184,27 @@ class ComplexType:
 
 @dataclass(frozen=True)
 class StringType:
-    """A string of a fixed width, over bytes (`encoding` None) or an array of code units."""
+    """A string of a fixed width, over bytes (`encoding` None, ASCII or UTF-8) or an array of code
+    units (UTF-32)."""
 
-    encoding: Literal["utf32"] | None
-    end: Literal["null_padded"]
+    encoding: Literal["ascii", "utf8", "utf32"] | None
+    end: Literal["null_padded", "null_terminated", "space_padded"]
+    storage: StoredType
+
+
+@dataclass(frozen=True)
+class EnumMember:
+    """A named value of an enumeration."""
+
+    name: str
+    value: int
+
+
+@dataclass(frozen=True)
+class EnumType:
+    """One of named values, over an integer: a value no member names is still the integer's."""
+
+    members: tuple[EnumMember, ...]
     storage: StoredType
 
 
@@ -211,7 +228,7 @@ class DurationType:
 
 
 type StoredType = (IntType | FloatType | BytesType | StructType | ArrayType | BoolType | ComplexType | StringType
-                   | InstantType | DurationType)
+                   | EnumType | InstantType | DurationType)
 """What a stored array's elements are as they come out of a chain (spec/stored-array.md §2.6
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): a primitive
 type, or a logical one over its `storage`."""
@@ -396,6 +413,7 @@ _TYPE_MEMBERS = {
     "bool": frozenset({"kind", "storage"}),
     "complex": frozenset({"kind", "storage"}),
     "string": frozenset({"kind", "encoding", "end", "storage"}),
+    "enum": frozenset({"kind", "members", "storage"}),
     "instant": frozenset({"kind", "unit", "count", "storage"}),
     "duration": frozenset({"kind", "unit", "count", "storage"}),
 }
@@ -438,8 +456,17 @@ def _type(v: JSON, where: str) -> StoredType:
             return ComplexType(storage)
         case "string":
             encoding = m["encoding"]
-            return StringType(None if encoding is None else _one_of(encoding, ("utf32",), f"{where}.encoding"),
-                              _one_of(m["end"], ("null_padded",), f"{where}.end"), storage)
+            return StringType(
+                None if encoding is None else _one_of(encoding, ("ascii", "utf8", "utf32"), f"{where}.encoding"),
+                _one_of(m["end"], ("null_padded", "null_terminated", "space_padded"), f"{where}.end"), storage)
+        case "enum":
+            members = []
+            for k, x in enumerate(sequence(m["members"], f"{where}.members")):
+                at = f"{where}.members[{k}]"
+                mm = _members(mapping(x, at), frozenset({"name", "value"}), at)
+                members.append(EnumMember(string(mm["name"], f"{at}.name"), integer(mm["value"], f"{at}.value")))
+            return EnumType(tuple(members), storage)
+
         case "instant":
             return InstantType(_one_of(m["unit"], _UNITS, f"{where}.unit"), _count(m["count"], f"{where}.count", 1),
                                storage)

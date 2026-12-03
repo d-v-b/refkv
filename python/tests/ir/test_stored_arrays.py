@@ -12,6 +12,7 @@ import zipfile
 from dataclasses import replace
 from pathlib import Path
 
+import h5py
 import jsonschema
 import numpy as np
 import paths
@@ -19,6 +20,7 @@ import pytest
 from outputs import file_run
 
 from refkv._narrow import mapping, sequence
+from refkv.build import read as build_read
 from refkv.host.planner import open_transport
 from refkv.ir import Ir
 from refkv.ir.stored import (
@@ -30,6 +32,8 @@ from refkv.ir.stored import (
     DurationType,
     Each,
     ElementPlace,
+    EnumMember,
+    EnumType,
     ExtentPlace,
     FloatType,
     Given,
@@ -52,6 +56,7 @@ from refkv.ir.stored import (
 
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
+HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 # NumPy warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 PYTHON2 = "ignore:Reading `.npy` or `.npz` file required additional header parsing"
 
@@ -213,9 +218,11 @@ def numpy_dtype(t: StoredType) -> np.dtype:
             return np.dtype(f"V{size}")
         case BoolType():
             return np.dtype("?")
+        case EnumType(_, storage):
+            return numpy_dtype(storage)
         case ComplexType(ArrayType((2,), FloatType(f, o))):
             return np.dtype(f"{order(o)}c{ {'binary32': 8, 'binary64': 16}[f]}")
-        case StringType(None, "null_padded", BytesType(size)):
+        case StringType(None | "ascii" | "utf8", _, BytesType(size)):
             return np.dtype(f"S{size}")
         case StringType("utf32", "null_padded", ArrayType((n,), IntType(32, False, o))):
             return np.dtype(f"{order(o)}U{n}")
@@ -246,6 +253,43 @@ def test_npy_stored_types_are_numpys(path):
             continue
         assert d.stored_type is not None, d.path
         assert numpy_dtype(d.stored_type) == dtype, d.path
+
+
+def h5py_datasets(path: Path) -> list[tuple[StoredArray, h5py.Dataset]]:
+    """Each description of an HDF5 file's datasets with the dataset h5py opens: the description of
+    the object the parser listed `k`th, by its element's path `objects/<k>`, is of the object at
+    the path the description gives it. A file that names siblings is read as a store, whose
+    description holds each file's by key, the key its elements' paths start with."""
+    with build_read(path) as parsed:
+        description = parsed.description
+        stored = parsed.ir.stored_arrays()
+        paths_of = [(a, parsed.ir.path(a.element)) for a in stored.arrays]
+    assert isinstance(description, dict)
+    out = []
+    for a, at in paths_of:
+        key, k = at.rsplit("/objects/", 1) if "files" in description else (None, at.removeprefix("objects/"))
+        objects = (description if key is None else description["files"][key])["objects"]
+        name = "/".join(s if isinstance(s, str) else s["latin1"].encode("latin-1").decode("utf-8", "surrogateescape")
+                        for s in objects[int(k)]["segments"])
+        f = h5py.File(path if key is None else path.parent / key, "r")
+        out.append((a, f[name.encode("utf-8", "surrogateescape")]))
+    return out
+
+
+
+@pytest.mark.parametrize("path", HDF5, ids=[p.name for p in HDF5])
+def test_hdf5_stored_types_are_h5pys(path):
+    """The goal of the stored type for HDF5: from the IR alone, every described dataset's elements
+    are h5py's dtype, read or not. The IR gives none only where h5py's elements are objects:
+    variable-length strings and sequences, and references, alone or in a compound."""
+    for d, ds in h5py_datasets(path):
+        at = f"{path.name}: {ds.name}"
+        if ds.dtype.hasobject:
+            assert d.stored_type is None, at
+            continue
+        assert d.stored_type is not None, at
+        assert numpy_dtype(d.stored_type) == ds.dtype, at
+
 
 
 def document(**changes: object) -> dict:
@@ -337,18 +381,24 @@ def test_reads_every_stored_type():
                       "storage": {"kind": "array", "shape": [3], "of": le}}),
         ("raw", 32, {"kind": "string", "encoding": None, "end": "null_padded", "storage": four}),
         ("dt", 36, {"kind": "duration", "unit": "ms", "count": 10, "storage": four}),
+        ("level", 40, {"kind": "enum", "members": [{"name": "LOW", "value": -1}, {"name": "HIGH", "value": 9}],
+                       "storage": u8}),
+        ("tag", 41, {"kind": "string", "encoding": "ascii", "end": "space_padded",
+                     "storage": {"kind": "bytes", "size": 3}}),
     ]
-    struct = {"kind": "struct", "size": 40, "members": [{"name": n, "offset": o, "type": t} for n, o, t in types]}
+    struct = {"kind": "struct", "size": 44, "members": [{"name": n, "offset": o, "type": t} for n, o, t in types]}
     doc = document(stored_type=struct)
     jsonschema.validate(doc, SCHEMA)
     u32, f32 = IntType(32, False, "little"), FloatType("binary32", "big")
-    assert read(json.dumps(doc)).arrays[0].stored_type == StructType(40, (
+    assert read(json.dumps(doc)).arrays[0].stored_type == StructType(44, (
         StructMember("flag", 0, BoolType(IntType(8, False, None))),
         StructMember("z", 4, ComplexType(ArrayType((2,), f32))),
         StructMember("t", 12, InstantType("s", 1, IntType(64, True, "little"))),
         StructMember("name", 20, StringType("utf32", "null_padded", ArrayType((3,), u32))),
         StructMember("raw", 32, StringType(None, "null_padded", BytesType(4))),
         StructMember("dt", 36, DurationType("ms", 10, BytesType(4))),
+        StructMember("level", 40, EnumType((EnumMember("LOW", -1), EnumMember("HIGH", 9)), IntType(8, False, None))),
+        StructMember("tag", 41, StringType("ascii", "space_padded", BytesType(3))),
     ))
 
 
@@ -384,7 +434,19 @@ def test_refuses_an_unknown_float_format():
     refused(ValueError, r"stored_type\.format: 'binary128' is not one of", document(stored_type=t))
 
 
+def test_refuses_an_unknown_string_end():
+    t = {"kind": "string", "encoding": "ascii", "end": "exact", "storage": {"kind": "bytes", "size": 2}}
+    refused(ValueError, r"stored_type\.end: 'exact' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_enumeration_value_that_is_not_an_integer():
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    t = {"kind": "enum", "members": [{"name": "A", "value": 1.5}], "storage": u8}
+    refused(TypeError, r"stored_type\.members\[0\]\.value", document(stored_type=t))
+
+
 def test_refuses_an_unknown_time_unit():
+
     t = {"kind": "duration", "unit": "fortnight", "count": 1, "storage": {"kind": "bytes", "size": 8}}
     refused(ValueError, r"stored_type\.unit: 'fortnight' is not one of", document(stored_type=t))
 

@@ -20,11 +20,12 @@ pub struct Dtype {
 }
 
 /// `t`'s presented data type: a boolean, `bool`; an integer of 8, 16, 32 or 64 bits, `int<n>` or
-/// `uint<n>`; a binary float of 16, 32 or 64 bits, `float<n>`; a complex number of two binary32
-/// or binary64, `complex64` or `complex128`; an instant or a duration, NumPy's `datetime64` or
-/// `timedelta64`; a null-padded UTF-32 string, `fixed_length_utf32`; bytes, or a null-padded
-/// string of no encoding, `uint8` with a trailing axis of their size; a structure whose members
-/// are packed from its start and to its end, in one byte order, none of them bytes, `struct`.
+/// `uint<n>`; an enumeration, its integer's (its names are not presented); a binary float of 16,
+/// 32 or 64 bits, `float<n>`; a complex number of two binary32 or binary64, `complex64` or
+/// `complex128`; an instant or a duration, NumPy's `datetime64` or `timedelta64`; a UTF-32
+/// string, `fixed_length_utf32`; bytes, or a string over bytes, `uint8` with a trailing axis of
+/// their size; a structure of named members that, in offset order, are packed from its start
+/// and to its end, in one byte order, none of them bytes, `struct`, its fields in offset order.
 /// Any other is a problem.
 pub fn of(t: &StoredType) -> Res<Dtype> {
     let item = t.bytes().ok_or_else(|| Error::rejected("a type not of whole bytes"))?;
@@ -37,8 +38,16 @@ pub fn of(t: &StoredType) -> Res<Dtype> {
         StoredType::Float { format, order } => simple(json!(float(*format)), Some(*order), json!(0)),
         StoredType::Bytes { size } => Ok(Dtype { zarr: json!("uint8"), item, little: None, trailing: Some(*size), fill: json!(0) }),
         StoredType::Struct { size, members } => {
+            if members.is_empty() {
+                return Err(Error::rejected("a structure of no members"));
+            }
+            let mut members: Vec<_> = members.iter().collect();
+            members.sort_by_key(|m| m.offset);
             let (mut fields, mut fill, mut at, mut order) = (Vec::new(), Map::new(), 0u64, None);
             for m in members {
+                if m.name.is_empty() {
+                    return Err(Error::rejected("a member of no name"));
+                }
                 if m.offset != at {
                     return Err(Error::rejected(format!("the member {:?} is not packed", m.name)));
                 }
@@ -75,9 +84,11 @@ pub fn of(t: &StoredType) -> Res<Dtype> {
             (Logical::String { encoding: Some(Encoding::Utf32), .. }, s) => {
                 simple(json!({"name": "fixed_length_utf32", "configuration": {"length_bytes": item}}), s.order(), json!(""))
             }
-            (Logical::String { encoding: None, .. }, StoredType::Bytes { size }) => {
+            (Logical::String { .. }, StoredType::Bytes { size }) => {
                 Ok(Dtype { zarr: json!("uint8"), item, little: None, trailing: Some(*size), fill: json!(0) })
             }
+            (Logical::Enum { .. }, s @ StoredType::Int { .. }) => of(s),
+
             _ => Err(Error::rejected("a logical type of no Zarr data type")),
         },
         _ => Err(Error::rejected("a type of no Zarr data type")),
@@ -96,7 +107,7 @@ fn float(f: FloatFormat) -> &'static str {
 mod tests {
     use super::*;
     use crate::formats::npy::header::{dtype, Lit};
-    use crate::stored_type::{End, Member};
+    use crate::stored_type::{End, EnumMember, Member};
 
     fn int(bits: u64, signed: bool, order: Option<Order>) -> StoredType {
         StoredType::Int { bits, signed, order }
@@ -139,8 +150,44 @@ mod tests {
         }
     }
 
+    /// Types NPY does not give: an enumeration, its integer's; a bool over a signed byte; strings
+    /// over bytes of an encoding; a structure whose members are listed out of offset order, its
+    /// fields in offset order; one of members all a byte, of no byte order.
+    #[test]
+    fn presents_other_types() {
+        let le = Some(Order::Little);
+        let over = |logical, storage| StoredType::Logical { logical, storage: Box::new(storage) };
+        let string = |encoding, end| over(Logical::String { encoding: Some(encoding), end }, StoredType::Bytes { size: 4 });
+        let cases: Vec<(StoredType, J, u64, Option<bool>, Option<u64>, J)> = vec![
+            (over(Logical::Enum { members: vec![EnumMember { name: "A".into(), value: 3 }] }, int(16, true, le)), json!("int16"), 2, Some(true), None, json!(0)),
+            (over(Logical::Bool, int(8, true, None)), json!("bool"), 1, None, None, json!(false)),
+            (string(Encoding::Ascii, End::SpacePadded), json!("uint8"), 4, None, Some(4), json!(0)),
+            (string(Encoding::Utf8, End::NullTerminated), json!("uint8"), 4, None, Some(4), json!(0)),
+            (StoredType::Struct { size: 3, members: vec![member("b", 2, int(8, false, None)), member("a", 0, int(16, false, Some(Order::Big)))] },
+             json!({"name": "struct", "configuration": {"fields": [{"name": "a", "data_type": "uint16"}, {"name": "b", "data_type": "uint8"}]}}),
+             3, Some(false), None, json!({"a": 0, "b": 0})),
+            (StoredType::Struct { size: 1, members: vec![member("a", 0, int(8, true, None))] },
+             json!({"name": "struct", "configuration": {"fields": [{"name": "a", "data_type": "int8"}]}}), 1, None, None, json!({"a": 0})),
+        ];
+        for (t, zarr, item, little, trailing, fill) in cases {
+            assert_eq!(of(&t).unwrap(), Dtype { zarr, item, little, trailing, fill }, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_structure_of_no_members() {
+        assert_eq!(refused(StoredType::Struct { size: 0, members: vec![] }), "a structure of no members");
+    }
+
+    #[test]
+    fn refuses_a_member_of_no_name() {
+        let t = StoredType::Struct { size: 1, members: vec![member("", 0, int(8, false, None))] };
+        assert_eq!(refused(t), "a member of no name");
+    }
+
     #[test]
     fn refuses_a_type_not_of_whole_bytes() {
+
         assert_eq!(refused(int(4, false, None)), "a type not of whole bytes");
     }
 

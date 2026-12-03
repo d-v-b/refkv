@@ -125,15 +125,16 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
     let present = types::present(&dt).map_err(|_| no_bytes())?;
     let mut shape = d.dims.clone();
     let name = match &present {
-        Present::Fixed { data_type, .. } => data_type.as_str().unwrap_or("records"),
-        Present::Strings | Present::References => "string",
-        Present::Records(_) => "records",
         // a fixed-length string's bytes are its last axis
-        Present::Bytes { n } => {
-            shape.push(*n);
-            "uint8"
+        Present::Typed(t) if types::is_text(t) => {
+            shape.push(dt.size);
+            "uint8".to_string()
         }
+        Present::Typed(t) => types::type_name(t).ok_or_else(no_bytes)?,
+        Present::Strings | Present::References => "string".to_string(),
+        Present::Records(_) => "records".to_string(),
     };
+
     if name != "uint8" || shape.len() != 1 {
         return Err(format!("a dataset of {name} of shape {}, not bytes of one dimension", json!(shape)));
     }
