@@ -9,8 +9,11 @@
 //! every IFD the main chain, and reads what TIFF's description does not hold of NDPI's from NDPI's
 //! own.
 
+pub mod grid;
+
 use super::description::{EntryElements, McuStarts, NdpiFile, Stream, TileTables};
 use super::describe::NVals;
+use grid::{piece, Grid, Planned};
 use crate::error::Error;
 use crate::expr::V;
 use crate::formats::tiff::description::Description;
@@ -75,7 +78,7 @@ pub enum NdpiPlane {
         length: u64,
         starts: Option<EntryElements>,
         high: Option<EntryElements>,
-        grid: Option<super::Planned>,
+        grid: Option<Planned>,
         frame: Option<u64>,
     },
 }
@@ -321,7 +324,7 @@ impl Planner<'_> {
         // by image: its plane (None: an image whose frame cannot be given its size, in no level),
         // its grid, and what the focal plane rule reads of it
         let mut out: Vec<Option<NdpiPlane>> = Vec::new();
-        let mut grids: Vec<Option<super::Grid>> = Vec::new();
+        let mut grids: Vec<Option<Grid>> = Vec::new();
         let mut images: Vec<super::Image> = Vec::new();
         // the pixel format of level 0's first JPEG XR stream (formats/ndpi/spec.md §3
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
@@ -433,8 +436,8 @@ impl Planner<'_> {
                         return Err(Stop::Reject(Error::internal("a strip header the description does not hold passed the checks")));
                     };
                     let hd = super::header(&hb, self.s.rules)?;
-                    let (before, after) = (super::piece(&mut pieces, &hb[..hd.sof.0]), super::piece(&mut pieces, &hb[hd.sof.1..]));
-                    Some(super::Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.s.rules)?)
+                    let (before, after) = (piece(&mut pieces, &hb[..hd.sof.0]), piece(&mut pieces, &hb[hd.sof.1..]));
+                    Some(Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.s.rules)?)
                 }
             };
             let high = if added { self.ent_facts(k, 65432) } else { None };
@@ -456,12 +459,12 @@ impl Planner<'_> {
                 for &i in level {
                     if let Some(g) = grids[i].take() {
                         let (a, b) = g.pieces();
-                        let (before, after) = (super::piece(&mut pieces, a), super::piece(&mut pieces, b));
+                        let (before, after) = (piece(&mut pieces, a), piece(&mut pieces, b));
                         at.push(i);
                         planes.push((g, before, after));
                     }
                 }
-                super::Grid::one_height(&mut planes, self.s.rules)?;
+                Grid::one_height(&mut planes, self.s.rules)?;
                 for (i, (g, _, _)) in at.into_iter().zip(planes) {
                     grids[i] = Some(g);
                 }

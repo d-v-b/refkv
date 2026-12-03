@@ -3,7 +3,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>) from a valid IR:
 //! one array per level, whose chunk is the level's strip (with the level's size in its SOF0 when
 //! the frame's differs), or, with McuStarts, `a × b` of the
-//! strip's restart intervals as a JPEG stream of their own (`ndpi::Grid`); the plan holds the
+//! strip's restart intervals as a JPEG stream of their own (`ndpi::plan::grid`); the plan holds the
 //! sizes, the grids, scales and translation, and the IR the McuStarts values. A JPEG XR level's
 //! chunks are its tiles (the members of its IFD's `tiles`), or its strip, each as it is, of the
 //! data type and samples its streams' pixel format gives. Its `omero` is the RGB samples the
@@ -17,7 +17,8 @@ use super::tiled;
 use crate::ir::Ir;
 use crate::formats::ndpi::description::EntryElements;
 use crate::formats::ndpi::plan::{NdpiPlan, NdpiPlane};
-use crate::formats::ndpi::{tag_values, Grid};
+use crate::formats::ndpi::plan::grid::Grid;
+use crate::formats::ndpi::tag_values;
 use crate::formats::tiff::refine::combine;
 use crate::out::{array_json, omero_channel, omero_json, root_json, sample_channels, transpose_codec, type_window, Out, Part};
 use crate::ir::refs::Refs;

@@ -234,7 +234,7 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
                     parts.push(Part::Obj(vsi_key.to_string(), o + 2, len - 2));
                 }
             } else {
-                parts = crate::formats::vsi::tiff::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
+                parts = crate::formats::vsi::plan::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
             }
             refs.chunk(key(&format!("{path}/0/c/"), vec![0; axes.len()]), parts)?;
             summary = json!({"name": name, "kind": if stack.is_some() { "stack" } else { "macro" }, "source": "ifd", "id": stack.map(|s| s.id), "dataType": data_type, "samples": samples, "codec": if compression == 7 { "jpeg" } else { "raw" },

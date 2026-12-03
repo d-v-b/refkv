@@ -20,8 +20,26 @@ use crate::error::Res;
 use crate::infra::fed::{Fed, Word};
 use crate::parsed::Refined;
 
+use super::description::{ByteOrder, Entry};
 use super::stored::Image;
-use super::{Tiff, WINDOW};
+use super::{Tiff, Typed, WINDOW};
+
+/// The file a refinement's own description describes, which TIFF's plan reads as a file
+/// ([`Refine::view`]): its header and its IFDs.
+pub struct View<'a> {
+    pub byte_order: ByteOrder,
+    pub bigtiff: bool,
+    pub size: u64,
+    pub ifds: Vec<ViewIfd<'a>>,
+}
+
+/// An IFD of a [`View`]: where it is, its element, its tags, and the element of its tiles.
+pub struct ViewIfd<'a> {
+    pub offset: u64,
+    pub element: u32,
+    pub tags: &'a [Entry<Typed>],
+    pub tiles: Option<u32>,
+}
 
 /// Where a refinement's test of a file stands: decided, or the ranges to read first.
 pub enum Claim {
@@ -209,8 +227,8 @@ pub trait Refine: Sync {
         Err(crate::error::Error::internal("a refinement's own description it does not remap"))
     }
     /// The file the refinement's own description `d` describes, as TIFF's plan reads a file: its
-    /// header and IFDs, each IFD's tags as their JSON reads (`plan::View`).
-    fn view<'a>(&self, d: &'a Refined) -> Res<super::plan::View<'a>> {
+    /// header and IFDs.
+    fn view<'a>(&self, d: &'a Refined) -> Res<View<'a>> {
         let _ = d;
         Err(crate::error::Error::internal("a refinement's description that TIFF's plan cannot read"))
     }
