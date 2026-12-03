@@ -21,7 +21,7 @@ use crate::formats::hdf4::{number_json, numeric, ATTRIBUTE, NDG, VG, VH};
 use crate::infra::number::{float_json, int_of};
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, grid_chunks, Chunk, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use crate::rules::Rules;
 use crate::infra::text::{text_json, unhex};
 use serde::Serialize;

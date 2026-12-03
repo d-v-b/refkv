@@ -28,7 +28,6 @@ use crate::error::Error;
 mod stored;
 mod describe;
 pub mod description;
-pub mod plan;
 pub mod cxml;
 pub mod coding;
 pub mod set;

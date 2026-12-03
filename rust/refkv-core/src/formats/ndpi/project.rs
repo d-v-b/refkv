@@ -11,18 +11,20 @@
 //! type's whole range for a window. A level's planes are stacked along a `z` axis, each with
 //! chunks of its own, when the plan's axes have one.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::tiled;
 use crate::ir::Ir;
 use crate::formats::tiff::description::Description;
 use crate::formats::ndpi::description::EntryElements;
-use crate::formats::ndpi::plan::{NdpiPlan, NdpiPlane};
-use crate::formats::ndpi::plan::grid::Grid;
+use crate::project::ndpi::plan::{NdpiPlan, NdpiPlane};
+use crate::project::ndpi::plan::grid::Grid;
 use crate::formats::ndpi::tag_values;
 use crate::formats::tiff::refine::combine;
 use crate::out::{array_json, omero_channel, omero_json, root_json, sample_channels, transpose_codec, type_window, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Value as J};
 
 /// A tag's integer values from the elements of its entry, as the IR holds them (None: its value
@@ -131,15 +133,15 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::ndpi::plan::NdpiPlan;
+    type Plan = crate::project::ndpi::plan::NdpiPlan;
     fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::formats::ndpi::plan::plan(description)
+        crate::project::ndpi::plan::plan(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, &plan, url)
     }
-    /// A file refkv's plan rejects (`crate::formats::ndpi::plan::plan`), before the run is done.
+    /// A file refkv's plan rejects (`crate::project::ndpi::plan::plan`), before the run is done.
     fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
         crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }

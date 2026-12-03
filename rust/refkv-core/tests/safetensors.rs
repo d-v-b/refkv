@@ -4,7 +4,7 @@
 mod common;
 
 use refkv_core::formats::safetensors::description::{Description, StoreDescription};
-use refkv_core::formats::safetensors::plan::{plan, plan_store};
+use refkv_core::project::safetensors::plan::{plan, plan_store};
 use refkv_core::formats::safetensors::Safetensors;
 
 #[test]

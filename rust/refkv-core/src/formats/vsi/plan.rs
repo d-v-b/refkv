@@ -16,9 +16,9 @@
 
 use crate::error::Error;
 
-use super::description::{self, Description, TagValue, TileFile};
-use super::tree::Value;
-use super::MACRO_NAME;
+use crate::formats::vsi::description::{self, Description, TagValue, TileFile};
+use crate::formats::vsi::tree::Value;
+use crate::formats::vsi::MACRO_NAME;
 use crate::infra::fed::Word;
 use crate::out::{payload_size, Part, MAX_PAYLOAD};
 use crate::rules::{self, num, Rules};
@@ -543,7 +543,7 @@ fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid>
         header,
         bytes,
         samples: e.channels.max(0) as u64,
-        bgr: e.component_order == 1 && e.compression == super::ets::RAW,
+        bgr: e.component_order == 1 && e.compression == crate::formats::vsi::ets::RAW,
         tile: [tw, th],
         fill: fill_value(&data_type, &background),
         data_type,

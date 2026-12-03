@@ -9,9 +9,10 @@
 //! `Profile`), [`Store`] for one whose input is a store, or a file with its siblings (its `Store`).
 //! What refkv writes of what it read is a layout's ([`crate::layouts`]): refkv's convention of the
 //! format is its projection's `Convention` (and `StoreConvention`), a
-//! [`crate::layouts::Convention`] in its `project.rs`, which no parser uses. A layout of the
-//! registry (kind `layout`) is not a format, but has its home here too, as every entry of the
-//! registry does: its module declares the layout (`Layout`, a [`crate::layouts::Beside`]).
+//! [`crate::layouts::Convention`] in its `project.rs`, which no parser uses, and refkv's plan of
+//! a source, where a format has one, is its projection's `plan` module. A layout of the registry
+//! (kind `layout`) is not a format: its directory is here, as every entry of the registry's is,
+//! but its module (`Layout`, a [`crate::layouts::Beside`]) is mounted as `crate::layouts::<m>`.
 
 use crate::ir::Ir;
 use crate::parsed::Description;

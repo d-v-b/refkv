@@ -16,7 +16,7 @@ use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
 

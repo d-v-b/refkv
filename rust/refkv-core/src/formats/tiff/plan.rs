@@ -20,9 +20,17 @@
 
 use crate::error::Error;
 
-use super::refine::ViewIfd;
-use super::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
-use super::*;
+use crate::formats::tiff::refine::ViewIfd;
+use crate::formats::tiff::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
+use crate::expr::V;
+use crate::formats::tiff::{
+    eer_bits, first_int, get, int_attr, is_eer, is_used, jpeg_prefix, row_size, strips_hold_their_rows, units_element, unsigned, Fmt,
+    Got, ImageJ, Loaded, Mm, MmStack, Ome, Stop, Typed, Vals, MAX_JOINED_BYTES, MAX_JOINED_STRIPS, MAX_SHARD_BYTES,
+};
+use crate::infra::xml;
+use crate::rules::{self, flag, int, num, text, Rules};
+use serde_json::Value as J;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::parsed::Refined;
 use serde::{Serialize, Serializer};
 
@@ -445,7 +453,7 @@ pub(crate) struct Src<'a> {
     pub big: bool,
     pub size: u64,
     /// the refinement whose plan this is, if any (`refine.rs`), whose tables the plan reads
-    refinement: Option<&'static dyn super::Refine>,
+    refinement: Option<&'static dyn crate::formats::tiff::Refine>,
     pub ifds: Vec<PIfd<'a>>,
     /// the main chain, by index in `ifds`: a TIFF's description's; none of a refinement's own
     /// description, whose refinement's plan gives it (NDPI's, every IFD)
@@ -464,7 +472,7 @@ pub(crate) struct Src<'a> {
 impl<'a> Src<'a> {
     /// The file `d` describes, read with the tables of `refinement` (None: TIFF's) and the source
     /// model `rules`.
-    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn super::Refine>, rules: &'static Rules) -> crate::error::Res<Src<'a>> {
+    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn crate::formats::tiff::Refine>, rules: &'static Rules) -> crate::error::Res<Src<'a>> {
         let (ifds, tiff, le, big, size): (Vec<PIfd<'a>>, _, _, _, _) = match d {
             Description::Tiff(t) => (t.ifds.iter().map(PIfd::of_tiff).collect(), Some(&**t), t.byte_order, t.bigtiff, t.size),
             Description::Refined(r) => {
@@ -1621,5 +1629,42 @@ impl Src<'_> {
             )?;
         }
         Ok(keep)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{shard_strips, Level};
+
+    #[test]
+    fn compressed_strips_shard_within_the_limits() {
+        // (w, h, th, in strips, bits, spp, planar, compression, the strips of a shard)
+        let cases: [(u64, u64, u64, bool, u64, u64, u64, u64, u64); 20] = [
+            (1344, 1024, 1, true, 16, 1, 1, 5, 1024),          // LZW, one shard a plane
+            (1344, 1024, 1, true, 16, 1, 1, 8, 1024),          // Deflate
+            (1344, 1024, 1, true, 16, 1, 1, 32946, 1024),      // the other Deflate
+            (1344, 1024, 1, true, 16, 1, 1, 50000, 1024),      // zstd
+            (16, 4096, 1, true, 8, 1, 1, 8, 1024),             // at the strip limit
+            (16, 3000, 1, true, 8, 1, 1, 8, 1000),             // 3000 strips, 3 even shards
+            (1 << 16, 1 << 16, 32, true, 8, 1, 1, 8, 512),     // 2^21 bytes a strip: the byte limit first
+            (1 << 16, 1 << 14, 16, true, 8, 3, 1, 8, 256),     // interleaved samples count in a row's bytes
+            (1 << 16, 1 << 14, 16, true, 8, 3, 2, 8, 1024),    // planar samples do not
+            (1 << 19, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 2),  // two strips of 2^29 bytes fit
+            (1000, 2, 1, true, 8, 1, 1, 8, 2),                 // two strips are enough
+            (100, 1, 1, true, 8, 1, 1, 8, 1),                  // one strip: no shard
+            (1 << 20, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 1),  // two strips of 2^30 bytes do not fit
+            (1344, 1024, 1, false, 16, 1, 1, 8, 1),            // tiles: no shard
+            (1344, 1024, 1, true, 16, 1, 1, 1, 1),             // uncompressed strips join instead
+            (1344, 1024, 8, true, 8, 1, 1, 7, 1),              // JPEG
+            (1344, 1024, 8, true, 8, 1, 1, 34712, 1),          // JPEG 2000
+            (1344, 1000, 16, true, 8, 1, 1, 5, 63),            // a short last LZW strip is padded, and a strip
+            (1344, 1000, 16, true, 8, 1, 1, 8, 1),             // a short last Deflate strip is not: no shard
+            (1344, 1000, 16, true, 8, 1, 1, 50000, 1),         // nor one of zstd
+        ];
+        for (w, h, th, strips, bits, spp, planar, compression, want) in cases {
+            let mut levels = [Level::new(w, h, w, th, vec![], strips)];
+            shard_strips(&mut levels, bits, spp, planar, compression);
+            assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
+        }
     }
 }

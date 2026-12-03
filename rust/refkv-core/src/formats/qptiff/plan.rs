@@ -7,11 +7,11 @@
 //! (`src/formats/qptiff/project.rs`) reads by field. It is made over TIFF's plan's `Src`
 //! (`tiff::plan`), with QPTIFF's tables and source model, by TIFF's plan's checks.
 
-use super::Qpi;
+use crate::formats::qptiff::Qpi;
 use crate::error::Error;
 use crate::expr::V;
 use crate::formats::tiff::description::Description;
-use crate::formats::tiff::plan::{done, Coord, Format, Geometry, Level, Src};
+use crate::project::tiff::plan::{done, Coord, Format, Geometry, Level, Src};
 use crate::formats::tiff::{first_int, jpeg_prefix, Fmt, Got, Loaded, Stop, Vals};
 use crate::rules::{self, flag, num};
 use serde::Serialize;
@@ -45,7 +45,7 @@ pub struct QptiffChannel {
 /// its strips' pads, its scales, units and translation, and its channels' names and colors. An
 /// error for an input the convention rejects, with the profile's message.
 pub fn plan(description: &Description) -> crate::error::Res<QptiffPlan> {
-    done(derive(&Src::of(description, Some(&super::Refinement), rules::of("qptiff"))?))
+    done(derive(&Src::of(description, Some(&crate::formats::qptiff::Refinement), rules::of("qptiff"))?))
 }
 
 /// A QPTIFF level of the IFDs `ks` (one per channel), each checked (the `size`, `samples`,

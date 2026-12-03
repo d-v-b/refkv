@@ -314,7 +314,8 @@ the registry of kind `layout`, with a module of its own in the Rust core,
 `src/formats/<m>/mod.rs`, declaring a `pub struct Layout` that implements `layouts::Beside`: the
 group it writes under the root (`node`), the formats it is of (`of`), and `admit`, `reads` and
 `write_into`, which writes it into refkv's convention's hierarchy of the parse
-(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it.
+(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it, and mounts the module as
+`crate::layouts::<m>`, since it is output code.
 
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and

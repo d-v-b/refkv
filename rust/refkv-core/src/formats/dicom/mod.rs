@@ -21,7 +21,6 @@ use crate::error::Error;
 pub mod description;
 pub mod elements;
 pub mod json;
-pub mod plan;
 mod stored;
 
 use crate::infra::fed::Word;

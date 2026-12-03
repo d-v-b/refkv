@@ -11,7 +11,7 @@ use crate::error::Error;
 use super::{key, Copied};
 use crate::ir::Ir;
 use crate::out::{grid_chunks, payload_size, Chunk, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 
 /// The one chunk of an array of `shape` that a compressed stream `(start, length)` holds whole:
 /// its grid, and the chunk.

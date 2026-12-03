@@ -55,10 +55,10 @@ fn lif_dir() -> PathBuf {
 /// by refkv's plan of its description.
 fn rejection(input: &str) -> String {
     let result = if input.ends_with(".xlef") {
-        run_project(&lif_dir(), input).and_then(|(p, _)| refkv_core::formats::lif::plan::plan_set(set_description(&p))).map(|_| ())
+        run_project(&lif_dir(), input).and_then(|(p, _)| refkv_core::project::lif::plan::plan_set(set_description(&p))).map(|_| ())
     } else {
         refkv_core::parse_typed::<Lif>(&std::fs::read(lif_dir().join(input)).unwrap())
-            .and_then(|p| refkv_core::formats::lif::plan::plan(&p.description))
+            .and_then(|p| refkv_core::project::lif::plan::plan(&p.description))
             .map(|_| ())
     };
     result.err().unwrap_or_else(|| panic!("{input} was accepted")).to_string()
@@ -85,7 +85,7 @@ fn a_project_is_a_valid_store_ir() {
     for (named, images, objects) in cases {
         let (parsed, files) = run_project(&lif_dir(), named).unwrap_or_else(|m| panic!("{named}: {m}"));
         refkv_core::ir::check::check(&parsed.ir).unwrap_or_else(|m| panic!("{named}: {m}"));
-        let plan = refkv_core::formats::lif::plan::plan_set(set_description(&parsed)).unwrap_or_else(|m| panic!("{named}: {m}"));
+        let plan = refkv_core::project::lif::plan::plan_set(set_description(&parsed)).unwrap_or_else(|m| panic!("{named}: {m}"));
         assert_eq!(plan.images.len(), images, "{named}");
         assert_eq!(files.len(), objects, "{named}");
         let out = parsed.output("https://example.org/set/", false).map_err(String::from).unwrap_or_else(|m| panic!("{named}: {m}"));
@@ -109,7 +109,7 @@ fn two_spellings_of_a_key_are_one_object() {
     let (parsed, files) = run_project(&dir, "a.xlef").unwrap();
     let description = set_description(&parsed);
     assert_eq!(description.documents.len(), 2);
-    assert_eq!(refkv_core::formats::lif::plan::plan_set(description).unwrap().images.len(), 1);
+    assert_eq!(refkv_core::project::lif::plan::plan_set(description).unwrap().images.len(), 1);
     assert_eq!(files.len(), 3);
     std::fs::remove_dir_all(&dir).unwrap();
 }

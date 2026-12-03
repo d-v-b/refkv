@@ -11,8 +11,8 @@
 
 use crate::error::Error;
 
-use super::description::{Description, Document, File, Image, Lof, SetDescription};
-use super::{given, integer, item};
+use crate::formats::lif::description::{Description, Document, File, Image, Lof, SetDescription};
+use crate::formats::lif::{given, integer, item};
 use crate::expr::V;
 use crate::out::MAX_PAYLOAD;
 use crate::rules::{self, Rules, flag, num, text};
@@ -284,7 +284,7 @@ fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
         channels.push((dt, item(res), int(&c.bytes_inc)?));
         resolutions.push(res);
     }
-    // the references a run may make (ir/refs.rs), which bound the planes before they are listed
+    // the references a run may make (project/refs.rs), which bound the planes before they are listed
     let references = (1u128 << 22) + 4 * size as u128;
     Layout::of(rules, base(vec![("references", num(references as f64))]), &dims, &channels, &resolutions, im)
 }

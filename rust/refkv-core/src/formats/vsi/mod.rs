@@ -20,7 +20,6 @@ use crate::error::Error;
 mod describe;
 pub mod description;
 pub mod ets;
-pub mod plan;
 mod stored;
 pub mod tiff;
 pub mod tree;

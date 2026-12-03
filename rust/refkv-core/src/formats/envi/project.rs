@@ -17,7 +17,7 @@ use crate::formats::envi::description::Description;
 use crate::formats::envi::stored_axes;
 use crate::ir::Ir;
 use crate::out::{array_json, bytes_codec, gzip_codecs, image_ome, root_json, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The image's axes, and the ENVI axis each is.

@@ -19,7 +19,7 @@ use crate::infra::number::int_json;
 use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, item_size, Chunk, Chunking, Out, Part};
 use crate::rules;
 use std::collections::HashMap;
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// An array of an HDU with its chunks: its path, data type, shape and dimension names, the

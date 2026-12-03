@@ -4,12 +4,14 @@
 //! of §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>) from
 //! a valid IR: the IR holds what it needs.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::{along, image_axes};
 use crate::infra::text::json_text;
 use crate::formats::nd2::description::{Chunk, Description};
-use crate::formats::nd2::plan::Plan;
+use crate::project::nd2::plan::Plan;
 use crate::infra::fed::Word;
 use crate::ir::{source_text, Ir, NO_INDEX, STRUCT};
 use crate::formats::nd2::lv::well_formed;
@@ -418,9 +420,9 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::nd2::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::nd2::plan::Plan> {
-        crate::formats::nd2::plan::plan(description)
+    type Plan = crate::project::nd2::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::nd2::plan::Plan> {
+        crate::project::nd2::plan::plan(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

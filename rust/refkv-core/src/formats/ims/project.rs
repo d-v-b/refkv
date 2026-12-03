@@ -15,7 +15,7 @@ use crate::formats::hdf5;
 use crate::ir::Ir;
 use crate::formats::ims::{decimals, integer, jf, length_unit, own, timestamp, unit_rgb, WS};
 use crate::out::{array_json, image_ome, omero_channel, omero_json, omero_window, root_json, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 

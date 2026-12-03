@@ -99,9 +99,9 @@ pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, ser
     };
     let d = &parsed.description;
     let plan = match profile {
-        "ndpi" => tagged(json(serde_json::to_value(refkv_core::formats::ndpi::plan::plan(d)?))?),
-        "qptiff" => tagged(json(serde_json::to_value(refkv_core::formats::qptiff::plan::plan(d)?))?),
-        _ => json(serde_json::to_value(refkv_core::formats::tiff::plan::plan_tiff(d)?))?,
+        "ndpi" => tagged(json(serde_json::to_value(refkv_core::project::ndpi::plan::plan(d)?))?),
+        "qptiff" => tagged(json(serde_json::to_value(refkv_core::project::qptiff::plan::plan(d)?))?),
+        _ => json(serde_json::to_value(refkv_core::project::tiff::plan::plan_tiff(d)?))?,
     };
     let (ir, description) = parsed.erase().into_json()?;
     Ok((ir, description, plan))

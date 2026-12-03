@@ -19,7 +19,7 @@ use crate::formats::nifti::description::Description;
 use crate::formats::nifti::header;
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, GZIP_LEVEL, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/nifti/spec.md §4.1

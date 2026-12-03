@@ -18,7 +18,7 @@ use serde_json::{json, Value as J};
 use std::collections::HashMap;
 
 /// An IFD's tags of NDPI's table, by tag, as the profile reads them.
-pub(super) type NVals = HashMap<u16, Typed>;
+pub(crate) type NVals = HashMap<u16, Typed>;
 
 /// NDPI's acquisition tags (formats/ndpi/spec.md §2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>): Fluorescence,

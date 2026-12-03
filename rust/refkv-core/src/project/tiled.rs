@@ -7,10 +7,10 @@
 
 use super::contiguous::Zeros;
 use super::{key, window, Copied};
-use crate::formats::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, TiffPlan};
+use crate::project::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, TiffPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, image_ome, rectilinear_array_json, tiff_codecs, transpose_codec, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
 

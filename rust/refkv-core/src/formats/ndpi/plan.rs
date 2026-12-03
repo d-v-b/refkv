@@ -11,13 +11,13 @@
 
 pub mod grid;
 
-use super::description::{EntryElements, McuStarts, NdpiFile, Stream, TileTables};
-use super::describe::NVals;
+use crate::formats::ndpi::description::{EntryElements, McuStarts, NdpiFile, Stream, TileTables};
+use crate::formats::ndpi::describe::NVals;
 use grid::{piece, Grid, Planned};
 use crate::error::Error;
 use crate::expr::V;
 use crate::formats::tiff::description::Description;
-use crate::formats::tiff::plan::{done, Coord, Geometry, Src};
+use crate::project::tiff::plan::{done, Coord, Geometry, Src};
 use crate::formats::tiff::{Got, Stop, Typed, MAX_SAFE};
 use crate::rules::{self, flag, int, num, text};
 use serde::Serialize;
@@ -90,7 +90,7 @@ pub enum NdpiPlane {
 pub fn plan(description: &Description) -> crate::error::Res<NdpiPlan> {
     let Description::Refined(r) = description else { return Err(Error::internal("an NDPI's plan of a description that is not NDPI's")) };
     let file = r.description.get::<NdpiFile>()?;
-    let mut s = Src::of(description, Some(&super::Refinement), rules::of("ndpi"))?;
+    let mut s = Src::of(description, Some(&crate::formats::ndpi::Refinement), rules::of("ndpi"))?;
     // an NDPI's tree is its main chain, every IFD of its description
     s.chain = (0..s.ifds.len()).collect();
     done(Planner { s, file }.derive())
@@ -111,7 +111,7 @@ impl Planner<'_> {
         let mut out = NVals::new();
         for (tag, e) in &self.s.ifds[k].tags {
             let tag = *tag;
-            if !super::TABLE.contains(&tag) || only.is_some_and(|o| !o.contains(&tag)) {
+            if !crate::formats::ndpi::TABLE.contains(&tag) || only.is_some_and(|o| !o.contains(&tag)) {
                 continue;
             }
             let v = match e.typ {
@@ -149,7 +149,7 @@ impl Planner<'_> {
     }
 
     /// What the description holds of IFD `k`'s image.
-    fn image(&self, k: usize) -> Option<&super::description::NdpiImage> {
+    fn image(&self, k: usize) -> Option<&crate::formats::ndpi::description::NdpiImage> {
         self.file.ifds[k].image.as_ref()
     }
 
@@ -172,7 +172,7 @@ impl Planner<'_> {
     }
 
     /// A JPEG XR image's first stream's header: its pixel format, width and height.
-    fn ndpi_stream(&self, k: usize) -> Option<super::Stream> {
+    fn ndpi_stream(&self, k: usize) -> Option<crate::formats::ndpi::Stream> {
         match self.stream(k)? {
             Stream::Jpegxr { header: Some(h), .. } => Some((h.pixel_format, h.width, h.height)),
             _ => None,
@@ -188,7 +188,7 @@ impl Planner<'_> {
     }
 
     /// A JPEG strip's frame header, without McuStarts.
-    fn ndpi_frame(&self, k: usize) -> Option<super::Frame> {
+    fn ndpi_frame(&self, k: usize) -> Option<crate::formats::ndpi::Frame> {
         match self.stream(k)? {
             Stream::JpegFrame(Some(f)) => Some(f.0),
             _ => None,
@@ -325,16 +325,16 @@ impl Planner<'_> {
         // its grid, and what the focal plane rule reads of it
         let mut out: Vec<Option<NdpiPlane>> = Vec::new();
         let mut grids: Vec<Option<Grid>> = Vec::new();
-        let mut images: Vec<super::Image> = Vec::new();
+        let mut images: Vec<crate::formats::ndpi::Image> = Vec::new();
         // the pixel format of level 0's first JPEG XR stream (formats/ndpi/spec.md §3
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
         let mut format0: Option<[u8; 16]> = None;
         for (li, &(k, mag, w, h, compression, tiled)) in levels.iter().enumerate() {
             let m = vals(k);
             let offset = if repeated { self.ndpi_focal(k) } else { None };
-            let image = |cut: super::Cut, framed: bool| super::Image { magnification: mag, width: w, height: h, cut, framed, offset };
+            let image = |cut: crate::formats::ndpi::Cut, framed: bool| crate::formats::ndpi::Image { magnification: mag, width: w, height: h, cut, framed, offset };
             let (s0, n) = (Self::nint(m, 273).unwrap_or(0), Self::nint(m, 279).unwrap_or(0));
-            if compression == super::JPEGXR {
+            if compression == crate::formats::ndpi::JPEGXR {
                 // a JPEG XR level: its tiles, or its strip, each a chunk
                 let (cw, ch) = if tiled {
                     let (tw, th) = (Self::nint(m, 322).unwrap_or(1), Self::nint(m, 323).unwrap_or(1));
@@ -368,8 +368,8 @@ impl Planner<'_> {
                     rules::env([
                         ("stream", flag(first.is_some())),
                         ("header", flag(header.is_some())),
-                        ("format", text(&format.as_ref().map(super::hex).unwrap_or_default())),
-                        ("supported", flag(format.as_ref().and_then(super::pixel_format).is_some())),
+                        ("format", text(&format.as_ref().map(crate::formats::ndpi::hex).unwrap_or_default())),
+                        ("supported", flag(format.as_ref().and_then(crate::formats::ndpi::pixel_format).is_some())),
                         ("same", flag(format.is_some() && format == format0)),
                         ("width", num(fw as f64)),
                         ("height", num(fh as f64)),
@@ -381,7 +381,7 @@ impl Planner<'_> {
                 let tiles_ifd = tiled.then_some(k);
                 out.push(Some(NdpiPlane::Jpegxr { tw: cw, th: ch, strip: s0, length: n, tiles_ifd, tiles: tiles_ifd.map(|k| self.s.ifds[k].tiles) }));
                 grids.push(None);
-                images.push(image(super::Cut::Fixed(ch, cw), true));
+                images.push(image(crate::formats::ndpi::Cut::Fixed(ch, cw), true));
                 continue;
             }
             let within = (s0 as u128 + n as u128) <= self.s.size as u128;
@@ -423,7 +423,7 @@ impl Planner<'_> {
                     if !covers {
                         out.push(None);
                         grids.push(None);
-                        images.push(image(super::Cut::Fixed(h, w), false));
+                        images.push(image(crate::formats::ndpi::Cut::Fixed(h, w), false));
                         continue;
                     }
                     frame = Some(f.at);
@@ -435,13 +435,13 @@ impl Planner<'_> {
                     let Some(hb) = self.jpeg_header(k) else {
                         return Err(Stop::Reject(Error::internal("a strip header the description does not hold passed the checks")));
                     };
-                    let hd = super::header(&hb, self.s.rules)?;
+                    let hd = crate::formats::ndpi::header(&hb, self.s.rules)?;
                     let (before, after) = (piece(&mut pieces, &hb[..hd.sof.0]), piece(&mut pieces, &hb[hd.sof.1..]));
                     Some(Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.s.rules)?)
                 }
             };
             let high = if added { self.ent_facts(k, 65432) } else { None };
-            let cut = grid.as_ref().map_or(super::Cut::Fixed(h, w), |g| super::Cut::Intervals { restart: g.h.restart, mw: g.h.mw, mh: g.h.mh });
+            let cut = grid.as_ref().map_or(crate::formats::ndpi::Cut::Fixed(h, w), |g| crate::formats::ndpi::Cut::Intervals { restart: g.h.restart, mw: g.h.mw, mh: g.h.mh });
             out.push(Some(NdpiPlane::Jpeg { strip: s0, length: n, starts: self.ent_facts(k, 65426), high, grid: None, frame }));
             grids.push(grid);
             images.push(image(cut, true));
@@ -451,7 +451,7 @@ impl Planner<'_> {
         // choose from, the data sources are numbered again by the first use of those kept, and a
         // level's planes get one chunk height (§7
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
-        let chosen = super::levels(&images);
+        let chosen = crate::formats::ndpi::levels(&images);
         if repeated {
             let mut pieces: Vec<Vec<u8>> = Vec::new();
             for level in &chosen.levels {
@@ -474,7 +474,7 @@ impl Planner<'_> {
         let stacked = offsets.len() > 1;
         // `z`'s scale and position, when its planes are evenly spaced (§4
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
-        let step = if stacked { super::even_step(offsets) } else { None };
+        let step = if stacked { crate::formats::ndpi::even_step(offsets) } else { None };
         if step.is_some() {
             units.insert("z".to_string(), "micrometer".to_string());
         }
@@ -486,7 +486,7 @@ impl Planner<'_> {
             let planes: Vec<NdpiPlane> = level
                 .iter()
                 .map(|&i| {
-                    // an image of a level has a plane: `super::levels` leaves out those that have none
+                    // an image of a level has a plane: `crate::formats::ndpi::levels` leaves out those that have none
                     let mut p = out[i].take().ok_or_else(|| Stop::Reject(Error::internal("an NDPI level's image has no plane")))?;
                     if let (Some(g), NdpiPlane::Jpeg { grid, .. }) = (&grids[i], &mut p) {
                         *grid = Some(g.planned());
@@ -518,7 +518,7 @@ impl Planner<'_> {
         // the pixels (formats/ndpi/spec.md §3
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>), and level 0's
         // acquisition tags (§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
-        let (data_type, samples, codec) = match format0.as_ref().and_then(super::pixel_format) {
+        let (data_type, samples, codec) = match format0.as_ref().and_then(crate::formats::ndpi::pixel_format) {
             Some((t, s)) => (t, s, "imagecodecs_jpegxr"),
             None => ("uint8", 3, "imagecodecs_jpeg"),
         };

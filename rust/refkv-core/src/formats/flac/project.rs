@@ -17,7 +17,7 @@ use crate::formats::flac::data_type;
 use crate::formats::flac::description::Description;
 use crate::ir::Ir;
 use crate::out::{array_json, blob_chunks, bytes_codec, declared_group, group_doc, stream_parts, Chunk, Chunking, Out};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The array's path.

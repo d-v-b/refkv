@@ -22,9 +22,8 @@ use crate::parsed::Refined;
 use crate::rules::{self, flag, num, text, Res, Rules};
 use std::collections::HashMap;
 
-mod describe;
+pub(crate) mod describe;
 pub mod description;
-pub mod plan;
 mod stored;
 
 /// The largest chunk width or height a frame header holds.
@@ -418,11 +417,11 @@ impl crate::formats::File for Profile {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// SOI, SOF0 for a 16 × 32 image with the given sampling factors, DRI `r`, SOS.
-    pub(super) fn jpeg(factors: &[u8], r: u16) -> Vec<u8> {
+    pub(crate) fn jpeg(factors: &[u8], r: u16) -> Vec<u8> {
         let mut sof = vec![8, 0, 16, 0, 32, factors.len() as u8];
         for (k, &f) in factors.iter().enumerate() {
             sof.extend([k as u8, f, 0]);

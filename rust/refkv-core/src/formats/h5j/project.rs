@@ -15,7 +15,7 @@ use crate::formats::mp4::coding::{pts_of, sync_of, Coding};
 use crate::formats::mp4::description::{Brand, Track};
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, full_window, group_doc, image_ome, omero_channel, omero_json, rectilinear_array_json, Chunking, Out};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
