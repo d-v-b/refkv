@@ -621,8 +621,8 @@ leaves where it is.</p>
 <p>A <strong>place</strong> is bytes of the source:</p>
 <ul class="simple">
 <li><p>an IR element (<code class="docutils literal notranslate"><span class="pre">element</span></code>), with <code class="docutils literal notranslate"><span class="pre">member</span></code>, for an element in a run’s subtree, the position j of
-the run’s member it is in, and <code class="docutils literal notranslate"><span class="pre">range</span></code>, an (offset, length) within the element’s extent (its
-bytes in its own space); or</p></li>
+the run’s member it is in (whose extents are the element’s, j of the run’s strides further), and
+<code class="docutils literal notranslate"><span class="pre">range</span></code>, an (offset, length) within the element’s extent (its bytes in its own space); or</p></li>
 <li><p>where no element holds them, a range of an object by its key (<code class="docutils literal notranslate"><span class="pre">object</span></code>; none for the parsed
 source itself), the <code class="docutils literal notranslate"><span class="pre">offset</span></code> counted from the object’s start, and its <code class="docutils literal notranslate"><span class="pre">length</span></code>. In a store IR,
 an object is one of the store’s objects, and an external file of a file IR is named by the
@@ -1129,12 +1129,12 @@ interface (<code class="docutils literal notranslate"><span class="pre">__arrow_
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">UInt32</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>the IR element holding the unit’s bytes: its recipe gives them, or, with <code class="docutils literal notranslate"><span class="pre">range</span></code>, the range of its extent (taken before any recipe)</p></td>
+<td><p>the IR element holding the unit’s bytes: its recipe gives them (an element with no recipe, a struct among them, gives its extent), or, with <code class="docutils literal notranslate"><span class="pre">range</span></code>, the range of its extent (taken before any recipe)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">member</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>where <code class="docutils literal notranslate"><span class="pre">element</span></code> is in a run’s subtree, the position j of the run’s member it is in</p></td>
+<td><p>where <code class="docutils literal notranslate"><span class="pre">element</span></code> is in a run’s subtree, the position j of the run’s member it is in, whose extents are the element’s, j of the run’s strides further (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements">design/IR.md §1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Struct&lt;offset:</span> <span class="pre">UInt64,</span> <span class="pre">length:</span> <span class="pre">UInt64&gt;</span></code></p></td>
