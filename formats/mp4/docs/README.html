@@ -581,6 +581,13 @@ codecs’ tracks are listed with the reason and left in the file, as are
 <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/mp4/spec.md §7</span></a>
 lists them.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the <code class="docutils literal notranslate"><span class="pre">ftyp</span></code> brands, the movie’s timescale and duration, and a row per track (its ID,
+handler and codec, with its path or the reason it is not presented). Each track’s group keeps its
+timescale, duration and edit list, and a video track’s size, bit depth, profile and level, or an
+audio track’s sample rate and channels (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">mp4 §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp4/docs/example.py">example.py</a> zarrifies a public file and plots it with matplotlib. Its
@@ -776,6 +783,7 @@ frames, since a chunk decodes its noise bands from a generator of its own.</p>
 <li><a class="reference internal" href="#">MP4</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>
 <li><a class="reference internal" href="#performance">Performance</a></li>

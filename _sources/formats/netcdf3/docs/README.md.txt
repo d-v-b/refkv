@@ -48,6 +48,14 @@ not UTF-8, or `refkv_source`), or that repeats a name; an attribute named
 backend cannot decode (on a `char` variable, a NaN on an integer variable).
 [formats/netcdf3/spec.md](../../../formats/netcdf3/spec.md) gives each reason.
 
+## Source metadata
+
+The root keeps the format and version, the header's record count and the one the arrays use, the
+record size, every dimension, each global attribute's type and count, and the variables it does not
+present, with the reason. Each variable's array keeps its position, type, `begin` and `vsize`,
+whether it is a record variable, and its attributes' types
+([netcdf3 §6](../spec.md#6-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies xarray's `air_temperature.nc` tutorial file

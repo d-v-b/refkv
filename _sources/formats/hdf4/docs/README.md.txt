@@ -70,6 +70,13 @@ orders. [formats/hdf4/spec.md §8.4](../../../formats/hdf4/spec.md#84-what-is-no
 lists them, and design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326)) the
 order of the work.
 
+## Source metadata
+
+The root keeps the library version that wrote the file; each group its Vgroup's ref and class, each
+attribute's type and count, the members the walk reached again, and those it does not present, with
+the reason. Each dataset's array keeps its refs, number type, storage, chunk shape and compression,
+and each table its ref, class, fields and record count ([hdf4 §8](../spec.md#8-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a MODIS surface reflectance tile from

@@ -566,6 +566,11 @@ array, and an archive with no member to present, are rejected.
 <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/npy/spec.md §7</span></a>
 lists what the layout does not express.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s header, or each <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s name, compression method and sizes,
+its header, and its path or the reason it is not presented (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">npy §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/docs/example.py">example.py</a> saves an archive with <code class="docutils literal notranslate"><span class="pre">np.savez</span></code>, zarrifies it, and plots its
@@ -700,6 +705,7 @@ copied edge chunks. The inputs the profile rejects are listed with their message
 <li><a class="reference internal" href="#">NumPy</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>
 <li><a class="reference internal" href="#how-it-s-verified">How it’s verified</a></li>

@@ -562,13 +562,8 @@ cell and the grid give a positive finite one.</p></li>
 <li><p><strong>Translation:</strong> the header’s <code class="docutils literal notranslate"><span class="pre">origin</span></code> (angstroms), for a volume, when it
 is finite and not all zero. IMOD’s older files store the origin with the
 opposite sign and say so with IMOD’s stamp and flags, so those volumes are
-placed at <code class="docutils literal notranslate"><span class="pre">-origin</span></code>; <code class="docutils literal notranslate"><span class="pre">header</span></code> keeps the stored value. An image’s origin is a
+placed at <code class="docutils literal notranslate"><span class="pre">-origin</span></code>; <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.mrc.header</span></code> keeps the stored value. An image’s origin is a
 phase origin in pixels and is not applied.</p></li>
-<li><p><strong>Header:</strong> every field of the MRC header, under
-<code class="docutils literal notranslate"><span class="pre">refkv_zarrified.mrc.header</span></code>, with the kind of file, the data type,
-whether the axis map was applied and the voxel size beside it. The archive
-references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else (the
-extended header, any bytes after the values) is read from the file itself.</p></li>
 <li><p><strong>omero:</strong> a display window from <code class="docutils literal notranslate"><span class="pre">dmin</span></code> and <code class="docutils literal notranslate"><span class="pre">dmax</span></code>.</p></li>
 <li><p><strong>A dataset for xarray:</strong> the same values again under <code class="docutils literal notranslate"><span class="pre">dataset/</span></code>, as a
 group xarray opens directly: the data variable <code class="docutils literal notranslate"><span class="pre">data</span></code> with the
@@ -587,6 +582,16 @@ stack’s index (micrographs or particles, not z-slices; volumes, not time
 points) are recorded in the header or left in the file, but not in the layout.
 <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/mrc/spec.md §7</span></a>
 lists them.</p>
+</section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps every field of the MRC header, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.mrc.header</span></code>, with the kind of
+file, the data type, whether the axis map was applied and the voxel size beside it. The archive
+references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else (the extended header, any bytes
+after the values) is read from the file itself. The archive also holds the file as a dataset for
+xarray under <code class="docutils literal notranslate"><span class="pre">dataset/</span></code>, declared by its own convention
+(<a class="reference internal" href="../../../spec/conventions.html#dataset-layouts"><span class="std std-ref">conventions §9</span></a>). The format’s document says it in
+full (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">mrc §5</span></a>).</p>
 </section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
@@ -780,6 +785,7 @@ equivalent on those files and on the public files of
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#gzipped-maps">Gzipped maps</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>

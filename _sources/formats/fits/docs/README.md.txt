@@ -78,6 +78,13 @@ a field of its table's rows, not an array of its own.
 [formats/fits/spec.md §8](../../../formats/fits/spec.md#8-what-the-layout-does-not-express)
 lists them.
 
+## Source metadata
+
+The root keeps a row per HDU (its type, name, `BITPIX`, axes, offsets and any tile compression) and
+the primary header's cards. Each HDU's node keeps its own header's cards, as keyword, value and
+comment ([fits §5](../spec.md#5-source-metadata), where a budget applies), an image's scaling and
+unit, and a table's columns.
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

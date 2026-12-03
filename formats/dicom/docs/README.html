@@ -597,10 +597,18 @@ grayscale images, the Window Center and Width, converted to stored values.
 <li><p><strong>Metadata:</strong> the file’s elements, private ones included, in the DICOM
 JSON Model under the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.dicom</span></code>, but for
 <a class="reference internal" href="../spec.html#the-datasets-as-json"><span class="std std-ref">those the convention omits</span></a>
-(group lengths and trailing padding, for example). The members that would make the root
-large name their bytes in the file, <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>, and the
-archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>.</p></li>
+(group lengths and trailing padding, for example).
+What the root leaves out is in <a class="reference internal" href="#source-metadata">Source metadata</a>.</p></li>
 </ul>
+</section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the File Meta Information and the dataset in the DICOM JSON Model, without the
+members that would make it large, which are only in the file: the hierarchy references it whole at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>. A large value in a member that the root keeps names its bytes in the file, as
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>, but a value in the items of a gathered sequence
+(encapsulated Pixel Data aside) is only marked <code class="docutils literal notranslate"><span class="pre">Gathered</span></code>
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">dicom §5</span></a>).</p>
 </section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
@@ -830,6 +838,7 @@ and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#a-series">A series</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>

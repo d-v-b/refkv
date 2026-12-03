@@ -554,6 +554,14 @@ multiscale; the extra array stays in the hierarchy as a plain array.</p></li>
 referenced in place.</p></li>
 </ul>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Each node keeps its own attributes (an OME group’s only those that its <code class="docutils literal notranslate"><span class="pre">ome</span></code> does not give back) and
+the layout members its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> does not reproduce, as <code class="docutils literal notranslate"><span class="pre">{&quot;attributes&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;metadata&quot;:</span> <span class="pre">...}</span></code>
+(with <code class="docutils literal notranslate"><span class="pre">&quot;unversioned&quot;</span></code> for an OME-Zarr group). The node documents the profile reads, and every other
+object that no chunk accounts for, are referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. The format’s
+document says it in full (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">ome-zarr §8</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/docs/example.py">example.py</a> zarrifies a public store and plots it with matplotlib. Its
@@ -749,6 +757,7 @@ and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main
 <li><a class="reference internal" href="#">OME-Zarr 0.4 to 0.5, in place</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>

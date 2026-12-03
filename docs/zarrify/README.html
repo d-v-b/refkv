@@ -968,125 +968,55 @@ into JSON. Every output’s root records, under the key <code class="docutils li
 the profile, the convention’s version and the source. The nodes also hold what the source says about
 them, under the same key. The rest of the source’s metadata stays in the
 source, whose bytes the hierarchy references under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, a prefix that
-OME-NGFF readers ignore. Where each format’s metadata is:</p>
+OME-NGFF readers ignore. Where the metadata is:</p>
 <ul class="simple">
 <li><p><strong>Every file format:</strong> the hierarchy references the whole file at
 <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, and the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.source</span></code> gives its URL and
 size (<a class="reference internal" href="../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Whatever
 the convention does not present (a TIFF tag no layout uses, an ND2 chunk, a CZI
 segment, an HDF5 object header) is read from the file itself, by the format’s own
-specification. The root keeps a little: a TIFF’s byte order and BigTIFF flag, an
-ND2 file’s decoded metadata chunks (attributes, experiment, picture metadata, text
-info) that fit its budget, and a CZI file’s header.</p></li>
-<li><p><strong>Every store, and every file read as one</strong> (VSI, NRRD, GRIB, ENVI, and a set of
-TIFF, CZI, LIF, NIfTI or HDF5 files): each object that no other entry references
+specification.</p></li>
+<li><p><strong>Every store, and every file read as one</strong> (<a class="reference internal" href="../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">zarrify §1.8</span></a>
+lists the formats that read a file so): each object that no other entry references
 whole is referenced at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;key&gt;</span></code>, and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source
 metadata lists the keys of the empty objects (<code class="docutils literal notranslate"><span class="pre">empty</span></code>) and those the listing
 ignored (<code class="docutils literal notranslate"><span class="pre">ignored</span></code>), so the listing is recovered from the hierarchy.</p></li>
-<li><p><strong>NDPI:</strong> as for TIFF. The root keeps a fluorescence slide’s filter,
-wavelength and exposure time.</p></li>
-<li><p><strong>DICOM:</strong> the root keeps the File Meta Information and the dataset in the DICOM
-JSON Model, without the members that would make it large
-(<a class="reference internal" href="../../formats/dicom/spec.html#source-metadata"><span class="std std-ref">dicom §5</span></a>): those name their
-bytes in the file, as <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>.</p></li>
-<li><p><strong>NIfTI:</strong> the root keeps the header, field by field, the scaling and the affine.</p></li>
-<li><p><strong>MRC:</strong> the root keeps the header, field by field, the kind of file, the data
-type, the axis map and the voxel size. The archive also holds the
-file as a dataset for xarray under <code class="docutils literal notranslate"><span class="pre">dataset/</span></code>, declared by its own
-convention (<a class="reference internal" href="../../spec/conventions.html#dataset-layouts"><span class="std std-ref">conventions §9</span></a>).</p></li>
-<li><p><strong>LIF, LOF and LIFEXT:</strong> the root keeps the
-file’s version; each image keeps its element of the XML (its name, its path
-in the file’s tree), its memory block, and every attribute of its dimensions
-and channels, as text, and a tile of a tile scan its stage position.</p></li>
-<li><p><strong>NRRD:</strong> read as a store: the header file, and a detached header’s data
-file. The root keeps every field as written, every
-key/value pair and comment, and what the layout derives from them (the data
-type, the encoding, each axis’s image axis, whether the orientation is
-applied).</p></li>
-<li><p><strong>ENVI:</strong> read as a store: the header file and the data file. The
-root keeps every field as written (wavelengths, map info, band names, a
-braced value with its line ends) and every comment, and what the layout
-derives from them (the data type, the interleave, the byte order, the
-compression and the data file’s key).</p></li>
-<li><p><strong>VSI:</strong> read as a store: the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and every tile file. The root keeps the
-metadata tree as JSON, the list of stacks, the IFD images it left out and the file’s size; each
-image keeps its stack’s properties (scale, origin, channels, creation
-time, magnification) and its tile file’s headers.</p></li>
-<li><p><strong>MP3:</strong> the root keeps the stream’s parameters
-(version, sample rate, channels, frames, bitrate), the info frame’s
-counts and LAME fields, and the ID3v1 tag’s fields.</p></li>
-<li><p><strong>FLAC:</strong> the root keeps the stream’s parameters, STREAMINFO (with its
-MD5), the Vorbis comments, the cue sheet, the pictures’ fields and the tags’
-fields; each picture’s data is an array of bytes under <code class="docutils literal notranslate"><span class="pre">pictures</span></code>.</p></li>
-<li><p><strong>FITS:</strong> the root keeps a row per HDU (its type,
-name, <code class="docutils literal notranslate"><span class="pre">BITPIX</span></code>, axes, offsets and any tile compression) and the primary header’s
-cards. Each HDU’s node keeps its own header’s cards, as keyword, value and comment
-(<a class="reference internal" href="../../formats/fits/spec.html#source-metadata"><span class="std std-ref">fits §5</span></a>, where a budget applies),
-an image’s scaling and unit, and a table’s columns.</p></li>
-<li><p><strong>GRIB:</strong> read as a store: the GRIB file and every index file the run read.
-The root keeps the counts of messages and fields, the index it used, and each field
-it does not present, with the reason
-(<a class="reference internal" href="../../formats/grib/spec.html#source-metadata"><span class="std std-ref">grib §5</span></a>).</p></li>
-<li><p><strong>HDF5:</strong> each group keeps its address, each attribute’s HDF5 datatype, its
-external links, and the children and attributes it does not present, with the
-reason. Each dataset’s array keeps its address, datatype, layout, chunk index,
-filters and fill value bytes
-(<a class="reference internal" href="../../formats/hdf5/spec.html#source-metadata"><span class="std std-ref">hdf5 §7</span></a>).</p></li>
-<li><p><strong>H5J:</strong> the
-root keeps the file’s attributes and <code class="docutils literal notranslate"><span class="pre">/Channels</span></code>’s, and each channel with its path or
-the reason it is not presented; each channel’s image keeps its dataset’s attributes,
-where its MP4 file is, and its track’s codec, profile, level, size and sync samples
-(<a class="reference internal" href="../../formats/h5j/spec.html#source-metadata"><span class="std std-ref">h5j §5</span></a>).</p></li>
-<li><p><strong>HDF4:</strong> the root keeps the library
-version that wrote the file; each group its Vgroup’s ref and class, each attribute’s
-type and count, the members the walk reached again, and those it does not present,
-with the reason. Each dataset’s array keeps its refs, number type, storage, chunk
-shape and compression, and each table its ref, class, fields and record count
-(<a class="reference internal" href="../../formats/hdf4/spec.html#source-metadata"><span class="std std-ref">hdf4 §8</span></a>).</p></li>
-<li><p><strong>netCDF3:</strong> the root keeps the format and version,
-the header’s record count and the one the arrays use, the record size, every
-dimension, each global attribute’s type and count, and the variables it does not
-present, with the reason. Each variable’s array keeps its position, type, <code class="docutils literal notranslate"><span class="pre">begin</span></code>
-and <code class="docutils literal notranslate"><span class="pre">vsize</span></code>, whether it is a record variable, and its attributes’ types
-(<a class="reference internal" href="../../formats/netcdf3/spec.html#source-metadata"><span class="std std-ref">netcdf3 §6</span></a>).</p></li>
-<li><p><strong>MP4:</strong> the root
-keeps the <code class="docutils literal notranslate"><span class="pre">ftyp</span></code> brands, the movie’s timescale and duration, and a row per track
-(its ID, handler and codec, with its path or the reason it is not presented). Each
-track’s group keeps its timescale, duration and edit list, and a video track’s
-size, bit depth, profile and level, or an audio track’s sample rate and channels
-(<a class="reference internal" href="../../formats/mp4/spec.html#source-metadata"><span class="std std-ref">mp4 §5</span></a>).</p></li>
-<li><p><strong>NumPy:</strong> the root keeps a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s header, or each <code class="docutils literal notranslate"><span class="pre">.npz</span></code>
-member’s name, compression method and sizes, its header, and its path or the reason
-it is not presented
-(<a class="reference internal" href="../../formats/npy/spec.html#source-metadata"><span class="std std-ref">npy §5</span></a>).</p></li>
-<li><p><strong>QPTIFF:</strong> as for TIFF. The root keeps the byte order and BigTIFF
-flag; the channel names and colors the layout reads are also in <code class="docutils literal notranslate"><span class="pre">omero</span></code>
-(<a class="reference internal" href="../../formats/qptiff/spec.html#source-metadata"><span class="std std-ref">qptiff §5</span></a>).</p></li>
-<li><p><strong>safetensors:</strong> the root keeps the header’s length, its <code class="docutils literal notranslate"><span class="pre">__metadata__</span></code>
-members, and every tensor (its name, <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, shape, <code class="docutils literal notranslate"><span class="pre">data_offsets</span></code> and any
-other member of its entry), with its path or the reason it is not presented.
-A store of shards is one group
-(<a class="reference internal" href="../../formats/safetensors/spec.html#the-store-form"><span class="std std-ref">safetensors §9</span></a>): each
-presented shard’s group keeps that metadata, and the root keeps every shard’s key
-with its path or reason, each index’s agreement with the headers, and each
-configuration as written.</p></li>
-<li><p><strong>Zarr v3:</strong> none beside the store’s own: each node’s attributes stay in place, and only an
-attribute <code class="docutils literal notranslate"><span class="pre">refkv_zarrified</span></code>, or a <code class="docutils literal notranslate"><span class="pre">zarr_conventions</span></code> that is not a list of other conventions’
-CMOs, moves under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.zarr3.attributes</span></code>; the root lists the nodes left out.
-A zip file is a file: <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> references it whole.</p></li>
-<li><p><strong>Neuroglancer precomputed:</strong> the <code class="docutils literal notranslate"><span class="pre">info</span></code> document, every member, and each array’s scale;
-the scales it does not present, with the reason each.</p></li>
-<li><p><strong>N5, Zarr v2 and OME-Zarr:</strong> each node’s own attributes and the layout
-members its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> does not reproduce, on the node, as
-<code class="docutils literal notranslate"><span class="pre">{&quot;attributes&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;metadata&quot;:</span> <span class="pre">...}</span></code> (with <code class="docutils literal notranslate"><span class="pre">&quot;unversioned&quot;</span></code> for an
-OME-Zarr group). The node documents the profile reads, and every other object
-that no chunk accounts for, are referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
-<li><p><strong>SAFE:</strong> the product’s identity on the root (its URI, level, type, baseline, tile,
-sensing time and CRS), and each band’s radiometric values on its array. Every file
-of the product is kept: a <code class="docutils literal notranslate"><span class="pre">.SAFE</span></code> directory’s under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, but for
-those a chunk references whole, and a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code> whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
-(<a class="reference internal" href="../../formats/safe/spec.html#the-source-metadata-node"><span class="std std-ref">safe §6.3</span></a>).</p></li>
 </ul>
+<p>What each format’s hierarchy keeps beside that is in its document’s section on source metadata:</p>
+<!-- profiles:source-metadata -->
+<ul class="simple">
+<li><p>CZI: <a class="reference internal" href="../../formats/czi/spec.html#source-metadata"><span class="std std-ref">czi.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/czi/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>DICOM: <a class="reference internal" href="../../formats/dicom/spec.html#source-metadata"><span class="std std-ref">dicom.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/dicom/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>ENVI: <a class="reference internal" href="../../formats/envi/spec.html#source-metadata"><span class="std std-ref">envi.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/envi/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>FITS: <a class="reference internal" href="../../formats/fits/spec.html#source-metadata"><span class="std std-ref">fits.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/fits/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>FLAC: <a class="reference internal" href="../../formats/flac/spec.html#source-metadata"><span class="std std-ref">flac.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/flac/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>GRIB: <a class="reference internal" href="../../formats/grib/spec.html#source-metadata"><span class="std std-ref">grib.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/grib/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>H5J: <a class="reference internal" href="../../formats/h5j/spec.html#source-metadata"><span class="std std-ref">h5j.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/h5j/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>HDF4: <a class="reference internal" href="../../formats/hdf4/spec.html#source-metadata"><span class="std std-ref">hdf4.md §8</span></a>, and in short, <a class="reference internal" href="../../formats/hdf4/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>HDF5: <a class="reference internal" href="../../formats/hdf5/spec.html#source-metadata"><span class="std std-ref">hdf5.md §7</span></a>, and in short, <a class="reference internal" href="../../formats/hdf5/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>IMS: <a class="reference internal" href="../../formats/ims/spec.html#source-metadata"><span class="std std-ref">ims.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/ims/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>LIF: <a class="reference internal" href="../../formats/lif/spec.html#source-metadata"><span class="std std-ref">lif.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/lif/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>MP3: <a class="reference internal" href="../../formats/mp3/spec.html#source-metadata"><span class="std std-ref">mp3.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/mp3/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>MP4: <a class="reference internal" href="../../formats/mp4/spec.html#source-metadata"><span class="std std-ref">mp4.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/mp4/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>MRC: <a class="reference internal" href="../../formats/mrc/spec.html#source-metadata"><span class="std std-ref">mrc.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/mrc/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>N5: <a class="reference internal" href="../../formats/n5/spec.html#source-metadata"><span class="std std-ref">n5.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/n5/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>ND2: <a class="reference internal" href="../../formats/nd2/spec.html#source-metadata"><span class="std std-ref">nd2.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/nd2/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>NDPI: <a class="reference internal" href="../../formats/ndpi/spec.html#source-metadata"><span class="std std-ref">ndpi.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/ndpi/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>netCDF3: <a class="reference internal" href="../../formats/netcdf3/spec.html#source-metadata"><span class="std std-ref">netcdf3.md §6</span></a>, and in short, <a class="reference internal" href="../../formats/netcdf3/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>NIfTI: <a class="reference internal" href="../../formats/nifti/spec.html#source-metadata"><span class="std std-ref">nifti.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/nifti/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>NumPy: <a class="reference internal" href="../../formats/npy/spec.html#source-metadata"><span class="std std-ref">npy.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/npy/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>NRRD: <a class="reference internal" href="../../formats/nrrd/spec.html#source-metadata"><span class="std std-ref">nrrd.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/nrrd/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>OME-Zarr: <a class="reference internal" href="../../formats/ome-zarr/spec.html#source-metadata"><span class="std std-ref">ome-zarr.md §8</span></a>, and in short, <a class="reference internal" href="../../formats/ome-zarr/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>Neuroglancer precomputed: <a class="reference internal" href="../../formats/precomputed/spec.html#source-metadata"><span class="std std-ref">precomputed.md §7</span></a>, and in short, <a class="reference internal" href="../../formats/precomputed/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>QPTIFF: <a class="reference internal" href="../../formats/qptiff/spec.html#source-metadata"><span class="std std-ref">qptiff.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/qptiff/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>Sentinel-2 SAFE: <a class="reference internal" href="../../formats/safe/spec.html#source-metadata"><span class="std std-ref">safe.md §6</span></a>, and in short, <a class="reference internal" href="../../formats/safe/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>safetensors: <a class="reference internal" href="../../formats/safetensors/spec.html#source-metadata"><span class="std std-ref">safetensors.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/safetensors/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>TIFF: <a class="reference internal" href="../../formats/tiff/spec.html#source-metadata"><span class="std std-ref">tiff.md §5</span></a>, and in short, <a class="reference internal" href="../../formats/tiff/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>VSI: <a class="reference internal" href="../../formats/vsi/spec.html#source-metadata"><span class="std std-ref">vsi.md §6</span></a>, and in short, <a class="reference internal" href="../../formats/vsi/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>Zarr v2: <a class="reference internal" href="../../formats/zarr2/spec.html#source-metadata"><span class="std std-ref">zarr2.md §4</span></a>, and in short, <a class="reference internal" href="../../formats/zarr2/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>;</p></li>
+<li><p>Zarr v3: <a class="reference internal" href="../../formats/zarr3/spec.html#source-metadata"><span class="std std-ref">zarr3.md §4</span></a>, and in short, <a class="reference internal" href="../../formats/zarr3/docs/README.html#source-metadata"><span class="std std-ref">its README</span></a>.</p></li>
+</ul>
+<!-- /profiles -->
 <p>So a reader who needs, say, an ND2 file’s objective or a DICOM series’
 acquisition parameters finds them in the hierarchy. For the NIfTI example
 in <a class="reference internal" href="../../formats/nifti/docs/README.html"><span class="std std-doc">nifti/</span></a>:</p>

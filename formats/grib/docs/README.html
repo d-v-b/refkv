@@ -568,6 +568,12 @@ reads one when it is there and asks for every message’s header at once, rather
 file a message at a time. The index is a hint: every message is read and checked either way, and
 the archive is the same.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Read <a class="reference internal" href="../../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">as a store</span></a>: the GRIB file and every index
+file the run read. The root keeps the counts of messages and fields, the index it used, and each
+field it does not present, with the reason (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">grib §5</span></a>).</p>
+</section>
 <section id="supported-and-not-supported">
 <h2>Supported and not supported<a class="headerlink" href="#supported-and-not-supported" title="Link to this heading">¶</a></h2>
 <p>Supported:</p>
@@ -733,6 +739,7 @@ refkv 0.2.0 does not):</p>
 <li><a class="reference internal" href="#">GRIB</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>
 <li><a class="reference internal" href="#measured">Measured</a></li>
 <li><a class="reference internal" href="#example">Example</a></li>
