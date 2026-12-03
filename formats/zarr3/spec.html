@@ -1320,7 +1320,7 @@ roles are the source model’s, <a class="reference external" href="https://gith
 parser returns, beside the IR, a <strong>description</strong> of the store, listed or zipped: what it found of
 the source, for a projection to read with the IR and its stored arrays
 (<a class="reference internal" href="../../spec/stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>), which give each array’s chunks. It
-holds none of an output’s decisions: which candidates are nodes, which nodes are presented and why
+holds none of an output’s decisions: which nodes are presented and why
 the others are not (<a class="reference internal" href="#nodes-that-are-not-presented">the convention §3.3</a>), an array the zip
 file compresses a chunk of (<a class="reference internal" href="#the-zip-form">§7.4</a>), and what the hierarchy writes of each node
 (the attributes moved into the source metadata, <a class="reference internal" href="#source-metadata">§4</a>) are the projection’s,
@@ -1344,7 +1344,7 @@ is a JSON object with these members:</p>
 <td><p>each candidate (<a class="reference internal" href="#nodes">the convention §2</a>), the root first, then by depth and path: <code class="docutils literal notranslate"><span class="pre">path</span></code>, and one of <code class="docutils literal notranslate"><span class="pre">json</span></code>, its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> as parsed, as text (its integers and strings as written, its members in order, a repeated key kept); <code class="docutils literal notranslate"><span class="pre">error</span></code>, why it does not parse; or <code class="docutils literal notranslate"><span class="pre">unread</span></code>, why it was not read (empty, too large, or, zipped, of a compression method the profile does not read)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">documents</span></code></p></td>
-<td><p>the keys of the documents the IR holds (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr3/source-model.md#a-listed-store">Zarr v3’s source model</a>): those of the candidates the classification of <a class="reference internal" href="#nodes">the convention §2</a> reaches, in the order of their paths</p></td>
+<td><p>the keys of the documents the IR holds (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr3/source-model.md#a-listed-store">Zarr v3’s source model</a>): those read, of the candidates that are not below an array or a node left out (<a class="reference internal" href="#nodes">the convention §2</a>), in the order of their paths; none where the root’s was not read, does not parse, or fails the checks of its document (<a class="reference internal" href="#nodes">the convention §2</a>, <a class="reference internal" href="#arrays">§3</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
 <td><p>the keys the listing, or the zip file’s names, ignored (<a class="reference internal" href="#other-objects">the convention §5</a>); listed, where there are any</p></td>
@@ -1373,8 +1373,10 @@ is a JSON object with these members:</p>
 </tbody>
 </table>
 </div>
-<p>Which documents the IR holds follows the classification, so the parser classifies the candidates
-as the projection does.</p>
+<p>Which candidates are nodes follows from their documents, and which documents the IR holds from
+that, so the parser checks the candidates’ documents as the projection does. It does not know
+where an output keeps its source metadata: a store with a node at <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
+(<a class="reference internal" href="#other-objects">the convention §5</a>) is parsed, and the projection rejects it.</p>
 </section>
 <section id="summary">
 <span id="77-summary"></span><h3>7.7 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
