@@ -7,6 +7,10 @@
 //! connections at a time), `complete()` (each one's bytes), until `poll()` gives None; then
 //! `finish()` or `into_output()`.
 //!
+//! **The layouts' reads.** Once the parser is done, the run finishes its IR and description and
+//! asks the layouts what they copy or sample ([`crate::layouts::reads`]), as a file run does: those
+//! ranges, by virtual offset, are its last batch. A source a layout refuses is refused then.
+//!
 //! **Batches.** A parser asks for a batch of reads at a time: (object, offset, length) ranges,
 //! a whole document being `(object, 0, size)`. A store format reads its documents in as few
 //! batches as its structure allows (a Zarr v2 store's every `.zarray`, `.zgroup` and
@@ -17,9 +21,9 @@
 //! that far apart ranges of one object (a GRIB file's message heads) are read at once. Objects
 //! are never merged: each is its own URL.
 //!
-//! **Held objects.** The run keeps the bytes of every object it read whole; at the end, every
-//! object the parser gave children (a held object) takes them ([`Ir::hold_all`]), so the mirror
-//! rebuilds it. A held object the run did not read whole is an error of the parser.
+//! **Held objects.** The run keeps the bytes of every object its parser read whole; when the parser
+//! is done, every object it gave children (a held object) takes them ([`Ir::hold_all`]), so the
+//! mirror rebuilds it. A held object the run did not read whole is an error of the parser.
 //!
 //! **Budget.** Requests at most `2^20 + 4 × objects`, bytes at most `2^24 + 2 × Z` (Z the
 //! listed sizes' sum); a range outside its object is refused.
@@ -80,10 +84,10 @@ impl StoreFormat {
     }
 }
 
-/// What a store run read for the convention's projection, apart from the IR and the description:
-/// the bytes the projection copies (`StoreParser::copied`), the parser's counts
-/// (`StoreParser::counts`), and the chunking the run read them for, which the projection cuts
-/// with.
+/// What a store run read for the layouts, apart from the IR and the description: the bytes of the
+/// ranges they copy or sample (`layouts::reads`), by (virtual offset, length); the parser's counts
+/// (`StoreParser::counts`), their `batches` with the layouts' batch; and the chunking the run read
+/// them for, which the layouts cut with.
 #[derive(Clone, Debug, Default)]
 pub struct Read {
     pub copied: crate::project::Copied,
@@ -108,6 +112,18 @@ pub struct StoreStats {
     pub requests: u64,
     pub spans: u64,
     pub bytes: u64,
+}
+
+/// What a run's layouts copy or sample of its parse, by (virtual offset, length): `layouts::reads`.
+type Reads = fn(&crate::layouts::Input, &Chunking) -> Res<Vec<(u64, u64)>>;
+
+/// A store parser's finished parse, which the run keeps until it is finished itself: its IR and
+/// description, the profile it decided, and its counts.
+struct Held {
+    ir: Ir,
+    description: Box<dyn AnyDescription>,
+    profile: &'static str,
+    counts: J,
 }
 
 /// The gap (bytes) below which two ranges of one object are one span, and the amplification cap.
@@ -141,8 +157,16 @@ pub struct StoreRun {
     scope: Option<Vec<String>>,
     /// for each probe of the pending batch, whether it is outside the scope (the run answers it)
     outside: Vec<bool>,
-    /// how the parser and the projection cut the store's arrays, from the run's start
+    /// how the layouts cut the store's arrays, from the run's start
     chunking: Chunking,
+    reads: Reads,
+    /// the profile the parser chose, once it is finished
+    chosen: Option<&'static str>,
+    /// the parser's parse once it is done, or its error, which `finish` gives
+    held: Option<Res<Held>>,
+    /// the batch is the layouts': the virtual offset of each of its ranges, in the order asked
+    copying: Option<Vec<u64>>,
+    copied: crate::project::Copied,
 }
 
 impl StoreRun {
@@ -153,22 +177,23 @@ impl StoreRun {
         Self::with_chunking(format, keys, concurrency, Chunking::default())
     }
 
-    /// `new`, for a run whose parser and projection cut the store's arrays as `chunking` says:
-    /// it reads the ranges that projection copies, and its output is cut so.
+    /// `new`, for a run whose layouts cut the store's arrays as `chunking` says: it reads the
+    /// ranges they copy, and its output is cut so.
     pub fn with_chunking(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, chunking, &|ir, objects, keys| format.store().parser(ir, objects, keys, &chunking))
+        Self::build(format, keys, concurrency, chunking, crate::layouts::reads, &|ir, objects, keys| format.store().parser(ir, objects, keys))
     }
 
     /// A run of the parser `make` gives (for the listing's IR, its objects and keys), as `format`,
-    /// with the convention's chunking.
+    /// with the convention's chunking. Its description need not be the format's, so no layout is
+    /// asked what it reads.
     #[allow(clippy::type_complexity)]
     pub fn with(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize,
                 make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, Chunking::default(), make)
+        Self::build(format, keys, concurrency, Chunking::default(), |_, _| Ok(Vec::new()), make)
     }
 
     #[allow(clippy::type_complexity)]
-    fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking,
+    fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, reads: Reads,
              make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
         let mut ir = Ir::new_store();
         let objects = ir.listing(&keys)?;
@@ -197,10 +222,15 @@ impl StoreRun {
             scope: None,
             outside: Vec::new(),
             chunking,
+            reads,
+            chosen: None,
+            held: None,
+            copying: None,
+            copied: Default::default(),
         })
     }
 
-    /// How the run's parser and projection cut the store's arrays.
+    /// How the run's layouts cut the store's arrays.
     pub fn chunking(&self) -> Chunking {
         self.chunking
     }
@@ -258,12 +288,12 @@ impl StoreRun {
     /// decides otherwise), which a rejection names: a host asks it after the last poll, before
     /// the output, whose checks are that profile's.
     pub fn profile(&self) -> &'static str {
-        self.parser.as_ref().and_then(|p| p.chosen()).unwrap_or(self.format.profile())
+        self.parser.as_ref().map_or(self.chosen, |p| p.chosen()).unwrap_or(self.format.profile())
     }
 
-    /// The requests to make now, concurrently; None when the parser is done. An empty list is
-    /// a batch of probes ([`StoreRun::probes`]): the host answers each with [`StoreRun::found`],
-    /// then polls again.
+    /// The requests to make now, concurrently; None when the parser is done and the layouts'
+    /// reads are made. An empty list is a batch of probes ([`StoreRun::probes`]): the host answers
+    /// each with [`StoreRun::found`], then polls again.
     pub fn poll(&mut self) -> Res<Option<Vec<ObjectRequest>>> {
         loop {
             let got = self.step()?;
@@ -302,12 +332,22 @@ impl StoreRun {
                 return Err(Error::Internal("poll before every request of the batch completed".into()));
             }
             self.serve()?;
+            if self.parser.is_none() {
+                self.done = true;
+                return Ok(None);
+            }
         }
         let p = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?;
         match p.step()? {
             StoreStep::Done => {
-                self.done = true;
-                Ok(None)
+                self.held = Some(self.close());
+                let ranges = self.layouts_read()?;
+                if ranges.is_empty() {
+                    self.done = true;
+                    return Ok(None);
+                }
+                self.begin(ranges)?;
+                Ok(Some(self.round.clone()))
             }
             StoreStep::Read(ranges) => {
                 self.begin(ranges)?;
@@ -461,7 +501,8 @@ impl StoreRun {
         Ok(())
     }
 
-    /// Feeds the batch's ranges from the spans read, and keeps the objects read whole.
+    /// Feeds the batch's ranges from the spans read, and keeps the objects read whole; the layouts'
+    /// batch, once the parser is finished, is kept for them.
     fn serve(&mut self) -> Res<()> {
         let round = std::mem::take(&mut self.round);
         let got = std::mem::take(&mut self.got);
@@ -469,33 +510,38 @@ impl StoreRun {
         for (q, parts) in round.into_iter().zip(got) {
             let size = self.keys[q.object].1;
             let parts = parts.unwrap();
-            if q.spans.len() == 1 && q.spans[0] == (0, size) {
+            if self.parser.is_some() && q.spans.len() == 1 && q.spans[0] == (0, size) {
                 self.whole.insert(q.object, parts[0].clone());
             }
             spans.entry(q.object).or_default().extend(q.spans.into_iter().zip(parts));
         }
-        let p = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?;
-        for (k, o, n) in std::mem::take(&mut self.asked) {
-            if n == 0 {
-                p.feed(k, o, &[]);
-                continue;
+        let copying = self.copying.take();
+        for (i, (k, o, n)) in std::mem::take(&mut self.asked).into_iter().enumerate() {
+            let data: &[u8] = if n == 0 {
+                &[]
+            } else {
+                let (s, b) = spans[&k].iter().find(|(s, _)| s.0 <= o && o + n <= s.1).ok_or_else(|| Error::internal("a range no span holds"))?;
+                &b[(o - s.0) as usize..(o - s.0 + n) as usize]
+            };
+            match (&copying, self.parser.as_mut()) {
+                (Some(at), _) => {
+                    self.copied.insert((at[i], n), data.to_vec());
+                }
+                (None, Some(p)) => p.feed(k, o, data),
+                (None, None) => return Err(Error::internal("no parser")),
             }
-            let (s, b) = spans[&k].iter().find(|(s, _)| s.0 <= o && o + n <= s.1).ok_or_else(|| Error::internal("a range no span holds"))?;
-            p.feed(k, o, &b[(o - s.0) as usize..(o - s.0 + n) as usize]);
         }
         Ok(())
     }
 
-    /// The IR (its held objects holding their bytes), the description, the profile decided, the
-    /// run's counts, and what the run read for the convention's projection ([`Read`]), which
-    /// `store_output` takes with them.
-    pub fn finish(mut self) -> Res<StoreParsed> {
-        if !self.done {
-            return Err(Error::Internal("the run is not done".into()));
-        }
-        let mut p = self.parser.take().ok_or_else(|| Error::internal("no parser"))?;
-        let read = Read { copied: p.copied(), counts: p.counts(), chunking: self.chunking };
-        let profile = match p.chosen() {
+    /// The parser's parse, finished: the IR (its held objects holding their bytes), the
+    /// description, the profile it decided and its counts.
+    fn close(&mut self) -> Res<Held> {
+        let p = self.parser.take().ok_or_else(|| Error::internal("no parser"))?;
+        let whole = std::mem::take(&mut self.whole);
+        let counts = p.counts();
+        self.chosen = p.chosen();
+        let profile = match self.chosen {
             Some(c) if crate::formats::refinements::chosen_by(c).unwrap_or(c) == self.format.name() => c,
             Some(c) => return Err(Error::internal(format!("{c} is no profile of {}'s family", self.format.name()))),
             None => self.format.profile(),
@@ -519,11 +565,50 @@ impl StoreRun {
         }
         let mut held = Vec::with_capacity(want.len());
         for (k, o) in want {
-            let b = self.whole.get(&k).ok_or_else(|| Error::internal(format!("the held object {:?} was not read whole", self.keys[k].0)))?;
+            let b = whole.get(&k).ok_or_else(|| Error::internal(format!("the held object {:?} was not read whole", self.keys[k].0)))?;
             held.push((o, b.as_slice()));
         }
         ir.hold_all(held)?;
+        Ok(Held { ir, description, profile, counts })
+    }
+
+    /// The ranges the layouts read of the parse ([`crate::layouts::reads`]), as ranges of its
+    /// objects: none when the parser failed to finish, which `finish` gives.
+    fn layouts_read(&mut self) -> Res<Vec<(usize, u64, u64)>> {
+        let Some(Ok(h)) = &self.held else { return Ok(Vec::new()) };
+        let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(self.format), ir: &h.ir, description: &*h.description };
+        let mut ranges = (self.reads)(&input, &self.chunking)?;
+        if ranges.is_empty() {
+            return Ok(Vec::new());
+        }
+        ranges.sort_unstable();
+        ranges.dedup();
+        let sources = h.ir.sources();
+        let index: HashMap<u32, usize> = self.objects.iter().enumerate().map(|(k, &o)| (o, k)).collect();
+        let mut asked = Vec::with_capacity(ranges.len());
+        for &(at, n) in &ranges {
+            let (o, base) = sources.at(&h.ir, at).ok_or_else(|| Error::internal("a layout's range in no object"))?;
+            let k = index.get(&o).ok_or_else(|| Error::internal("a layout's range in an unknown object"))?;
+            asked.push((*k, at - base, n));
+        }
+        self.copying = Some(ranges.into_iter().map(|r| r.0).collect());
+        Ok(asked)
+    }
+
+    /// The IR (its held objects holding their bytes), the description, the profile decided, the
+    /// run's counts, and what the run read for the layouts ([`Read`]), which `store_output` takes
+    /// with them.
+    pub fn finish(mut self) -> Res<StoreParsed> {
+        if !self.done {
+            return Err(Error::Internal("the run is not done".into()));
+        }
         let stats = self.stats_json();
+        let Held { ir, description, profile, mut counts } = self.held.take().ok_or_else(|| Error::internal("no parse"))??;
+        // a parser counts its own batches, and the layouts' is the run's
+        if !self.copied.is_empty() && let Some(n) = counts.get("batches").and_then(J::as_u64) {
+            counts["batches"] = json!(n + 1);
+        }
+        let read = Read { copied: self.copied, counts, chunking: self.chunking };
         Ok(StoreParsed { format: self.format, ir, description: Arc::from(description), profile, stats, read })
     }
 
@@ -581,7 +666,7 @@ impl AnyDescription for Listed {
 /// A finished store run of `format`: the IR (its held objects holding their bytes), the parser's
 /// description, the profile the store was decided to be (a Zarr v2 store whose root declares
 /// OME-NGFF 0.4 is OME-Zarr's; else the format's), the run's counts, and what the run read for the
-/// convention's projection.
+/// layouts.
 pub struct StoreParsed {
     pub format: StoreFormat,
     pub ir: Ir,
@@ -736,6 +821,78 @@ mod tests {
         assert_eq!(run.finish().err(), Some(Error::internal("ndpi is no profile of zarr2's family")));
     }
 
+
+    /// A parser done at once that counts its `batches`, and whose `finish` fails when `.1`.
+    struct Counts(Option<Ir>, bool);
+
+    impl StoreParser for Counts {
+        fn step(&mut self) -> crate::ir::Res<StoreStep> {
+            Ok(StoreStep::Done)
+        }
+        fn feed(&mut self, _: usize, _: u64, _: &[u8]) {}
+        fn counts(&self) -> J {
+            json!({"batches": 4})
+        }
+        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
+            if self.1 {
+                return Err(Error::rejected("the parse fails"));
+            }
+            let mut ir = self.0.take().unwrap();
+            crate::ir::check::finish(&mut ir)?;
+            Ok((ir, Box::new(Bare {})))
+        }
+    }
+
+    /// A run of `Counts` over the objects `a` (10 bytes) and `b` (20), whose layouts read `reads`.
+    fn counted(reads: Reads, fails: bool) -> StoreRun {
+        let keys = vec![("a".into(), 10), ("b".into(), 20)];
+        StoreRun::build(StoreFormat::Nrrd, keys, 1, Chunking::default(), reads, &|ir, _, _| Ok(Box::new(Counts(Some(ir), fails)))).unwrap()
+    }
+
+    /// Once the parser is done, the run reads what the layouts ask by virtual offset, each range
+    /// once, of the objects they are in, and adds their batch to the parser's; none for none.
+    #[test]
+    fn a_run_reads_what_its_layouts_ask_after_its_parser() {
+        let mut run = counted(|_, _| Ok(vec![(25, 5), (2, 3), (25, 5), (10, 1)]), false);
+        let asked = run.poll().unwrap().unwrap();
+        // `b`'s two ranges are near enough to be one span
+        let want = [(0, "a", vec![(2, 5)]), (1, "b", vec![(0, 20)])];
+        assert_eq!(asked.iter().map(|q| (q.object, q.key.as_str(), q.spans.clone())).collect::<Vec<_>>(), want);
+        for (k, q) in asked.iter().enumerate() {
+            run.complete(k, q.spans.iter().map(|&(x, y)| (x as u8..y as u8).map(|v| v + 100 * q.object as u8).collect()).collect()).unwrap();
+        }
+        assert!(run.poll().unwrap().is_none());
+        assert!(run.poll().unwrap().is_none());
+        let p = run.finish().unwrap();
+        assert_eq!(p.read.copied, HashMap::from([((2, 3), vec![2, 3, 4]), ((10, 1), vec![100]), ((25, 5), vec![115, 116, 117, 118, 119])]));
+        assert_eq!((&p.read.counts, &p.stats["batches"]), (&json!({"batches": 5}), &json!(1)));
+        assert_eq!((&p.stats["ranges"], &p.stats["asked"]), (&json!(3), &json!(9)));
+
+        let mut run = counted(|_, _| Ok(Vec::new()), false);
+        assert!(run.poll().unwrap().is_none());
+        let p = run.finish().unwrap();
+        assert_eq!((p.read.copied.len(), p.read.counts), (0, json!({"batches": 4})));
+    }
+
+    #[test]
+    fn a_source_a_layout_refuses_is_refused_when_polled() {
+        let mut run = counted(|_, _| Err(Error::rejected("the layout refuses")), false);
+        assert_eq!(run.poll().err(), Some(Error::rejected("the layout refuses")));
+    }
+
+    #[test]
+    fn a_layouts_range_outside_the_store_is_refused() {
+        let mut run = counted(|_, _| Ok(vec![(25, 6)]), false);
+        assert_eq!(run.poll().err(), Some(Error::rejected("b: a read of [15, 21) outside its 20 bytes")));
+    }
+
+    /// A host names a rejection by `poll` and by `finish` apart, so the parser's own is `finish`'s.
+    #[test]
+    fn a_parser_that_fails_to_finish_fails_the_runs_finish_and_no_layout_is_asked() {
+        let mut run = counted(|_, _| Err(Error::rejected("the layout refuses")), true);
+        assert!(run.poll().unwrap().is_none());
+        assert_eq!(run.finish().err(), Some(Error::rejected("the parse fails")));
+    }
 
     /// A parser that probes `batch` new keys each step, forever, or for `until` steps (then done);
     /// the keys it calls optional are those `optional` holds.

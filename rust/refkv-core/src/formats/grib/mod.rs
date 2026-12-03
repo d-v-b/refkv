@@ -738,7 +738,7 @@ pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _: &crate::out::Chunking)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys)
     }

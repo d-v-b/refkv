@@ -728,7 +728,7 @@ impl PyStoreRun {
         let r = refkv_core::run::store::StoreRun::with_chunking(f, listing, concurrency, chunking).map_err(refused)?;
         Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
     }
-    /// How the run's parser and projection cut the store's arrays, given at its start.
+    /// How the run's projection cuts the store's arrays, given at its start.
     #[getter]
     fn chunking(&self) -> PyChunking {
         PyChunking(self.chunking)

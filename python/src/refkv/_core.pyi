@@ -288,8 +288,8 @@ class StoreRun:
                  chunking: Chunking | None = None) -> None: ...
     @property
     def chunking(self) -> Chunking:
-        """How the run's parser and projection cut the store's arrays, given at its start (default:
-        the convention's)."""
+        """How the run's projection cuts the store's arrays, given at its start (default: the
+        convention's)."""
     def poll(self) -> list[tuple[int, str, list[tuple[int, int]]]] | None: ...
     def complete(self, k: int, parts: Sequence[bytes]) -> None: ...
     def stats(self) -> str:

@@ -15,12 +15,14 @@ use super::{contiguous, image_axes, key, translation, Copied};
 use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
-use crate::formats::nrrd::CHUNK_BYTES;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};
 use crate::ir::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
 
+/// The most bytes of a chunk of the image (formats/nrrd/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), as NIfTI's.
+const CHUNK_BYTES: u64 = 1 << 17;
 /// The most channels given display windows, as NIfTI's (formats/nrrd/spec.md §4.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#44-channels>).
 const MAX_CHANNELS: u64 = 64;
@@ -192,8 +194,15 @@ pub fn plan(a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     Ok(Plan { header_axes, axes, shape, stored, data_type, grid, chunks })
 }
 
+/// The edge chunks the projection copies (§8.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>), by virtual offset, in
+/// the data's object.
+pub fn reads(ir: &Ir, description: &Description, plan: &Plan) -> crate::error::Res<Vec<(u64, u64)>> {
+    contiguous::object_reads(ir, description.elements.data_file, &plan.chunks)
+}
+
 /// The output of the input `description` describes, as `plan` cuts it; `copied` holds the edge
-/// chunks the store run read for it, by their (offset, length) in the data's object.
+/// chunks the store run read for it, by the (virtual offset, length) `reads` gave.
 pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let a = description;
     let Plan { header_axes: nrrd_axes, axes, shape, stored, data_type, grid, chunks } = plan;
@@ -252,6 +261,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     // ranges of the data's object, an edge chunk's padding a range of the zero data source, or
     // copied with it
     let count = chunks.len();
+    let base = contiguous::object_base(ir, a.elements.data_file)?;
     let mut zeros = contiguous::Zeros::of(&chunks);
     let mut refs = Refs::new(ir, out);
     for (coords, chunk) in chunks {
@@ -266,7 +276,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
                 refs.chunk(k, parts)?;
             }
             Chunk::Copy(o, len, pad) => {
-                let mut b = copied.get(&(o, len)).ok_or_else(|| Error::internal("a copied chunk's bytes were not read"))?.clone();
+                let mut b = copied.get(&(base + o, len)).ok_or_else(|| Error::internal("a copied chunk's bytes were not read"))?.clone();
                 b.resize(b.len() + pad as usize, 0);
                 refs.out.bytes(&k, b);
             }

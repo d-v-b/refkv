@@ -28,8 +28,6 @@ enum Phase {
     Planes,
     /// every file parsed: their IRs are joined
     Join,
-    /// the bytes the `omero` windows sample
-    Samples,
     Done,
 }
 
@@ -56,9 +54,6 @@ pub struct TiffSet {
     finished: Option<(Ir, FileSet)>,
     /// the keys the listing ignored (`StoreParser::ignored`)
     ignored: Vec<String>,
-    /// the virtual offset of each range the windows sample, by its (object, offset)
-    sampling: Vec<(usize, u64, u64)>,
-    sampled: Vec<(u64, Vec<u8>)>,
 }
 
 impl TiffSet {
@@ -79,8 +74,6 @@ impl TiffSet {
             parsed: Vec::new(),
             finished: None,
             ignored: Vec::new(),
-            sampling: Vec::new(),
-            sampled: Vec::new(),
         })
     }
 
@@ -119,8 +112,8 @@ impl TiffSet {
 impl TiffSet {
     /// Joins the files' IRs into the store IR, and their descriptions into the store's: the named
     /// file's, with the named file's key and each other file's key and description, their elements
-    /// those of the store IR. Then asks for the bytes the windows of refkv's plan sample.
-    fn join(&mut self) -> Res<Option<StoreStep>> {
+    /// those of the store IR.
+    fn join(&mut self) -> Res<()> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let mut named = None;
         let mut files = Vec::new();
@@ -138,20 +131,9 @@ impl TiffSet {
         }
         let named = named.ok_or_else(|| Error::internal("no named file"))?;
         let facts = FileSet { named, named_key: self.named_key.clone(), files, ignored: std::mem::take(&mut self.ignored) };
-        let crate::parsed::Parsed { ir, description: facts, .. } = crate::parse::sans::finish(true, ir, facts, Default::default())?;
-        let sources = ir.sources();
-        let mut asked = Vec::new();
-        let mut ranges = crate::project::tiff::set_reads(&ir, &super::plan::plan_set(&facts)?)?;
-        ranges.sort_unstable();
-        ranges.dedup();
-        for (at, n) in ranges {
-            let (o, base) = sources.at(&ir, at).ok_or_else(|| Error::internal("a sampled range in no object"))?;
-            let index = self.elems.iter().position(|&e| e == o).ok_or_else(|| Error::internal("a sampled range in an unknown object"))?;
-            asked.push((index, at - base, n));
-            self.sampling.push((index, at - base, at));
-        }
-        self.finished = Some((ir, facts));
-        Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
+        let parsed = crate::parse::sans::finish(true, ir, facts, Default::default())?;
+        self.finished = Some((parsed.ir, parsed.description));
+        Ok(())
     }
 }
 
@@ -203,12 +185,7 @@ impl StoreParser for TiffSet {
                     self.finish_parsers()?;
                 }
                 Phase::Join => {
-                    self.phase = Phase::Samples;
-                    if let Some(s) = self.join()? {
-                        return Ok(s);
-                    }
-                }
-                Phase::Samples => {
+                    self.join()?;
                     self.phase = Phase::Done;
                     return Ok(StoreStep::Done);
                 }
@@ -218,12 +195,6 @@ impl StoreParser for TiffSet {
     }
 
     fn feed(&mut self, object: usize, offset: u64, data: &[u8]) {
-        if self.phase == Phase::Samples {
-            if let Some(&(_, _, at)) = self.sampling.iter().find(|s| s.0 == object && s.1 == offset) {
-                self.sampled.push((at, data.to_vec()));
-            }
-            return;
-        }
         if object == 0 {
             if let Some(f) = self.named.as_mut() {
                 f.parser.feed(offset, data.to_vec());
@@ -260,13 +231,6 @@ impl StoreParser for TiffSet {
         }
         let (ir, description) = self.finished.take().ok_or_else(|| Error::internal("the files were not joined"))?;
         Ok((ir, Box::new(description)))
-    }
-
-    /// The bytes the image's windows sample (formats/tiff/spec.md §7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), each by
-    /// its (virtual offset, length).
-    fn copied(&mut self) -> crate::project::Copied {
-        std::mem::take(&mut self.sampled).into_iter().map(|(at, b)| ((at, b.len() as u64), b)).collect()
     }
 }
 

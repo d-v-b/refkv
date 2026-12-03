@@ -293,7 +293,7 @@ class StoreParse:
         self.description: dict[str, Any] = json.loads(run.description())
         # the objects' sizes, from the IR: the listing's, and a VSI input's files probed into it
         self.sizes: dict[str, int] = {k: n for k, _, n in self.ir.object_bases()}
-        # how the run's parser and projection cut the store's arrays, given at its start
+        # how the run's projection cuts the store's arrays, given at its start
         self.chunking: _core.Chunking = run.chunking
 
     def output(self, checksums: bool = False, written: bool = True) -> Output:
@@ -321,7 +321,7 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     its objects are read at most `store.workers` at a time. A rejection names `fmt`
     (`Rejected.format`), or the profile the run decided. `scope`, when given, is the input's
     scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
-    run's parser and projection cut the store's arrays (default: the convention's). The calls that
+    run's projection cuts the store's arrays (default: the convention's). The calls that
     block (the core's, on a listing of millions of objects) run on a thread."""
 
     def start() -> _core.StoreRun:

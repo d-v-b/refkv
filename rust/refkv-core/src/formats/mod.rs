@@ -14,7 +14,6 @@
 //! (`Layout`, a [`crate::layouts::Beside`]).
 
 use crate::ir::Ir;
-use crate::out::Chunking;
 use crate::parsed::Description;
 use crate::parse::store::StoreParser;
 use crate::parse::{AnyParser, FileParser};
@@ -97,19 +96,18 @@ pub trait Store: Sync + 'static {
     /// What the parser finds of a store, which a layout reads.
     type Description: Description;
     /// The parser of the store whose listing's IR is `ir` (`objects[k]` the element of listed
-    /// key `k`), whose `finish` gives a `Self::Description`. It reads the bytes refkv's
-    /// convention copies, cut as `chunking` says (`StoreParser::copied`).
-    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>>;
+    /// key `k`), whose `finish` gives a `Self::Description`.
+    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>;
 }
 
 /// A [`Store`] of any format, which `StoreFormat::store` gives.
 pub trait AnyStore: Sync {
-    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>>;
+    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>;
 }
 
 impl<P: Store> AnyStore for P {
-    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {
-        Store::parser(self, ir, objects, keys, chunking)
+    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>> {
+        Store::parser(self, ir, objects, keys)
     }
 }
 

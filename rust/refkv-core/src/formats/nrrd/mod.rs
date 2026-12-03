@@ -8,17 +8,15 @@
 //! **Batches.** The header file's first 64 KiB, then as much again each time, until a blank
 //! line ends the header or the file ends; for a detached header, the probe of its data file;
 //! the 64 KiB windows that hold the lines `line skip` passes over; the first bytes of a gzip
-//! stream; and the edge chunks the projection copies, and a detached header's file whole when its
-//! first read did not hold it all. The schema (`src/formats/nrrd/schema.json`) is checked
-//! as the profile meets each role. The IR is emitted at the end, from what was read, and its
-//! array described (`nrrd/stored.rs`; spec/stored-array.md §7
+//! stream; and a detached header's file whole when its first read did not hold it all. The schema
+//! (`src/formats/nrrd/schema.json`) is checked as the profile meets each role. The IR is emitted at
+//! the end, from what was read, and its array described (`nrrd/stored.rs`; spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>).
 
 use crate::error::Error;
 
 use crate::expr::V;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
-use crate::out::{Chunk, grid_chunks};
 use crate::rules::{self, Rules, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
@@ -31,9 +29,6 @@ use description::{Data, Description, Elements};
 
 /// The bytes of the header file read first, and of each window `line skip` scans.
 const WINDOW: u64 = 1 << 16;
-/// The most bytes of a chunk of the image (formats/nrrd/spec.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), as NIfTI's.
-pub const CHUNK_BYTES: u64 = 1 << 17;
 
 /// Whether a file's first bytes are a NRRD header's (formats/nrrd/spec.md §8
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>): `NRRD000`, a
@@ -568,7 +563,8 @@ enum Phase {
     Probed,
     Skip,
     Data,
-    Copies,
+    /// a detached header's file, held: its whole, when it was still to be read
+    Held,
     Done,
 }
 
@@ -593,10 +589,6 @@ pub struct Nrrd {
     found_lines: u64,
     scan: u64,
     scan_from: u64,
-    /// how the projection cuts the data, which gives the edge chunks it copies
-    chunking: crate::out::Chunking,
-    copies: Vec<(u64, u64)>,
-    copied: Vec<(u64, Vec<u8>)>,
     asked: Vec<(usize, u64, u64)>,
     got: std::collections::HashMap<(usize, u64, u64), Vec<u8>>,
     batches: u64,
@@ -605,9 +597,8 @@ pub struct Nrrd {
 }
 
 impl Nrrd {
-    /// The listing's IR, its objects' elements and keys: one key, the header file; the projection
-    /// cuts the data as `chunking` says.
-    pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: crate::out::Chunking) -> Res<Nrrd> {
+    /// The listing's IR, its objects' elements and keys: one key, the header file.
+    pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Nrrd> {
         if keys.len() != 1 || keys[0].0.contains('/') {
             return Err(Error::rejected(format!("a NRRD run starts from the header file alone, not {} objects", keys.len())));
         }
@@ -628,9 +619,6 @@ impl Nrrd {
             found_lines: 0,
             scan: 0,
             scan_from: 0,
-            chunking,
-            copies: Vec::new(),
-            copied: Vec::new(),
             asked: Vec::new(),
             got: Default::default(),
             batches: 0,
@@ -835,8 +823,7 @@ impl Nrrd {
             ignored: std::mem::take(&mut self.ignored),
         };
         // the description (§8.7 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>);
-        // the edge chunks the run read for the projection and the run's counts are apart
-        // (`StoreParser::copied`, `StoreParser::counts`)
+        // the parser's counts are apart (`StoreParser::counts`)
         Ok(description)
     }
 
@@ -896,15 +883,6 @@ impl Nrrd {
                         let b = self.take_at(self.data, self.start).ok_or_else(|| Error::internal("the gzip header was not read"))?;
                         let key = self.keys[self.data].0.clone();
                         self.rules.check("gzip", rules::env([("ok", flag(b == [0x1f, 0x8b, 8])), ("start", num(self.start as f64)), ("key", text(&key))]))?;
-                    } else {
-                        let item = self.fields.as_ref().map_or(1, |f| f.item);
-                        let (_, chunks) = grid_chunks(self.start, &self.stored_shape(), item, CHUNK_BYTES, self.chunking.copy_threshold)
-                            .ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?;
-                        self.copies = chunks.iter().filter_map(|(_, c)| match c {
-                            Chunk::Copy(o, n, _) => Some((*o, *n)),
-                            _ => None,
-                        }).collect();
-                        self.asked.extend(self.copies.iter().map(|&(o, n)| (self.data, o, n)));
                     }
                     // a detached header file is held (formats/nrrd/source-model.md
                     // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#the-store-ir>):
@@ -914,13 +892,9 @@ impl Nrrd {
                     if self.data != 0 && size > WINDOW && (self.head.len() as u64) < size {
                         self.asked.push((0, 0, size));
                     }
-                    self.phase = Phase::Copies;
+                    self.phase = Phase::Held;
                 }
-                Phase::Copies => {
-                    for (o, n) in std::mem::take(&mut self.copies) {
-                        let b = self.got.remove(&(self.data, o, n)).ok_or_else(|| Error::internal("a copied chunk was not read"))?;
-                        self.copied.push((o, b));
-                    }
+                Phase::Held => {
                     self.got.remove(&(0, 0, self.keys[0].1)); // the held header, which the run keeps
                     self.phase = Phase::Done;
                     return Ok(StoreStep::Done);
@@ -978,13 +952,6 @@ impl StoreParser for Nrrd {
         Ok(Some(e))
     }
 
-    /// The edge chunks the projection copies (§8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>), each by its
-    /// (offset, length) in the data's object.
-    fn copied(&mut self) -> crate::project::Copied {
-        std::mem::take(&mut self.copied).into_iter().map(|(o, b)| ((o, b.len() as u64), b)).collect()
-    }
-
     fn counts(&self) -> J {
         json!({"batches": self.batches})
     }
@@ -1033,8 +1000,8 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
-    Ok(Box::new(Nrrd::new(ir, objects, keys, *chunking)?))
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+    Ok(Box::new(Nrrd::new(ir, objects, keys)?))
 }
 
 /// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
@@ -1043,9 +1010,9 @@ pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
+        store_parser(ir, objects, keys)
     }
 }
 
@@ -1062,5 +1029,8 @@ impl crate::layouts::Convention for StoreConvention {
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         crate::project::nrrd::project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::project::nrrd::reads(ir, description, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
     }
 }

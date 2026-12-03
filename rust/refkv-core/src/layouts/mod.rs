@@ -41,14 +41,15 @@ pub trait Convention: Sync + 'static {
         Ok(())
     }
     /// The source's ranges the convention, cut as `chunking` says, copies into the archive or
-    /// decodes, which a file run reads after the parser: a layout reads nothing itself. A store
-    /// run's parser reads them (`StoreParser::copied`), and this is not asked.
+    /// decodes, which a run reads after the parser: a layout reads nothing itself. A store's are by
+    /// virtual offset (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
     fn reads(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
         let _ = (ir, description, chunking);
         Ok(Vec::new())
     }
     /// The convention's hierarchy, without `refkv_source`: `copied` holds the bytes of the ranges
-    /// `reads` gave for the same `chunking` (a store run's, what its parser read).
+    /// `reads` gave for the same `chunking`.
     fn write(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out>;
     /// The parser's counts the output's summary holds, after the convention's members.
     fn summary_counts(&self) -> &'static [Count] {
@@ -123,8 +124,7 @@ pub struct Input<'a> {
 }
 
 /// What a layout writes with besides the parse: the source's URL, the bytes of the ranges the
-/// layouts' `reads` gave (a store run's, what its parser read), and how the source is cut, as the
-/// run that read them cut it.
+/// layouts' `reads` gave, and how the source is cut, as the run that read them cut it.
 #[derive(Clone, Copy)]
 pub struct Options<'a> {
     pub url: &'a str,
@@ -138,7 +138,7 @@ pub trait Layout: Sync {
     /// Refuses a parse the layout cannot write.
     fn admit(&self, input: &Input, chunking: &Chunking) -> Res<()>;
     /// The source's ranges the layout, cut as `chunking` says, copies into the archive or decodes,
-    /// which a file run reads after the parser, of a parse it admits.
+    /// which a run reads after the parser, of a parse it admits.
     fn reads(&self, input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>>;
     /// The layout's hierarchy of a parse it admits, without `refkv_source`.
     fn write(&self, input: &Input, options: &Options) -> Res<Out>;
@@ -147,9 +147,7 @@ pub trait Layout: Sync {
 /// A layout of the registry (kind `layout`): written beside refkv's convention, into its
 /// hierarchy (conventions §9
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), for the
-/// formats it is of. Its module declares it as `pub struct Layout`, which `BESIDE` names. Its
-/// `reads` are read by a file run only: a store run's parser reads what refkv's convention copies
-/// (`StoreParser::copied`), and nothing for a layout beside it, until d-v-b/refkv#459's step 11.
+/// formats it is of. Its module declares it as `pub struct Layout`, which `BESIDE` names.
 pub trait Beside: Sync {
     /// The group it writes under the hierarchy's root, by which an output's `layouts` names it
     /// and the root declares it (conventions §2
@@ -160,7 +158,7 @@ pub trait Beside: Sync {
     /// Refuses a parse of its formats that it cannot write.
     fn admit(&self, input: &Input, chunking: &Chunking) -> Res<()>;
     /// The source's ranges it, cut as `chunking` says, copies into the archive or decodes, which
-    /// a file run reads after the parser, of a parse it admits.
+    /// a run reads after the parser, of a parse it admits.
     fn reads(&self, input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>>;
     /// Writes it into `out`, refkv's convention's hierarchy of a parse it admits, whose chunks
     /// its own may repeat.
