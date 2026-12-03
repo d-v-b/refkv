@@ -713,7 +713,11 @@ The profile is then a refinement of that profile’s container: the container’
 defines in <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code> the hooks it asks each refinement, by the trait <code class="docutils literal notranslate"><span class="pre">Refine</span></code>, and
 the refinement’s module implements it as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>. The core’s build script lists each
 container’s refinements from the registry, so the container’s module imports none of
-them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>.</p></li>
+them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>. Where a refinement adds to
+the container’s convention, as OME-Zarr adds its layer to Zarr v2’s, those hooks are the
+container’s <code class="docutils literal notranslate"><span class="pre">layer.rs</span></code>, declared by its <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>, and the refinement’s <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>
+implements them as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>: the refinement’s <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code> keeps only what its parser
+needs.</p></li>
 <li><p>A new parent profile can change a child’s outputs: HDF5 had to revise IMS.</p></li>
 </ul>
 <p><strong>Chunks: the source’s own units.</strong> See

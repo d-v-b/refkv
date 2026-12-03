@@ -147,6 +147,7 @@ Rejected:
 - A store whose root is an array that cannot be presented, for the same reasons.
 - A group's own documents that are not valid.
 - A group and an array at the same path.
+- A node at `refkv_source` or below it, where refkv keeps the store's source metadata.
 - A store URL whose server has no listing operation (a plain web server).
 
 Notes:
