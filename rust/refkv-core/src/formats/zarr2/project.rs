@@ -12,6 +12,9 @@
 //! on `refkv_source`'s source metadata ([`crate::run::source::write`]).
 //! The IR's objects are the listing; the projection reads no object.
 
+/// What a refinement adds to refkv's convention (`layer.rs`, beside the parser's modules).
+pub mod layer;
+
 use crate::ir::Ir;
 use crate::infra::json::{self, Jv};
 use crate::out::{Out, Part};
@@ -30,7 +33,7 @@ fn doc_key(path: &str) -> String {
 }
 
 /// The hierarchy of a Zarr v2 store, or, when a refinement claimed it (the plan's `profile`), of
-/// the refinement's: with what its layer writes ([`crate::formats::zarr2::refine::Layer`]), and its
+/// the refinement's: with what its layer writes ([`layer::Layer`]), and its
 /// convention declared in place of the Zarr v2 one.
 pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
     build(ir, plan, url, true, &mut Vec::new())

@@ -518,9 +518,12 @@ module implements it as its `Refinement`. The core's `build.rs` lists each conta
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
 `refine.rs`; so the container's module imports no refinement, and a refinement imports its
 container. There is no `families/` directory. The container's projection names no refinement
-either: the plan of a Zarr v2 store asks the refinement that claimed it for its layer
-(`Refine::layer`), and an OME image a host asks for apart is the format's own convention's
-(`Convention::gives_ome_image`).
+either: where a refinement adds to the container's convention, the container's `layer.rs`, a
+module of its projection, defines those hooks, and the refinement's projection implements them
+as its `Refinement`, which `build.rs` lists too (`crate::project::refinements`). So the plan of a
+Zarr v2 store asks the projection of the refinement that claimed it for its layer
+(`layer::Refine::layer`), and OME-Zarr's parser holds only its claim. An OME image a host
+asks for apart is the format's own convention's (`Convention::gives_ome_image`).
 
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,

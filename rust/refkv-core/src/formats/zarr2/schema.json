@@ -1,7 +1,7 @@
 {
   "source_model": "zarr2",
   "version": 1,
-  "about": "The source model of a Zarr v2 store (formats/zarr2/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>): the data types and compressors the Zarr v2 convention reads, and the roles a node's .zarray, its compressor and fill value, a .zgroup and a .zattrs play, each with the constraints a store must meet to have the convention's layout. The parser reads the listing and the documents (JSON by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>) and checks this schema for each node, in path order; the projection reads a valid IR and checks nothing.",
+  "about": "The source model of a Zarr v2 store (formats/zarr2/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>): the data types and compressors the Zarr v2 convention reads, and the roles a node's .zarray, its compressor and fill value, a .zgroup and a .zattrs play, each with the constraints a store must meet to have the convention's layout. The parser reads the listing and the documents (JSON by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>) and refkv's plan of the store (src/project/zarr2_nodes.rs) checks this schema for each node, in path order.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_dims": 32,

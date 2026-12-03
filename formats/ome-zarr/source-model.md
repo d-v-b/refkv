@@ -2,7 +2,8 @@
 
 The elements of an OME-Zarr source's IR, as refkv's parser builds them: internal, and no part of
 the convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/src/formats/ome_zarr/schema.json`.
+`rust/refkv-core/src/formats/ome_zarr/schema.json`; its roles of OME groups are checked by the OME
+layer, which refkv's plan asks (`rust/refkv-core/src/formats/ome_zarr/project.rs`).
 
 ## The store IR
 

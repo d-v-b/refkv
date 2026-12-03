@@ -9,8 +9,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>, and ND2's root
 //! source metadata of §5.1
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). A
-//! projection checks nothing (the parser checked the schema)
-//! and reads nothing (the IR holds what it needs).
+//! projection's checks are refkv's convention's (its plan's, by the profile's rules), and it
+//! reads nothing (the IR holds what it needs).
 
 use crate::error::Error;
 
@@ -28,6 +28,13 @@ mod window;
 
 // Every profile's projection (src/formats/<m>/project.rs), by the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/projections.rs"));
+
+/// What the refinements of a container add to refkv's convention of it, where its `layer.rs` says
+/// (build.rs): each refinement's projection's `Refinement`, by name, so that the container's
+/// projection imports no refinement.
+pub mod refinements {
+    include!(concat!(env!("OUT_DIR"), "/layers.rs"));
+}
 
 use crate::ir::Ir;
 use crate::layouts::{AnyConvention, Origin};
