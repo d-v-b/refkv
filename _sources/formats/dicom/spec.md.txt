@@ -1310,7 +1310,10 @@ terms, for a projection to read with the IR and its stored arrays
 [dicom/description.json](description.json). It holds none of an output's decisions: the axes,
 shape, chunks and data type ([§3](#3-the-image), [§4](#4-output)), the frames' axis, the scales and
 units, the omero window, a whole-slide image's arrangement and the root's source metadata
-([§5](#5-source-metadata)) are the projection's.
+([§5](#5-source-metadata)) are the projection's. So are two rejections, which the parser leaves to
+an output of the convention: an omero window ([§4](#4-output)) that is not finite
+([§1.3](../../spec/zarrify.md#13-arithmetic)), and a chunk whose reference payload is past its limit
+([§7.5](#75-frames)). An input that only these reject has an IR and a description.
 
 It is a JSON object with these members:
 
