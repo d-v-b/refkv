@@ -690,7 +690,7 @@ A store's source is a listing of objects, not one byte stream
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
 In the core, and in place of
-[§5.2](#52-the-rust-core)'s `formats::File`, add:
+[§5.2](#52-the-rust-core)'s `formats::File` and its `Convention`, add:
 
 - a type implementing `StoreParser` (`rust/refkv-core/src/parse/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;

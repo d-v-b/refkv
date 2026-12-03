@@ -299,7 +299,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
 pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
-    /// never made: the file run is refused (`parser`)
+    /// never made: the file run is refused (`Profile::parser`)
     type Description = Description;
     type Plan = ();
     fn plan(&self, _: &Ir, _: &Description, _: &Chunking) -> crate::error::Res<()> {
