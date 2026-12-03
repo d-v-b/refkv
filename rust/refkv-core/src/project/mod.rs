@@ -9,8 +9,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>, and ND2's root
 //! source metadata of §5.1
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). A
-//! projection checks nothing (the parser checked the schema)
-//! and reads nothing (the IR holds what it needs).
+//! projection's checks are refkv's convention's (its plan's, by the profile's rules), and it
+//! reads nothing (the IR holds what it needs).
 
 use crate::error::Error;
 
