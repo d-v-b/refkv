@@ -1,7 +1,12 @@
 //! A fixed-layout header read field by field from a table of fields: MRC's and NIfTI's. The
-//! numbers decode as the record type the header is declared with (`ir/types.rs`).
+//! numbers decode as the record type the header is declared with (`ir/types.rs`), and the
+//! whole header as JSON.
 
+use crate::infra::fed::uint;
+use crate::infra::number::tagged_float_json;
+use crate::infra::text::{base64, json_text};
 use crate::ir::types::{self, Val};
+use serde_json::{Map, Value as J};
 
 /// A header field: its name, offset, kind and count (values, or a text's bytes). Kinds: a
 /// number of the record grammar (`u1`, `i2`, `i4`, `i8`, `f4`, `f8`), `c` for text, `b` for
@@ -99,4 +104,37 @@ impl<'a> Header<'a> {
             .collect();
         format!("{{{}}}", parts.join(","))
     }
+}
+
+/// A header value as the root's source metadata writes it (formats/mrc/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>,
+/// formats/nifti/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>): an
+/// integer exactly, whatever its magnitude; a float as a number, "NaN", "Infinity" or
+/// "-Infinity", or {"bits": hex} for a negative zero or a NaN other than the canonical one.
+fn header_value(h: &Header, at: usize, kind: &str) -> J {
+    match h.number(at, kind) {
+        Num::Int(v) => J::from(v),
+        Num::Float(v) => {
+            let w = width(kind);
+            tagged_float_json(uint(h.raw, at, w, h.little), w, v)
+        }
+    }
+}
+
+/// Every field of a header, in its table's order: `header` of the root's source metadata
+/// (texts as text, opaque bytes as base64, labels as a list of texts).
+pub fn header_json(h: &Header) -> J {
+    let mut out = Map::new();
+    for &(name, at, kind, count) in h.fields {
+        let v = match kind {
+            "c" => json_text(h.bytes(name)),
+            "b" => J::from(base64(h.bytes(name))),
+            "l" => J::Array(h.bytes(name).chunks(80).map(json_text).collect()),
+            _ if count == 1 => header_value(h, at, kind),
+            _ => J::Array((0..count).map(|k| header_value(h, at + k * width(kind), kind)).collect()),
+        };
+        out.insert(name.into(), v);
+    }
+    J::Object(out)
 }

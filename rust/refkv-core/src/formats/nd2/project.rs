@@ -6,7 +6,8 @@
 
 use crate::error::Error;
 
-use super::{along, image_axes, json_text};
+use super::{along, image_axes};
+use crate::infra::text::json_text;
 use crate::formats::nd2::description::{Chunk, Description};
 use crate::formats::nd2::plan::Plan;
 use crate::infra::fed::Word;
@@ -27,7 +28,8 @@ const MAX_ROOT_TOTAL: usize = 1 << 16;
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
 const TAGS: [&str; 2] = ["utf16", "float"];
 
-use crate::out::{int_json, int_text, js_string_size, json_size};
+use crate::infra::json::{js_string_size, json_size};
+use crate::infra::number::{int_json, int_text};
 
 // ---- values as JSON (formats/nd2/spec.md §5.1
 // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)

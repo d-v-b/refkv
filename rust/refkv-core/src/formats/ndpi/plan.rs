@@ -198,9 +198,14 @@ impl Planner<'_> {
     }
 
     /// An image's acquisition tags as the root's source metadata, and the Fluorescence a single
-    /// channel is labeled with: its text, when UTF-8, not empty and at most `MAX_NAME` bytes.
+    /// channel is labeled with (formats/ndpi/spec.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>): its text,
+    /// when UTF-8, not empty and at most `MAX_NAME` bytes.
     fn ndpi_acquisition(&self, k: usize) -> (serde_json::Map<String, J>, Option<String>) {
-        self.image(k).map_or_else(Default::default, |i| (i.acquisition.clone(), i.label.clone()))
+        let own = self.image(k).map(|i| i.acquisition.clone()).unwrap_or_default();
+        let text = own.get("Fluorescence").and_then(|v| v.as_str());
+        let label = text.filter(|s| !s.is_empty() && s.len() <= crate::project::MAX_NAME).map(str::to_string);
+        (own, label)
     }
 
     /// An image's McuStarts with McuStartsHighBytes, as the description holds them.
@@ -531,7 +536,7 @@ impl Planner<'_> {
                     let im = &images[i];
                     let mut e = json!({
                         "ifd": self.s.chain.iter().position(|&k| k == levels[i].0),
-                        "magnification": crate::project::float_json(im.magnification.to_bits(), 8, im.magnification),
+                        "magnification": crate::infra::number::tagged_float_json(im.magnification.to_bits(), 8, im.magnification),
                         "width": im.width,
                         "height": im.height,
                         "reason": reason,

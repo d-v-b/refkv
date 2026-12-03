@@ -431,7 +431,7 @@ fn extensions_in(got: &[u8], start: usize, vox: u64, little: bool) -> Vec<Extens
         }
         let end = p + esize as usize;
         let text = TEXT_CODES.contains(&ecode) && esize as u64 <= SHOWN && end <= got.len();
-        found.push(Extension { esize, ecode, data: text.then(|| crate::project::json_text(&got[p + 8..end])) });
+        found.push(Extension { esize, ecode, data: text.then(|| crate::infra::text::json_text(&got[p + 8..end])) });
         p = end;
     }
     found
@@ -461,7 +461,7 @@ pub(crate) fn describe(h: &Header, version: u8, extender: Option<&[u8]>, (vox, t
     Description {
         version,
         byte_order: if h.little { "little" } else { "big" },
-        header: crate::project::header_json(h),
+        header: crate::infra::record::header_json(h),
         extender: extender.map(<[u8]>::to_vec),
         voxels: Voxels { offset: vox, bytes: total },
         elements,

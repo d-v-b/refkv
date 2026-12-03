@@ -475,7 +475,7 @@ fn attributes_of(o: &Object) -> crate::error::Res<(Map<String, J>, Map<String, J
     }
     // the budget: the largest attributes left out first, until the rest fit
     let budget = rules::of("hdf5").limit("attribute_bytes") as usize;
-    let mut sizes: Vec<(usize, usize)> = values.iter().enumerate().map(|(k, (n, v))| (crate::out::json_size(v) + n.len() + 4, k)).collect();
+    let mut sizes: Vec<(usize, usize)> = values.iter().enumerate().map(|(k, (n, v))| (crate::infra::json::json_size(v) + n.len() + 4, k)).collect();
     let mut total: usize = sizes.iter().map(|s| s.0).sum();
     sizes.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     let mut dropped = HashSet::new();
@@ -516,7 +516,7 @@ fn xarray_fill(o: &Object, of: &Dt) -> Option<J> {
             // the attribute's integer, read exactly (an integer attribute's), or a float's value
             // when it is an integer, exactly (its decimal digits, every one, however large)
             match dt.kind {
-                Kind::Int { big, signed, .. } if types::number(&dt).is_some() => Some(crate::out::int_json(crate::infra::number::int_of(&data, big, signed))),
+                Kind::Int { big, signed, .. } if types::number(&dt).is_some() => Some(crate::infra::number::int_json(crate::infra::number::int_of(&data, big, signed))),
                 Kind::Float { .. } => {
                     let x = types::as_f64(&dt, &data)?;
                     // + 0.0: -0.0 as 0

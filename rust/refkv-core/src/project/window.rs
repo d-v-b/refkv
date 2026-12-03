@@ -9,7 +9,8 @@
 //! and MRC copy; the projection decodes them (`windows`).
 
 use super::{key, Copied};
-use crate::out::{int_json, omero_window, type_window, Out, Part};
+use crate::infra::number::int_json;
+use crate::out::{omero_window, type_window, Out, Part};
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
 

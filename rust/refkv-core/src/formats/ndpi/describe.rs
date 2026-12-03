@@ -123,13 +123,12 @@ fn first_stream(t: &Tiff, k: usize, m: &NVals, tiled: bool) -> Option<(u64, u64)
 
 /// Level 0's acquisition tags (formats/ndpi/spec.md §5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>), as the
-/// root's source metadata, and the Fluorescence a single channel is labeled with (§4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>). A tag of
-/// another field type, without a value, with a value outside the file, or a Fluorescence of
-/// more than `VIEW_VALUE` bytes, is left out; the bytes not read yet are added to `need`.
-fn acquisition(t: &Tiff, k: usize, need: &mut Vec<(u64, u64)>) -> (serde_json::Map<String, J>, Option<String>) {
+/// root's source metadata. A tag of another field type, without a value, with a value outside the
+/// file, or a Fluorescence of more than `SMALL_VALUE` bytes, is left out; the bytes not read yet
+/// are added to `need`.
+fn acquisition(t: &Tiff, k: usize, need: &mut Vec<(u64, u64)>) -> serde_json::Map<String, J> {
     let f = &t.ifds()[k];
-    let (mut own, mut label) = (serde_json::Map::new(), None);
+    let mut own = serde_json::Map::new();
     for (tag, name, types) in ACQUISITION {
         let Some(e) = f.field(tag).filter(|e| types.contains(&e.typ) && e.count > 0) else { continue };
         let z = type_size(e.typ).unwrap_or(1);
@@ -140,15 +139,12 @@ fn acquisition(t: &Tiff, k: usize, need: &mut Vec<(u64, u64)>) -> (serde_json::M
         let v = if e.typ == 2 {
             t.bytes_of(e, n).map(|b| {
                 let s = &b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())];
-                if !s.is_empty() && s.len() <= crate::project::MAX_NAME {
-                    label = std::str::from_utf8(s).ok().map(str::to_string);
-                }
                 crate::infra::text::text_json(s)
             })
         } else if e.typ == 11 {
-            t.bytes_of(e, n).map(|b| crate::project::float_json(u32::le_at(&b, 0) as u64, 4, f32::le_at(&b, 0) as f64))
+            t.bytes_of(e, n).map(|b| crate::infra::number::tagged_float_json(u32::le_at(&b, 0) as u64, 4, f32::le_at(&b, 0) as f64))
         } else if e.typ == 12 {
-            t.bytes_of(e, n).map(|b| crate::project::float_json(u64::le_at(&b, 0), 8, f64::le_at(&b, 0)))
+            t.bytes_of(e, n).map(|b| crate::infra::number::tagged_float_json(u64::le_at(&b, 0), 8, f64::le_at(&b, 0)))
         } else {
             t.ints(e, true).map(|v| json!(v[0]))
         };
@@ -159,7 +155,7 @@ fn acquisition(t: &Tiff, k: usize, need: &mut Vec<(u64, u64)>) -> (serde_json::M
             None => need.push((e.off, n)),
         }
     }
-    (own, label)
+    own
 }
 
 /// An image's focal offset in nanometers (formats/ndpi/spec.md §2
@@ -220,14 +216,7 @@ pub(super) fn describe(t: &Tiff) -> Res<Described> {
             let starts = m.get(&65426).and_then(|v| v.ints()).map(|s| mcu_starts(t, k, s.to_vec(), m.get(&65432).and_then(|v| v.ints())));
             let elements = Elements { mcu_starts: ent_facts(t, k, 65426), mcu_starts_high: ent_facts(t, k, 65432) };
             let focal_offset = focal(t, k, &mut need);
-            let acquisition = acquisition(t, k, &mut need).0;
-            // the Fluorescence refkv's plan labels a single channel with (formats/ndpi/spec.md §4
-            // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
-            let label = acquisition
-                .get("Fluorescence")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.is_empty() && s.len() <= crate::project::MAX_NAME)
-                .map(str::to_string);
+            let acquisition = acquisition(t, k, &mut need);
             // the stream's header: a JPEG XR stream's, a JPEG strip's before its first restart
             // interval, or its frame header
             let fits = (s0 as u128 + n as u128) <= t.size() as u128;
@@ -270,7 +259,7 @@ pub(super) fn describe(t: &Tiff) -> Res<Described> {
                     }
                 }));
             }
-            ifd.image = Some(NdpiImage { tile_tables, mcu_starts: starts, elements, focal_offset, acquisition, label, stream });
+            ifd.image = Some(NdpiImage { tile_tables, mcu_starts: starts, elements, focal_offset, acquisition, stream });
         }
         ifds.push(ifd);
     }

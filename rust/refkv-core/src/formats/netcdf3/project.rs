@@ -108,13 +108,13 @@ fn fill_attribute(a: &Attribute, var: &Ty) -> Option<J> {
     } else if var.float {
         int(t.signed) as f64
     } else {
-        return Some(crate::out::int_json(int(t.signed)));
+        return Some(crate::infra::number::int_json(int(t.signed)));
     };
     if var.float {
         return Some(json!(crate::infra::text::base64(&x.to_le_bytes())));
     }
     // a float `_FillValue` of an integer variable: the integer it is, where it is one
-    (x.is_finite() && x.fract() == 0.0 && x.abs() < 2f64.powi(63)).then(|| crate::out::int_json(x as i128))
+    (x.is_finite() && x.fract() == 0.0 && x.abs() < 2f64.powi(63)).then(|| crate::infra::number::int_json(x as i128))
 }
 
 /// A node's attributes as presented, each one's type, and the reasons for those not presented

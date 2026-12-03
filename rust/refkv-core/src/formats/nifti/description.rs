@@ -16,7 +16,7 @@ use serde_json::Value as J;
 pub struct Description {
     pub version: u8,
     pub byte_order: &'static str,
-    /// the header's fields, as source metadata (`project::header_json`)
+    /// the header's fields, as source metadata (`infra::record::header_json`)
     pub header: J,
     pub extender: Option<Vec<u8>>,
     pub voxels: Voxels,
@@ -96,7 +96,7 @@ pub struct Gzip {
 }
 
 /// An extension of a gzipped file's chain, as the root's source metadata gives it: its `esize`
-/// and `ecode`, and the text of a text code's of at most `SHOWN` bytes (`project::json_text`).
+/// and `ecode`, and the text of a text code's of at most `SHOWN` bytes (`infra::text::json_text`).
 #[derive(Clone, Debug, Serialize)]
 pub struct Extension {
     pub esize: i32,

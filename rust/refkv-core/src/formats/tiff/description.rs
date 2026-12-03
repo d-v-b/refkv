@@ -148,13 +148,13 @@ impl Serialize for Entry<Loaded> {
 }
 
 /// A value read by its field type as the description writes it: integers, floats as
-/// `project::float_json` writes them, rationals as `[numerator, denominator]` pairs.
+/// `infra::number::tagged_float_json` writes them, rationals as `[numerator, denominator]` pairs.
 impl Serialize for Entry<Typed> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         match &self.value {
             Typed::Ints(v) => self.write(v, s),
             Typed::Signed(v) => self.write(v, s),
-            Typed::Floats(v) => self.write(&v.iter().map(|&x| crate::project::float_json(x.to_bits(), 8, x)).collect::<Vec<J>>(), s),
+            Typed::Floats(v) => self.write(&v.iter().map(|&x| crate::infra::number::tagged_float_json(x.to_bits(), 8, x)).collect::<Vec<J>>(), s),
             Typed::Rats(r) => self.write(r, s),
         }
     }

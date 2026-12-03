@@ -18,7 +18,7 @@ use crate::expr::V;
 use crate::ir::Res;
 use crate::infra::json::Jv;
 use crate::formats::zarr2::refine::{Array, Claim, Found, Group, Layer};
-use crate::project::store::canonical_index;
+use crate::infra::text::canonical_index;
 use crate::rules::{self, Rules, Vars};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

@@ -292,7 +292,7 @@ crate::parser!(Mrc, Description);
 fn describe(h: &Header, (offset, bytes): (u64, u64), elements: Elements, gzip: Option<Gzip>) -> Description {
     Description {
         byte_order: if h.little { "little" } else { "big" },
-        header: crate::project::header_json(h),
+        header: crate::infra::record::header_json(h),
         data: Data { offset, bytes },
         elements,
         gzip,

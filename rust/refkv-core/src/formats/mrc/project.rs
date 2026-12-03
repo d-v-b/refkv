@@ -10,7 +10,9 @@
 
 use crate::error::Error;
 
-use super::{contiguous, header_json, json_text, n, Copied};
+use super::{contiguous, n, Copied};
+use crate::infra::record::header_json;
+use crate::infra::text::json_text;
 use crate::ir::Ir;
 use crate::formats::mrc::description::Description;
 use crate::formats::mrc::{data_type, header};

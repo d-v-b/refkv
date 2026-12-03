@@ -278,7 +278,7 @@ impl StoreParser for Zarr3Store {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> Res<Box<dyn StoreParser>> {
+pub fn store_parser(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Box<dyn StoreParser>> {
     Ok(Box::new(Zarr3Store::new(ir, objects, keys)?))
 }
 
@@ -676,9 +676,9 @@ pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
+        store_parser(ir, objects, keys)
     }
 }
 
