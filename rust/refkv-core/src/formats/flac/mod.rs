@@ -18,7 +18,7 @@ use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::out::int_json;
+use crate::infra::number::int_json;
 use crate::rules::{self, Rules, flag, num, text};
 use crate::parse::sans::{self, Asked};
 use crate::infra::text::text_json;

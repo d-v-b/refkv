@@ -7,8 +7,7 @@
 use crate::error::Error;
 
 use super::{bad, le, R};
-use crate::out::int_json;
-use crate::infra::number::{float_json, int_of};
+use crate::infra::number::{float_json, int_json, int_of};
 use crate::infra::text::text_json;
 use serde_json::{json, Map, Value as J};
 

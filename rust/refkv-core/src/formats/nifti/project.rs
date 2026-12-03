@@ -12,7 +12,8 @@
 use crate::error::Error;
 
 use crate::host::urls::object_url;
-use super::{along, contiguous, header_json, image_axes, n, Copied};
+use super::{along, contiguous, image_axes, n, Copied};
+use crate::infra::record::header_json;
 use crate::ir::Ir;
 use crate::formats::nifti::description::Description;
 use crate::formats::nifti::header;

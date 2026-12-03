@@ -508,26 +508,6 @@ pub fn rectilinear_array_json(shape: &[u64], data_type: &str, lengths: &J, codec
     doc
 }
 
-/// An integer of the source as JSON (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// a JSON integer, exact whatever its magnitude (serde_json's `arbitrary_precision` keeps the
-/// digits of one past 64 bits).
-pub fn int_json(v: i128) -> J {
-    J::Number(serde_json::Number::from_i128(v).expect("arbitrary_precision holds every i128"))
-}
-
-/// The integer that the decimal text `t` (an optional `+` or `-`, then digits, leading zeros
-/// allowed) writes, as JSON, when it is from `lo` to `hi`, the range its format declares; None
-/// outside it: a value its format does not have, which a convention reads as text (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>).
-pub fn int_text(t: &str, lo: i128, hi: i128) -> Option<J> {
-    let digits = t.strip_prefix(['+', '-']).unwrap_or(t).trim_start_matches('0');
-    debug_assert!(digits.bytes().all(|c| c.is_ascii_digit()));
-    let v: i128 = if digits.is_empty() { 0 } else { digits.parse().ok()? }; // past every i128: None
-    let v = if t.starts_with('-') { -v } else { v };
-    (lo..=hi).contains(&v).then(|| int_json(v))
-}
-
 /// The `bytes` codec of elements of `item` bytes: with the byte order `endian` ("little" or
 /// "big") for more than one byte, and without one for a single byte (Zarr v3).
 pub fn bytes_codec(item: u64, endian: &str) -> J {
@@ -946,60 +926,6 @@ pub fn grid_chunks(offset: u64, shape: &[u64], item: u64, limit: u64, max_payloa
     Some((cs, chunks))
 }
 
-// ---- JSON sizes, as ECMAScript's JSON.stringify writes values (formats/nd2/spec.md §5.1
-// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
-
-/// The length of ECMAScript's Number::toString of a finite binary64.
-pub fn js_number_size(x: f64) -> usize {
-    if x == 0.0 {
-        return 1;
-    }
-    let sign = usize::from(x < 0.0);
-    // the shortest digits that round-trip, as d.ddde±x
-    let s = format!("{:e}", x.abs());
-    let (mantissa, exp) = s.split_once('e').unwrap();
-    let k = mantissa.bytes().filter(u8::is_ascii_digit).count();
-    let n = exp.parse::<i64>().unwrap() + 1;
-    let k_i = k as i64;
-    sign + if k_i <= n && n <= 21 {
-        n as usize
-    } else if 0 < n && n <= 21 {
-        k + 1
-    } else if -6 < n && n <= 0 {
-        2 + (-n) as usize + k
-    } else {
-        let e = n - 1;
-        1 + if k > 1 { k } else { 0 } + 2 + e.unsigned_abs().to_string().len()
-    }
-}
-
-pub fn js_string_size(s: &str) -> usize {
-    2 + s
-        .chars()
-        .map(|c| match c {
-            '"' | '\\' | '\u{8}' | '\u{c}' | '\n' | '\r' | '\t' => 2,
-            c if (c as u32) < 0x20 => 6,
-            c => c.len_utf8(),
-        })
-        .sum::<usize>()
-}
-
-/// The length in UTF-8 bytes of `v` as JSON.stringify writes it, without whitespace.
-pub fn json_size(v: &J) -> usize {
-    match v {
-        J::Null | J::Bool(true) => 4,
-        J::Bool(false) => 5,
-        J::Number(x) => match x.as_f64() {
-            Some(f) if x.is_f64() => js_number_size(f),
-            _ => x.to_string().len(),
-        },
-        J::String(s) => js_string_size(s),
-        J::Array(a) => 2 + a.iter().map(json_size).sum::<usize>() + a.len().saturating_sub(1),
-        J::Object(o) => 2 + o.iter().map(|(k, x)| js_string_size(k) + 1 + json_size(x)).sum::<usize>() + o.len().saturating_sub(1),
-    }
-}
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1025,40 +951,6 @@ mod tests {
                 ),
             );
             assert_eq!(convention_urls(p, 0), (format!("{SITE}/conventions/{p}/schema.json"), format!("{SITE}/conventions/{p}/")));
-        }
-    }
-
-    /// An integer is a JSON integer, exact whatever its magnitude, its digits as written
-    /// (conventions §6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>).
-    #[test]
-    fn an_integer_is_exact_whatever_its_magnitude() {
-        let max = (1i128 << 53) - 1;
-        for (v, want) in [
-            (0, "0"),
-            (max, "9007199254740991"),
-            (-max, "-9007199254740991"),
-            (max + 1, "9007199254740992"),
-            (-(max + 1), "-9007199254740992"),
-            (u64::MAX as i128, "18446744073709551615"),
-            (i64::MIN as i128, "-9223372036854775808"),
-            (i128::MIN, "-170141183460469231731687303715884105728"),
-        ] {
-            assert_eq!(to_text(&int_json(v)), want, "{v}");
-        }
-        assert_eq!(to_text(&json!({"n": int_json(u64::MAX as i128 + 1)})), r#"{"n":18446744073709551616}"#);
-        let (lo, hi) = (i64::MIN as i128, u64::MAX as i128);
-        for (t, want) in [("0", "0"), ("-0", "0"), ("+007", "7"), ("-9223372036854775808", "-9223372036854775808"),
-                          ("0018446744073709551615", "18446744073709551615")] {
-            assert_eq!(int_text(t, lo, hi).map(|j| to_text(&j)).as_deref(), Some(want), "{t}");
-        }
-    }
-
-    /// Decimal text outside the range its format declares is no integer of that format.
-    #[test]
-    fn decimal_text_outside_its_range_is_no_integer() {
-        for t in ["-9223372036854775809", "18446744073709551616", &"9".repeat(60)] {
-            assert_eq!(int_text(t, i64::MIN as i128, u64::MAX as i128), None, "{t}");
         }
     }
 

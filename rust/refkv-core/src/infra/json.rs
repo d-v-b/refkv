@@ -8,7 +8,8 @@
 //! unpaired surrogate escape is copied as written.
 //!
 //! [`parse`] also gives the extents of a top-level object's members' values, which a
-//! store parser makes the values of the document's IR.
+//! store parser makes the values of the document's IR. [`json_size`] counts the bytes a JSON value
+//! is written in.
 
 use crate::error::Error;
 
@@ -651,6 +652,59 @@ impl Jv {
     /// An integer, as an integer literal.
     pub fn integer(v: i64) -> Jv {
         Jv::Int(v.to_string())
+    }
+}
+
+// ---- JSON sizes, as ECMAScript's JSON.stringify writes values (formats/nd2/spec.md §5.1
+// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
+
+/// The length of ECMAScript's Number::toString of a finite binary64.
+pub fn js_number_size(x: f64) -> usize {
+    if x == 0.0 {
+        return 1;
+    }
+    let sign = usize::from(x < 0.0);
+    // the shortest digits that round-trip, as d.ddde±x
+    let s = format!("{:e}", x.abs());
+    let (mantissa, exp) = s.split_once('e').unwrap();
+    let k = mantissa.bytes().filter(u8::is_ascii_digit).count();
+    let n = exp.parse::<i64>().unwrap() + 1;
+    let k_i = k as i64;
+    sign + if k_i <= n && n <= 21 {
+        n as usize
+    } else if 0 < n && n <= 21 {
+        k + 1
+    } else if -6 < n && n <= 0 {
+        2 + (-n) as usize + k
+    } else {
+        let e = n - 1;
+        1 + if k > 1 { k } else { 0 } + 2 + e.unsigned_abs().to_string().len()
+    }
+}
+
+pub fn js_string_size(s: &str) -> usize {
+    2 + s
+        .chars()
+        .map(|c| match c {
+            '"' | '\\' | '\u{8}' | '\u{c}' | '\n' | '\r' | '\t' => 2,
+            c if (c as u32) < 0x20 => 6,
+            c => c.len_utf8(),
+        })
+        .sum::<usize>()
+}
+
+/// The length in UTF-8 bytes of `v` as JSON.stringify writes it, without whitespace.
+pub fn json_size(v: &J) -> usize {
+    match v {
+        J::Null | J::Bool(true) => 4,
+        J::Bool(false) => 5,
+        J::Number(x) => match x.as_f64() {
+            Some(f) if x.is_f64() => js_number_size(f),
+            _ => x.to_string().len(),
+        },
+        J::String(s) => js_string_size(s),
+        J::Array(a) => 2 + a.iter().map(json_size).sum::<usize>() + a.len().saturating_sub(1),
+        J::Object(o) => 2 + o.iter().map(|(k, x)| js_string_size(k) + 1 + json_size(x)).sum::<usize>() + o.len().saturating_sub(1),
     }
 }
 

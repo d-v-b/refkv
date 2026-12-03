@@ -28,14 +28,11 @@ mod window;
 // Every profile's projection (src/formats/<m>/project.rs), by the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 
-use crate::infra::fed::uint;
 use crate::ir::Ir;
 use crate::layouts::{AnyConvention, Origin};
 use crate::out::{Chunking, Out};
 use crate::parsed::AnyDescription;
-use crate::infra::record::{Header, Num, width};
-use crate::infra::text::text_json;
-use serde_json::{Map, Value as J};
+use serde_json::Value as J;
 use std::fmt::Write;
 
 /// The bytes of the source's ranges a projection copies into the archive, by (offset, length).
@@ -96,73 +93,7 @@ pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copi
 
 // ---- reading the descriptions and plans (JSON)
 
-/// A fixed-size character field: its bytes up to the first NUL, as a text value
-/// (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// UTF-8 if valid, else {"latin1": ...}.
-pub(crate) fn json_text(b: &[u8]) -> J {
-    text_json(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())])
-}
-
-/// Opaque bytes as a source metadata member (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// their base64 encoding.
-fn base64(b: &[u8]) -> String {
-    crate::infra::text::base64(b)
-}
-
-/// A float header value as the source metadata writes it (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// a number, "NaN", "Infinity" or "-Infinity", or {"bits": hex} (its IEEE 754 bits, most
-/// significant first, as 2 * `width` lowercase hexadecimal digits) for a negative zero or
-/// a NaN other than the canonical one, whose bits a JSON number or "NaN" does not keep.
-pub(crate) fn float_json(bits: u64, width: usize, v: f64) -> J {
-    let canonical = if width == 4 { 0x7fc0_0000 } else { 0x7ff8_0000_0000_0000 };
-    if (v == 0.0 && v.is_sign_negative()) || (v.is_nan() && bits != canonical) {
-        serde_json::json!({"bits": format!("{bits:0w$x}", w = 2 * width)})
-    } else if v.is_nan() {
-        J::String("NaN".into())
-    } else if v.is_infinite() {
-        J::String(if v > 0.0 { "Infinity".into() } else { "-Infinity".into() })
-    } else {
-        serde_json::json!(v)
-    }
-}
-
 /// A count or index of a description or plan (an integer, or a number written as a float).
-/// A header value as the root's source metadata writes it (formats/mrc/spec.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>,
-/// formats/nifti/spec.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>): an
-/// integer exactly, whatever its magnitude; a float as a number, "NaN", "Infinity" or
-/// "-Infinity", or {"bits": hex} for a negative zero or a NaN other than the canonical one.
-fn header_value(h: &Header, at: usize, kind: &str) -> J {
-    match h.number(at, kind) {
-        Num::Int(v) => J::from(v),
-        Num::Float(v) => {
-            let w = width(kind);
-            float_json(uint(h.raw, at, w, h.little), w, v)
-        }
-    }
-}
-
-/// Every field of a header, in its table's order: `header` of the root's source metadata
-/// (texts as text, opaque bytes as base64, labels as a list of texts).
-pub(crate) fn header_json(h: &Header) -> J {
-    let mut out = Map::new();
-    for &(name, at, kind, count) in h.fields {
-        let v = match kind {
-            "c" => json_text(h.bytes(name)),
-            "b" => J::from(base64(h.bytes(name))),
-            "l" => J::Array(h.bytes(name).chunks(80).map(json_text).collect()),
-            _ if count == 1 => header_value(h, at, kind),
-            _ => J::Array((0..count).map(|k| header_value(h, at + k * width(kind), kind)).collect()),
-        };
-        out.insert(name.into(), v);
-    }
-    J::Object(out)
-}
-
 fn n(v: &J) -> u64 {
     v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)).unwrap_or(0)
 }

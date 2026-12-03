@@ -779,7 +779,18 @@ fn reached(im: &description::Image, block: usize, start: u64) -> Option<stored::
     }
     let mut offsets: Vec<u64> = channels.iter().map(|c| c.1).collect();
     offsets.sort_unstable();
-    Some(stored::Reached { dims, offsets, item: plan::item(resolution), block, start })
+    Some(stored::Reached { dims, offsets, item: item(resolution), block, start })
+}
+
+/// The bytes of a sample of `resolution` bits (formats/lif/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#31-data-types>).
+fn item(resolution: u64) -> u64 {
+    match resolution {
+        1..=8 => 1,
+        9..=16 => 2,
+        17..=32 => 4,
+        _ => 8,
+    }
 }
 
 /// An image element, as the description holds it (formats/lif/spec.md §2.3
@@ -858,7 +869,7 @@ impl crate::layouts::Convention for Convention {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::lif::xlef::Xlef::new(ir, objects, keys)?))
 }
 
@@ -868,9 +879,9 @@ pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::SetDescription;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
+        store_parser(ir, objects, keys)
     }
 }
 

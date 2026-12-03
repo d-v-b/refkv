@@ -12,7 +12,7 @@
 use crate::error::Error;
 
 use super::description::{Description, Document, File, Image, Lof, SetDescription};
-use super::{given, integer};
+use super::{given, integer, item};
 use crate::expr::V;
 use crate::out::MAX_PAYLOAD;
 use crate::rules::{self, Rules, flag, num, text};
@@ -106,17 +106,6 @@ pub struct ImagePlan {
 /// An attribute's decimal (whitespace trimmed), when finite.
 fn decimal(v: Option<&str>) -> Option<f64> {
     crate::infra::xml::decimal_value(v?.trim_matches([' ', '\t', '\r', '\n']), false)
-}
-
-/// The bytes of a sample of `resolution` bits (formats/lif/spec.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#31-data-types>).
-pub(super) fn item(resolution: u64) -> u64 {
-    match resolution {
-        1..=8 => 1,
-        9..=16 => 2,
-        17..=32 => 4,
-        _ => 8,
-    }
 }
 
 /// A unit symbol (conventions §5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#5-units>):

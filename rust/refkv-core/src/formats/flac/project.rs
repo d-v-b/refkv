@@ -12,7 +12,7 @@
 
 use crate::error::Error;
 
-use super::base64;
+use crate::infra::text::base64;
 use crate::formats::flac::data_type;
 use crate::formats::flac::description::Description;
 use crate::ir::Ir;

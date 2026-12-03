@@ -17,7 +17,7 @@ use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, P
 use crate::infra::json::Jv;
 use crate::infra::text::base64;
 use crate::formats::npy::header::{self, Lit};
-use crate::project::store::canonical_index;
+use crate::infra::text::canonical_index;
 use serde_json::{json, Value as J};
 
 const MAX_SAFE: i64 = 9007199254740991;

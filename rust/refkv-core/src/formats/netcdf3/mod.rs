@@ -19,10 +19,9 @@
 use crate::error::Error;
 
 use crate::infra::fed::{Fed, Overlap};
-use crate::infra::number::{float_json, int_of};
+use crate::infra::number::{float_json, int_json, int_of};
 use crate::ir::{Form, Ir, NO_INDEX};
 use crate::parse::step::Step;
-use crate::out::int_json;
 use crate::rules::{self, Rules};
 use crate::parse::sans::Asked;
 use crate::infra::text::{hex, text_json, utf8_or_latin1};

@@ -14,7 +14,9 @@ use crate::formats::fits::description::{Compression, Description, Descriptor, Hd
 use crate::formats::fits::{card, parse_cards, row_struct, tile_cut, Card, RowStruct, Value};
 use crate::formats::fits::codec::{prefix, TileRecord};
 use crate::ir::Ir;
-use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, int_json, item_size, json_size, Chunk, Chunking, Out, Part};
+use crate::infra::json::json_size;
+use crate::infra::number::int_json;
+use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, item_size, Chunk, Chunking, Out, Part};
 use crate::rules;
 use std::collections::HashMap;
 use crate::ir::refs::Refs;

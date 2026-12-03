@@ -310,7 +310,7 @@ pub fn typed(t: &str) -> J {
         return float_json(t.parse::<f64>().unwrap());
     }
     // the manifests' integers are of 64 bits at most: one outside is text
-    crate::out::int_text(t, i64::MIN as i128, u64::MAX as i128).unwrap_or_else(|| json!(t))
+    crate::infra::number::int_text(t, i64::MIN as i128, u64::MAX as i128).unwrap_or_else(|| json!(t))
 }
 
 /// The value of the one element of `els`, or None (absent).

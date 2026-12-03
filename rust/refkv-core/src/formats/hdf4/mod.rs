@@ -225,7 +225,7 @@ pub fn numeric(code: u8) -> Option<(&'static str, u64, bool)> {
 pub fn number_json(code: u8, b: &[u8], big: bool) -> J {
     match code {
         5 | 6 => float_json(b, big),
-        _ => crate::out::int_json(int_of(b, big, matches!(code, 20 | 22 | 24 | 26))),
+        _ => crate::infra::number::int_json(int_of(b, big, matches!(code, 20 | 22 | 24 | 26))),
     }
 }
 

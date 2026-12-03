@@ -16,7 +16,8 @@ use crate::formats::dicom::plan::Plan;
 use crate::formats::dicom::ADOBE;
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
-use crate::out::{array_json, bytes_codec, image_ome, item_size, js_string_size, json_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
+use crate::infra::json::{js_string_size, json_size};
+use crate::out::{array_json, bytes_codec, image_ome, item_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 

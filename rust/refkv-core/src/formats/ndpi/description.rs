@@ -49,10 +49,6 @@ pub struct NdpiImage {
     pub elements: Elements,
     pub focal_offset: Option<i64>,
     pub acquisition: serde_json::Map<String, J>,
-    /// the acquisition's Fluorescence a single channel is labeled with: its text, when UTF-8,
-    /// not empty and at most `MAX_NAME` bytes
-    #[serde(skip)]
-    pub label: Option<String>,
     #[serde(flatten)]
     pub stream: Option<Stream>,
 }
