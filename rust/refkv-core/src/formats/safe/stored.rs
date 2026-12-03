@@ -78,6 +78,7 @@ pub(super) fn described(bands: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain>,
             grid: Some(Grid { axes: lengths.into_iter().chain(samples).map(AxisUnits::Each).collect(), edge: Edge::Short, sparse: None }),
             chains: vec![array],
             unit_parameters: Vec::new(),
+            stored_type: None,
         });
         let across = width.div_ceil(b.tile.1);
         for (k, &e) in b.tiles.iter().enumerate() {

@@ -278,6 +278,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         };
         let Some(ds) = ds.filter(|_| size.is_some()) else {
             arrays.push(a);

@@ -22,7 +22,8 @@ use super::{contiguous, Copied};
 use crate::ir::Ir;
 use crate::formats::npy::check_presented;
 use crate::formats::npy::description::{Description, Own, PresentedArray};
-use crate::formats::npy::header::{self, Dtype, Header};
+use crate::formats::npy::header::{self, Header};
+use crate::project::data_type::{self, Dtype};
 use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL, SOURCE_NODE};
 use crate::project::refs::Refs;
 use crate::rules;
@@ -92,7 +93,7 @@ fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error
     let path = a.path.as_str();
     let text = a.header.as_deref().ok_or_else(|| Error::internal("a presented array without its header's text"))?;
     let header = header::parse(text, rules.limit("max_rank") as usize)?;
-    let dtype = header::dtype(rules, &header.descr)?;
+    let dtype = data_type::of(&header::dtype(rules, &header.descr)?)?;
     let key = a.stored.ok_or_else(|| Error::internal("a presented array without its description's key"))?;
     let &k = described.position.get(&key).ok_or_else(|| Error::internal("a presented array without a description"))?;
     let array = &ir.stored.arrays[k];

@@ -65,6 +65,7 @@ pub(super) fn described(header: u32, vars: &[Var]) -> Res<(Vec<StoredArray>, Vec
             grid: Some(Grid::dense(axes, Edge::Short)),
             chains: vec![0],
             unit_parameters: Vec::new(),
+            stored_type: None,
         });
     }
     Ok((arrays, vec![Vec::new()], map))

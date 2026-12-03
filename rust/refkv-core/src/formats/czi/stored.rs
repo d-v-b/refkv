@@ -128,6 +128,7 @@ pub(super) fn described(subblocks: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Cha
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         };
         if let (Some(shape), Some((encoding, unit))) = (shape, s.data) {
             // one unit, the whole subblock

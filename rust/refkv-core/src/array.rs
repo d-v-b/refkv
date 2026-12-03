@@ -51,6 +51,10 @@ pub struct StoredArray {
     pub chains: Vec<u32>,
     /// the parameters whose values differ from unit to unit, each a column of the chunk map
     pub unit_parameters: Vec<UnitParameter>,
+    /// what its elements are as they come out of a chain (spec/stored-array.md §2.6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>); None
+    /// where the parser does not say, and always where `item_bits` is None
+    pub stored_type: Option<crate::stored_type::StoredType>,
 }
 
 /// How the source cuts an array into units (spec/stored-array.md §2.3
@@ -691,7 +695,8 @@ impl StoredArray {
     }
 
     /// The description's entries the budget counts: itself, each axis of its shape, each run of a
-    /// listed axis, each of its places, each of its chains and each unit parameter.
+    /// listed axis, each of its places, each of its chains and each unit parameter, and each type
+    /// of its stored type.
     fn weight(&self) -> u64 {
         let listed: usize = self.grid.as_ref().map_or(0, |g| {
             g.axes.iter().map(|x| match x {
@@ -700,12 +705,18 @@ impl StoredArray {
             }).sum()
         });
         let fill = usize::from(matches!(self.fill(), Some(Fill::Given(Param::Source(_)))));
-        (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64
+        (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64 + self.type_weight()
     }
 
-    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, gone.
+    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, gone; its
+    /// stored type kept.
     fn fallen_back_weight(&self) -> u64 {
-        (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64
+        (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64 + self.type_weight()
+    }
+
+    /// The types its stored type is made of, itself included; 0 for none.
+    fn type_weight(&self) -> u64 {
+        self.stored_type.as_ref().map_or(0, crate::stored_type::StoredType::count)
     }
 }
 
@@ -944,6 +955,7 @@ impl StoredArray {
             "grid": self.grid.as_ref().map(Grid::to_json),
             "chains": self.chains,
             "unit_parameters": ups,
+            "stored_type": self.stored_type.as_ref().map(crate::stored_type::StoredType::to_json),
         })
     }
 }
@@ -1558,6 +1570,15 @@ impl StoredArray {
                 }
             }
         }
+        if let Some(t) = &self.stored_type {
+            if let Some(p) = t.problem() {
+                return Err(Error::rejected(format!("its stored type is {p}")));
+            }
+            if t.bits() != self.item_bits {
+                let bits = t.bits().map_or_else(|| "more than 2^64".to_string(), |b| b.to_string());
+                return Err(Error::rejected(format!("its stored type is {bits} bits, its item_bits {:?}", self.item_bits)));
+            }
+        }
         match (&self.grid, self.chains.is_empty()) {
             (Some(_), true) => return Err(Error::rejected("it has a grid and no chain")),
             (None, false) => return Err(Error::rejected("it has chains and no grid")),
@@ -2088,6 +2109,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![AxisUnits::List(vec![Run::One(5), Run::Repeat(10, 2)]), AxisUnits::Each(8)], Edge::Full, Some(Fill::Given(Param::Value(json!("AAA=")))))),
             chains: vec![0, 2],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let scalar = StoredArray {
             element: 4,
@@ -2100,6 +2122,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![], Edge::Short, Some(Fill::Given(Param::Source(Place::Element { element: 3, member: Some(1), range: Some((0, 8)) }))))),
             chains: vec![1],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let ungridded = StoredArray {
             element: 4,
@@ -2112,6 +2135,7 @@ mod tests {
             grid: None,
             chains: vec![],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let empty = StoredArray {
             element: 2,
@@ -2124,6 +2148,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![AxisUnits::Each(16), AxisUnits::List(vec![Run::One(3), Run::One(4)]), AxisUnits::List(vec![])], Edge::Short, Some(Fill::FormatDefault))),
             chains: vec![1],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         let rows = vec![
@@ -2296,6 +2321,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![4]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
             unit_parameters: vec![],
+            stored_type: None,
         }
     }
 
@@ -2425,6 +2451,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![10, 10]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1), AxisUnits::Each(1)], Edge::Short)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         ir.describe(vec![a], vec![vec![]], map).unwrap();
         assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 400);
@@ -2438,6 +2465,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![4]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         for a in 0..2u32 {
@@ -2653,6 +2681,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![n]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
             unit_parameters: if listed { vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }] } else { vec![] },
+            stored_type: None,
         };
         let rows = |map: &mut ChunkMap, a: u32, n: u64, scale: Option<Scalar>| {
             for k in 0..n {
@@ -2811,6 +2840,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), params: vec![("p.quantize.scale".into(), Scalar::Float64(1.0))], ..Row::default() }).unwrap();
@@ -2840,6 +2870,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![1]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::sparse(vec![AxisUnits::Each(1)], Edge::Short, None)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let file = with(Stored { arrays: vec![a], chains: vec![chain], ..Stored::default() });
         let mut store = Ir::new_store();
@@ -2892,6 +2923,7 @@ mod tests {
         let a = StoredArray {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1], unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), ..Row::default() }).unwrap();
@@ -2914,6 +2946,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), params: vec![("p.quantize.scale".into(), Scalar::Float64(1.0))], ..Row::default() }).unwrap();

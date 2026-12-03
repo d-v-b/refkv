@@ -4,9 +4,9 @@ A **stored array** is one structure that a source itself declares as an array, d
 source stores it, at the byte level: its shape, the size of its elements in bits and how they
 pack, how the source cuts it into units and whether it may leave a unit out, the codecs that
 decode a unit to the elements' bytes, the fill value of a unit it leaves out, where the source
-declares what its elements are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
+declares what its elements are and, in the IR's own types, what they are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
 ([design/IR.md](../design/IR.md)); projections and profiles read them, together
-with the source's own declarations, and decide everything about the output, starting with the data
+with the source's own declarations, and decide everything about the output, starting with its data
 type. This document is not a convention: nothing it specifies is written in an output.
 
 Version: 0 (draft) · Schema: [stored-array.json](stored-array.json)
@@ -14,6 +14,8 @@ Version: 0 (draft) · Schema: [stored-array.json](stored-array.json)
 Added 2026-11-08. The design is design/proposals/ir-array-model.md (d-v-b/refkv#289); where the
 two differ, this document governs.
 Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).
+Changed 2026-12-03: a description gives what its elements are, in the IR's own types
+([§2.6](#26-the-stored-type)); an output's data types stay its projection's.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -22,8 +24,9 @@ RFC 2119.
 
 The IR describes the source; a projection decides the output. A description holds what the
 source holds, as found, and no concept tied to an output encoding: not which arrays are
-presented or how they are assembled, not output chunking, shards or padding, not data types, byte
-order names or default values, and no byte the source does not hold. Where the IR cannot or need
+presented or how they are assembled, not output chunking, shards or padding, not an output's data
+types or default values (the IR's own types, [§2.6](#26-the-stored-type), name none), and no byte
+the source does not hold. Where the IR cannot or need
 not interpret something, it falls back to a more general representation: bytes, or where the
 source holds them ([§2.2](#22-places-and-parameters)); the source's own id and parameters (the
 codec `source`, [§3.2](#32-the-list)); an array whose storage it does not model (a description
@@ -61,12 +64,15 @@ A description has these members (the Rust type `StoredArray` of `rust/refkv-core
 | `grid` | how the source cuts the array into units ([§2.3](#23-the-grid)), and, where its layout may leave a unit out, the fill value ([§2.4](#24-sparse-grids-and-the-fill-value)); absent where the IR does not model the array's storage |
 | `chains` | the codec chains a unit may be encoded with, by position in the IR's chain table ([§3.1](#31-chains)) |
 | `unit_parameters` | the codec parameters whose values differ from unit to unit, each a column of the chunk map ([§3.1](#31-chains)) |
+| `stored_type` | what the elements are as they come out of a chain, in the IR's own types ([§2.6](#26-the-stored-type)); absent where the parser does not say, and always where `item_bits` is absent |
 
-A description stops at the elements' bytes as they come out of a chain. Which data type those
-bytes are, in which byte order, how a structure's members lie, how a string or reference is
-presented, and what the values mean (a scale, a blank, dimension names) are the profile's: it
-reads them from the declarations, or, where a codec makes the elements, from the codec's entry
-([§3.2](#32-the-list)).
+A description stops at the elements as they come out of a chain. Its stored type, where it has
+one, says what they are: their primitive type, with its byte order and a structure's members, and
+the logical type the source declares over it ([§2.6](#26-the-stored-type)). How they are presented
+(the output's data type, a string's or a reference's form) and what the values mean beyond their
+type (a scale, a blank, dimension names) are the profile's: it reads them from the declarations,
+or, where a codec makes the elements, from the codec's entry ([§3.2](#32-the-list)); and so is
+the type itself, where the description has none.
 
 ### 2.1 Keys
 
@@ -171,10 +177,48 @@ does not hold, which no checked IR has); a description has no `fill`, which is i
 `{"axes": [...], "edge": "full" | "short", "sparse": …}`, each axis `{"each": n}` or
 `{"list": [...]}`, each run of a list `n` or `[n, c]`, and `sparse` null for a dense grid, else
 `{"fill": …}`, the fill null where the source gives none, else `"format_default"` or
-`{"given": parameter}`. A unit parameter is `{"chain": c, "codec": k, "name": …}`. The JSON
+`{"given": parameter}`. A unit parameter is `{"chain": c, "codec": k, "name": …}`. A stored type
+is written as [§2.6](#26-the-stored-type) gives it. The JSON
 Schema [stored-array.json](stored-array.json) gives the document, and, under `$defs`, the
 description (`stored_array`), which each format's description schema refers to for its arrays.
 Integers are written exactly, at any size.
+
+### 2.6 The stored type
+
+A description's `stored_type` is what each of its elements is as it comes out of a chain: as the
+source stores it where the chain is empty or ends at the source's own bytes, and as the chain's
+first codec makes it otherwise, in the byte order its entry gives ([§3.2](#32-the-list)). It is
+the IR's own model, which names no output's data types: a **primitive** type, how an element's
+bytes lie, and, over it, where the source says more, a **logical** type, what those bytes mean,
+as Arrow lays a logical type over a physical one. A projection maps it to its output's data type.
+
+The primitive types:
+
+| `kind` | Members | An element |
+| --- | --- | --- |
+| `int` | `bits`, at least 1; `signed`; `order`, `"little"` or `"big"` above 8 bits, else null | an integer of `bits` bits, two's complement where `signed` |
+| `float` | `format`: `"binary16"`, `"binary32"` or `"binary64"`; `order` | a number of that IEEE 754 format |
+| `bytes` | `size` | `size` bytes the IR gives no structure |
+| `struct` | `size`; `members`, each `{"name": …, "offset": o, "type": t}` | `size` bytes, each member of type `t` at `o` bytes from the start; the bytes no member covers are padding |
+| `array` | `shape`, at least one axis; `of` | a fixed array of elements of type `of`, its axes the slowest-varying first |
+
+The logical types, each over its `storage`, the type it lays its meaning on:
+
+| `kind` | Members | Over | An element |
+| --- | --- | --- | --- |
+| `bool` | none | an unsigned `int` of 8 bits | false where 0, else true |
+| `complex` | none | an `array` of shape `[2]` of a `float` or an `int` | a complex number: its real part, then its imaginary part |
+| `string` | `encoding`: null or `"utf32"`; `end`: `"null_padded"` | `bytes` (`encoding` null), or an `array` of one axis of unsigned 32-bit `int` (`"utf32"`) | a string of a fixed width, its characters ended by the first zero or the width |
+| `instant` | `unit`; `count`, at least 1 | a signed `int` of 64 bits | `count` × `unit` from 1970-01-01T00:00:00 UTC, the integer's least value none |
+| `duration` | `unit`; `count`, at least 1 | a signed `int` of 64 bits | a length of `count` × `unit`, the integer's least value none |
+
+A unit is one of NumPy's datetime units (`Y`, `M`, `W`, `D`, `h`, `m`, `s`, `ms`, `us`, `ns`, `ps`,
+`fs`, `as`). A stored type is written as a JSON object of its `kind` and its members, a logical
+type's `storage` and a member's or an array's type in the same form. Its bits are `item_bits`.
+
+A parser gives a stored type only where it knows the elements': none where the source's type is
+one the IR does not model, or whose layout depends on the machine that wrote it (a NumPy long
+double). The format's paragraph of [§7](#7-the-formats) says which of its arrays have one.
 
 ## 3. Codecs
 
@@ -386,6 +430,10 @@ list names its objects, once each, none of which holds a description's key or a 
   and when `grid` is, unless every chain of the array begins with `source`; it is at least 1. `pad_from` is below the rank, given only when `item_bits` is set and
   is not a multiple of 8. A given fill value is ceil(`item_bits` / 8) bytes: a base64 string of
   that many, or a place of that length (a range's or an extent's length, else its element's).
+- **The stored type.** Its bits are `item_bits`, which is then set. An `int` has at least one
+  bit, and a byte order exactly when it has more than 8; a `struct`'s members end within its size;
+  an `array` has at least one axis; a logical type is over a storage its row of
+  [§2.6](#26-the-stored-type) allows; and every type it is made of is so too.
 - **`unit_parameters`.** None is listed twice. Each names a chain of the description, a codec of
   that chain that appears once there, a parameter the codec's entry allows as a column, and no
   parameter the codec gives itself.

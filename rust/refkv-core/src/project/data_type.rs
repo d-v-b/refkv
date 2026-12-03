@@ -1,0 +1,195 @@
+//! The Zarr v3 data type of a stored array's type (spec/stored-array.md §2.6
+//! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>), as refkv's
+//! convention presents it: the IR names no data type, and this is where its types become Zarr's.
+//! A projection that presents a type otherwise says so in its own code.
+
+use crate::error::{Error, Res};
+use crate::stored_type::{Encoding, FloatFormat, Logical, Order, StoredType};
+use serde_json::{json, Map, Value as J};
+
+/// A presented data type: the Zarr data type, the element's size in bytes, its `bytes` codec's
+/// byte order (Some(true) little-endian, Some(false) big-endian, None for none), the trailing
+/// axis of bytes it is presented with, and its fill value, the type's zero.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dtype {
+    pub zarr: J,
+    pub item: u64,
+    pub little: Option<bool>,
+    pub trailing: Option<u64>,
+    pub fill: J,
+}
+
+/// `t`'s presented data type: a boolean, `bool`; an integer of 8, 16, 32 or 64 bits, `int<n>` or
+/// `uint<n>`; a binary float of 16, 32 or 64 bits, `float<n>`; a complex number of two binary32
+/// or binary64, `complex64` or `complex128`; an instant or a duration, NumPy's `datetime64` or
+/// `timedelta64`; a null-padded UTF-32 string, `fixed_length_utf32`; bytes, or a null-padded
+/// string of no encoding, `uint8` with a trailing axis of their size; a structure whose members
+/// are packed from its start and to its end, in one byte order, none of them bytes, `struct`.
+/// Any other is a problem.
+pub fn of(t: &StoredType) -> Res<Dtype> {
+    let item = t.bytes().ok_or_else(|| Error::rejected("a type not of whole bytes"))?;
+    let little = |o: Option<Order>| o.map(|o| o == Order::Little);
+    let simple = |zarr: J, order: Option<Order>, fill: J| Ok(Dtype { zarr, item, little: little(order), trailing: None, fill });
+    match t {
+        StoredType::Int { bits: bits @ (8 | 16 | 32 | 64), signed, order } => {
+            simple(json!(format!("{}int{bits}", if *signed { "" } else { "u" })), *order, json!(0))
+        }
+        StoredType::Float { format, order } => simple(json!(float(*format)), Some(*order), json!(0)),
+        StoredType::Bytes { size } => Ok(Dtype { zarr: json!("uint8"), item, little: None, trailing: Some(*size), fill: json!(0) }),
+        StoredType::Struct { size, members } => {
+            let (mut fields, mut fill, mut at, mut order) = (Vec::new(), Map::new(), 0u64, None);
+            for m in members {
+                if m.offset != at {
+                    return Err(Error::rejected(format!("the member {:?} is not packed", m.name)));
+                }
+                let d = of(&m.of)?;
+                if d.trailing.is_some() {
+                    return Err(Error::rejected(format!("the member {:?} is bytes", m.name)));
+                }
+                if let Some(o) = m.of.order() {
+                    if order.is_some_and(|x| x != o) {
+                        return Err(Error::rejected("fields of two byte orders"));
+                    }
+                    order = Some(o);
+                }
+                at += d.item;
+                fields.push(json!({"name": m.name, "data_type": d.zarr}));
+                fill.insert(m.name.clone(), d.fill);
+            }
+            if at != *size {
+                return Err(Error::rejected("a structure with padding at its end"));
+            }
+            simple(json!({"name": "struct", "configuration": {"fields": fields}}), order, J::Object(fill))
+        }
+        StoredType::Logical { logical, storage } => match (logical, &**storage) {
+            (Logical::Bool, _) => simple(json!("bool"), None, json!(false)),
+            (Logical::Complex, StoredType::Array { of, .. }) => match **of {
+                StoredType::Float { format: FloatFormat::Binary32, order } => simple(json!("complex64"), Some(order), json!([0, 0])),
+                StoredType::Float { format: FloatFormat::Binary64, order } => simple(json!("complex128"), Some(order), json!([0, 0])),
+                _ => Err(Error::rejected("a complex number of no Zarr data type")),
+            },
+            (Logical::Instant { unit, count } | Logical::Duration { unit, count }, s) => {
+                let name = if matches!(logical, Logical::Instant { .. }) { "numpy.datetime64" } else { "numpy.timedelta64" };
+                simple(json!({"name": name, "configuration": {"unit": unit, "scale_factor": count}}), s.order(), json!(0))
+            }
+            (Logical::String { encoding: Some(Encoding::Utf32), .. }, s) => {
+                simple(json!({"name": "fixed_length_utf32", "configuration": {"length_bytes": item}}), s.order(), json!(""))
+            }
+            (Logical::String { encoding: None, .. }, StoredType::Bytes { size }) => {
+                Ok(Dtype { zarr: json!("uint8"), item, little: None, trailing: Some(*size), fill: json!(0) })
+            }
+            _ => Err(Error::rejected("a logical type of no Zarr data type")),
+        },
+        _ => Err(Error::rejected("a type of no Zarr data type")),
+    }
+}
+
+fn float(f: FloatFormat) -> &'static str {
+    match f {
+        FloatFormat::Binary16 => "float16",
+        FloatFormat::Binary32 => "float32",
+        FloatFormat::Binary64 => "float64",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::npy::header::{dtype, Lit};
+    use crate::stored_type::{End, Member};
+
+    fn int(bits: u64, signed: bool, order: Option<Order>) -> StoredType {
+        StoredType::Int { bits, signed, order }
+    }
+
+    fn member(name: &str, offset: u64, of: StoredType) -> Member {
+        Member { name: name.into(), offset, of }
+    }
+
+    fn refused(t: StoredType) -> String {
+        of(&t).unwrap_err().to_string()
+    }
+
+    /// Each type NPY presents, as NPY's header gives it: its Zarr data type, element size, byte
+    /// order, trailing axis and fill value.
+    #[test]
+    fn presents_npy_types() {
+        let s = |x: &str| Lit::Str(x.into());
+        let cases: Vec<(Lit, J, u64, Option<bool>, Option<u64>, J)> = vec![
+            (s("|b1"), json!("bool"), 1, None, None, json!(false)),
+            (s("<i1"), json!("int8"), 1, None, None, json!(0)),
+            (s(">u2"), json!("uint16"), 2, Some(false), None, json!(0)),
+            (s("<f8"), json!("float64"), 8, Some(true), None, json!(0)),
+            (s(">c16"), json!("complex128"), 16, Some(false), None, json!([0, 0])),
+            (s("<M8[ns]"), json!({"name": "numpy.datetime64", "configuration": {"unit": "ns", "scale_factor": 1}}), 8, Some(true), None, json!(0)),
+            (s(">m8[10s]"), json!({"name": "numpy.timedelta64", "configuration": {"unit": "s", "scale_factor": 10}}), 8, Some(false), None, json!(0)),
+            (s("<U3"), json!({"name": "fixed_length_utf32", "configuration": {"length_bytes": 12}}), 12, Some(true), None, json!("")),
+            (s("|S5"), json!("uint8"), 5, None, Some(5), json!(0)),
+            (s("|V2"), json!("uint8"), 2, None, Some(2), json!(0)),
+            (Lit::List(vec![
+                Lit::Tuple(vec![s("x"), s(">f4")]),
+                Lit::Tuple(vec![s("y"), Lit::List(vec![Lit::Tuple(vec![s("z"), s("|u1")])])]),
+            ]),
+             json!({"name": "struct", "configuration": {"fields": [{"name": "x", "data_type": "float32"}, {"name": "y", "data_type": {"name": "struct", "configuration": {"fields": [{"name": "z", "data_type": "uint8"}]}}}]}}),
+             5, Some(false), None, json!({"x": 0, "y": {"z": 0}})),
+        ];
+        for (descr, zarr, item, little, trailing, fill) in cases {
+            let t = dtype(crate::rules::of("npy"), &descr).unwrap();
+            assert_eq!(of(&t).unwrap(), Dtype { zarr, item, little, trailing, fill }, "{descr:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_type_not_of_whole_bytes() {
+        assert_eq!(refused(int(4, false, None)), "a type not of whole bytes");
+    }
+
+    #[test]
+    fn refuses_an_integer_of_no_zarr_size() {
+        assert_eq!(refused(int(24, true, Some(Order::Little))), "a type of no Zarr data type");
+    }
+
+    #[test]
+    fn refuses_a_member_not_packed() {
+        let t = StoredType::Struct { size: 8, members: vec![member("a", 4, int(32, true, Some(Order::Little)))] };
+        assert_eq!(refused(t), "the member \"a\" is not packed");
+    }
+
+    #[test]
+    fn refuses_a_member_of_bytes() {
+        let t = StoredType::Struct { size: 2, members: vec![member("a", 0, StoredType::Bytes { size: 2 })] };
+        assert_eq!(refused(t), "the member \"a\" is bytes");
+    }
+
+    #[test]
+    fn refuses_members_of_two_byte_orders() {
+        let t = StoredType::Struct { size: 4, members: vec![member("a", 0, int(16, true, Some(Order::Little))), member("b", 2, int(16, true, Some(Order::Big)))] };
+        assert_eq!(refused(t), "fields of two byte orders");
+    }
+
+    #[test]
+    fn refuses_padding_at_a_structures_end() {
+        let t = StoredType::Struct { size: 4, members: vec![member("a", 0, int(16, true, Some(Order::Little)))] };
+        assert_eq!(refused(t), "a structure with padding at its end");
+    }
+
+    #[test]
+    fn refuses_a_complex_number_of_integers() {
+        let t = StoredType::Logical { logical: Logical::Complex, storage: Box::new(StoredType::Array { shape: vec![2], of: Box::new(int(16, true, Some(Order::Little))) }) };
+        assert_eq!(refused(t), "a complex number of no Zarr data type");
+    }
+
+    #[test]
+    fn refuses_a_string_of_no_encoding_over_code_units() {
+        let t = StoredType::Logical {
+            logical: Logical::String { encoding: None, end: End::NullPadded },
+            storage: Box::new(StoredType::Array { shape: vec![2], of: Box::new(int(16, false, Some(Order::Little))) }),
+        };
+        assert_eq!(refused(t), "a logical type of no Zarr data type");
+    }
+
+    #[test]
+    fn refuses_an_array() {
+        assert_eq!(refused(StoredType::Array { shape: vec![2], of: Box::new(int(8, false, None)) }), "a type of no Zarr data type");
+    }
+}

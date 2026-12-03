@@ -119,6 +119,105 @@ class UnitParameter:
 
 
 @dataclass(frozen=True)
+class IntType:
+    """An integer of `bits` bits, two's complement where `signed`; `order` for more than 8 bits."""
+
+    bits: int
+    signed: bool
+    order: Literal["little", "big"] | None
+
+
+@dataclass(frozen=True)
+class FloatType:
+    """A floating-point number of an IEEE 754 format."""
+
+    format: Literal["binary16", "binary32", "binary64"]
+    order: Literal["little", "big"]
+
+
+@dataclass(frozen=True)
+class BytesType:
+    """`size` bytes the IR gives no structure."""
+
+    size: int
+
+
+@dataclass(frozen=True)
+class StructMember:
+    """A member of a structure: its name, its offset in bytes from the structure's start, and its
+    type."""
+
+    name: str
+    offset: int
+    type: StoredType
+
+
+@dataclass(frozen=True)
+class StructType:
+    """Members at offsets within `size` bytes; bytes no member covers are padding."""
+
+    size: int
+    members: tuple[StructMember, ...]
+
+
+@dataclass(frozen=True)
+class ArrayType:
+    """A fixed array of elements of one type, its axes the slowest-varying first, in C order."""
+
+    shape: tuple[int, ...]
+    of: StoredType
+
+
+@dataclass(frozen=True)
+class BoolType:
+    """A truth value over an unsigned integer of 8 bits: 0 false, any other true."""
+
+    storage: StoredType
+
+
+@dataclass(frozen=True)
+class ComplexType:
+    """A complex number over an array of 2: its real part, then its imaginary part."""
+
+    storage: StoredType
+
+
+@dataclass(frozen=True)
+class StringType:
+    """A string of a fixed width, over bytes (`encoding` None) or an array of code units."""
+
+    encoding: Literal["utf32"] | None
+    end: Literal["null_padded"]
+    storage: StoredType
+
+
+@dataclass(frozen=True)
+class InstantType:
+    """`count` `unit`s from 1970-01-01T00:00:00 UTC, over a signed integer of 64 bits whose least
+    value is none."""
+
+    unit: str
+    count: int
+    storage: StoredType
+
+
+@dataclass(frozen=True)
+class DurationType:
+    """`count` `unit`s, over a signed integer of 64 bits whose least value is none."""
+
+    unit: str
+    count: int
+    storage: StoredType
+
+
+type StoredType = (IntType | FloatType | BytesType | StructType | ArrayType | BoolType | ComplexType | StringType
+                   | InstantType | DurationType)
+"""What a stored array's elements are as they come out of a chain (spec/stored-array.md §2.6
+<https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): a primitive
+type, or a logical one over its `storage`."""
+
+
+@dataclass(frozen=True)
 class StoredArray:
     """An array as the source stores it (spec/stored-array.md §2
     <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#2-the-description>)."""
@@ -135,6 +234,8 @@ class StoredArray:
     grid: Grid | None
     chains: tuple[int, ...]
     unit_parameters: tuple[UnitParameter, ...]
+    stored_type: StoredType | None
+    """None where the parser does not say, and always where `item_bits` is None"""
 
     @property
     def fill(self) -> Fill | None:
@@ -276,8 +377,72 @@ def _unit_parameter(v: JSON, where: str) -> UnitParameter:
                          string(m["name"], f"{where}.name"))
 
 
+def _one_of[T: str](v: JSON, allowed: tuple[T, ...], where: str) -> T:
+    s = string(v, where)
+    for a in allowed:
+        if s == a:
+            return a
+    raise ValueError(f"{where}: {s!r} is not one of {', '.join(allowed)}")
+
+
+_ORDERS = ("little", "big")
+_TYPE_MEMBERS = {
+    "int": frozenset({"kind", "bits", "signed", "order"}),
+    "float": frozenset({"kind", "format", "order"}),
+    "bytes": frozenset({"kind", "size"}),
+    "struct": frozenset({"kind", "size", "members"}),
+    "array": frozenset({"kind", "shape", "of"}),
+    "bool": frozenset({"kind", "storage"}),
+    "complex": frozenset({"kind", "storage"}),
+    "string": frozenset({"kind", "encoding", "end", "storage"}),
+    "instant": frozenset({"kind", "unit", "count", "storage"}),
+    "duration": frozenset({"kind", "unit", "count", "storage"}),
+}
+
+
+def _type(v: JSON, where: str) -> StoredType:
+    o = mapping(v, where)
+    if "kind" not in o:
+        raise ValueError(f"{where}: missing kind")
+    kind = _one_of(o["kind"], tuple(_TYPE_MEMBERS), f"{where}.kind")
+    m = _members(o, _TYPE_MEMBERS[kind], where)
+    match kind:
+        case "int":
+            order = m["order"]
+            return IntType(_count(m["bits"], f"{where}.bits", 1), boolean(m["signed"], f"{where}.signed"),
+                           None if order is None else _one_of(order, _ORDERS, f"{where}.order"))
+        case "float":
+            return FloatType(_one_of(m["format"], ("binary16", "binary32", "binary64"), f"{where}.format"),
+                             _one_of(m["order"], _ORDERS, f"{where}.order"))
+        case "bytes":
+            return BytesType(_count(m["size"], f"{where}.size"))
+        case "struct":
+            members = []
+            for k, x in enumerate(sequence(m["members"], f"{where}.members")):
+                at = f"{where}.members[{k}]"
+                mm = _members(mapping(x, at), frozenset({"name", "offset", "type"}), at)
+                members.append(StructMember(string(mm["name"], f"{at}.name"), _count(mm["offset"], f"{at}.offset"),
+                                            _type(mm["type"], f"{at}.type")))
+            return StructType(_count(m["size"], f"{where}.size"), tuple(members))
+        case "array":
+            return ArrayType(_counts(m["shape"], f"{where}.shape"), _type(m["of"], f"{where}.of"))
+    storage = _type(m["storage"], f"{where}.storage")
+    match kind:
+        case "bool":
+            return BoolType(storage)
+        case "complex":
+            return ComplexType(storage)
+        case "string":
+            encoding = m["encoding"]
+            return StringType(None if encoding is None else _one_of(encoding, ("utf32",), f"{where}.encoding"),
+                              _one_of(m["end"], ("null_padded",), f"{where}.end"), storage)
+        case "instant":
+            return InstantType(string(m["unit"], f"{where}.unit"), _count(m["count"], f"{where}.count", 1), storage)
+    return DurationType(string(m["unit"], f"{where}.unit"), _count(m["count"], f"{where}.count", 1), storage)
+
+
 _ARRAY = frozenset({"element", "path", "index", "declarations", "shape", "axes", "item_bits", "pad_from", "grid",
-                    "chains", "unit_parameters"})
+                    "chains", "unit_parameters", "stored_type"})
 
 
 def _array(v: JSON, where: str) -> StoredArray:
@@ -297,6 +462,7 @@ def _array(v: JSON, where: str) -> StoredArray:
         grid=_grid(m["grid"], f"{where}.grid"),
         chains=_counts(m["chains"], f"{where}.chains"),
         unit_parameters=tuple(_unit_parameter(u, f"{where}.unit_parameters[{k}]") for k, u in enumerate(ups)),
+        stored_type=None if m["stored_type"] is None else _type(m["stored_type"], f"{where}.stored_type"),
     )
 
 

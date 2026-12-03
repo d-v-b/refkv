@@ -98,6 +98,7 @@ impl Built {
             grid,
             chains,
             unit_parameters: Vec::new(),
+            stored_type: None,
         });
         if let (Some((element, range)), true) = (unit, described) {
             self.map.push(Row { array, coords: vec![0; rank], element: Some(element), range, ..Row::default() })?;
@@ -172,6 +173,7 @@ impl Built {
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         };
         if !modeled {
             self.arrays.push(described);

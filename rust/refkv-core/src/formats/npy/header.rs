@@ -1,13 +1,15 @@
 //! An NPY header (formats/npy/spec.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#2-the-npy-format>): the subset
 //! of Python's literals NumPy writes, the dictionary of `descr`, `fortran_order` and `shape`, and
-//! the Zarr data type of its `descr` (§3
-//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>).
+//! the IR's type of its `descr`: the one the profile presents (§3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>), and NumPy's
+//! layout of any, for the description.
 
 use crate::error::Error;
 
 use crate::rules::Rules;
-use serde_json::{json, Map, Value as J};
+use crate::stored_type::{Encoding, End, FloatFormat, Logical, Member, Order, StoredType};
+use serde_json::{json, Value as J};
 
 /// A Python literal of the header's subset.
 #[derive(Clone, Debug, PartialEq)]
@@ -274,34 +276,59 @@ pub fn parse(text: &str, max_rank: usize) -> crate::error::Res<Header> {
     Ok(Header { descr, fortran_order, shape })
 }
 
-/// A presented data type (§3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Dtype {
-    /// the Zarr data type
-    pub zarr: J,
-    /// the element's size `e`
-    pub item: u64,
-    /// its byte order: Some(true) little-endian, Some(false) big-endian, None for none
-    pub little: Option<bool>,
-    /// the trailing axis's size, for `|S<n>` and `|V<n>`
-    pub trailing: Option<u64>,
-    pub fill: J,
-}
-
-/// The byte order a type string's first character gives: `<` Some(true), `>` Some(false), `|`
+/// The byte order a type string's first character gives: `<` Some(Little), `>` Some(Big), `|`
 /// None; any other is a problem.
-fn order(c: char) -> crate::error::Res<Option<bool>> {
+fn order(c: char) -> crate::error::Res<Option<Order>> {
     match c {
-        '<' => Ok(Some(true)),
-        '>' => Ok(Some(false)),
+        '<' => Ok(Some(Order::Little)),
+        '>' => Ok(Some(Order::Big)),
         '|' => Ok(None),
         _ => Err(Error::rejected(format!("its byte order {c:?} is not <, > or |"))),
     }
 }
 
-/// A type string's data type, `scalar` restricting it to the numbers, booleans, datetimes and
-/// timedeltas a structure's fields may be.
-fn simple(rules: &Rules, s: &str, scalar: bool) -> crate::error::Res<Dtype> {
+/// A number's type from a type string's kind and size, as the table `types` admits it: `b1`, a
+/// boolean; `i`, `u`, integers; `f`, binary floats; `c`, complex numbers of two of them.
+fn number(kind: &str, size: u64, order: Option<Order>) -> Option<StoredType> {
+    let float = |bytes: u64| match bytes {
+        2 => Some(FloatFormat::Binary16),
+        4 => Some(FloatFormat::Binary32),
+        8 => Some(FloatFormat::Binary64),
+        _ => None,
+    };
+    Some(match (kind, size) {
+        ("b", 1) => logical(Logical::Bool, StoredType::Int { bits: 8, signed: false, order: None }),
+        ("i" | "u", 1 | 2 | 4 | 8) => StoredType::Int { bits: size * 8, signed: kind == "i", order: if size > 1 { order } else { None } },
+        ("f", _) => StoredType::Float { format: float(size)?, order: order? },
+        ("c", _) => logical(Logical::Complex, StoredType::Array { shape: vec![2], of: Box::new(StoredType::Float { format: float(size / 2)?, order: order? }) }),
+        _ => return None,
+    })
+}
+
+fn logical(logical: Logical, storage: StoredType) -> StoredType {
+    StoredType::Logical { logical, storage: Box::new(storage) }
+}
+
+/// `U<n>`'s type: n UTF-32 code units, null-padded.
+fn utf32(n: u64, order: Order) -> StoredType {
+    let unit = StoredType::Int { bits: 32, signed: false, order: Some(order) };
+    logical(Logical::String { encoding: Some(Encoding::Utf32), end: End::NullPadded }, StoredType::Array { shape: vec![n], of: Box::new(unit) })
+}
+
+/// `S<n>`'s type: n bytes of no encoding, null-padded.
+fn null_padded(n: u64) -> StoredType {
+    logical(Logical::String { encoding: None, end: End::NullPadded }, StoredType::Bytes { size: n })
+}
+
+/// The bytes of one element of a type the profile presents (each of whole bytes and less than
+/// 2^64 of them, as its checks make it).
+pub fn bytes(t: &StoredType) -> u64 {
+    t.bytes().unwrap_or(u64::MAX)
+}
+
+/// A type string's presented type, `scalar` restricting it to the numbers, booleans, datetimes
+/// and timedeltas a structure's fields may be.
+fn simple(rules: &Rules, s: &str, scalar: bool) -> crate::error::Res<StoredType> {
     let mut chars = s.chars();
     let Some(first) = chars.next() else { return Err(Error::rejected("an empty type string")) };
     let o = order(first)?;
@@ -314,7 +341,7 @@ fn simple(rules: &Rules, s: &str, scalar: bool) -> crate::error::Res<Dtype> {
     let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
     let unit = &after[digits.len()..];
     let size: u64 = digits.parse().map_err(|_| Error::Rejected(format!("{s:?} is not a NumPy type string")))?;
-    let need_order = |o: Option<bool>, item: u64| -> crate::error::Res<Option<bool>> {
+    let need_order = |o: Option<Order>, item: u64| -> crate::error::Res<Option<Order>> {
         if item > 1 && o.is_none() {
             return Err(Error::rejected("a type of more than one byte with no byte order"));
         }
@@ -322,47 +349,44 @@ fn simple(rules: &Rules, s: &str, scalar: bool) -> crate::error::Res<Dtype> {
     };
     match kind.as_str() {
         "M" | "m" if size == 8 => {
-            let name = if kind == "M" { "numpy.datetime64" } else { "numpy.timedelta64" };
             let inner = unit.strip_prefix('[').and_then(|u| u.strip_suffix(']')).ok_or_else(|| Error::rejected("a datetime or timedelta without a unit"))?;
             let k: String = inner.chars().take_while(|c| c.is_ascii_digit()).collect();
             let u = &inner[k.len()..];
-            let scale: u64 = if k.is_empty() { 1 } else { k.parse().map_err(|_| Error::rejected("a unit's multiple past 2^64"))? };
-            if rules.entry("units", u).is_none() || scale == 0 {
+            let count: u64 = if k.is_empty() { 1 } else { k.parse().map_err(|_| Error::rejected("a unit's multiple past 2^64"))? };
+            if rules.entry("units", u).is_none() || count == 0 {
                 return Err(Error::rejected(format!("the unit {inner:?} is not one of NumPy's")));
             }
-            Ok(Dtype { zarr: json!({"name": name, "configuration": {"unit": u, "scale_factor": scale}}), item: 8, little: need_order(o, 8)?, trailing: None, fill: json!(0) })
+            let storage = StoredType::Int { bits: 64, signed: true, order: need_order(o, 8)? };
+            let unit = u.to_string();
+            Ok(logical(if kind == "M" { Logical::Instant { unit, count } } else { Logical::Duration { unit, count } }, storage))
         }
         _ if !unit.is_empty() => Err(Error::rejected(format!("{s:?} is not a NumPy type string"))),
         "U" | "S" | "a" | "V" if scalar => Err(Error::rejected(format!("a field of type {s}"))),
         "U" | "S" | "a" | "V" if size == 0 => Err(Error::rejected("a size of 0")),
         "U" => {
-            let item = size.checked_mul(4).ok_or_else(|| Error::rejected("a size past 2^64"))?;
-            let little = o.ok_or_else(|| Error::rejected("a type of more than one byte with no byte order"))?;
-            Ok(Dtype { zarr: json!({"name": "fixed_length_utf32", "configuration": {"length_bytes": item}}), item, little: Some(little), trailing: None, fill: json!("") })
+            size.checked_mul(4).ok_or_else(|| Error::rejected("a size past 2^64"))?;
+            let order = o.ok_or_else(|| Error::rejected("a type of more than one byte with no byte order"))?;
+            Ok(utf32(size, order))
         }
-        "S" | "a" | "V" => Ok(Dtype { zarr: json!("uint8"), item: size, little: None, trailing: Some(size), fill: json!(0) }),
+        "S" | "a" => Ok(null_padded(size)),
+        "V" => Ok(StoredType::Bytes { size }),
         _ => {
             let t = rules.entry("types", &format!("{kind}{size}")).ok_or_else(|| Error::rejected(format!("{s:?} is not a NumPy type string")))?;
             let item = t["bytes"].as_u64().unwrap_or(1);
-            let name = t["dtype"].as_str().unwrap_or("");
-            let fill = match name {
-                "bool" => json!(false),
-                n if n.starts_with("complex") => json!([0, 0]),
-                _ => json!(0),
-            };
-            Ok(Dtype { zarr: json!(name), item, little: need_order(o, item)?, trailing: None, fill })
+            let order = need_order(o, item)?;
+            number(&kind, size, order).ok_or_else(|| Error::internal(format!("the table's type {kind}{size} is no number")))
         }
     }
 }
 
-/// A structure's data type: its fields in order, each a scalar type string or a nested list,
-/// their multi-byte fields of one byte order.
-fn structure(rules: &Rules, fields: &[Lit]) -> crate::error::Res<Dtype> {
+/// A structure's presented type: its fields in order, packed, each a scalar type string or a
+/// nested list, their multi-byte fields of one byte order.
+fn structure(rules: &Rules, fields: &[Lit]) -> crate::error::Res<StoredType> {
     if fields.is_empty() {
         return Err(Error::rejected("a structure with no fields"));
     }
-    let (mut out, mut fill) = (Vec::new(), Map::new());
-    let (mut item, mut little): (u64, Option<bool>) = (0, None);
+    let mut members: Vec<Member> = Vec::new();
+    let (mut item, mut order): (u64, Option<Order>) = (0, None);
     for f in fields {
         let Lit::Tuple(parts) = f else { return Err(Error::rejected(format!("the field {} is not a tuple", f.repr()))) };
         let (name, d) = match &parts[..] {
@@ -374,7 +398,7 @@ fn structure(rules: &Rules, fields: &[Lit]) -> crate::error::Res<Dtype> {
         if name.is_empty() {
             return Err(Error::rejected("a padding field"));
         }
-        if fill.contains_key(name) {
+        if members.iter().any(|m| &m.name == name) {
             return Err(Error::rejected(format!("two fields named {name:?}")));
         }
         let t = match d {
@@ -382,17 +406,203 @@ fn structure(rules: &Rules, fields: &[Lit]) -> crate::error::Res<Dtype> {
             Lit::List(l) => structure(rules, l)?,
             other => return Err(Error::rejected(format!("the field {name:?}'s type {} is not a string or a list", other.repr()))),
         };
-        if let Some(l) = t.little {
-            if little.is_some_and(|m| m != l) {
+        if let Some(l) = t.order() {
+            if order.is_some_and(|m| m != l) {
                 return Err(Error::rejected("fields of two byte orders"));
             }
-            little = Some(l);
+            order = Some(l);
         }
-        item = item.checked_add(t.item).ok_or_else(|| Error::rejected("a structure past 2^64 bytes"))?;
-        out.push(json!({"name": name, "data_type": t.zarr}));
-        fill.insert(name.clone(), t.fill);
+        let size = bytes(&t);
+        members.push(Member { name: name.clone(), offset: item, of: t });
+        item = item.checked_add(size).ok_or_else(|| Error::rejected("a structure past 2^64 bytes"))?;
     }
-    Ok(Dtype { zarr: json!({"name": "struct", "configuration": {"fields": out}}), item, little, trailing: None, fill: J::Object(fill) })
+    Ok(StoredType::Struct { size: item, members })
+}
+
+/// The type of an element of `descr` as NumPy lays it out, whether or not the profile presents
+/// it, for the description (spec/stored-array.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): None where
+/// [`item_size`] is, and for a type of the machine's byte order (`=`, `|` or none on a type of
+/// more than one byte), a long double, a datetime or timedelta of no unit (NumPy's generic one),
+/// and a field of an empty name that is not padding (one of void bytes, which takes no member).
+/// Its members' names are NumPy's: a comma string's `f0`, `f1` and on.
+pub fn stored_type(descr: &Lit) -> Option<StoredType> {
+    item_size(descr)?;
+    let t = layout_type(descr)?;
+    (t.bits()? > 0).then_some(t)
+}
+
+/// [`stored_type`] of any `descr`, of no bytes too.
+fn layout_type(descr: &Lit) -> Option<StoredType> {
+    match descr {
+        Lit::Str(s) => string_type(s),
+        Lit::Tuple(parts) => match &parts[..] {
+            [d, shape] => subarray(layout_type(d)?, &shape_of(shape)?),
+            _ => None,
+        },
+        Lit::List(fields) => {
+            let (mut members, mut offset): (Vec<Member>, u64) = (Vec::new(), 0);
+            for f in fields {
+                let Lit::Tuple(parts) = f else { return None };
+                let (name, d, shape) = match &parts[..] {
+                    [n, d] => (n, d, None),
+                    [n, d, s] => (n, d, Some(s)),
+                    _ => return None,
+                };
+                let name = match name {
+                    Lit::Str(n) => n,
+                    Lit::Tuple(t) => match &t[..] {
+                        [_, Lit::Str(n)] => n,
+                        _ => return None,
+                    },
+                    _ => return None,
+                };
+                let mut t = layout_type(d)?;
+                if let Some(s) = shape {
+                    t = subarray(t, &shape_of(s)?)?;
+                }
+                let size = t.bits()? / 8;
+                let padding = matches!(&t, StoredType::Bytes { .. })
+                    || matches!(&t, StoredType::Array { of, .. } if matches!(**of, StoredType::Bytes { .. }));
+                if name.is_empty() && !padding {
+                    return None;
+                }
+                if !name.is_empty() {
+                    if members.iter().any(|m| &m.name == name) {
+                        return None;
+                    }
+                    members.push(Member { name: name.clone(), offset, of: t });
+                }
+                offset = offset.checked_add(size)?;
+            }
+            Some(StoredType::Struct { size: offset, members })
+        }
+        _ => None,
+    }
+}
+
+/// A shape: an integer, or a tuple of them.
+fn shape_of(shape: &Lit) -> Option<Vec<u64>> {
+    match shape {
+        Lit::Int(k) => Some(vec![u64::try_from(*k).ok()?]),
+        Lit::Tuple(ks) => ks.iter().map(|k| match k {
+            Lit::Int(k) => u64::try_from(*k).ok(),
+            _ => None,
+        }).collect(),
+        _ => None,
+    }
+}
+
+/// `t` repeated over `shape`, as NumPy makes a subarray: `t` itself for an empty shape, and an
+/// array of arrays one array, the outer axes first.
+fn subarray(t: StoredType, shape: &[u64]) -> Option<StoredType> {
+    if shape.is_empty() {
+        return Some(t);
+    }
+    Some(match t {
+        StoredType::Array { shape: inner, of } => StoredType::Array { shape: shape.iter().chain(&inner).copied().collect(), of },
+        t => StoredType::Array { shape: shape.to_vec(), of: Box::new(t) },
+    })
+}
+
+/// A type string's type: a comma string's by [`comma_type`], else one type's by [`type_type`].
+fn string_type(s: &str) -> Option<StoredType> {
+    let t = s.strip_prefix(['<', '>', '|', '=']).unwrap_or(s);
+    let repeated = t.starts_with(|c: char| c.is_ascii_digit() || c == '(');
+    if s.contains(',') || repeated { comma_type(s) } else { type_type(s) }
+}
+
+/// One type's type, of the type strings [`type_size`] sizes.
+fn type_type(s: &str) -> Option<StoredType> {
+    let (o, t) = match s.chars().next() {
+        Some(c @ ('<' | '>' | '|' | '=')) => (Some(c), &s[1..]),
+        _ => (None, s),
+    };
+    let order = |bytes: u64| -> Option<Option<Order>> {
+        match (bytes, o) {
+            (0 | 1, _) => Some(None),
+            (_, Some('<')) => Some(Some(Order::Little)),
+            (_, Some('>')) => Some(Some(Order::Big)),
+            _ => None,
+        }
+    };
+    let kind: String = t.chars().take_while(char::is_ascii_alphabetic).collect();
+    let rest = &t[kind.len()..];
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let unit = &rest[digits.len()..];
+    let time = |kind: &str, unit: &str| -> Option<StoredType> {
+        let inner = unit.strip_prefix('[')?.strip_suffix(']')?;
+        let k: String = inner.chars().take_while(char::is_ascii_digit).collect();
+        let u = match &inner[k.len()..] {
+            "μs" => "us",
+            u if ["Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"].contains(&u) => u,
+            _ => return None,
+        };
+        let count: u64 = if k.is_empty() { 1 } else { k.parse().ok().filter(|&c| c > 0)? };
+        let storage = StoredType::Int { bits: 64, signed: true, order: order(8)? };
+        let unit = u.to_string();
+        Some(logical(if kind == "M" { Logical::Instant { unit, count } } else { Logical::Duration { unit, count } }, storage))
+    };
+    if kind.is_empty() {
+        return (t == "?").then(|| logical(Logical::Bool, StoredType::Int { bits: 8, signed: false, order: None }));
+    }
+    if digits.is_empty() {
+        if !unit.is_empty() {
+            return None;
+        }
+        let (k, size) = match kind.as_str() {
+            "b" => ("i", 1),
+            "B" => ("u", 1),
+            "c" => return Some(null_padded(1)),
+            "h" => ("i", 2),
+            "H" => ("u", 2),
+            "e" => ("f", 2),
+            "i" => ("i", 4),
+            "I" => ("u", 4),
+            "f" => ("f", 4),
+            "q" => ("i", 8),
+            "Q" => ("u", 8),
+            "d" => ("f", 8),
+            "F" => ("c", 8),
+            "D" => ("c", 16),
+            "S" => return Some(null_padded(0)),
+            "U" => return Some(utf32(0, order(4)??)),
+            "V" => return Some(StoredType::Bytes { size: 0 }),
+            _ => return None,
+        };
+        return number(k, size, order(size)?);
+    }
+    let n: u64 = digits.parse().ok()?;
+    match (kind.as_str(), n) {
+        ("M" | "m", 8) => time(&kind, unit),
+        _ if !unit.is_empty() => None,
+        ("U", _) => Some(utf32(n, order(4)??)),
+        ("S", _) => Some(null_padded(n)),
+        ("V", _) => Some(StoredType::Bytes { size: n }),
+        ("b" | "i" | "u" | "f" | "c", _) => number(kind.as_str(), n, order(n)?),
+        _ => None,
+    }
+}
+
+/// A comma string's type: a structure of its fields, named `f0`, `f1` and on, packed; one field
+/// with no comma after it, that field's type (a subarray where it has a repeat count).
+fn comma_type(s: &str) -> Option<StoredType> {
+    let (fields, separated) = comma_fields(s)?;
+    let mut members = Vec::with_capacity(fields.len());
+    let mut offset = 0u64;
+    for (k, (o, repeats, ty)) in fields.iter().enumerate() {
+        let mut t = type_type(&format!("{}{ty}", o.map(String::from).unwrap_or_default()))?;
+        if !repeats.trim().is_empty() {
+            t = subarray(t, &repeats_shape(repeats)?)?;
+        }
+        if !separated {
+            return Some(t);
+        }
+        let size = t.bits()? / 8;
+        members.push(Member { name: format!("f{k}"), offset, of: t });
+        offset = offset.checked_add(size)?;
+    }
+    Some(StoredType::Struct { size: offset, members })
 }
 
 /// The size in bytes of an element of `descr` as NumPy lays it out, whether or not the profile
@@ -459,19 +669,25 @@ fn type_size(t: &str) -> Option<u64> {
 /// for a parenthesized single number with no comma (`(2)`, which NumPy refuses), an empty one
 /// other than the last after a comma (`(2,,3)`), or an integer of a leading zero (`02`) but zeros.
 fn repeats_count(r: &str) -> Option<u64> {
+    repeats_shape(r)?.iter().try_fold(1u64, |acc, &n| acc.checked_mul(n))
+}
+
+/// A repeat count's integers, the shape of its field's subarray (none for `()`), as
+/// [`repeats_count`] reads them.
+fn repeats_shape(r: &str) -> Option<Vec<u64>> {
     let t = r.trim();
     let (inner, parenthesized) = match t.strip_prefix('(') {
         Some(i) => (i.strip_suffix(')')?, true),
         None => (t, false),
     };
     if parenthesized && inner.trim().is_empty() {
-        return Some(1);
+        return Some(Vec::new());
     }
     if parenthesized && !inner.contains(',') {
         return None;
     }
     let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
-    let mut count = 1u64;
+    let mut shape = Vec::with_capacity(parts.len());
     for (k, p) in parts.iter().enumerate() {
         if p.is_empty() {
             // one empty part, last, after a comma: `(2,)`, `2,`
@@ -483,16 +699,34 @@ fn repeats_count(r: &str) -> Option<u64> {
         if p.len() > 1 && p.starts_with('0') && !p.bytes().all(|c| c == b'0') {
             return None;
         }
-        count = count.checked_mul(p.parse().ok()?)?;
+        shape.push(p.parse().ok()?);
     }
-    Some(count)
+    Some(shape)
 }
 
-/// A comma string's size, as NumPy's `_commastring` reads one: fields, each an optional byte
+/// A field of a comma string: its byte order, its repeat count's text and its type's.
+type CommaField = (Option<char>, String, String);
+
+/// A comma string's size: its fields' sizes summed (one field and no comma: that field's).
+fn comma_size(s: &str) -> Option<u64> {
+    let (fields, _) = comma_fields(s)?;
+    let mut total = 0u64;
+    for (o, repeats, ty) in &fields {
+        let mut size = type_size(&format!("{}{ty}", o.map(String::from).unwrap_or_default()))?;
+        if !repeats.trim().is_empty() {
+            size = size.checked_mul(repeats_count(repeats)?)?;
+        }
+        total = total.checked_add(size)?;
+    }
+    Some(total)
+}
+
+/// A comma string's fields, as NumPy's `_commastring` reads one: fields, each an optional byte
 /// order, an optional repeat count, an optional byte order and a type (`[A-Za-z0-9.?]*` and an
 /// optional bracketed unit), separated by commas with spaces about them, a trailing comma and
-/// trailing spaces allowed; its fields' sizes summed (one field and no comma: that field's).
-fn comma_size(s: &str) -> Option<u64> {
+/// trailing spaces allowed. Each field is its byte order, its repeat count's text and its type's;
+/// and whether a comma follows any field.
+fn comma_fields(s: &str) -> Option<(Vec<CommaField>, bool)> {
     let b = s.as_bytes();
     let n = b.len();
     let order = |pos: &mut usize| -> Option<u8> {
@@ -502,7 +736,7 @@ fn comma_size(s: &str) -> Option<u64> {
             c
         })
     };
-    let (mut pos, mut total) = (0usize, 0u64);
+    let (mut pos, mut fields, mut separated) = (0usize, Vec::new(), false);
     while pos < n {
         let o1 = order(&mut pos);
         // the repeats: ` *[(]?[ ,0-9]*[)]? *`
@@ -546,6 +780,7 @@ fn comma_size(s: &str) -> Option<u64> {
             } else {
                 let rest = s[pos..].trim_start();
                 let rest = rest.strip_prefix(',')?;
+                separated = true;
                 pos = n - rest.trim_start().len();
             }
         }
@@ -556,13 +791,9 @@ fn comma_size(s: &str) -> Option<u64> {
             (Some(a), _) | (None, Some(a)) => Some(a as char),
             (None, None) => None,
         };
-        let mut size = type_size(&format!("{}{ty}", o.map(String::from).unwrap_or_default()))?;
-        if !repeats.trim().is_empty() {
-            size = size.checked_mul(repeats_count(repeats)?)?;
-        }
-        total = total.checked_add(size)?;
+        fields.push((o, repeats.to_string(), ty.to_string()));
     }
-    Some(total)
+    Some((fields, separated))
 }
 
 /// A shape's element count: an integer, or a tuple of them.
@@ -637,8 +868,10 @@ pub fn layout_size(descr: &Lit) -> Option<u64> {
     }
 }
 
-/// A header's `descr` as a data type, or why it is not presented.
-pub fn dtype(rules: &Rules, descr: &Lit) -> crate::error::Res<Dtype> {
+/// A header's `descr` as the type the profile presents (§3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>), or why it is
+/// not presented.
+pub fn dtype(rules: &Rules, descr: &Lit) -> crate::error::Res<StoredType> {
     match descr {
         Lit::Str(s) => simple(rules, s, false),
         Lit::List(l) => structure(rules, l),
@@ -720,31 +953,71 @@ mod tests {
         assert_eq!(parse("{'d\\q': 1}", 64).unwrap_err(), Error::rejected("the escape \\q in a string"));
     }
 
-    /// Each presented type string and structure: its Zarr data type, element size, byte order,
-    /// trailing axis and fill value.
+    /// The IR's type of every `descr` it models, presented or not (None for the rest), as its JSON
+    /// form; and where the profile presents the `descr`, its presented type is that one.
     #[test]
-    fn maps_data_types() {
-        let s = |x: &str| Lit::Str(x.into());
-        let cases: Vec<(Lit, J, u64, Option<bool>, Option<u64>, J)> = vec![
-            (s("|b1"), json!("bool"), 1, None, None, json!(false)),
-            (s("<i1"), json!("int8"), 1, None, None, json!(0)),
-            (s(">u2"), json!("uint16"), 2, Some(false), None, json!(0)),
-            (s("<f8"), json!("float64"), 8, Some(true), None, json!(0)),
-            (s(">c16"), json!("complex128"), 16, Some(false), None, json!([0, 0])),
-            (s("<M8[ns]"), json!({"name": "numpy.datetime64", "configuration": {"unit": "ns", "scale_factor": 1}}), 8, Some(true), None, json!(0)),
-            (s(">m8[10s]"), json!({"name": "numpy.timedelta64", "configuration": {"unit": "s", "scale_factor": 10}}), 8, Some(false), None, json!(0)),
-            (s("<U3"), json!({"name": "fixed_length_utf32", "configuration": {"length_bytes": 12}}), 12, Some(true), None, json!("")),
-            (s("|S5"), json!("uint8"), 5, None, Some(5), json!(0)),
-            (s("|V2"), json!("uint8"), 2, None, Some(2), json!(0)),
-            (Lit::List(vec![
-                Lit::Tuple(vec![s("x"), s(">f4")]),
-                Lit::Tuple(vec![s("y"), Lit::List(vec![Lit::Tuple(vec![s("z"), s("|u1")])])]),
-            ]),
-             json!({"name": "struct", "configuration": {"fields": [{"name": "x", "data_type": "float32"}, {"name": "y", "data_type": {"name": "struct", "configuration": {"fields": [{"name": "z", "data_type": "uint8"}]}}}]}}),
-             5, Some(false), None, json!({"x": 0, "y": {"z": 0}})),
+    fn types_every_descr() {
+        let int = |bits: u64, signed: bool, order: Option<&str>| json!({"kind": "int", "bits": bits, "signed": signed, "order": order});
+        let float = |format: &str, order: &str| json!({"kind": "float", "format": format, "order": order});
+        let over = |kind: &str, storage: J| json!({"kind": kind, "storage": storage});
+        let bytes = |size: u64| json!({"kind": "bytes", "size": size});
+        let s = |size: u64| json!({"kind": "string", "encoding": null, "end": "null_padded", "storage": bytes(size)});
+        let member = |name: &str, offset: u64, t: J| json!({"name": name, "offset": offset, "type": t});
+        let array = |shape: J, of: J| json!({"kind": "array", "shape": shape, "of": of});
+        let cases: Vec<(&str, Option<J>)> = vec![
+            ("'|b1'", Some(over("bool", int(8, false, None)))),
+            ("'?'", Some(over("bool", int(8, false, None)))),
+            ("'<i1'", Some(int(8, true, None))),
+            ("'B'", Some(int(8, false, None))),
+            ("'>u2'", Some(int(16, false, Some("big")))),
+            ("'<h'", Some(int(16, true, Some("little")))),
+            ("'<f2'", Some(float("binary16", "little"))),
+            ("'>f8'", Some(float("binary64", "big"))),
+            ("'<c8'", Some(over("complex", array(json!([2]), float("binary32", "little"))))),
+            ("'>D'", Some(over("complex", array(json!([2]), float("binary64", "big"))))),
+            ("'<M8[ns]'", Some(json!({"kind": "instant", "unit": "ns", "count": 1, "storage": int(64, true, Some("little"))}))),
+            ("'>m8[10s]'", Some(json!({"kind": "duration", "unit": "s", "count": 10, "storage": int(64, true, Some("big"))}))),
+            ("'<U3'", Some(json!({"kind": "string", "encoding": "utf32", "end": "null_padded", "storage": array(json!([3]), int(32, false, Some("little")))}))),
+            ("'|S5'", Some(s(5))),
+            ("'c'", Some(s(1))),
+            ("'|V2'", Some(bytes(2))),
+            ("[('x', '>f4'), ('y', [('z', '|u1')])]", Some(json!({"kind": "struct", "size": 5, "members": [
+                member("x", 0, float("binary32", "big")),
+                member("y", 4, json!({"kind": "struct", "size": 1, "members": [member("z", 0, int(8, false, None))]})),
+            ]}))),
+            // padding, a title, a field of shape, two byte orders, a string field and one of no bytes
+            ("[('a', '<f4'), ('', '|V4'), (('t', 'b'), '>i2', (2, 3)), ('c', '|S3'), ('d', '|S0')]", Some(json!({"kind": "struct", "size": 23, "members": [
+                member("a", 0, float("binary32", "little")),
+                member("b", 8, array(json!([2, 3]), int(16, true, Some("big")))),
+                member("c", 20, s(3)),
+                member("d", 23, s(0)),
+            ]}))),
+            ("[('a', ('<i2', (2,)), 3)]", Some(json!({"kind": "struct", "size": 12, "members": [member("a", 0, array(json!([3, 2]), int(16, true, Some("little"))))]}))),
+            ("'(2,3)<f4'", Some(array(json!([2, 3]), float("binary32", "little")))),
+            ("'<f8,<i4'", Some(json!({"kind": "struct", "size": 12, "members": [
+                member("f0", 0, float("binary64", "little")),
+                member("f1", 8, int(32, true, Some("little"))),
+            ]}))),
+            ("'<f8,'", Some(json!({"kind": "struct", "size": 8, "members": [member("f0", 0, float("binary64", "little"))]}))),
+            ("'|O'", None),
+            ("'<f16'", None),
+            ("'<M8'", None),
+            ("'=f8'", None),
+            ("'|f8'", None),
+            ("'<d'", Some(float("binary64", "little"))),
+            ("'d'", None),
+            ("'<l'", None),
+            ("'|S0'", None),
+            ("[('', '<f4')]", None),
         ];
-        for (descr, zarr, item, little, trailing, fill) in cases {
-            assert_eq!(dtype(rules(), &descr).unwrap(), Dtype { zarr, item, little, trailing, fill }, "{descr:?}");
+        for (text, want) in cases {
+            let descr = parse(&format!("{{'descr': {text}, 'fortran_order': False, 'shape': ()}}"), 64).unwrap().descr;
+            let t = stored_type(&descr);
+            assert_eq!(t.as_ref().map(StoredType::to_json), want, "{text}");
+            assert_eq!(t.as_ref().map(StoredType::problem), t.as_ref().map(|_| None), "{text}");
+            if let Ok(presented) = dtype(rules(), &descr) {
+                assert_eq!(Some(presented), t, "{text}");
+            }
         }
     }
 
@@ -776,6 +1049,9 @@ mod tests {
         ];
         for (descr, size) in cases {
             assert_eq!(item_size(&descr), Some(size), "{descr:?}");
+            if let Some(t) = stored_type(&descr) {
+                assert_eq!(t.bits(), size.checked_mul(8), "{descr:?}");
+            }
         }
     }
 
@@ -875,6 +1151,9 @@ mod tests {
         for &(text, want) in cases {
             let descr = parse(&format!("{{'descr': {text}, 'fortran_order': False, 'shape': ()}}"), 64).unwrap().descr;
             assert_eq!(item_size(&descr), want, "{text}");
+            if let Some(t) = stored_type(&descr) {
+                assert_eq!(t.bits(), want.and_then(|n| n.checked_mul(8)), "{text}");
+            }
         }
     }
 

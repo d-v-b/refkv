@@ -178,6 +178,7 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
             chains: if grid.is_some() { vec![0] } else { Vec::new() },
             grid,
             unit_parameters: Vec::new(),
+            stored_type: None,
         });
     }
     Ok((arrays, vec![Chain::new()], map))
