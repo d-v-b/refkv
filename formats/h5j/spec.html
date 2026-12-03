@@ -1033,7 +1033,9 @@ files: <code class="docutils literal notranslate"><span class="pre">its</span> <
 </section>
 <section id="checks">
 <span id="83-checks"></span><h3>8.3 Checks<a class="headerlink" href="#checks" title="Link to this heading">¶</a></h3>
-<p>In this order, after the HDF5 profile’s. A file the HDF5 profile took for an H5J file
+<p>In this order, after the HDF5 profile’s checks that its parser makes, and before those that its
+hierarchy’s nodes make (a dataset’s or an attribute’s that does not read, the budget of strings, or
+data outside the file). A file the HDF5 profile took for an H5J file
 (<a class="reference internal" href="#choosing-the-profile">§8.1</a>) that fails one is the HDF5 profile’s instead; a file named as the
 H5J profile’s input is rejected with the message.</p>
 <ol class="arabic simple">
@@ -1089,21 +1091,18 @@ each channel <code class="docutils literal notranslate"><span class="pre">/Chann
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
-<td><p>its name, <code class="docutils literal notranslate"><span class="pre">Channel_&lt;n&gt;</span></code>, and its dataset’s path, <code class="docutils literal notranslate"><span class="pre">Channels/Channel_&lt;n&gt;</span></code></p></td>
+<td><p>its name, <code class="docutils literal notranslate"><span class="pre">Channel_&lt;n&gt;</span></code>, and its object’s path, <code class="docutils literal notranslate"><span class="pre">Channels/Channel_&lt;n&gt;</span></code>, among the HDF5 description’s <code class="docutils literal notranslate"><span class="pre">objects</span></code>, which give its attributes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code></p></td>
-<td><p>where its contiguous data is in the file, and its bytes</p></td>
+<td><p>where its contiguous data is in the file, and its bytes; 0 and 0 of one whose bytes are not read (<code class="docutils literal notranslate"><span class="pre">unread</span></code> without an MP4 file’s rejection)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">attributes</span></code></p></td>
-<td><p>its dataset’s attributes, as the HDF5 hierarchy presents them</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unread</span></code></p></td>
+<td><p>why its bytes are not read as an MP4 file, or null: one of the first four reasons of <a class="reference internal" href="#channels">§8.2</a>, or that its data does not read or lies outside the file, or why the HDF5 hierarchy has no node of it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unread</span></code></p></td>
-<td><p>why its bytes are not read as an MP4 file (the first four reasons of <a class="reference internal" href="#channels">§8.2</a>), or null</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mp4</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mp4</span></code></p></td>
 <td><p>the MP4 profile’s description of its bytes read as a file (<a class="reference internal" href="../mp4/spec.html#the-description"><span class="std std-ref">mp4.md §8.5</span></a>), each IR element it names (a track’s <code class="docutils literal notranslate"><span class="pre">trak</span></code> and <code class="docutils literal notranslate"><span class="pre">first</span></code>) the H5J file’s IR’s</p></td>
 </tr>
-<tr class="row-odd"><td><p>(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/h5j/source-model.md">formats/h5j/source-model.md</a>), or null when <code class="docutils literal notranslate"><span class="pre">unread</span></code> is not</p></td>
+<tr class="row-even"><td><p>(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/h5j/source-model.md">formats/h5j/source-model.md</a>), or null when <code class="docutils literal notranslate"><span class="pre">unread</span></code> is not</p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -1113,7 +1112,10 @@ each channel <code class="docutils literal notranslate"><span class="pre">/Chann
 (<a class="reference internal" href="#channels">§8.2</a>), the padding, and the arrays’ data types, shapes, chunks and codecs
 (<a class="reference internal" href="#the-layout">§4</a>) are the projection’s, made from the description through refkv’s plan of the
 file. The profile’s check of <a class="reference internal" href="#checks">§8.3</a> that some channel is zarrified, which chooses the
-profile (<a class="reference internal" href="#choosing-the-profile">§8.1</a>), applies that plan.</p>
+profile (<a class="reference internal" href="#choosing-the-profile">§8.1</a>), needs the reasons too: the parser and the plan find them
+from the description by the same rules. The parser reads the channels from the HDF5 description,
+not from the hierarchy. A channel that the hierarchy has no node of has an <code class="docutils literal notranslate"><span class="pre">unread</span></code>, and the plan
+leaves it out.</p>
 </section>
 </section>
 </section>
