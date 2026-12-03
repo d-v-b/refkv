@@ -1,5 +1,6 @@
 //! The DICOM parser (src/formats/dicom/; formats/dicom/spec.md): one test per rejected fixture, a
-//! long fragment chain built here, and a range asked for and not fed.
+//! long fragment chain built here, files that are read and that refkv's output refuses, and a range
+//! asked for and not fed.
 
 mod common;
 
@@ -67,6 +68,46 @@ fn a_long_fragment_chain_is_walked_to_its_end() {
     // the parser's counts, which a run takes apart from the description
     let (_, parsed) = refkv_core::parse_bytes::<refkv_core::formats::dicom::Dicom>(&data).unwrap();
     assert!(parsed["rounds"].as_u64().unwrap() > n as u64);
+}
+
+/// The VOI window mapped back through the rescale overflows: the file is read, and refkv's output
+/// refuses it.
+#[test]
+fn a_file_whose_window_is_not_finite_is_read_and_refkvs_output_refuses_it() {
+    let mut body = Vec::new();
+    for (e, v) in [(2u16, 1u16), (0x10, 1), (0x11, 2), (0x100, 8), (0x101, 8), (0x103, 0)] {
+        body.extend(short(0x28, e, b"US", &v.to_le_bytes()));
+    }
+    body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
+    for (e, v) in [(0x1050u16, b"1e300 "), (0x1051, b"1e300 "), (0x1052, b"0     "), (0x1053, b"1e-300")] {
+        body.extend(short(0x28, e, b"DS", v));
+    }
+    body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 2, 0, 0, 0, 1, 2]);
+    read_and_refused(&dicom("1.2.840.10008.1.2.1", &body), "the VOI window is not finite");
+}
+
+/// A frame in more fragments than a reference holds: the file is read, and refkv's output refuses it.
+#[test]
+fn a_file_whose_frame_has_too_many_fragments_is_read_and_refkvs_output_refuses_it() {
+    let mut body = Vec::new();
+    for (e, v) in [(2u16, 1u16), (0x10, 1), (0x11, 1), (0x100, 8), (0x101, 8), (0x103, 0)] {
+        body.extend(short(0x28, e, b"US", &v.to_le_bytes()));
+    }
+    body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
+    body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]);
+    body.extend_from_slice(&[0xFE, 0xFF, 0x00, 0xE0, 0, 0, 0, 0]);
+    for _ in 0..10_000 {
+        body.extend_from_slice(&[0xFE, 0xFF, 0x00, 0xE0, 2, 0, 0, 0, 1, 2]);
+    }
+    body.extend_from_slice(&[0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0]);
+    read_and_refused(&dicom("1.2.840.10008.1.2.4.90", &body), "frame 0's reference payload exceeds 65519 bytes");
+}
+
+/// The parser reads `data`, and a run for refkv's output rejects it with `message`.
+fn read_and_refused(data: &[u8], message: &str) {
+    assert!(refkv_core::parse_typed::<Dicom>(data).is_ok());
+    let refused = refkv_core::run::run_bytes(refkv_core::run::Format::Dicom, data).map(drop);
+    assert_eq!(refused, Err(refkv_core::error::Error::rejected(message)));
 }
 
 #[test]

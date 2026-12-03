@@ -588,7 +588,8 @@ async def read_async(location: str | os.PathLike[str], url: str | None = None,
     how refkv's convention cuts it (`Parsed.chunking`); `max_bytes` bounds what `Parsed.bytes`
     reads (default `MAX_BYTES`). The defaults are `refkv.pipeline.options.Options`'. Raises
     `Rejected` as `zarrify` does, and `NoIrError` (a ValueError) for an input whose run keeps no IR
-    (a store of DICOM files)."""
+    (a store of DICOM files). It may read an input that `zarrify` rejects, whose parser accepts it and
+    which refkv's own output cannot hold: `project` then raises `Rejected`."""
     return await read_options_async(location, Options(url=url, **keywords("read_async", ReadOptions.__optional_keys__,
                                                                          opts)))
 

@@ -12,8 +12,7 @@ use crate::error::Error;
 
 use super::key;
 use crate::formats::dicom::description::{Description, Palette, Structure};
-use crate::formats::dicom::plan::Plan;
-use crate::formats::dicom::ADOBE;
+use crate::formats::dicom::plan::{parts_of, Plan};
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
 use crate::infra::json::{js_string_size, json_size};
@@ -229,14 +228,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
                 ranges = vec![(start + s * third, third)];
                 vec![Part::Src(start + s * third, third)]
             } else {
-                let mut p: Vec<Part> = ranges.iter().map(|&(o, m)| Part::Src(o, m)).collect();
-                if let Some(t) = adobe {
-                    let mut lit = ADOBE.to_vec();
-                    lit.push(t);
-                    p[0] = Part::Src(ranges[0].0 + 2, ranges[0].1 - 2);
-                    p.insert(0, Part::Lit(lit));
-                }
-                p
+                parts_of(&ranges, adobe)
             };
             let coords = axes.iter().map(|a| match *a {
                 "c" => s,

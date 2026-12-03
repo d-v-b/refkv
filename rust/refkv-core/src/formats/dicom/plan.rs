@@ -5,13 +5,61 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>) and nothing
 //! else: whether it is a whole-slide image and how its tiles are arranged, the frames' axis, the
 //! axes, shape and chunk shape, the data type, the scales and units, the omero window, how the
-//! frames are referenced, and a JPEG's color transform. The plan is public data, which the
+//! frames are referenced, and a JPEG's color transform. `admit` refuses the files refkv's output
+//! cannot hold, and `parts_of` makes a frame's reference. The plan is public data, which the
 //! convention's projection (`src/formats/dicom/project.rs`) reads; it belongs to refkv's
 //! convention, not to the IR.
 
-use super::adobe_marker;
-use crate::formats::dicom::description::{Attributes, Description, Structure};
+use crate::formats::dicom::description::{frame_ranges, Attributes, Description, Structure};
+use crate::out::{payload_size, Part};
+use crate::rules::{self, flag, num};
 use serde::Serialize;
+
+/// SOI and the Adobe APP14 marker, without its last byte, the color transform
+/// (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
+pub const ADOBE: [u8; 17] = [0xFF, 0xD8, 0xFF, 0xEE, 0x00, 0x0E, 0x41, 0x64, 0x6F, 0x62, 0x65, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00];
+/// The last byte of the Adobe marker: the color transform (0 for RGB, 1 for YCbCr).
+pub fn adobe_marker(photometric: &str) -> u8 {
+    u8::from(photometric != "RGB")
+}
+
+/// A frame's reference parts: its ranges, the first made explicit about its color
+/// transform when `adobe` gives it.
+pub fn parts_of(ranges: &[(u64, u64)], adobe: Option<u8>) -> Vec<Part> {
+    let mut parts: Vec<Part> = ranges.iter().map(|&(o, m)| Part::Src(o, m)).collect();
+    if let (Some(t), Some(&(o, m))) = (adobe, ranges.first()) {
+        let mut lit = ADOBE.to_vec();
+        lit.push(t);
+        parts[0] = Part::Src(o + 2, m - 2);
+        parts.insert(0, Part::Lit(lit));
+    }
+    parts
+}
+
+/// The color transform of the Adobe marker an image's frames start with: a JPEG's of three samples.
+fn adobe(d: &Description) -> Option<u8> {
+    let a = &d.attributes;
+    (d.compression == "jpeg" && a.samples_per_pixel.unwrap_or(1) == 3).then(|| adobe_marker(a.photometric_interpretation.as_deref().unwrap_or("")))
+}
+
+/// Refuses a file refkv's output cannot hold: one whose window is not finite (the `window` role),
+/// or with a frame whose reference's payload is past the limit (`payload`).
+pub fn admit(d: &Description) -> crate::error::Res<()> {
+    let r = super::rules();
+    r.check("window", &mut rules::env([("finite", flag(window(&d.attributes).1))]))?;
+    let Structure::Encapsulated { items, bounds, extended_offset_table, .. } = &d.pixel_data.structure else { return Ok(()) };
+    let eot = extended_offset_table.as_ref().map(|e| &e.frames[..]);
+    for (f, ranges) in frame_ranges(eot, items, bounds, frames(&d.attributes)).iter().enumerate() {
+        let payload = payload_size(&parts_of(ranges, adobe(d)));
+        r.check("payload", &mut rules::env([("f", num(f as f64)), ("payload", num(payload as f64))]))?;
+    }
+    Ok(())
+}
+
+/// The image's frames, 1 without a Number of Frames.
+fn frames(a: &Attributes) -> u64 {
+    a.frames().unwrap_or(1.0) as u64
+}
 
 /// An end of the omero window: the stored values' range's, an integer, or the VOI window's
 /// mapped back through the rescale, a number.
@@ -104,10 +152,9 @@ pub fn plan(d: &Description) -> Plan {
     let a = &d.attributes;
     let (spp, rows, columns) = (a.samples_per_pixel.unwrap_or(1), a.rows.unwrap_or(0), a.columns.unwrap_or(0));
     let bits_allocated = a.bits_allocated.unwrap_or(8);
-    let n = a.frames().unwrap_or(1.0) as u64;
+    let n = frames(a);
     let codec = d.compression;
     let native = codec == "native";
-    let photometric = a.photometric_interpretation.as_deref().unwrap_or("");
 
     // formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
     let whole_slide = a.sop_class_uid.as_deref() == super::rules().table("whole_slide").as_str();
@@ -177,6 +224,72 @@ pub fn plan(d: &Description) -> Plan {
         axes, shape, chunk_shape: chunk, data_type,
         scale, units, window,
         count, planar, layout, bounds,
-        adobe: (codec == "jpeg" && spp == 3).then(|| adobe_marker(photometric)),
+        adobe: adobe(d),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::dicom::description::{Elements, Eot, PixelData};
+
+    /// An image of one JPEG frame of three samples, in `fragments` fragments.
+    fn jpeg(fragments: u64, attributes: Attributes) -> Description {
+        let items = (0..=fragments).map(|k| (100 + 20 * k, 108 + 20 * k, if k == 0 { 0 } else { 12 })).collect();
+        Description {
+            transfer_syntax: "1.2.840.10008.1.2.4.50".into(),
+            explicit: true,
+            little: true,
+            compression: "jpeg",
+            attributes: Attributes {
+                samples_per_pixel: Some(3), photometric_interpretation: Some("YBR_FULL_422".into()),
+                bits_stored: Some(8), pixel_representation: Some(0), ..attributes
+            },
+            palette: None,
+            pixel_data: PixelData {
+                vr: None, offset: 100, length: u32::MAX, end: 128 + 20 * fragments, encapsulated: true,
+                structure: Structure::Encapsulated { items, offset_table: false, bounds: vec![0, fragments], delimiter: None, extended_offset_table: None },
+            },
+            elements: Elements { pixel_data: 0, palette_tables: None, nested: None },
+            dicom_json: serde_json::Value::Null,
+            trailing: None,
+        }
+    }
+
+    /// The most fragments of `jpeg`'s frame whose reference fits.
+    const MOST: u64 = 8_288;
+
+    /// Frames whose references fit: in as many fragments as fit, by an Extended Offset Table
+    /// (whose one range fits, whatever its items), and native.
+    #[test]
+    fn a_frame_whose_reference_fits_is_admitted() {
+        let mut table = jpeg(MOST + 1, Attributes::default());
+        if let Structure::Encapsulated { extended_offset_table, .. } = &mut table.pixel_data.structure {
+            *extended_offset_table = Some(Eot { frames: vec![(128, 12)], headers: true, skips: false });
+        }
+        let mut native = jpeg(1, Attributes::default());
+        native.compression = "native";
+        native.pixel_data.structure = Structure::Native { frame_size: 12, stored: 1, extra: None };
+        for d in [jpeg(1, Attributes::default()), jpeg(MOST, Attributes::default()), table, native] {
+            assert_eq!(admit(&d), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_frame_of_too_many_fragments_is_refused() {
+        assert_eq!(
+            admit(&jpeg(MOST + 1, Attributes::default())),
+            Err(crate::error::Error::rejected("frame 0's reference payload exceeds 65519 bytes")),
+        );
+    }
+
+    #[test]
+    fn a_window_that_is_not_finite_is_refused() {
+        let one = |x| Some(vec![Some(x)]);
+        let mut d = jpeg(2, Attributes {
+            window_center: one(1e300), window_width: one(1e300), rescale_slope: one(1e-300), ..Default::default()
+        });
+        d.attributes.samples_per_pixel = Some(1);
+        assert_eq!(admit(&d), Err(crate::error::Error::rejected("the VOI window is not finite")));
     }
 }
