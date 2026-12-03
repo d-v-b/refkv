@@ -51,8 +51,9 @@ The description's `shape`, `begin`, `vsize`, `record`, `recsize`, `records` and 
 
 The agent read `rust/refkv-core/src/formats/netcdf3/project.rs` and the old writer before writing the new one, so
 where the writer's own decisions (the names and the `_FillValue`s left out, the first of a repeated name) equal
-refkv's, they were not made independently. Most are held there by existing tests, which compare with refkv's output
-where `NetCDF3Parser` fails.
+refkv's, they were not made independently. Existing tests, which compare with refkv's output where `NetCDF3Parser` fails, hold
+the variables' names, the first of a repeated variable and four fill values to refkv's; no existing test does the
+attributes.
 
 ## Each fact it could not get
 
@@ -103,7 +104,7 @@ Lines changed outside netCDF3's own files, from `git diff --numstat` against the
 |---|---|---|---|
 | `python/src/refkv/ir/__init__.py` | 5 | 2 | `Ir.stored_arrays()` keeps what it read. `stored_array` asks for it once per array, so a file of `n` variables parsed `n` descriptions `n` times: 1600 variables took 30.5 s to write (the old writer: 0.05 s), and 0.04 s with the lines |
 | `python/src/refkv/layouts/virtualizarr/__init__.py` | 7 | 6 | the docstring said that every chunk reference is one of refkv's own output |
-| `docs/layout-plugins.md` | 3 | 1 | the same, in the guide |
+| `docs/layout-plugins.md` | 4 | 2 | the same, in the guide |
 | `python/tests/test_layout_virtualizarr.py` | 77 | 8 | the test of mark 1 (and its imports); the assertion that a chunk reference is one of refkv's own output, not made for netCDF3; and `big` of `netcdf3_chunked.nc` is no longer allowed a chunk grid that differs from VirtualiZarr's |
 | `python/src/refkv/pipeline/stored.py` | 3 | 1 | a source codec's configuration is a copy. Without it, and with `Ir.stored_arrays()` kept, a caller that changed one array's codecs changed another's (found by the review) |
 | `python/tests/test_build_stored.py` | 9 | 0 | the test of that |
@@ -113,8 +114,8 @@ map's rows. That was left as it is.
 
 ## Lines
 
-The writer: 110 lines before, 92 of them not blank (the frozen file says 91), its docstring 24; after, 154
-lines, 134 of them not blank, its docstring 45. `formats/netcdf3/tests/test_netcdf3_virtualizarr.py` is
+The writer: 110 lines before, 92 of them not blank (the frozen file says 91), its docstring 24; after, 156
+lines, 136 of them not blank, its docstring 47. `formats/netcdf3/tests/test_netcdf3_virtualizarr.py` is
 new (108 lines).
 
 ## Does `read` run refkv's layout code
@@ -148,8 +149,8 @@ exactly -2^63, or from 2^63 to 2^64, on an integer variable, which the old write
 as the integer, as `NetCDF3Parser` writes it on a type that holds it (`NC_INT64` for -2^63, `NC_UINT64` for the
 others); on the other types the parser fails.
 
-Where the type does not hold it, xarray decodes the variable as float, which loses digits of a 64-bit integer; the
-old writer left the attribute out there, and wrote it, with the same effect, for a smaller integer out of range.
+xarray decodes an integer variable with any `_FillValue` as float, which loses digits of a 64-bit integer; in these
+files it did not, as the old writer left the attribute out.
 
 In the same files, where `NetCDF3Parser` succeeds and this writer differs from it, the old writer differed too:
 a `_FillValue` of a fraction on an integer variable, which the parser cuts to an integer, and any
@@ -197,4 +198,7 @@ The second round, another fresh agent on both commits, found nothing serious. Wh
 | the guide did not say that a large variable's chunk may pass a reader's policy | added |
 | `Ir.stored_arrays()` gives one object to every caller | said in its docstring |
 | the refusal test's docstring said every method, where it refuses the public ones; a property gives the refusal itself, not called | the docstring is fixed. `poll`, `project`, `output` and `hierarchy` are methods, and refused |
-| a `_FillValue` the variable's type does not hold makes xarray decode it as float | said above |
+| the `_FillValue`s now written make xarray decode the variable as float | said above |
+
+The third round, a fresh agent on the second round's fixes alone, found nothing serious: wording, which was fixed.
+roborev's reviews of b46a37357 and fb80d5a77 found nothing.

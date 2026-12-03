@@ -51,7 +51,7 @@ Beside the examples, refkv supports one layout, which it keeps working from rele
   array its `_ARRAY_DIMENSIONS` as `dimension_names`, and writes no refkv declarations and no
   `refkv_source`. It runs without the `layouts` extra. Its option `{"nonfinite": "text"}`
   writes a NaN or infinite attribute as text (`"NaN"`) rather than the bare token zarr-python
-  writes. Each profile's module of the package lists where it keeps refkv's presentation because
+  writes. Each profile's module of the package lists where it keeps refkv's presentation, or decides itself, because
   VirtualiZarr's is a defect, such as `phony_dim_<axis>` names that give one dimension two sizes
   (`virtualizarr/hdf5.py`).
 
