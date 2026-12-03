@@ -21,7 +21,7 @@ Where `NetCDF3Parser`'s presentation is a defect rather than a contract, the lay
   forbids, the first is kept, where `NetCDF3Parser` keeps the last;
 - an attribute named `zarr_conventions` or `refkv_zarrified` is left out: it would declare a
   convention the output does not follow;
-- a variable's `_FillValue` xarray's Zarr backend has no form for (several values, text, a float that
+- a variable's `_FillValue` xarray's Zarr backend has no form for (no value or several, text, a float that
   is no 64-bit integer on an integer variable, and any on an `NC_CHAR` variable) is left out, where
   `NetCDF3Parser` fails, encodes it as no reader decodes it, or cuts the float's fraction off;
 - where that is so, or an integer `_FillValue` is one the variable's data type does not hold, on
@@ -29,17 +29,20 @@ Where `NetCDF3Parser`'s presentation is a defect rather than a contract, the lay
   written: the `_FillValue` where it is one value of the variable's type, else the type's default
   (netCDF-C's `NC_FILL_*`). An `NC_CHAR` variable's always is;
 - a name ends at its first NUL byte, as the description gives it and netCDF-C reads it, where
-  `NetCDF3Parser` keeps the NULs.
+  `NetCDF3Parser` keeps the NULs; and dimensions of one name are each their own, where it fails;
+- records are as far apart as the variables' padded sizes make them (formats/netcdf3/spec.md §7.2
+  <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>), where
+  `NetCDF3Parser` sums the header's `vsize`s, which a writer may have set to another number.
 
 A fixed-size variable is one chunk whatever its size, as `NetCDF3Parser`'s is: one longer than the
 reader policy's `max_get_bytes` (spec/refkv.md §6.7
 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>) is read only under a
-policy that allows it. A file with a variable the IR gives no units for, past its limits
+policy that allows it. A file with a variable to present that the IR gives no units for, past its limits
 (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
 is rejected.
 
 Given refkv's own output as a base, `check` would report `copy` at a variable whose chunks are
-those of refkv's own output."""
+those of refkv's own output and whose fill value is not."""
 
 import base64
 from collections.abc import Mapping

@@ -96,9 +96,13 @@ def test_the_first_variable_and_attribute_a_node_can_have_are_kept():
                                      and "/" not in n and not n.startswith("__")}
 
 
-def test_a_file_whose_units_the_ir_does_not_describe_is_rejected(monkeypatch):
+@pytest.mark.parametrize("kept", [False, True], ids=["no description", "a description without a grid"])
+def test_a_file_whose_units_the_ir_does_not_describe_is_rejected(monkeypatch, kept):
+    """Past the limits of the IR's descriptions a source keeps none, or an array keeps no grid."""
     with read(str(paths.of("netcdf3").fixtures / "netcdf3_classic.nc")) as parsed:
-        stored = dataclasses.replace(parsed.ir.stored_arrays(), arrays=(), undescribed=True)
+        stored = parsed.ir.stored_arrays()
+        arrays = tuple(dataclasses.replace(a, grid=None, chains=()) for a in stored.arrays) if kept else ()
+        stored = dataclasses.replace(stored, arrays=arrays, undescribed=not kept)
         monkeypatch.setattr(type(parsed.ir), "stored_arrays", lambda _: stored)
         with pytest.raises(Rejected, match="does not describe the units"):
             write(parsed, True)

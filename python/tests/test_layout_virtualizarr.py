@@ -671,7 +671,7 @@ def test_the_layout_writes_with_refkv_s_own_output_refused(monkeypatch, tmp_path
 
 def _refuse_refkv_s_layout(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Makes refkv's own layout raise, however Python reaches it: the core but for the IR's own class
-    (every function of `refkv._core`, and every method of every class of it, a `hierarchy()` among
+    (every function of `refkv._core`, and every public method of every class of it, a `hierarchy()` among
     them), the input's built-in output, and the Python that asks for either, wherever a module of
     refkv's holds it. Gives the list that a refusal is added to, which a caller that catches it
     does not escape."""

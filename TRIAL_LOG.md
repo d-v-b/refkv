@@ -49,6 +49,11 @@ layout writes, not while `read` runs (below).
 
 The description's `shape`, `begin`, `vsize`, `record`, `recsize`, `records` and `numrecs` are not read.
 
+The agent read `rust/refkv-core/src/formats/netcdf3/project.rs` and the old writer before writing the new one, so
+where the writer's own decisions (the names and the `_FillValue`s left out, the first of a repeated name) equal
+refkv's, they were not made independently. Most are held there by existing tests, which compare with refkv's output
+where `NetCDF3Parser` fails.
+
 ## Each fact it could not get
 
 Nothing was added to the IR, the stored arrays or the description. These were not there:
@@ -56,13 +61,15 @@ Nothing was added to the IR, the stored arrays or the description. These were no
 1. **A type's default fill value.** The file does not say it, so the parse does not hold it. The layout needs it
    only where `NetCDF3Parser` fails on a `_FillValue` (an existing test asks for refkv's value there). The same
    ten numbers are in `project::netcdf3::default_fill`: the table is a second copy of the netCDF library's
-   constants, written from [the spec's table](formats/netcdf3/spec.md#31-data-types) and not from that code.
+   constants. The agent had read both `default_fill` and [the spec's table](formats/netcdf3/spec.md#31-data-types)
+   before writing it, so it cannot say that the table owes nothing to refkv's code. Its numbers equal
+   netCDF4-python's `netCDF4.default_fillvals`, which come from `netcdf.h`.
    A reviewer may hold it to be refkv's layout under another name.
 2. **Attribute values other than in refkv's spelling.** `value` is the convention's JSON
    ([attributes](formats/netcdf3/spec.md#5-attributes)): a NaN or an infinity is text, a NaN of another payload is
    hexadecimal, text that is not UTF-8 is `{"latin1": T}`, and trailing NULs are gone. `data` gives the bytes
-   only of an attribute of one value. The writer decodes the floats with `hdf5_value`. The trailing NULs cannot
-   be had from the description; `NetCDF3Parser` drops them too, so nothing was lost here. The header element
+   only of an attribute of one value. The writer decodes the floats with `hdf5_value`. The trailing NULs of text are not
+   in `value`, though `count` says how many there were; `NetCDF3Parser` drops them too. The header element
    holds the bytes, but neither the description nor the IR says where in it an attribute's values lie.
 3. **A name's bytes past its first NUL.** The description gives a name to its first NUL byte, as netCDF-C reads
    it; `NetCDF3Parser` keeps the NULs. The old writer had the same difference.
@@ -74,8 +81,8 @@ Nothing was added to the IR, the stored arrays or the description. These were no
 
 ## Each helper it calls, and why it is no layout code
 
-Traced with `sys.setprofile` over every accepted netCDF3 fixture. The only calls into the core are methods of
-`Ir`: `extent`, `form`, `kind`, `object_bases`, `path`, `shared`, `space`, `stored_arrays`, `units`.
+Traced with `sys.setprofile` over every accepted netCDF3 fixture. The only calls into the core are `Ir`'s, its length and
+its methods `extent`, `form`, `kind`, `object_bases`, `path`, `shared`, `space`, `stored_arrays`, `units`.
 
 | helper | what it does |
 |---|---|
@@ -94,9 +101,9 @@ Lines changed outside netCDF3's own files, from `git diff --numstat` against the
 
 | file | added | removed | why |
 |---|---|---|---|
-| `python/src/refkv/ir/__init__.py` | 4 | 1 | `Ir.stored_arrays()` keeps what it read. `stored_array` asks for it once per array, so a file of `n` variables parsed `n` descriptions `n` times: 1600 variables took 30.5 s to write (the old writer: 0.05 s), and 0.04 s with the lines |
-| `python/src/refkv/layouts/virtualizarr/__init__.py` | 6 | 5 | the docstring said that every chunk reference is one of refkv's own output |
-| `docs/layout-plugins.md` | 2 | 1 | the same, in the guide |
+| `python/src/refkv/ir/__init__.py` | 5 | 2 | `Ir.stored_arrays()` keeps what it read. `stored_array` asks for it once per array, so a file of `n` variables parsed `n` descriptions `n` times: 1600 variables took 30.5 s to write (the old writer: 0.05 s), and 0.04 s with the lines |
+| `python/src/refkv/layouts/virtualizarr/__init__.py` | 7 | 6 | the docstring said that every chunk reference is one of refkv's own output |
+| `docs/layout-plugins.md` | 3 | 1 | the same, in the guide |
 | `python/tests/test_layout_virtualizarr.py` | 77 | 8 | the test of mark 1 (and its imports); the assertion that a chunk reference is one of refkv's own output, not made for netCDF3; and `big` of `netcdf3_chunked.nc` is no longer allowed a chunk grid that differs from VirtualiZarr's |
 | `python/src/refkv/pipeline/stored.py` | 3 | 1 | a source codec's configuration is a copy. Without it, and with `Ir.stored_arrays()` kept, a caller that changed one array's codecs changed another's (found by the review) |
 | `python/tests/test_build_stored.py` | 9 | 0 | the test of that |
@@ -106,9 +113,9 @@ map's rows. That was left as it is.
 
 ## Lines
 
-The writer: 110 lines before, 92 of them not blank (the frozen file says 91), its docstring 24; after, 151
-lines, 131 of them not blank, its docstring 42. `formats/netcdf3/tests/test_netcdf3_virtualizarr.py` is
-new (104 lines).
+The writer: 110 lines before, 92 of them not blank (the frozen file says 91), its docstring 24; after, 154
+lines, 134 of them not blank, its docstring 45. `formats/netcdf3/tests/test_netcdf3_virtualizarr.py` is
+new (108 lines).
 
 ## Does `read` run refkv's layout code
 
@@ -140,6 +147,9 @@ variable type and `_FillValue` type, with edge values), 48 differ, all of one ki
 exactly -2^63, or from 2^63 to 2^64, on an integer variable, which the old writer left out. It is now written
 as the integer, as `NetCDF3Parser` writes it on a type that holds it (`NC_INT64` for -2^63, `NC_UINT64` for the
 others); on the other types the parser fails.
+
+Where the type does not hold it, xarray decodes the variable as float, which loses digits of a 64-bit integer; the
+old writer left the attribute out there, and wrote it, with the same effect, for a smaller integer out of range.
 
 In the same files, where `NetCDF3Parser` succeeds and this writer differs from it, the old writer differed too:
 a `_FillValue` of a fraction on an integer variable, which the parser cuts to an integer, and any
@@ -176,3 +186,15 @@ minor ones. What was done with each:
 | a variable named `refkv_source` is left out, though this layout writes no such node | not changed: a test asks that the arrays be those of refkv's default layout outside `refkv_source` |
 | `if profile != "netcdf3"` names a format in a shared test | not changed: the frozen marks allow the assertion to go for netCDF3 alone |
 | the writer takes 1.6 to 2.3 times as long as the old one on files of many records | not changed (200 variables of 2000 records: 1.63 s, and 1.03 s before, as that agent measured) |
+
+The second round, another fresh agent on both commits, found nothing serious. What was done with its findings:
+
+| finding | what was done |
+|---|---|
+| the module's docstring was false on `copy`, and left out `vsize`, dimensions of one name and a `_FillValue` of no value | fixed |
+| this log said wrongly that the trailing NULs cannot be had, and left `Ir`'s length out of the core's calls | fixed |
+| the test of the rejection did not reach an array without a grid | fixed |
+| the guide did not say that a large variable's chunk may pass a reader's policy | added |
+| `Ir.stored_arrays()` gives one object to every caller | said in its docstring |
+| the refusal test's docstring said every method, where it refuses the public ones; a property gives the refusal itself, not called | the docstring is fixed. `poll`, `project`, `output` and `hierarchy` are methods, and refused |
+| a `_FillValue` the variable's type does not hold makes xarray decode it as float | said above |

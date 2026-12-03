@@ -15,7 +15,7 @@ The reference is VirtualiZarr 2.8.0, read profile by profile. Each profile the l
 `virtualizarr` module in its format's package (`refkv.formats.<m>.virtualizarr`, `<m>` the
 profile's name with `-` as `_`), whose `write(parsed, token)` presents an input of that profile, and
 whose docstring says how, after which of VirtualiZarr's parsers, and where that parser's
-presentation is a defect rather than a contract, so that the layout keeps refkv's. The layout finds
+presentation is a defect rather than a contract, so that the layout keeps refkv's or decides itself. The layout finds
 the modules by discovery (`formats` is the profiles it finds) the first time it is asked for its
 writers, not when it is imported, as a profile's module imports what the writers share from
 `_common` here, which imports this package first; so a profile is added or changed in its own
