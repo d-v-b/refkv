@@ -5,9 +5,10 @@
 //!
 //! From the listing it finds the nodes (the candidates, classified from the root down), then
 //! reads every node's documents (its `.zarray` or `.zgroup`, and its `.zattrs` if listed) in
-//! one batch, checks each by the source model schema (`src/formats/zarr2/schema.json`, in path order) and
-//! derives what the projection writes: each array's `zarr.json` (without its attributes), its
-//! separator and chunk grid, and each node's source metadata `S`. Each document read is a held
+//! one batch, and describes them; refkv's plan (`project/zarr2_nodes.rs`) checks each by the source
+//! model schema (`src/formats/zarr2/schema.json`, in path order) and derives what the projection
+//! writes: each array's `zarr.json` (without its attributes), its separator and chunk grid, and
+//! each node's source metadata `S`. Each document read is a held
 //! object: a value per top-level member (its value's text, `ascii[n]`, named by its key as
 //! [`crate::ir::source_names`] names texts), the rest gaps; a document of more than 4096
 //! members is one value, `json`. Every other object (chunks among
@@ -292,7 +293,8 @@ impl StoreParser for Zarr2 {
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
         let documents = parsed.iter().map(|(k, _)| keys[*k].0.clone()).collect();
-        // the profile the description names, whose layer refkv's plan asks for (`refine::of`)
+        // the profile the description names, whose layer refkv's plan asks for
+        // (`crate::project::zarr2::layer::of`)
         let profile = refined.map_or("zarr2", |i| REFINEMENTS[i].0);
         Ok((ir, Box::new(Description { profile, nodes, documents, ignored })))
     }
