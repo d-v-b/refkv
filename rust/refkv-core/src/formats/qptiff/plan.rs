@@ -5,7 +5,7 @@
 //! tiles or strips and their padding, the pixel size, the position and the channels' names and
 //! colors. The plan is public data (`QptiffPlan`), which the projection
 //! (`src/formats/qptiff/project.rs`) reads by field. It is made over TIFF's plan's `Src`
-//! (`tiff::plan`), with QPTIFF's tables and source model, by TIFF's plan's checks.
+//! (`crate::project::tiff::plan`), with QPTIFF's tables and source model, by TIFF's plan's checks.
 
 use crate::formats::qptiff::Qpi;
 use crate::error::Error;

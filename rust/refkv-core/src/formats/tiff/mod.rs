@@ -66,13 +66,6 @@ fn is_table(tag: u16) -> bool {
 
 /// The largest integer a binary64 holds exactly, 2^53 − 1.
 pub(crate) const MAX_SAFE: u64 = (1 << 53) - 1;
-/// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
-pub(crate) const MAX_JOINED_BYTES: u128 = 1 << 20;
-pub(crate) const MAX_JOINED_STRIPS: u128 = 1 << 10;
-/// The most decoded bytes of a shard of compressed strips (formats/tiff/spec.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
-pub(crate) const MAX_SHARD_BYTES: u128 = 1 << 30;
 
 pub(crate) fn is_used(tag: u16) -> bool {
     is_table(tag) && tag != 270 && tag != 330
@@ -451,12 +444,6 @@ pub fn eer_bits(compression: u64, tag: impl Fn(u16, u64) -> u64) -> (u64, u64, u
         65001 => (7, 2, 2),
         _ => (tag(65007, 7), tag(65008, 2), tag(65009, 2)),
     }
-}
-
-/// Whether a compression is EER's (formats/tiff/spec.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
-pub(crate) fn is_eer(compression: u64) -> bool {
-    matches!(compression, 65000..=65002)
 }
 
 /// What the parser found at the layout that the IR's elements follow.
@@ -1528,39 +1515,10 @@ pub fn tile_forms(geometry: &J, codec: &J, shared: Option<u32>) -> (Form, Option
     (form(vec![RecipePart::WHOLE]), shared.map(|x| form(framed(x))))
 }
 
-/// The element that holds an IFD's chunks, of its (tiles, strips) elements: its strips for an
-/// image in strips (`strips`), and for a tiled one its tiles, which are the strips' element
-/// where the IFD has neither TileOffsets nor TileByteCounts (`Tiff::tile_tables`).
-pub(crate) fn units_element((tiles, strip_tables): (Option<u32>, Option<u32>), strips: bool) -> Option<u32> {
-    if strips { strip_tables } else { tiles.or(strip_tables) }
-}
-
 pub(crate) fn first_int(m: &Vals, tag: u16) -> Option<u64> {
     match m.get(&tag) {
         Some(Loaded::Ints(v)) => v.first().copied(),
         _ => None,
-    }
-}
-
-/// A Micro-Manager stack's planes across its files.
-pub(crate) struct MmStack {
-    /// frames, channels, slices
-    pub(crate) sizes: (u64, u64, u64),
-    /// (frame, channel, slice, file, main-chain index)
-    pub(crate) entries: Vec<(u64, u64, u64, usize, usize)>,
-}
-
-impl MmStack {
-    /// Each plane's (file, main-chain index), in the plane order of (t, c, z).
-    pub(crate) fn plan(&self, plane_c: u64, size_z: u64, count: usize) -> Vec<Option<(usize, usize)>> {
-        let mut plan = vec![None; count];
-        for &(t, c, z, f, i) in &self.entries {
-            let at = ((t * plane_c + c) * size_z + z) as usize;
-            if let Some(p) = plan.get_mut(at) {
-                *p = Some((f, i));
-            }
-        }
-        plan
     }
 }
 
@@ -1737,7 +1695,8 @@ impl Tiff {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), where a
     /// file run stops and a store run probes them; and an ImageJ hyperstack, whose planes in one
     /// IFD the IR's elements follow (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>).
-    /// The image's decisions and checks are refkv's plan's (`plan::plan_tiff`, `plan::plan_set`).
+    /// The image's decisions and checks are refkv's plan's (`crate::project::tiff::plan::plan_tiff`,
+    /// `plan_set`).
     fn discover(&self) -> Got<Layout> {
         if self.refined.is_some() || self.set.role == Role::Sibling || self.chain.is_empty() {
             return Ok(Layout { imagej: None });
@@ -2346,7 +2305,7 @@ impl Tiff {
 /// A tag's values as their field type reads them, little-endian: unsigned integers, signed
 /// integers, floats or rationals. A refinement whose IFDs are in the layout with high words (NDPI)
 /// describes its tags' values so, and TIFF's plan reads them as their JSON reads
-/// (`plan::Value`).
+/// (`crate::project::tiff::plan::Value`).
 #[derive(Clone, Debug)]
 pub enum Typed {
     Ints(Vec<u64>),
