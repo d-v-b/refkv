@@ -1356,9 +1356,11 @@ description, through its plan of the image, and the root's source metadata
 ([§5.1](#51-the-root)) from `dicom_json`, `pixel_data` and `trailing`: it leaves out the Per-Frame
 Functional Groups Sequence and the members that would make the root large, and adds the members
 that name the pixel data's extra bytes and the trailing bytes, and those that say it has
-unreferenced bytes or fragments. The parser still makes one decision of the
+unreferenced bytes or fragments. The parser still makes two decisions of the
 output: the elements of the frames that its IR names
-([formats/dicom/source-model.md](source-model.md#elements)).
+([formats/dicom/source-model.md](source-model.md#elements)), and whether a sequence is gathered,
+whose bound counts the path an output puts before each URI ([§5.2](#52-the-datasets-as-json),
+**Bounds**).
 
 ## 9. The store form
 
