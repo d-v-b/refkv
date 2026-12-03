@@ -21,6 +21,7 @@
 pub mod description;
 pub mod file;
 pub mod masks;
+pub mod objects;
 pub mod refine;
 pub mod store;
 pub mod stored;

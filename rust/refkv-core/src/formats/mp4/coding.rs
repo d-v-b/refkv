@@ -7,6 +7,7 @@ use super::description::{Description, Entry, Track};
 use super::{pcm_of_entry, PcmEntry};
 use crate::error::Error;
 use crate::rules::{self, num, text};
+use std::collections::HashSet;
 
 /// A described track's presentation times, none when the description gives none.
 pub fn pts_of(t: &Track) -> &[i64] {
@@ -71,8 +72,8 @@ impl Coding {
 /// A described track's coding, from its sample entry and its samples' times, or why the profile
 /// decodes none (formats/mp4/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>). A PCM track's frames are
-/// 0 until [`whole_frames`] counts them.
-pub fn entry_coding(t: &Track) -> crate::error::Res<Coding> {
+/// 0 until [`codings`] counts them.
+fn entry_coding(t: &Track) -> crate::error::Res<Coding> {
     let kind = match t.handler.as_str() {
         "vide" => "video",
         "soun" => "audio",
@@ -275,39 +276,46 @@ fn ragged(t: &Track, frame: u64) -> Option<String> {
     Some(format!("PCM samples of {n} bytes, not a whole number of {frame}-byte frames"))
 }
 
-/// Counts the frames of a PCM track's bytes in its coding `c`; Err, why, when its samples are not
-/// whole numbers of frames. Nothing of another coding.
-pub fn whole_frames(t: &Track, c: &mut Coding) -> Result<(), String> {
-    if let Coding::Pcm { channels, bytes, frames, .. } = c {
-        let frame = *channels * *bytes;
-        if let Some(r) = ragged(t, frame) {
-            return Err(r);
-        }
-        *frames = t.bytes / frame;
-    }
-    Ok(())
+/// The coding of each track a description describes, or why it is not zarrified, in the order of the
+/// `trak` boxes (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): after the reasons of
+/// its own ([`entry_coding`]), a track whose ID an earlier track of a coding has is not zarrified, nor
+/// a PCM track a sample of which is not a whole number of its frames. Without the check that one
+/// track is ([`check_tracks`]).
+pub fn codings(description: &Description) -> Vec<Result<Coding, String>> {
+    let mut ids = HashSet::new();
+    description
+        .tracks
+        .iter()
+        .map(|t| {
+            let mut c = entry_coding(t).map_err(|e| e.to_string())?;
+            if !ids.insert(t.id) {
+                return Err(format!("its track ID {} is an earlier zarrified track's", t.id));
+            }
+            if let Coding::Pcm { channels, bytes, frames, .. } = &mut c {
+                let frame = *channels * *bytes;
+                if let Some(r) = ragged(t, frame) {
+                    return Err(r);
+                }
+                *frames = t.bytes / frame;
+            }
+            Ok(c)
+        })
+        .collect()
 }
 
-/// A described track's coding, a PCM track's frames counted ([`entry_coding`], [`whole_frames`]), or
-/// why there is none.
-pub fn coding(t: &Track) -> Result<Coding, String> {
-    let mut c = entry_coding(t).map_err(|e| e.to_string())?;
-    whole_frames(t, &mut c)?;
-    Ok(c)
-}
-
-/// The profile's check that a file has a track to zarrify: `reasons` gives why each of the
-/// description's tracks is none, None for one that is.
-pub fn check_tracks(description: &Description, reasons: &[Option<&str>]) -> crate::error::Res<()> {
+/// The profile's check that a file has a track to zarrify, of its tracks' `codings` ([`codings`]).
+pub fn check_tracks(description: &Description, codings: &[Result<Coding, String>]) -> crate::error::Res<()> {
     let listed: Vec<String> = description
         .tracks
         .iter()
-        .zip(reasons)
-        .filter_map(|(t, r)| {
+        .zip(codings)
+        .filter_map(|(t, c)| {
+            let reason = c.as_ref().err()?;
             let codec = t.entry.as_ref().map_or("none", |e| e.typ.as_str());
-            Some(format!("track {} ({}): {}", t.id, codec.trim(), (*r)?))
+            Some(format!("track {} ({}): {reason}", t.id, codec.trim()))
         })
         .collect();
-    let projected = reasons.len() - listed.len();
+    let projected = codings.len() - listed.len();
     rules::of("mp4").check("tracks", rules::env([("projected", num(projected as f64)), ("reasons", text(&listed.join("; ")))]))
 }

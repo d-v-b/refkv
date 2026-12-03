@@ -161,6 +161,25 @@ def test_a_channel_that_is_no_node_is_described_and_not_listed(tmp_path):
     assert out.summary["skipped"] == []
 
 
+def test_a_channel_that_is_no_node_does_not_choose_the_profile(tmp_path):
+    """A file whose one channel the HDF5 hierarchy has no node of, an MP4 file in netCDF-4's dataset of
+    a dimension without a variable, is the HDF5 profile's, and rejected as a named H5J input
+    (formats/h5j/spec.md §8.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)."""
+    path = tmp_path / "dimension.h5j"
+    shutil.copyfile(paths.of("h5j").fixtures / "h5j_8bit.h5j", path)
+    with h5py.File(path, "r+") as f:
+        f["Channels/Channel_0"].attrs["CLASS"] = np.bytes_("DIMENSION_SCALE")
+        f["Channels/Channel_0"].attrs["NAME"] = np.bytes_("This is a netCDF dimension but not a netCDF variable")
+    with read(path) as parsed:
+        assert parsed.profile == "hdf5"
+    t = planner.open_transport(str(path))
+    run = planner.new_run("h5j", t)
+    message = "no channel can be zarrified: Channel_0: a netCDF dimension without a variable"
+    with pytest.raises(planner.Rejected, match=f"^{re.escape(message)}$"):
+        planner.drive(run, t)
+
+
 def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):
     """Groups of 8 pictures (sync samples presented at 0, 8, 16 and 24) in chunks of at most 7: each
     group split, its last picture a chunk of its own, and the last 7 pictures one chunk, since they

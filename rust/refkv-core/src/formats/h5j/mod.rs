@@ -15,11 +15,12 @@ use crate::infra::fed::Fed;
 use crate::formats::hdf5::description::{Dataset, Description, File, Layout, Object, StorageKind};
 use crate::formats::hdf5::refine::{Extension, Reading, Refining};
 use crate::formats::hdf5::walk::lenient;
+use crate::formats::hdf5::objects::{dimension_only, fill_json, over_budget};
 use crate::formats::hdf5::types::{self, Present};
 use crate::formats::hdf5::{unhex, Fail, Hdf5, R, H5};
 use crate::parsed::Refined;
 use crate::ir::Ir;
-use crate::formats::mp4::coding::{check_tracks, coding, Coding};
+use crate::formats::mp4::coding::{check_tracks, codings, Coding};
 use crate::formats::mp4::description::{Description as Mp4Description, Track};
 use crate::formats::mp4::Mp4;
 use crate::parse::step::Step;
@@ -82,28 +83,40 @@ pub struct Channels {
     pad: crate::error::Res<(u64, u64)>,
 }
 
-/// The padding (right, bottom) the attributes of `/Channels` give: 0 for one it lacks; Err when one
+/// The padding (right, bottom) the attributes of `/Channels` within their budget give: 0 for one it
+/// lacks; Err when one
 /// is not one integer of at least 0 (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
 pub fn pad(file: &File) -> crate::error::Res<(u64, u64)> {
     let group = file.objects.iter().find(|o| matches!(o.segments.as_slice(), [g] if g.text() == (GROUP, true)));
-    let side = |name| group.and_then(|g| one_integer(g, name)).transpose().map(|x| x.unwrap_or(0));
+    let values: Vec<(&str, &serde_json::Value)> = group
+        .iter()
+        .flat_map(|g| &g.attributes)
+        .filter(|a| a.shared != Some(true))
+        .filter_map(|a| Some((a.name.as_str(), a.value.as_ref()?)))
+        .collect();
+    let dropped = over_budget(&values);
+    let side = |name: &str| {
+        let v = values.iter().enumerate().rev().find(|(k, (n, _))| *n == name && !dropped.contains(k)).map(|(_, (_, v))| *v);
+        v.map_or(Ok(0), |v| one_integer(name, v))
+    };
     Ok((side("pad_right")?, side("pad_bottom")?))
 }
 
-/// An integer attribute of one element of an object, whose value is a JSON array of one integer.
-fn one_integer(o: &Object, name: &str) -> Option<crate::error::Res<u64>> {
-    let v = o.attributes.iter().rev().filter(|a| a.name == name && a.shared != Some(true)).find_map(|a| a.value.as_ref())?;
+/// The integer of an attribute's value `v`, a JSON array of one integer of at least 0.
+fn one_integer(name: &str, v: &serde_json::Value) -> crate::error::Res<u64> {
     let x = v.as_array().filter(|a| a.len() == 1).and_then(|a| a[0].as_i64()).or_else(|| v.as_i64());
-    Some(match x {
+    match x {
         Some(x) if x >= 0 => Ok(x as u64),
         _ => Err(Error::rejected(format!("/{GROUP}'s {name} is {v}, not one integer of at least 0"))),
-    })
+    }
 }
 
 /// Where a channel's bytes are in the file, its offset and length: a contiguous dataset of one
 /// dimension of bytes; or why it is none (formats/h5j/spec.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). One that refkv's
+/// hierarchy has no node of, or rejects the file for, is none, so that the profile is chosen only for
+/// a channel that is presented.
 fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
     let no_bytes = || "not a dataset of bytes".to_string();
     let d: &Dataset = match &o.dataset {
@@ -111,7 +124,8 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
         Some(Err(m)) => return Err(m.clone()),
         None => return Err(no_bytes()),
     };
-    let present = types::parse(&unhex(&d.type_hex)).ok().and_then(|dt| types::present(&dt).ok()).ok_or_else(no_bytes)?;
+    let dt = types::parse(&unhex(&d.type_hex)).map_err(|_| no_bytes())?;
+    let present = types::present(&dt).map_err(|_| no_bytes())?;
     let mut shape = d.dims.clone();
     let name = match &present {
         Present::Fixed { data_type, .. } => data_type.as_str().unwrap_or("records"),
@@ -135,10 +149,17 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
             if length != shape[0] {
                 return Err(format!("a dataset of {} bytes stored in {length}", shape[0]));
             }
+            if dimension_only(o) {
+                return Err("a netCDF dimension without a variable".into());
+            }
+            if d.fill.as_ref().is_some_and(|f| fill_json(&dt, &present, &unhex(f)).is_none()) {
+                return Err("a fill value that is not one byte's".into());
+            }
             return Ok((offset, length));
         }
         (Layout::Contiguous, _) => "none",
         (Layout::Compact, _) => "compact",
+        (Layout::Chunked, StorageKind::Chunked { count: 0, .. }) => "none",
         (Layout::Chunked, _) => "chunked",
         (Layout::Null, _) => "null",
         (Layout::Virtual, _) => "virtual",
@@ -155,9 +176,8 @@ pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)
         (None, Some(d)) => d,
         (None, None) => return Err("its MP4 file was not read".into()),
     };
-    let mut codings: Vec<Result<Coding, String>> = d.tracks.iter().map(coding).collect();
-    let reasons: Vec<Option<&str>> = codings.iter().map(|c| c.as_ref().err().map(String::as_str)).collect();
-    check_tracks(d, &reasons).map_err(|e| format!("its MP4 file: {e}"))?;
+    let mut codings = codings(d);
+    check_tracks(d, &codings).map_err(|e| format!("its MP4 file: {e}"))?;
     let [track] = d.tracks.as_slice() else {
         return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
     };
@@ -437,7 +457,7 @@ impl crate::layouts::Convention for Convention {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::hdf5::description::{Attribute, Kind, Storage, Text};
+    use crate::formats::hdf5::description::{Attribute, DimensionScale, Kind, Storage, Text};
 
     fn object(segments: &[&str], attributes: Vec<Attribute>, dataset: Option<Result<Dataset, String>>) -> Object {
         Object {
@@ -464,6 +484,10 @@ mod tests {
         let at = |length, outside| StorageKind::Contiguous { address: Some(100), length, offset: Some(612), outside };
         let none = || StorageKind::Contiguous { address: None, length: 0, offset: None, outside: None };
         let external = Dataset { external: Some(None), ..dataset(u1, &[64], Layout::Contiguous, none()) };
+        let scale = DimensionScale { class: None, name: Some("This is a netCDF dimension but not a netCDF variable.  64".into()) };
+        let dimension = Dataset { dimension_scale: Some(scale), ..dataset(u1, &[64], Layout::Contiguous, at(64, None)) };
+        let filled = |fill: &str| Dataset { fill: Some(fill.repeat(32)), ..dataset(text, &[], Layout::Contiguous, at(64, None)) };
+        let chunked = |count| dataset(u1, &[64], Layout::Chunked, StorageKind::Chunked { count, shortest: None, masked: Vec::new() });
         let cases: Vec<(Option<Result<Dataset, String>>, Result<(u64, u64), &str>)> = vec![
             (Some(Ok(dataset(u1, &[64], Layout::Contiguous, at(64, None)))), Ok((612, 64))),
             (Some(Ok(dataset(text, &[], Layout::Contiguous, at(64, None)))), Ok((612, 64))),
@@ -474,6 +498,11 @@ mod tests {
             (Some(Ok(dataset(u1, &[64], Layout::Contiguous, at(64, Some(true))))), Err("its data lies outside the file")),
             (Some(Ok(dataset(u1, &[64], Layout::Contiguous, at(32, None)))), Err("a dataset of 64 bytes stored in 32")),
             (Some(Ok(dataset(u1, &[64], Layout::Contiguous, none()))), Err("a dataset of none storage, not contiguous")),
+            (Some(Ok(dimension)), Err("a netCDF dimension without a variable")),
+            (Some(Ok(filled("6161"))), Ok((612, 64))),
+            (Some(Ok(filled("6162"))), Err("a fill value that is not one byte's")),
+            (Some(Ok(chunked(4))), Err("a dataset of chunked storage, not contiguous")),
+            (Some(Ok(chunked(0))), Err("a dataset of none storage, not contiguous")),
             (Some(Ok(external)), Err("a dataset of external storage, not contiguous")),
             (Some(Ok(dataset(u1, &[64], Layout::Compact, StorageKind::Compact { offset: 1, length: 64 }))), Err("a dataset of compact storage, not contiguous")),
             (Some(Ok(dataset(u1, &[64], Layout::Virtual, StorageKind::None {}))), Err("a dataset of virtual storage, not contiguous")),
@@ -498,6 +527,9 @@ mod tests {
             let want = Error::rejected(format!("/Channels's pad_bottom is {bad}, not one integer of at least 0"));
             assert_eq!(of(vec![attribute("pad_bottom", bad)]), Err(want));
         }
+        // past the attributes' budget, it is none of them
+        let large = json!("a".repeat(1 << 16));
+        assert_eq!(of(vec![attribute("pad_right", large), attribute("pad_bottom", json!([2]))]), Ok((0, 2)));
     }
 
     #[test]

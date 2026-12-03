@@ -11,7 +11,7 @@
 use crate::error::Error;
 
 use super::audio;
-use crate::formats::mp4::coding::{check_tracks, entry_coding, pts_of, sync_of, whole_frames, Coding};
+use crate::formats::mp4::coding::{check_tracks, codings, pts_of, sync_of, Coding};
 use crate::formats::mp4::description::{Description, Track};
 use crate::ir::Ir;
 use crate::out::{array_json, bytes_codec, declared_group, group_doc, gzip_array, rectilinear_array_json, stream_parts, Chunking, Out, Part};
@@ -282,46 +282,10 @@ impl TrackPlan {
     }
 }
 
-/// refkv's plan of a described track (formats/mp4/spec.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>), before the checks
-/// across tracks (`track_plans`).
-fn track_plan(t: &Track) -> TrackPlan {
-    match entry_coding(t) {
-        Ok(c) => TrackPlan::Zarrified(c),
-        Err(r) => TrackPlan::Not(r.to_string()),
-    }
-}
-
-/// refkv's plan of the tracks a description describes, each as `track_plan` gives it, in the
-/// order of the `trak` boxes (formats/mp4/spec.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): after the reasons of
-/// its own, a track whose ID an earlier zarrified track has is not zarrified, nor a PCM track a
-/// sample of which is not a whole number of its frames. Without the check that one track is.
-pub fn track_plans(description: &Description) -> Vec<TrackPlan> {
-    let mut ids = std::collections::HashSet::new();
-    description
-        .tracks
-        .iter()
-        .map(|t| {
-            let mut f = track_plan(t);
-            // the last reasons: a zarrified track's group is named by its ID
-            if f.reason().is_none() && !ids.insert(t.id) {
-                f = TrackPlan::Not(format!("its track ID {} is an earlier zarrified track's", t.id));
-            }
-            if let TrackPlan::Zarrified(c) = &mut f {
-                if let Err(r) = whole_frames(t, c) {
-                    f = TrackPlan::Not(r);
-                }
-            }
-            f
-        })
-        .collect()
-}
-
 /// refkv's plan of the file a description describes (formats/mp4/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>, §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>): `tracks`, each
-/// track's plan (`track_plans`), in the description's order, and `chunk_frames`, the most frames of
+/// track's plan (its coding, `crate::formats::mp4::coding::codings`, or why it has none), in the description's order, and `chunk_frames`, the most frames of
 /// a chunk (`chunking`'s). The plan is public data that belongs to refkv's convention, not to the IR.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
@@ -332,9 +296,9 @@ pub struct Plan {
 /// refkv's plan of the file `description` describes; an error, the profile's, when it zarrifies
 /// no track.
 pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
-    let tracks = track_plans(description);
-    let reasons: Vec<Option<&str>> = tracks.iter().map(TrackPlan::reason).collect();
-    check_tracks(description, &reasons)?;
+    let codings = codings(description);
+    check_tracks(description, &codings)?;
+    let tracks = codings.into_iter().map(|c| c.map_or_else(TrackPlan::Not, TrackPlan::Zarrified)).collect();
     Ok(Plan { tracks, chunk_frames: chunking.chunk_frames.max(1) as u64 })
 }
 
@@ -568,8 +532,8 @@ mod tests {
 
 #[cfg(test)]
 mod plan_tests {
-    use super::{plan, track_plans, TrackPlan};
-    use crate::formats::mp4::coding::Coding;
+    use super::plan;
+    use crate::formats::mp4::coding::{codings, Coding};
     use crate::formats::mp4::description::{Description, Elements, Entry, Jpeg, SpsFields, Track, VideoConfig};
 
     /// A sample entry of `typ` with no field the profile reads.
@@ -608,14 +572,14 @@ mod plan_tests {
         ragged.sizes = vec![8, 6];
         let d = described(vec![track("vide", 1, avc1(1, 10)), track("text", 2, None), track("vide", 1, avc1(1, 8)),
                                track("vide", 3, avc1(3, 8)), track("soun", 4, sowt), ragged]);
-        let plans = track_plans(&d);
-        let TrackPlan::Zarrified(Coding::Video { format, width, height, planes, data_type, chroma, .. }) = &plans[0] else { panic!("{:?}", plans[0]) };
+        let plans = codings(&d);
+        let Ok(Coding::Video { format, width, height, planes, data_type, chroma, .. }) = &plans[0] else { panic!("{:?}", plans[0]) };
         assert_eq!((*format, *width, *height, *planes, *data_type, *chroma), ("h264", 64, 48, 3, "uint16", "4:2:0"));
-        assert_eq!(plans[1].reason(), Some("a text track"));
-        assert_eq!(plans[2].reason(), Some("its track ID 1 is an earlier zarrified track's"));
-        assert!(plans[3].reason().unwrap().starts_with("H.264 with chroma format 3"));
-        assert!(matches!(plans[4].coding(), Some(Coding::Pcm { frames: 4, .. })), "{:?}", plans[4]);
-        assert_eq!(plans[5].reason(), Some("PCM samples of 6 bytes, not a whole number of 4-byte frames"));
+        assert_eq!(plans[1].as_ref().err().map(String::as_str), Some("a text track"));
+        assert_eq!(plans[2].as_ref().err().map(String::as_str), Some("its track ID 1 is an earlier zarrified track's"));
+        assert!(plans[3].as_ref().unwrap_err().starts_with("H.264 with chroma format 3"));
+        assert!(matches!(plans[4], Ok(Coding::Pcm { frames: 4, .. })), "{:?}", plans[4]);
+        assert_eq!(plans[5].as_ref().err().map(String::as_str), Some("PCM samples of 6 bytes, not a whole number of 4-byte frames"));
     }
 
     /// A video or Motion JPEG track whose samples' times the description does not give (the stts
@@ -629,7 +593,7 @@ mod plan_tests {
                 let mut t = track("vide", 1, entry.clone());
                 t.pts = pts;
                 t.sync = sync;
-                assert_eq!(track_plans(&described(vec![t]))[0].reason(), Some(reason), "{entry:?}");
+                assert_eq!(codings(&described(vec![t]))[0], Err(reason.to_string()), "{entry:?}");
             }
         }
     }

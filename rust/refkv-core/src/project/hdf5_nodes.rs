@@ -11,6 +11,7 @@ use crate::error::Error;
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use crate::formats::hdf5::masks::stored_chunks;
+use crate::formats::hdf5::objects::{dataset_of, dimension_only, fill_json, is_scale, over_budget};
 use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
 use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
 use crate::rules::{self, num};
@@ -28,8 +29,6 @@ const READABLE: [u64; 3] = [DEFLATE, SHUFFLE, FLETCHER32];
 const BLOSC_NAMES: [&str; 6] = ["blosclz", "lz4", "lz4hc", "snappy", "zlib", "zstd"];
 /// Bitshuffle's compression values (fifth): none, and `BSHUF_H5_COMPRESS_LZ4`.
 const BITSHUFFLE_LZ4: u32 = 2;
-/// The start of the `NAME` of a netCDF-4 dimension scale that is no variable.
-const NOT_A_VARIABLE: &str = "This is a netCDF dimension but not a netCDF variable";
 /// netCDF-4's prefix of a variable named as a dimension it is not the coordinate of.
 const NON_COORD_PREFIX: &str = "_nc4_non_coord_";
 
@@ -49,14 +48,6 @@ fn dims_of(o: &Object) -> &[u64] {
     match &o.dataset {
         Some(Ok(d)) => &d.dims,
         _ => o.dims.as_deref().unwrap_or(&[]),
-    }
-}
-
-/// An object's dataset description, when it reads.
-fn dataset_of(o: &Object) -> Option<&Dataset> {
-    match &o.dataset {
-        Some(Ok(d)) => Some(d),
-        _ => None,
     }
 }
 
@@ -102,25 +93,6 @@ enum Decision<'a> {
     Dataset(Box<Ds<'a>>, Present),
     /// the object is not a node: why
     Not(&'static str),
-}
-
-/// The text of the fixed-length string attribute `CLASS` or `NAME` that the dataset's dimension
-/// scale structures give, to its first NUL.
-fn scale_text(o: &Object, name: bool) -> Option<&str> {
-    let s = dataset_of(o)?.dimension_scale.as_ref()?;
-    if name { s.name.as_deref() } else { s.class.as_deref() }
-}
-
-/// Whether the dataset is the dimension scale netCDF-4 writes for a dimension with no variable,
-/// whose `NAME` says so (formats/hdf5/spec.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>).
-fn dimension_only(o: &Object) -> bool {
-    scale_text(o, true).is_some_and(|t| t.starts_with(NOT_A_VARIABLE))
-}
-
-/// Whether the dataset is a dimension scale (its `CLASS` is `DIMENSION_SCALE`).
-fn is_scale(o: &Object) -> bool {
-    scale_text(o, false) == Some("DIMENSION_SCALE")
 }
 
 /// Whether the object has no `DIMENSION_LIST`, or one that attaches no scale to any axis.
@@ -258,28 +230,6 @@ fn chunk_parts_of<'a>(ds: &Ds, storage: &'a Storage) -> Option<Vec<(&'a Masked, 
     let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)), storage_budget())?;
     let short = ds.filters.contains(&FLETCHER32) && shortest.is_some_and(|s| s <= CHECKSUM);
     (!short).then(|| masked.iter().zip(parts).collect())
-}
-
-/// The JSON fill value of a dataset of `dt` presented as `p`, from the fill value message's
-/// bytes `f`; None when the data type has no JSON form of it.
-fn fill_json(dt: &Dt, p: &Present, f: &[u8]) -> Option<J> {
-    struct NoLookup;
-    impl types::Lookup for NoLookup {
-        fn heap(&self, _: u64, _: u64) -> Option<Vec<u8>> {
-            None
-        }
-        fn path(&self, _: u64) -> Option<String> {
-            None
-        }
-    }
-    match p {
-        Present::Strings | Present::References | Present::Records(_) => Some(json!("")),
-        Present::Bytes { .. } => f.iter().all(|&b| b == f[0]).then(|| json!(f.first().copied().unwrap_or(0))),
-        // an integer's exact value whatever its magnitude, as Zarr v3 writes one, at the top
-        // level and as an enumeration's or a compound's member alike (formats/hdf5/spec.md §6
-        // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
-        Present::Fixed { .. } => types::value_json(dt, f, &NoLookup),
-    }
 }
 
 /// The fill value 0 of a Zarr data type: `false`, `0.0`, `""`, or a struct's object of its
@@ -453,19 +403,7 @@ fn attributes_of(o: &Object) -> crate::error::Res<(Map<String, J>, Map<String, J
             }
         }
     }
-    // the budget: the largest attributes left out first, until the rest fit
-    let budget = rules::of("hdf5").limit("attribute_bytes") as usize;
-    let mut sizes: Vec<(usize, usize)> = values.iter().enumerate().map(|(k, (n, v))| (crate::infra::json::json_size(v) + n.len() + 4, k)).collect();
-    let mut total: usize = sizes.iter().map(|s| s.0).sum();
-    sizes.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut dropped = HashSet::new();
-    for (s, k) in sizes {
-        if total <= budget {
-            break;
-        }
-        total -= s;
-        dropped.insert(k);
-    }
+    let dropped = over_budget(&values.iter().map(|(n, v)| (n.as_str(), v)).collect::<Vec<_>>());
     let mut out = Map::new();
     for (k, (n, v)) in values.into_iter().enumerate() {
         if dropped.contains(&k) {
