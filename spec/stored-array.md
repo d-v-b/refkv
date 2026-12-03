@@ -64,7 +64,7 @@ A description has these members (the Rust type `StoredArray` of `rust/refkv-core
 | `grid` | how the source cuts the array into units ([§2.3](#23-the-grid)), and, where its layout may leave a unit out, the fill value ([§2.4](#24-sparse-grids-and-the-fill-value)); absent where the IR does not model the array's storage |
 | `chains` | the codec chains a unit may be encoded with, by position in the IR's chain table ([§3.1](#31-chains)) |
 | `unit_parameters` | the codec parameters whose values differ from unit to unit, each a column of the chunk map ([§3.1](#31-chains)) |
-| `stored_type` | what the elements are as they come out of a chain, in the IR's own types ([§2.6](#26-the-stored-type)); absent where the parser does not say, and always where `item_bits` is absent |
+| `stored_type` | what the elements are as they come out of a chain, in the IR's own types ([§2.6](#26-the-stored-type)); absent where the parser does not say, where the description fell back ([§6](#6-in-the-ir)), and always where `item_bits` is absent |
 
 A description stops at the elements as they come out of a chain. Its stored type, where it has
 one, says what they are: their primitive type, with its byte order and a structure's members, and
@@ -185,9 +185,10 @@ Integers are written exactly, at any size.
 
 ### 2.6 The stored type
 
-A description's `stored_type` is what each of its elements is as it comes out of a chain: as the
-source stores it where the chain is empty or ends at the source's own bytes, and as the chain's
-first codec makes it otherwise, in the byte order its entry gives ([§3.2](#32-the-list)). It is
+A description's `stored_type` is what each of its elements is as decoding leaves it: as the
+source stores it where the chain is empty or its codecs make no elements, and as the codec that
+makes them leaves them otherwise, in the byte order that codec's entry gives
+([§3.2](#32-the-list)). It is
 the IR's own model, which names no output's data types: a **primitive** type, how an element's
 bytes lie, and, over it, where the source says more, a **logical** type, what those bytes mean,
 as Arrow lays a logical type over a physical one. A projection maps it to its output's data type.
@@ -196,10 +197,10 @@ The primitive types:
 
 | `kind` | Members | An element |
 | --- | --- | --- |
-| `int` | `bits`, at least 1; `signed`; `order`, `"little"` or `"big"` above 8 bits, else null | an integer of `bits` bits, two's complement where `signed` |
+| `int` | `bits`, at least 1; `signed`; `order`, `"little"` or `"big"` for more than 8 bits of whole bytes, else null | an integer of `bits` bits, two's complement where `signed`; one not of whole bytes packs as `item_bits` and `pad_from` say, its most significant bit first |
 | `float` | `format`: `"binary16"`, `"binary32"` or `"binary64"`; `order` | a number of that IEEE 754 format |
 | `bytes` | `size` | `size` bytes the IR gives no structure |
-| `struct` | `size`; `members`, each `{"name": …, "offset": o, "type": t}` | `size` bytes, each member of type `t` at `o` bytes from the start; the bytes no member covers are padding |
+| `struct` | `size`; `members`, each `{"name": …, "offset": o, "type": t}`, their names unique | `size` bytes, each member of type `t` at `o` bytes from the start; the bytes no member covers are padding |
 | `array` | `shape`, at least one axis; `of` | a fixed array of elements of type `of`, its axes the slowest-varying first |
 
 The logical types, each over its `storage`, the type it lays its meaning on:
@@ -431,9 +432,10 @@ list names its objects, once each, none of which holds a description's key or a 
   is not a multiple of 8. A given fill value is ceil(`item_bits` / 8) bytes: a base64 string of
   that many, or a place of that length (a range's or an extent's length, else its element's).
 - **The stored type.** Its bits are `item_bits`, which is then set. An `int` has at least one
-  bit, and a byte order exactly when it has more than 8; a `struct`'s members end within its size;
-  an `array` has at least one axis; a logical type is over a storage its row of
-  [§2.6](#26-the-stored-type) allows; and every type it is made of is so too.
+  bit, and a byte order exactly when it has more than 8 of whole bytes; a `struct`'s members have
+  unique names and end within its size; an `array` has at least one axis; a logical type is over a
+  storage its row of [§2.6](#26-the-stored-type) allows, and an `instant`'s or a `duration`'s unit
+  is one of those listed there; and every type it is made of is so too.
 - **`unit_parameters`.** None is listed twice. Each names a chain of the description, a codec of
   that chain that appears once there, a parameter the codec's entry allows as a column, and no
   parameter the codec gives itself.
@@ -516,7 +518,7 @@ makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed 
 own, each against a limit of its own, never against the IR's room (its records and elements). The
 descriptions' entries are each description, each axis of its shape, each run of a listed axis (an
 `Each` axis has none), each of its places (its declarations, and its grid's fill given at a place), each of
-its chains and each unit parameter; and of the chain table, each chain, each codec and each place
+its chains, each unit parameter and each type its stored type is made of, itself included; and of the chain table, each chain, each codec and each place
 a codec's parameter names. The chunk map's are each row, each of its coordinates, each of its
 `ranges` items and each unit-parameter value it sets (a row's `range` is part of it, and is none).
 The descriptions' limit is `2^22 + floor(Z / 4)` entries for a source of `Z` bytes, and the chunk
@@ -542,8 +544,8 @@ sorts them into; in a store, each graft's arrays
 keep their relative order and follow those already there, so a store's arrays are in graft order
 (not in key order: a description keyed by a file's root is keyed, in the store, by the file's
 object element, whose id can be below the earlier grafts' ids). One whose rows do not fit in what
-remains of the limit keeps none of them, and falls back: its description has no grid, no chains
-and no unit parameters, and the map neither a row of it, nor a parameter column only its
+remains of the limit keeps none of them, and falls back: its description has no grid, no chains,
+no unit parameters and no stored type, and the map neither a row of it, nor a parameter column only its
 description listed, nor an object key only its rows named. Later arrays are still tried, and the
 run goes on. In a file IR, which arrays fall back follows from the source alone; in a store,
 from its files in graft order.
@@ -553,7 +555,7 @@ what remains of it, two passes follow the map's fit. First every array is charge
 description's cost; where that total passes the limit, the source keeps no descriptions, chains or
 rows at all and is marked `undescribed` ([§2.5](#25-the-json-form)), which a profile reads as a
 source to take as its bytes, never as one with no arrays. Otherwise, in the same order, each array
-keeps its full description (its grid, chains and unit parameters, and the chains it is the first
+keeps its full description (its grid, chains, unit parameters and stored type, and the chains it is the first
 kept description to name) while what remains allows, and falls back as at the map's limit
 otherwise; an array that fell back at the map's limit stays fallen back. A fallen-back array's rows
 and the columns and chains only it named are dropped, so a later array that names a chain it shared

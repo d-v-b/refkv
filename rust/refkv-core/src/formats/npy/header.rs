@@ -449,10 +449,10 @@ fn layout_type(descr: &Lit) -> Option<StoredType> {
                     [n, d, s] => (n, d, Some(s)),
                     _ => return None,
                 };
-                let name = match name {
-                    Lit::Str(n) => n,
+                let (name, titled) = match name {
+                    Lit::Str(n) => (n, false),
                     Lit::Tuple(t) => match &t[..] {
-                        [_, Lit::Str(n)] => n,
+                        [_, Lit::Str(n)] => (n, true),
                         _ => return None,
                     },
                     _ => return None,
@@ -462,8 +462,9 @@ fn layout_type(descr: &Lit) -> Option<StoredType> {
                     t = subarray(t, &shape_of(s)?)?;
                 }
                 let size = t.bits()? / 8;
-                let padding = matches!(&t, StoredType::Bytes { .. })
-                    || matches!(&t, StoredType::Array { of, .. } if matches!(**of, StoredType::Bytes { .. }));
+                // NumPy's padding: an empty name, not a title's, of void bytes or a subarray (whose
+                // type is void too)
+                let padding = !titled && matches!(&t, StoredType::Bytes { .. } | StoredType::Array { .. });
                 if name.is_empty() && !padding {
                     return None;
                 }
@@ -493,16 +494,13 @@ fn shape_of(shape: &Lit) -> Option<Vec<u64>> {
     }
 }
 
-/// `t` repeated over `shape`, as NumPy makes a subarray: `t` itself for an empty shape, and an
-/// array of arrays one array, the outer axes first.
+/// `t` repeated over `shape`, as NumPy makes a subarray: `t` itself for an empty shape; a
+/// subarray's elements may be subarrays themselves, which NumPy keeps nested.
 fn subarray(t: StoredType, shape: &[u64]) -> Option<StoredType> {
     if shape.is_empty() {
         return Some(t);
     }
-    Some(match t {
-        StoredType::Array { shape: inner, of } => StoredType::Array { shape: shape.iter().chain(&inner).copied().collect(), of },
-        t => StoredType::Array { shape: shape.to_vec(), of: Box::new(t) },
-    })
+    Some(StoredType::Array { shape: shape.to_vec(), of: Box::new(t) })
 }
 
 /// A type string's type: a comma string's by [`comma_type`], else one type's by [`type_type`].
@@ -535,7 +533,7 @@ fn type_type(s: &str) -> Option<StoredType> {
         let k: String = inner.chars().take_while(char::is_ascii_digit).collect();
         let u = match &inner[k.len()..] {
             "μs" => "us",
-            u if ["Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"].contains(&u) => u,
+            u if crate::stored_type::UNITS.contains(&u) => u,
             _ => return None,
         };
         let count: u64 = if k.is_empty() { 1 } else { k.parse().ok().filter(|&c| c > 0)? };
@@ -786,8 +784,10 @@ fn comma_fields(s: &str) -> Option<(Vec<CommaField>, bool)> {
         }
         let o = match (o1, o2) {
             // NumPy maps `=` to the reading machine's order before comparing: refkv takes a
-            // little-endian one's, as the table of NumPy's sizes was made on
+            // little-endian one's, as the table of NumPy's sizes was made on, and then the order
+            // written beside it
             (Some(a), Some(c)) if a != c && !matches!((a, c), (b'=', b'<') | (b'<', b'=')) => return None,
+            (Some(b'='), Some(c)) => Some(c as char),
             (Some(a), _) | (None, Some(a)) => Some(a as char),
             (None, None) => None,
         };
@@ -992,7 +992,12 @@ mod tests {
                 member("c", 20, s(3)),
                 member("d", 23, s(0)),
             ]}))),
-            ("[('a', ('<i2', (2,)), 3)]", Some(json!({"kind": "struct", "size": 12, "members": [member("a", 0, array(json!([3, 2]), int(16, true, Some("little"))))]}))),
+            ("[('a', ('<i2', (2,)), 3)]", Some(json!({"kind": "struct", "size": 12, "members": [member("a", 0, array(json!([3]), array(json!([2]), int(16, true, Some("little")))))]}))),
+            ("[('', '<i4', (2,)), ('a', '<f4')]", Some(json!({"kind": "struct", "size": 12, "members": [member("a", 8, float("binary32", "little"))]}))),
+            ("[(('t', ''), '|V4'), ('b', '<f4')]", None),
+            ("'=2<f4'", Some(array(json!([2]), float("binary32", "little")))),
+            ("'<2=f4'", Some(array(json!([2]), float("binary32", "little")))),
+            ("'<M8[μs]'", Some(json!({"kind": "instant", "unit": "us", "count": 1, "storage": int(64, true, Some("little"))}))),
             ("'(2,3)<f4'", Some(array(json!([2, 3]), float("binary32", "little")))),
             ("'<f8,<i4'", Some(json!({"kind": "struct", "size": 12, "members": [
                 member("f0", 0, float("binary64", "little")),

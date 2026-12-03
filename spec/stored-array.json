@@ -141,7 +141,7 @@
         {"type": "object", "properties": {"kind": {"const": "array"}, "shape": {"type": "array", "items": {"$ref": "#/$defs/count"}, "minItems": 1}, "of": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "shape", "of"], "additionalProperties": false},
         {"type": "object", "properties": {"kind": {"enum": ["bool", "complex"]}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "storage"], "additionalProperties": false},
         {"type": "object", "properties": {"kind": {"const": "string"}, "encoding": {"enum": ["utf32", null]}, "end": {"const": "null_padded"}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "encoding", "end", "storage"], "additionalProperties": false},
-        {"type": "object", "properties": {"kind": {"enum": ["instant", "duration"]}, "unit": {"type": "string"}, "count": {"$ref": "#/$defs/length"}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "unit", "count", "storage"], "additionalProperties": false}
+        {"type": "object", "properties": {"kind": {"enum": ["instant", "duration"]}, "unit": {"enum": ["Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"]}, "count": {"$ref": "#/$defs/length"}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "unit", "count", "storage"], "additionalProperties": false}
       ]
     },
     "stored_array": {

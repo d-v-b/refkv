@@ -53,7 +53,8 @@ pub struct StoredArray {
     pub unit_parameters: Vec<UnitParameter>,
     /// what its elements are as they come out of a chain (spec/stored-array.md §2.6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>); None
-    /// where the parser does not say, and always where `item_bits` is None
+    /// where the parser does not say, where the description fell back, and always where
+    /// `item_bits` is None
     pub stored_type: Option<crate::stored_type::StoredType>,
 }
 
@@ -687,11 +688,12 @@ impl StoredArray {
     /// The general fallback for an array whose units the map has no room for, or whose full
     /// description the descriptions' limit has none for (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): no grid,
-    /// chains or unit parameters, and so no rows.
+    /// chains, unit parameters or stored type, and so no rows.
     fn fall_back(&mut self) {
         self.grid = None;
         self.chains.clear();
         self.unit_parameters.clear();
+        self.stored_type = None;
     }
 
     /// The description's entries the budget counts: itself, each axis of its shape, each run of a
@@ -708,10 +710,10 @@ impl StoredArray {
         (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64 + self.type_weight()
     }
 
-    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, gone; its
-    /// stored type kept.
+    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, and its stored
+    /// type gone.
     fn fallen_back_weight(&self) -> u64 {
-        (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64 + self.type_weight()
+        (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64
     }
 
     /// The types its stored type is made of, itself included; 0 for none.
@@ -1305,7 +1307,10 @@ impl Stored {
     }
 
     pub fn memory(&self) -> usize {
-        let d: usize = self.arrays.iter().map(|a| 96 + a.shape.as_ref().map_or(0, Vec::len) * 8 + a.declarations.len() * 48 + a.chains.len() * 4 + a.unit_parameters.len() * 48).sum();
+        let d: usize = self.arrays.iter().map(|a| {
+            96 + a.shape.as_ref().map_or(0, Vec::len) * 8 + a.declarations.len() * 48 + a.chains.len() * 4 + a.unit_parameters.len() * 48
+                + a.type_weight() as usize * 64
+        }).sum();
         let c: usize = self.chains.iter().map(|c| 24 + c.len() * 96).sum();
         d + c + self.map.memory()
     }
@@ -1576,7 +1581,8 @@ impl StoredArray {
             }
             if t.bits() != self.item_bits {
                 let bits = t.bits().map_or_else(|| "more than 2^64".to_string(), |b| b.to_string());
-                return Err(Error::rejected(format!("its stored type is {bits} bits, its item_bits {:?}", self.item_bits)));
+                let item = self.item_bits.map_or_else(|| "absent".to_string(), |b| b.to_string());
+                return Err(Error::rejected(format!("its stored type is {bits} bits, its item_bits {item}")));
             }
         }
         match (&self.grid, self.chains.is_empty()) {
@@ -3216,6 +3222,33 @@ mod tests {
             set_fill(s, 3, Some(Fill::Given(Param::Value(json!("AA==")))));
         };
         assert!(refusal(sourced).contains("its fill is given and it has no item_bits"));
+    }
+
+    #[test]
+    fn refuses_a_stored_type_with_a_problem() {
+        let t = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: Some(crate::stored_type::Order::Big) };
+        assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains("its stored type is an integer of 8 bits with a byte order"));
+    }
+
+    #[test]
+    fn refuses_a_stored_type_of_other_bits_than_item_bits() {
+        let bits = valid().arrays[3].item_bits.unwrap();
+        let t = crate::stored_type::StoredType::Bytes { size: bits / 8 + 1 };
+        let want = format!("its stored type is {} bits, its item_bits {bits}", (bits / 8 + 1) * 8);
+        assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains(&want));
+    }
+
+    /// A stored type counts toward a full description's entries, each type it is made of, and a
+    /// fallen-back description has none.
+    #[test]
+    fn a_stored_type_weighs_on_a_full_description_alone() {
+        let mut a = valid().arrays[3].clone();
+        let (full, fallen) = (a.weight(), a.fallen_back_weight());
+        let byte = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: None };
+        a.stored_type = Some(crate::stored_type::StoredType::Array { shape: vec![2], of: Box::new(byte) });
+        assert_eq!((a.weight(), a.fallen_back_weight()), (full + 2, fallen));
+        a.fall_back();
+        assert_eq!(a.stored_type, None);
     }
 
     #[test]

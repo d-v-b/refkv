@@ -386,6 +386,7 @@ def _one_of[T: str](v: JSON, allowed: tuple[T, ...], where: str) -> T:
 
 
 _ORDERS = ("little", "big")
+_UNITS = ("Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as")
 _TYPE_MEMBERS = {
     "int": frozenset({"kind", "bits", "signed", "order"}),
     "float": frozenset({"kind", "format", "order"}),
@@ -425,7 +426,10 @@ def _type(v: JSON, where: str) -> StoredType:
                                             _type(mm["type"], f"{at}.type")))
             return StructType(_count(m["size"], f"{where}.size"), tuple(members))
         case "array":
-            return ArrayType(_counts(m["shape"], f"{where}.shape"), _type(m["of"], f"{where}.of"))
+            shape = _counts(m["shape"], f"{where}.shape")
+            if not shape:
+                raise ValueError(f"{where}.shape: an array of no axes")
+            return ArrayType(shape, _type(m["of"], f"{where}.of"))
     storage = _type(m["storage"], f"{where}.storage")
     match kind:
         case "bool":
@@ -437,8 +441,9 @@ def _type(v: JSON, where: str) -> StoredType:
             return StringType(None if encoding is None else _one_of(encoding, ("utf32",), f"{where}.encoding"),
                               _one_of(m["end"], ("null_padded",), f"{where}.end"), storage)
         case "instant":
-            return InstantType(string(m["unit"], f"{where}.unit"), _count(m["count"], f"{where}.count", 1), storage)
-    return DurationType(string(m["unit"], f"{where}.unit"), _count(m["count"], f"{where}.count", 1), storage)
+            return InstantType(_one_of(m["unit"], _UNITS, f"{where}.unit"), _count(m["count"], f"{where}.count", 1),
+                               storage)
+    return DurationType(_one_of(m["unit"], _UNITS, f"{where}.unit"), _count(m["count"], f"{where}.count", 1), storage)
 
 
 _ARRAY = frozenset({"element", "path", "index", "declarations", "shape", "axes", "item_bits", "pad_from", "grid",

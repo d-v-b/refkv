@@ -28,23 +28,23 @@ from refkv.ir.stored import (
     Codec,
     ComplexType,
     DurationType,
-    FloatType,
-    InstantType,
-    IntType,
-    StoredType,
-    StringType,
-    StructMember,
-    StructType,
     Each,
     ElementPlace,
     ExtentPlace,
+    FloatType,
     Given,
     Grid,
+    InstantType,
+    IntType,
     Listed,
     Source,
     Sparse,
     Stored,
     StoredArray,
+    StoredType,
+    StringType,
+    StructMember,
+    StructType,
     UnitParameter,
     Value,
     read,
@@ -261,7 +261,7 @@ def document(**changes: object) -> dict:
         },
         "chains": [0],
         "unit_parameters": [{"chain": 0, "codec": 0, "name": "scale"}],
-        "stored_type": {"kind": "int", "bits": 12, "signed": False, "order": "little"},
+        "stored_type": {"kind": "int", "bits": 12, "signed": False, "order": None},
     }
     plain = {
         "element": 4, "path": None, "index": None, "declarations": [{"object": "x.bin", "offset": 0, "length": 1}],
@@ -305,7 +305,7 @@ def test_reads_every_form_of_the_document():
                 declarations=(ElementPlace(1, 2, (0, 4)), ExtentPlace(None, 8, 2)),
                 shape=(25, 12), axes=(1, 0), item_bits=12, pad_from=1,
                 grid=Grid((Listed((5, (10, 2))), Each(8)), "full", Sparse(Given(Value("AAA=")))), chains=(0,),
-                unit_parameters=(UnitParameter(0, 0, "scale"),), stored_type=IntType(12, False, "little"),
+                unit_parameters=(UnitParameter(0, 0, "scale"),), stored_type=IntType(12, False, None),
             ),
             plain,
             *(replace(plain, element=5 + k, shape=(2,), item_bits=8, grid=Grid((Each(2),), "short", s), chains=(0,))
@@ -325,20 +325,20 @@ def test_reads_every_form_of_the_document():
 def test_reads_every_stored_type():
     """Each kind of stored type, nested, read from its JSON form, which the schema admits."""
     le = {"kind": "int", "bits": 32, "signed": False, "order": "little"}
+    i64 = {"kind": "int", "bits": 64, "signed": True, "order": "little"}
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
     f4 = {"kind": "float", "format": "binary32", "order": "big"}
-    struct = {"kind": "struct", "size": 40, "members": [
-        {"name": "flag", "offset": 0, "type": {"kind": "bool", "storage": {"kind": "int", "bits": 8, "signed": False,
-                                                                            "order": None}}},
-        {"name": "z", "offset": 4, "type": {"kind": "complex", "storage": {"kind": "array", "shape": [2], "of": f4}}},
-        {"name": "t", "offset": 12, "type": {"kind": "instant", "unit": "s", "count": 1,
-                                             "storage": {"kind": "int", "bits": 64, "signed": True, "order": "little"}}},
-        {"name": "name", "offset": 20, "type": {"kind": "string", "encoding": "utf32", "end": "null_padded",
-                                                "storage": {"kind": "array", "shape": [3], "of": le}}},
-        {"name": "raw", "offset": 32, "type": {"kind": "string", "encoding": None, "end": "null_padded",
-                                               "storage": {"kind": "bytes", "size": 4}}},
-        {"name": "dt", "offset": 36, "type": {"kind": "duration", "unit": "ms", "count": 10, "storage": {"kind": "bytes",
-                                                                                                    "size": 4}}},
-    ]}
+    four = {"kind": "bytes", "size": 4}
+    types = [
+        ("flag", 0, {"kind": "bool", "storage": u8}),
+        ("z", 4, {"kind": "complex", "storage": {"kind": "array", "shape": [2], "of": f4}}),
+        ("t", 12, {"kind": "instant", "unit": "s", "count": 1, "storage": i64}),
+        ("name", 20, {"kind": "string", "encoding": "utf32", "end": "null_padded",
+                      "storage": {"kind": "array", "shape": [3], "of": le}}),
+        ("raw", 32, {"kind": "string", "encoding": None, "end": "null_padded", "storage": four}),
+        ("dt", 36, {"kind": "duration", "unit": "ms", "count": 10, "storage": four}),
+    ]
+    struct = {"kind": "struct", "size": 40, "members": [{"name": n, "offset": o, "type": t} for n, o, t in types]}
     doc = document(stored_type=struct)
     jsonschema.validate(doc, SCHEMA)
     u32, f32 = IntType(32, False, "little"), FloatType("binary32", "big")
@@ -377,6 +377,31 @@ def test_refuses_an_integer_of_no_bits():
 def test_refuses_a_time_of_no_count():
     t = {"kind": "instant", "unit": "s", "count": 0, "storage": {"kind": "bytes", "size": 8}}
     refused(ValueError, r"stored_type\.count: 0 is below 1", document(stored_type=t))
+
+
+def test_refuses_an_unknown_float_format():
+    t = {"kind": "float", "format": "binary128", "order": "big"}
+    refused(ValueError, r"stored_type\.format: 'binary128' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_unknown_time_unit():
+    t = {"kind": "duration", "unit": "fortnight", "count": 1, "storage": {"kind": "bytes", "size": 8}}
+    refused(ValueError, r"stored_type\.unit: 'fortnight' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_array_type_of_no_axes():
+    t = {"kind": "array", "shape": [], "of": {"kind": "bytes", "size": 1}}
+    refused(ValueError, r"stored_type\.shape: an array of no axes", document(stored_type=t))
+
+
+def test_refuses_a_struct_member_missing_its_offset():
+    t = {"kind": "struct", "size": 1, "members": [{"name": "a", "type": {"kind": "bytes", "size": 1}}]}
+    refused(ValueError, r"stored_type\.members\[0\]: missing offset", document(stored_type=t))
+
+
+def test_refuses_a_signedness_that_is_not_a_boolean():
+    t = {"kind": "int", "bits": 8, "signed": 1, "order": None}
+    refused(TypeError, r"stored_type\.signed: expected", document(stored_type=t))
 
 
 def test_refuses_a_value_of_another_type():

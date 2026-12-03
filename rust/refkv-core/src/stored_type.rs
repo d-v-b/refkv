@@ -6,6 +6,9 @@
 
 use serde_json::{Value as J, json};
 
+/// The units of an instant or a duration, NumPy's datetime units.
+pub const UNITS: &[&str] = &["Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"];
+
 /// The order of a multi-byte number's bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Order {
@@ -94,7 +97,9 @@ pub struct Member {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StoredType {
-    /// an integer of `bits` bits, two's complement where `signed`; `order` for more than 8 bits
+    /// an integer of `bits` bits, two's complement where `signed`; `order` for more than 8 bits of
+    /// whole bytes (one not of whole bytes packs most significant bit first, as the description's
+    /// `item_bits` say)
     Int { bits: u64, signed: bool, order: Option<Order> },
     /// a floating-point number; `order` always (each format has more than 8 bits)
     Float { format: FloatFormat, order: Order },
@@ -194,17 +199,21 @@ impl StoredType {
 
     /// The problem, if any, with the type (spec/stored-array.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>): an
-    /// integer of no bits, or of more than 8 bits without a byte order or of 8 or fewer with one;
-    /// a structure whose member passes its end; an array of no axes; a logical type over a
-    /// storage it does not take.
+    /// integer of no bits, or of more than 8 bits of whole bytes without a byte order, or of any
+    /// other with one; a structure with two members of one name, or whose member passes its end;
+    /// an array of no axes; a logical type over a storage it does not take, or a time of no count
+    /// or of a unit not NumPy's.
     pub fn problem(&self) -> Option<String> {
         match self {
             StoredType::Int { bits: 0, .. } => Some("an integer of no bits".into()),
-            StoredType::Int { bits, order, .. } if (*bits > 8) != order.is_some() => {
+            StoredType::Int { bits, order, .. } if (*bits > 8 && bits % 8 == 0) != order.is_some() => {
                 Some(format!("an integer of {bits} bits {} a byte order", if order.is_some() { "with" } else { "without" }))
             }
             StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Bytes { .. } => None,
-            StoredType::Struct { size, members } => members.iter().find_map(|m| {
+            StoredType::Struct { size, members } => members.iter().enumerate().find_map(|(k, m)| {
+                if members[..k].iter().any(|x| x.name == m.name) {
+                    return Some(format!("two members named {:?}", m.name));
+                }
                 let end = m.of.bits().map(|b| b.div_ceil(8)).and_then(|b| b.checked_add(m.offset));
                 if end.is_none_or(|e| e > *size) {
                     return Some(format!("its member {:?} passes its {size} bytes", m.name));
@@ -225,11 +234,15 @@ impl StoredType {
                     (Logical::String { encoding: Some(Encoding::Utf32), .. }, StoredType::Array { shape, of }) => {
                         shape.len() == 1 && matches!(**of, StoredType::Int { bits: 32, signed: false, .. })
                     }
-                    (Logical::Instant { count, .. } | Logical::Duration { count, .. }, StoredType::Int { bits: 64, signed: true, .. }) => *count > 0,
+                    (Logical::Instant { count, unit } | Logical::Duration { count, unit }, StoredType::Int { bits: 64, signed: true, .. }) => {
+                        *count > 0 && UNITS.contains(&unit.as_str())
+                    }
                     _ => false,
                 };
                 if !takes {
-                    return Some(format!("a {} over {}", self.to_json()["kind"].as_str().unwrap_or(""), storage.to_json()["kind"].as_str().unwrap_or("")));
+                    let kind = self.to_json()["kind"].as_str().unwrap_or("").to_string();
+                    let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+                    return Some(format!("{article} {kind} over {}", storage.to_json()["kind"].as_str().unwrap_or("")));
                 }
                 storage.problem()
             }
@@ -264,7 +277,8 @@ mod tests {
             Member { name: "raw".into(), offset: 32, of: StoredType::Bytes { size: 8 } },
         ] };
         let cases: Vec<(StoredType, Option<u64>, u64, Option<Order>)> = vec![
-            (int(12, false, le), Some(12), 1, le),
+            (int(12, false, None), Some(12), 1, None),
+            (int(16, false, le), Some(16), 1, le),
             (int(4, true, None), Some(4), 1, None),
             (f32.clone(), Some(32), 1, Some(Order::Big)),
             (StoredType::Bytes { size: 3 }, Some(24), 1, None),
@@ -320,6 +334,22 @@ mod tests {
 
     #[test]
     fn a_time_of_no_count_is_a_problem() {
-        assert_eq!(over(Logical::Instant { unit: "s".into(), count: 0 }, int(64, true, Some(Order::Little))).problem().unwrap(), "a instant over int");
+        assert_eq!(over(Logical::Instant { unit: "s".into(), count: 0 }, int(64, true, Some(Order::Little))).problem().unwrap(), "an instant over int");
+    }
+
+    #[test]
+    fn a_time_of_a_unit_not_numpys_is_a_problem() {
+        assert_eq!(over(Logical::Duration { unit: "fortnight".into(), count: 1 }, int(64, true, Some(Order::Little))).problem().unwrap(), "a duration over int");
+    }
+
+    #[test]
+    fn an_integer_not_of_whole_bytes_with_a_byte_order_is_a_problem() {
+        assert_eq!(int(12, false, Some(Order::Little)).problem().unwrap(), "an integer of 12 bits with a byte order");
+    }
+
+    #[test]
+    fn two_members_of_one_name_are_a_problem() {
+        let byte = |offset| Member { name: "a".into(), offset, of: int(8, false, None) };
+        assert_eq!(StoredType::Struct { size: 2, members: vec![byte(0), byte(1)] }.problem().unwrap(), "two members named \"a\"");
     }
 }
