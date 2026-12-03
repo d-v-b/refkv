@@ -689,7 +689,7 @@ A store's source is a listing of objects, not one byte stream
 `store`, or `both` when it has a file form too, and the generated classes follow:
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
-In the core, and in place of
+In the core, and for kind `store` in place of
 [§5.2](#52-the-rust-core)'s `formats::File` and its `Convention`, add:
 
 - a type implementing `StoreParser` (`rust/refkv-core/src/parse/store.rs`: `step`, `feed`,

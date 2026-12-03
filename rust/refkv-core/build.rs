@@ -6,7 +6,7 @@
 //! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile, from its
 //!   directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
 //! - `projections.rs`, included by src/project/mod.rs: `pub mod <m>` for every profile with a
-//!   projection module, src/formats/<m>/project.rs;
+//!   projection module, src/formats/<m>/project.rs, which every profile that a run reads has;
 //! - `formats.rs`, included by src/run/mod.rs: `Format`, one variant per file profile (kind `file` or
 //!   `both`), each with its module's `Profile`, the format (`crate::formats::File`), and its
 //!   projection's `Convention`, refkv's convention of it (`crate::layouts::Convention`), and the
@@ -260,6 +260,9 @@ fn main() {
         let projection = src.join("formats").join(&m).join("project.rs");
         if projection.is_file() {
             writeln!(projections, "#[path = {}]\npub mod {m};", lit(&projection)).unwrap();
+        } else {
+            let written = e.kind == "file" || e.kind == "both" || e.store_run.is_some();
+            assert!(!written, "the profile {} has no projection src/formats/{m}/project.rs, which holds refkv's convention of it", e.name);
         }
     }
 
