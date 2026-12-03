@@ -20,12 +20,14 @@ use crate::error::Error;
 
 use super::{contiguous, Copied};
 use crate::ir::Ir;
+use crate::formats::npy::check_presented;
 use crate::formats::npy::description::{Description, Own, PresentedArray};
 use crate::formats::npy::header::{self, Dtype, Header};
-use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL};
+use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL, SOURCE_NODE};
 use crate::ir::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 /// The most bytes of a chunk (formats/npy/spec.md §8.4
@@ -185,10 +187,30 @@ pub struct Plan {
     arrays: Vec<(Presented, Cut)>,
 }
 
-/// refkv's plan of the file the description describes, with `chunking`'s copy threshold.
+/// The source metadata as refkv presents it: the description's, but for a `.npz` member whose
+/// array would be at `refkv_source`, where refkv puts the source's bytes, and which is therefore
+/// not presented, whatever else it is (its reason is `reserved`, and it has no header:
+/// formats/npy/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>).
+fn own(description: &Description) -> Cow<'_, Own> {
+    let Own::Npz { members } = &description.own else { return Cow::Borrowed(&description.own) };
+    let Some(k) = members.iter().position(|m| m.name.strip_suffix(".npy") == Some(SOURCE_NODE)) else {
+        return Cow::Borrowed(&description.own);
+    };
+    // one member at most: no two have the same name
+    let mut members = members.clone();
+    let m = &mut members[k];
+    (m.path, m.reason, m.header) = (None, Some("reserved"), None);
+    Cow::Owned(Own::Npz { members })
+}
+
+/// refkv's plan of the file the description describes, with `chunking`'s copy threshold: of every
+/// array but one at `refkv_source` (`own`). An archive of no other is rejected.
 pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    if let Own::Npz { members } = own(description).as_ref() {
+        check_presented(members)?;
+    }
     let described = Described::of(ir);
-    let arrays = description.arrays.iter().map(|a| {
+    let arrays = description.arrays.iter().filter(|a| a.path != SOURCE_NODE).map(|a| {
         let a = presented(ir, &described, a)?;
         let c = cut(&a, chunking.copy_threshold)?;
         Ok((a, c))
@@ -236,8 +258,9 @@ fn array_doc(a: &Presented, c: &Cut) -> J {
 pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let (arrays, cuts): (Vec<Presented>, Vec<Cut>) = plan.arrays.into_iter().unzip();
     let mut out = Out::new(url);
-    let own = serde_json::to_value(&description.own).map_err(Error::internal)?;
-    out.json("zarr.json", &declared_group(Map::new(), "npy", Some(url), Some(own)));
+    let own = own(description);
+    let metadata = serde_json::to_value(&own).map_err(Error::internal)?;
+    out.json("zarr.json", &declared_group(Map::new(), "npy", Some(url), Some(metadata)));
     let mut summary = Vec::new();
     for (a, c) in arrays.iter().zip(&cuts) {
         let path = &a.path;
@@ -259,11 +282,11 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     }
     let mut out = refs.out;
     let mut unpresented: BTreeMap<&str, u64> = BTreeMap::new();
-    if let Own::Npz { members } = &description.own {
+    if let Own::Npz { members } = own.as_ref() {
         for r in members.iter().filter_map(|m| m.reason) {
             *unpresented.entry(r).or_default() += 1;
         }
     }
-    out.summary = json!({"kind": description.own.kind(), "arrays": summary, "unpresented": unpresented});
+    out.summary = json!({"kind": own.kind(), "arrays": summary, "unpresented": unpresented});
     Ok(out)
 }

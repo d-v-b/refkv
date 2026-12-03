@@ -350,10 +350,20 @@ fn member_path(name: &str) -> Result<String, &'static str> {
     if k.is_empty() || k.contains('/') || k == "." || k == ".." || k.starts_with("__") || k == "zarr.json" {
         return Err("name");
     }
-    if k == crate::out::SOURCE_NODE {
-        return Err("reserved");
-    }
     Ok(k.to_string())
+}
+
+/// The check that a `.npz` archive has a presented member, one with a path, which names each
+/// other's reason (formats/npy/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the parser's, of
+/// the members as the source has them, and refkv's plan's, of those it presents.
+pub(crate) fn check_presented(members: &[description::Member]) -> crate::error::Res<()> {
+    let count = members.iter().filter(|m| m.path.is_some()).count();
+    let reasons: Vec<String> = members.iter().filter_map(|m| {
+        let short: String = m.name.chars().take(200).collect();
+        m.reason.map(|r| format!("{short} ({r})"))
+    }).collect();
+    rules::of("npy").check("arrays", rules::env([("count", num(count as f64)), ("reasons", text(&reasons.join(", ")))]))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -570,7 +580,6 @@ impl Npy {
             let raw = zip::Records { tail: &self.tail, cd: &self.cd, record: self.record.as_deref(), locator: self.locator.as_deref() };
             zip::emit_records(&mut self.ir, self.size, &self.end, &self.entries, &raw)?;
             let mut members = Vec::new();
-            let mut reasons = Vec::new();
             for (i, (m, e)) in self.members.iter().zip(&self.entries).enumerate() {
                 let name = self.fed.get(e.lho + 30, e.local_nn).map(<[u8]>::to_vec);
                 let s = zip::emit_local(&mut self.ir, i as u64, e, name.as_deref())?;
@@ -609,17 +618,12 @@ impl Npy {
                         j.path = Some(p.clone());
                         arrays.push(m.array.as_ref().unwrap().entry(p, key, (e.method == 8).then_some(e)));
                     }
-                    (_, r) => {
-                        let r = r.unwrap_or("header");
-                        j.reason = Some(r);
-                        let short: String = e.name.chars().take(200).collect();
-                        reasons.push(format!("{short} ({r})"));
-                    }
+                    (_, r) => j.reason = Some(r.unwrap_or("header")),
                 }
                 j.header = m.array.as_ref().and_then(Array::header_json);
                 members.push(j);
             }
-            self.rules.check("arrays", rules::env([("count", num(arrays.len() as f64)), ("reasons", text(&reasons.join(", ")))]))?;
+            check_presented(&members)?;
             Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
