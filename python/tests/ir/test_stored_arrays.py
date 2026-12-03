@@ -298,12 +298,19 @@ def h5_name(b: bytes) -> str:
 
 def same_declarations(t: StoredType, tid: h5py.h5t.TypeID, at: str) -> None:
     """What a NumPy dtype does not hold, checked against the HDF5 library's datatype `tid`, by its
-    class, so that a declaration the IR drops shows, at any depth: an enumeration is an `enum` of
-    its members, a `bool` where it is one byte of exactly FALSE = 0 and TRUE = 1, or its integer
-    where two of its names read alike; a fixed-length string is a `string` of its character set
-    and padding."""
+    class, so that a declaration the IR drops or adds shows, at any depth: an integer or a bitfield
+    is an `int`, a float a `float`, an opaque type `bytes`; an enumeration is an `enum` of its
+    members, a `bool` where it is one byte of exactly FALSE = 0 and TRUE = 1, or its integer where
+    two of its names read alike; a fixed-length string is a `string` of its character set and
+    padding."""
     cls = tid.get_class()
-    if cls == h5py.h5t.ENUM:
+    if cls in (h5py.h5t.INTEGER, h5py.h5t.BITFIELD):
+        assert isinstance(t, IntType), at
+    elif cls == h5py.h5t.FLOAT:
+        assert isinstance(t, FloatType), at
+    elif cls == h5py.h5t.OPAQUE:
+        assert isinstance(t, BytesType), at
+    elif cls == h5py.h5t.ENUM:
         names = [h5_name(tid.get_member_name(i)) for i in range(tid.get_nmembers())]
         members = tuple(EnumMember(n, tid.get_member_value(i)) for i, n in enumerate(names))
         if len(set(names)) < len(names):
@@ -327,6 +334,8 @@ def same_declarations(t: StoredType, tid: h5py.h5t.TypeID, at: str) -> None:
     elif cls == h5py.h5t.ARRAY:
         assert isinstance(t, ArrayType), at
         same_declarations(t.of, tid.get_super(), at)
+    else:
+        raise AssertionError(f"{at}: a datatype of class {cls} with a stored type")
 
 
 @pytest.mark.parametrize("path", HDF5, ids=[p.name for p in HDF5])
