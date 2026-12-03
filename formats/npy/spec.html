@@ -1060,7 +1060,7 @@ in its bytes, which the hierarchy references at <code class="docutils literal no
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
 <td><p><a class="reference internal" href="#type-npyheader"><code class="docutils literal notranslate"><span class="pre">NpyHeader</span></code></a></p></td>
 <td><p>when it was read</p></td>
-<td><p>its header: a stored or deflated <code class="docutils literal notranslate"><span class="pre">.npy</span></code> member whose header is <a class="reference internal" href="#the-npy-format">§2</a>’s, presented or not</p></td>
+<td><p>its header: a stored or deflated <code class="docutils literal notranslate"><span class="pre">.npy</span></code> member whose header is <a class="reference internal" href="#the-npy-format">§2</a>’s, presented or not, but for a <code class="docutils literal notranslate"><span class="pre">reserved</span></code> one, which has none</p></td>
 </tr>
 </tbody>
 </table>
@@ -1211,7 +1211,9 @@ or a header that ends past byte 2^20 of its stream, <code class="docutils litera
 inflates no more of a member than that to read its header); and a deflated member’s data
 that does not end its stream, <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">+</span> <span class="pre">n</span> <span class="pre">+</span> <span class="pre">B</span> <span class="pre">=</span> <span class="pre">us</span></code> (<code class="docutils literal notranslate"><span class="pre">size</span></code>). A member that is neither stored nor deflated is not read (<code class="docutils literal notranslate"><span class="pre">method</span></code>).</p></li>
 <li><p><strong>Arrays:</strong> at least one member is presented; otherwise the input is rejected, with each
-member’s reason: <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">member</span> <span class="pre">can</span> <span class="pre">be</span> <span class="pre">presented:</span> <span class="pre">a.npy</span> <span class="pre">(method),</span> <span class="pre">b.txt</span> <span class="pre">(not_npy)</span></code>.</p></li>
+member’s reason: <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">member</span> <span class="pre">can</span> <span class="pre">be</span> <span class="pre">presented:</span> <span class="pre">a.npy</span> <span class="pre">(method),</span> <span class="pre">b.txt</span> <span class="pre">(not_npy)</span></code>. The parser
+checks this without the reason <code class="docutils literal notranslate"><span class="pre">reserved</span></code>, which is an output’s of this convention
+(<a class="reference internal" href="#the-description">§8.6</a>), and refkv’s plan checks it with that reason.</p></li>
 </ul>
 </section>
 <section id="chunks">
@@ -1331,10 +1333,10 @@ types, codecs or chunks. It is a JSON object with two members:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">own</span></code></p></td>
-<td><p>the root’s source metadata (<a class="reference internal" href="#the-root">§5.1</a>)</p></td>
+<td><p>the root’s source metadata (<a class="reference internal" href="#the-root">§5.1</a>), but for a member <code class="docutils literal notranslate"><span class="pre">refkv_source.npy</span></code> (below)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">arrays</span></code></p></td>
-<td><p>the arrays the profile presents, in the output’s order: a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s one, or a <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archive’s presented members in its central directory’s order</p></td>
+<td><p>the arrays the profile presents, and one at <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (below), in the output’s order: a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s one, or a <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archive’s presented members in its central directory’s order</p></td>
 </tr>
 </tbody>
 </table>
@@ -1376,9 +1378,13 @@ as <code class="docutils literal notranslate"><span class="pre">S&lt;n&gt;</span
 (<a class="reference internal" href="../../spec/stored-array.html#the-grid"><span class="std std-ref">spec/stored-array.md §2.3</span></a>): its data is the <code class="docutils literal notranslate"><span class="pre">data</span></code> element
 beside its header.</p>
 <p>The parser still decides which members are presented and at which path
-(<a class="reference internal" href="#the-archive">§8.3</a>), and gives the <code class="docutils literal notranslate"><span class="pre">data</span></code> element a form that names its data type
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md">formats/npy/source-model.md</a>): both are in the IR and the
-source metadata as before.</p>
+(<a class="reference internal" href="#the-archive">§8.3</a>), but for a member <code class="docutils literal notranslate"><span class="pre">refkv_source.npy</span></code>, which it reads as any other: where
+its array can be presented, <code class="docutils literal notranslate"><span class="pre">own</span></code> gives its path and <code class="docutils literal notranslate"><span class="pre">arrays</span></code> has it. The profile’s projection
+leaves that array out, and gives the member the reason <code class="docutils literal notranslate"><span class="pre">reserved</span></code> and no header, whatever <code class="docutils literal notranslate"><span class="pre">own</span></code>
+says of it. Another projection that declares this convention does the same. One that does not,
+and writes references under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, may put the array elsewhere. <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md">source-model.md</a> and
+<a class="reference internal" href="stored-arrays.html"><span class="std std-doc">stored-arrays.md</span></a> call an array presented when the parser’s <code class="docutils literal notranslate"><span class="pre">arrays</span></code> has it, so
+that one among them.</p>
 </section>
 </section>
 </section>

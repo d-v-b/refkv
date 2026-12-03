@@ -2310,7 +2310,9 @@ array (a <code class="docutils literal notranslate"><span class="pre">datatype</
 </section>
 <section id="numpy-stored-arrays">
 <h3>NumPy: stored arrays<a class="headerlink" href="#numpy-stored-arrays" title="Link to this heading">¶</a></h3>
-<p>What the NumPy parser describes as stored arrays (<a class="reference internal" href="#"><span class="std std-doc">stored-array.md</span></a>), part of <a class="reference internal" href="../formats/npy/spec.html"><span class="std std-doc">the NumPy profile</span></a>.</p>
+<p>What the NumPy parser describes as stored arrays (<a class="reference internal" href="#"><span class="std std-doc">stored-array.md</span></a>), part of <a class="reference internal" href="../formats/npy/spec.html"><span class="std std-doc">the NumPy profile</span></a>.
+An array is presented here when the parser’s <code class="docutils literal notranslate"><span class="pre">arrays</span></code> has it
+(<a class="reference internal" href="../formats/npy/spec.html#the-description"><span class="std std-ref">spec.md §8.6</span></a>), which includes one at <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
 <p>A <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s array, and each stored
 (method 0) or deflated (method 8) <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s whose header was read, is a stored array, keyed by
 its <code class="docutils literal notranslate"><span class="pre">header</span></code> element, with no index; that element is its one declaration (its <code class="docutils literal notranslate"><span class="pre">descr</span></code>,
