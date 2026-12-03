@@ -363,8 +363,8 @@ class Parsed:
         `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
         the transform its form names decodes; for a unit whose element is itself derived; for an
         alias whose target holds no bytes of its own (a struct) or whose extent is not within its
-        target's; for a member of an element in no run; and for a key that names no object the run
-        listed."""
+        target's; for a member of an element in no run, or past its run's count; for a range not within
+        the element's extent; and for a key that names no object the run listed."""
         if unit.ranges is not None:
             return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
         if unit.element is None:
@@ -387,10 +387,17 @@ class Parsed:
             start, length = self._ir.extent(i)
             text = self._ir.form(i)
         if unit.member is not None:
-            start += unit.member * self._run_stride(i)
+            count, stride = self._run_of(i)
+            if not 0 <= unit.member < count:
+                raise ValueError(f"the unit at {unit.coords} is in member {unit.member} of a run of {count}")
+            start += unit.member * stride
         source = self.source_of(i)
         if unit.range is not None:
-            return Value((Ref(self, source, start + unit.range[0], unit.range[1]),))
+            offset, n = unit.range
+            if offset < 0 or n < 0 or offset + n > length:
+                raise ValueError(f"the unit at {unit.coords} is the range {unit.range} of {path!r}, which is not "
+                                 f"within its {length} bytes")
+            return Value((Ref(self, source, start + offset, n),))
         return self._recipe(path, source, start, length, None if text is None else json.loads(text))
 
     @functools.cached_property
@@ -407,12 +414,12 @@ class Parsed:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
         return k
 
-    def _run_stride(self, i: int) -> int:
-        """The stride of the run whose subtree holds element `i`: its members' distance apart."""
+    def _run_of(self, i: int) -> tuple[int, int]:
+        """The member count and stride of the run whose subtree holds element `i`."""
         at = i
         while at >= 0:
             if (run := self._ir.run(at)) is not None:
-                return run[1]
+                return run
             at = self._ir.parent(at)
         raise ValueError(f"{self._ir.path(i)!r} is in no run, so no member of one holds it")
 

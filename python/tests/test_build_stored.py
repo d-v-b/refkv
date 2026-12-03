@@ -294,6 +294,21 @@ def test_unit_refuses_a_member_of_an_element_in_no_run():
             parsed.unit(dataclasses.replace(u, member=1))
 
 
+def test_unit_refuses_a_member_past_its_runs_count():
+    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+        u = units_of(parsed)[0]
+        with pytest.raises(ValueError, match="is in member 4 of a run of 4"):
+            parsed.unit(dataclasses.replace(u, member=4))
+
+
+def test_unit_refuses_a_range_past_its_elements_extent():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        [u] = units_of(parsed)
+        length = parsed.ir.extent(cast("int", u.element))[1]
+        with pytest.raises(ValueError, match=f"which is not within its {length} bytes"):
+            parsed.unit(dataclasses.replace(u, range=(1, length)))
+
+
 def test_unit_refuses_a_range_of_an_object_the_run_did_not_list():
     with read(paths.of("zarr2").fixtures / "zarr2_codecs") as parsed, \
             pytest.raises(ValueError, match=r"the object 'nothing/0\.0' is not among the sources"):
