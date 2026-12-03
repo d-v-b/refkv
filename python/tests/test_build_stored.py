@@ -193,7 +193,8 @@ def test_a_unit_is_the_bytes_that_hold_it():
     a FITS heap, a range of a struct (astropy), MP4 video samples, aliases among them, one past its
     target's extent (ffmpeg), a DICOM frame's fragments, ranges of the file (pydicom), and a Zarr v2
     chunk, an object of a store (the file). A row of an element alone, a
-    data element or an alias, is what `Parsed.reference` gives it, its recipe applied."""
+    data element or an alias within its target's extent, is what `Parsed.reference` gives it, its
+    recipe applied."""
     seen: dict[str, int] = {}
     for name in ("dicom_explicit_signed16_frames.dcm", "dicom_rgb_planar.dcm"):
         path = paths.of("dicom").fixtures / name
@@ -264,7 +265,8 @@ def test_a_unit_is_the_bytes_that_hold_it():
                 if u.element is not None and u.member is None and u.range is None:
                     assert parsed.unit(u) == parsed.reference(u.element), (path.name, u)
                     seen[Kind(parsed.ir.kind(u.element)).name] = 1
-    assert {"ALIAS", "DATA"} <= seen.keys(), seen
+    assert {"run member", "run member and range", "struct", "range of a struct", "an alias past its target",
+            "ranges of the file", "ranges of a store's object", "ALIAS", "DATA"} <= seen.keys(), seen
     assert all(count > 0 for count in seen.values()), seen
 
 
@@ -322,6 +324,24 @@ def test_unit_refuses_a_range_past_its_elements_extent():
         length = parsed.ir.extent(cast("int", u.element))[1]
         with pytest.raises(ValueError, match=f"which is not within its {length} bytes"):
             parsed.unit(dataclasses.replace(u, range=(1, length)))
+
+
+def test_unit_refuses_an_alias_with_no_extent_of_its_own():
+    with read(paths.of("tiff").fixtures / "edge_pointer_list.tif") as parsed:
+        alias = parsed.ir.index("ifds/0/ifd_50001/70")
+        with pytest.raises(ValueError, match="an alias of 'ifds/1' with no extent of its own"):
+            parsed.unit(Unit((0,), alias, None, None, None, None, None))
+
+
+def test_unit_refuses_an_element_past_its_sources_size():
+    """The IR's check bounds every extent but an alias's: a source shorter than an alias's extent
+    is refused."""
+    with read(paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov") as parsed:
+        alias = parsed.ir.index("samples/0/10")
+        start, length = parsed.ir.extent(alias)
+        parsed.sources = (dataclasses.replace(parsed.sources[0], size=start + length - 1),)
+        with pytest.raises(ValueError, match=f"which is not within the {start + length - 1} bytes of its source"):
+            parsed.unit(Unit((0,), alias, None, None, None, None, None))
 
 
 def test_unit_refuses_a_range_of_an_object_the_run_did_not_list():

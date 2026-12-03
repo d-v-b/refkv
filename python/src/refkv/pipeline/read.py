@@ -297,7 +297,8 @@ class Parsed:
         """The value that reads element `i`'s bytes (or its data member `member`'s) as the profile
         reads them: a `Ref` of the source that holds them, or the parts of its form's recipe, a
         shared string as `Shared`. An alias is read by its own extent, which lies within its
-        target's. `member` is a struct's data member (`members`), not the member of a run a row of the
+        target's: an alias whose extent reaches past its target's is refused, though `unit` reads it.
+        `member` is a struct's data member (`members`), not the member of a run a row of the
         chunk map names (`unit` places those). ValueError for an element that holds no bytes of a
         source, or a chunk whose form skips a filter."""
         i = self._element(i)
@@ -363,7 +364,9 @@ class Parsed:
         `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
         the transform its form names decodes; for a unit whose element is itself derived; for a
         member of an element in no run, or past its run's count; for a range not within the element's
-        extent; and for a key that names no object the run listed."""
+        extent; for an alias with no extent of its own (one that names its target alone); for an
+        element whose bytes reach past its source's size; and for a key that names no object the run
+        listed."""
         if unit.ranges is not None:
             return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
         if unit.element is None:
@@ -379,15 +382,27 @@ class Parsed:
             raise ValueError(f"the unit at {unit.coords} is {path!r}, derived: its bytes are what the transform its "
                              "form names decodes `encoded` to, which no range of a source holds")
         start, length = self._ir.extent(i)
-        # an alias by its own extent (design/IR.md §1 does not hold it within its target's), and its
-        # own form, else its target's
-        text = self._ir.form(i) or (self._ir.form(self._target(i)) if self._ir.kind(i) == ALIAS else None)
+        text = self._ir.form(i)
+        if self._ir.kind(i) == ALIAS:
+            # by its own extent, which design/IR.md §1
+            # <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements> does not hold within
+            # its target's, in its target's source, and its own form, else its target's; `Ir::alias`
+            # gives no extent, and the aliases `finish` makes of overlapping leaves are in space 0 with them
+            t = self._target(i)
+            if length == 0:
+                raise ValueError(f"the unit at {unit.coords} is {path!r}, an alias of {self._ir.path(t)!r} with no "
+                                 "extent of its own")
+            text = text or self._ir.form(t)
         if unit.member is not None:
             count, stride = self._run_of(i)
             if not 0 <= unit.member < count:
                 raise ValueError(f"the unit at {unit.coords} is in member {unit.member} of a run of {count}")
             start += unit.member * stride
         source = self.source_of(i)
+        # the IR's check bounds every extent but an alias's
+        if (size := self.sources[source].size) is not None and start + length > size:
+            raise ValueError(f"the unit at {unit.coords} is {path!r}, at [{start}, {start + length}), which is not "
+                             f"within the {size} bytes of its source")
         if unit.range is not None:
             offset, n = unit.range
             if offset < 0 or n < 0 or offset + n > length:
