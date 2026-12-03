@@ -386,6 +386,7 @@ fn structure(rules: &Rules, fields: &[Lit]) -> crate::error::Res<StoredType> {
         return Err(Error::rejected("a structure with no fields"));
     }
     let mut members: Vec<Member> = Vec::new();
+    let mut names: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let (mut item, mut order): (u64, Option<Order>) = (0, None);
     for f in fields {
         let Lit::Tuple(parts) = f else { return Err(Error::rejected(format!("the field {} is not a tuple", f.repr()))) };
@@ -398,7 +399,7 @@ fn structure(rules: &Rules, fields: &[Lit]) -> crate::error::Res<StoredType> {
         if name.is_empty() {
             return Err(Error::rejected("a padding field"));
         }
-        if members.iter().any(|m| &m.name == name) {
+        if !names.insert(name) {
             return Err(Error::rejected(format!("two fields named {name:?}")));
         }
         let t = match d {
@@ -442,6 +443,7 @@ fn layout_type(descr: &Lit) -> Option<StoredType> {
         },
         Lit::List(fields) => {
             let (mut members, mut offset): (Vec<Member>, u64) = (Vec::new(), 0);
+            let mut names: std::collections::HashSet<&str> = std::collections::HashSet::new();
             for f in fields {
                 let Lit::Tuple(parts) = f else { return None };
                 let (name, d, shape) = match &parts[..] {
@@ -469,7 +471,7 @@ fn layout_type(descr: &Lit) -> Option<StoredType> {
                     return None;
                 }
                 if !name.is_empty() {
-                    if members.iter().any(|m| &m.name == name) {
+                    if !names.insert(name) {
                         return None;
                     }
                     members.push(Member { name: name.clone(), offset, of: t });

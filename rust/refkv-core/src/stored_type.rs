@@ -210,16 +210,19 @@ impl StoredType {
                 Some(format!("an integer of {bits} bits {} a byte order", if order.is_some() { "with" } else { "without" }))
             }
             StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Bytes { .. } => None,
-            StoredType::Struct { size, members } => members.iter().enumerate().find_map(|(k, m)| {
-                if members[..k].iter().any(|x| x.name == m.name) {
-                    return Some(format!("two members named {:?}", m.name));
-                }
-                let end = m.of.bits().map(|b| b.div_ceil(8)).and_then(|b| b.checked_add(m.offset));
-                if end.is_none_or(|e| e > *size) {
-                    return Some(format!("its member {:?} passes its {size} bytes", m.name));
-                }
-                m.of.problem().map(|p| format!("its member {:?}: {p}", m.name))
-            }),
+            StoredType::Struct { size, members } => {
+                let mut names = std::collections::HashSet::new();
+                members.iter().find_map(|m| {
+                    if !names.insert(m.name.as_str()) {
+                        return Some(format!("two members named {:?}", m.name));
+                    }
+                    let end = m.of.bits().map(|b| b.div_ceil(8)).and_then(|b| b.checked_add(m.offset));
+                    if end.is_none_or(|e| e > *size) {
+                        return Some(format!("its member {:?} passes its {size} bytes", m.name));
+                    }
+                    m.of.problem().map(|p| format!("its member {:?}: {p}", m.name))
+                })
+            }
             StoredType::Array { shape, of } => {
                 if shape.is_empty() {
                     return Some("an array of no axes".into());

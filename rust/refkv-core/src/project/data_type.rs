@@ -52,7 +52,7 @@ pub fn of(t: &StoredType) -> Res<Dtype> {
                     }
                     order = Some(o);
                 }
-                at += d.item;
+                at = at.checked_add(d.item).ok_or_else(|| Error::rejected("a structure past 2^64 bytes"))?;
                 fields.push(json!({"name": m.name, "data_type": d.zarr}));
                 fill.insert(m.name.clone(), d.fill);
             }
