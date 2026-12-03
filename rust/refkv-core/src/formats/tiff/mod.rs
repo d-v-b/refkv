@@ -28,7 +28,6 @@
 
 use crate::error::Error;
 
-use crate::expr::V;
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
@@ -44,7 +43,6 @@ use description::{Description, MmEntry};
 pub(crate) mod stored;
 mod describe;
 pub mod description;
-pub mod plan;
 pub mod set;
 pub mod refine;
 
@@ -68,15 +66,8 @@ fn is_table(tag: u16) -> bool {
 
 /// The largest integer a binary64 holds exactly, 2^53 − 1.
 pub(crate) const MAX_SAFE: u64 = (1 << 53) - 1;
-/// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
-const MAX_JOINED_BYTES: u128 = 1 << 20;
-const MAX_JOINED_STRIPS: u128 = 1 << 10;
-/// The most decoded bytes of a shard of compressed strips (formats/tiff/spec.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
-const MAX_SHARD_BYTES: u128 = 1 << 30;
 
-fn is_used(tag: u16) -> bool {
+pub(crate) fn is_used(tag: u16) -> bool {
     is_table(tag) && tag != 270 && tag != 330
 }
 
@@ -255,7 +246,7 @@ struct Family {
 /// A Micro-Manager stack file's own header (formats/tiff/spec.md §7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>), as
 /// the description holds it.
-type Mm = description::MicroManager;
+pub(crate) type Mm = description::MicroManager;
 
 impl Mm {
     /// The planes its summary says the stack has.
@@ -269,13 +260,13 @@ impl Mm {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>): what IFD 0's
 /// ImageDescription says of its planes.
 #[derive(Clone)]
-struct ImageJ {
-    images: u64,
+pub(crate) struct ImageJ {
+    pub(crate) images: u64,
     /// frames, channels, slices
-    sizes: (u64, u64, u64),
+    pub(crate) sizes: (u64, u64, u64),
     /// of a stack in one IFD, the bytes of a plane: strip `j` of plane `p` is IFD 0's strip `j`
     /// shifted by `p × plane_bytes`; None when the planes are the main-chain IFDs
-    plane_bytes: Option<u64>,
+    pub(crate) plane_bytes: Option<u64>,
 }
 
 /// The `images`, `frames`, `channels` and `slices` of an ImageJ description (formats/tiff/spec.md
@@ -426,7 +417,7 @@ pub struct Tiff {
 /// The bytes of a row of `w` pixels of `samples` samples of `bits` bits each, which a row of packed
 /// samples rounds up to a whole byte (formats/tiff/spec.md §4.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
-fn row_size(w: u64, bits: u64, samples: u64) -> u128 {
+pub(crate) fn row_size(w: u64, bits: u64, samples: u64) -> u128 {
     // at most u64::MAX, so that a row times a count of rows still fits in u128: a row of more
     // bytes is more than any check allows
     (w as u128).saturating_mul(bits as u128).saturating_mul(samples as u128).div_ceil(8).min(u64::MAX as u128)
@@ -436,7 +427,7 @@ fn row_size(w: u64, bits: u64, samples: u64) -> u128 {
 /// row (formats/tiff/spec.md §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>):
 /// `rows` rows a strip (at least 1), but the last strip of each sample plane, which holds the
 /// rest of the image's `h` rows (none, for an image of no rows).
-fn strips_hold_their_rows(counts: &[u64], h: u64, rows: u64, row: u128) -> bool {
+pub(crate) fn strips_hold_their_rows(counts: &[u64], h: u64, rows: u64, row: u128) -> bool {
     let rows = rows.max(1);
     let strips = h.div_ceil(rows).max(1);
     let last = h - rows * (strips - 1);
@@ -453,12 +444,6 @@ pub fn eer_bits(compression: u64, tag: impl Fn(u16, u64) -> u64) -> (u64, u64, u
         65001 => (7, 2, 2),
         _ => (tag(65007, 7), tag(65008, 2), tag(65009, 2)),
     }
-}
-
-/// Whether a compression is EER's (formats/tiff/spec.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
-fn is_eer(compression: u64) -> bool {
-    matches!(compression, 65000..=65002)
 }
 
 /// What the parser found at the layout that the IR's elements follow.
@@ -1278,15 +1263,15 @@ pub(crate) type Vals = HashMap<u16, Loaded>;
 /// name, its Pixels' attributes, its TiffData elements, its first Plane at (0, 0, 0), and the
 /// attributes of its first `MAX_OMERO` Channels.
 #[derive(Default, Debug)]
-struct Ome {
-    name: Option<String>,
-    pixels: Vec<(String, String)>,
-    tiff_data: Vec<(Vec<(String, String)>, Option<String>)>,
+pub(crate) struct Ome {
+    pub(crate) name: Option<String>,
+    pub(crate) pixels: Vec<(String, String)>,
+    pub(crate) tiff_data: Vec<(Vec<(String, String)>, Option<String>)>,
     /// the root's `UUID`, and each `TiffData` that has a `UUID`'s text beside a `FileName`
-    uuid: Option<String>,
-    uuid_texts: HashMap<usize, String>,
-    plane: Option<Vec<(String, String)>>,
-    channels: Vec<Vec<(String, String)>>,
+    pub(crate) uuid: Option<String>,
+    pub(crate) uuid_texts: HashMap<usize, String>,
+    pub(crate) plane: Option<Vec<(String, String)>>,
+    pub(crate) channels: Vec<Vec<(String, String)>>,
 }
 
 /// The most channels an image's `omero` lists (formats/tiff/spec.md §4.4
@@ -1294,7 +1279,7 @@ struct Ome {
 /// does not grow with the channel count.
 pub const MAX_OMERO: u64 = 64;
 
-fn get<'a>(attrs: &'a [(String, String)], k: &str) -> Option<&'a str> {
+pub(crate) fn get<'a>(attrs: &'a [(String, String)], k: &str) -> Option<&'a str> {
     attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
 }
 
@@ -1448,7 +1433,7 @@ fn read_ome(x: &str, rules: &Rules) -> Res<Option<Ome>> {
 }
 
 /// An OME-XML attribute read as an integer (the schema's `integer_attribute`).
-fn int_attr(rules: &Rules, attrs: &[(String, String)], key: &str, default: u64, minimum: u64) -> Res<u64> {
+pub(crate) fn int_attr(rules: &Rules, attrs: &[(String, String)], key: &str, default: u64, minimum: u64) -> Res<u64> {
     let Some(v) = get(attrs, key) else {
         return Ok(default);
     };
@@ -1530,39 +1515,10 @@ pub fn tile_forms(geometry: &J, codec: &J, shared: Option<u32>) -> (Form, Option
     (form(vec![RecipePart::WHOLE]), shared.map(|x| form(framed(x))))
 }
 
-/// The element that holds an IFD's chunks, of its (tiles, strips) elements: its strips for an
-/// image in strips (`strips`), and for a tiled one its tiles, which are the strips' element
-/// where the IFD has neither TileOffsets nor TileByteCounts (`Tiff::tile_tables`).
-fn units_element((tiles, strip_tables): (Option<u32>, Option<u32>), strips: bool) -> Option<u32> {
-    if strips { strip_tables } else { tiles.or(strip_tables) }
-}
-
 pub(crate) fn first_int(m: &Vals, tag: u16) -> Option<u64> {
     match m.get(&tag) {
         Some(Loaded::Ints(v)) => v.first().copied(),
         _ => None,
-    }
-}
-
-/// A Micro-Manager stack's planes across its files.
-struct MmStack {
-    /// frames, channels, slices
-    sizes: (u64, u64, u64),
-    /// (frame, channel, slice, file, main-chain index)
-    entries: Vec<(u64, u64, u64, usize, usize)>,
-}
-
-impl MmStack {
-    /// Each plane's (file, main-chain index), in the plane order of (t, c, z).
-    fn plan(&self, plane_c: u64, size_z: u64, count: usize) -> Vec<Option<(usize, usize)>> {
-        let mut plan = vec![None; count];
-        for &(t, c, z, f, i) in &self.entries {
-            let at = ((t * plane_c + c) * size_z + z) as usize;
-            if let Some(p) = plan.get_mut(at) {
-                *p = Some((f, i));
-            }
-        }
-        plan
     }
 }
 
@@ -1739,7 +1695,8 @@ impl Tiff {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), where a
     /// file run stops and a store run probes them; and an ImageJ hyperstack, whose planes in one
     /// IFD the IR's elements follow (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>).
-    /// The image's decisions and checks are refkv's plan's (`plan::plan_tiff`, `plan::plan_set`).
+    /// The image's decisions and checks are refkv's plan's (`crate::project::tiff::plan::plan_tiff`,
+    /// `plan_set`).
     fn discover(&self) -> Got<Layout> {
         if self.refined.is_some() || self.set.role == Role::Sibling || self.chain.is_empty() {
             return Ok(Layout { imagej: None });
@@ -2348,7 +2305,7 @@ impl Tiff {
 /// A tag's values as their field type reads them, little-endian: unsigned integers, signed
 /// integers, floats or rationals. A refinement whose IFDs are in the layout with high words (NDPI)
 /// describes its tags' values so, and TIFF's plan reads them as their JSON reads
-/// (`plan::Value`).
+/// (`crate::project::tiff::plan::Value`).
 #[derive(Clone, Debug)]
 pub enum Typed {
     Ints(Vec<u64>),
@@ -2510,40 +2467,6 @@ mod tests {
             padded += 1;
         }
         assert!(padded >= 2, "{padded} profiles of the family pad strips");
-    }
-
-    use super::plan::{shard_strips, Level};
-
-    #[test]
-    fn compressed_strips_shard_within_the_limits() {
-        // (w, h, th, in strips, bits, spp, planar, compression, the strips of a shard)
-        let cases: [(u64, u64, u64, bool, u64, u64, u64, u64, u64); 20] = [
-            (1344, 1024, 1, true, 16, 1, 1, 5, 1024),          // LZW, one shard a plane
-            (1344, 1024, 1, true, 16, 1, 1, 8, 1024),          // Deflate
-            (1344, 1024, 1, true, 16, 1, 1, 32946, 1024),      // the other Deflate
-            (1344, 1024, 1, true, 16, 1, 1, 50000, 1024),      // zstd
-            (16, 4096, 1, true, 8, 1, 1, 8, 1024),             // at the strip limit
-            (16, 3000, 1, true, 8, 1, 1, 8, 1000),             // 3000 strips, 3 even shards
-            (1 << 16, 1 << 16, 32, true, 8, 1, 1, 8, 512),     // 2^21 bytes a strip: the byte limit first
-            (1 << 16, 1 << 14, 16, true, 8, 3, 1, 8, 256),     // interleaved samples count in a row's bytes
-            (1 << 16, 1 << 14, 16, true, 8, 3, 2, 8, 1024),    // planar samples do not
-            (1 << 19, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 2),  // two strips of 2^29 bytes fit
-            (1000, 2, 1, true, 8, 1, 1, 8, 2),                 // two strips are enough
-            (100, 1, 1, true, 8, 1, 1, 8, 1),                  // one strip: no shard
-            (1 << 20, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 1),  // two strips of 2^30 bytes do not fit
-            (1344, 1024, 1, false, 16, 1, 1, 8, 1),            // tiles: no shard
-            (1344, 1024, 1, true, 16, 1, 1, 1, 1),             // uncompressed strips join instead
-            (1344, 1024, 8, true, 8, 1, 1, 7, 1),              // JPEG
-            (1344, 1024, 8, true, 8, 1, 1, 34712, 1),          // JPEG 2000
-            (1344, 1000, 16, true, 8, 1, 1, 5, 63),            // a short last LZW strip is padded, and a strip
-            (1344, 1000, 16, true, 8, 1, 1, 8, 1),             // a short last Deflate strip is not: no shard
-            (1344, 1000, 16, true, 8, 1, 1, 50000, 1),         // nor one of zstd
-        ];
-        for (w, h, th, strips, bits, spp, planar, compression, want) in cases {
-            let mut levels = [Level::new(w, h, w, th, vec![], strips)];
-            shard_strips(&mut levels, bits, spp, planar, compression);
-            assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
-        }
     }
 }
 

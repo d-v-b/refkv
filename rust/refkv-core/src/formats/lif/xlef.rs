@@ -11,7 +11,7 @@
 //! keep. Each LOF's file IR joins the store IR under the LOF's object (`Ir::graft`), a document
 //! is held, and the run returns a description of the documents and the LOFs. The output's images,
 //! found by walking the documents in the order they name one another, are refkv's plan's
-//! (`crate::formats::lif::plan::plan_set`).
+//! (`crate::project::lif::plan::plan_set`).
 
 use crate::error::Error;
 

@@ -20,7 +20,7 @@ use crate::parse::beside::{written_key, Written};
 use crate::formats::hdf5;
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, grid_chunks, Chunk, Chunking, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 

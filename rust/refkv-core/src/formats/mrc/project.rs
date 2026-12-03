@@ -18,7 +18,7 @@ use crate::formats::mrc::description::Description;
 use crate::formats::mrc::{data_type, header};
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, GZIP_LEVEL};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/mrc/spec.md §4.1
@@ -152,7 +152,7 @@ fn valid(v: f64) -> bool {
 }
 
 /// What the image makes of the file `description` describes, as `plan` cuts it, which the dataset
-/// beside it reads too (`crate::formats::mrc_dataset`).
+/// beside it reads too (`crate::layouts::mrc_dataset`).
 pub(crate) struct Image {
     /// the root's OME-Zarr metadata
     ome: J,
@@ -302,7 +302,7 @@ impl crate::layouts::Convention for Convention {
     fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(ir, description, chunking)
     }
-    /// The image; the dataset beside it is a layout of its own (`crate::formats::mrc_dataset`).
+    /// The image; the dataset beside it is a layout of its own (`crate::layouts::mrc_dataset`).
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, description, plan, url, copied)

@@ -148,7 +148,7 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
             continue;
         }
         let parsed = refkv_core::parse_typed::<Dicom>(&std::fs::read(&p).unwrap()).unwrap();
-        let planned = refkv_core::formats::dicom::plan::plan(&parsed.description);
+        let planned = refkv_core::project::dicom::plan::plan(&parsed.description);
         let (ir, facts) = parsed.into_json_typed().unwrap();
         let s = &ir.stored;
         for decision in ["axes", "shape", "chunk_shape", "data_type", "scale", "units", "window", "declared_by", "stored"] {

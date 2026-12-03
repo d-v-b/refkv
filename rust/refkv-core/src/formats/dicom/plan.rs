@@ -45,7 +45,7 @@ fn adobe(d: &Description) -> Option<u8> {
 /// Refuses a file refkv's output cannot hold: one whose window is not finite (the `window` role),
 /// or with a frame whose reference's payload is past the limit (`payload`).
 pub fn admit(d: &Description) -> crate::error::Res<()> {
-    let r = super::rules();
+    let r = crate::formats::dicom::rules();
     r.check("window", &mut rules::env([("finite", flag(window(&d.attributes).1))]))?;
     let Structure::Encapsulated { items, bounds, extended_offset_table, .. } = &d.pixel_data.structure else { return Ok(()) };
     let eot = extended_offset_table.as_ref().map(|e| &e.frames[..]);
@@ -157,7 +157,7 @@ pub fn plan(d: &Description) -> Plan {
     let native = codec == "native";
 
     // formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
-    let whole_slide = a.sop_class_uid.as_deref() == super::rules().table("whole_slide").as_str();
+    let whole_slide = a.sop_class_uid.as_deref() == crate::formats::dicom::rules().table("whole_slide").as_str();
     let (width, height, across) = match (whole_slide, a.total_pixel_matrix_columns, a.total_pixel_matrix_rows) {
         (true, Some(w), Some(h)) => (w, h, w.div_ceil(columns.max(1))),
         _ => (columns, rows, 1),

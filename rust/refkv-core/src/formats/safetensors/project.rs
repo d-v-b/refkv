@@ -10,14 +10,16 @@
 //! its bytes (formats/safetensors/spec.md §8.3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::{contiguous, Copied};
 use crate::ir::Ir;
 use crate::out::{array_json, declared_group, grid_chunks, metadata_group, Chunk, Chunking, Out, Part};
 use crate::formats::safetensors::description::Description;
-use crate::formats::safetensors::plan::{Plan, PlannedArray, StorePlan};
-use crate::ir::refs::Refs;
+use crate::project::safetensors::plan::{Plan, PlannedArray, StorePlan};
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 
@@ -191,9 +193,9 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::safetensors::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<crate::formats::safetensors::plan::Plan> {
-        crate::formats::safetensors::plan::plan(description)
+    type Plan = crate::project::safetensors::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<crate::project::safetensors::plan::Plan> {
+        crate::project::safetensors::plan::plan(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -210,9 +212,9 @@ pub struct StoreConvention;
 
 impl crate::layouts::Convention for StoreConvention {
     type Description = crate::formats::safetensors::description::StoreDescription;
-    type Plan = crate::formats::safetensors::plan::StorePlan;
-    fn plan(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, _: &Chunking) -> crate::error::Res<crate::formats::safetensors::plan::StorePlan> {
-        crate::formats::safetensors::plan::plan_store(description, &listing(ir))
+    type Plan = crate::project::safetensors::plan::StorePlan;
+    fn plan(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, _: &Chunking) -> crate::error::Res<crate::project::safetensors::plan::StorePlan> {
+        crate::project::safetensors::plan::plan_store(description, &listing(ir))
     }
     fn write(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, url: &str, _: &Copied,
                chunking: &Chunking) -> crate::error::Res<Out> {

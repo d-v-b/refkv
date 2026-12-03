@@ -15,7 +15,7 @@ use crate::ir::Ir;
 use crate::formats::mp3::description::Description;
 use crate::formats::mp3::{RESERVOIR, VERSIONS};
 use crate::out::{array_json, declared_group, Chunking, Out};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The array's path.

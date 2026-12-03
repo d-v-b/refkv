@@ -6,12 +6,14 @@
 //! colors (its `omero`), sizes, scales and translation; the windows of its `omero` are sampled
 //! from the coarsest level's chunks, which the run reads (`reads`).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use super::tiled::{self, MAX_NAME};
 use super::{window, Copied};
 use crate::ir::Ir;
 use crate::formats::tiff::description::Description;
-use crate::formats::qptiff::plan::{QptiffChannel, QptiffPlan};
-use crate::formats::tiff::plan::{Format, Level};
+use crate::project::qptiff::plan::{QptiffChannel, QptiffPlan};
+use crate::project::tiff::plan::{Format, Level};
 use crate::out::{omero_channel, omero_json, root_json, sample_channels, type_window, Out};
 use serde_json::{json, Value as J};
 
@@ -161,9 +163,9 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::qptiff::plan::QptiffPlan;
+    type Plan = crate::project::qptiff::plan::QptiffPlan;
     fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::formats::qptiff::plan::plan(description)
+        crate::project::qptiff::plan::plan(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

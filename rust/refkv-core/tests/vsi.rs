@@ -15,7 +15,7 @@ use refkv_core::out::{Out, Part};
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 use refkv_core::formats::vsi::description::Description;
-use refkv_core::formats::vsi::plan::Source;
+use refkv_core::project::vsi::plan::Source;
 
 fn fixtures() -> PathBuf {
     common::fixtures_dir("vsi")
@@ -408,7 +408,7 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
         }
         let parsed = parsed(&path).unwrap_or_else(|m| panic!("{name}: {m}")).0;
         let description: &Description = parsed.description.get().unwrap_or_else(|m| panic!("{name}: {m}"));
-        let plan = refkv_core::formats::vsi::plan::plan(description).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let plan = refkv_core::project::vsi::plan::plan(description).unwrap_or_else(|m| panic!("{name}: {m}"));
         let ir = &parsed.ir;
         let s = &ir.stored;
         assert!(s.undescribed_keys.is_empty(), "{name}");

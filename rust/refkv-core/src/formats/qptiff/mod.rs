@@ -3,7 +3,6 @@
 
 use crate::formats::tiff::refine::{Claim, FirstIfd};
 
-pub mod plan;
 use crate::infra::fed::Word;
 use crate::infra::xml::{self, Ev};
 use crate::parsed::Refined;

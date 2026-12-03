@@ -15,7 +15,7 @@ use crate::formats::mp4::coding::{check_tracks, codings, pts_of, sync_of, Coding
 use crate::formats::mp4::description::{Description, Track};
 use crate::ir::Ir;
 use crate::out::{array_json, bytes_codec, declared_group, group_doc, gzip_array, rectilinear_array_json, stream_parts, Chunking, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of luma a video chunk decodes to (§4.1

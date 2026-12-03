@@ -17,7 +17,6 @@
 use crate::error::Error;
 
 pub mod description;
-pub mod plan;
 pub mod store;
 mod stored;
 

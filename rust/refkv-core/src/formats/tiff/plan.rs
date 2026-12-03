@@ -11,7 +11,8 @@
 //! convention's projection (`src/formats/tiff/project.rs`) reads by field; it belongs to refkv's
 //! convention, not to the IR.
 //!
-//! It lives beside the parser, whose helpers of TIFF's structures it shares, and reads none of the
+//! Its file lives beside the parser, whose helpers of TIFF's structures it shares, though it is a
+//! module of the projection (`crate::project::tiff::plan`), and it reads none of the
 //! parser's state: a `Src` is made from a description alone, and gives the parser's helpers' names
 //! over the description's values, so that the checks run in the profile's order. A refinement's
 //! plan (`src/formats/<m>/plan.rs`: QPTIFF's, NDPI's) is its own, made over a `Src` with the
@@ -20,11 +21,64 @@
 
 use crate::error::Error;
 
-use super::refine::ViewIfd;
-use super::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
-use super::*;
+use crate::formats::tiff::refine::ViewIfd;
+use crate::formats::tiff::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
+use crate::expr::V;
+use crate::formats::tiff::{
+    eer_bits, first_int, get, int_attr, is_used, jpeg_prefix, row_size, strips_hold_their_rows, unsigned, Fmt, Got, ImageJ,
+    Loaded, Mm, Ome, Stop, Typed, Vals,
+};
+use crate::infra::xml;
+use crate::rules::{self, flag, int, num, text, Rules};
+use serde_json::Value as J;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::parsed::Refined;
 use serde::{Serialize, Serializer};
+
+// ---- the plan's limits and helpers, which the parser does not use
+
+/// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
+const MAX_JOINED_BYTES: u128 = 1 << 20;
+const MAX_JOINED_STRIPS: u128 = 1 << 10;
+/// The most decoded bytes of a shard of compressed strips (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
+const MAX_SHARD_BYTES: u128 = 1 << 30;
+
+/// Whether a compression is EER's (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
+fn is_eer(compression: u64) -> bool {
+    matches!(compression, 65000..=65002)
+}
+
+/// The element that holds an IFD's chunks, of its (tiles, strips) elements: its strips for an
+/// image in strips (`strips`), and for a tiled one its tiles, which are the strips' element
+/// where the IFD has neither TileOffsets nor TileByteCounts (`Tiff::tile_tables`).
+fn units_element((tiles, strip_tables): (Option<u32>, Option<u32>), strips: bool) -> Option<u32> {
+    if strips { strip_tables } else { tiles.or(strip_tables) }
+}
+
+/// A Micro-Manager stack's planes across its files.
+struct MmStack {
+    /// frames, channels, slices
+    sizes: (u64, u64, u64),
+    /// (frame, channel, slice, file, main-chain index)
+    entries: Vec<(u64, u64, u64, usize, usize)>,
+}
+
+impl MmStack {
+    /// Each plane's (file, main-chain index), in the plane order of (t, c, z).
+    fn plan(&self, plane_c: u64, size_z: u64, count: usize) -> Vec<Option<(usize, usize)>> {
+        let mut plan = vec![None; count];
+        for &(t, c, z, f, i) in &self.entries {
+            let at = ((t * plane_c + c) * size_z + z) as usize;
+            if let Some(p) = plan.get_mut(at) {
+                *p = Some((f, i));
+            }
+        }
+        plan
+    }
+}
 
 // ---- the plan's types. Each serializes to the JSON the plan was before it had a type, member
 // for member, which the tests read; no host sees it.
@@ -291,7 +345,7 @@ pub(crate) fn done<T>(made: Got<T>) -> crate::error::Res<T> {
 /// stream of its own, which the sharding codec finds through the shard's index. A level stays
 /// one strip a chunk when it has one strip, when two do not fit, or when its last strip is short
 /// and cannot be padded: the sharding codec refuses the `rectilinear` grid that then needs.
-pub(super) fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u64, compression: u64) {
+fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u64, compression: u64) {
     if !matches!(compression, 5 | 8 | 32946 | 50000) {
         return;
     }
@@ -445,7 +499,7 @@ pub(crate) struct Src<'a> {
     pub big: bool,
     pub size: u64,
     /// the refinement whose plan this is, if any (`refine.rs`), whose tables the plan reads
-    refinement: Option<&'static dyn super::Refine>,
+    refinement: Option<&'static dyn crate::formats::tiff::Refine>,
     pub ifds: Vec<PIfd<'a>>,
     /// the main chain, by index in `ifds`: a TIFF's description's; none of a refinement's own
     /// description, whose refinement's plan gives it (NDPI's, every IFD)
@@ -464,7 +518,7 @@ pub(crate) struct Src<'a> {
 impl<'a> Src<'a> {
     /// The file `d` describes, read with the tables of `refinement` (None: TIFF's) and the source
     /// model `rules`.
-    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn super::Refine>, rules: &'static Rules) -> crate::error::Res<Src<'a>> {
+    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn crate::formats::tiff::Refine>, rules: &'static Rules) -> crate::error::Res<Src<'a>> {
         let (ifds, tiff, le, big, size): (Vec<PIfd<'a>>, _, _, _, _) = match d {
             Description::Tiff(t) => (t.ifds.iter().map(PIfd::of_tiff).collect(), Some(&**t), t.byte_order, t.bigtiff, t.size),
             Description::Refined(r) => {
@@ -1621,5 +1675,42 @@ impl Src<'_> {
             )?;
         }
         Ok(keep)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{shard_strips, Level};
+
+    #[test]
+    fn compressed_strips_shard_within_the_limits() {
+        // (w, h, th, in strips, bits, spp, planar, compression, the strips of a shard)
+        let cases: [(u64, u64, u64, bool, u64, u64, u64, u64, u64); 20] = [
+            (1344, 1024, 1, true, 16, 1, 1, 5, 1024),          // LZW, one shard a plane
+            (1344, 1024, 1, true, 16, 1, 1, 8, 1024),          // Deflate
+            (1344, 1024, 1, true, 16, 1, 1, 32946, 1024),      // the other Deflate
+            (1344, 1024, 1, true, 16, 1, 1, 50000, 1024),      // zstd
+            (16, 4096, 1, true, 8, 1, 1, 8, 1024),             // at the strip limit
+            (16, 3000, 1, true, 8, 1, 1, 8, 1000),             // 3000 strips, 3 even shards
+            (1 << 16, 1 << 16, 32, true, 8, 1, 1, 8, 512),     // 2^21 bytes a strip: the byte limit first
+            (1 << 16, 1 << 14, 16, true, 8, 3, 1, 8, 256),     // interleaved samples count in a row's bytes
+            (1 << 16, 1 << 14, 16, true, 8, 3, 2, 8, 1024),    // planar samples do not
+            (1 << 19, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 2),  // two strips of 2^29 bytes fit
+            (1000, 2, 1, true, 8, 1, 1, 8, 2),                 // two strips are enough
+            (100, 1, 1, true, 8, 1, 1, 8, 1),                  // one strip: no shard
+            (1 << 20, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 1),  // two strips of 2^30 bytes do not fit
+            (1344, 1024, 1, false, 16, 1, 1, 8, 1),            // tiles: no shard
+            (1344, 1024, 1, true, 16, 1, 1, 1, 1),             // uncompressed strips join instead
+            (1344, 1024, 8, true, 8, 1, 1, 7, 1),              // JPEG
+            (1344, 1024, 8, true, 8, 1, 1, 34712, 1),          // JPEG 2000
+            (1344, 1000, 16, true, 8, 1, 1, 5, 63),            // a short last LZW strip is padded, and a strip
+            (1344, 1000, 16, true, 8, 1, 1, 8, 1),             // a short last Deflate strip is not: no shard
+            (1344, 1000, 16, true, 8, 1, 1, 50000, 1),         // nor one of zstd
+        ];
+        for (w, h, th, strips, bits, spp, planar, compression, want) in cases {
+            let mut levels = [Level::new(w, h, w, th, vec![], strips)];
+            shard_strips(&mut levels, bits, spp, planar, compression);
+            assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
+        }
     }
 }

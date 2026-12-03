@@ -248,7 +248,7 @@ These invariants give, for every format at once:
   unless the IR says `alias`, and the projection decides what an alias becomes (one
   array, or a link), instead of silently multiplying. That check was not built, so
   the class is bounded rather than ended. `Refs`
-  ([rust/refkv-core/src/ir/refs.rs](../rust/refkv-core/src/ir/refs.rs)) counts references, up
+  ([rust/refkv-core/src/project/refs.rs](../rust/refkv-core/src/project/refs.rs)) counts references, up
   to 2^22 + 4 × size, and exact repeats, up to 2^20: a repeat has the source ranges
   of an earlier reference. It does not consult aliases, and a
   reference that overlaps another without equaling it is not a repeat. The
@@ -299,7 +299,7 @@ ends at "readable".
   | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-core/src/run/store.rs) |
   | a store's bytes read | 2^24 + 2 × the listed sizes' sum | store.rs |
   | a store's objects | 2^24 | `MAX_OBJECTS`, ir.rs |
-  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/ir/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
+  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/project/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
   | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-core/src/mirror.rs) |
   | the view's documents | 2^24 bytes | `TOTAL`, mirror.rs |
   | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json` |
@@ -457,7 +457,7 @@ three homes, each one directory:
 | home | what it holds |
 |---|---|
 | `formats/<p>/` | everything of the format that is not shipped code: its registry entry, document (`spec.md`), stored arrays, description, source metadata and source-model notes, changes, user docs, demo example, fixtures and their generators, conformance data (corpus, rejects, revised fixtures, output manifest), Python tests, JS tests and pixel check, and an optional plan |
-| `rust/refkv-core/src/formats/<m>/` | its Rust code (none for a dataset layout, such as `mrc-dataset`): `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
+| `rust/refkv-core/src/formats/<m>/` | its Rust code (for a dataset layout, such as `mrc-dataset`, only a `mod.rs`, mounted as `crate::layouts::<m>`): `mod.rs` (the `Profile` and the parser), `project.rs` (refkv's convention, with `plan.rs`, refkv's plan of a source, where the format has one), `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
 | `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py`, and its other modules (DICOM's `store_form.py`) |
 
 The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES` is the one

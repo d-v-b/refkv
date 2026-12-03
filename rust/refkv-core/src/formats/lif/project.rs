@@ -7,14 +7,16 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>) has the same
 //! images, whose memory blocks are in the LOFs of a store IR.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use super::store::object_key;
 use crate::host::urls::object_url;
 use super::key;
 use crate::formats::lif::description::{Description, File, SetDescription};
-use crate::formats::lif::plan::{ImagePlan, Plan, SetPlan};
+use crate::project::lif::plan::{ImagePlan, Plan, SetPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declare, full_window, group_doc, image_ome, omero_channel, omero_json, transpose_codec, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The longest image name, in UTF-8 bytes, an image's `name` takes, and the most channels its
@@ -122,7 +124,7 @@ fn images(images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u64> {
         let ((nt, st), (nz, sz)) = (im.t, im.z);
         let (rows, row, y_stride, band) = (im.rows, im.row, im.y_stride, im.band);
         // the planes, (coordinates, offset) of times, channels and depths, made as they are used:
-        // the references' budget stops them (ir/refs.rs)
+        // the references' budget stops them (project/refs.rs)
         let channel_chunks = if interleaved { 1 } else { offsets.len() };
         let planes = || {
             (0..nt).flat_map(move |t| {
@@ -186,15 +188,15 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::lif::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::lif::plan::Plan> {
-        crate::formats::lif::plan::plan(description)
+    type Plan = crate::project::lif::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::lif::plan::Plan> {
+        crate::project::lif::plan::plan(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, description, &plan, url)
     }
-    /// An input refkv's plan rejects (`crate::formats::lif::plan::plan`), before the run is done.
+    /// An input refkv's plan rejects (`crate::project::lif::plan::plan`), before the run is done.
     fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
         crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
@@ -205,9 +207,9 @@ pub struct StoreConvention;
 
 impl crate::layouts::Convention for StoreConvention {
     type Description = crate::formats::lif::description::SetDescription;
-    type Plan = crate::formats::lif::plan::SetPlan;
-    fn plan(&self, _: &Ir, description: &crate::formats::lif::description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::lif::plan::SetPlan> {
-        crate::formats::lif::plan::plan_set(description)
+    type Plan = crate::project::lif::plan::SetPlan;
+    fn plan(&self, _: &Ir, description: &crate::formats::lif::description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<crate::project::lif::plan::SetPlan> {
+        crate::project::lif::plan::plan_set(description)
     }
     fn write(&self, ir: &Ir, description: &crate::formats::lif::description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

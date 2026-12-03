@@ -281,7 +281,7 @@ fn a_sets_planes_name_their_descriptions_in_their_files() {
     let key = "ome_set_a.ome.tif";
     let parsed = run_set(key, Vec::new());
     let set = parsed.description.get::<refkv_core::formats::tiff::description::FileSet>().unwrap();
-    let facts = serde_json::to_value(refkv_core::formats::tiff::plan::plan_set(set).unwrap()).unwrap();
+    let facts = serde_json::to_value(refkv_core::project::tiff::plan::plan_set(set).unwrap()).unwrap();
     let (ir, _, _, _) = parsed.into_json().unwrap();
     let (planes, unmodeled, holders) = planes_name_their_descriptions(key, &ir, &facts);
     assert!(planes >= 2 && unmodeled == 0, "{planes} planes, {unmodeled} with no grid");
@@ -416,6 +416,6 @@ fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_me
     let Description::Tiff(file) = &mut description else { panic!("not a TIFF's description") };
     // the level's tail left out, and another range read to the file's size in its place
     file.lzw_tails = vec![LzwTail { ifd: 0, strip: 999, offset: 0, read: file.size, tail: Tail::Tail { prefix: 0, tail: Vec::new() } }];
-    let e = refkv_core::formats::tiff::plan::plan_tiff(&description).unwrap_err();
+    let e = refkv_core::project::tiff::plan::plan_tiff(&description).unwrap_err();
     assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
 }

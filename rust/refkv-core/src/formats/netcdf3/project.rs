@@ -16,7 +16,7 @@ use crate::ir::Ir;
 use crate::formats::netcdf3::description::{Attribute, Description, Text};
 use crate::formats::netcdf3::{named, Ty};
 use crate::out::{bytes_codec, declare, declared_group, grid_chunks, Chunk, Chunking, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde::Serialize;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashSet};

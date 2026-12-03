@@ -9,15 +9,17 @@
 //! the IR's elements it names, and refkv's plan made from the description (`vsi::plan`); it checks
 //! only the archive's own limits.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::{along, image_axes, key, translation};
 use crate::formats::vsi::description::Description;
-use crate::formats::vsi::plan::{Channel, Image, Plan, Source};
+use crate::project::vsi::plan::{Channel, Image, Plan, Source};
 use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declared_group, image_ome, transpose_codec, Out, Part, BGRA, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 const PROFILE: &str = "vsi";
@@ -234,7 +236,7 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
                     parts.push(Part::Obj(vsi_key.to_string(), o + 2, len - 2));
                 }
             } else {
-                parts = crate::formats::vsi::plan::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
+                parts = crate::project::vsi::plan::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
             }
             refs.chunk(key(&format!("{path}/0/c/"), vec![0; axes.len()]), parts)?;
             summary = json!({"name": name, "kind": if stack.is_some() { "stack" } else { "macro" }, "source": "ifd", "id": stack.map(|s| s.id), "dataType": data_type, "samples": samples, "codec": if compression == 7 { "jpeg" } else { "raw" },
@@ -297,9 +299,9 @@ pub struct StoreConvention;
 
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
-    type Plan = crate::formats::vsi::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::vsi::plan::Plan> {
-        crate::formats::vsi::plan::plan(description)
+    type Plan = crate::project::vsi::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::vsi::plan::Plan> {
+        crate::project::vsi::plan::plan(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

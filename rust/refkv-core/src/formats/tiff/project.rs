@@ -7,12 +7,14 @@
 //! and the channels' names and colors (its `omero`); the windows of its `omero` are sampled from
 //! the coarsest level's chunks, which the run reads (`reads`).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use super::tiled::{self, MAX_NAME};
 use super::{along, window, Copied};
 use crate::ir::Ir;
 use crate::out::{full_window, omero_channel, omero_json, root_json, sample_channels, type_window, Out, Part};
 use crate::formats::tiff::description::Description;
-use crate::formats::tiff::plan::{Level, Sizes, TiffPlan};
+use crate::project::tiff::plan::{Level, Sizes, TiffPlan};
 use crate::formats::tiff::MAX_OMERO;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
@@ -225,9 +227,9 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::tiff::plan::TiffPlan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::tiff::plan::TiffPlan> {
-        crate::formats::tiff::plan::plan_tiff(description)
+    type Plan = crate::project::tiff::plan::TiffPlan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
+        crate::project::tiff::plan::plan_tiff(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -246,9 +248,9 @@ pub struct StoreConvention;
 
 impl crate::layouts::Convention for StoreConvention {
     type Description = crate::formats::tiff::description::FileSet;
-    type Plan = crate::formats::tiff::plan::TiffPlan;
-    fn plan(&self, _: &Ir, description: &crate::formats::tiff::description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::tiff::plan::TiffPlan> {
-        crate::formats::tiff::plan::plan_set(description)
+    type Plan = crate::project::tiff::plan::TiffPlan;
+    fn plan(&self, _: &Ir, description: &crate::formats::tiff::description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
+        crate::project::tiff::plan::plan_set(description)
     }
     fn write(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, url: &str, copied: &Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
@@ -269,7 +271,7 @@ impl crate::layouts::Convention for StoreConvention {
 mod tests {
     use super::*;
 
-    use crate::formats::tiff::plan::Format;
+    use crate::project::tiff::plan::Format;
 
     /// A plan of one sample a pixel and nothing else.
     fn one_sample() -> TiffPlan {

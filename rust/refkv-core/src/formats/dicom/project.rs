@@ -8,16 +8,18 @@
 //! and the window. The root's source metadata is made from the description's file in the DICOM
 //! JSON Model (`root`).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::key;
 use crate::formats::dicom::description::{Description, Palette, Structure};
-use crate::formats::dicom::plan::{parts_of, Plan};
+use crate::project::dicom::plan::{parts_of, Plan};
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
 use crate::infra::json::{js_string_size, json_size};
 use crate::out::{array_json, bytes_codec, image_ome, item_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use crate::run::source::FILE;
 use serde_json::{json, Map, Value as J};
 
@@ -289,17 +291,17 @@ pub struct Convention;
 
 impl crate::layouts::Convention for Convention {
     type Description = Description;
-    type Plan = crate::formats::dicom::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::dicom::plan::Plan> {
-        Ok(crate::formats::dicom::plan::plan(description))
+    type Plan = crate::project::dicom::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::dicom::plan::Plan> {
+        Ok(crate::project::dicom::plan::plan(description))
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, description, &plan, url)
     }
-    /// A file whose window or whose frames' references refkv's output cannot hold (`crate::formats::dicom::plan::admit`).
+    /// A file whose window or whose frames' references refkv's output cannot hold (`crate::project::dicom::plan::admit`).
     fn admit(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        crate::formats::dicom::plan::admit(description)
+        crate::project::dicom::plan::admit(description)
     }
 }
 

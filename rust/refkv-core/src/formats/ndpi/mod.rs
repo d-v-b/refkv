@@ -10,7 +10,8 @@
 //!
 //! As a refinement of TIFF (`tiff::refine`), NDPI describes the file itself (`describe.rs`, of the
 //! types of `description.rs`), gives its images' restart intervals and JPEG XR samples to their
-//! stored arrays (`stored.rs`), and makes refkv's plan of it (`plan.rs`).
+//! stored arrays (`stored.rs`); refkv's plan of it is its projection's (`plan.rs`,
+//! `crate::project::ndpi::plan`).
 
 use crate::array::{Chain, Grid as UnitGrid, Row};
 use crate::formats::tiff::refine::{self, Claim, Described, HighWords, Ifds, Kept};
@@ -24,8 +25,9 @@ use std::collections::HashMap;
 
 mod describe;
 pub mod description;
-pub mod plan;
 mod stored;
+
+pub(crate) use describe::NVals;
 
 /// The largest chunk width or height a frame header holds.
 pub const MAX_SIDE: u64 = 65535;
@@ -418,11 +420,11 @@ impl crate::formats::File for Profile {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// SOI, SOF0 for a 16 × 32 image with the given sampling factors, DRI `r`, SOS.
-    pub(super) fn jpeg(factors: &[u8], r: u16) -> Vec<u8> {
+    pub(crate) fn jpeg(factors: &[u8], r: u16) -> Vec<u8> {
         let mut sof = vec![8, 0, 16, 0, 32, factors.len() as u8];
         for (k, &f) in factors.iter().enumerate() {
             sof.extend([k as u8, f, 0]);

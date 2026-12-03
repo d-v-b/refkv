@@ -116,7 +116,7 @@ fn tags<S: Serializer>(tags: &[Tag], s: S) -> Result<S::Ok, S::Error> {
 }
 
 /// Bytes, written in base64.
-pub(super) fn base64<S: Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn base64<S: Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&crate::infra::text::base64(b))
 }
 

@@ -24,7 +24,7 @@ use crate::formats::npy::check_presented;
 use crate::formats::npy::description::{Description, Own, PresentedArray};
 use crate::formats::npy::header::{self, Dtype, Header};
 use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL, SOURCE_NODE};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
 use std::borrow::Cow;

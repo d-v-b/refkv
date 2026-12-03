@@ -25,7 +25,6 @@ use description::File;
 
 mod describe;
 pub mod description;
-pub mod plan;
 mod stored;
 pub mod xlef;
 
@@ -784,7 +783,7 @@ fn reached(im: &description::Image, block: usize, start: u64) -> Option<stored::
 
 /// The bytes of a sample of `resolution` bits (formats/lif/spec.md §3.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#31-data-types>).
-fn item(resolution: u64) -> u64 {
+pub(crate) fn item(resolution: u64) -> u64 {
     match resolution {
         1..=8 => 1,
         9..=16 => 2,
