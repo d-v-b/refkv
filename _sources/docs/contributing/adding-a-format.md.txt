@@ -572,20 +572,22 @@ rejection names it and `section` is the anchor of the section of the profile's d
 The documentation site lists it in the table of [zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores). Then
 add to `src/formats/<m>/mod.rs`, which the `StoreFormat` that `build.rs` generates names, a
 `pub struct Store`, the format, implementing `formats::Store` (its `Description` and
-`parser(ir, objects, keys, chunking)`), and a `pub struct StoreConvention`, refkv's convention of
-it, implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
+`parser(ir, objects, keys)`), and a `pub struct StoreConvention`, refkv's convention of it,
+implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
 `write(ir, description, url, copied, chunking)`), as a file profile's `Convention` does.
 
-`chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a parser or
-projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
-`copy_threshold` rather than a constant, as `layouts::Convention::{write, reads}` do with theirs. A
-store parser is told the keys the listing ignored (`StoreParser::ignored`), which its description
-carries for a projection that reads them and for the hosts; `refkv_source` records them whatever
-the description carries.
+`chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a projection
+that cuts contiguous values, and so chooses the edge chunks to copy, uses its `copy_threshold`
+rather than a constant, as `layouts::Convention::{write, reads}` do with theirs. A parser is not
+given it. A store parser is told the keys the listing ignored
+(`StoreParser::ignored`), which its description carries for a projection that reads them and for the
+hosts; `refkv_source` records them whatever the description carries.
 
-A parser that reads bytes for the projection apart from what it describes (edge chunks it copies,
-windows it samples) gives them through `StoreParser::copied`, by their offset and length, and its
-own counts through `StoreParser::counts`, which the summary holds; neither goes in the description.
+A parser reads only what its IR and description need. The bytes a projection needs beyond them
+(edge chunks it copies, windows it samples) are the ranges `layouts::Convention::reads` gives, in a
+store by virtual offset: the run reads them in one batch once the parser is done and gives them to
+`write` by those offsets and lengths. A parser's own counts are its `StoreParser::counts`, which the
+summary holds; they don't go in the description.
 
 A store run's parser returns the profile's description of the input beside the IR (its
 document's section "The description"), which the projection reads and the hosts get

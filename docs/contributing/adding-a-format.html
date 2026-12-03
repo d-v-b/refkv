@@ -1088,18 +1088,20 @@ rejection names it and <code class="docutils literal notranslate"><span class="p
 The documentation site lists it in the table of <a class="reference internal" href="../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">zarrify §1.8</span></a>. Then
 add to <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/mod.rs</span></code>, which the <code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates names, a
 <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Store</span></code>, the format, implementing <code class="docutils literal notranslate"><span class="pre">formats::Store</span></code> (its <code class="docutils literal notranslate"><span class="pre">Description</span></code> and
-<code class="docutils literal notranslate"><span class="pre">parser(ir,</span> <span class="pre">objects,</span> <span class="pre">keys,</span> <span class="pre">chunking)</span></code>), and a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">StoreConvention</span></code>, refkv’s convention of
-it, implementing <code class="docutils literal notranslate"><span class="pre">layouts::Convention</span></code> (its <code class="docutils literal notranslate"><span class="pre">Description</span></code> and <code class="docutils literal notranslate"><span class="pre">Plan</span></code>, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and
+<code class="docutils literal notranslate"><span class="pre">parser(ir,</span> <span class="pre">objects,</span> <span class="pre">keys)</span></code>), and a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">StoreConvention</span></code>, refkv’s convention of it,
+implementing <code class="docutils literal notranslate"><span class="pre">layouts::Convention</span></code> (its <code class="docutils literal notranslate"><span class="pre">Description</span></code> and <code class="docutils literal notranslate"><span class="pre">Plan</span></code>, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and
 <code class="docutils literal notranslate"><span class="pre">write(ir,</span> <span class="pre">description,</span> <span class="pre">url,</span> <span class="pre">copied,</span> <span class="pre">chunking)</span></code>), as a file profile’s <code class="docutils literal notranslate"><span class="pre">Convention</span></code> does.</p>
-<p><code class="docutils literal notranslate"><span class="pre">chunking</span></code> is the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>, how refkv’s convention cuts the source: a parser or
-projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
-<code class="docutils literal notranslate"><span class="pre">copy_threshold</span></code> rather than a constant, as <code class="docutils literal notranslate"><span class="pre">layouts::Convention::{write,</span> <span class="pre">reads}</span></code> do with theirs. A
-store parser is told the keys the listing ignored (<code class="docutils literal notranslate"><span class="pre">StoreParser::ignored</span></code>), which its description
-carries for a projection that reads them and for the hosts; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> records them whatever
-the description carries.</p>
-<p>A parser that reads bytes for the projection apart from what it describes (edge chunks it copies,
-windows it samples) gives them through <code class="docutils literal notranslate"><span class="pre">StoreParser::copied</span></code>, by their offset and length, and its
-own counts through <code class="docutils literal notranslate"><span class="pre">StoreParser::counts</span></code>, which the summary holds; neither goes in the description.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chunking</span></code> is the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>, how refkv’s convention cuts the source: a projection
+that cuts contiguous values, and so chooses the edge chunks to copy, uses its <code class="docutils literal notranslate"><span class="pre">copy_threshold</span></code>
+rather than a constant, as <code class="docutils literal notranslate"><span class="pre">layouts::Convention::{write,</span> <span class="pre">reads}</span></code> do with theirs. A parser is not
+given it. A store parser is told the keys the listing ignored
+(<code class="docutils literal notranslate"><span class="pre">StoreParser::ignored</span></code>), which its description carries for a projection that reads them and for the
+hosts; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> records them whatever the description carries.</p>
+<p>A parser reads only what its IR and description need. The bytes a projection needs beyond them
+(edge chunks it copies, windows it samples) are the ranges <code class="docutils literal notranslate"><span class="pre">layouts::Convention::reads</span></code> gives, in a
+store by virtual offset: the run reads them in one batch once the parser is done and gives them to
+<code class="docutils literal notranslate"><span class="pre">write</span></code> by those offsets and lengths. A parser’s own counts are its <code class="docutils literal notranslate"><span class="pre">StoreParser::counts</span></code>, which the
+summary holds; they don’t go in the description.</p>
 <p>A store run’s parser returns the profile’s description of the input beside the IR (its
 document’s section “The description”), which the projection reads and the hosts get
 (<code class="docutils literal notranslate"><span class="pre">StoreRun.description()</span></code>).</p>
