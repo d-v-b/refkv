@@ -94,7 +94,8 @@ impl Zarr2 {
     /// The nodes of the listing (formats/zarr2/spec.md
     /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>), and the
     /// documents to read; a store with no root node, a candidate with both `.zarray` and
-    /// `.zgroup`, or a document that cannot be read as JSON for its size is rejected. A node
+    /// `.zgroup`, or a group's or the root's document that cannot be read as JSON for its size (an
+    /// array's is described as unread) is rejected. A node
     /// where refkv's convention puts the source metadata is refkv's plan's to reject
     /// (`project/zarr2_nodes.rs`).
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Zarr2> {
