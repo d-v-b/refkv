@@ -219,5 +219,19 @@ macro_rules! reject {
     };
 }
 
+/// A node where refkv's hierarchy keeps the source metadata rejects refkv's output alone: the store
+/// is parsed, its documents held.
+#[test]
+fn a_node_at_refkv_source_rejects_the_output_alone() {
+    let files = walk(&fixtures().join("zarr2_reject_objects_collision"));
+    let bytes: Vec<&Vec<u8>> = files.values().collect();
+    let parsed = run_store_parsed(StoreFormat::Zarr2, listing(&files), &|k| bytes[k].clone()).unwrap();
+    let description: &refkv_core::formats::zarr2::description::Description = parsed.description.get().unwrap();
+    assert_eq!(description.documents, [".zgroup", "refkv_source/.zgroup"]);
+    refkv_core::ir::check::check(&parsed.ir).unwrap();
+    let message = "the node refkv_source is where the store's source metadata goes (refkv_source/)";
+    assert_eq!(parsed.output("https://data.test/s/", false).err().map(String::from).as_deref(), Some(message));
+}
+
 // one test per case of formats/zarr2/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_zarr2.rs"));

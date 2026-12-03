@@ -28,6 +28,10 @@ use std::collections::BTreeMap;
 
 const MAX_SAFE: f64 = 9007199254740991.0;
 
+/// The group the references to the store's objects go in (formats/zarr2/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
+const SOURCE_GROUP: &str = "refkv_source";
+
 /// A document of the description, parsed again: Ok(None) where the store has none, the reason
 /// where it is not read or does not parse.
 fn doc_of(d: Option<&Document>) -> Res<Option<Jv>> {
@@ -123,6 +127,14 @@ pub enum PlannedKind {
 /// description: each node presented, with its `zarr.json` and source metadata, the arrays not
 /// presented and why, and the layer of the refinement that claimed the store, if one did.
 pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
+    // the source metadata (the listing's, and the objects kept whole) is the group refkv_source,
+    // which no node of the store may be at or below: the first, explicit nodes before implicit
+    for n in &description.nodes {
+        let p = &n.path;
+        if p == SOURCE_GROUP || p.starts_with("refkv_source/") {
+            return Err(Error::rejected(format!("the node {p} is where the store's source metadata goes ({SOURCE_GROUP}/)")));
+        }
+    }
     let s = schema();
     // each node: its plan, its attributes (an explicit group's, for a refinement's layer) and M
     let mut found: Vec<(PlannedNode, Option<Jv>, Jv)> = Vec::new();

@@ -159,7 +159,7 @@ fn classify(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
             }
         }
     }
-    // the source metadata (the IR's mirror, the other objects) is the group refkv_source
+    // the source metadata (the listing's, and the objects kept whole) is the group refkv_source
     let all: BTreeSet<&String> = c.presented.keys().chain(c.left_out.keys()).chain(c.implicit.iter()).collect();
     for p in all {
         if p == SOURCE_GROUP || p.starts_with("refkv_source/") {
