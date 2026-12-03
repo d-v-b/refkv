@@ -105,14 +105,16 @@ virtualizarr-parity *args: ir-build
 
 # Check that zarrify makes of every input of the fixture corpus the output the committed manifest
 # records (tools/digest.py: a digest of each output's entries, source table,
-# placement and summary, with and without checksums, or the error that refuses the input)
+# placement and summary, with and without checksums, or the error that refuses the input); with
+# `--format <format>`, only that format's
 outputs-check *args: ir-build
     uv run python tools/digest.py {{args}}
 
 # Rewrite the manifest of outputs, after a change that is meant to alter them: commit it with the
-# change, so that its diff names the inputs whose outputs changed
-outputs-update: ir-build
-    uv run python tools/digest.py --update
+# change, so that its diff names the inputs whose outputs changed; with `--format <format>`, only
+# that format's manifests
+outputs-update *args: ir-build
+    uv run python tools/digest.py --update {{args}}
 
 # Check that every section reference ("§n") is a link to a heading that exists, whose number is
 # the "§n"'s, and test the check; that what derives from the profile registry

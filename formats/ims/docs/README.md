@@ -39,11 +39,13 @@ resolution level.
   timestamps.
 - **Name and omero:** the image name, and each channel's name, color and
   contrast range.
-- **Metadata:** the rest of the HDF5 file (every group's attributes, which
-  hold the extents, units, channels, acquisition settings and time points;
-  the histograms; the thumbnail; `DataSetTimes`; the `Scene` objects), read
-  from the file itself, which the archive references whole at `refkv_source/file`
-  ([formats/ims/spec.md §5](../../../formats/ims/spec.md#5-source-metadata)).
+
+## Source metadata
+
+The root keeps none of its own. The rest of the HDF5 file (every group's attributes, which hold the
+extents, units, channels, acquisition settings and time points; the histograms; the thumbnail;
+`DataSetTimes`; the `Scene` objects) is read from the file itself, which the archive references whole
+at `refkv_source/file` ([ims §5](../spec.md#5-source-metadata)).
 
 ## Try it
 

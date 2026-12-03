@@ -69,6 +69,11 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
 - **omero:** a display window from `cal_min`/`cal_max`, or R, G, B (A)
   channels for color voxels.
 
+## Source metadata
+
+The root keeps the header, field by field, the scaling and the affine. The format's document says it
+in full ([nifti §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its
