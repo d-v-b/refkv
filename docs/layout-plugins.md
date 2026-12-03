@@ -42,7 +42,8 @@ Beside the examples, refkv supports one layout, which it keeps working from rele
   VirtualiZarr's own parsers (`HDFParser`, `NetCDF3Parser`, `FITSParser`, `ENVIParser`,
   `ZarrParser`, `ZippedZarrParser`) present it, so that code that selects variables and reads
   attributes from those parsers' output reads refkv's alike. Its chunk references are
-  refkv's own layout's, or, where a profile's module says so, the units its file stores; it drops what `HDFParser` hides (`CLASS`, `NAME`, `REFERENCE_LIST`,
+  refkv's own layout's, or, where a profile's module says so, the units its file stores; it drops
+  what `HDFParser` hides (`CLASS`, `NAME`, `REFERENCE_LIST`,
   `_Netcdf4Dimid`, `_NCProperties`, ...), names each FITS HDU by its `EXTNAME` (`PRIMARY`, `SCI`,
   ...) with its header cards as attributes, presents an ENVI raster in its file's axis order
   (`band`, `y`, `x` as the interleave orders them) under its data file's name, gives a Zarr v2

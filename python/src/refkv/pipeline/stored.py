@@ -11,6 +11,7 @@ on top (other chunks, shards, a presentation of strings), and so may any other l
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -45,7 +46,8 @@ def _zarr_codec(codec: Codec) -> dict[str, Any]:
     if codec.name == "source":
         fmt, cid = (p.value if isinstance(p, ParamValue) else None for p in (params.get("format"), params.get("id")))
         given = params.get("parameters")
-        conf = given.value if isinstance(given, ParamValue) and isinstance(given.value, dict) else {}
+        # a copy, the caller's to change: the IR keeps its own
+        conf = copy.deepcopy(given.value) if isinstance(given, ParamValue) and isinstance(given.value, dict) else {}
         # a Zarr profile's codec the IR's list has no name for is the document's own
         if fmt == "zarr2" and cid in _BYTES_TO_BYTES:
             return {"name": f"numcodecs.{cid}", "configuration": conf}

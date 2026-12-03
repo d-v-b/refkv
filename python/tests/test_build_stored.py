@@ -184,6 +184,15 @@ def test_stored_array_refuses_a_chain_it_has_no_codecs_for():
             stored_array(parsed, encoded[0], "uint32")
 
 
+def test_zarr_codecs_gives_a_configuration_of_the_caller_s_own():
+    """A codec's configuration changed by a caller is not changed in the IR's chain, which the next
+    array of that chain is made from."""
+    lz4 = Codec("source", {"format": ParamValue("zarr2"), "id": ParamValue("lz4"),
+                           "parameters": ParamValue({"acceleration": 3})})
+    zarr_codecs([lz4])[0]["configuration"]["acceleration"] = 99
+    assert zarr_codecs([lz4]) == [{"name": "numcodecs.lz4", "configuration": {"acceleration": 3}}]
+
+
 def test_zarr_codecs_refuses_a_source_codec_that_takes_an_array():
     """A Zarr v2 filter (numcodecs' Delta) takes the array's elements, not bytes: it cannot follow
     `bytes`."""

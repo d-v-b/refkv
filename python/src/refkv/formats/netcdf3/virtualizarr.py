@@ -22,12 +22,24 @@ Where `NetCDF3Parser`'s presentation is a defect rather than a contract, the lay
 - an attribute named `zarr_conventions` or `refkv_zarrified` is left out: it would declare a
   convention the output does not follow;
 - a variable's `_FillValue` xarray's Zarr backend has no form for (several values, text, a float that
-  is no 64-bit integer on an integer variable, and any on an `NC_CHAR` variable), which `NetCDF3Parser`
-  fails to encode or encodes as no reader decodes it, is left out;
+  is no 64-bit integer on an integer variable, and any on an `NC_CHAR` variable) is left out, where
+  `NetCDF3Parser` fails, encodes it as no reader decodes it, or cuts the float's fraction off;
 - where that is so, or an integer `_FillValue` is one the variable's data type does not hold, on
   which `NetCDF3Parser` fails, the variable's fill value is what netCDF reads where nothing was
   written: the `_FillValue` where it is one value of the variable's type, else the type's default
-  (netCDF-C's `NC_FILL_*`). An `NC_CHAR` variable's always is."""
+  (netCDF-C's `NC_FILL_*`). An `NC_CHAR` variable's always is;
+- a name ends at its first NUL byte, as the description gives it and netCDF-C reads it, where
+  `NetCDF3Parser` keeps the NULs.
+
+A fixed-size variable is one chunk whatever its size, as `NetCDF3Parser`'s is: one longer than the
+reader policy's `max_get_bytes` (spec/refkv.md §6.7
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>) is read only under a
+policy that allows it. A file with a variable the IR gives no units for, past its limits
+(spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
+is rejected.
+
+Given refkv's own output as a base, `check` would report `copy` at a variable whose chunks are
+those of refkv's own output."""
 
 import base64
 from collections.abc import Mapping
@@ -95,7 +107,7 @@ def _fill_value(kind: str, attribute: Mapping[str, Any] | None) -> object:
     data_type, default = TYPES[kind]
     if attribute is None:
         return 0.0 if kind in FLOAT_SIZES else 0
-    if _coded(kind, attribute) is None:  # not of the variable's type, then
+    if _coded(kind, attribute) is None:  # not one value of the variable's type, then
         return default
     value = _value(attribute)
     if kind in FLOAT_SIZES:

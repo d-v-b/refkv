@@ -2,9 +2,9 @@
 writer, python/src/refkv/formats/<m>/virtualizarr.py) against
 VirtualiZarr's own parsers: over HDF5, netCDF-4, netCDF3, FITS, ENVI and zipped Zarr v3 files, every document is
 the one VirtualiZarr's `ManifestStore` serves but for the differences its profile's module's docstring keeps,
-every chunk reference is one of refkv's own output, and every array reads as VirtualiZarr's does;
-a tile-compressed FITS image reads as astropy reads it; and each way its options or an input are
-refused."""
+every chunk reference is one of refkv's own output or a unit its netCDF3 file stores, and every array
+reads as VirtualiZarr's does; a tile-compressed FITS image reads as astropy reads it; and each way its
+options or an input are refused."""
 
 import ast
 import bz2
@@ -466,8 +466,9 @@ KEPT: dict[tuple[str, str], dict[str, tuple[object, object]]] = {
 def test_the_layout_presents_a_file_as_virtualizarr_s_parser_does(tmp_path, name, regridded, nonfinite):
     """Every document is VirtualiZarr's but for what the layout keeps of refkv's (above, and a
     variable-length string's or a regridded array's chunk grid, and a value-less FITS card's
-    `null`), every chunk reference is one of refkv's own output, and every array reads as
-    VirtualiZarr's does; `check` finds nothing but the non-finite tokens zarr-python writes."""
+    `null`), every chunk reference is one of refkv's own output (but a netCDF3 file's, which are the
+    units it stores), and every array reads as VirtualiZarr's does; `check` finds nothing but the
+    non-finite tokens zarr-python writes."""
     path = _input(name, tmp_path)
     with read(path) as parsed:
         pr = project(parsed)
@@ -668,12 +669,16 @@ def test_the_layout_writes_with_refkv_s_own_output_refused(monkeypatch, tmp_path
         seal(out, [parsed])
 
 
-def _refuse_refkv_s_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+def _refuse_refkv_s_layout(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Makes refkv's own layout raise, however Python reaches it: the core but for the IR's own class
     (every function of `refkv._core`, and every method of every class of it, a `hierarchy()` among
     them), the input's built-in output, and the Python that asks for either, wherever a module of
-    refkv's holds it."""
+    refkv's holds it. Gives the list that a refusal is added to, which a caller that catches it
+    does not escape."""
+    asked: list[str] = []
+
     def refuse(*_args: object, **_kwargs: object) -> None:
+        asked.append("refused")
         raise AssertionError("refkv's own layout was asked for")
 
     for name, held in list(vars(refkv._core).items()):
@@ -693,6 +698,7 @@ def _refuse_refkv_s_layout(monkeypatch: pytest.MonkeyPatch) -> None:
         for name, held in list(vars(module).items()):
             if isinstance(held, types.FunctionType) and held in own:
                 monkeypatch.setattr(module, name, refuse)
+    return asked
 
 
 @pytest.mark.parametrize("name", [n for n in PEER_INPUTS if n.endswith(".nc")])
@@ -700,15 +706,18 @@ def test_a_netcdf3_file_is_written_with_refkv_s_layout_refused(monkeypatch, tmp_
     """The layout writes a netCDF3 file from its IR, its stored arrays and its description alone:
     with every entry point of refkv's own layout made to raise while it writes, it writes what it
     writes otherwise."""
+    writers()  # imported with nothing refused, so that no module keeps a refusal
     with read(_input(name, tmp_path)) as parsed:
         view: Any = parsed._view
         with monkeypatch.context() as patched:
-            _refuse_refkv_s_layout(patched)
+            refused = _refuse_refkv_s_layout(patched)
             for asked in (view.hierarchy, lambda: refkv.build.netcdf3_hierarchy(parsed),
                           lambda: refkv.build.project(parsed), lambda: refkv._core.grid_chunks(0, [1], 1, 1, 1)):
                 with pytest.raises(AssertionError, match="refkv's own layout was asked for"):
                     asked()
+            refused.clear()
             out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
+            assert refused == []
         assert dict(out) == dict(VirtualiZarr().write([parsed], {"nonfinite": "token"}))
         seal(out, [parsed])
 

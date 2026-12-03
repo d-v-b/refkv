@@ -64,8 +64,8 @@ class VirtualiZarr:
 
     def write(self, inputs: Sequence[Parsed], options: Mapping[str, object]) -> Written:
         """The input as VirtualiZarr's parser of its format presents it, by its profile's module:
-        made from the parser's description with the convention's routines, none from refkv's own
-        output."""
+        made from the parser's description, with the convention's routines or the IR's stored
+        arrays, none from refkv's own output."""
         [parsed] = inputs
         writer = writers().get(parsed.profile)
         if writer is None:

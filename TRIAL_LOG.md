@@ -27,7 +27,10 @@ the new writer and run on the old one: **10 failed of 10 inputs**, each at `netc
   holds them.
 
 The test first asserts that four of them do raise (`view.hierarchy`, `netcdf3_hierarchy`, `project`,
-`grid_chunks`), so it is not vacuous, then that the output is the one written without the refusals.
+`grid_chunks`), so it is not vacuous, then that the writer asked for none of them (each refusal is
+listed, so one the writer caught would show) and that the output is the one written without them.
+What `VirtualiZarr` writes is held to its parser by the parity test. The refusals are in place while the
+layout writes, not while `read` runs (below).
 
 ## Each fact the writer needed, and where it came from
 
@@ -61,10 +64,13 @@ Nothing was added to the IR, the stored arrays or the description. These were no
    only of an attribute of one value. The writer decodes the floats with `hdf5_value`. The trailing NULs cannot
    be had from the description; `NetCDF3Parser` drops them too, so nothing was lost here. The header element
    holds the bytes, but neither the description nor the IR says where in it an attribute's values lie.
-3. **The units of an array past the IR's limits.** The descriptions and the chunk map have limits past which
+3. **A name's bytes past its first NUL.** The description gives a name to its first NUL byte, as netCDF-C reads
+   it; `NetCDF3Parser` keeps the NULs. The old writer had the same difference.
+4. **The units of an array past the IR's limits.** The descriptions and the chunk map have limits past which
    an array keeps no grid or units, or a source no descriptions
    ([in the IR](spec/stored-array.md#6-in-the-ir)). refkv's own layout does not depend on them; this
-   writer refuses such a file (`Rejected`). No fixture reaches a limit.
+   writer refuses such a file (`Rejected`), which the old one wrote. No fixture reaches a limit. A reviewer
+   reached it with one variable of rank 64 and 70,000 records of a byte each; rank 3 or less always fits.
 
 ## Each helper it calls, and why it is no layout code
 
@@ -89,17 +95,19 @@ Lines changed outside netCDF3's own files, from `git diff --numstat` against the
 | file | added | removed | why |
 |---|---|---|---|
 | `python/src/refkv/ir/__init__.py` | 4 | 1 | `Ir.stored_arrays()` keeps what it read. `stored_array` asks for it once per array, so a file of `n` variables parsed `n` descriptions `n` times: 1600 variables took 30.5 s to write (the old writer: 0.05 s), and 0.04 s with the lines |
-| `python/src/refkv/layouts/virtualizarr/__init__.py` | 4 | 3 | the docstring said that every chunk reference is one of refkv's own output |
-| `docs/layout-plugins.md` | 1 | 1 | the same, in the guide |
-| `python/tests/test_layout_virtualizarr.py` | 63 | 3 | the test of mark 1 (and its imports); the assertion that a chunk reference is one of refkv's own output, not made for netCDF3; and `big` of `netcdf3_chunked.nc` is no longer allowed a chunk grid that differs from VirtualiZarr's |
+| `python/src/refkv/layouts/virtualizarr/__init__.py` | 6 | 5 | the docstring said that every chunk reference is one of refkv's own output |
+| `docs/layout-plugins.md` | 2 | 1 | the same, in the guide |
+| `python/tests/test_layout_virtualizarr.py` | 77 | 8 | the test of mark 1 (and its imports); the assertion that a chunk reference is one of refkv's own output, not made for netCDF3; and `big` of `netcdf3_chunked.nc` is no longer allowed a chunk grid that differs from VirtualiZarr's |
+| `python/src/refkv/pipeline/stored.py` | 3 | 1 | a source codec's configuration is a copy. Without it, and with `Ir.stored_arrays()` kept, a caller that changed one array's codecs changed another's (found by the review) |
+| `python/tests/test_build_stored.py` | 9 | 0 | the test of that |
 
 `Ir.units` scans the whole chunk map for each array, so its work is the product of the variables and the
 map's rows. That was left as it is.
 
 ## Lines
 
-The writer: 110 lines before, 92 of them not blank (the frozen file says 91), its docstring 24; after, 139
-lines, 104 of them not blank, its docstring 30. `formats/netcdf3/tests/test_netcdf3_virtualizarr.py` is
+The writer: 110 lines before, 92 of them not blank (the frozen file says 91), its docstring 24; after, 151
+lines, 131 of them not blank, its docstring 42. `formats/netcdf3/tests/test_netcdf3_virtualizarr.py` is
 new (104 lines).
 
 ## Does `read` run refkv's layout code
@@ -127,10 +135,15 @@ These are not VirtualiZarr's to decide, and another layout of netCDF3 would deci
 
 Compared entry by entry over every accepted fixture, `attributes.nc` and `fills.nc`, in both values of
 `nonfinite` (20 outputs): the same keys, documents and references, but for `big` of `netcdf3_chunked.nc`, one
-chunk as in VirtualiZarr rather than refkv's two. Over 1386 generated files of one variable each (every
-variable type and `_FillValue` type, with edge values), 16 differ, all of one kind: a float `_FillValue` from
-2^63 to 2^64 on an integer variable, which the old writer left out. It is now written as the integer, as
-`NetCDF3Parser` writes it on the one type that holds it (`NC_UINT64`) and where it fails on the others.
+chunk as in VirtualiZarr rather than refkv's two. Over 1452 generated files of one variable each (every
+variable type and `_FillValue` type, with edge values), 48 differ, all of one kind: a float `_FillValue` of
+exactly -2^63, or from 2^63 to 2^64, on an integer variable, which the old writer left out. It is now written
+as the integer, as `NetCDF3Parser` writes it on a type that holds it (`NC_INT64` for -2^63, `NC_UINT64` for the
+others); on the other types the parser fails.
+
+In the same files, where `NetCDF3Parser` succeeds and this writer differs from it, the old writer differed too:
+a `_FillValue` of a fraction on an integer variable, which the parser cuts to an integer, and any
+`_FillValue` on an `NC_CHAR` variable.
 
 A fixed-size variable is one chunk whatever its size, as in VirtualiZarr. A reader's policy bounds what one
 `get` reads (`max_get_bytes`, 2 GiB by default), so refkv's reader refuses a chunk of a larger variable
@@ -145,3 +158,21 @@ unless its policy is raised; refkv's own layout cuts such a variable into chunks
 | 09:51 | the test of mark 1, failing on the old writer |
 | 09:52 | the new writer: 42 passed, the same 4 xfailed |
 | 09:55 | this log's first form |
+| 09:56 | 64612a7cd, and its reviews |
+
+## Reviews
+
+roborev's review of 64612a7cd found nothing. A fresh agent given the diff found one serious problem and some
+minor ones. What was done with each:
+
+| finding | what was done |
+|---|---|
+| kept stored arrays let a change to one array's codecs change another's | fixed: the configuration is a copy, with a test |
+| this log's count of lines, and its list of differences, were wrong | fixed |
+| docstrings false or stale (the cut fraction, `copy`, `write`, the tests') | fixed |
+| the rejected file, the large chunk and the NULs of a name were not in the module's docstring | added |
+| the refusal test would miss a refusal the writer caught, and could leave one in a module it imports | fixed: refusals are listed, and the writers are imported first |
+| the refusal test does not cover `read` | not changed: `read` was traced (above) |
+| a variable named `refkv_source` is left out, though this layout writes no such node | not changed: a test asks that the arrays be those of refkv's default layout outside `refkv_source` |
+| `if profile != "netcdf3"` names a format in a shared test | not changed: the frozen marks allow the assertion to go for netCDF3 alone |
+| the writer takes 1.6 to 2.3 times as long as the old one on files of many records | not changed (200 variables of 2000 records: 1.63 s, and 1.03 s before, as that agent measured) |

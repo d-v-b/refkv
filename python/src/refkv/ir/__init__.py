@@ -46,7 +46,7 @@ class Ir:
     def __init__(self, core: _core.Ir) -> None:
         self._core = core
         self._paths: dict[str, int] | None = None
-        self._stored: Stored | None = None  # frozen, as the IR is, so read once
+        self._stored: Stored | None = None  # read once: the IR does not change
 
     def __len__(self) -> int:
         return len(self._core)
