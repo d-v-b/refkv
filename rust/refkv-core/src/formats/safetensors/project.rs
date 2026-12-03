@@ -15,6 +15,7 @@ use crate::error::Error;
 use super::{contiguous, Copied};
 use crate::ir::Ir;
 use crate::out::{array_json, declared_group, grid_chunks, metadata_group, Chunk, Chunking, Out, Part};
+use crate::formats::safetensors::description::Description;
 use crate::formats::safetensors::plan::{Plan, PlannedArray, StorePlan};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
@@ -183,4 +184,39 @@ pub fn project_store(ir: &Ir, planned: &StorePlan, url: &str) -> crate::error::R
 pub fn listing(ir: &Ir) -> Vec<(String, u64)> {
     let src = ir.sources();
     src.objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect()
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::formats::safetensors::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<crate::formats::safetensors::plan::Plan> {
+        crate::formats::safetensors::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &planned, url, copied, chunking)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        reads(&planned, chunking)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::safetensors::description::StoreDescription;
+    type Plan = crate::formats::safetensors::plan::StorePlan;
+    fn plan(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, _: &Chunking) -> crate::error::Res<crate::formats::safetensors::plan::StorePlan> {
+        crate::formats::safetensors::plan::plan_store(description, &listing(ir))
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, url: &str, _: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project_store(ir, &planned, url)
+    }
 }

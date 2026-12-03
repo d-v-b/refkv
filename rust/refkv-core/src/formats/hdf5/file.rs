@@ -1241,26 +1241,3 @@ impl crate::formats::File for Profile {
         crate::parse::FileParser::of::<Hdf5>(size)
     }
 }
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
-    /// `write` itself: a layout reads them as JSON (`project::hdf5::hierarchy`).
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::hdf5::project(ir, description, url, copied, chunking)
-    }
-    /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
-        &[crate::parsed::Count::Rounds]
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::hdf5::reads(ir, description, chunking)
-    }
-}

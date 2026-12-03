@@ -276,3 +276,34 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
     out.summary = json!({"images": summaries, "notPresented": plan.not_presented.len(), "chunks": chunks, "dataSources": out.data.len()});
     Ok(out)
 }
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    /// none: a VSI file is never a file run (`Profile::parser` refuses it)
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        Err(Error::rejected("a VSI input is zarrified as a store run"))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = crate::formats::vsi::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::vsi::plan::Plan> {
+        crate::formats::vsi::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
+}

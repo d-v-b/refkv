@@ -8,7 +8,7 @@
 //! built in), and each layout of the registry (kind `layout`, formats/<name>/profile.json;
 //! build.rs), a [`Beside`], which is written into that hierarchy, beside the image (conventions §9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), and may
-//! repeat its chunks. refkv's convention is one layout of every format: each format's module
+//! repeat its chunks. refkv's convention is one layout of every format: each format's projection
 //! gives its own part of it, a [`Convention`], which [`Refkv`] dispatches to. The Python host's
 //! plugin layouts are peers of refkv's convention, written over the same parse (`refkv.layouts`).
 
@@ -21,8 +21,8 @@ use crate::run::store::StoreFormat;
 use crate::run::Format;
 use serde_json::{json, Map, Value as J};
 
-/// refkv's convention of one format: its part of the layout [`Refkv`], which the format's module
-/// declares as `pub struct Convention` (of a file format, `Profile`) or `pub struct
+/// refkv's convention of one format: its part of the layout [`Refkv`], which the format's projection
+/// (`crate::project::<m>`) declares as `pub struct Convention` (of a file format, `Profile`) or `pub struct
 /// StoreConvention` (of a store format, `Store`), and `Format::convention` and
 /// `StoreFormat::convention` name as an [`AnyConvention`]. It reads the
 /// format's description (`Description`, the format's own type) and makes its decisions of a
@@ -88,6 +88,27 @@ impl<C: Convention> AnyConvention for C {
     fn gives_ome_image(&self) -> bool {
         Convention::gives_ome_image(self)
     }
+}
+
+/// Compiles only when the format `P` and the convention `C` of it take one description type: a
+/// layout reads what the format declares its parser gives. build.rs asserts it of each format.
+/// (That the parser gives it is the type of `File::parser`.)
+#[allow(dead_code)]
+pub(crate) const fn same_description<P, C>()
+where
+    P: crate::formats::File,
+    C: Convention<Description = P::Description>,
+{
+}
+
+/// [`same_description`], of a store format. (That a store's parser gives what its format declares
+/// is not checked: `Store::parser` erases it.)
+#[allow(dead_code)]
+pub(crate) const fn same_store_description<P, C>()
+where
+    P: crate::formats::Store,
+    C: Convention<Description = P::Description>,
+{
 }
 
 /// The format that read a parse: a file run's, or a store run's.

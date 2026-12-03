@@ -180,3 +180,38 @@ fn images(images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u64> {
     }
     Ok(chunks)
 }
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::formats::lif::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::lif::plan::Plan> {
+        crate::formats::lif::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
+    /// An input refkv's plan rejects (`crate::formats::lif::plan::plan`), before the run is done.
+    fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::lif::description::SetDescription;
+    type Plan = crate::formats::lif::plan::SetPlan;
+    fn plan(&self, _: &Ir, description: &crate::formats::lif::description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::lif::plan::SetPlan> {
+        crate::formats::lif::plan::plan_set(description)
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::lif::description::SetDescription, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project_set(ir, description, &plan, url)
+    }
+}

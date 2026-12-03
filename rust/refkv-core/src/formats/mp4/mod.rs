@@ -1624,26 +1624,6 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::mp4::Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::mp4::plan(description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::mp4::project(ir, description, &plan, url)
-    }
-    /// A file with no track to zarrify, which refkv's plan rejects (`project::mp4::plan`), before
-    /// the run is done, as the profile's other checks do.
-    fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
-        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

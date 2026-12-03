@@ -2483,27 +2483,6 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = plan::TiffPlan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
-        plan::plan_tiff(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::tiff::project(ir, &plan, url, copied)
-    }
-    fn reads(&self, ir: &crate::ir::Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::tiff::reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
-    }
-    fn gives_ome_image(&self) -> bool {
-        true
-    }
-}
-
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::tiff::set::TiffSet::new(ir, objects, keys)?))
@@ -2568,8 +2547,7 @@ mod tests {
     }
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
@@ -2577,29 +2555,5 @@ impl crate::formats::Store for Store {
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = description::FileSet;
-    type Plan = plan::TiffPlan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
-        plan::plan_set(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::FileSet, url: &str, copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::tiff::project_set(ir, &plan, url, copied)
-    }
-    /// The bytes the image's windows sample (formats/tiff/spec.md §7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>).
-    fn reads(&self, ir: &crate::ir::Ir, description: &description::FileSet, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::tiff::set_reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
-    }
-    fn gives_ome_image(&self) -> bool {
-        true
     }
 }

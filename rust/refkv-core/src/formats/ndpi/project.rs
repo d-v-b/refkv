@@ -15,6 +15,7 @@ use crate::error::Error;
 
 use super::tiled;
 use crate::ir::Ir;
+use crate::formats::tiff::description::Description;
 use crate::formats::ndpi::description::EntryElements;
 use crate::formats::ndpi::plan::{NdpiPlan, NdpiPlane};
 use crate::formats::ndpi::plan::grid::Grid;
@@ -123,4 +124,26 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
     let references = out.refs.len();
     out.summary = json!({"axes": axes, "levels": shapes, "references": references, "codec": codec});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::formats::ndpi::plan::NdpiPlan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::formats::ndpi::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+    /// A file refkv's plan rejects (`crate::formats::ndpi::plan::plan`), before the run is done.
+    fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
 }

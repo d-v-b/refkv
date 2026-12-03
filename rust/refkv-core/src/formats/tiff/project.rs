@@ -11,6 +11,7 @@ use super::tiled::{self, MAX_NAME};
 use super::{along, window, Copied};
 use crate::ir::Ir;
 use crate::out::{full_window, omero_channel, omero_json, root_json, sample_channels, type_window, Out, Part};
+use crate::formats::tiff::description::Description;
 use crate::formats::tiff::plan::{Level, Sizes, TiffPlan};
 use crate::formats::tiff::MAX_OMERO;
 use serde_json::{json, Value as J};
@@ -217,6 +218,51 @@ pub fn project(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> crate
     out.json("zarr.json", &root_json(ome, "tiff", url, Some(tiled::own(&planned.format, planned.micromanager.as_ref()))));
     out.summary = json!({"axes": axes, "levels": shapes, "references": out.refs.len()});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::formats::tiff::plan::TiffPlan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::tiff::plan::TiffPlan> {
+        crate::formats::tiff::plan::plan_tiff(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::tiff::description::FileSet;
+    type Plan = crate::formats::tiff::plan::TiffPlan;
+    fn plan(&self, _: &Ir, description: &crate::formats::tiff::description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<crate::formats::tiff::plan::TiffPlan> {
+        crate::formats::tiff::plan::plan_set(description)
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, url: &str, copied: &Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project_set(ir, &plan, url, copied)
+    }
+    /// The bytes the image's windows sample (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>).
+    fn reads(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        set_reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]

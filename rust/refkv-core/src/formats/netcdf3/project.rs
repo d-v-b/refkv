@@ -428,6 +428,29 @@ fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
     Ok(out)
 }
 
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url, copied, chunking)
+    }
+    /// The summary holds the parser's `rounds`.
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        reads(&plan, chunking)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

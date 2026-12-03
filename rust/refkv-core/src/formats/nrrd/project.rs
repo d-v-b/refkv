@@ -294,3 +294,37 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     });
     Ok(out)
 }
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    /// never made: the file run is refused (`parser`)
+    type Description = Description;
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &Copied, _chunking: &Chunking) -> crate::error::Res<Out> {
+        Err(Error::rejected("a NRRD input is zarrified as a store run"))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, description, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
+}

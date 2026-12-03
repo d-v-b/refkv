@@ -293,3 +293,21 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     Ok(out)
 }
 
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
+    }
+    /// The image; the dataset beside it is a layout of its own (`crate::formats::mrc_dataset`).
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    }
+}
