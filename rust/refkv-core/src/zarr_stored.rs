@@ -6,18 +6,19 @@
 //! `transpose` codecs); the bits of one element its data type gives; its chunk grid, under
 //! `full` (a Zarr chunk past an axis's end is stored whole); its codecs as the IR's chain,
 //! a codec the IR's list has no name for kept as `source` with the document's own id and
-//! configuration; and the bytes of one element its fill value gives. The parsers
+//! configuration; the type of its elements, where its data type and the codecs that lay them out
+//! give it; and the bytes of one element its fill value gives. The parsers
 //! (`src/formats/zarr2/`, `src/formats/zarr3/`) find the chunks, by these chunk keys, and add the
 //! descriptions.
 //!
 //! Nothing here decides an output: no data type is named, no fill value written, and a document
 //! the Zarr profiles refuse is described as far as it reads.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Run, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Fill, Grid, Param, Place, Row, Run, Stored, StoredArray};
 use crate::infra::json::Jv;
 use crate::infra::text::base64;
 use crate::formats::npy::header::{self, Lit};
-use crate::stored_type::{Logical, Order, StoredType};
+use crate::stored_type::{FloatFormat, Logical, Order, StoredType};
 use crate::infra::text::canonical_index;
 use serde_json::{json, Value as J};
 
@@ -87,6 +88,9 @@ pub struct Layout {
     /// storage axis i is the document's axis `order[i]`; None where they are one
     pub order: Option<Vec<u32>>,
     pub item_bits: Option<u64>,
+    /// the elements' type, where the document gives it (spec/stored-array.md §2.6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>)
+    pub stored_type: Option<StoredType>,
     /// None where the IR does not model the array's storage
     pub storage: Option<Storage>,
 }
@@ -96,7 +100,7 @@ impl Layout {
     /// unit `units` gives, its indexes in the document's order and where its bytes are (a row's
     /// `element` or `ranges`, the rest of which this sets). A description whose storage it does
     /// not model has no rows.
-    pub fn describe(&self, element: u32, declarations: Vec<Place>, units: &[(Vec<u64>, Row)], into: &mut Described) -> crate::error::Res<()> {
+    pub fn describe(&self, element: u32, declarations: Vec<Place>, units: &[(Vec<u64>, Row)], into: &mut Stored) -> crate::error::Res<()> {
         let permute = |v: &[u64]| -> Vec<u64> {
             match &self.order {
                 Some(o) => o.iter().map(|&a| v[a as usize]).collect(),
@@ -115,7 +119,7 @@ impl Layout {
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
-            stored_type: None,
+            stored_type: self.stored_type.clone(),
         };
         if let Some(s) = &self.storage {
             let axes = match &self.order {
@@ -124,7 +128,7 @@ impl Layout {
             };
             let fill = s.fill.as_ref().map(|b| Fill::Given(Param::Value(J::String(base64(b)))));
             a.grid = Some(Grid::sparse(axes, Edge::Full, fill));
-            a.chains = vec![into.chain(&s.chain)];
+            a.chains = vec![equal_chain(into, &s.chain)];
             for (coords, at) in units {
                 into.map.push(Row { array: k, coords: permute(coords), ..at.clone() })?;
             }
@@ -134,23 +138,16 @@ impl Layout {
     }
 }
 
-/// The descriptions a store's parser adds to its IR, with their chain table and chunk map.
-#[derive(Default)]
-pub struct Described {
-    pub arrays: Vec<StoredArray>,
-    pub chains: Vec<Chain>,
-    pub map: ChunkMap,
-}
-
-impl Described {
-    /// The position of `chain` in the table, added where it is new.
-    fn chain(&mut self, chain: &Chain) -> u32 {
-        match self.chains.iter().position(|c| c == chain) {
-            Some(k) => k as u32,
-            None => {
-                self.chains.push(chain.clone());
-                (self.chains.len() - 1) as u32
-            }
+/// The position of `chain` in `into`'s chain table, added where it is new: by equality. A store's
+/// codec configurations are its documents' JSON as written, and with serde_json's
+/// `preserve_order` equality ignores a nested object's key order, while [`Stored::chain`]'s JSON
+/// text does not: chains equal but for that are one here (the first array's order shown).
+fn equal_chain(into: &mut Stored, chain: &Chain) -> u32 {
+    match into.chains.iter().position(|c| c == chain) {
+        Some(k) => k as u32,
+        None => {
+            into.chains.push(chain.clone());
+            (into.chains.len() - 1) as u32
         }
     }
 }
@@ -205,6 +202,7 @@ pub fn zarr2(z: &Jv) -> Option<Layout> {
     let descr = z.get("dtype").map(descr);
     let item = descr.as_ref().and_then(header::item_size);
     let item_bits = item.and_then(|i| i.checked_mul(8));
+    let stored_type = descr.as_ref().and_then(header::stored_type);
     let order = match z.get("order").and_then(Jv::as_str) {
         Some("F") if n >= 2 => Some(Some((0..n as u32).rev().collect())),
         Some("C" | "F") => Some(None),
@@ -225,7 +223,7 @@ pub fn zarr2(z: &Jv) -> Option<Layout> {
         }
         _ => None,
     };
-    Some(Layout { shape, order: order.flatten(), item_bits, storage })
+    Some(Layout { shape, order: order.flatten(), item_bits, stored_type, storage })
 }
 
 /// A Zarr v2 array's chain: its filters' codecs, in order, then its compressor's; None where
@@ -338,16 +336,19 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     let axes = grid.as_deref().and_then(|g| grid_axes(g, gconf, &shape));
     let keys = chunk_keys(d.get("chunk_key_encoding"));
     let transformers = d.get("storage_transformers").is_none_or(|t| t.items().is_some_and(<[Jv]>::is_empty));
+    // the order of the elements' bytes, as the codec that lays them out declares it
+    let byte_order = endian(&codecs[k..]);
+    // a codec that does not read could be one that lays the elements out: their order is then unknown
+    let stored_type = dt.as_ref().filter(|_| all_named && inner_named(&codecs[k..])).and_then(|t| zarr3_type(t, byte_order));
     let storage = match (axes, keys) {
         (Some((axes, counts)), Some((v2, sep))) if all_named && transformers && (item_bits.is_some() || chain.first().is_some_and(|c| c.name == "source")) => {
-            // the fill value's bytes, in the order the codec that writes the elements' bytes declares
-            let fill = dt.as_ref().and_then(|t| zarr3_fill(d.get("fill_value")?, t, endian(&codecs[k..])));
+            let fill = dt.as_ref().and_then(|t| zarr3_fill(d.get("fill_value")?, t, byte_order));
             Some(Storage { axes, fill, chain, keys: Keys { v2, sep, counts } })
         }
         _ => None,
     };
     let order = (order.iter().enumerate().any(|(i, &a)| a as usize != i)).then_some(order);
-    Some(Layout { shape, order, item_bits, storage })
+    Some(Layout { shape, order, item_bits, stored_type, storage })
 }
 
 /// An extension point's name and configuration: an object `{"name": …, "configuration": …}`,
@@ -507,6 +508,53 @@ fn endian(codecs: &[(String, Option<&Jv>)]) -> Option<Option<bool>> {
         }
         _ => None,
     }
+}
+
+/// Whether every inner codec of a leading `sharding_indexed` codec (of `codecs`, after their leading
+/// transposes) is one named, as the document's own must be: true where none leads.
+fn inner_named(codecs: &[(String, Option<&Jv>)]) -> bool {
+    match codecs.first() {
+        Some((name, conf)) if name == "sharding_indexed" => {
+            let Some(items) = conf.and_then(|c| c.get("codecs")).and_then(Jv::items) else { return false };
+            let inner: Vec<(String, Option<&Jv>)> = items.iter().filter_map(named).collect();
+            let k = inner.iter().take_while(|(n, _)| n == "transpose").count();
+            inner.len() == items.len() && inner_named(&inner[k..])
+        }
+        _ => true,
+    }
+}
+
+/// The type of an element of a Zarr v3 core data type `t` (formats/zarr3/stored-arrays.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/stored-arrays.md>), its bytes in the
+/// order `order` (as [`endian`] gives it): a `bool` over an unsigned byte, an `int`, a `float`, a
+/// `complex` over two floats, and `bytes` of `r<N>`. None for an element of more than one byte, a
+/// number's, whose order the codecs do not declare: `bytes` without `endian`, or another codec
+/// that lays the elements out, whose order is its own.
+fn zarr3_type(t: &DataType, order: Option<Option<bool>>) -> Option<StoredType> {
+    let size = t.bits / 8;
+    let order = || match order {
+        Some(Some(true)) => Some(Order::Little),
+        Some(Some(false)) => Some(Order::Big),
+        _ => None,
+    };
+    let float = |bits: u64| -> Option<StoredType> {
+        let format = match bits {
+            16 => FloatFormat::Binary16,
+            32 => FloatFormat::Binary32,
+            64 => FloatFormat::Binary64,
+            _ => return None,
+        };
+        Some(StoredType::Float { format, order: order()? })
+    };
+    let logical = |logical: Logical, storage: StoredType| StoredType::Logical { logical, storage: Box::new(storage) };
+    Some(match t.family {
+        "bool" => logical(Logical::Bool, StoredType::Int { bits: 8, signed: false, order: None }),
+        "int" | "uint" => StoredType::Int { bits: t.bits, signed: t.family == "int", order: if size > 1 { Some(order()?) } else { None } },
+        "float" => float(t.bits)?,
+        "complex" => logical(Logical::Complex, StoredType::Array { shape: vec![2], of: Box::new(float(t.bits / 2)?) }),
+        "raw" => StoredType::Bytes { size },
+        _ => return None,
+    })
 }
 
 /// The bytes of one element a Zarr v3 fill value gives, of a core data type, in byte order

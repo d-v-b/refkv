@@ -267,6 +267,15 @@ URLs and local paths, as refkv names sources by them ([spec/refkv.md §5](../spe
 - `is_uri_reference`: whether a string is a URI reference ([spec/refkv.md §5](../spec/refkv.md#5-source-table)).
 - `is_url`: whether a location is a URL, not a local path ([uri.py](../python/src/refkv/uri.py)).
 
+## `refkv.formats.tiff.write`
+
+The start of a TIFF file, written: its header and IFDs, which a reference follows with strips and
+tiles from other files ([tiff-concat.md](tiff-concat.md#how-it-works)).
+
+- `head`: a classic TIFF's or BigTIFF's header and IFDs, each IFD followed by its values that do not fit in an entry ([write.py](../python/src/refkv/formats/tiff/write.py)).
+- `entry`: one IFD entry, its values packed in the file's byte order ([write.py](../python/src/refkv/formats/tiff/write.py)).
+- `Entry`: an IFD entry as `head` takes it: tag, field type, count and the values' bytes ([write.py](../python/src/refkv/formats/tiff/write.py)).
+
 ## Entry points
 
 The groups the distribution `refkv` declares entry points in ([python/pyproject.toml](../python/pyproject.toml)).

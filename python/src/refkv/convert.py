@@ -136,8 +136,8 @@ def write_vzip(
     - `path`: the local file to write.
     - `mirror_refs`: also write each reference's payload as its entry's body, for
       ZIP tools that ignore extra fields (default True).
-    - `relative_to`: a URL prefix; source URLs under it are written relative to
-      the archive.
+    - `relative_to`: a directory's URL, ending in `/`; source URLs under it are
+      written relative to it, as `ReferenceStore.save_vzip` says.
     - `page_size`: write a page index with pages of about this many bytes (for
       example 65536), so that readers load only the part of the central directory
       they need; None writes none. `ReferenceStore.save_vzip` says when it helps.

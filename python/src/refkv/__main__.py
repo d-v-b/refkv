@@ -39,7 +39,9 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-scheme", action="append", default=[], metavar="SCHEME",
                    help="a scheme the reader policy otherwise refuses, such as file, for a store whose sources "
                         "are local files (given more than once for more schemes)")
-    p.add_argument("--relative-to", metavar="URL", help="write source URLs under this prefix relative to <out>")
+    p.add_argument("--relative-to", metavar="URL",
+                   help="write source URLs under this directory URL (ending in /) relative to it, for an <out> "
+                        "that will be there")
     return p
 
 

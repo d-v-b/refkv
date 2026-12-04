@@ -50,6 +50,7 @@ from collections.abc import AsyncIterator, Callable, Generator, Iterable, Mappin
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, TypedDict, Unpack, override
+from urllib.parse import quote
 
 from refkv._files import replacing
 from refkv._rules import late
@@ -60,7 +61,7 @@ from refkv.errors import ResolutionError
 from refkv.pb import Concat, Range, Reference, Source, parts
 from refkv.policy import Policy, _scheme
 from refkv.reader import DEFAULT_CONCURRENCY, Kind, ReferenceReader, Registry, Request, Stats, _abs_range
-from refkv.uri import file_uri, is_uri_reference
+from refkv.uri import _PATH_SAFE, file_path, file_uri, is_uri_reference
 from refkv.uri import resolve as resolve_reference
 from refkv.vzip.names import INDEX_KEY, RESERVED_PREFIX, SOURCES_KEY
 
@@ -131,6 +132,7 @@ def bulk() -> Generator[None]:
 
 # An absolute URL's scheme and authority (RFC 3986 §3)
 _ORIGIN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*")
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")  # an absolute URI's start (RFC 3986 §3.1)
 
 
 def _rewrite(rewrite_urls: Mapping[str, str] | Callable[[str], str | None] | None) -> Callable[[str], str]:
@@ -148,6 +150,63 @@ def _rewrite(rewrite_urls: Mapping[str, str] | Callable[[str], str | None] | Non
         return url
 
     return f
+
+
+def _directory(base: str, prefix: str) -> str:
+    """`relative_to` resolved against the archive's URL `base`: a directory's URL, ending in `/`, so
+    that a local directory given by its path reference (`/data/`) and by its `file:` URL
+    (`file:///data/`) are one. ValueError for a prefix that is no URI reference, or names no
+    directory."""
+    try:
+        under = resolve_reference(base, prefix)
+    except ValueError as e:
+        raise ValueError(f"relative_to {prefix!r} is not a URI reference: {e}") from None
+    if not under.endswith("/") or "?" in under or "#" in under:
+        raise ValueError(f"relative_to {prefix!r} is not a directory's URL: it does not end in '/', or has a "
+                         "query or fragment")
+    return under
+
+
+def _local_rest(resolved: str, under: str) -> str | None:
+    """Where `resolved` and `under` are local `file:` URLs: `resolved`'s path below `under`'s, as a
+    relative reference of its segments, each percent-encoded; `""` where it is not below. So spellings of one
+    path compare equal (`Path.as_uri` percent-encodes `(` and `,`, which `file_uri` keeps). None
+    for a URL that is not a local file's."""
+    if not (resolved.startswith("file:") and under.startswith("file:")):
+        return None
+    try:
+        path, directory = file_path(resolved), file_path(under)
+    except ValueError:  # a host the reader does not take: compared as written
+        return None
+    directory = directory if directory.endswith(os.sep) else directory + os.sep
+    # compared as the system compares paths (Windows: any case, either slash), the rest kept as written
+    if not os.path.normcase(path).startswith(os.path.normcase(directory)) or len(path) == len(directory):
+        return ""
+    segments = re.split("|".join(map(re.escape, filter(None, (os.sep, os.altsep)))), path[len(directory):])
+    return "/".join(quote(segment.encode("utf-8"), safe=_PATH_SAFE) for segment in segments)
+
+
+def _under(base: str, url: str, under: str) -> str:
+    """`url` relative to the directory `under` (`_directory`), where it is an absolute URL or a
+    path-absolute reference that, resolved against `base`, lies below it; else `url` as it is (a
+    reference already relative to the archive among them). So a local file is taken off whether it
+    is named by its path (`/data/a.nii`) or by its `file:` URL."""
+    if not (_SCHEME.match(url) or (url.startswith("/") and not url.startswith("//"))):
+        return url
+    try:
+        resolved = resolve_reference(base, url)
+    except ValueError:  # not a URI reference: the policy check says so
+        return url
+    rest = _local_rest(resolved, under)
+    if rest == "":
+        return url
+    if rest is None:
+        if not resolved.startswith(under) or resolved == under:
+            return url
+        rest = resolved[len(under):]
+    # `./` keeps a reference that would read otherwise: as path-absolute or a network path (`/`),
+    # as the archive's own query or fragment (`?`, `#`), or as a scheme (a first segment with `:`)
+    return "./" + rest if rest.startswith(("/", "?", "#")) or ":" in rest.split("/", 1)[0] else rest
 
 
 class ReferenceStore(ReferenceReader):
@@ -446,8 +505,8 @@ class ReferenceStore(ReferenceReader):
         base = file_uri(path)
         sources = self._sources
         if relative_to:
-            sources = [dataclasses.replace(s, url=s.url.removeprefix(relative_to))
-                       if s.url is not None and s.url.startswith(relative_to) else s
+            under = _directory(base, relative_to)
+            sources = [dataclasses.replace(s, url=_under(base, s.url, under)) if s.url is not None else s
                        for s in sources]
         check = policy or Policy()
         refused = []
@@ -539,8 +598,16 @@ class ReferenceStore(ReferenceReader):
           <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#113-reference-entries> says
           writers should); False leaves those bodies empty, a smaller archive.
         - `relative_to`: a URL prefix, such as the URL of the directory the
-          archive will be served from. Source URLs under it are written relative
-          to the archive, so the archive and its sources can move together.
+          archive will be served from, ending in `/`, with no query or fragment.
+          Absolute source URLs and path-absolute references under it are written
+          relative to it: they resolve to their sources from an archive at the
+          prefix (which need not be where it is saved), so the archive and its
+          sources can move together. A reference already relative is left as it is. The prefix and the URLs are compared
+          resolved against the archive's URL, so a local directory, given by its
+          path reference (`refkv.uri.path_reference`) or its `file:` URL, takes its
+          files whether they are named by their paths or by `file:` URLs, compared
+          as paths. ValueError for a prefix that is no URI reference or names no
+          directory.
         - `policy`: the reader policy the sources are checked against before
           anything is written (default `Policy()`, the default reader's). A
           source it refuses raises ResolutionError (a ValueError), and nothing

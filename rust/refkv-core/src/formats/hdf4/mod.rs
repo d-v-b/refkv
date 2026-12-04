@@ -990,10 +990,10 @@ impl Hdf4 {
         }
         let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;
         let crate::parsed::Parsed { mut ir, mut description, stats } = crate::parse::sans::finish(true, ir, description, self.asked.stats())?;
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&found.descs, &found.dds, &el)?;
+        let described = stored::described(&found.descs, &found.dds, &el)?;
         // each dataset's stored array, by the element that keys it, its Vgroup's ref
-        let key_of: HashMap<u64, u32> = arrays.iter().map(|a| (ir.nidx[a.element as usize], a.element)).collect();
-        ir.describe(arrays, chains, map)?;
+        let key_of: HashMap<u64, u32> = described.arrays.iter().map(|a| (ir.nidx[a.element as usize], a.element)).collect();
+        ir.describe(described)?;
         for d in &mut description.datasets {
             d.element = key_of.get(&(d.vgroup as u64)).copied();
         }

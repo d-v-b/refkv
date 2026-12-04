@@ -159,7 +159,7 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
                     }
                 }
                 let each = |i: usize| AxisUnits::Each(if i < outer { 1 } else { shape[i] });
-                grid = Some(Grid { axes: (0..rank).map(each).collect(), edge: Edge::Short, sparse: None });
+                grid = Some(Grid::dense((0..rank).map(each).collect(), Edge::Short));
             }
         }
         arrays.push(StoredArray {

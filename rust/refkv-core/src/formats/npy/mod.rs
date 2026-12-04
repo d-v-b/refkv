@@ -638,8 +638,8 @@ impl Npy {
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
-        let Stored { arrays, chains, map, .. } = described(&self.reached)?;
-        parsed.ir.describe(arrays, chains, map)?;
+        let stored = described(&self.reached)?;
+        parsed.ir.describe(stored)?;
         Ok(parsed)
     }
 }

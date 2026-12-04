@@ -12,8 +12,9 @@ the same stack as one Zarr array, see [tiff-stack.md](tiff-stack.md).
 
 - **New IFDs, as literal bytes.** The example reads each file's IFDs with
   tifffile (not its pixels) and writes a TIFF header and one IFD per page,
-  with the page's tags as they are stored. These bytes are one `data` source
-  of the sidecar, which a reader does not fetch from anywhere.
+  with the page's tags as they are stored, through `refkv.formats.tiff.write`'s
+  `head`. These bytes are one `data` source of the sidecar, which a reader does
+  not fetch from anywhere.
 - **Strips and tiles, as ranges.** Each page's strips or tiles stay in its
   file: the value of `stack.tif` is a `Concat` of the header's bytes, then
   every strip or tile as a range of its file, in order. The new IFDs'
@@ -74,15 +75,15 @@ every page against tifffile.
 """
 
 import io
-import struct
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import tifffile
 
 import refkv
+from refkv.formats.tiff.write import Entry, entry, head
 from refkv.policy import MAX_READS
 from refkv.uri import path_reference
 
@@ -155,30 +156,27 @@ def concat(paths: list[Path]) -> refkv.ReferenceStore:
         raise ValueError(f"{len(paths)} files: reading the stack reads each of them, and a reader "
                          f"with the default policy makes at most {MAX_READS} reads for one value")
     order, pages = read_pages(paths)
-    bo = "<" if order == "<" else ">"
+    bo: Literal["<", ">"] = "<" if order == "<" else ">"
 
-    def entries(tags, code, parts, offsets):
-        """A page's IFD entries, its offset and byte-count tables included, sorted by tag."""
-        n = len(parts)
-        return sorted([*tags, (code, 4, n, struct.pack(f"{bo}{n}I", *offsets)),
-                       (OFFSETS[code], 4, n, struct.pack(f"{bo}{n}I", *(length for _, length in parts)))])
+    def ifds(offsets: list[list[int]]) -> list[list[Entry]]:
+        """Each page's IFD entries, its offset and byte-count tables included, page k's strips or
+        tiles at `offsets[k]`."""
+        return [[*tags, entry(code, 4, offsets[k], bo), entry(OFFSETS[code], 4, [n for _, n in parts], bo)]
+                for k, (_, tags, code, parts) in enumerate(pages)]
 
-    # where each IFD goes: after the header, each IFD followed by its values that are not inline
-    ifd_at, at = [], 8
-    for _, tags, code, parts in pages:
-        ifd_at.append(at)
-        es = entries(tags, code, parts, [0] * len(parts))
-        at += 2 + 12 * len(es) + 4 + sum(len(v) + len(v) % 2 for *_, v in es if len(v) > 4)
+    # the header and the IFDs, each followed by its values that are not inline, then every strip
+    # or tile; the IFDs' length does not depend on the offsets in them
+    at = len(head(ifds([[0] * len(parts) for *_, parts in pages]), bo))
     if at + sum(length for *_, parts in pages for _, length in parts) >= LIMIT:
         raise ValueError("the stack is 4 GiB or more, which a classic TIFF cannot hold")
 
-    head = bytearray((b"II*\0" if bo == "<" else b"MM\0*") + struct.pack(bo + "I", ifd_at[0]))
     ranges: list[list[int]] = []  # [input, offset, length], in the new file's order
+    offsets: list[list[int]] = []
     cursor = at  # where the next strip or tile goes: after the IFDs
-    for k, (i, tags, code, parts) in enumerate(pages):
-        offsets = []
+    for i, _, _, parts in pages:
+        offsets.append([])
         for offset, length in parts:
-            offsets.append(cursor if length else 0)
+            offsets[-1].append(cursor if length else 0)
             cursor += length
             if not length:
                 continue
@@ -186,22 +184,11 @@ def concat(paths: list[Path]) -> refkv.ReferenceStore:
                 ranges[-1][2] += length  # the next bytes of the same file: one range
             else:
                 ranges.append([i, offset, length])
-        es = entries(tags, code, parts, offsets)
-        values_at = ifd_at[k] + 2 + 12 * len(es) + 4
-        ifd, values = bytearray(struct.pack(bo + "H", len(es))), bytearray()
-        for c, t, n, v in es:
-            if len(v) <= 4:
-                field = v.ljust(4, b"\0")
-            else:
-                field = struct.pack(bo + "I", values_at + len(values))
-                values += v + b"\0" * (len(v) % 2)  # a value starts on a word boundary
-            ifd += struct.pack(bo + "HHI", c, t, n) + field
-        ifd += struct.pack(bo + "I", ifd_at[k + 1] if k + 1 < len(pages) else 0)
-        head += ifd + values
+    data = head(ifds(offsets), bo)
 
     sources = [refkv.Source(url=path_reference(str(p)), size=p.stat().st_size) for p in paths]
-    sources.append(refkv.Source(data=bytes(head)))
-    value = refkv.Concat((refkv.Range(source=len(paths), offset=0, length=len(head)),
+    sources.append(refkv.Source(data=data))
+    value = refkv.Concat((refkv.Range(source=len(paths), offset=0, length=len(data)),
                           *(refkv.Range(source=i, offset=o, length=n) for i, o, n in ranges)))
     return refkv.ReferenceStore({"stack.tif": value}, sources)
 
