@@ -315,7 +315,8 @@ impl PyIr {
     /// position `array` as, from its stored type alone (`refkv_core::project::data_type::of`): a
     /// JSON object of `data_type`, `fill_value` (the type's zero), `endian` (`"little"`, `"big"`
     /// or null) and `trailing` (the length of a trailing axis of bytes, or null). None where the
-    /// array has no stored type; ValueError where the convention presents none of it.
+    /// array has no stored type; ValueError where the convention presents none of it, or for a
+    /// position the IR does not describe (OverflowError for one no `u32` holds).
     fn presented_type(&self, array: u32) -> PyResult<Option<String>> {
         let arrays = &self.ir.stored.arrays;
         let a = arrays.get(array as usize).ok_or_else(|| PyValueError::new_err(format!("no stored array {array}: the IR describes {}", arrays.len())))?;

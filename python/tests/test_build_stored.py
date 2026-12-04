@@ -103,9 +103,13 @@ def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypat
             description: Any = parsed.description
             presented = [e for e in description["arrays"] if "deflate" not in e]
             store = refkv.zarr.store(seal(as_stored(parsed, declared=declared), [parsed]))
+            declared_store = refkv.zarr.store(seal(as_stored(parsed), [parsed]))
         for entry in presented:
             types = npy_array_type(entry["header"])
             array = zarr.open_array(store, path=entry["path"], mode="r", zarr_format=3)
+            # the stored type's presentation is the header's: data type, byte order, trailing axis, fill
+            want = zarr.open_array(declared_store, path=entry["path"], mode="r", zarr_format=3).metadata
+            assert array.metadata.to_dict() == want.to_dict(), f"{path.name}: {entry['path']}"
             assert same_values(np.asarray(array[...]), expected(path, entry["path"])), f"{path.name}: {entry['path']}"
             assert array.shape[:len(types["shape"])] == tuple(types["shape"]), path.name
             codecs = [type(c).__name__ for c in cast("Any", array.metadata).codecs]
@@ -163,6 +167,39 @@ def test_stored_array_refuses_an_array_whose_storage_the_ir_does_not_model():
                     stored_array(parsed, ungridded[0], "uint8")
                 return
     pytest.fail("no fixture has an array with no grid")
+
+
+def test_hdf5_sparse_arrays_read_the_fill_their_source_gives():
+    """Datasets whose unallocated chunks hold a fill value of 2^60 bytes and more, which the HDF5 file
+    holds (a place, not a value): written with `stored_array`'s default, they read as h5py reads them."""
+    path = paths.of("hdf5").fixtures / "hdf5_big_fills.h5"
+    with read(path) as parsed:
+        description: Any = parsed.description
+        out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": {}})})
+        names = {}
+        for k, a in enumerate(parsed.ir.stored_arrays().arrays):
+            name = "/".join(description["objects"][int((a.path or "").split("/")[1])]["segments"])
+            if name in ("int64", "enum_u64"):
+                out |= stored_array(parsed, k).entries(to=name)
+                names[name] = k
+        store = refkv.zarr.store(seal(out, [parsed]))
+    assert set(names) == {"int64", "enum_u64"}
+    with h5py.File(path) as f:
+        for name in names:
+            want = f[name][...]
+            assert int(want[-1]) not in (0, int(want[0]))  # the fill, not a written value or zero
+            assert np.asarray(zarr.open_array(store, path=name, mode="r", zarr_format=3)[...]).tolist() == want.tolist()
+
+
+def test_stored_array_refuses_a_fill_value_of_another_type_without_fill_value():
+    """A compound dataset's fill: the default decodes only a number's or a truth value's."""
+    path = paths.of("hdf5").fixtures / "hdf5_big_fills.h5"
+    with read(path) as parsed:
+        description: Any = parsed.description
+        (k,) = [k for k, a in enumerate(parsed.ir.stored_arrays().arrays)
+                if description["objects"][int((a.path or "").split("/")[1])]["segments"] == ["compound"]]
+        with pytest.raises(ValueError, match=r"a fill value of type .*, which the caller gives as fill_value"):
+            stored_array(parsed, k)
 
 
 def _whole_byte_arrays(parsed: Parsed) -> list[int]:

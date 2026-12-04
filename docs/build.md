@@ -164,9 +164,10 @@ with read("weights.npz") as p:
     store = seal(out, [p])
 ```
 
-A description gives each element's stored type, and `stored_array` presents it as the Zarr data
-type refkv's convention does (`p.ir.presented_type(k)`), with its byte order and its zero as the
-fill value. Where a description has no stored type, or one the convention presents no data type
+Where a description gives the element's stored type, `stored_array` presents it as the Zarr data
+type refkv's convention does (`p.ir.presented_type(k)`), with its byte order, and takes the fill
+value from the description's grid (a number the source gives, else the type's zero). Where a
+description has no stored type, or one the convention presents no data type
 of, the caller gives the data type, its byte order and the fill value: what the source declares,
 which a profile's routine reads (`npy_array_type` for an NPY header, `stored_array(p, k,
 t["data_type"], endian=t["endian"], ...)`). Nothing here asks for refkv's own output. A description may hold an

@@ -5,16 +5,21 @@ source stores, their bytes referenced where they lie.
 A stored array is the IR's account of one array of the source at the byte level: its shape, how
 the source cuts it into units, the codecs that decode a unit, and a map of the units it holds. It
 says nothing of an output. This routine is the plainest projection of one: the same shape and the
-same units, each a chunk. What the description leaves to whoever reads the source's declarations
-(the data type, its byte order, the fill value) the caller gives. refkv's own profiles decide more
+same units, each a chunk. Its data type is the one refkv's convention presents the stored type
+as, unless the caller gives one: what a profile's routine reads of the source's declarations,
+where the description has no stored type. refkv's own profiles decide more
 on top (other chunks, shards, a presentation of strings), and so may any other layout."""
 
 from __future__ import annotations
 
+import base64
+import math
+import struct
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from refkv.ir.stored import Codec, Each, StoredArray
+from refkv.ir.stored import Codec, Each, Given, StoredArray
+from refkv.ir.stored import Source as ParamSource
 from refkv.ir.stored import Value as ParamValue
 
 from .values import Array, Value
@@ -80,6 +85,38 @@ def _lengths(axis: object, length: int, short: bool) -> int | list[Any]:
     return runs or 1  # an axis of no units: any chunk length does
 
 
+def _fill(parsed: Parsed, a: StoredArray, presented: Mapping[str, Any], where: str) -> object:
+    """The Zarr fill value of `a`'s sparse grid's fill, of the data type `presented`
+    (`Ir.presented_type`), or ValueError for one this cannot give."""
+    match a.fill:
+        case Given(param=ParamValue(value=str() as element)):  # the bytes, base64
+            raw = base64.b64decode(element)
+        case Given(param=ParamSource(place=place)):  # the bytes, where the source holds them
+            ref = parsed.place(place)
+            raw = parsed.bytes((ref.source, ref.offset, ref.length))
+        case _:  # none the source gives, or its format's default, zero bytes
+            return presented["fill_value"]
+    if not any(raw):
+        return presented["fill_value"]
+    kind = presented["data_type"]
+    # each number's `struct` format: a complex number's is its two parts'
+    numbers = {"bool": "?", "int8": "b", "uint8": "B", "int16": "h", "uint16": "H", "int32": "i", "uint32": "I",
+               "int64": "q", "uint64": "Q", "float16": "e", "float32": "f", "float64": "d", "complex64": "ff",
+               "complex128": "dd"}
+    if not isinstance(kind, str) or kind not in numbers or presented["trailing"]:
+        raise ValueError(f"{where}: a fill value of type {kind}, which the caller gives as fill_value")
+    order = ">" if presented["endian"] == "big" else "<"
+    values = [_number(x) for x in struct.unpack(order + numbers[kind], raw)]
+    return values if kind.startswith("complex") else values[0]
+
+
+def _number(x: object) -> object:
+    """A fill value's number as Zarr's JSON writes it: a float that is not finite as a string."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return "NaN" if math.isnan(x) else "Infinity" if x > 0 else "-Infinity"
+    return x
+
+
 def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] | None = None, *,
                  endian: str | None = None,
                  inner_shape: Sequence[int] = (), fill_value: object = None,
@@ -99,8 +136,13 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] 
       that has none), then the Zarr codecs of its chain (`zarr_codecs`).
 
     `data_type` is the Zarr v3 data type of an element. When None, it is the one refkv's
-    convention presents the array's stored type as (`Ir.presented_type`), and so are `endian`,
-    `inner_shape` and `fill_value` (the type's zero) where the caller leaves them out. Otherwise the caller gives what a profile's
+    convention presents the array's stored type as (`Ir.presented_type`), and so are `endian` and
+    `inner_shape` where the caller leaves them out (an empty `inner_shape`, or a None `endian`, is
+    left out: a caller who gives either takes care that it agrees with the stored type). Its
+    `fill_value`, where the caller leaves it out, is a sparse grid's fill (`StoredArray.fill`):
+    the type's zero for the format's default or zero bytes, the number for a given integer, float,
+    complex number or truth value, and the type's zero where the source gives no fill value or one
+    the IR cannot express (its declarations hold it). Otherwise the caller gives what a profile's
     routine reads of the source's declarations (`refkv.formats.npy.routines.npy_array_type` for a
     NumPy header): `data_type`; `endian`; and `inner_shape`, trailing axes that the data type's
     presentation adds to each element (a `uint8` presentation of fixed-length bytes adds their
@@ -113,7 +155,7 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] 
     of it, whose chain has no Zarr codecs yet, or whose units lie in a derived space (a deflated
     `.npz` member's data, which only its stream, decoded, holds: `Parsed.unit`); and, where
     `data_type` is None, for an array of no stored type, or of one the convention presents no data
-    type of."""
+    type of, and, with no `fill_value`, for a fill the source gives of another type."""
     stored = parsed.ir.stored_arrays()
     if not 0 <= array < len(stored.arrays):
         raise ValueError(f"no stored array {array}: the IR describes {len(stored.arrays)}")
@@ -135,7 +177,7 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] 
         data_type = presented["data_type"]
         endian = endian or presented["endian"]
         inner_shape = inner_shape or ([presented["trailing"]] if presented["trailing"] else ())
-        fill_value = presented["fill_value"] if fill_value is None else fill_value
+        fill_value = _fill(parsed, a, presented, where) if fill_value is None else fill_value
     n = len(a.shape)
     # storage axis i is the source's axis axes[i]
     axes = list(a.axes) if a.axes is not None else list(range(n))
