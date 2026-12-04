@@ -107,10 +107,6 @@ impl Manifest {
     pub fn text(&self, k: u32) -> &str {
         &self.texts.values[k as usize]
     }
-
-    fn part_length(&self, p: &Part) -> u64 {
-        part_length(&self.blobs, p)
-    }
 }
 
 fn part_length(blobs: &Held<Vec<u8>>, p: &Part) -> u64 {
@@ -756,7 +752,7 @@ pub mod arrow {
                 Part::Range { start, .. } => Some(start),
                 Part::Data(_) => None,
             });
-            length.push(m.part_length(p));
+            length.push(super::part_length(&m.blobs, p));
         }
         let parts = StructArray::try_new(
             part_fields(),
