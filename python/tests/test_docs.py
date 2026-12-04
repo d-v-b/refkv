@@ -97,8 +97,8 @@ def test_tiff_concat_example_runs(tmp_path, monkeypatch, capsys):
 
 @pytest.fixture
 def manifest_audit() -> dict[str, Any]:
-    """examples/manifest_audit.py's functions, where DuckDB and polars are installed (not on
-    free-threaded CPython, for which neither has wheels)."""
+    """examples/manifest_audit.py's functions, where DuckDB and polars are installed: the example
+    declares them in its own script metadata, and refkv's environments do not install them."""
     pytest.importorskip("duckdb")
     pytest.importorskip("polars")
     return runpy.run_path(str(DOCS / "examples" / "manifest_audit.py"))

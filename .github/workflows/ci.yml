@@ -82,14 +82,17 @@ jobs:
       # builds the Rust core first, and runs python/tests/ir and each format's tests with the rest (the Python half
       # of `just ir-test`; the ir job runs its Rust half)
       - run: just test
+      # the example of docs/manifest-audit.md, with the DuckDB and polars its own script metadata
+      # names, which refkv's environments do not install (the step above skips its tests); `python -m`,
+      # as `pytest`'s script is .venv's, whose Python does not see the packages `--with` adds
+      - run: uv run --no-sync --with duckdb --with polars python -m pytest -q python/tests/test_docs.py -k manifest_audit
 
   # The Python tests on free-threaded CPython 3.14t, where refkv._core leaves the GIL disabled
   # (python/tests/check_base_install.py checks that). The test environment, but for the
   # packages without free-threaded wheels, which would be built from source or cannot be:
   # ecCodes' library (eccodeslib, eckitlib; the GRIB comparisons skip without it), astropy (the
   # FITS tests that compare with it, and the refkv.virtualizarr layout's, whose FITSParser reads with
-  # it, are left out), pylibCZIrw and JPype (bioio-bioformats'), DuckDB and polars (the example of
-  # docs/manifest-audit.md, whose test skips without them); and
+  # it, are left out), pylibCZIrw and JPype (bioio-bioformats'); and
   # imagecodecs, whose locked release has no free-threaded wheel: its first that has, 2026.10.10,
   # is installed instead (the lock keeps the release the fixture generators encode with).
   pytest-free-threaded:
@@ -110,7 +113,6 @@ jobs:
           uv sync --all-groups --locked --python 3.14t
           --no-install-package eccodeslib --no-install-package eckitlib --no-install-package astropy
           --no-install-package pylibczirw --no-install-package jpype1 --no-install-package imagecodecs
-          --no-install-package duckdb --no-install-package polars --no-install-package polars-runtime-32
       # into .venv by name: pixi's activated environment and its UV_PYTHON would otherwise take it
       - run: uv pip install --python .venv "imagecodecs>=2026.10.10"
       - run: npm ci
