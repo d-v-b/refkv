@@ -41,7 +41,7 @@ pub extern "C" fn vz_out() -> *const u8 {
     OUT.with(|o| o.borrow().as_ptr())
 }
 
-/// A coding routine or a host rule by name (`project::routines::call`, rust/refkv-core/src/host): the routine
+/// A coding routine or a host rule by name (`host::routine`, rust/refkv-core/src/host): the routine
 /// named by the UTF-8 `name` (`nn` bytes) of the parameters at `params` (JSON, `np` bytes), both
 /// from `vz_alloc` and consumed. Its result's JSON is at `vz_out()`: the length, positive; or minus
 /// the length of `{"kind": k, "message": m}`, `k` being `rejected` (the input is rejected),
@@ -52,7 +52,8 @@ pub extern "C" fn vz_out() -> *const u8 {
 /// `name`, `nn`, `params` and `np` from `vz_alloc`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vz_call(name: *mut u8, nn: usize, params: *mut u8, np: usize) -> i64 {
-    use crate::project::routines::{call, Refused};
+    use crate::host::routine as call;
+    use crate::project::routines::Refused;
     let name = String::from_utf8(unsafe { Vec::from_raw_parts(name, nn, nn) }).unwrap_or_default();
     let params = unsafe { Vec::from_raw_parts(params, np, np) };
     let fail = |kind: &str, message: String| -(set_out(serde_json::json!({"kind": kind, "message": message}).to_string().into_bytes()) as i64);

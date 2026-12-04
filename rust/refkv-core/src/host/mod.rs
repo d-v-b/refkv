@@ -7,8 +7,8 @@
 //! files beside it, the archive an output is written as, and the hosts' defaults. Each host (the
 //! Python bindings, the wasm32 module, the CLI) does the I/O and calls these, so that the hosts
 //! cannot disagree; the Rust functions are the API, and [`call`] gives each by name with its
-//! parameters and result as JSON (`project::routines::call`, which the Python bindings bind as
-//! `refkv._core.coding` and the wasm32 module exports as `vz_call`). The archive's layout
+//! parameters and result as JSON ([`routine`], with the coding routines, which the Python bindings
+//! bind as `refkv._core.coding` and the wasm32 module exports as `vz_call`). The archive's layout
 //! (`archive::file_layout`, `archive::store_layout`, `Layout::checksummed`) works on an output the
 //! core made (`out::Out`), so it has no JSON form: a host reaches it through the binding of the
 //! run that made the output; only its `late` rule and page size are given by name.
@@ -18,11 +18,13 @@ pub mod inputs;
 pub mod listing;
 pub mod urls;
 
-pub use archive::{late, Layout, PAGE_SIZE};
+pub use archive::{Layout, PAGE_SIZE};
+pub use crate::out::late;
 pub use inputs::{input, is_url, scope_keys, split_input, split_url, url_scheme, Input};
 pub use listing::{folder_marker, ignored, next_link, parse_hub_revision, parse_hub_tree, parse_listing, store_listing, Listing};
 pub use urls::{check_store_url, hub_endpoint, hub_page, hub_repo, listing_endpoint, listing_url, object_url, query_encode, HubRepo, HUB};
 
+use crate::project::routines::Refused;
 use serde_json::{json, Value as J};
 
 /// Why a host rule gave no result.
@@ -154,6 +156,21 @@ fn repo_of(p: &J) -> Result<HubRepo, Fail> {
     Ok(HubRepo { endpoint: s(r, "endpoint")?.into(), kind, owner: s(r, "owner")?.into(), name: s(r, "name")?.into(), revision: s(r, "revision")?.into(), directory: s(r, "directory")?.into() })
 }
 
+/// A coding routine (`project::routines::call`) or a host rule ([`call`]) by name, of the
+/// parameters `p`: the one entry point through which each host reaches both (the Python bindings'
+/// `refkv._core.coding`, the wasm32 module's `vz_call`). No routine has a host rule's name (a test
+/// checks), so the order they are tried in does not matter; a name of neither is the routines'
+/// `Bad` ("no routine {name}").
+pub fn routine(name: &str, p: &J) -> Result<J, Refused> {
+    match call(name, p) {
+        Some(r) => r.map_err(|e| match e {
+            Fail::Rejected(m) => Refused::Rejected(m),
+            Fail::Usage(m) | Fail::Bad(m) => Refused::Bad(m),
+        }),
+        None => crate::project::routines::call(name, p),
+    }
+}
+
 /// The host rule `name` of the parameters `p` (a JSON object), and its result as JSON; None when
 /// there is no rule `name`.
 pub fn call(name: &str, p: &J) -> Option<Result<J, Fail>> {
@@ -226,6 +243,36 @@ pub fn call(name: &str, p: &J) -> Option<Result<J, Fail>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every coding routine's name (`project::routines::call`'s): no host rule has one, so
+    /// [`routine`] answers each as the routines do.
+    const ROUTINES: [&str; 8] = ["tiff_data_type", "tiff_codecs", "czi_codecs", "vsi_codecs", "dicom_codecs", "npy_array_type", "declare", "gzip_codecs"];
+
+    #[test]
+    fn routines_have_no_host_rule_names() {
+        for name in ROUTINES {
+            assert!(call(name, &json!({})).is_none(), "{name}");
+            assert!(!matches!(crate::project::routines::call(name, &json!({})), Err(Refused::Bad(m)) if m == format!("no routine {name}")), "{name}");
+        }
+        assert!(matches!(routine("no_such_name", &json!({})), Err(Refused::Bad(m)) if m == "no routine no_such_name"));
+    }
+
+    #[test]
+    fn host_rules_by_name() {
+        assert_eq!(routine("object_url", &json!({"store_url": "http://h/", "key": "a b"})).unwrap(), json!("http://h/a%20b"));
+    }
+
+    #[test]
+    fn gives_a_host_rule_rejection_as_one() {
+        assert!(matches!(routine("check_store_url", &json!({"url": "ftp://h/"})), Err(Refused::Rejected(_))));
+    }
+
+    #[test]
+    fn gives_a_host_rule_usage_error_as_bad() {
+        let scope = json!({"location": "https://h/a/x", "scope": ["https://e/"]});
+        // the rule's own usage error, not the routines' "no routine scope_keys"
+        assert!(matches!(routine("scope_keys", &scope), Err(Refused::Bad(m)) if !m.starts_with("no routine")));
+    }
 
     fn ok(name: &str, p: J) -> J {
         call(name, &p).unwrap().unwrap()

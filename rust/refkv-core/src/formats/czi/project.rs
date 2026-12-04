@@ -200,7 +200,7 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): as `project`,
 /// its references ranges of the files that hold the subblocks, its root naming the named file.
 pub fn project_set(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
-    let named = crate::host::urls::object_url(url, plan.named_key.as_deref().unwrap_or(""));
+    let named = crate::infra::url::object_url(url, plan.named_key.as_deref().unwrap_or(""));
     project_named(ir, plan, url, &named)
 }
 

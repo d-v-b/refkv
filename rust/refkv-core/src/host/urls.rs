@@ -7,28 +7,9 @@
 use super::{rejected, usage, Fail};
 use refkv_uri::{is_uri_reference, percent_decode, split};
 
-fn pct(data: &[u8], safe: impl Fn(u8) -> bool) -> String {
-    let mut s = String::with_capacity(data.len());
-    for &b in data {
-        if safe(b) {
-            s.push(b as char);
-        } else {
-            s += &format!("%{b:02X}");
-        }
-    }
-    s
-}
-
-fn unreserved(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~')
-}
-
-/// The URL of the object with relative key `key` (spec/zarrify.md §1.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the store URL, then
-/// the key's UTF-8 bytes, each but the unreserved ones and `!$&'()*+,;=:@/` percent-encoded.
-pub fn object_url(store_url: &str, key: &str) -> String {
-    store_url.to_string() + &pct(key.as_bytes(), |b| unreserved(b) || b"!$&'()*+,;=:@/".contains(&b))
-}
+// the URL of each object is the projections' too, which write it in references (`crate::infra::url`)
+pub use crate::infra::url::object_url;
+use crate::infra::url::{pct, unreserved};
 
 /// `enc` of spec/zarrify.md §1.5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>: every byte but

@@ -130,7 +130,7 @@ impl std::fmt::Debug for Refined {
 /// The refinement's own JSON, through `serde_json`'s value, which keeps every number's text and
 /// every object's order (the crate's `arbitrary_precision` and `preserve_order`). That holds for
 /// `serde_json`'s serializer, the one a description is written with (`AnyDescription::to_json`,
-/// `to_text`); another serializer would see `arbitrary_precision`'s numbers as its private
+/// `infra::json::to_text`); another serializer would see `arbitrary_precision`'s numbers as its private
 /// struct.
 impl Serialize for Refined {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {

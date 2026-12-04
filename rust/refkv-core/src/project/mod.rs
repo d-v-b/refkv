@@ -11,6 +11,12 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). A
 //! projection's checks are refkv's convention's (its plan's, by the profile's rules), and it
 //! reads nothing (the IR holds what it needs).
+//!
+//! Also the passes and routines of refkv's Zarr output that every projection shares: its shards
+//! (`shard`), its `refkv_source` node (`source`), the references and data types it writes (`refs`,
+//! `data_type`), the nodes of stored Zarr and HDF5 hierarchies, and the coding routines a layout
+//! plugin calls (`routines`). Like every projection, they use the parse side and `out`, and no run
+//! or host.
 
 use crate::error::Error;
 

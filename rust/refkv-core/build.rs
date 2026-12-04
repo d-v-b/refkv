@@ -135,12 +135,30 @@ fn store_formats(all: &[Entry]) -> String {
     for (e, _) in &runs {
         writeln!(text, "            StoreFormat::{} => &crate::formats::{}::Store,", e.variant(), e.module()).unwrap();
     }
-    text.push_str("        }\n    }\n\n    /// refkv's convention of the format: its projection's `StoreConvention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
-    for (e, _) in &runs {
-        writeln!(text, "            StoreFormat::{} => &crate::project::{}::StoreConvention,", e.variant(), e.module()).unwrap();
+    text.push_str("        }\n    }\n}\n");
+    text
+}
+
+/// `conventions.rs`, which layouts/mod.rs includes: refkv's convention of each format of a file
+/// (`Format::convention`) and of each store run (`StoreFormat::convention`), its projection's, with
+/// the checks that each reads the description its parser gives. The formats themselves
+/// (`formats.rs`, `store_formats.rs`) are the input side's, which names no projection.
+fn conventions(files: &[&Entry], all: &[Entry]) -> String {
+    let mut text = String::from("impl crate::formats::Format {\n    /// refkv's convention of the format: its projection's `Convention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
+    for e in files {
+        writeln!(text, "            crate::formats::Format::{} => &crate::project::{}::Convention,", e.variant(), e.module()).unwrap();
+    }
+    text.push_str("        }\n    }\n}\n\nimpl crate::formats::StoreFormat {\n    /// refkv's convention of the format: its projection's `StoreConvention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
+    let runs: Vec<&Entry> = all.iter().filter(|e| e.store_run.is_some()).collect();
+    for e in &runs {
+        writeln!(text, "            crate::formats::StoreFormat::{} => &crate::project::{}::StoreConvention,", e.variant(), e.module()).unwrap();
     }
     text.push_str("        }\n    }\n}\n\n// each format's convention reads the description its parser gives\n");
-    for (e, _) in &runs {
+    for e in files {
+        let m = e.module();
+        writeln!(text, "const _: () = crate::layouts::same_description::<crate::formats::{m}::Profile, crate::project::{m}::Convention>();").unwrap();
+    }
+    for e in &runs {
         let m = e.module();
         writeln!(text, "const _: () = crate::layouts::same_store_description::<crate::formats::{m}::Store, crate::project::{m}::StoreConvention>();").unwrap();
     }
@@ -332,18 +350,10 @@ fn main() {
     for e in &files {
         writeln!(formats, "            Format::{} => &crate::formats::{}::Profile,", e.variant(), e.module()).unwrap();
     }
-    formats.push_str("        }\n    }\n\n    /// refkv's convention of the format: its projection's `Convention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
-    for e in &files {
-        writeln!(formats, "            Format::{} => &crate::project::{}::Convention,", e.variant(), e.module()).unwrap();
-    }
     formats.push_str("        }\n    }\n\n    /// Whether the format's input, a file, is zarrified by a store run rather than a file\n    /// run (a file run of it only rejects, so a host hands it to its store run): the registry's\n    /// `store_run` form \"always\".\n    pub fn store_run(self) -> bool {\n        matches!(self, ");
     let always: Vec<String> = files.iter().filter(|e| e.store_run.as_ref().is_some_and(|r| r.form == "always")).map(|e| format!("Format::{}", e.variant())).collect();
     formats.push_str(&always.join(" | "));
-    formats.push_str(")\n    }\n}\n\n// each format's convention reads the description its parser gives\n");
-    for e in &files {
-        let m = e.module();
-        writeln!(formats, "const _: () = crate::layouts::same_description::<crate::formats::{m}::Profile, crate::project::{m}::Convention>();").unwrap();
-    }
+    formats.push_str(")\n    }\n}\n");
 
     let mut layouts = String::new();
     for e in all.iter().filter(|e| e.kind == "layout") {
@@ -358,6 +368,7 @@ fn main() {
     layouts.push_str("];\n");
 
     let store_formats = store_formats(&all);
+    let conventions = conventions(&files, &all);
     let refinements = refinements(&all, &src);
     let layers = layers(&all, &src);
 
@@ -379,7 +390,7 @@ fn main() {
     schema.push_str("];\n");
 
     let mut generated = vec![("modules.rs".to_string(), modules), ("projections.rs".into(), projections), ("formats.rs".into(), formats),
-                             ("store_formats.rs".into(), store_formats), ("layouts.rs".into(), layouts),
+                             ("store_formats.rs".into(), store_formats), ("conventions.rs".into(), conventions), ("layouts.rs".into(), layouts),
                              ("refinements.rs".into(), refinements), ("layers.rs".into(), layers),
                              ("registry.rs".into(), registry), ("schemas.rs".into(), schema)];
     generated.extend(rejects(&root.join("../..")));

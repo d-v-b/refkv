@@ -491,14 +491,17 @@ says what to write in each, in order.
 
 - Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
   formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the headers
-  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4), `src/parse/` (what a
-  parser is, of a file or a store, and the names of sources beside the input), `src/run/` (a run: the
-  parser driven by the read planner, store runs, seal), `src/project/` (the projections' shared
-  helpers, and the passes and routines of refkv's Zarr output: its shards, its `refkv_source` node,
-  the coding routines and `routines::call`, the hosts' one entry point to them and to the host
-  rules), and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the
-  archive's layout); and, as single files of `src/`, `array.rs` (stored arrays and the chunk map),
-  `out.rs` (a projection's output), `rules.rs` and `expr.rs` (the source model schema's checker and
+  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4, the URL of a store's
+  object), `src/parse/` (what a parser is, of a file or a store, and the names of sources beside the
+  input), `src/formats/mod.rs` (the generated `Format` and `StoreFormat`, which name each format's
+  parser, and sniffing), `src/run/` (a run: the parser driven by the read planner, store runs, seal),
+  `src/project/` (the projections' shared helpers, and the passes and routines of refkv's Zarr
+  output: its shards, its `refkv_source` node, the coding routines), `src/layouts/` (the layouts,
+  and each format's convention, `Format::convention`), and `src/host/` (the hosts' rules that do no
+  I/O: input names, URLs, listings, the archive's layout, and `host::routine`, the hosts' one entry
+  point to them and to the coding routines); and, as single files of `src/`, `array.rs` (stored
+  arrays and the chunk map), `out.rs` (a projection's output, and which of its entries are its
+  metadata documents), `rules.rs` and `expr.rs` (the source model schema's checker and
   its expressions), `error.rs` (the core's error) and `wasm.rs` (the wasm32 hosts' C-ABI), under
   `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
@@ -541,7 +544,7 @@ constants and functions the coding routines (`src/project/routines.rs`) use.
 or the package's modules, not kept by hand. Generated lists include:
 
 - the build scripts' tables, written at build time and never committed: the core's `build.rs`
-  (the format modules, projections, `Format` and `StoreFormat`, the dataset layouts, the
+  (the format modules, projections, `Format` and `StoreFormat` and their conventions, the dataset layouts, the
   containers' refinements, the registry, the source models, the reject tests) and the bindings' (each format's class module);
 - committed, written by `just profiles` (`tools/profiles.py`): the profile classes
   (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
@@ -553,7 +556,7 @@ or the package's modules, not kept by hand. Generated lists include:
 `docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
 
 Not every list is generated yet. Some are still kept by hand, for example the format examples in the
-`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, and the
+`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN`, `project::routines::call` and the test list of its names in `host`, and the
 CLIs' usage texts. These are examples, not a complete list;
 [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
 Leftovers). A layout plugin's `formats` that names profiles, such as that of the example

@@ -1,6 +1,6 @@
 //! The helpers the formats share: the bytes a parser was fed and the numbers in them, a parser that
 //! replays its reading, text, JSON documents, XML, fixed-layout records, gzip and ZIP containers, the
-//! headers of JPEG and JPEG XR streams, LZW streams, and ID3 tags. None is a format's: each parser
+//! headers of JPEG and JPEG XR streams, LZW streams, ID3 tags, and the URL of a store's object. None is a format's: each parser
 //! reads its own file with them.
 
 pub mod fed;
@@ -13,6 +13,7 @@ pub mod number;
 pub mod record;
 pub mod replay;
 pub mod text;
+pub mod url;
 pub mod xml;
 pub mod xmltree;
 pub mod zip;

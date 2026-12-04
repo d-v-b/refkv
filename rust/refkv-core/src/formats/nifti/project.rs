@@ -11,7 +11,7 @@
 
 use crate::error::Error;
 
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use super::{along, contiguous, image_axes, n, Copied};
 use crate::infra::record::header_json;
 use crate::ir::Ir;
