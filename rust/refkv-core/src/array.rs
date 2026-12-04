@@ -2416,12 +2416,19 @@ mod tests {
         assert_eq!(ir.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap_err(), Error::internal("the IR's arrays described twice"));
     }
 
+    /// A file marked undescribed adds nothing to the parser's own arrays, which describe then keeps
+    /// unmarked.
     #[test]
     fn a_file_marked_undescribed_joins_nothing() {
-        let mut into = valid();
+        let mut map = ChunkMap::default();
+        let own = light(2, 0, 0, &mut map);
+        let mut into = stored_of(vec![own], vec![vec![]], map);
         let before = into.clone();
         join_grafted(&mut into, &Stored { undescribed: true, ..Stored::default() }, &|e| e + 100, 7).unwrap();
         assert_eq!(into, before);
+        let mut ir = file_ir();
+        ir.describe(into).unwrap();
+        assert_eq!((ir.stored.arrays.len(), ir.stored.map.len(), ir.stored.undescribed), (1, 4, false));
     }
 
     #[test]

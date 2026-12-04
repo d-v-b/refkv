@@ -12,4 +12,5 @@ range renumbered to the H5J file's IR and bytes: a track of 4:0:0 pictures is on
 plane, in an `hevc` chain. A channel the profile records keeps its dataset's description alone:
 its bytes, as an MP4 file, are not described. So does a channel whose MP4 file kept no
 descriptions at its own descriptions' limit (marked `undescribed`, [stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)):
-the H5J file takes no mark of it, since its dataset's description holds its bytes.
+the H5J file takes no mark of it, since its dataset's description holds its bytes (within the H5J
+file's own limits).
