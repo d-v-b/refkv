@@ -22,11 +22,9 @@ use crate::ir::Ir;
 use crate::parsed::Refined;
 use crate::rules::{self, flag, num, text, Res, Rules};
 
-mod describe;
+pub(crate) mod describe;
 pub mod description;
 mod stored;
-
-pub(crate) use describe::NVals;
 
 /// The largest chunk width or height a frame header holds.
 pub const MAX_SIDE: u64 = 65535;

@@ -12,7 +12,7 @@
 pub mod grid;
 
 use crate::formats::ndpi::description::{EntryElements, McuStarts, NdpiFile, Stream, TileTables};
-use crate::formats::ndpi::NVals;
+use crate::formats::ndpi::describe::NVals;
 use grid::{piece, Grid, Planned};
 use crate::error::Error;
 use crate::expr::V;
