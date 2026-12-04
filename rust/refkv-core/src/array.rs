@@ -2417,6 +2417,14 @@ mod tests {
     }
 
     #[test]
+    fn a_file_marked_undescribed_joins_nothing() {
+        let mut into = valid();
+        let before = into.clone();
+        join_grafted(&mut into, &Stored { undescribed: true, ..Stored::default() }, &|e| e + 100, 7).unwrap();
+        assert_eq!(into, before);
+    }
+
+    #[test]
     fn refuses_to_describe_arrays_marked_undescribed() {
         let marked = Error::internal("a parser's stored arrays marked undescribed");
         let mut ir = file_ir();
@@ -3766,6 +3774,10 @@ fn moved_place(p: &mut Place, at: &dyn Fn(u32) -> u32, shift: u64) {
 /// §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
 /// channels are its MP4 files' arrays). The chains are pushed, not numbered through [`Stored::chain`]:
 /// `into` is not numbered through it after (a chain equal to one before would be numbered otherwise).
+/// A file marked `undescribed` has no descriptions, chains or rows (spec/stored-array.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>), so it adds none, and
+/// `into` takes no mark of it: a file IR's mark is of the whole source, and the file's bytes are
+/// `into`'s to describe (an H5J channel's, its dataset's).
 pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
     let Stored { arrays, chains, map, .. } = into;
     let chain_base = chains.len() as u32;
