@@ -4,7 +4,8 @@ refkv zarrifies files: it presents a TIFF file, say, as a Zarr array whose
 chunks are the file's tiles. This example goes the other way. It presents a
 Zarr array as a TIFF file whose tiles are the array's chunks, `<store>.tif`,
 held as the only key of `<store>.vzip`, a sidecar beside the store. Reading
-the key gives a byte-exact TIFF file that tifffile, libtiff or Pillow opens.
+the key gives a byte-exact TIFF file that tifffile or libtiff opens (as does
+Pillow, where it is built with the file's compression).
 No chunk is copied or decoded. For the forward direction with a stack of
 TIFF files, see [tiff-stack.md](tiff-stack.md).
 
@@ -33,16 +34,16 @@ TIFF files, see [tiff-stack.md](tiff-stack.md).
 - **Shards.** A sharded Zarr v3 array's unit, in the description and the
   manifest, is a whole shard, with Zarr's `sharding_indexed` codec as its
   chain. The example reads each shard's index (16 bytes per inner chunk, at
-  the end of the shard) to find its inner chunks, each of which becomes a
-  tile.
+  the shard's end or start) to find its inner chunks, each of which becomes a
+  tile. That read is a workaround: the manifest has a row per shard, not per
+  inner chunk, so a reader of it must know Zarr's sharding codec.
 - **Chunks the store leaves out.** A Zarr store need not write a chunk that is
   all fill value. The example writes one tile of the fill value, encoded as
   the other tiles are, into the literal bytes, and points every missing
   tile at it.
 - **The byte order is the stored type's.** A Zarr v2 `>u2` array gives a
   big-endian TIFF file, and so does a Zarr v3 array whose `bytes` codec is
-  big-endian. A file larger than a classic TIFF can address (4 GiB) is
-  written as BigTIFF.
+  big-endian.
 - **Relative URLs.** As in [tiff-concat.md](tiff-concat.md), the sidecar
   names the store's objects relative to itself, so the store's directory can
   move with it. A local store's objects are `file:` URLs, so the base given to
@@ -54,21 +55,29 @@ Anything else is refused with a ValueError:
 - an array not of two axes, nor of three with chunks one plane deep (each
   plane is then a page);
 - an array of no elements;
+- an array in a zipped store, whose description does not name the array's
+  path;
 - an array stored in another order than its own (Zarr v2's `F` order, a Zarr
   v3 `transpose` codec);
 - elements that are not integers or floats (bool, complex, strings,
   structures);
 - chunk sides that are not multiples of 16, which TIFF requires of a tile, or
-  chunks of several sizes along an axis (a rectilinear grid);
+  chunks or shards of several sizes along an axis (a rectilinear grid);
 - codecs that TIFF has no compression for. TIFF can take chunks uncompressed,
   zlib (its compression 8) or Zstandard (50000) alone, so Blosc, gzip and any
-  filter are refused, and so are the same inside a shard;
+  filter are refused, and so are the same inside a shard. Zarr's
+  `numcodecs.zlib` and `numcodecs.zstd` are zlib and Zstandard;
 - a shard index other than Zarr's default (little-endian, optionally with a
   CRC32C);
 - a chunk the store leaves out when no fill value is given;
-- chunks in more than 1024 objects: reading the TIFF reads each object at
-  least once, and a reader with the default policy makes at most 1024 reads
-  for one value ([§6.7](../spec/refkv.md#67-reader-policy)).
+- a TIFF file that a reader with the default policy cannot read as one value
+  ([§6.7](../spec/refkv.md#67-reader-policy)): chunks in more than 1024
+  objects (reading the TIFF reads each object at least once, and such a
+  reader makes at most 1024 reads for one value), or more than 2 GiB (the
+  most it takes for one value). The file is therefore always a classic TIFF,
+  whose offsets reach 4 GiB. Counting objects is a lower bound: the reader
+  counts reads after it coalesces ranges that are close, so a shard whose
+  chunks lie far apart can still take more reads than its one object.
 
 A Zarr description has one chain of codecs per array, so the case of chunks
 encoded with different codecs does not arise. The example refuses an array
@@ -146,14 +155,14 @@ from zarr.codecs import BytesCodec
 import refkv
 from refkv.build import Parsed, read
 from refkv.ir.stored import Codec, Each, FloatType, Given, IntType, StoredArray, Value
-from refkv.policy import MAX_READS
+from refkv.policy import MAX_GET_BYTES, MAX_READS
 from refkv.uri import file_uri
 
 # TIFF's compression, by the names of the codecs of a chunk's chain
 COMPRESSION = {(): 1, ("zlib",): 8, ("zstd",): 50000}
 # a shard's inner codecs are Zarr v3's own, kept in the sharding codec's parameters: those of them
 # that compress, by the name of the IR's codec of the same encoding
-INNER = {"zstd": "zstd", "numcodecs.zlib": "zlib"}
+INNER = {"zstd": "zstd", "numcodecs.zstd": "zstd", "numcodecs.zlib": "zlib"}
 MISSING = 2**64 - 1  # a shard index's offset and length of a chunk the shard leaves out
 
 type Bytes = list[tuple[int, int, int]]  # ranges (source, offset, length): one chunk's bytes, in order
@@ -194,8 +203,15 @@ def compression(chain: tuple[Codec, ...], where: str) -> tuple[int, dict[str, An
 
 
 def array_at(p: Parsed, node: str | None) -> StoredArray:
-    """The description of the array at `node` in the store (`""` its root), or of its only array."""
-    arrays = {posixpath.dirname(a.path or ""): a for a in p.ir.stored_arrays().arrays}
+    """The description of the array at `node` in the store (`""` its root), or of its only array: an
+    array is described at the key of its metadata document, below the array's path."""
+    arrays = {}
+    for a in p.ir.stored_arrays().arrays:
+        path, document = posixpath.split(a.path or "")
+        if document not in (".zarray", "zarr.json"):  # a zipped store's entry
+            raise ValueError(f"an array described at {a.path!r}, which names none of the store's paths: "
+                             "this example reads a store of objects, not a zipped one")
+        arrays[path] = a
     if node is None and len(arrays) == 1:
         return next(iter(arrays.values()))
     if node is None or node not in arrays:
@@ -236,9 +252,9 @@ def chunks_of(p: Parsed, a: StoredArray, shard: dict[str, Any] | None) -> dict[t
 
 
 def unit_shape(a: StoredArray) -> list[int]:
-    """The shape of the array's units: a regular grid's along each axis."""
+    """The shape of the array's units, of a regular grid."""
     assert a.grid is not None
-    return [axis.length if isinstance(axis, Each) else 0 for axis in a.grid.axes]
+    return [axis.length for axis in a.grid.axes if isinstance(axis, Each)]
 
 
 def fill_tile(a: StoredArray, tile: int, code: int) -> bytes:
@@ -252,25 +268,26 @@ def fill_tile(a: StoredArray, tile: int, code: int) -> bytes:
     return bytes({1: raw, 8: zlib.compress(raw), 50000: imagecodecs.zstd_encode(raw)}[code])
 
 
-def tiff(location: str, node: str | None = None, *, name: str = "array.tif",
-         bigtiff: bool | None = None) -> refkv.ReferenceStore:
+def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> refkv.ReferenceStore:
     """A store of one key, `name`: the array at `node` of the Zarr store at `location` (its only
-    array, where `node` is None) as a TIFF file whose tiles are the array's chunks; a BigTIFF file
-    where `bigtiff`, or, where it is None, where a classic one cannot hold it.
+    array, where `node` is None) as a classic TIFF file whose tiles are the array's chunks.
 
     Raises ValueError for an array a TIFF's tiles cannot hold as its chunks are: not of two axes, or
     of three with a first cut into chunks of one; stored in another order than its own (Fortran's,
     or after a transpose); of elements that are not integers or floats; with chunk sides that are
     not multiples of 16, or chunks of several sizes along an axis; encoded with codecs TIFF has no
     compression for (Blosc, filters), or with several chains; with a chunk the store leaves out and
-    no fill value; of no elements; and for one whose chunks lie in more objects than a reader with the default
-    policy reads for one value.
+    no fill value; of no elements; in a zipped store, whose arrays it cannot name; and for a TIFF
+    file that a reader with the default policy cannot read in one value: chunks in more objects
+    than it reads, or more bytes than it takes.
     """
     with read(location) as p:
         a = array_at(p, node)
-        where, t = a.path or "the array", a.stored_type
+        where, t = "/" + posixpath.dirname(a.path or ""), a.stored_type
         if a.grid is None or a.shape is None or len(a.chains) != 1:
             raise ValueError(f"{where}: refkv does not model its storage, or it is encoded with several chains")
+        if a.grid.edge != "full" or not all(isinstance(axis, Each) for axis in a.grid.axes):
+            raise ValueError(f"{where}: chunks of several sizes along an axis")
         if len(a.shape) not in (2, 3):
             raise ValueError(f"{where}: an array of {len(a.shape)} axes, not two, or three as pages")
         if 0 in a.shape:
@@ -281,8 +298,8 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif",
             raise ValueError(f"{where}: elements of type {t}, not integers or floats of whole bytes")
         code, shard = compression(p.ir.stored_arrays().chains[a.chains[0]], where)
         shape = list(shard["chunk_shape"]) if shard is not None else unit_shape(a)
-        if 0 in shape or a.grid.edge != "full":
-            raise ValueError(f"{where}: chunks of several sizes along an axis")
+        if any(c < 1 or s % c for s, c in zip(unit_shape(a), shape, strict=True)):
+            raise ValueError(f"{where}: inner chunks of {shape}, which do not cut its shards of {unit_shape(a)}")
         if len(shape) == 3 and shape[0] != 1:
             raise ValueError(f"{where}: chunks of {shape[0]} planes; a TIFF page is one")
         length, width = shape[-2:]
@@ -309,11 +326,13 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif",
     tags = [(256, 4, columns), (257, 4, rows), (258, 3, bits), (259, 3, code), (262, 3, 1), (277, 3, 1),
             (284, 3, 1), (322, 4, width), (323, 4, length), (339, 3, sample_format)]
 
-    total = sum(n for page in pages for c in page if c for _, _, n in c)
-    if bigtiff is None:  # a classic TIFF file's offsets are 32-bit
-        bigtiff = len(header(order, False, tags, pages, len(fill))) + len(fill) + total >= 2**32
-    size = len(header(order, bigtiff, tags, pages, len(fill)))
-    head = header(order, bigtiff, tags, pages, len(fill), fill_at=size, data_at=size + len(fill)) + fill
+    # the TIFF file's bytes: its tiles', then, once they fit a classic TIFF file's 32-bit offsets, its IFDs'
+    total = sum(n for page in pages for c in page if c for _, _, n in c) + len(fill)
+    size = len(header(order, tags, pages, len(fill))) if total <= MAX_GET_BYTES else 0
+    if total + size > MAX_GET_BYTES:
+        raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
+                         "default policy does not take for one value")
+    head = header(order, tags, pages, len(fill), fill_at=size, data_at=size + len(fill)) + fill
     ranges: list[list[int]] = []  # [source, offset, length], in the file's order
     for page in pages:
         for c in page:
@@ -328,17 +347,14 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif",
     return refkv.ReferenceStore({name: value}, [*known, refkv.Source(data=bytes(head))])
 
 
-def header(order: str, big: bool, tags: list[tuple[int, int, int]], pages: list[list[Bytes | None]],
-           fill: int, *, fill_at: int = 0, data_at: int = 0) -> bytearray:
-    """A TIFF file's header and its IFDs, one for each page, each followed by its values that are not
-    inline: the tiles of the pages follow from `data_at` in order, but those the store leaves out,
-    which are the `fill` bytes at `fill_at`. Its length does not depend on `fill_at` or `data_at`.
-    """
-    word, offset_type = ("Q", 16) if big else ("I", 4)  # an offset: LONG8 in a BigTIFF file, else LONG
-    entry_size, inline = (20, 8) if big else (12, 4)
-    head = bytearray(b"II" if order == "<" else b"MM")
-    head += struct.pack(f"{order}HHH{word}", 43, 8, 0, 0) if big else struct.pack(f"{order}H{word}", 42, 0)
-    first = len(head) - struct.calcsize(word)
+def header(order: str, tags: list[tuple[int, int, int]], pages: list[list[Bytes | None]], fill: int, *,
+           fill_at: int = 0, data_at: int = 0) -> bytearray:
+    """A classic TIFF file's header and its IFDs, one for each page, each followed by its values that
+    are not inline: the tiles of the pages follow from `data_at` in order, but those the store leaves
+    out, which are the `fill` bytes at `fill_at`. Its length does not depend on `fill_at` or
+    `data_at`."""
+    head = bytearray((b"II" if order == "<" else b"MM") + struct.pack(f"{order}HI", 42, 0))
+    first = 4  # where the offset of the next IFD goes: the header's, then each IFD's
     cursor = data_at
     for page in pages:
         offsets, counts = [], []
@@ -347,23 +363,22 @@ def header(order: str, big: bool, tags: list[tuple[int, int, int]], pages: list[
             offsets.append(cursor if c else fill_at)
             counts.append(n)
             cursor += n if c else 0
-        values = {324: offsets, 325: counts}
         entries = sorted([(tag, kind, 1, struct.pack(order + ("H" if kind == 3 else "I"), v)) for tag, kind, v in tags]
-                         + [(tag, offset_type, len(v), struct.pack(f"{order}{len(v)}{word}", *v))
-                            for tag, v in values.items()])
+                         + [(tag, 4, len(v), struct.pack(f"{order}{len(v)}I", *v))
+                            for tag, v in ((324, offsets), (325, counts))])  # TileOffsets, TileByteCounts
         at = len(head)
-        struct.pack_into(f"{order}{word}", head, first, at)  # the previous IFD's next, or the header's first
-        values_at = at + struct.calcsize(word if big else "H") + entry_size * len(entries) + struct.calcsize(word)
-        ifd, rest = bytearray(struct.pack(f"{order}{word if big else 'H'}", len(entries))), bytearray()
+        struct.pack_into(f"{order}I", head, first, at)
+        values_at = at + 2 + 12 * len(entries) + 4
+        ifd, rest = bytearray(struct.pack(f"{order}H", len(entries))), bytearray()
         for tag, kind, count, v in entries:
-            if len(v) <= inline:
-                field = v.ljust(inline, b"\0")
+            if len(v) <= 4:
+                field = v.ljust(4, b"\0")
             else:
-                field = struct.pack(f"{order}{word}", values_at + len(rest))
+                field = struct.pack(f"{order}I", values_at + len(rest))
                 rest += v + b"\0" * (len(v) % 2)  # a value starts on a word boundary
-            ifd += struct.pack(f"{order}HH{word}", tag, kind, count) + field
+            ifd += struct.pack(f"{order}HHI", tag, kind, count) + field
         first = at + len(ifd)
-        ifd += struct.pack(f"{order}{word}", 0)  # the next IFD: none, unless another page follows
+        ifd += struct.pack(f"{order}I", 0)  # the next IFD: none, unless another page follows
         head += ifd + rest
     return head
 
