@@ -141,7 +141,7 @@ class Ir:
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
         map resolved into the sources' terms, a row for each unit, which array it is of, where in the
         array it lies, the codecs that decode it and its bytes, as ranges of objects; an object of the
-        Arrow PyCapsule interface, which pyarrow, polars or DuckDB read."""
+        Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB read."""
         return self._core.manifest()
 
     def at(self, path: str) -> int | None:

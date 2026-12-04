@@ -403,45 +403,83 @@ version, `0`.
 
 ### 4.3 The manifest
 
-The **manifest** is the chunk map resolved into the terms of the sources, for a reader that knows
-nothing of the IR: what each unit is, where its bytes are, and what decodes them, with no element,
-run member, chain position or skip mask to look up. It has a row for each row of the chunk map, in
-the map's order, and crosses the Python binding as one Arrow record batch, as the map does
+The **manifest** is the chunk map resolved into the terms of the sources. Each row says what its
+unit is, where its bytes are and what decodes them, with no element, run member, chain position or
+skip mask to look up. It has a row for each row of the chunk map, in the map's order, and so says
+nothing of an array with no units, whose description ([§2](#2-the-description)) gives its shape,
+axes, grid and fill value. It crosses the Python binding as one Arrow record batch, as the map does
 ([§4.1](#41-the-arrow-schema)), of this schema:
 
 | Column | Arrow type | Null | Contents |
 | --- | --- | --- | --- |
-| `path` | `Utf8` | no | the array's path, its element's |
+| `path` | `Utf8View` | no | the array's path, its element's, as the description names it ([§2.1](#21-keys)) |
 | `array_index` | `UInt64` | yes | the array's `index` among those its element declares ([§2.5](#25-the-json-form)), where it has one |
 | `coords` | `LargeList<UInt64>` | no | the unit's coordinates in the array's grid, as the map's |
 | `origin` | `LargeList<UInt64>` | no | the array index of the unit's first element, in storage order |
 | `shape` | `LargeList<UInt64>` | no | the unit's elements within the array along each axis: at an axis's end, those before it |
 | `unit_shape` | `LargeList<UInt64>` | no | the decoded unit's shape: `shape`, but along an `Each(n)` axis of a `full` grid, `n` ([§2.3](#23-the-grid)) |
-| `codecs` | `LargeList<Struct<name: Utf8, label: Utf8, parameters: Utf8>>` | no | the unit's chain, in encoding order, less the codecs its row skips ([§3.1](#31-chains)); `label` is the codec's name, but a `source` codec's is `<format>:<id>`, followed by ` (<name>)` where it has a name ([§3.2](#32-the-list)); `parameters` is a JSON object, each parameter a value as its value, and a place as the range of its bytes, `{"object": …, "start": …, "length": …}` (below), with the row's unit parameters among them |
-| `stored_type` | `Utf8` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
-| `parts` | `LargeList<Struct<object: Utf8, start: UInt64, length: UInt64, data: LargeBinary>>` | no | the unit's bytes, in order: each a range, of `length` bytes from `start`, of the object `object` (null: the parsed source of a file IR), or, where the bytes are held in the IR (a recipe's shared bytes, such as a JPEG's tables), `data`, with `object` and `start` null |
-| `decoded_from` | `Struct<object: Utf8, start: UInt64, length: UInt64, transform: Utf8, skip: UInt64, size: UInt64>` | yes | for a unit in a derived space: the stream its bytes are decoded from, the derived element's bytes in its object, and its form's transform, `skip` and `size`, where the form gives them ([design/IR.md §2](../design/IR.md#2-forms-and-recipes)); its `parts` are then ranges of what the stream decodes to, with `object` null |
+| `codecs` | `LargeList<Struct<name: Utf8View, label: Utf8View, parameters: Utf8View, places: Utf8View, unit_parameters: Utf8View>>` | no | the unit's chain, in encoding order, less the codecs its row skips ([§3.1](#31-chains)), each as below |
+| `stored_type` | `Utf8View` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
+| `item_bits` | `UInt64` | yes | the array's `item_bits` ([§2](#2-the-description)) |
+| `pad_from` | `UInt64` | yes | the array's `pad_from` ([§2](#2-the-description)) |
+| `parts` | `LargeList<Struct<object: Utf8View, start: UInt64, length: UInt64, data: BinaryView>>` | no | the unit's bytes, in order: each a range, of `length` bytes from `start`, of the object `object` (null: the parsed source of a file IR, or, in a row with `decoded_from`, what the stream decodes to), or, where the bytes are held in the IR (a recipe's shared bytes, such as a JPEG's tables), `data`, with `object` and `start` null |
+| `decoded_from` | `Struct<object: Utf8View, start: UInt64, length: UInt64, transform: Utf8View, skip: UInt64, size: UInt64>` | yes | for a unit in a derived space, the stream its bytes are decoded from, as below |
 | `nbytes` | `UInt64` | no | the length of the unit's bytes: its parts' lengths summed |
 
 The schema's metadata gives `refkv.manifest`, the schema's version, `0`. No column's or field's name
 is a reserved word of SQL as DuckDB reads it (`array` and `offset` are), so a query names each
-unquoted.
+unquoted. Text and bytes are views ([§4.1](#41-the-arrow-schema) uses offsets): a value many rows
+share, such as an array's path or a codec's parameters, is held once and viewed by each row, so the
+batch grows with the map's rows and the input's own size, not with their product.
+
+A codec of `codecs` gives:
+
+- `name`, its name ([§3.2](#32-the-list)), and `label`, the same but for a `source` codec, whose
+  label is `<format>:<id>`, followed by ` (<name>)` where it has a name;
+- `parameters`, a JSON object of the parameters that are values, each as its value;
+- `places`, a JSON object of the parameters that are places ([§2.2](#22-places-and-parameters)),
+  each as the range of its bytes, `{"object": …, "start": …, "length": …}`, resolved as a unit's
+  bytes are (below) with no recipe, and, for a place in a derived space, with `object` null and
+  `decoded_from` the stream, an object of `decoded_from`'s fields; null where none is a place. A
+  value and a place are therefore never confused, as [§2.2](#22-places-and-parameters) requires;
+- `unit_parameters`, a JSON object of the row's unit parameters for the codec
+  ([§3.1](#31-chains)), each as its value, null where the map's column has none; null where the
+  codec has no unit parameters.
+
+A codec sees all three, with the unit's `unit_shape`, `item_bits` and `pad_from`, as
+[§3.1](#31-chains) says.
 
 A row's bytes are its unit's ([§4.2](#42-rows)), resolved as follows:
 
 - the map's `ranges` are the parts, each of its object, `offset` as `start`;
 - an element's bytes are its extent, an alias's its own (which [design/IR.md §1](../design/IR.md#1-elements)
-  does not hold within its target's), its run member j's the run's stride j times further; its object is the nearest object above it, or
-  above an alias's target, in a store IR;
+  does not hold within its target's), its run member j's the run's stride j times further; its
+  object is the nearest object above it, or above an alias's target, in a store IR;
 - with `range`, the part is that range of them;
 - otherwise they are read by the element's recipe (an alias's own form, else its target's): each
-  `src` and `rows` part a range relative to the element's first byte, each `shared` part its bytes
-  as `data`; an element with no recipe, a struct among them, is its extent, one part.
+  `src` and `rows` part a range relative to the element's first byte, runs that meet as one
+  range, each `shared` part its bytes as `data`; an element with no recipe or an empty one, a
+  struct among them, is its extent, one part.
 
-A place in a codec's parameters resolves as an element's bytes do, with no recipe, or as its
-object's range ([§2.2](#22-places-and-parameters)). A unit in a derived space whose derived
-element is itself in a derived space, which no stream of an object holds, has no row: the manifest
-refuses such an IR (none of refkv's parsers makes one).
+A unit in a derived space is in what another element's bytes decode to. Its `decoded_from` gives
+that element's bytes: `start` and `length` in the object `object` (null: the parsed source of a
+file IR), of which the first `skip` (null: none) precede the stream; the `transform` that decodes
+the stream; and `size` (null: not known), the length of what it decodes to. The row's `parts` are
+then ranges of what the stream decodes to, counted from its first byte. The transforms are:
+
+| `transform` | The stream |
+| --- | --- |
+| `deflate` | a raw deflate stream (RFC 1951), such as a deflated zip entry |
+| `gunzip` | gzip members (RFC 1952), one after another, decoded as one file |
+| `bunzip2` | bzip2 streams, one after another, decoded as one file |
+| `gzip` | a CZI compressed attachment |
+| `nd2-lv-zlib` | an ND2 compressed LV record: a zlib stream (RFC 1950) after a 12-byte header, its `skip` |
+| `xml-variant` | an ND2 XML variant chunk, as UTF-8 text |
+
+A unit in a derived space whose derived element is itself in a derived space has no row, nor does
+a unit that is itself a derived element or an alias with no extent of its own: the manifest refuses
+such an IR (none of refkv's parsers makes one), as it refuses a recipe whose parts reach past 2^64
+bytes or that has more runs than a reference payload holds.
 
 `origin` and `shape` follow from the grid: along an `Each(n)` axis of length `L`, unit `c` starts
 at `c·n` and holds `min(n, L − c·n)` elements; along a `List` axis, each unit starts where the

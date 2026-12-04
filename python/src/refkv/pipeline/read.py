@@ -418,10 +418,14 @@ class Parsed:
         return {key: k for k, key in enumerate(self._objects)}
 
     def object_source(self, key: str | None) -> int:
-        """The index in `sources` of the object a range names by its key, as the manifest's `parts`
-        and `decoded_from` and a unit's ranges name it: the parsed source for none. ValueError for a
-        key the run did not list."""
+        """The index in `sources` of the object a range names by its key, as a unit's ranges, the
+        manifest's `decoded_from` and its `parts` name it: none is a file's one source. A part of a
+        manifest row with `decoded_from` is a range of what that stream decodes to, not of a
+        source, whatever its key. ValueError for a key the run did not list, and for none in a store,
+        whose every range names its object."""
         if key is None:
+            if self._objects:
+                raise ValueError("a range of a store names no object")
             return 0
         if (k := self._object_index.get(key)) is None:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
@@ -458,11 +462,13 @@ class Parsed:
         """What the input stores, chunk by chunk, in its sources' terms (spec/stored-array.md §4.3
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): a row for
         each unit of each stored array, with the array's path, the unit's coordinates, origin and
-        shape, the codecs that decode it, with their parameters, the array's stored type, and its
-        bytes, as ranges of objects by key (`object_source` gives a key's index in `sources`) and bytes
-        the IR holds, or, for a unit in a compressed stream (a deflated archive member), the stream
-        and its transform. An object of the Arrow PyCapsule interface, which pyarrow
-        (`pa.table(p.manifest())`), polars (`pl.from_arrow`) or DuckDB read without a copy."""
+        shape, the codecs that decode it, with their parameters, the array's stored type and element
+        size, and its bytes, as ranges of objects by key (`object_source` gives a key's index in
+        `sources`) and bytes the IR holds, or, for a unit in a compressed stream (a deflated archive
+        member), ranges of what the stream decodes to, with the stream and its transform. An array
+        with no units has no rows: `ir.stored_arrays()` describes every array. An object of the Arrow
+        PyCapsule interface, which pyarrow (`pa.table(p.manifest())`, without a copy), polars
+        (`pl.DataFrame(p.manifest())`; `pl.from_arrow` makes it one struct Series) and DuckDB read."""
         return self._ir.manifest()
 
     def encoded(self, i: int) -> Ref:
