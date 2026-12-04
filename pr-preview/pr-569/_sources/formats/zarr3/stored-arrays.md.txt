@@ -24,6 +24,16 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
 - **`item_bits`** is the bits of a data type of Zarr v3's core: 8 for `bool`, `int8` and `uint8`;
   16, 32 and 64 for the integers and floats of those sizes; 64 and 128 for `complex64` and
   `complex128`; `N` for `r<N>`. Any other data type (an extension's, such as `string`) gives none.
+- **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
+  the core data type's, wherever `item_bits` is given: `bool` a `bool` over an unsigned byte; an
+  integer an `int`; a float a `float`; a complex number a `complex` over an `array` of two floats;
+  `r<N>` N / 8 `bytes`. An element of more than one byte, a number's, takes the order of the codec
+  that lays the elements out, as the fill value does (below): the `bytes` codec after the leading
+  transposes, or the first of a leading `sharding_indexed` codec's inner codecs, after their
+  transposes. Such a number has none where that codec is `bytes` without `endian` of `little` or
+  `big`, or another codec, whose order is its own. No element has one where a codec of `codecs`, or
+  of a leading `sharding_indexed` codec's inner codecs, is not one named: it could be one that
+  changes the elements before they are laid out.
 - **The grid** is the document's `chunk_grid`, under `full`: `regular`, each axis `Each` of its
   `chunk_shape`; `rectilinear` of the `inline` kind, an axis given as one size `Each` of it, and an
   axis given as a list the chunks it needs to cover the axis (each run cut there), `Each` where
@@ -37,8 +47,36 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   `numcodecs.zlib`, `numcodecs.gzip`, `numcodecs.bz2`, `numcodecs.zstd`, `numcodecs.blosc`,
   `numcodecs.lzma` of `format` 1 or none, and `numcodecs.shuffle`), are those entries. Any other
   is `source`, with `format` `zarr3`, `id` the codec's name, and `parameters` its configuration,
-  where it has one: `crc32c`, `vlen-utf8`, and `sharding_indexed`, whose units are its shards. An
-  array of no `item_bits` has a grid only where its chain begins with `source`.
+  where it has one: `crc32c`, `vlen-utf8`, and `sharding_indexed`, whose units are its shards
+  where they are not its inner chunks (below). An array of no `item_bits` has a grid only where
+  its chain begins with `source`.
+- **Inner chunks.** Where the run is asked for its stored arrays in full
+  ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir), **In full**), an array whose one
+  codec is `sharding_indexed` (no transpose before it, no codec after it), of a configuration read
+  below, has as its units its inner chunks, where every shard's index reads. Otherwise its units
+  are its shards. Its grid's axes are each `Each` of the codec's `chunk_shape`; its storage
+  order is the one the inner codecs' leading transposes give, as the document's give it above; its
+  chain is the inner codecs after those transposes, as above; and its fill value is as above. A
+  unit is an inner chunk a shard holds within the array: listed, its row's `ranges` that range of
+  the shard's object; zipped, its row's `range` of the shard entry's `data` element.
+  - **The configurations read**: every axis of the grid `Each` of a size its `chunk_shape`
+    divides; `index_codecs` `bytes` with an `endian`, then perhaps `crc32c` (of no configuration
+    or an empty one); `index_location` absent, `end` or `start`; an index of at most 2^24 bytes;
+    and inner `codecs` a nonempty list of codecs each named, whose chain begins with `source`
+    where the array has no `item_bits`. zarr-python reads a transpose before `sharding_indexed`
+    differently from how it writes one, so the units of such an array stay its shards.
+  - **A shard's index**, at its end or start, is an entry per inner chunk of the shard, in C order
+    of the document's axes, each the chunk's offset and length in the shard, two unsigned
+    integers of 8 bytes in the `bytes` codec's order, both `2^64 − 1` for a chunk the shard does
+    not hold; then, with `crc32c`, the CRC-32C of the entries, little-endian. It reads where the
+    shard is at least as long, the checksum holds, and each entry is both `2^64 − 1` or a range
+    within the shard's bytes besides the index. A chunk of no bytes there is one the shard does not hold,
+    as an empty object is a chunk the store does not; an entry of a chunk past the array's end is
+    not read.
+  - **The units stay the shards** for an array with a shard whose index does not read, or,
+    zipped, that the zip file compresses (which then has no grid, below), and for one whose
+    shards' indexes would take the store's past 2^24 bytes together (about a million inner
+    chunks), the arrays counted in path order.
 - **The fill value.** The grid is sparse: a store may leave a chunk out. Its fill is `given`, a
   value, the bytes of the document's `fill_value` for a core data type: a boolean; an integer in
   the type's range; a float as a number (rounded to the type, never past its largest), `NaN`,
