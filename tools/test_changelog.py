@@ -192,29 +192,39 @@ def spec(tmp_path, monkeypatch, documents: dict[str, str], hubs: dict[str, dict[
 
 def test_the_documents_in_spec_that_are_well_formed(tmp_path, monkeypatch):
     """A hub's changes are its directory's files, which its document links; a document in spec/ may
-    quote a change in a fenced code block, or name one in prose, and need not be a hub."""
-    quoted = "# Q\n\n```\nChanged 2026-10-31: quoted.\n```\n\nA line `Changed <date>: ...` in prose.\n"
-    empty = "# E\n\nChanges: [changes/empty/](changes/empty/).\n"
-    spec(tmp_path, monkeypatch, {"h": f"# H\n\n{LINK}Added 2026-10-30.\n", "empty": empty, "q": quoted, "plain": "# P\n"},
-         {"h": {"2026-10-31-x.md": "Changed 2026-10-31: x ([§1](../../h.md#1-one)).\n"}, "empty": {}})
-    assert changelog.hubs() == {"empty": f"{SPEC}/empty.md", "h": f"{SPEC}/h.md"}
-    assert changelog.changes_dir("h") == f"{paths.rel(paths.CHANGES)}/h"
+    quote a change in a fenced code block or a code span, and need not be a hub."""
+    quoted = ("# Q\n\n```\nChanged 2026-10-31: quoted.\n```\n\n~~~ text\nChanged 2026-10-31: quoted.\n~~~\n\n"
+              "````\n```\nChanged 2026-10-31: quoted.\n```\n````\n\n"
+              "A line `Changed <date>: ...`, and `Changed 2026-10-31: x.`, in prose.\n")
+    documents = {"h": f"# H\n\n{LINK}Added 2026-10-30.\n", "q": quoted, "plain": "# P\n"}
+    files = {"2026-10-31-x.md": "Changed 2026-10-31: x ([§1](../../h.md#1-one)).\n"}
+    spec(tmp_path, monkeypatch, documents, {"h": files})
+    assert changelog.hubs() == {"h": f"{SPEC}/h.md"}
+    assert changelog.changes_dir("h", hub=True) == f"{paths.rel(paths.CHANGES)}/h"
     assert changelog.check(None) == []
 
 
-def test_a_document_in_spec_with_a_change_of_its_own(tmp_path, monkeypatch):
-    """A change in a document in spec/, hub or not, after its `Added` line or alone."""
-    spec(tmp_path, monkeypatch, {"h": f"# H\n\n{LINK}Added 2026-10-30.\nChanged 2026-10-31: x.\n",
-                                 "new": "# N\n\nIntro.\n\nChanged 2026-10-31, with no change to any output: y.\n"},
-         {"h": {}})
-    changes = paths.rel(paths.CHANGES)
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"# H\n\n{LINK}Added 2026-10-30.\nChanged 2026-10-31: after the `Added` line.\n",
+        f"# H\n\n{LINK}Added 2026-10-30. Changed 2026-10-31: on the `Added` line, rewrapped.\n",
+        "# H\n\nIntro.\n\nChanged 2026-10-31, with no change to any output: alone.\n",
+        "# H\n\n  Changed 2026-10-31: indented.\n",
+        "# H\n\n- Changed 2026-10-31: a list's item.\n",
+        "# H\n\nChanged 2026-10-1: a malformed date.\n",
+        "# H\n\n```\nx\n   ```\nChanged 2026-10-31: after a fence closed indented.\n```\ny\n```\n",
+        "# H\n\n````\nx\n````\nChanged 2026-10-31: after a fence of four.\n```\ny\n```\n",
+    ],
+)
+def test_a_document_in_spec_with_a_change_of_its_own(tmp_path, monkeypatch, text):
+    spec(tmp_path, monkeypatch, {"h": text}, {})
     assert changelog.check(None) == [
-        f"{SPEC}/h.md: a change is in the document: move it to {changes}/h/<date>-<slug>.md",
-        f"{SPEC}/new.md: a change is in the document: move it to {changes}/new/<date>-<slug>.md"]
+        f"{SPEC}/h.md: a change is in the document: move it to {paths.rel(paths.CHANGES)}/h/<date>-<slug>.md"]
 
 
 def test_a_hub_document_with_no_link(tmp_path, monkeypatch):
-    spec(tmp_path, monkeypatch, {"h": "# H\n\nNo link.\n"}, {"h": {}})
+    spec(tmp_path, monkeypatch, {"h": "# H\n\nNo link.\n"}, {"h": {"2026-10-31-x.md": "Changed 2026-10-31: x.\n"}})
     assert changelog.check(None) == [f"{SPEC}/h.md: no link to changes/h/"]
 
 
@@ -225,8 +235,18 @@ def test_a_malformed_hub_change_file(tmp_path, monkeypatch):
 
 
 def test_a_change_directory_of_no_document(tmp_path, monkeypatch):
-    """A format's change directory, or a hub's, whose document is missing."""
-    spec(tmp_path, monkeypatch, {}, {"left": {}})
+    """A format's change directory, or a hub's, whose document is missing: a hub's named as a format
+    is, too, and the format's own changes are still its directory's."""
+    x = tmp_path / paths.template("spec", "x")
+    x.parent.mkdir(parents=True)
+    x.write_text(doc(POINTER, ADDED), encoding="utf-8")
+    (tmp_path / paths.template("changes", "x")).mkdir(parents=True)
+    (tmp_path / paths.template("changes", "x") / "2026-10-31-bad.md").write_text("Changed 2026-10-30: x.\n")
+    spec(tmp_path, monkeypatch, {}, {"left": {"2026-10-31-a.md": "Changed 2026-10-31: a.\n"},
+                                     "x": {"2026-10-31-b.md": "Changed 2026-10-31: b.\n"}})
     (tmp_path / paths.template("changes", "gone")).mkdir(parents=True)
-    assert sorted(changelog.check(None)) == sorted([f"{paths.template('changes', 'gone')}/: no document gone",
-                                                    f"{paths.rel(paths.CHANGES)}/left/: no document left"])
+    hubs = paths.rel(paths.CHANGES)
+    assert sorted(changelog.check(None)) == sorted([
+        f"{paths.template('changes', 'x')}/2026-10-31-bad.md: dated 2026-10-30, and named for 2026-10-31",
+        f"{paths.template('changes', 'gone')}/: no document gone",
+        f"{hubs}/left/: no document {SPEC}/left.md", f"{hubs}/x/: no document {SPEC}/x.md"])

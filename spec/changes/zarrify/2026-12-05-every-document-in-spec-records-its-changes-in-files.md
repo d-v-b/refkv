@@ -1,3 +1,3 @@
-Changed 2026-12-05, with no change to any output: the other documents in `spec/` record their
-changes in the same form, each document's in `spec/changes/<name>/`
+Changed 2026-12-05, with no change to any output: each other document directly in `spec/` that
+keeps a changelog records its changes in the same form, in `spec/changes/<name>/`
 ([Profiles](../../zarrify.md#profiles)).

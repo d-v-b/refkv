@@ -1,6 +1,6 @@
-"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of the documents in
-spec/ (the hubs: spec/<name>.md, its changes in spec/changes/<name>/), in the form spec/zarrify.md's
-Profiles section gives
+"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of the documents
+directly in spec/ that keep one (the hubs: spec/<name>.md, its changes in spec/changes/<name>/), in
+the form spec/zarrify.md's Profiles section gives
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profiles>: one file per change,
 formats/<name>/changes/<date>-<slug>.md, a paragraph `Changed <date>[, with no change to any
 output]: ...` (or another qualifier after the date) with the date of its name; and in the document,
@@ -16,8 +16,9 @@ The merge base, not REF, so that a branch behind REF is not charged with REF's o
 document that moved since is compared with its text at its old path, and a change file that moved
 is not one added, so that a move hides no change. One
 file per change, so that two PRs that change one document add two files rather than edit one
-paragraph: no document in spec/ holds a line `Changed <date>...` of its own (outside a fenced code
-block), and a directory spec/changes/<name>/ makes spec/<name>.md a hub, whose document links it.
+paragraph: no document directly in spec/ holds a change of its own (`Changed` and a digit in its
+prose, outside code), and a directory spec/changes/<name>/ makes spec/<name>.md a hub, whose
+document links it.
 """
 
 from __future__ import annotations
@@ -34,9 +35,11 @@ import paths
 ROOT = paths.ROOT
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
-# a line of a document that is a change of its own, and a fenced code block, which may quote one
-CHANGED_LINE = re.compile(r"^Changed \d{4}-\d{2}-\d{2}\b", re.MULTILINE)
-FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+# a change in a document's prose, however wrapped, indented or dated; a fence's line (CommonMark:
+# up to three spaces, then three or more of one character); and a code span, which may quote a change
+CHANGED_TEXT = re.compile(r"\bChanged \d")
+FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
 HISTORY = "Changes before 2026-10-22 are recorded in"
 POINTER = "Changes: "
@@ -97,15 +100,29 @@ def hubs() -> dict[str, str]:
     return {d.name: f"{paths.rel(paths.SPEC)}/{d.name}.md" for d in sorted(there.iterdir()) if d.is_dir()}
 
 
-def changes_dir(name: str) -> str:
+def changes_dir(name: str, hub: bool = False) -> str:
     """The directory of a document's change files, from the root: a hub's, or a format's."""
-    return f"{paths.rel(paths.CHANGES)}/{name}" if name in hubs() else paths.template("changes", name)
+    return f"{paths.rel(paths.CHANGES)}/{name}" if hub else paths.template("changes", name)
+
+
+def prose(text: str) -> str:
+    """A document's text but its fenced code blocks (one left open runs to the end) and code spans."""
+    out, fence = [], None
+    for line in text.split("\n"):
+        m = FENCE_LINE.fullmatch(line)
+        if fence is None:
+            if m is not None and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = m.group(1)
+            else:
+                out.append(line)
+        elif m is not None and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
+            fence = None
+    return CODE_SPAN.sub("", "\n".join(out))
 
 
 def inline(text: str) -> bool:
-    """Whether a document holds a change of its own: a line `Changed <date>...` outside a fenced code
-    block."""
-    return CHANGED_LINE.search(FENCE.sub("", text)) is not None
+    """Whether a document holds a change of its own: `Changed` and a digit in its prose."""
+    return CHANGED_TEXT.search(prose(text)) is not None
 
 
 def pointer(name: str) -> str:
@@ -116,15 +133,15 @@ def pointer(name: str) -> str:
     return f"{POINTER}[changes/{name}/]({there}/), one file per change."
 
 
-def changes(name: str) -> dict[str, str]:
+def changes(name: str, hub: bool = False) -> dict[str, str]:
     """A document's change files: each one's name and text."""
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name)).glob("*.md"))}
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name, hub)).glob("*.md"))}
 
 
-def change_problems(name: str, files: dict[str, str]) -> list[str]:
+def change_problems(name: str, files: dict[str, str], hub: bool = False) -> list[str]:
     out = []
     for file, text in files.items():
-        where = f"{changes_dir(name)}/{file}"
+        where = f"{changes_dir(name, hub)}/{file}"
         m = FILE.fullmatch(file)
         if m is None:
             out.append(f"{where}: not named `<date>-<slug>.md`")
@@ -162,8 +179,8 @@ def problems_of(name: str, text: str, files: dict[str, str], version: str = "Con
 def hub_problems(name: str, path: str) -> list[str]:
     """The problems of a hub's changelog: its change files, and its document's link to them."""
     text = (ROOT / path).read_text(encoding="utf-8")
-    out = change_problems(name, changes(name))
-    there = posixpath.relpath(changes_dir(name), posixpath.dirname(path))
+    out = change_problems(name, changes(name, hub=True), hub=True)
+    there = posixpath.relpath(changes_dir(name, hub=True), posixpath.dirname(path))
     if f"]({there}/)" not in text:
         out.append(f"{path}: no link to {there}/")
     return out
@@ -272,15 +289,14 @@ def check(base: str | None) -> list[str]:
         out += problems_of(name, text, changes(name))
         if left is not None and (why := unrecorded(left, name, text, f"the merge base of {base} and HEAD")):
             out.append(why)
-    hub = {name: path for name, path in hubs().items() if (ROOT / path).is_file()}
-    for name, path in hub.items():
-        out += hub_problems(name, path)
+    for name, path in hubs().items():
+        if (ROOT / path).is_file():
+            out += hub_problems(name, path)
+        else:
+            out.append(f"{changes_dir(name, hub=True)}/: no document {path}")
     out += spec_problems()
-    # the formats' change directories, and the hubs' whose document is missing
-    there = ROOT / paths.rel(paths.CHANGES)
-    dirs = {**paths.each("changes", ROOT), **({d.name: d for d in there.iterdir()} if there.is_dir() else {})}
-    out += [f"{d.relative_to(ROOT).as_posix()}/: no document {name}" for name, d in sorted(dirs.items())
-            if d.is_dir() and name not in documents.keys() | hub.keys()]
+    out += [f"{d.relative_to(ROOT).as_posix()}/: no document {name}"
+            for name, d in sorted(paths.each("changes", ROOT).items()) if d.is_dir() and name not in documents]
     return out
 
 
