@@ -40,6 +40,9 @@ The IR's elements become values through the `Parsed`:
 - `p.reference(i)`: element `i`'s bytes as refkv's profile reads them, its recipe applied (a JPEG
   tile's tables spliced in);
 - `p.span(i)`: its own bytes, as one `Ref`;
+- `p.unit(u)`: the bytes of a unit of a stored array, a row of the chunk map (`p.ir.units(k)`,
+  below), as its chain decodes them: its ranges, or its element's bytes in the member of a run it
+  names, its recipe applied, or a range of them;
 - `p.bytes(i)`, `p.bytes((source, offset, length))`: the bytes themselves, from the IR where the
   parser kept them and otherwise read from the source, several together, within `max_bytes`
   (64 MiB by default); an element in a derived space (inside a gzip stream, say) gives the
@@ -136,7 +139,8 @@ one projection of the input, and nothing else in `refkv.build` needs it.
 ## Arrays as the source stores them
 
 The IR describes each array the source stores (`p.ir.stored_arrays()`), and the units it holds
-(`p.ir.units(k)`, the chunk map's rows of the array at position `k`). `stored_array` is the plainest
+(`p.ir.units(k)`, the chunk map's rows of the array at position `k`), each of whose bytes
+`p.unit(u)` gives. `stored_array` is the plainest
 projection of one: a Zarr array with the description's shape and grid, a chunk for each unit, its
 bytes referenced where they lie.
 
@@ -162,7 +166,9 @@ with read("weights.npz") as p:
 
 A description stops at the bytes of an element: the data type, its byte order and the fill value
 are what the source declares, which a profile's routine reads (`npy_array_type` for an NPY
-header), and the caller gives them. Nothing here asks for refkv's own output. `p.description` is
+header), and the caller gives them. Nothing here asks for refkv's own output. A description may hold an
+array whose path is `refkv_source`, where `source(p)` (below) puts the references to the input's
+bytes: a projection that adds those writes no array there, and `seal` does not check that. `p.description` is
 the profile's description of the input, where its parser returns one, and None where it does not
 yet. Each profile that returns one specifies it in its own document, in the section of Part 2
 titled "The description" (`formats/<profile>/spec.md`), and
@@ -178,8 +184,7 @@ The list is rendered from each profile's document when the documentation site is
 NumPy `a<n>` array's, which the profile still presents from its header), whose elements are not
 whole bytes, whose units are encoded with a codec `zarr_codecs` has no Zarr codec after `bytes`
 for (it translates the codecs numcodecs decodes, and a Zarr store's own codecs that take bytes;
-not a Zarr filter, nor HDF5's own framings), whose
-units lie in the members of a run of elements (an ND2 file's frames), or whose units lie in a
+not a Zarr filter, nor HDF5's own framings), or whose units lie in a
 derived space: a deflated `.npz` member's data is a range of what its stream inflates to, which no
 range of the file holds. For such an array a caller references the stream itself,
 `p.encoded(p.ir.space(entry["stored"]))`, and writes the codecs that decode it (`gzip_member` and

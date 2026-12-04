@@ -470,7 +470,7 @@ bytes read hold no blank line after the magic and do not reach the file's end, a
 again as are held (each read doubling them), up to 2^24 bytes in all. A detached header's file,
 which `refkv_source/objects/<k>` references whole, is read whole: by its first
 read when it is at most 65536 bytes, by the reads of its header when they reach its end, else in
-one request in the run's last batch. The header
+one request in the parser's last batch. The header
 ([§2](#2-the-header)) is the bytes through the blank line that ends it, or, when none does, the
 whole file. The input is rejected when:
 
@@ -537,9 +537,9 @@ when:
   words of which the first holds `%` and the others are integers: `the data file field
   "<descriptor>" names several data files, which the profile does not read`;
 - the descriptor is not UTF-8, starts with `/`, has no segment but `.`, or has an empty segment,
-  a segment `..`, or a segment that holds `\` or `:` (a Windows path, a drive, a URL's scheme,
-  which could name a file outside the directory): `the data file "<descriptor>" is not a path
-  below the header's directory`;
+  a segment `..`, or a segment that holds `\`, `:` (a Windows path, a drive, a URL's scheme, which
+  could name a file outside the directory) or a NUL byte (which no local file's name can hold):
+  `the data file "<descriptor>" is not a path below the header's directory`;
 - the key is the header file's: `the data file "<descriptor>" is the header's own file`.
 
 The data file is then **probed**, as the VSI profile probes a tile file
@@ -684,9 +684,9 @@ A number of `directions`, `origin` or `spacings` that is not finite is null. The
 description is keyed by `header_file` ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)).
 The projection makes every decision of [§3](#3-data-types-and-encodings), [§4](#4-the-image),
 [§5](#5-source-metadata) and [§8.5](#85-chunks) from the description. The store run also reads the
-edge chunks the projection copies ([§8.4](#84-the-data)), which it gives the projection apart from
-the description, by their offset and length in the data's file, with its count of `batches`, which
-the summary holds ([§8.6](#86-summary)).
+edge chunks the projection copies ([§8.4](#84-the-data)), once the parser is done, and gives them to
+the projection apart from the description, with its count of `batches`, which the summary holds
+([§8.6](#86-summary)).
 
 The parser still makes one decision of the output: the `data` element's form names the Zarr data
 type of [§3](#3-data-types-and-encodings) ([NRRD's source model](source-model.md#elements)). It checks the axes' roles

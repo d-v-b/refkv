@@ -19,14 +19,12 @@
 use crate::error::Error;
 
 use crate::infra::fed::{Fed, Overlap};
-use crate::formats::hdf5::types::{float_json, int_of};
-use crate::ir::{Ir, NO_INDEX};
-use crate::run::step::Step;
-use crate::out::int_json;
+use crate::infra::number::{float_json, int_json, int_of};
+use crate::ir::{Form, Ir, NO_INDEX};
+use crate::parse::step::Step;
 use crate::rules::{self, Rules};
-use crate::run::sans::Asked;
-use crate::formats::hdf5::file::hex;
-use crate::infra::text::{text_json, utf8_or_latin1};
+use crate::parse::sans::Asked;
+use crate::infra::text::{hex, text_json, utf8_or_latin1};
 use serde_json::Value as J;
 
 pub mod description;
@@ -499,19 +497,19 @@ impl Netcdf3 {
         let mut ir = Ir::new(self.size);
         let raw = self.fed.get(0, h.end).ok_or_else(|| Error::internal("the header was not read"))?;
         let header = ir.value(0, "header", NO_INDEX, &format!("bytes[{}]", h.end), 0, (0, h.end), Some(raw))?;
-        let recipe = r#"{"recipe":[["src",0,null]]}"#;
+        let form = Form::bytes();
         let mut elements = vec![None; h.vars.len()];
         for (k, v) in h.vars.iter().enumerate() {
             let l = &p.layouts[k];
             if !l.record && l.bytes > 0 {
-                elements[k] = Some(ir.data(0, "variables/", k as u64, 0, (v.begin, l.bytes), recipe)?);
+                elements[k] = Some(ir.data(0, "variables/", k as u64, 0, (v.begin, l.bytes), &form)?);
             }
         }
         let records = match p.span {
-            Some(span) => Some(ir.data(0, "records", NO_INDEX, 0, span, recipe)?),
+            Some(span) => Some(ir.data(0, "records", NO_INDEX, 0, span, &form)?),
             None => None,
         };
-        let mut parsed = crate::run::sans::finish(true, ir, description(&h, &p, header), self.asked.stats())?;
+        let mut parsed = crate::parse::sans::finish(true, ir, description(&h, &p, header), self.asked.stats())?;
         let vars: Vec<stored::Var> = h.vars.iter().enumerate().map(|(k, v)| {
             let l = &p.layouts[k];
             stored::Var {
@@ -558,31 +556,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Netcdf3>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::netcdf3::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::netcdf3::plan(description)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::netcdf3::project(ir, &plan, url, copied, chunking)
-    }
-    /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
-        &[crate::parsed::Count::Rounds]
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::netcdf3::reads(&plan, chunking)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Netcdf3>(size)
     }
 }
 

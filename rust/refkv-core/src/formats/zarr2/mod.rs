@@ -5,9 +5,10 @@
 //!
 //! From the listing it finds the nodes (the candidates, classified from the root down), then
 //! reads every node's documents (its `.zarray` or `.zgroup`, and its `.zattrs` if listed) in
-//! one batch, checks each by the source model schema (`src/formats/zarr2/schema.json`, in path order) and
-//! derives what the projection writes: each array's `zarr.json` (without its attributes), its
-//! separator and chunk grid, and each node's source metadata `S`. Each document read is a held
+//! one batch, and describes them; refkv's plan (`project/zarr2_nodes.rs`) checks each by the source
+//! model schema (`src/formats/zarr2/schema.json`, in path order) and derives what the projection
+//! writes: each array's `zarr.json` (without its attributes), its separator and chunk grid, and
+//! each node's source metadata `S`. Each document read is a held
 //! object: a value per top-level member (its value's text, `ascii[n]`, named by its key as
 //! [`crate::ir::source_names`] names texts), the rest gaps; a document of more than 4096
 //! members is one value, `json`. Every other object (chunks among
@@ -20,17 +21,18 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) in turn whether the
 //! store is theirs, reading the documents each test names and the batch did not (one batch
 //! each). A store one claims is that profile's ([`StoreParser::chosen`]), and the description's
-//! `profile` names it: the OME-Zarr projection's OME layer (`formats/ome_zarr/`) checks it and
-//! gives what the projection writes in place of the Zarr v2 convention's.
+//! `profile` names it: refkv's plan asks that profile's projection for its layer (through
+//! `crate::project::zarr2::layer`), which checks the store and gives what the projection writes in
+//! place of the Zarr v2 convention's.
 
 use crate::error::Error;
 
 use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Jv};
 use crate::rules::Rules;
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::refinements::ZARR2 as REFINEMENTS;
-use description::{Description, Document, Kind, Node, Profile, Read};
+use description::{Description, Document, Kind, Node, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -46,9 +48,6 @@ pub fn schema() -> &'static Rules {
     S.get_or_init(|| Rules::new(ZARR2_SCHEMA).expect("the Zarr v2 schema is valid"))
 }
 
-/// The group the references to the store's objects go in (spec/conventions.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>).
-pub const SOURCE_GROUP: &str = "refkv_source";
 pub use crate::infra::json::MAX_MEMBERS;
 
 /// A document's top-level members: key, and the extent (start, end) of the value's text.
@@ -95,8 +94,10 @@ impl Zarr2 {
     /// The nodes of the listing (formats/zarr2/spec.md
     /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>), and the
     /// documents to read; a store with no root node, a candidate with both `.zarray` and
-    /// `.zgroup`, a node where the source metadata goes, or a document that cannot be read as
-    /// JSON for its size is rejected.
+    /// `.zgroup`, or a group's or the root's document that cannot be read as JSON for its size (an
+    /// array's is described as unread) is rejected. A node
+    /// where refkv's convention puts the source metadata is refkv's plan's to reject
+    /// (`project/zarr2_nodes.rs`).
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Zarr2> {
         let index: HashMap<String, usize> = keys.iter().enumerate().map(|(i, (k, _))| (k.clone(), i)).collect();
         let mut candidates: BTreeMap<&str, bool> = BTreeMap::new();
@@ -138,12 +139,6 @@ impl Zarr2 {
                 if !nodes.contains_key(a) {
                     implicit.insert(a.to_string());
                 }
-            }
-        }
-        // the source metadata (the IR's mirror, the other objects) is the group refkv_source
-        for p in nodes.keys().chain(implicit.iter()) {
-            if p == SOURCE_GROUP || p.starts_with("refkv_source/") {
-                return Err(Error::rejected(format!("the node {p} is where the store's source metadata goes ({SOURCE_GROUP}/)")));
             }
         }
         // an array's document that is not read (empty or too large) is described as such; a
@@ -291,11 +286,9 @@ impl StoreParser for Zarr2 {
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
         let documents = parsed.iter().map(|(k, _)| keys[*k].0.clone()).collect();
-        // the profile the description names, which its projection reads: the refinement's, by name
-        let profile = match refined {
-            None => Profile::Zarr2,
-            Some(i) => Profile::from_name(REFINEMENTS[i].0).ok_or_else(|| Error::internal(format!("the description names no profile {}", REFINEMENTS[i].0)))?,
-        };
+        // the profile the description names, whose layer refkv's plan asks for
+        // (`crate::project::zarr2::layer::of`)
+        let profile = refined.map_or("zarr2", |i| REFINEMENTS[i].0);
         Ok((ir, Box::new(Description { profile, nodes, documents, ignored })))
     }
 }
@@ -333,34 +326,17 @@ fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(St
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Zarr2::new(ir, objects, keys)?))
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = Description;
-    type Plan = crate::project::zarr2_nodes::Plan;
-    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::zarr2_nodes::hierarchy(ir, description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::zarr2::project(ir, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

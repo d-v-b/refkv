@@ -20,12 +20,15 @@ use crate::error::Error;
 
 use super::{contiguous, Copied};
 use crate::ir::Ir;
+use crate::formats::npy::check_presented;
 use crate::formats::npy::description::{Description, Own, PresentedArray};
-use crate::formats::npy::header::{self, Dtype, Header};
-use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL};
-use crate::ir::refs::Refs;
+use crate::formats::npy::header::{self, Header};
+use crate::project::data_type::{self, Dtype};
+use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL, SOURCE_NODE};
+use crate::project::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 /// The most bytes of a chunk (formats/npy/spec.md §8.4
@@ -35,7 +38,7 @@ const CHUNK_BYTES: u64 = 1 << 20;
 /// A presented array as its declaration and its description give it: its header, parsed, and
 /// the data type its `descr` is presented as; its shape in storage order, and whether that is
 /// its header's reversed; and its data, the range of the source that holds it (of what a
-/// deflated member's stream inflates to) and its element's form.
+/// deflated member's stream inflates to).
 struct Presented {
     path: String,
     header: Header,
@@ -43,7 +46,6 @@ struct Presented {
     stored: Vec<u64>,
     reversed: bool,
     data: (u64, u64),
-    form: u32,
     deflate: Option<Deflated>,
 }
 
@@ -91,7 +93,7 @@ fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error
     let path = a.path.as_str();
     let text = a.header.as_deref().ok_or_else(|| Error::internal("a presented array without its header's text"))?;
     let header = header::parse(text, rules.limit("max_rank") as usize)?;
-    let dtype = header::dtype(rules, &header.descr)?;
+    let dtype = data_type::of(&header::dtype(rules, &header.descr)?)?;
     let key = a.stored.ok_or_else(|| Error::internal("a presented array without its description's key"))?;
     let &k = described.position.get(&key).ok_or_else(|| Error::internal("a presented array without a description"))?;
     let array = &ir.stored.arrays[k];
@@ -102,9 +104,9 @@ fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error
         let next = key as usize + 1;
         (next < ir.len() && ir.parent[next] == ir.parent[key as usize] && ir.names.get(ir.name[next]) == "data").then_some(next as u32)
     };
-    let (data, form) = match described.unit[k].or_else(beside) {
-        Some(e) => ((ir.start[e as usize], ir.len[e as usize]), ir.form_id(e).unwrap_or(0)),
-        None => ((ir.start[key as usize] + ir.len[key as usize], 0), 0),
+    let data = match described.unit[k].or_else(beside) {
+        Some(e) => (ir.start[e as usize], ir.len[e as usize]),
+        None => (ir.start[key as usize] + ir.len[key as usize], 0),
     };
     // the bytes the header's shape and the declared type give, as the parser counts them (none
     // for an array of no elements, whatever its other axes): a unit of another length is not
@@ -124,9 +126,7 @@ fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error
         (d, Some(f)) => Some(Deflated { stream: (ir.start[d as usize], ir.len[d as usize]), crc: f.crc, size: f.size }),
         _ => return Err(Error::internal(format!("the array at {path} is in a derived space, and its description names no stream"))),
     };
-    // a deflated member's data is its stream's, not a recipe of the file's bytes
-    let form = if deflate.is_some() { 0 } else { form };
-    Ok(Presented { path: path.to_string(), header, dtype, stored, reversed: array.axes.is_some(), data, form, deflate })
+    Ok(Presented { path: path.to_string(), header, dtype, stored, reversed: array.axes.is_some(), data, deflate })
 }
 
 /// An array's shape, chunk shape and chunks (their coordinates in the array's axis order), and
@@ -188,10 +188,30 @@ pub struct Plan {
     arrays: Vec<(Presented, Cut)>,
 }
 
-/// refkv's plan of the file the description describes, with `chunking`'s copy threshold.
+/// The source metadata as refkv presents it: the description's, but for a `.npz` member whose
+/// array would be at `refkv_source`, where refkv puts the source's bytes, and which is therefore
+/// not presented, whatever else it is (its reason is `reserved`, and it has no header:
+/// formats/npy/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>).
+fn own(description: &Description) -> Cow<'_, Own> {
+    let Own::Npz { members } = &description.own else { return Cow::Borrowed(&description.own) };
+    let Some(k) = members.iter().position(|m| m.name.strip_suffix(".npy") == Some(SOURCE_NODE)) else {
+        return Cow::Borrowed(&description.own);
+    };
+    // one member at most: no two have the same name
+    let mut members = members.clone();
+    let m = &mut members[k];
+    (m.path, m.reason, m.header) = (None, Some("reserved"), None);
+    Cow::Owned(Own::Npz { members })
+}
+
+/// refkv's plan of the file the description describes, with `chunking`'s copy threshold: of every
+/// array but one at `refkv_source` (`own`). An archive of no other is rejected.
 pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    if let Own::Npz { members } = own(description).as_ref() {
+        check_presented(members)?;
+    }
     let described = Described::of(ir);
-    let arrays = description.arrays.iter().map(|a| {
+    let arrays = description.arrays.iter().filter(|a| a.path != SOURCE_NODE).map(|a| {
         let a = presented(ir, &described, a)?;
         let c = cut(&a, chunking.copy_threshold)?;
         Ok((a, c))
@@ -239,8 +259,9 @@ fn array_doc(a: &Presented, c: &Cut) -> J {
 pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let (arrays, cuts): (Vec<Presented>, Vec<Cut>) = plan.arrays.into_iter().unzip();
     let mut out = Out::new(url);
-    let own = serde_json::to_value(&description.own).map_err(Error::internal)?;
-    out.json("zarr.json", &declared_group(Map::new(), "npy", Some(url), Some(own)));
+    let own = own(description);
+    let metadata = serde_json::to_value(&own).map_err(Error::internal)?;
+    out.json("zarr.json", &declared_group(Map::new(), "npy", Some(url), Some(metadata)));
     let mut summary = Vec::new();
     for (a, c) in arrays.iter().zip(&cuts) {
         let path = &a.path;
@@ -258,17 +279,33 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
         // a chunk of rank 0 is `<path>/c` (formats/npy/spec.md §8.4
         // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>)
         let prefix = if c.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
-        // a deflated member's chunk is its stream, which its derived element is
-        let element = a.deflate.as_ref().map_or(a.data, |d| d.stream);
-        contiguous::emit(&mut refs, c.chunks, (element.0, element.1, a.form), copied, &[&prefix], |k| k, &mut zeros)?;
+        contiguous::emit(&mut refs, c.chunks, copied, &[&prefix], |k| k, &mut zeros)?;
     }
     let mut out = refs.out;
     let mut unpresented: BTreeMap<&str, u64> = BTreeMap::new();
-    if let Own::Npz { members } = &description.own {
+    if let Own::Npz { members } = own.as_ref() {
         for r in members.iter().filter_map(|m| m.reason) {
             *unpresented.entry(r).or_default() += 1;
         }
     }
-    out.summary = json!({"kind": description.own.kind(), "arrays": summary, "unpresented": unpresented});
+    out.summary = json!({"kind": own.kind(), "arrays": summary, "unpresented": unpresented});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    }
 }

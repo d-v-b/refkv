@@ -26,22 +26,21 @@ use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArr
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, uint};
 use crate::infra::gz::inflate_prefix;
+use crate::ir::transform::Transform;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, int, num, text};
-use crate::run::sans::{self, Asked};
+use crate::parse::sans::{self, Asked};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use description::{Description, Own, PresentedArray};
-use header::{Dtype, Header};
+use crate::stored_type::StoredType;
+use header::Header;
 use serde_json::{Value as J, json};
 use std::collections::HashSet;
 
 pub const MAGIC: &[u8; 6] = b"\x93NUMPY";
 /// The first read, and the window read after each candidate member's local header.
 const WINDOW: u64 = 4096;
-/// The form of an array's `data` element (formats/npy/source-model.md
-/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>).
-const DATA_FORM: &str = r#"{"recipe":[["src",0,null]]}"#;
 
 /// Whether a file's first bytes are a `.npy` file's (formats/npy/spec.md §8.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#81-signature>).
@@ -77,7 +76,7 @@ struct Array {
     n: u64,
     raw: Option<Vec<u8>>,
     header: Option<Header>,
-    dtype: Option<Dtype>,
+    dtype: Option<StoredType>,
     /// the data's offset and length, when presented
     data: Option<(u64, u64)>,
     reason: Option<&'static str>,
@@ -181,7 +180,7 @@ fn read(rules: &Rules, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate:
         return Ok(Read::Done(a));
     }
     let t = t.unwrap();
-    let total = h.shape.iter().fold(Some(t.item as u128), |acc, &s| acc.and_then(|x| x.checked_mul(s as u128)));
+    let total = h.shape.iter().fold(Some(header::bytes(&t) as u128), |acc, &s| acc.and_then(|x| x.checked_mul(s as u128)));
     let offset = a.at + a.n;
     let r = rules.check("data_size", rules::env([
         ("total", total.and_then(|b| i128::try_from(b).ok()).map_or(num(f64::INFINITY), int)),
@@ -231,6 +230,7 @@ impl Array {
                 shape: h.shape.clone(),
                 fortran_order: h.fortran_order,
                 item: header::item_size(&h.descr),
+                stored_type: header::stored_type(&h.descr),
                 presented: self.reason.is_none() && self.data.is_some() && self.dtype.is_some(),
             }),
             _ => None,
@@ -242,7 +242,7 @@ impl Array {
         // its recipe alone: its type, order and shape are its header's, and an output's data type
         // and codec are its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let data = ir.data(parent, "data", NO_INDEX, space, (o, b), DATA_FORM)?;
+        let data = ir.data(parent, "data", NO_INDEX, space, (o, b), &Form::bytes())?;
         Ok((Some(data), reached.map(|r| Reached { data: Some(data), ..r })))
     }
 
@@ -274,12 +274,9 @@ impl Array {
     /// its `prefix`, where its header ends in what its stream inflates to, which holds the values
     /// the view shows; and, when its array is presented, so that its elements claim every byte,
     /// the `size` of what the stream inflates to.
-    fn deflated_form(&self, e: &zip::Entry) -> String {
-        let mut form = json!({"transform": crate::ir::transform::Transform::Deflate.name(), "prefix": self.at + self.n});
-        if self.reason.is_none() && self.data.is_some() && self.dtype.is_some() {
-            form["size"] = json!(e.us);
-        }
-        form.to_string()
+    fn deflated_form(&self, e: &zip::Entry) -> Form {
+        let whole = self.reason.is_none() && self.data.is_some() && self.dtype.is_some();
+        Form::Derived { transform: Transform::Deflate, skip: None, prefix: Some((self.at + self.n) as u64), size: whole.then_some(e.us) }
     }
 }
 
@@ -295,6 +292,8 @@ struct Reached {
     shape: Vec<u64>,
     fortran_order: bool,
     item: Option<u64>,
+    /// the IR's type of an element of its `descr`, where it has one
+    stored_type: Option<StoredType>,
     presented: bool,
 }
 
@@ -333,6 +332,7 @@ fn described(reached: &[Reached]) -> crate::error::Res<(Vec<StoredArray>, Vec<Ch
             chains: if presented { vec![0] } else { Vec::new() },
             grid,
             unit_parameters: Vec::new(),
+            stored_type: a.stored_type.clone().filter(|_| item_bits.is_some()),
         });
     }
     let chains = if arrays.iter().any(|a| a.grid.is_some()) { vec![Vec::new()] } else { Vec::new() };
@@ -355,10 +355,20 @@ fn member_path(name: &str) -> Result<String, &'static str> {
     if k.is_empty() || k.contains('/') || k == "." || k == ".." || k.starts_with("__") || k == "zarr.json" {
         return Err("name");
     }
-    if k == crate::out::SOURCE_NODE {
-        return Err("reserved");
-    }
     Ok(k.to_string())
+}
+
+/// The check that a `.npz` archive has a presented member, one with a path, which names each
+/// other's reason (formats/npy/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the parser's, of
+/// the members as the source has them, and refkv's plan's, of those it presents.
+pub(crate) fn check_presented(members: &[description::Member]) -> crate::error::Res<()> {
+    let count = members.iter().filter(|m| m.path.is_some()).count();
+    let reasons: Vec<String> = members.iter().filter_map(|m| {
+        let short: String = m.name.chars().take(200).collect();
+        m.reason.map(|r| format!("{short} ({r})"))
+    }).collect();
+    rules::of("npy").check("arrays", rules::env([("count", num(count as f64)), ("reasons", text(&reasons.join(", ")))]))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -575,7 +585,6 @@ impl Npy {
             let raw = zip::Records { tail: &self.tail, cd: &self.cd, record: self.record.as_deref(), locator: self.locator.as_deref() };
             zip::emit_records(&mut self.ir, self.size, &self.end, &self.entries, &raw)?;
             let mut members = Vec::new();
-            let mut reasons = Vec::new();
             for (i, (m, e)) in self.members.iter().zip(&self.entries).enumerate() {
                 let name = self.fed.get(e.lho + 30, e.local_nn).map(<[u8]>::to_vec);
                 let s = zip::emit_local(&mut self.ir, i as u64, e, name.as_deref())?;
@@ -599,7 +608,7 @@ impl Npy {
                         }
                         // one whose header was not: its stream, which holds nothing
                         None if e.method == 8 => {
-                            self.ir.derived(s, "data", 0, (e.ds, e.cs), DEFLATE_FORM)?;
+                            self.ir.derived(s, "data", 0, (e.ds, e.cs), &DEFLATE_FORM)?;
                         }
                         None => {
                             self.ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", e.cs), 0, (e.ds, e.cs), None)?;
@@ -614,22 +623,17 @@ impl Npy {
                         j.path = Some(p.clone());
                         arrays.push(m.array.as_ref().unwrap().entry(p, key, (e.method == 8).then_some(e)));
                     }
-                    (_, r) => {
-                        let r = r.unwrap_or("header");
-                        j.reason = Some(r);
-                        let short: String = e.name.chars().take(200).collect();
-                        reasons.push(format!("{short} ({r})"));
-                    }
+                    (_, r) => j.reason = Some(r.unwrap_or("header")),
                 }
                 j.header = m.array.as_ref().and_then(Array::header_json);
                 members.push(j);
             }
-            self.rules.check("arrays", rules::env([("count", num(arrays.len() as f64)), ("reasons", text(&reasons.join(", ")))]))?;
+            check_presented(&members)?;
             Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
         // of the output's decisions but those: a data type, a chunk and a codec are the plan's
-        // (formats/npy/project.rs), from the header's text and the stored arrays
+        // (src/formats/npy/project.rs), from the header's text and the stored arrays
         self.facts = Some(Description { own, arrays });
         Ok(Step::Done)
     }
@@ -655,25 +659,7 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Npy>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::npy::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::npy::plan(ir, description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::npy::project(ir, description, plan, url, copied)
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::npy::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Npy>(size)
     }
 }

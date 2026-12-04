@@ -25,10 +25,10 @@ use crate::error::Error;
 use crate::infra::fed::Fed;
 use crate::infra::gz;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::infra::record::{Field, Header};
 use crate::rules::{self, Rules, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use serde_json::json;
 
 pub mod description;
@@ -247,10 +247,8 @@ impl Mrc {
             if let Some(k) = bits {
                 self.rules.check("gzip_packed", rules::env([("nx", num(dims[0] as f64)), ("bits", num(k as f64))]))?;
             }
-            let form = json!({"geometry": geometry,
-                              "codec": {"encoding": "gzip", "endian": endian, "skip": offset},
-                              "recipe": [["src", 0, null]]});
-            let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form.to_string())?;
+            let form = Form::whole(Some(geometry), Some(json!({"encoding": "gzip", "endian": endian, "skip": offset})));
+            let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form)?;
             // the key of the array's description is the stream
             self.reached = Some(reached(data, data, Some(offset)));
             let gzip = Gzip { skip: offset, head: h.raw.to_vec() };
@@ -263,8 +261,8 @@ impl Mrc {
         } else {
             None
         };
-        let form = json!({"geometry": geometry, "codec": {"endian": endian}, "recipe": [["src", 0, null]]});
-        let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &form.to_string())?;
+        let form = Form::whole(Some(geometry), Some(json!({"endian": endian})));
+        let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &form)?;
         // the key of the array's description is the header
         self.reached = Some(reached(header, data, None));
         self.facts = Some(describe(&h, (offset, total as u64), Elements { header: Some(header), extended, data }, None));
@@ -294,7 +292,7 @@ crate::parser!(Mrc, Description);
 fn describe(h: &Header, (offset, bytes): (u64, u64), elements: Elements, gzip: Option<Gzip>) -> Description {
     Description {
         byte_order: if h.little { "little" } else { "big" },
-        header: crate::project::header_json(h),
+        header: crate::infra::record::header_json(h),
         data: Data { offset, bytes },
         elements,
         gzip,
@@ -315,26 +313,7 @@ impl crate::formats::File for Profile {
     fn detect_gzipped(&self, inflated: &[u8]) -> bool {
         detect(inflated)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Mrc>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::mrc::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::mrc::plan(ir, description, chunking)
-    }
-    /// The image; the dataset beside it is a layout of its own (`crate::formats::mrc_dataset`).
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::mrc::project(ir, description, plan, url, copied)
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::mrc::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Mrc>(size)
     }
 }

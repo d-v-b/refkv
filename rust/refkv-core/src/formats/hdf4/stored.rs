@@ -119,6 +119,7 @@ pub(super) fn described(descs: &[Desc], dds: &[Dd], el: &[Option<u32>]) -> Res<(
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         };
         // the units and their rows, or none where one of them has no place
         let units: Option<(Grid, Vec<(Vec<u64>, &Logical, Method)>)> = match (&d.layout, &d.shape) {

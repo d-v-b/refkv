@@ -130,6 +130,21 @@
       "required": ["chain", "codec", "name"],
       "additionalProperties": false
     },
+    "order": {"enum": ["little", "big"]},
+    "stored_type": {
+      "description": "What an array's elements are as they come out of a chain (https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type): a primitive type, or a logical one over its storage.",
+      "oneOf": [
+        {"type": "object", "properties": {"kind": {"const": "int"}, "bits": {"$ref": "#/$defs/length"}, "signed": {"type": "boolean"}, "order": {"oneOf": [{"$ref": "#/$defs/order"}, {"type": "null"}]}}, "required": ["kind", "bits", "signed", "order"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"const": "float"}, "format": {"enum": ["binary16", "binary32", "binary64"]}, "order": {"$ref": "#/$defs/order"}}, "required": ["kind", "format", "order"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"const": "bytes"}, "size": {"$ref": "#/$defs/count"}}, "required": ["kind", "size"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"const": "struct"}, "size": {"$ref": "#/$defs/count"}, "members": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "offset": {"$ref": "#/$defs/count"}, "type": {"$ref": "#/$defs/stored_type"}}, "required": ["name", "offset", "type"], "additionalProperties": false}}}, "required": ["kind", "size", "members"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"const": "array"}, "shape": {"type": "array", "items": {"$ref": "#/$defs/count"}, "minItems": 1}, "of": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "shape", "of"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"enum": ["bool", "complex"]}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "storage"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"const": "string"}, "encoding": {"enum": ["ascii", "utf8", "utf32", null]}, "end": {"enum": ["null_padded", "null_terminated", "space_padded"]}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "encoding", "end", "storage"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"const": "enum"}, "members": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "value": {"type": "integer"}}, "required": ["name", "value"], "additionalProperties": false}}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "members", "storage"], "additionalProperties": false},
+        {"type": "object", "properties": {"kind": {"enum": ["instant", "duration"]}, "unit": {"enum": ["Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"]}, "count": {"$ref": "#/$defs/length"}, "storage": {"$ref": "#/$defs/stored_type"}}, "required": ["kind", "unit", "count", "storage"], "additionalProperties": false}
+      ]
+    },
     "stored_array": {
       "description": "An array as the source stores it, at the byte level (https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#2-the-description).",
       "type": "object",
@@ -144,9 +159,10 @@
         "pad_from": {"oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
         "grid": {"oneOf": [{"$ref": "#/$defs/grid"}, {"type": "null"}]},
         "chains": {"type": "array", "items": {"$ref": "#/$defs/count"}},
-        "unit_parameters": {"type": "array", "items": {"$ref": "#/$defs/unit_parameter"}}
+        "unit_parameters": {"type": "array", "items": {"$ref": "#/$defs/unit_parameter"}},
+        "stored_type": {"oneOf": [{"$ref": "#/$defs/stored_type"}, {"type": "null"}]}
       },
-      "required": ["element", "path", "index", "declarations", "shape", "axes", "item_bits", "pad_from", "grid", "chains", "unit_parameters"],
+      "required": ["element", "path", "index", "declarations", "shape", "axes", "item_bits", "pad_from", "grid", "chains", "unit_parameters", "stored_type"],
       "additionalProperties": false
     }
   }

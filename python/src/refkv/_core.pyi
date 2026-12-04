@@ -288,8 +288,8 @@ class StoreRun:
                  chunking: Chunking | None = None) -> None: ...
     @property
     def chunking(self) -> Chunking:
-        """How the run's parser and projection cut the store's arrays, given at its start (default:
-        the convention's)."""
+        """How the run's projection cuts the store's arrays, given at its start (default: the
+        convention's)."""
     def poll(self) -> list[tuple[int, str, list[tuple[int, int]]]] | None: ...
     def complete(self, k: int, parts: Sequence[bytes]) -> None: ...
     def stats(self) -> str:
@@ -429,12 +429,12 @@ class Hdf5:
 
 @final
 class OmeImage:
-    """A TIFF, QPTIFF, NDPI or IMS input a run parsed (`Run.view()`, `StoreRun.view()`):
-    its IR and its description, shared with the run and never changed."""
+    """An input a run parsed (`Run.view()`, `StoreRun.view()`) of a profile whose convention gives an
+    OME image apart: its IR and its description, shared with the run and never changed."""
 
     @property
     def profile(self) -> str:
-        """`tiff`, `qptiff`, `ndpi` or `ims`."""
+        """The input's profile: its name in the registry."""
     def reads(self) -> list[tuple[int, int]]:
         """The file's ranges the image's `omero` windows sample, `(offset, length)`; or Rejected,
         and Failed for a failure of refkv's."""

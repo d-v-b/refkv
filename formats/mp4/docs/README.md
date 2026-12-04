@@ -71,6 +71,13 @@ codecs' tracks are listed with the reason and left in the file, as are
 [formats/mp4/spec.md §7](../../../formats/mp4/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
+## Source metadata
+
+The root keeps the `ftyp` brands, the movie's timescale and duration, and a row per track (its ID,
+handler and codec, with its path or the reason it is not presented). Each track's group keeps its
+timescale, duration and edit list, and a video track's size, bit depth, profile and level, or an
+audio track's sample rate and channels ([mp4 §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

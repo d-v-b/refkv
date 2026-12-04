@@ -70,7 +70,7 @@ fn the_mrc_dataset_refuses_to_write_into_a_hierarchy_without_the_image() {
     let options = Options { url: "u", copied: &f.copied, chunking: Default::default() };
     let mut out = Out::new("u");
     out.json("zarr.json", &json!({}));
-    assert_eq!(refkv_core::formats::mrc_dataset::Layout.write_into(&input(&f), &options, &mut out).err(),
+    assert_eq!(refkv_core::layouts::mrc_dataset::Layout.write_into(&input(&f), &options, &mut out).err(),
                Some(Error::internal("the MRC dataset beside a hierarchy without the image's array")));
 }
 

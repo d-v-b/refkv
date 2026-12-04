@@ -8,16 +8,19 @@
 //! and the window. The root's source metadata is made from the description's file in the DICOM
 //! JSON Model (`root`).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::key;
 use crate::formats::dicom::description::{Description, Palette, Structure};
-use crate::formats::dicom::plan::Plan;
-use crate::formats::dicom::ADOBE;
+use crate::project::dicom::plan::{parts_of, Plan};
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
-use crate::out::{array_json, bytes_codec, image_ome, item_size, js_string_size, json_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
-use crate::ir::refs::Refs;
+use crate::infra::json::{js_string_size, json_size};
+use crate::out::{array_json, bytes_codec, image_ome, item_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
+use crate::project::refs::Refs;
+use crate::run::source::FILE;
 use serde_json::{json, Map, Value as J};
 
 /// The channels of an image of YCbCr samples as stored, its labels and colors.
@@ -40,7 +43,7 @@ fn palette(refs: &mut Refs, p: &Palette, endian: &str) -> crate::error::Res<()> 
     refs.out.json("palette/zarr.json", &array_json(&[3, entries], data_type, json!([1, entries]), json!([bytes_codec(cell, endian)]), &["c", "i"]));
     for (k, &table) in p.tables.iter().enumerate() {
         let (start, length) = (table, entries * cell);
-        refs.chunk(format!("palette/c/{k}/0"), start, length, 0, Some(vec![Part::Src(start, length)]))?;
+        refs.chunk(format!("palette/c/{k}/0"), vec![Part::Src(start, length)])?;
     }
     Ok(())
 }
@@ -71,12 +74,35 @@ pub fn chain(codec: &str, data_type: &str, spp: u64, endian: &str) -> J {
 const MAX_MEMBER: usize = 1 << 14;
 const MAX_ROOT: usize = 1 << 16;
 
+/// A URI relative to the file (`bulk_data_uri`), relative to the file's hierarchy: to the entry that
+/// references the file whole (§5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
+fn placed(uri: &str) -> String {
+    format!("{FILE}{uri}")
+}
+
+/// Each `BulkDataURI` of `v`, an attribute of the DICOM JSON Model, as the hierarchy has it.
+fn place_uris(v: &mut J) {
+    match v {
+        J::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                match v {
+                    J::String(uri) if k == "BulkDataURI" => *uri = placed(uri),
+                    v => place_uris(v),
+                }
+            }
+        }
+        J::Array(a) => a.iter_mut().for_each(place_uris),
+        _ => {}
+    }
+}
+
 /// The root's source metadata (§5.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#51-the-root>), from the
 /// description's file in the DICOM JSON Model (`dicom_json`): the preamble where it is not all
 /// zeros; `meta` and `dataset` without the Per-Frame Functional Groups Sequence and the members
-/// that would make the root large (`move_large`), each value kept out of the JSON naming its path
-/// under the source node; and the paths of the pixel data's extra bytes, unreferenced bytes,
+/// that would make the root large (`move_large`), each value kept out of the JSON naming its bytes
+/// under the source node (`place_uris`); and the paths of the pixel data's extra bytes, unreferenced bytes,
 /// fragments and the trailing bytes, where the file has them.
 pub fn root(d: &Description) -> J {
     let model = &d.dicom_json;
@@ -90,6 +116,8 @@ pub fn root(d: &Description) -> J {
     };
     let (mut meta, mut dataset) = (members("meta"), members("dataset"));
     dataset.swap_remove(PER_FRAME);
+    // in the hierarchy before their sizes are counted
+    meta.values_mut().chain(dataset.values_mut()).for_each(place_uris);
     move_large(&mut meta, &mut dataset);
     for (k, mut m) in [("meta", meta), ("dataset", dataset)] {
         m.sort_keys();
@@ -99,7 +127,7 @@ pub fn root(d: &Description) -> J {
     match &pixel.structure {
         Structure::Native { extra, .. } => {
             if let (Some(extra), false) = (extra, pixel.encapsulated) {
-                root.insert("pixel_extra".into(), json!(bulk_data_uri(extra.offset, extra.bytes)));
+                root.insert("pixel_extra".into(), json!(placed(&bulk_data_uri(extra.offset, extra.bytes))));
             }
         }
         Structure::Encapsulated { offset_table, bounds, extended_offset_table, .. } => {
@@ -118,7 +146,7 @@ pub fn root(d: &Description) -> J {
         }
     }
     if let Some(trailing) = &d.trailing {
-        root.insert("trailing".into(), json!(bulk_data_uri(trailing.offset, trailing.bytes)));
+        root.insert("trailing".into(), json!(placed(&bulk_data_uri(trailing.offset, trailing.bytes))));
     }
     J::Object(root)
 }
@@ -218,7 +246,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
             mine.push(members[at]);
             at += 1;
         }
-        let (_, start, length, form) = *mine.first().ok_or_else(|| Error::internal(format!("frame {f} has no data element")))?;
+        let (_, start, length, _) = *mine.first().ok_or_else(|| Error::internal(format!("frame {f} has no data element")))?;
         let mut ranges: Vec<(u64, u64)> = mine.iter().map(|m| (m.1, m.2)).collect();
         let (row, col) = if whole_slide { (f / across, f % across) } else { (0, 0) };
         let samples = if planar { 3 } else { 1 };
@@ -228,14 +256,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
                 ranges = vec![(start + s * third, third)];
                 vec![Part::Src(start + s * third, third)]
             } else {
-                let mut p: Vec<Part> = ranges.iter().map(|&(o, m)| Part::Src(o, m)).collect();
-                if let Some(t) = adobe {
-                    let mut lit = ADOBE.to_vec();
-                    lit.push(t);
-                    p[0] = Part::Src(ranges[0].0 + 2, ranges[0].1 - 2);
-                    p.insert(0, Part::Lit(lit));
-                }
-                p
+                parts_of(&ranges, adobe)
             };
             let coords = axes.iter().map(|a| match *a {
                 "c" => s,
@@ -244,7 +265,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
                 a if a == fa => f,
                 _ => 0,
             });
-            refs.chunk(key("0/c/", coords), start, length, form, Some(parts))?;
+            refs.chunk(key("0/c/", coords), parts)?;
         }
     }
     if let Some(p) = &d.palette {
@@ -263,4 +284,44 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
         "references": references,
     });
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::dicom::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::dicom::plan::Plan> {
+        Ok(crate::project::dicom::plan::plan(description))
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
+    /// A file whose window or whose frames' references refkv's output cannot hold (`crate::project::dicom::plan::admit`).
+    fn admit(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::project::dicom::plan::admit(description)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A value's bytes are named relative to the file in the description, and in the hierarchy
+    /// relative to it: at any depth, and nothing else of an attribute changes.
+    #[test]
+    fn bulk_data_uris_are_placed_in_the_hierarchy() {
+        let uri = bulk_data_uri(8, 2);
+        assert_eq!(uri, "?offset=8&length=2");
+        let of = |u: &str| json!({"vr": "SQ", "Value": [
+            {"00091001": {"vr": "OB", "BulkDataURI": u}, "duplicates": [{"00091001": {"vr": "UN", "BulkDataURI": u}}]},
+            {"00091002": {"vr": "LO", "Value": ["BulkDataURI", "?offset=8&length=2"]}},
+        ]});
+        let mut v = of(&uri);
+        place_uris(&mut v);
+        assert_eq!(v, of("refkv_source/file?offset=8&length=2"));
+        assert_eq!(crate::formats::dicom::json::URI_PATH, FILE.len());
+    }
 }

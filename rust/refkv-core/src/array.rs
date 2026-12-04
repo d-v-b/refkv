@@ -51,6 +51,11 @@ pub struct StoredArray {
     pub chains: Vec<u32>,
     /// the parameters whose values differ from unit to unit, each a column of the chunk map
     pub unit_parameters: Vec<UnitParameter>,
+    /// what its elements are as they come out of a chain (spec/stored-array.md §2.6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>); None
+    /// where the parser does not say, where the description fell back, and always where
+    /// `item_bits` is None
+    pub stored_type: Option<crate::stored_type::StoredType>,
 }
 
 /// How the source cuts an array into units (spec/stored-array.md §2.3
@@ -683,15 +688,17 @@ impl StoredArray {
     /// The general fallback for an array whose units the map has no room for, or whose full
     /// description the descriptions' limit has none for (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): no grid,
-    /// chains or unit parameters, and so no rows.
+    /// chains, unit parameters or stored type, and so no rows.
     fn fall_back(&mut self) {
         self.grid = None;
         self.chains.clear();
         self.unit_parameters.clear();
+        self.stored_type = None;
     }
 
     /// The description's entries the budget counts: itself, each axis of its shape, each run of a
-    /// listed axis, each of its places, each of its chains and each unit parameter.
+    /// listed axis, each of its places, each of its chains and each unit parameter, and each type
+    /// of its stored type.
     fn weight(&self) -> u64 {
         let listed: usize = self.grid.as_ref().map_or(0, |g| {
             g.axes.iter().map(|x| match x {
@@ -700,12 +707,18 @@ impl StoredArray {
             }).sum()
         });
         let fill = usize::from(matches!(self.fill(), Some(Fill::Given(Param::Source(_)))));
-        (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64
+        (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64 + self.type_weight()
     }
 
-    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, gone.
+    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, and its stored
+    /// type gone.
     fn fallen_back_weight(&self) -> u64 {
         (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64
+    }
+
+    /// The types its stored type is made of, itself included; 0 for none.
+    fn type_weight(&self) -> u64 {
+        self.stored_type.as_ref().map_or(0, crate::stored_type::StoredType::count)
     }
 }
 
@@ -944,6 +957,7 @@ impl StoredArray {
             "grid": self.grid.as_ref().map(Grid::to_json),
             "chains": self.chains,
             "unit_parameters": ups,
+            "stored_type": self.stored_type.as_ref().map(crate::stored_type::StoredType::to_json),
         })
     }
 }
@@ -1293,7 +1307,10 @@ impl Stored {
     }
 
     pub fn memory(&self) -> usize {
-        let d: usize = self.arrays.iter().map(|a| 96 + a.shape.as_ref().map_or(0, Vec::len) * 8 + a.declarations.len() * 48 + a.chains.len() * 4 + a.unit_parameters.len() * 48).sum();
+        let d: usize = self.arrays.iter().map(|a| {
+            96 + a.shape.as_ref().map_or(0, Vec::len) * 8 + a.declarations.len() * 48 + a.chains.len() * 4 + a.unit_parameters.len() * 48
+                + a.type_weight() as usize * 64
+        }).sum();
         let c: usize = self.chains.iter().map(|c| 24 + c.len() * 96).sum();
         d + c + self.map.memory()
     }
@@ -1426,9 +1443,9 @@ impl Ctx<'_> {
 /// Whether element `e`'s recipe, over its `len` bytes, gives its extent as it is (spec/stored-array.md
 /// §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#52-the-chunk-map>), by the
 /// recipe grammar of design/IR.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>: no form,
-/// no recipe or a null one, or a recipe of only `["src", o, n]` parts (`n` null or left out: to
-/// the element's end) and `["rows", o, s, n, c]` parts that, read as ranges of the extent, cover
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>: no form or
+/// no recipe, or a recipe of only `["src", o, n]` parts (`n` null: to the element's end) and
+/// `["rows", o, s, n, c]` parts that, read as ranges of the extent, cover
 /// `[0, len)` in order with no gap or overlap: `src` parts end to end, `rows` runs of n bytes each
 /// n apart, or a single run of any stride. A part of no bytes covers none, and is skipped before
 /// its offset and stride are looked at; a `src` part of null length whose offset is past the
@@ -1436,40 +1453,21 @@ impl Ctx<'_> {
 /// extent; any other recipe gives other bytes, and a `range` of the whole extent is the only way
 /// to name the raw ones.
 fn identity_recipe(ir: &Ir, e: u32, len: u64) -> bool {
-    let Some(form) = ir.form(e) else { return true };
-    let Ok(j) = serde_json::from_str::<J>(form) else { return true };
-    let recipe = match j.get("recipe") {
-        None | Some(J::Null) => return true,
-        Some(r) => r,
-    };
-    let Some(parts) = recipe.as_array() else { return false };
+    let Some(recipe) = ir.form(e).and_then(Form::recipe) else { return true };
     let mut pos = 0u64;
-    for p in parts {
-        let p = p.as_array().map(Vec::as_slice).unwrap_or(&[]);
-        let at = |k: usize| p.get(k).and_then(J::as_u64);
-        // the part's start and its bytes, by the grammar; anything else is not the identity
-        let (o, n, contiguous) = match (p.first().and_then(J::as_str), p.len()) {
-            (Some("src"), 2 | 3) => {
-                let Some(o) = at(1) else { return false };
-                let n = match p.get(2) {
-                    // a null length runs to the element's end, which an offset past it lacks
-                    None | Some(J::Null) => match len.checked_sub(o) {
-                        Some(n) => n,
-                        None => return false,
-                    },
-                    Some(n) => match n.as_u64() {
-                        Some(n) => n,
-                        None => return false,
-                    },
-                };
-                (o, n, true)
-            }
-            (Some("rows"), 5) => {
-                let (Some(o), Some(s), Some(n), Some(c)) = (at(1), at(2), at(3), at(4)) else { return false };
-                let Some(t) = n.checked_mul(c) else { return false };
-                (o, t, c <= 1 || s == n)
-            }
-            _ => return false,
+    for step in recipe {
+        // the part's start and its bytes
+        let (o, n, contiguous) = match *step {
+            // a null length runs to the element's end, which an offset past it lacks
+            RecipePart::Src { offset, length } => match length.or_else(|| len.checked_sub(offset)) {
+                Some(n) => (offset, n, true),
+                None => return false,
+            },
+            RecipePart::Rows { offset, stride, length, count } => match length.checked_mul(count) {
+                Some(n) => (offset, n, count <= 1 || stride == length),
+                None => return false,
+            },
+            RecipePart::Shared(_) => return false,
         };
         if n == 0 {
             continue;
@@ -1575,6 +1573,16 @@ impl StoredArray {
                 if let Some(p) = axis_problem(k, a, len, g.edge) {
                     return Err(Error::rejected(format!("its grid is not in canonical form: {p}")));
                 }
+            }
+        }
+        if let Some(t) = &self.stored_type {
+            if let Some(p) = t.problem() {
+                return Err(Error::rejected(format!("its stored type is {p}")));
+            }
+            if t.bits() != self.item_bits {
+                let bits = t.bits().map_or_else(|| "more than 2^64".to_string(), |b| b.to_string());
+                let item = self.item_bits.map_or_else(|| "absent".to_string(), |b| b.to_string());
+                return Err(Error::rejected(format!("its stored type is {bits} bits, its item_bits {item}")));
             }
         }
         match (&self.grid, self.chains.is_empty()) {
@@ -1727,7 +1735,7 @@ impl ChunkMap {
         }
         // the parameter columns each (array, chain) sets, with the codec each is of
         let mut sets: HashMap<(u32, u32), Vec<(String, u32)>> = HashMap::new();
-        // whether each form's recipe is the identity, parsed once per form
+        // whether each form's recipe is the identity over each length, worked out once
         let mut identity: HashMap<(Option<u32>, u64), bool> = HashMap::new();
         // each gridded array's units along each axis, counted once
         let grid_units: Vec<Vec<u64>> = arrays
@@ -2044,6 +2052,14 @@ pub mod arrow {
 mod tests {
     use super::*;
 
+    fn src(offset: u64, length: Option<u64>) -> RecipePart {
+        RecipePart::Src { offset, length }
+    }
+
+    fn rows(offset: u64, stride: u64, length: u64, count: u64) -> RecipePart {
+        RecipePart::Rows { offset, stride, length, count }
+    }
+
     /// The test list: the IR's codecs, and two whose parameters a unit may give.
     const TEST_CODECS: &[CodecEntry] = &[
         CodecEntry {
@@ -2065,12 +2081,12 @@ mod tests {
         let mut ir = Ir::new(100);
         ir.value(0, "header", NO_INDEX, "bytes[8]", 0, (0, 8), None).unwrap();
         let s = ir.struct_(0, "chunks", NO_INDEX, 0, Some((10, 30))).unwrap();
-        let first = ir.data(s, "c", 0, 0, (10, 10), "{}").unwrap();
-        let second = ir.data(s, "c", 1, 0, (20, 10), "{}").unwrap();
+        let first = ir.data(s, "c", 0, 0, (10, 10), &Form::bytes()).unwrap();
+        let second = ir.data(s, "c", 1, 0, (20, 10), &Form::bytes()).unwrap();
         assert!(ir.fold(first, second));
-        let third = ir.data(s, "c", 2, 0, (30, 10), "{}").unwrap();
+        let third = ir.data(s, "c", 2, 0, (30, 10), &Form::bytes()).unwrap();
         assert!(ir.fold(first, third));
-        ir.data(0, "data", NO_INDEX, 0, (40, 60), "{}").unwrap();
+        ir.data(0, "data", NO_INDEX, 0, (40, 60), &Form::bytes()).unwrap();
         crate::ir::check::finish(&mut ir).unwrap();
         ir
     }
@@ -2099,6 +2115,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![AxisUnits::List(vec![Run::One(5), Run::Repeat(10, 2)]), AxisUnits::Each(8)], Edge::Full, Some(Fill::Given(Param::Value(json!("AAA=")))))),
             chains: vec![0, 2],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let scalar = StoredArray {
             element: 4,
@@ -2111,6 +2128,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![], Edge::Short, Some(Fill::Given(Param::Source(Place::Element { element: 3, member: Some(1), range: Some((0, 8)) }))))),
             chains: vec![1],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let ungridded = StoredArray {
             element: 4,
@@ -2123,6 +2141,7 @@ mod tests {
             grid: None,
             chains: vec![],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let empty = StoredArray {
             element: 2,
@@ -2135,6 +2154,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![AxisUnits::Each(16), AxisUnits::List(vec![Run::One(3), Run::One(4)]), AxisUnits::List(vec![])], Edge::Short, Some(Fill::FormatDefault))),
             chains: vec![1],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         let rows = vec![
@@ -2307,6 +2327,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![4]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
             unit_parameters: vec![],
+            stored_type: None,
         }
     }
 
@@ -2436,6 +2457,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![10, 10]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1), AxisUnits::Each(1)], Edge::Short)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         ir.describe(vec![a], vec![vec![]], map).unwrap();
         assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 400);
@@ -2449,6 +2471,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![4]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         for a in 0..2u32 {
@@ -2595,25 +2618,23 @@ mod tests {
     fn a_whole_extent_range_of_an_element_of_another_recipe() {
         // the data element (element 4, 60 bytes) under each recipe that is not the identity
         for recipe in [
-            r#"[["shared",0],["src",0,null]]"#,
-            r#"[["src",4,null]]"#,
-            r#"[["src",0,30],["src",31,null]]"#,
-            r#"[["rows",0,12,10,5]]"#,
-            r#"[["src",0,30],["src",0,30]]"#,
-            r#"[["src",0,59]]"#,
-            r#"[["src",0,18446744073709551615],["src",18446744073709551615,61]]"#,
-            r#"[["rows",0,18446744073709551615,18446744073709551615,2]]"#,
-            r#"[["src",0,30],["rows",30,18446744073709551615,18446744073709551615,1]]"#,
-            r#"[["src",0,null,"more"]]"#,
-            r#"[["rows",0,60,60,1,"more"]]"#,
-            r#"[["src",0,null],["src",100,null]]"#,
+            vec![RecipePart::Shared(0), src(0, None)],
+            vec![src(4, None)],
+            vec![src(0, Some(30)), src(31, None)],
+            vec![rows(0, 12, 10, 5)],
+            vec![src(0, Some(30)), src(0, Some(30))],
+            vec![src(0, Some(59))],
+            vec![src(0, Some(u64::MAX)), src(u64::MAX, Some(61))],
+            vec![rows(0, u64::MAX, u64::MAX, 2)],
+            vec![src(0, Some(30)), rows(30, u64::MAX, u64::MAX, 1)],
+            vec![src(0, None), src(100, None)],
         ] {
             let mut ir = with(valid());
-            let f = ir.forms.id(&format!(r#"{{"recipe":{recipe}}}"#));
+            let f = ir.forms.id(&Form::data(None, None, recipe.clone()));
             let k = ir.form_of.binary_search_by_key(&4, |e| e.0).unwrap();
             ir.form_of[k].1 = f;
             std::sync::Arc::make_mut(&mut ir.stored).map.range[4] = Some((0, 60));
-            check_with(&ir, TEST_CODECS).unwrap_or_else(|e| panic!("{recipe}: {e}"));
+            check_with(&ir, TEST_CODECS).unwrap_or_else(|e| panic!("{recipe:?}: {e}"));
         }
     }
 
@@ -2666,6 +2687,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![n]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
             unit_parameters: if listed { vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }] } else { vec![] },
+            stored_type: None,
         };
         let rows = |map: &mut ChunkMap, a: u32, n: u64, scale: Option<Scalar>| {
             for k in 0..n {
@@ -2824,6 +2846,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), params: vec![("p.quantize.scale".into(), Scalar::Float64(1.0))], ..Row::default() }).unwrap();
@@ -2853,6 +2876,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![1]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::sparse(vec![AxisUnits::Each(1)], Edge::Short, None)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let file = with(Stored { arrays: vec![a], chains: vec![chain], ..Stored::default() });
         let mut store = Ir::new_store();
@@ -2905,6 +2929,7 @@ mod tests {
         let a = StoredArray {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1], unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), ..Row::default() }).unwrap();
@@ -2927,6 +2952,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), params: vec![("p.quantize.scale".into(), Scalar::Float64(1.0))], ..Row::default() }).unwrap();
@@ -3199,6 +3225,33 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_stored_type_with_a_problem() {
+        let t = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: Some(crate::stored_type::Order::Big) };
+        assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains("its stored type is an integer of 8 bits with a byte order"));
+    }
+
+    #[test]
+    fn refuses_a_stored_type_of_other_bits_than_item_bits() {
+        let bits = valid().arrays[3].item_bits.unwrap();
+        let t = crate::stored_type::StoredType::Bytes { size: bits / 8 + 1 };
+        let want = format!("its stored type is {} bits, its item_bits {bits}", (bits / 8 + 1) * 8);
+        assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains(&want));
+    }
+
+    /// A stored type counts toward a full description's entries, each type it is made of, and a
+    /// fallen-back description has none.
+    #[test]
+    fn a_stored_type_weighs_on_a_full_description_alone() {
+        let mut a = valid().arrays[3].clone();
+        let (full, fallen) = (a.weight(), a.fallen_back_weight());
+        let byte = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: None };
+        a.stored_type = Some(crate::stored_type::StoredType::Array { shape: vec![2], of: Box::new(byte) });
+        assert_eq!((a.weight(), a.fallen_back_weight()), (full + 2, fallen));
+        a.fall_back();
+        assert_eq!(a.stored_type, None);
+    }
+
+    #[test]
     fn refuses_item_bits_of_0() {
         assert!(refusal(|s| s.arrays[3].item_bits = Some(0)).contains("its item_bits is 0"));
     }
@@ -3427,23 +3480,21 @@ mod tests {
         assert!(refusal(|s| s.map.range[1] = Some((0, 8))).contains("its range is its element's whole extent, which the element alone names"));
         // the data element (element 4, 60 bytes) under each recipe that is the identity
         for recipe in [
-            r#"[["src",0,null]]"#,
-            r#"[["src",0]]"#,
-            r#"[["src",0,60]]"#,
-            r#"[["src",0,30],["src",30,null]]"#,
-            r#"[["rows",0,10,10,6]]"#,
-            r#"[["rows",0,99,60,1]]"#,
-            r#"null"#,
-            r#"[["src",0,0],["src",0,60]]"#,
-            r#"[["src",0,null],["src",5,0]]"#,
-            r#"[["src",0,null],["rows",60,5,0,3]]"#,
+            vec![src(0, None)],
+            vec![src(0, Some(60))],
+            vec![src(0, Some(30)), src(30, None)],
+            vec![rows(0, 10, 10, 6)],
+            vec![rows(0, 99, 60, 1)],
+            vec![src(0, Some(0)), src(0, Some(60))],
+            vec![src(0, None), src(5, Some(0))],
+            vec![src(0, None), rows(60, 5, 0, 3)],
         ] {
             let mut ir = with(valid());
-            let f = ir.forms.id(&format!(r#"{{"recipe":{recipe}}}"#));
+            let f = ir.forms.id(&Form::data(None, None, recipe.clone()));
             let k = ir.form_of.binary_search_by_key(&4, |e| e.0).unwrap();
             ir.form_of[k].1 = f;
             std::sync::Arc::make_mut(&mut ir.stored).map.range[4] = Some((0, 60));
-            assert!(check_with(&ir, TEST_CODECS).unwrap_err().to_string().contains("its range is its element's whole extent"), "{recipe}");
+            assert!(check_with(&ir, TEST_CODECS).unwrap_err().to_string().contains("its range is its element's whole extent"), "{recipe:?}");
         }
     }
 

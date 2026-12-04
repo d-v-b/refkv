@@ -1,14 +1,17 @@
 //! HDF5 datatypes, decoded whole (formats/hdf5/spec.md §3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>): every class, so
-//! that a compound's or an enumeration's members can be walked, a datatype classified as the
-//! Zarr data type it presents as (or as none), described as JSON, and a value of it decoded as
-//! JSON (formats/hdf5/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>).
+//! that a compound's or an enumeration's members can be walked, a datatype's elements given their
+//! stored type (spec/stored-array.md §2.6
+//! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>), a dataset
+//! classified by how the profile reads it, described as JSON, and a value of it decoded as JSON
+//! (formats/hdf5/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>).
 
 use crate::error::Error;
 
 use super::{bad, le, R};
-use crate::out::int_json;
+use crate::infra::number::{float_json, int_json, int_of};
 use crate::infra::text::text_json;
+use crate::stored_type::{Encoding, End, EnumMember, FloatFormat, Logical, Member as TypeMember, Order, StoredType};
 use serde_json::{json, Map, Value as J};
 
 /// Compounds, enumerations, arrays and sequences nest at most this deep.
@@ -31,8 +34,9 @@ pub enum Kind {
     /// class 1: big-endian, the IEEE binary width it is (16, 32, 64), or None
     Float { big: bool, ieee: Option<u32> },
     Time,
-    /// class 3: padding (0 null-terminated, 1 null-padded, 2 space-padded), UTF-8
-    Str { pad: u8, utf8: bool },
+    /// class 3: padding (0 null-terminated, 1 null-padded, 2 space-padded), character set (0
+    /// ASCII, 1 UTF-8; the others reserved)
+    Str { pad: u8, cset: u8 },
     /// class 4: big-endian, bit offset, precision
     Bitfield { big: bool, offset: u64, precision: u64 },
     Opaque { tag: String },
@@ -93,7 +97,7 @@ fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
             (Kind::Float { big: bits & 1 != 0, ieee }, p + 12)
         }
         2 => (Kind::Time, p + 2),
-        3 => (Kind::Str { pad: (bits & 15) as u8, utf8: (bits >> 4) & 15 == 1 }, p),
+        3 => (Kind::Str { pad: (bits & 15) as u8, cset: ((bits >> 4) & 15) as u8 }, p),
         4 => (Kind::Bitfield { big: bits & 1 != 0, offset: le(d, p, 2)?, precision: le(d, p + 2, 2)? }, p + 4),
         5 => {
             let n = (bits & 0xFF) as usize;
@@ -187,17 +191,112 @@ fn parse_at(d: &[u8], depth: usize) -> R<Dt> {
     Ok(Dt { version, size, kind, len })
 }
 
-/// The Zarr core data type of a plain number: a full-precision integer or bitfield of 1, 2, 4 or
-/// 8 bytes, or an IEEE float; with its byte order (big-endian).
-pub fn number(dt: &Dt) -> Option<(String, bool)> {
+/// Whether `dt` is a plain number: a full-precision integer or bitfield of 1, 2, 4 or 8 bytes, or
+/// an IEEE float.
+pub fn plain(dt: &Dt) -> bool {
     match dt.kind {
-        Kind::Int { big, signed, offset: 0, precision } if matches!(dt.size, 1 | 2 | 4 | 8) && precision == 8 * dt.size => {
-            Some((format!("{}int{}", if signed { "" } else { "u" }, 8 * dt.size), big))
+        Kind::Int { offset: 0, precision, .. } | Kind::Bitfield { offset: 0, precision, .. } => matches!(dt.size, 1 | 2 | 4 | 8) && precision == 8 * dt.size,
+        Kind::Float { ieee, .. } => ieee.is_some(),
+        _ => false,
+    }
+}
+
+/// The stored type of `dt`'s elements (spec/stored-array.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): an integer
+/// or bitfield of all its bits, an integer; an IEEE float, a float; an opaque type, bytes; a
+/// fixed-length string, a string over bytes, of its character set and padding; h5py's `bool`, a
+/// bool; another enumeration of an integer, an enum, or that integer where two of its names are
+/// alike as read (the model holds no names twice); a compound, a struct of its members in the
+/// order the datatype lists them; an array, an array. None for a type the model has no form of:
+/// an integer or bitfield of fewer bits than its bytes', a float not IEEE's, a time, a reference,
+/// a variable-length type, a string of a padding or character set the format reserves, a compound
+/// member's name that is not UTF-8, two compound members of one name, or parts whose sizes
+/// disagree with the datatype's (an enumeration's base, an array's elements, a member past its
+/// compound's end). An enumeration's name that is not UTF-8 is read as Latin-1, as
+/// `describe` reads it.
+pub fn stored_type(dt: &Dt) -> Option<StoredType> {
+    let t = typed(dt)?;
+    (t.problem().is_none() && t.bytes() == Some(dt.size)).then_some(t)
+}
+
+fn typed(dt: &Dt) -> Option<StoredType> {
+    let order = |big: bool| if big { Order::Big } else { Order::Little };
+    let int = |big: bool, signed: bool, offset: u64, precision: u64| {
+        let bits = dt.size.checked_mul(8)?;
+        (offset == 0 && precision == bits).then(|| StoredType::Int { bits, signed, order: (dt.size > 1).then(|| order(big)) })
+    };
+    Some(match &dt.kind {
+        Kind::Int { big, signed, offset, precision } => int(*big, *signed, *offset, *precision)?,
+        Kind::Bitfield { big, offset, precision } => int(*big, false, *offset, *precision)?,
+        Kind::Float { big, ieee: Some(w) } => {
+            let format = match w {
+                16 => FloatFormat::Binary16,
+                32 => FloatFormat::Binary32,
+                _ => FloatFormat::Binary64,
+            };
+            StoredType::Float { format, order: order(*big) }
         }
-        Kind::Bitfield { big, offset: 0, precision } if matches!(dt.size, 1 | 2 | 4 | 8) && precision == 8 * dt.size => {
-            Some((format!("uint{}", 8 * dt.size), big))
+        Kind::Opaque { .. } => StoredType::Bytes { size: dt.size },
+        Kind::Str { pad, cset } => {
+            let end = match pad {
+                0 => End::NullTerminated,
+                1 => End::NullPadded,
+                2 => End::SpacePadded,
+                _ => return None,
+            };
+            let encoding = Some(match cset {
+                0 => Encoding::Ascii,
+                1 => Encoding::Utf8,
+                _ => return None,
+            });
+            StoredType::Logical { logical: Logical::String { encoding, end }, storage: Box::new(StoredType::Bytes { size: dt.size }) }
         }
-        Kind::Float { big, ieee: Some(w) } => Some((format!("float{w}"), big)),
+        Kind::Enum { base, members } => {
+            let storage = stored_type(base)?;
+            if is_bool(dt) {
+                return Some(StoredType::Logical { logical: Logical::Bool, storage: Box::new(storage) });
+            }
+            let (StoredType::Int { signed, .. }, Kind::Int { big, .. } | Kind::Bitfield { big, .. }) = (&storage, &base.kind) else { return None };
+            if base.size > 8 {
+                return None;
+            }
+            let members: Vec<EnumMember> = members
+                .iter()
+                .map(|(name, v)| EnumMember { name: crate::infra::text::utf8_or_latin1(name), value: int_of(v, *big, *signed) })
+                .collect();
+            // names the model cannot hold, two of them alike as read: the integer they name
+            let mut names = std::collections::HashSet::new();
+            if !members.iter().all(|m| names.insert(m.name.as_str())) {
+                return Some(storage);
+            }
+            StoredType::Logical { logical: Logical::Enum { members }, storage: Box::new(storage) }
+        }
+        Kind::Compound(members) => StoredType::Struct {
+            size: dt.size,
+            members: members
+                .iter()
+                .map(|m| Some(TypeMember { name: String::from_utf8(m.name.clone()).ok()?, offset: m.offset, of: stored_type(&m.dt)? }))
+                .collect::<Option<Vec<_>>>()?,
+        },
+        Kind::Array { dims, base } => StoredType::Array { shape: dims.clone(), of: Box::new(stored_type(base)?) },
+        Kind::Time | Kind::Float { ieee: None, .. } | Kind::Reference { .. } | Kind::Vlen { .. } => return None,
+    })
+}
+
+/// Whether `t` is a string over bytes: a fixed-length string's type.
+pub fn is_text(t: &StoredType) -> bool {
+    matches!(t, StoredType::Logical { logical: Logical::String { .. }, storage } if matches!(**storage, StoredType::Bytes { .. }))
+}
+
+/// The NumPy name of a type the profile presents, for a message: an integer's, a float's, a bool's,
+/// an enumeration's integer's, or `records` for a struct; None for another.
+pub fn type_name(t: &StoredType) -> Option<String> {
+    match t {
+        StoredType::Int { bits: bits @ (8 | 16 | 32 | 64), signed, .. } => Some(format!("{}int{bits}", if *signed { "" } else { "u" })),
+        StoredType::Float { format, .. } => Some(format!("float{}", format.bits())),
+        StoredType::Struct { .. } => Some("records".into()),
+        StoredType::Logical { logical: Logical::Bool, .. } => Some("bool".into()),
+        StoredType::Logical { logical: Logical::Enum { .. }, storage } => type_name(storage),
         _ => None,
     }
 }
@@ -206,7 +305,7 @@ pub fn number(dt: &Dt) -> Option<(String, bool)> {
 /// `FALSE = 0` and `TRUE = 1`.
 pub fn is_bool(dt: &Dt) -> bool {
     let Kind::Enum { base, members } = &dt.kind else { return false };
-    if dt.size != 1 || number(base).is_none() || matches!(base.kind, Kind::Float { .. }) || members.len() != 2 {
+    if dt.size != 1 || !plain(base) || matches!(base.kind, Kind::Float { .. }) || members.len() != 2 {
         return false;
     }
     let mut got: Vec<(&[u8], u8)> = members.iter().map(|(n, v)| (n.as_slice(), v[0])).collect();
@@ -214,21 +313,19 @@ pub fn is_bool(dt: &Dt) -> bool {
     got == [(&b"FALSE"[..], 0), (&b"TRUE"[..], 1)]
 }
 
-/// How a dataset of `dt` is presented (formats/hdf5/spec.md §3.1
+/// How the profile reads a dataset of `dt` (formats/hdf5/spec.md §3.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#31-data-types>).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Present {
-    /// a fixed-size data type: its Zarr data type (a string, or a `struct` object), the byte
-    /// order of its bytes codec, and whether it is one byte wide (no byte order)
-    Fixed { data_type: J, big: bool, one_byte: bool },
-    /// a fixed-length string of `n` bytes: `uint8` with a trailing axis of `n`
-    Bytes { n: u64 },
+    /// elements of a stored type, which a reader reads where they are stored
+    Typed(StoredType),
     /// variable-length strings
     Strings,
     /// object references
     References,
-    /// a compound with string or reference members, presented as hdmf-zarr writes one: a
-    /// `struct` whose strings and references (as paths) are fixed-length UTF-32, written whole
+    /// a compound with string or reference members, which the profile reads, presented as
+    /// hdmf-zarr writes one: a `struct` whose strings and references (as paths) are fixed-length
+    /// UTF-32, written whole
     Records(Vec<Field>),
 }
 
@@ -242,8 +339,8 @@ pub struct Field {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum FieldKind {
-    /// a fixed-size member: its Zarr data type, size, and byte order
-    Fixed { data_type: J, size: u64, big: bool },
+    /// a fixed-size member: its stored type and size
+    Fixed { of: StoredType, size: u64 },
     /// a variable-length string member, or a fixed-length one of its padding
     Text { fixed: Option<u8> },
     /// an object reference member
@@ -251,7 +348,7 @@ pub enum FieldKind {
 }
 
 /// The members of a compound with a string or reference member, as records; or why there are
-/// none: a gap, a nested compound, or a member of another kind.
+/// none: a gap, or a member of another kind than a plain number or an enumeration of one.
 fn records(dt: &Dt) -> Result<Vec<Field>, &'static str> {
     let Kind::Compound(members) = &dt.kind else { return Err("datatype") };
     let mut sorted: Vec<&Member> = members.iter().collect();
@@ -270,11 +367,11 @@ fn records(dt: &Dt) -> Result<Vec<Field>, &'static str> {
             Kind::Vlen { string: true, base, .. } if base.size == 1 && m.dt.size == 16 => FieldKind::Text { fixed: None },
             Kind::Str { pad, .. } => FieldKind::Text { fixed: Some(*pad) },
             Kind::Reference { kind: 0 } if m.dt.size == 8 => FieldKind::Reference,
-            Kind::Compound(_) => return Err("datatype"),
-            _ => {
-                let (t, big) = fixed(&m.dt)?;
-                FieldKind::Fixed { data_type: t, size: m.dt.size, big: big.unwrap_or(false) }
+            Kind::Enum { base, .. } if plain(base) && !matches!(base.kind, Kind::Float { .. }) => {
+                FieldKind::Fixed { of: stored_type(&m.dt).ok_or("datatype")?, size: m.dt.size }
             }
+            _ if plain(&m.dt) => FieldKind::Fixed { of: stored_type(&m.dt).ok_or("datatype")?, size: m.dt.size },
+            _ => return Err("datatype"),
         };
         out.push(Field { name, offset: m.offset, kind });
         at += m.dt.size;
@@ -285,134 +382,18 @@ fn records(dt: &Dt) -> Result<Vec<Field>, &'static str> {
     Ok(out)
 }
 
-/// The Zarr data type of a fixed-size `dt`, as a `struct` field's or an array's, with its byte
-/// order (None for one-byte data), or why there is none.
-fn fixed(dt: &Dt) -> Result<(J, Option<bool>), &'static str> {
-    if let Some((t, big)) = number(dt) {
-        return Ok((json!(t), (dt.size > 1).then_some(big)));
-    }
-    if is_bool(dt) {
-        return Ok((json!("bool"), None));
-    }
-    match &dt.kind {
-        Kind::Enum { base, .. } => match number(base) {
-            Some((t, big)) if !matches!(base.kind, Kind::Float { .. }) => Ok((json!(t), (base.size > 1).then_some(big))),
-            _ => Err("datatype"),
-        },
-        Kind::Compound(members) => {
-            let mut sorted: Vec<&Member> = members.iter().collect();
-            sorted.sort_by_key(|m| m.offset);
-            let mut at = 0u64;
-            let mut order: Option<bool> = None;
-            let mut fields = Vec::with_capacity(sorted.len());
-            for m in sorted {
-                if m.offset != at || m.name.is_empty() {
-                    return Err("datatype");
-                }
-                let Ok(name) = String::from_utf8(m.name.clone()) else { return Err("datatype") };
-                let (t, big) = fixed(&m.dt)?;
-                if let Some(b) = big {
-                    if order.is_some_and(|o| o != b) {
-                        return Err("datatype");
-                    }
-                    order = Some(b);
-                }
-                fields.push(json!({"name": name, "data_type": t}));
-                at += m.dt.size;
-            }
-            if at != dt.size || fields.is_empty() {
-                return Err("datatype");
-            }
-            // a record's byte order is its members' (little-endian when every member is one byte)
-            Ok((json!({"name": "struct", "configuration": {"fields": fields}}), Some(order.unwrap_or(false))))
-        }
-        _ => Err("datatype"),
-    }
-}
-
-/// How a dataset of `dt` is presented, or the reason it is not.
+/// How the profile reads a dataset of `dt`, or the reason it does not: variable-length strings
+/// and object references, which it reads; a compound with a string or reference member, as
+/// records; any other of a stored type, as it is stored.
 pub fn present(dt: &Dt) -> Result<Present, &'static str> {
     match &dt.kind {
         Kind::Vlen { string: true, base, .. } if base.size == 1 && dt.size == 16 => Ok(Present::Strings),
-        Kind::Str { .. } => Ok(Present::Bytes { n: dt.size }),
         Kind::Reference { kind: 0 } if dt.size == 8 => Ok(Present::References),
-        Kind::Compound(_) => match fixed(dt) {
-            Ok((data_type, big)) => Ok(Present::Fixed { data_type, big: big.unwrap_or(false), one_byte: big.is_none() }),
-            Err(_) => records(dt).map(Present::Records),
+        Kind::Compound(_) => match records(dt) {
+            Ok(fields) => Ok(Present::Records(fields)),
+            Err(_) => stored_type(dt).map(Present::Typed).ok_or("datatype"),
         },
-        _ => {
-            let (data_type, big) = fixed(dt)?;
-            Ok(Present::Fixed { data_type, big: big.unwrap_or(false), one_byte: big.is_none() })
-        }
-    }
-}
-
-/// An integer of `b` (1 to 8 bytes) in its byte order, signed or not.
-pub fn int_of(b: &[u8], big: bool, signed: bool) -> i128 {
-    let mut v: u64 = 0;
-    for k in 0..b.len() {
-        let byte = if big { b[k] } else { b[b.len() - 1 - k] };
-        v = (v << 8) | byte as u64;
-    }
-    if signed && !b.is_empty() && b.len() < 16 {
-        let bits = 8 * b.len() as u32;
-        if bits < 64 && v >> (bits - 1) & 1 == 1 {
-            return v as i128 - (1i128 << bits);
-        }
-        if bits == 64 {
-            return v as i64 as i128;
-        }
-    }
-    v as i128
-}
-
-/// A float of `b` (2, 4 or 8 bytes) as binary64.
-fn float_of(b: &[u8], big: bool) -> f64 {
-    let v = int_of(b, big, false) as u64;
-    match b.len() {
-        2 => half(v as u16),
-        4 => f32::from_bits(v as u32) as f64,
-        _ => f64::from_bits(v),
-    }
-}
-
-/// An IEEE binary16 value as binary64.
-fn half(h: u16) -> f64 {
-    let (s, e, m) = ((h >> 15) as i32, ((h >> 10) & 0x1F) as i32, (h & 0x3FF) as f64);
-    let v = match e {
-        0 => m * 2f64.powi(-24),
-        31 => {
-            if m == 0.0 {
-                f64::INFINITY
-            } else {
-                f64::NAN
-            }
-        }
-        _ => (1.0 + m / 1024.0) * 2f64.powi(e - 15),
-    };
-    if s == 1 { -v } else { v }
-}
-
-/// A float of `b` (2, 4 or 8 bytes) as JSON: the Zarr v3 fill value encoding of the value
-/// in its own width (formats/hdf5/spec.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>): a number,
-/// "Infinity" or "-Infinity", "NaN" for the canonical NaN, and for −0 or any other NaN the
-/// hex string of its bits, "0x" and 2 × width lowercase digits, most significant first.
-pub fn float_json(b: &[u8], big: bool) -> J {
-    let (bits, x) = (int_of(b, big, false) as u64, float_of(b, big));
-    let canonical = match b.len() {
-        2 => 0x7e00,
-        4 => 0x7fc0_0000,
-        _ => 0x7ff8_0000_0000_0000,
-    };
-    if (x == 0.0 && x.is_sign_negative()) || (x.is_nan() && bits != canonical) {
-        json!(format!("0x{bits:0w$x}", w = 2 * b.len()))
-    } else if x.is_nan() {
-        json!("NaN")
-    } else if x.is_infinite() {
-        json!(if x > 0.0 { "Infinity" } else { "-Infinity" })
-    } else {
-        json!(x)
+        _ => stored_type(dt).map(Present::Typed).ok_or("datatype"),
     }
 }
 
@@ -434,7 +415,7 @@ pub trait Lookup {
 /// The value of the integer or IEEE float of `dt` in `b` (its `dt.size` bytes) as a binary64.
 pub fn as_f64(dt: &Dt, b: &[u8]) -> Option<f64> {
     match &dt.kind {
-        Kind::Int { big, signed, .. } if number(dt).is_some() => Some(int_of(b, *big, *signed) as f64),
+        Kind::Int { big, signed, .. } if plain(dt) => Some(int_of(b, *big, *signed) as f64),
         Kind::Float { big, ieee: Some(_) } => match *b {
             [_, _, _, _] => {
                 let bytes = [b[0], b[1], b[2], b[3]];
@@ -461,8 +442,8 @@ pub fn value_json(dt: &Dt, b: &[u8], look: &dyn Lookup) -> Option<J> {
         return Some(json!(b[0] != 0));
     }
     match &dt.kind {
-        Kind::Int { big, signed, .. } if number(dt).is_some() => Some(int_json(int_of(b, *big, *signed))),
-        Kind::Bitfield { big, .. } if number(dt).is_some() => Some(int_json(int_of(b, *big, false))),
+        Kind::Int { big, signed, .. } if plain(dt) => Some(int_json(int_of(b, *big, *signed))),
+        Kind::Bitfield { big, .. } if plain(dt) => Some(int_json(int_of(b, *big, false))),
         Kind::Float { big, ieee: Some(_) } => Some(float_json(b, *big)),
         Kind::Enum { base, .. } => value_json(base, b, look),
         Kind::Str { pad, .. } => Some(fixed_text(b, *pad)),
@@ -527,7 +508,7 @@ pub fn describe(dt: &Dt) -> J {
         Kind::Int { big, signed, offset, precision } => json!({"class": "integer", "order": order(*big), "signed": signed, "offset": offset, "precision": precision}),
         Kind::Float { big, ieee } => json!({"class": "float", "order": order(*big), "ieee": ieee.is_some()}),
         Kind::Time => json!({"class": "time"}),
-        Kind::Str { pad, utf8 } => json!({"class": "string", "padding": pad_name(*pad), "charset": if *utf8 { "utf-8" } else { "ascii" }}),
+        Kind::Str { pad, cset } => json!({"class": "string", "padding": pad_name(*pad), "charset": if *cset == 1 { "utf-8" } else { "ascii" }}),
         Kind::Bitfield { big, offset, precision } => json!({"class": "bitfield", "order": order(*big), "offset": offset, "precision": precision}),
         Kind::Opaque { tag } => json!({"class": "opaque", "tag": tag}),
         Kind::Compound(members) => json!({"class": "compound", "members": members.iter().map(|m| json!({
@@ -600,16 +581,39 @@ mod tests {
         }
     }
 
-    /// Each class decodes, and the classifier gives its Zarr data type: integers, floats, h5py's
-    /// bool, an enumeration, a packed compound (as a struct, its members in offset order), a
-    /// string, a vlen string, an object reference; a padded compound, a region reference, a
-    /// sequence and an opaque type have none.
+    fn typed(t: StoredType) -> Result<Present, &'static str> {
+        Ok(Present::Typed(t))
+    }
+
+    fn st_int(bits: u64, signed: bool) -> StoredType {
+        StoredType::Int { bits, signed, order: (bits > 8).then_some(Order::Little) }
+    }
+
+    fn st_f32() -> StoredType {
+        StoredType::Float { format: FloatFormat::Binary32, order: Order::Little }
+    }
+
+    fn over(logical: Logical, storage: StoredType) -> StoredType {
+        StoredType::Logical { logical, storage: Box::new(storage) }
+    }
+
+    /// Each class decodes, and the classifier gives how the profile reads it: integers, floats,
+    /// h5py's bool, an enumeration, a compound (a struct of its members as listed, a gap
+    /// included), a string, an opaque type and an array of their stored types; a vlen string, an
+    /// object reference and a compound with one as what the profile reads; an integer of fewer
+    /// bits than its bytes', a region reference and a sequence as none.
     #[test]
     fn datatypes_classify() {
         let i4 = parse(&int(4, true)).unwrap();
-        assert_eq!(present(&i4), Ok(Present::Fixed { data_type: json!("int32"), big: false, one_byte: false }));
-        assert_eq!(present(&parse(&int(1, false)).unwrap()), Ok(Present::Fixed { data_type: json!("uint8"), big: false, one_byte: true }));
-        assert_eq!(present(&parse(&f32le()).unwrap()), Ok(Present::Fixed { data_type: json!("float32"), big: false, one_byte: false }));
+        assert_eq!(present(&i4), typed(st_int(32, true)));
+        assert_eq!(present(&parse(&int(1, false)).unwrap()), typed(st_int(8, false)));
+        assert_eq!(present(&parse(&f32le()).unwrap()), typed(st_f32()));
+        let mut be = int(2, false);
+        be[1] |= 1;
+        assert_eq!(present(&parse(&be).unwrap()), typed(StoredType::Int { bits: 16, signed: false, order: Some(Order::Big) }));
+        let mut partial = int(2, true);
+        partial[10] = 12;
+        assert_eq!(present(&parse(&partial).unwrap()), Err("datatype"));
         // h5py's bool: enum int8 {FALSE: 0, TRUE: 1}
         let mut b = head(8, 2, 1);
         b.extend(int(1, true));
@@ -617,8 +621,22 @@ mod tests {
         b.extend_from_slice(&[0, 1]);
         let bdt = parse(&b).unwrap();
         assert!(is_bool(&bdt));
-        assert_eq!(present(&bdt), Ok(Present::Fixed { data_type: json!("bool"), big: false, one_byte: true }));
+        assert_eq!(present(&bdt), typed(over(Logical::Bool, st_int(8, true))));
         assert_eq!(value_json(&bdt, &[1], &None_), Some(json!(true)));
+        // enum uint16 {LOW: 1, HIGH: 512}
+        let mut e = head(8, 2, 2);
+        e.extend(int(2, false));
+        e.extend_from_slice(b"LOW\0\0\0\0\0HIGH\0\0\0\0");
+        e.extend_from_slice(&[1, 0, 0, 2]);
+        let members = vec![EnumMember { name: "LOW".into(), value: 1 }, EnumMember { name: "HIGH".into(), value: 512 }];
+        assert_eq!(present(&parse(&e).unwrap()), typed(over(Logical::Enum { members }, st_int(16, false))));
+        // a name that is not UTF-8, read as Latin-1
+        let mut l = head(8, 1, 1);
+        l.extend(int(1, false));
+        l.extend_from_slice(b"\xe9\0\0\0\0\0\0\0");
+        l.push(7);
+        let members = vec![EnumMember { name: "\u{e9}".into(), value: 7 }];
+        assert_eq!(present(&parse(&l).unwrap()), typed(over(Logical::Enum { members }, st_int(8, false))));
         // a compound {y: f4 at 4, x: u4 at 0}, version 1 members (name padded, 28 bytes of
         // dimension fields)
         let mut c = head(6, 2, 8);
@@ -629,10 +647,8 @@ mod tests {
             c.extend(t);
         }
         let cdt = parse(&c).unwrap();
-        assert_eq!(present(&cdt), Ok(Present::Fixed {
-            data_type: json!({"name": "struct", "configuration": {"fields": [{"name": "x", "data_type": "uint32"}, {"name": "y", "data_type": "float32"}]}}),
-            big: false, one_byte: false,
-        }));
+        let member = |name: &str, offset, of| TypeMember { name: name.into(), offset, of };
+        assert_eq!(present(&cdt), typed(StoredType::Struct { size: 8, members: vec![member("y", 4, st_f32()), member("x", 0, st_int(32, false))] }));
         let mut v = 7u32.to_le_bytes().to_vec();
         v.extend_from_slice(&1.5f32.to_le_bytes());
         assert_eq!(value_json(&cdt, &v, &None_), Some(json!({"y": 1.5, "x": 7})));
@@ -645,17 +661,38 @@ mod tests {
             rc.extend(t);
         }
         assert_eq!(present(&parse(&rc).unwrap()), Ok(Present::Records(vec![
-            Field { name: "i".into(), offset: 0, kind: FieldKind::Fixed { data_type: json!("int32"), size: 4, big: false } },
+            Field { name: "i".into(), offset: 0, kind: FieldKind::Fixed { of: st_int(32, true), size: 4 } },
             Field { name: "r".into(), offset: 4, kind: FieldKind::Reference },
         ])));
-        // the same members with a gap: no data type
+        // a reference beside an opaque member: neither records nor of a stored type
+        let mut ro = head(6, 2, 12);
+        let mut opaque = head(5, 8, 4);
+        opaque.extend_from_slice(b"tag\0\0\0\0\0");
+        for (name, off, t) in [(&b"r\0\0\0\0\0\0\0"[..], 0u32, head(7, 0, 8)), (&b"o\0\0\0\0\0\0\0"[..], 8, opaque)] {
+            ro.extend_from_slice(name);
+            ro.extend_from_slice(&off.to_le_bytes());
+            ro.extend_from_slice(&[0u8; 28]);
+            ro.extend(t);
+        }
+        assert_eq!(present(&parse(&ro).unwrap()), Err("datatype"));
+        // the same members with a gap at the end
         let mut g = c.clone();
         g[4] = 12;
-        assert_eq!(present(&parse(&g).unwrap()), Err("datatype"));
-        // strings
+        assert_eq!(present(&parse(&g).unwrap()), typed(StoredType::Struct { size: 12, members: vec![member("y", 4, st_f32()), member("x", 0, st_int(32, false))] }));
+        // strings: null-terminated UTF-8, space-padded ASCII
         let s = parse(&head(3, 0x10, 5)).unwrap();
-        assert_eq!(present(&s), Ok(Present::Bytes { n: 5 }));
+        let string = |encoding, end, size| over(Logical::String { encoding: Some(encoding), end }, StoredType::Bytes { size });
+        assert_eq!(present(&s), typed(string(Encoding::Utf8, End::NullTerminated, 5)));
+        assert_eq!(present(&parse(&head(3, 2, 3)).unwrap()), typed(string(Encoding::Ascii, End::SpacePadded, 3)));
         assert_eq!(value_json(&s, b"ab\0\0\0", &None_), Some(json!("ab")));
+        // an array [2, 3] of f4 (version 3: rank, then the dimensions)
+        let mut a = vec![0x3a, 0, 0, 0];
+        a.extend_from_slice(&24u32.to_le_bytes());
+        a.push(2);
+        a.extend_from_slice(&2u32.to_le_bytes());
+        a.extend_from_slice(&3u32.to_le_bytes());
+        a.extend(f32le());
+        assert_eq!(present(&parse(&a).unwrap()), typed(StoredType::Array { shape: vec![2, 3], of: Box::new(st_f32()) }));
         let mut vs = head(9, 1 | (1 << 8), 16);
         vs.extend(head(3, 0x10, 1));
         assert_eq!(present(&parse(&vs).unwrap()), Ok(Present::Strings));
@@ -668,25 +705,118 @@ mod tests {
         assert_eq!(present(&parse(&seq).unwrap()), Err("datatype"));
         let mut o = head(5, 8, 4);
         o.extend_from_slice(b"tag\0\0\0\0\0");
-        assert_eq!(present(&parse(&o).unwrap()), Err("datatype"));
+        assert_eq!(present(&parse(&o).unwrap()), typed(StoredType::Bytes { size: 4 }));
     }
 
-    /// Values: integers of each width and order, a binary16, floats as Zarr fill values, and
-    /// nested arrays by shape.
+    /// A compound of version 1: its size, and each member's 8-byte name, offset and datatype.
+    fn compound(size: u32, members: &[(&[u8; 8], u32, Vec<u8>)]) -> Vec<u8> {
+        let mut c = head(6, members.len() as u32, size);
+        for (name, off, t) in members {
+            c.extend_from_slice(&name[..]);
+            c.extend_from_slice(&off.to_le_bytes());
+            c.extend_from_slice(&[0u8; 28]);
+            c.extend_from_slice(t);
+        }
+        c
+    }
+
+    /// An enumeration of one member `A`: its size, its base, and the value's bytes.
+    fn enumeration(size: u32, base: Vec<u8>, value: &[u8]) -> Vec<u8> {
+        let mut e = head(8, 1, size);
+        e.extend(base);
+        e.extend_from_slice(b"A\0\0\0\0\0\0\0");
+        e.extend_from_slice(value);
+        e
+    }
+
+    fn untyped(d: &[u8]) -> bool {
+        stored_type(&parse(d).unwrap()).is_none()
+    }
+
+    #[test]
+    fn a_string_of_a_reserved_padding_has_no_stored_type() {
+        assert!(untyped(&head(3, 3, 4)));
+    }
+
+    #[test]
+    fn a_string_of_a_reserved_character_set_has_no_stored_type() {
+        assert!(untyped(&head(3, 0x20, 4)));
+    }
+
+    #[test]
+    fn a_float_not_ieees_has_no_stored_type() {
+        let mut f = f32le();
+        f[16..20].copy_from_slice(&100u32.to_le_bytes());
+        assert!(untyped(&f));
+    }
+
+    #[test]
+    fn a_time_has_no_stored_type() {
+        let mut t = head(2, 0, 4);
+        t.extend_from_slice(&32u16.to_le_bytes());
+        assert!(untyped(&t));
+    }
+
+    #[test]
+    fn a_compound_member_named_other_than_in_utf8_has_no_stored_type() {
+        assert!(untyped(&compound(4, &[(b"\xff\0\0\0\0\0\0\0", 0, int(4, true))])));
+    }
+
+    #[test]
+    fn a_compound_of_two_members_of_one_name_has_no_stored_type() {
+        assert!(untyped(&compound(2, &[(b"x\0\0\0\0\0\0\0", 0, int(1, true)), (b"x\0\0\0\0\0\0\0", 1, int(1, true))])));
+    }
+
+    #[test]
+    fn a_compound_member_past_its_end_has_no_stored_type() {
+        assert!(untyped(&compound(4, &[(b"x\0\0\0\0\0\0\0", 2, int(4, true))])));
+    }
+
+    #[test]
+    fn an_enumeration_of_a_base_past_8_bytes_has_no_stored_type() {
+        assert!(untyped(&enumeration(16, int(16, false), &[0; 16])));
+    }
+
+    #[test]
+    fn an_enumeration_of_a_float_has_no_stored_type() {
+        assert!(untyped(&enumeration(4, f32le(), &[0; 4])));
+    }
+
+    #[test]
+    fn an_enumeration_of_another_size_than_its_bases_has_no_stored_type() {
+        assert!(untyped(&enumeration(2, int(1, false), &[0])));
+    }
+
+    #[test]
+    fn a_compound_with_a_reference_member_has_no_stored_type() {
+        assert!(untyped(&compound(12, &[(b"i\0\0\0\0\0\0\0", 0, int(4, true)), (b"r\0\0\0\0\0\0\0", 4, head(7, 0, 8))])));
+    }
+
+    /// An enumeration whose names read alike, one UTF-8 and one Latin-1 (`é`), is its integer: the
+    /// model holds no name twice.
+    #[test]
+    fn an_enumeration_of_names_alike_as_read_is_its_integer() {
+        let mut e = head(8, 2, 1);
+        e.extend(int(1, false));
+        e.extend_from_slice(b"\xc3\xa9\0\0\0\0\0\0\xe9\0\0\0\0\0\0\0");
+        e.extend_from_slice(&[0, 1]);
+        assert_eq!(stored_type(&parse(&e).unwrap()), Some(st_int(8, false)));
+    }
+
+    #[test]
+    fn an_array_of_another_size_than_its_elements_has_no_stored_type() {
+        let mut a = vec![0x3a, 0, 0, 0];
+        a.extend_from_slice(&20u32.to_le_bytes());
+        a.push(2);
+        a.extend_from_slice(&2u32.to_le_bytes());
+        a.extend_from_slice(&3u32.to_le_bytes());
+        a.extend(f32le());
+        assert!(untyped(&a));
+    }
+
+    /// Values: nested arrays by shape.
     #[test]
     fn values_decode() {
-        assert_eq!(int_of(&[0xff, 0xfe], false, true), -257);
-        assert_eq!(int_of(&[0xff, 0xfe], true, false), 0xfffe);
-        assert_eq!(int_of(&[0xff; 8], false, true), -1);
-        assert_eq!(half(0x3c00), 1.0);
-        assert_eq!(half(0xc000), -2.0);
-        assert_eq!(float_json(&f64::NAN.to_le_bytes(), false), json!("NaN"));
-        assert_eq!(float_json(&[0x7f, 0xc0, 0, 1], true), json!("0x7fc00001"));
-        assert_eq!(float_json(&[0, 0x7e], false), json!("NaN"));
-        assert_eq!(float_json(&[0, 0xfe], false), json!("0xfe00"));
-        assert_eq!(float_json(&(-0.0f64).to_le_bytes(), false), json!("0x8000000000000000"));
-        assert_eq!(float_json(&f32::NEG_INFINITY.to_be_bytes(), true), json!("-Infinity"));
-        assert_eq!(float_json(&0.5f32.to_le_bytes(), false), json!(0.5));
         let i2 = parse(&int(2, true)).unwrap();
         let data: Vec<u8> = (0..6i16).flat_map(|v| v.to_le_bytes()).collect();
         assert_eq!(values_json(&i2, &[2, 3], &data, &None_), Some(json!([[0, 1, 2], [3, 4, 5]])));

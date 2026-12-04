@@ -1,6 +1,6 @@
 //! A sans-IO parser of GRIB edition 2 files (formats/grib/spec.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#8-grib-profile>) as a store run
-//! ([`crate::run::store::StoreParser`]) whose objects are the GRIB file and, when one exists beside it,
+//! ([`crate::parse::store::StoreParser`]) whose objects are the GRIB file and, when one exists beside it,
 //! its index: NOAA's `<file>.idx` or ECMWF's `<stem>.index`, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The GRIB file, whose
 //! messages the chunks reference, is described in place; an index, which no chunk references, is
@@ -25,9 +25,9 @@ pub mod sections;
 mod stored;
 
 use crate::infra::fed::{Fed, Overlap};
-use crate::ir::{GAP, Ir, NO_INDEX, Res, key_name};
+use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use meta::{Grid, Ident, Product};
 use sections::{END, INDICATOR, Section};
 use serde_json::{Value as J, json};
@@ -395,9 +395,9 @@ impl Grib {
                 match x.number {
                     7 => {
                         let f = &mut found[field];
-                        let form = json!({"geometry": {"points": f.grid.points, "values": f.packing.values},
-                                          "codec": {"packing": f.packing.template, "field": field}, "recipe": [["src", 0, null]]});
-                        let s7 = ir.data(s, "sections/", j as u64, 0, at, &form.to_string())?;
+                        let geometry = json!({"points": f.grid.points, "values": f.packing.values});
+                        let form = Form::whole(Some(geometry), Some(json!({"packing": f.packing.template, "field": field})));
+                        let s7 = ir.data(s, "sections/", j as u64, 0, at, &form)?;
                         let (Some(s3), Some((s5, packing)), Some(s6)) = (s3, s5.take(), s6.take()) else {
                             return Err(Error::internal("a GRIB field without its sections 3, 5 and 6"));
                         };
@@ -416,8 +416,8 @@ impl Grib {
                         let (header, bits) = if x.length > 6 {
                             let t = ir.struct_(s, "sections/", j as u64, 0, Some(at))?;
                             let header = ir.value(t, "header", NO_INDEX, "{length:>u4,number:u1,indicator:u1}", 0, (at.0, 6), Some(b))?;
-                            let form = json!({"geometry": {"bits": (x.length - 6) * 8}, "codec": {"bitmap": "msb first"}, "recipe": [["src", 0, null]]});
-                            (header, Some((ir.data(t, "bitmap", NO_INDEX, 0, (at.0 + 6, x.length - 6), &form.to_string())?, x.length - 6)))
+                            let form = Form::whole(Some(json!({"bits": (x.length - 6) * 8})), Some(json!({"bitmap": "msb first"})));
+                            (header, Some((ir.data(t, "bitmap", NO_INDEX, 0, (at.0 + 6, x.length - 6), &form)?, x.length - 6)))
                         } else {
                             (ir.value(s, "sections/", j as u64, "{length:>u4,number:u1,indicator:u1}", 0, at, Some(b))?, None)
                         };
@@ -687,28 +687,13 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::refused("a GRIB file is zarrified as a store run, with its index")
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    // a GRIB file's run parses nothing: refkv's plan is the store run's (`Store`)
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
-    fn write(&self, _: &Ir, _: &description::Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        Err(Error::rejected("a GRIB file is zarrified as a store run"))
+    fn parser(&self, _size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::refused("a GRIB file is zarrified as a store run, with its index")
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Grib::new(ir, objects, keys)?))
 }
 
@@ -732,30 +717,13 @@ mod tests {
     }
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = description::Description;
-    type Plan = crate::project::grib::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::grib::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::grib::project(description, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

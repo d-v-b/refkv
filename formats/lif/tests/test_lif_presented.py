@@ -126,6 +126,7 @@ def image_of(inp: Input, k: int) -> tuple[Image, dict[str, JSON]] | str:
     a = inp.d.stored.arrays[k]
     if a.grid is None or a.shape is None or a.item_bits is None or a.index is None:
         return "no grid"
+    # the array's index is the image's: every image of an accepted file has an array
     dims, channels = declared_images(inp.held(inp.where(a.element)).decode("utf-16-le"))[a.index]
     order = a.axes if a.axes is not None else tuple(range(len(a.shape)))
     # the storage axis of each dimension, by its position in the XML, and of the channels

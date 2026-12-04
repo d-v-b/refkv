@@ -767,13 +767,7 @@ fn check_derived(ir: &Ir) -> Res<()> {
         if ir.kind[i as usize] != DERIVED {
             continue;
         }
-        let Some(form) = ir.form(i) else { continue };
-        let Ok(j) = serde_json::from_str::<serde_json::Value>(form) else {
-            continue;
-        };
-        let Some(size) = j.get("size").and_then(|x| x.as_u64()) else {
-            continue;
-        };
+        let Some(&Form::Derived { size: Some(size), .. }) = ir.form(i) else { continue };
         let mut v = spaces.remove(&i).unwrap_or_default();
         v.sort();
         let mut pos = 0;

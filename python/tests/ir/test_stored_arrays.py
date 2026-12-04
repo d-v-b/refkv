@@ -5,13 +5,16 @@ read through the Arrow PyCapsule interface; the reader's reading of every form o
 and one test per form it refuses."""
 
 import ast
+import contextlib
 import io
 import json
 import struct
 import zipfile
+from collections.abc import Generator
 from dataclasses import replace
 from pathlib import Path
 
+import h5py
 import jsonschema
 import numpy as np
 import paths
@@ -19,20 +22,35 @@ import pytest
 from outputs import file_run
 
 from refkv._narrow import mapping, sequence
+from refkv.build import read as build_read
 from refkv.host.planner import open_transport
 from refkv.ir import Ir
 from refkv.ir.stored import (
+    ArrayType,
+    BoolType,
+    BytesType,
     Codec,
+    ComplexType,
+    DurationType,
     Each,
     ElementPlace,
+    EnumMember,
+    EnumType,
     ExtentPlace,
+    FloatType,
     Given,
     Grid,
+    InstantType,
+    IntType,
     Listed,
     Source,
     Sparse,
     Stored,
     StoredArray,
+    StoredType,
+    StringType,
+    StructMember,
+    StructType,
     UnitParameter,
     Value,
     read,
@@ -40,11 +58,13 @@ from refkv.ir.stored import (
 
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
+HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 # NumPy warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 PYTHON2 = "ignore:Reading `.npy` or `.npz` file required additional header parsing"
 
-# (shape, fortran_order, item bits: None for an object or a size of 0, the data's offset)
-type Header = tuple[tuple[int, ...], bool, int | None, int]
+# (shape, fortran_order, item bits: None for an object or a size of 0, the data's offset, NumPy's
+# dtype: None where NumPy has none on this machine)
+type Header = tuple[tuple[int, ...], bool, int | None, int, np.dtype | None]
 # a descr NumPy has no type for on this machine (a long double of 16 bytes where its long double has
 # 8): its header is read as text, and its item bits are its size's, which NumPy cannot give here
 UNTYPED = {"<f16": 128, "<c32": 256}
@@ -52,13 +72,20 @@ UNTYPED = {"<f16": 128, "<c32": 256}
 
 def numpy_header(f) -> Header | None:
     """NumPy's reading of the NPY header at `f`'s position, or None where NumPy refuses it. Version
-    3 lays its header out as version 2 does, in UTF-8 rather than Latin-1 text, which leaves its
-    shape, order and item size as they are."""
+    3 lays its header out as version 2 does, in UTF-8 rather than Latin-1 text: NumPy's public
+    readers read versions 1 and 2, so a version 3 header's text is decoded here and its `descr`
+    read by NumPy's `descr_to_dtype`."""
     start = f.tell()
     try:
         major, _ = np.lib.format.read_magic(f)
     except ValueError:
         return None
+    if major == 3:
+        n = struct.unpack("<I", f.read(4))[0]
+        h = ast.literal_eval(f.read(n).decode("utf-8"))
+        dtype = np.lib.format.descr_to_dtype(h["descr"])
+        bits = None if dtype.hasobject or dtype.itemsize == 0 else dtype.itemsize * 8
+        return tuple(h["shape"]), bool(h["fortran_order"]), bits, f.tell(), dtype
     reader = np.lib.format.read_array_header_1_0 if major == 1 else np.lib.format.read_array_header_2_0
     try:
         shape, fortran, dtype = reader(f, max_header_size=1 << 30)
@@ -71,9 +98,9 @@ def numpy_header(f) -> Header | None:
             return None
         if not isinstance(h, dict) or h.get("descr") not in UNTYPED:
             return None
-        return tuple(h["shape"]), bool(h["fortran_order"]), UNTYPED[h["descr"]], f.tell()
+        return tuple(h["shape"]), bool(h["fortran_order"]), UNTYPED[h["descr"]], f.tell(), None
     bits = None if dtype.hasobject or dtype.itemsize == 0 else dtype.itemsize * 8
-    return tuple(shape), bool(fortran), bits, f.tell()
+    return tuple(shape), bool(fortran), bits, f.tell(), dtype
 
 
 def described(path: Path) -> tuple[Ir, Stored, dict]:
@@ -127,7 +154,7 @@ def test_npy_arrays_are_described_as_numpy_reads_them(path):
     two or more axes), its dtype's item size (none for an object array), and its header, the one
     declaration, ends where NumPy's data starts."""
     ir, stored, facts = described(path)
-    for d, (shape, fortran, bits, offset) in against_numpy(path, stored, facts):
+    for d, (shape, fortran, bits, offset, _) in against_numpy(path, stored, facts):
         reverse = fortran and len(shape) >= 2
         assert d.shape == (shape[::-1] if reverse else shape), d.path
         assert d.axes == (tuple(range(len(shape)))[::-1] if reverse else None), d.path
@@ -165,7 +192,7 @@ def test_npy_chunk_map_crosses_the_capsule_interface(path):
     rows = {r["array"]: r for r in batch.to_pylist()}
     assert len(rows) == batch.num_rows
     units = 0
-    for d, (shape, _, bits, offset) in against_numpy(path, stored, facts):
+    for d, (shape, _, bits, offset, _) in against_numpy(path, stored, facts):
         k = stored.arrays.index(d)
         size = (bits or 0) // 8 * int(np.prod(shape, dtype=object))
         if d.grid is None or size == 0:
@@ -177,6 +204,160 @@ def test_npy_chunk_map_crosses_the_capsule_interface(path):
         assert (r["member"], r["range"], r["ranges"], r["chain"], r["skips"]) == (None,) * 5, d.path
         units += 1
     assert units == batch.num_rows
+
+
+def numpy_dtype(t: StoredType) -> np.dtype:
+    """The NumPy dtype of a stored type, made from the type alone, as any consumer of the IR may: no
+    format's code, no header."""
+    def order(o: str | None) -> str:
+        return {"little": "<", "big": ">", None: "|"}[o]
+    match t:
+        case IntType(bits, signed, o):
+            return np.dtype(f"{order(o)}{'i' if signed else 'u'}{bits // 8}")
+        case FloatType(f, o):
+            return np.dtype(f"{order(o)}f{ {'binary16': 2, 'binary32': 4, 'binary64': 8}[f]}")
+        case BytesType(size):
+            return np.dtype(f"V{size}")
+        case BoolType():
+            return np.dtype("?")
+        case EnumType(_, storage):
+            return numpy_dtype(storage)
+        case ComplexType(ArrayType((2,), FloatType(f, o))):
+            return np.dtype(f"{order(o)}c{ {'binary32': 8, 'binary64': 16}[f]}")
+        case StringType(None | "ascii" | "utf8", _, BytesType(size)):
+            return np.dtype(f"S{size}")
+        case StringType("utf32", "null_padded", ArrayType((n,), IntType(32, False, o))):
+            return np.dtype(f"{order(o)}U{n}")
+        case InstantType(unit, count, IntType(64, True, o)) | DurationType(unit, count, IntType(64, True, o)):
+            kind = "M" if isinstance(t, InstantType) else "m"
+            return np.dtype(f"{order(o)}{kind}8[{count if count > 1 else ''}{unit}]")
+        case ArrayType(shape, of):
+            return np.dtype((numpy_dtype(of), shape))
+        case StructType(size, members):
+            return np.dtype({"names": [m.name for m in members], "formats": [numpy_dtype(m.type) for m in members],
+                             "offsets": [m.offset for m in members], "itemsize": size})
+    raise AssertionError(f"no NumPy dtype for {t}")
+
+
+@pytest.mark.filterwarnings(PYTHON2)
+@pytest.mark.parametrize("path", NPY, ids=[p.name for p in NPY])
+def test_npy_stored_types_are_numpys(path):
+    """The goal of the stored type (spec/stored-array.md §2.6
+    <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): from the
+    IR alone, every described array's elements are NumPy's dtype, presented or not. The IR gives
+    none only where NumPy's own reading has no bytes to type: an object array, a type of no bytes,
+    or a long double, whose layout is the machine's."""
+    _, stored, facts = described(path)
+    for d, (_, _, bits, _, dtype) in against_numpy(path, stored, facts):
+        long_double = dtype is not None and (dtype.kind, dtype.itemsize) in {("f", 12), ("f", 16), ("c", 24), ("c", 32)}
+        if dtype is None or bits is None or long_double:
+            assert d.stored_type is None, d.path
+            continue
+        assert d.stored_type is not None, d.path
+        assert numpy_dtype(d.stored_type) == dtype, d.path
+
+
+def latin1_name(s: str) -> str:
+    """A link name the description gives as Latin-1 text, as h5py gives it: its bytes kept as
+    surrogates."""
+    return s.encode("latin-1").decode("utf-8", "surrogateescape")
+
+
+@contextlib.contextmanager
+def h5py_datasets(path: Path) -> Generator[list[tuple[StoredArray, h5py.Dataset]]]:
+    """Each description of an HDF5 file's datasets with the dataset h5py opens, its files open
+    while the context lasts: the description of the object the parser listed `k`th, by its
+    element's path `objects/<k>`, is of the object at the path the description gives it. A file
+    that names siblings is read as a store, whose description holds each file's by key, the key
+    its elements' paths start with."""
+    with build_read(path) as parsed:
+        description = parsed.description
+        stored = parsed.ir.stored_arrays()
+        paths_of = [(a, parsed.ir.path(a.element)) for a in stored.arrays]
+    assert isinstance(description, dict)
+    with contextlib.ExitStack() as stack:
+        files: dict[str | None, h5py.File] = {}
+        out = []
+        for a, at in paths_of:
+            key, k = at.rsplit("/objects/", 1) if "files" in description else (None, at.removeprefix("objects/"))
+            objects = (description if key is None else description["files"][key])["objects"]
+            name = "/".join(s if isinstance(s, str) else latin1_name(s["latin1"]) for s in objects[int(k)]["segments"])
+            if key not in files:
+                files[key] = stack.enter_context(h5py.File(path if key is None else path.parent / key, "r"))
+            out.append((a, files[key][name.encode("utf-8", "surrogateescape")]))
+        yield out
+
+
+def h5_name(b: bytes) -> str:
+    """A name the HDF5 library gives, as the IR reads it: UTF-8, else Latin-1."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("latin-1")
+
+
+def same_declarations(t: StoredType, tid: h5py.h5t.TypeID, at: str) -> None:
+    """What a NumPy dtype does not hold, checked against the HDF5 library's datatype `tid`, by its
+    class, so that a declaration the IR drops or adds shows, at any depth: an integer or a bitfield
+    is an `int`, a float a `float`, an opaque type `bytes`; an enumeration is an `enum` of its
+    members, a `bool` where it is one byte of exactly FALSE = 0 and TRUE = 1, or its integer where
+    two of its names read alike; a fixed-length string is a `string` of its character set and
+    padding."""
+    cls = tid.get_class()
+    if cls in (h5py.h5t.INTEGER, h5py.h5t.BITFIELD):
+        assert isinstance(t, IntType), at
+    elif cls == h5py.h5t.FLOAT:
+        assert isinstance(t, FloatType), at
+    elif cls == h5py.h5t.OPAQUE:
+        assert isinstance(t, BytesType), at
+    elif cls == h5py.h5t.ENUM:
+        names = [h5_name(tid.get_member_name(i)) for i in range(tid.get_nmembers())]
+        members = tuple(EnumMember(n, tid.get_member_value(i)) for i, n in enumerate(names))
+        if len(set(names)) < len(names):
+            assert isinstance(t, IntType), at
+        elif isinstance(t, BoolType):
+            assert tid.get_size() == 1, at
+            assert sorted(members, key=lambda m: m.name) == [EnumMember("FALSE", 0), EnumMember("TRUE", 1)], at
+        else:
+            assert isinstance(t, EnumType), at
+            assert t.members == members, at
+    elif cls == h5py.h5t.STRING:
+        assert isinstance(t, StringType), at
+        assert isinstance(t.storage, BytesType), at
+        assert t.encoding == ("ascii", "utf8")[tid.get_cset()], at
+        assert t.end == ("null_terminated", "null_padded", "space_padded")[tid.get_strpad()], at
+    elif cls == h5py.h5t.COMPOUND:
+        assert isinstance(t, StructType), at
+        assert len(t.members) == tid.get_nmembers(), at
+        for i, m in enumerate(t.members):
+            same_declarations(m.type, tid.get_member_type(i), f"{at}.{m.name}")
+    elif cls == h5py.h5t.ARRAY:
+        assert isinstance(t, ArrayType), at
+        same_declarations(t.of, tid.get_super(), at)
+    else:
+        raise AssertionError(f"{at}: a datatype of class {cls} with a stored type")
+
+
+@pytest.mark.parametrize("path", HDF5, ids=[p.name for p in HDF5])
+def test_hdf5_stored_types_are_h5pys(path):
+    """The goal of the stored type for HDF5: from the IR alone, every described dataset's elements
+    are h5py's dtype, read or not, with the members of its enumerations and the character set and
+    padding of its fixed-length strings the library's. The IR gives none where h5py's elements are
+    objects: variable-length strings and sequences, and references, alone or in a compound. Where
+    h5py reads more than the datatype declares, the IR keeps to the declaration, and no fixture has
+    one: an opaque type h5py tags as a datetime is bytes, an enumeration of FALSE and TRUE wider
+    than a byte an `enum`, a compound of two floats h5py reads as a complex number (its members
+    named `r` and `i`) a `struct`, and a float not IEEE's or an integer of fewer bits than its
+    bytes, which h5py converts, has none."""
+    with h5py_datasets(path) as datasets:
+        for d, ds in datasets:
+            at = f"{path.name}: {ds.name}"
+            if ds.dtype.hasobject:
+                assert d.stored_type is None, at
+                continue
+            assert d.stored_type is not None, at
+            assert numpy_dtype(d.stored_type) == ds.dtype, at
+            same_declarations(d.stored_type, ds.id.get_type(), at)
 
 
 def document(**changes: object) -> dict:
@@ -192,11 +373,12 @@ def document(**changes: object) -> dict:
         },
         "chains": [0],
         "unit_parameters": [{"chain": 0, "codec": 0, "name": "scale"}],
+        "stored_type": {"kind": "int", "bits": 12, "signed": False, "order": None},
     }
     plain = {
         "element": 4, "path": None, "index": None, "declarations": [{"object": "x.bin", "offset": 0, "length": 1}],
         "shape": None, "axes": None, "item_bits": None, "pad_from": None, "grid": None, "chains": [],
-        "unit_parameters": [],
+        "unit_parameters": [], "stored_type": None,
     }
     # a dense grid, and sparse ones of the format's default and of no fill
     sparse = (None, {"fill": "format_default"}, {"fill": None})
@@ -223,7 +405,7 @@ def refused(error: type[Exception], match: str, doc: dict) -> None:
 def test_reads_every_form_of_the_document():
     plain = StoredArray(
         element=4, path=None, index=None, declarations=(ExtentPlace("x.bin", 0, 1),), shape=None, axes=None,
-        item_bits=None, pad_from=None, grid=None, chains=(), unit_parameters=(),
+        item_bits=None, pad_from=None, grid=None, chains=(), unit_parameters=(), stored_type=None,
     )
     got = read(json.dumps(document()))
     assert [a.fill for a in got.arrays] == [Given(Value("AAA=")), None, None, "format_default", None]
@@ -235,7 +417,7 @@ def test_reads_every_form_of_the_document():
                 declarations=(ElementPlace(1, 2, (0, 4)), ExtentPlace(None, 8, 2)),
                 shape=(25, 12), axes=(1, 0), item_bits=12, pad_from=1,
                 grid=Grid((Listed((5, (10, 2))), Each(8)), "full", Sparse(Given(Value("AAA=")))), chains=(0,),
-                unit_parameters=(UnitParameter(0, 0, "scale"),),
+                unit_parameters=(UnitParameter(0, 0, "scale"),), stored_type=IntType(12, False, None),
             ),
             plain,
             *(replace(plain, element=5 + k, shape=(2,), item_bits=8, grid=Grid((Each(2),), "short", s), chains=(0,))
@@ -250,6 +432,116 @@ def test_reads_every_form_of_the_document():
     assert read(json.dumps(listed)) == Stored((), (), ("a/f.bin", "g.bin"))
     for doc in (marked, listed):
         jsonschema.validate(doc, SCHEMA)
+
+
+def test_reads_every_stored_type():
+    """Each kind of stored type, nested, read from its JSON form, which the schema admits."""
+    le = {"kind": "int", "bits": 32, "signed": False, "order": "little"}
+    i64 = {"kind": "int", "bits": 64, "signed": True, "order": "little"}
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    f4 = {"kind": "float", "format": "binary32", "order": "big"}
+    four = {"kind": "bytes", "size": 4}
+    types = [
+        ("flag", 0, {"kind": "bool", "storage": u8}),
+        ("z", 4, {"kind": "complex", "storage": {"kind": "array", "shape": [2], "of": f4}}),
+        ("t", 12, {"kind": "instant", "unit": "s", "count": 1, "storage": i64}),
+        ("name", 20, {"kind": "string", "encoding": "utf32", "end": "null_padded",
+                      "storage": {"kind": "array", "shape": [3], "of": le}}),
+        ("raw", 32, {"kind": "string", "encoding": None, "end": "null_padded", "storage": four}),
+        ("dt", 36, {"kind": "duration", "unit": "ms", "count": 10, "storage": four}),
+        ("level", 40, {"kind": "enum", "members": [{"name": "LOW", "value": -1}, {"name": "HIGH", "value": 9}],
+                       "storage": u8}),
+        ("tag", 41, {"kind": "string", "encoding": "ascii", "end": "space_padded",
+                     "storage": {"kind": "bytes", "size": 3}}),
+    ]
+    struct = {"kind": "struct", "size": 44, "members": [{"name": n, "offset": o, "type": t} for n, o, t in types]}
+    doc = document(stored_type=struct)
+    jsonschema.validate(doc, SCHEMA)
+    u32, f32 = IntType(32, False, "little"), FloatType("binary32", "big")
+    assert read(json.dumps(doc)).arrays[0].stored_type == StructType(44, (
+        StructMember("flag", 0, BoolType(IntType(8, False, None))),
+        StructMember("z", 4, ComplexType(ArrayType((2,), f32))),
+        StructMember("t", 12, InstantType("s", 1, IntType(64, True, "little"))),
+        StructMember("name", 20, StringType("utf32", "null_padded", ArrayType((3,), u32))),
+        StructMember("raw", 32, StringType(None, "null_padded", BytesType(4))),
+        StructMember("dt", 36, DurationType("ms", 10, BytesType(4))),
+        StructMember("level", 40, EnumType((EnumMember("LOW", -1), EnumMember("HIGH", 9)), IntType(8, False, None))),
+        StructMember("tag", 41, StringType("ascii", "space_padded", BytesType(3))),
+    ))
+
+
+def test_refuses_a_stored_type_of_no_kind():
+    refused(ValueError, r"arrays\[0\]\.stored_type: missing kind", document(stored_type={"size": 2}))
+
+
+def test_refuses_a_stored_type_of_an_unknown_kind():
+    refused(ValueError, r"stored_type\.kind: 'decimal' is not one of", document(stored_type={"kind": "decimal"}))
+
+
+def test_refuses_a_stored_type_with_an_unknown_member():
+    refused(ValueError, r"stored_type: unknown extra", document(stored_type={"kind": "bytes", "size": 2, "extra": 1}))
+
+
+def test_refuses_an_unknown_byte_order():
+    t = {"kind": "float", "format": "binary32", "order": "middle"}
+    refused(ValueError, r"stored_type\.order: 'middle' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_integer_of_no_bits():
+    t = {"kind": "int", "bits": 0, "signed": True, "order": None}
+    refused(ValueError, r"stored_type\.bits: 0 is below 1", document(stored_type=t))
+
+
+def test_refuses_a_time_of_no_count():
+    t = {"kind": "instant", "unit": "s", "count": 0, "storage": {"kind": "bytes", "size": 8}}
+    refused(ValueError, r"stored_type\.count: 0 is below 1", document(stored_type=t))
+
+
+def test_refuses_an_unknown_float_format():
+    t = {"kind": "float", "format": "binary128", "order": "big"}
+    refused(ValueError, r"stored_type\.format: 'binary128' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_unknown_string_end():
+    t = {"kind": "string", "encoding": "ascii", "end": "exact", "storage": {"kind": "bytes", "size": 2}}
+    refused(ValueError, r"stored_type\.end: 'exact' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_unknown_string_encoding():
+    t = {"kind": "string", "encoding": "utf16", "end": "null_padded", "storage": {"kind": "bytes", "size": 2}}
+    refused(ValueError, r"stored_type\.encoding: 'utf16' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_enumeration_name_that_is_not_a_string():
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    t = {"kind": "enum", "members": [{"name": 1, "value": 1}], "storage": u8}
+    refused(TypeError, r"stored_type\.members\[0\]\.name", document(stored_type=t))
+
+
+def test_refuses_an_enumeration_value_that_is_not_an_integer():
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    t = {"kind": "enum", "members": [{"name": "A", "value": 1.5}], "storage": u8}
+    refused(TypeError, r"stored_type\.members\[0\]\.value", document(stored_type=t))
+
+
+def test_refuses_an_unknown_time_unit():
+    t = {"kind": "duration", "unit": "fortnight", "count": 1, "storage": {"kind": "bytes", "size": 8}}
+    refused(ValueError, r"stored_type\.unit: 'fortnight' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_array_type_of_no_axes():
+    t = {"kind": "array", "shape": [], "of": {"kind": "bytes", "size": 1}}
+    refused(ValueError, r"stored_type\.shape: an array of no axes", document(stored_type=t))
+
+
+def test_refuses_a_struct_member_missing_its_offset():
+    t = {"kind": "struct", "size": 1, "members": [{"name": "a", "type": {"kind": "bytes", "size": 1}}]}
+    refused(ValueError, r"stored_type\.members\[0\]: missing offset", document(stored_type=t))
+
+
+def test_refuses_a_signedness_that_is_not_a_boolean():
+    t = {"kind": "int", "bits": 8, "signed": 1, "order": None}
+    refused(TypeError, r"stored_type\.signed: expected", document(stored_type=t))
 
 
 def test_refuses_a_value_of_another_type():

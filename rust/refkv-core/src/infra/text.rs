@@ -1,6 +1,8 @@
-//! Text helpers the parsers share: bytes as Latin-1, as UTF-8 or else Latin-1 (as text or as
-//! a source metadata member), and the grammar of a decimal number.
+//! Text helpers the parsers share: bytes as Latin-1, as UTF-8 or else Latin-1 (as text, as a source
+//! metadata member, or as either form, [`Text`]), as base64 and as hexadecimal, a text up to its
+//! first NUL, an index in canonical decimal, and the grammar of a decimal number.
 
+use serde::Serialize;
 use serde_json::{Value as J, json};
 
 /// Bytes as Latin-1 (ISO 8859-1) text: each byte the character of its value.
@@ -24,6 +26,20 @@ pub fn text_json(b: &[u8]) -> J {
         Ok(s) => json!(s),
         Err(_) => json!({"latin1": latin1(b)}),
     }
+}
+
+/// A fixed-size character field: its bytes up to the first NUL, as a text value
+/// (conventions §6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
+/// UTF-8 if valid, else {"latin1": ...}.
+pub fn json_text(b: &[u8]) -> J {
+    text_json(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())])
+}
+
+/// A decimal integer without leading zeros, below `limit`.
+pub fn canonical_index(s: &str, limit: u64) -> bool {
+    !s.is_empty() && s.len() <= 17 && s.bytes().all(|c| c.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
+        && s.parse::<u64>().is_ok_and(|v| v < limit)
 }
 
 /// Whether `t` is a decimal number, whole: `[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?`.
@@ -104,6 +120,15 @@ mod tests {
         assert_eq!((latin1(&[0x41, 0xb5]), utf8_or_latin1(&[0xb5]), utf8_or_latin1("é".as_bytes())), ("A\u{b5}".into(), "\u{b5}".into(), "é".into()));
         assert_eq!((text_json(b"a"), text_json(&[0xff])), (json!("a"), json!({"latin1": "\u{ff}"})));
     }
+
+    #[test]
+    fn base64_pads() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(&[0xff, 0xfe, 0xfd, 0xfc]), "//79/A==");
+    }
 }
 
 /// Bytes as base64 (RFC 4648 §4, with padding).
@@ -149,4 +174,49 @@ pub fn from_base64(s: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// Bytes as lowercase hexadecimal.
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// The bytes of hexadecimal (`hex`), a pair of digits that is none left out.
+pub fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len() / 2).filter_map(|k| u8::from_str_radix(&s[2 * k..2 * k + 2], 16).ok()).collect()
+}
+
+/// Text of a source, as source metadata has it (conventions §6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>,
+/// `infra::text::text_json`): its UTF-8, or its ISO 8859-1 characters.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Text {
+    Utf8(String),
+    Latin1 { latin1: String },
+}
+
+impl Text {
+    /// The text of bytes `b`, as `infra::text::text_json` writes it.
+    pub fn of(b: &[u8]) -> Text {
+        match std::str::from_utf8(b) {
+            Ok(s) => Text::Utf8(s.to_string()),
+            Err(_) => Text::Latin1 { latin1: crate::infra::text::latin1(b) },
+        }
+    }
+
+    /// Its characters, whichever form.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Text::Utf8(s) | Text::Latin1 { latin1: s } => s,
+        }
+    }
+
+    /// Its UTF-8, if it is UTF-8.
+    pub fn utf8(&self) -> Option<&str> {
+        match self {
+            Text::Utf8(s) => Some(s),
+            Text::Latin1 { .. } => None,
+        }
+    }
 }

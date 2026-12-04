@@ -15,9 +15,9 @@ use crate::error::Error;
 
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::infra::xml::{self, Ev, TagRef};
 use serde_json::{Map, Value as J, json};
 use std::collections::HashMap;
@@ -25,7 +25,6 @@ use description::File;
 
 mod describe;
 pub mod description;
-pub mod plan;
 mod stored;
 pub mod xlef;
 
@@ -703,8 +702,8 @@ impl Lif {
             }
             match b.image {
                 Some(k) => {
-                    let form = json!({"geometry": {"image": k}, "codec": {"endian": "little"}, "recipe": [["src", 0, null]]});
-                    self.ir.data(s, "data", NO_INDEX, 0, (b.data(), b.size), &form.to_string())?;
+                    let form = Form::whole(Some(json!({"image": k})), Some(json!({"endian": "little"})));
+                    self.ir.data(s, "data", NO_INDEX, 0, (b.data(), b.size), &form)?;
                 }
                 None => {
                     self.ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", b.size), 0, (b.data(), b.size), None)?;
@@ -732,7 +731,7 @@ impl Lif {
 
     /// The finished IR, with its images described (`stored.rs`), and the description, each image's
     /// with `declared_by`, the key of its stored array: the element of the XML that declares it, and
-    /// its index among the images that XML declares.
+    /// its index among the arrays that XML declares.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let stats = self.asked.stats();
         let crate::parsed::Parsed { mut ir, description: facts, .. } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, stats)?;
@@ -741,10 +740,11 @@ impl Lif {
             return Ok(crate::parsed::Parsed { ir, description: facts, stats });
         }
         let key = stored::declaring(&ir).ok_or_else(|| Error::internal("no element holds the XML of the images"))?;
-        // none of an image with no stored array, which refkv's plan rejects
-        let arrays: std::collections::HashSet<usize> = self.reached.iter().map(|r| r.0).collect();
-        for (k, im) in facts.images.iter_mut().enumerate() {
-            im.declared_by = arrays.contains(&k).then_some((key, k));
+        // none of an image with no stored array, which refkv's plan rejects: the arrays after it
+        // are numbered without it (spec/stored-array.md §2.1
+        // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#21-keys>)
+        for (a, (k, _)) in self.reached.iter().enumerate() {
+            facts.images[*k].declared_by = Some((key, a));
         }
         // the chunk map's limit, of the file (spec/stored-array.md §6
         // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
@@ -778,7 +778,18 @@ fn reached(im: &description::Image, block: usize, start: u64) -> Option<stored::
     }
     let mut offsets: Vec<u64> = channels.iter().map(|c| c.1).collect();
     offsets.sort_unstable();
-    Some(stored::Reached { dims, offsets, item: plan::item(resolution), block, start })
+    Some(stored::Reached { dims, offsets, item: item(resolution), block, start })
+}
+
+/// The bytes of a sample of `resolution` bits (formats/lif/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#31-data-types>).
+pub(crate) fn item(resolution: u64) -> u64 {
+    match resolution {
+        1..=8 => 1,
+        9..=16 => 2,
+        17..=32 => 4,
+        _ => 8,
+    }
 }
 
 /// An image element, as the description holds it (formats/lif/spec.md §2.3
@@ -832,59 +843,23 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head) || crate::formats::lif::xlef::detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Lif>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::lif::project(ir, description, &plan, url)
-    }
-    /// An input refkv's plan rejects (`plan::plan`), before the run is done.
-    fn admit(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
-        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Lif>(size)
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::lif::xlef::Xlef::new(ir, objects, keys)?))
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::SetDescription;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = description::SetDescription;
-    type Plan = plan::SetPlan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::SetPlan> {
-        plan::plan_set(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::lif::project_set(ir, description, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

@@ -12,15 +12,15 @@
 use crate::error::Error;
 
 use super::hdf5_nodes::{name_axes, node_name, nodes, Nodes};
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use super::{arr, contiguous, key, Copied, CopiedChunk};
 use crate::formats::hdf5::description::{Description, File, Store};
 use crate::parsed::AnyDescription;
-use crate::run::beside::{written_key, Written};
+use crate::parse::beside::{written_key, Written};
 use crate::formats::hdf5;
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, grid_chunks, Chunk, Chunking, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
@@ -381,7 +381,7 @@ fn external_parts(ranges: &[J], mut at: u64, mut left: u64) -> crate::error::Res
     Err(Error::internal("a chunk lies past its external files"))
 }
 
-/// The storage element of an array's store: the struct of its chunks, or its contiguous data.
+/// The storage element of a chunked array's store: the struct of its chunks.
 fn element(store: &J) -> crate::error::Res<u32> {
     store["element"].as_u64().map(|e| e as u32).ok_or_else(|| Error::internal(format!("the storage of the dataset at {} is not described", store["at"])))
 }
@@ -458,7 +458,6 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
             Some("external") => {
                 let Some((_, chunks)) = cut else { continue };
                 let ranges = arr(&store["ranges"]);
-                let total: u64 = ranges.iter().map(|r| n(&r[2])).sum();
                 count += chunks.len() as u64;
                 for (c, chunk) in chunks {
                     let Chunk::Ranges(parts) = chunk else { return Err(Error::internal("an external chunk is not a range")) };
@@ -469,7 +468,7 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
                             part => placed.push(part),
                         }
                     }
-                    refs.chunk(chunk_key(path, &c), n(&store["address"]), total, 0, Some(placed))?;
+                    refs.chunk(chunk_key(path, &c), placed)?;
                 }
             }
             Some("chunked") => {
@@ -494,7 +493,10 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
                         None if trim > 0 => Some(vec![Part::Src(start, length - trim)]),
                         None => None,
                     };
-                    refs.chunk(chunk_key(path, &coords), start, length, form, parts)?;
+                    match parts {
+                        Some(parts) => refs.chunk(chunk_key(path, &coords), parts)?,
+                        None => refs.element(chunk_key(path, &coords), start, length, form)?,
+                    }
                     count += 1;
                 }
             }
@@ -509,18 +511,15 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
                         _ => true,
                     });
                 }
-                let el = element(store)?;
-                let (start, length) = (ir.start[el as usize], ir.len[el as usize]);
-                let form = ir.form_id(el).ok_or_else(|| Error::internal("the data has no form"))?;
                 count += chunks.len() as u64;
                 if shape.is_empty() {
                     for (c, chunk) in chunks {
                         let Chunk::Ranges(parts) = chunk else { return Err(Error::internal("a scalar's chunk is not a range")) };
-                        refs.chunk(chunk_key(path, &c), start, length, form, Some(parts))?;
+                        refs.chunk(chunk_key(path, &c), parts)?;
                     }
                 } else {
                     let prefix = if path.is_empty() { "c/".to_string() } else { format!("{path}/c/") };
-                    contiguous::emit(&mut refs, chunks, (start, length, form), copied, &[&prefix], |c| c, &mut zeros)?;
+                    contiguous::emit(&mut refs, chunks, copied, &[&prefix], |c| c, &mut zeros)?;
                 }
             }
             Some("compact") => {
@@ -529,17 +528,16 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
                     continue;
                 }
                 let coords = vec![0u64; shape.len()];
-                refs.chunk(chunk_key(path, &coords), o, len, 0, Some(vec![Part::Src(o, len)]))?;
+                refs.chunk(chunk_key(path, &coords), vec![Part::Src(o, len)])?;
                 count += 1;
             }
             Some("strings") => {
                 let spans: Vec<(u64, u64)> = arr(&store["spans"]).chunks(2).map(|p| (n(&p[0]), n(&p[1]))).collect();
                 let Some((_, chunks)) = grid_chunks(0, &shape, STRING_ITEM, STRING_LIMIT, usize::MAX) else { continue };
-                let first = spans.iter().find(|s| s.1 > 0).map_or((0, 0), |s| *s);
                 for (c, chunk) in chunks {
                     let (k, m, pad) = run_of(&chunk, STRING_ITEM);
                     let parts = string_parts(&spans[k as usize..(k + m) as usize], pad);
-                    refs.chunk(chunk_key(path, &c), first.0, first.1, 0, Some(parts))?;
+                    refs.chunk(chunk_key(path, &c), parts)?;
                     count += 1;
                 }
             }
@@ -576,6 +574,46 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
 /// The projection of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_project(ir: &Ir, description: &Store, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
     project_store(ir, description, url)
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::hdf5::description::Store;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`), the plan of each file, are made
+    /// by `write` itself: a layout reads them as JSON (`hierarchy`).
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &crate::formats::hdf5::description::Store, _: &Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::hdf5::description::Store, url: &str, copied: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        store_project(ir, description, url, copied, chunking)
+    }
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
+    /// `write` itself: a layout reads them as JSON (`project::hdf5::hierarchy`).
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        project(ir, description, url, copied, chunking)
+    }
+    /// The summary holds the parser's `rounds`.
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, description, chunking)
+    }
 }
 
 #[cfg(test)]

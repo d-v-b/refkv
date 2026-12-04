@@ -17,15 +17,14 @@
 use crate::error::Error;
 
 pub mod description;
-pub mod plan;
 pub mod store;
 mod stored;
 
 use crate::infra::fed::{Fed, Overlap, uint};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans::{self, Asked};
+use crate::parse::sans::{self, Asked};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value as J};
 
@@ -262,7 +261,7 @@ impl Header {
             // its recipe alone: its type and shape are its header entry's, and an output's data
             // type and codec are its projection's (design/IR.md §2
             // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-            data[i] = Some(ir.data(parent, "tensors/", i as u64, 0, (8 + n + begin, end - begin), r#"{"recipe":[["src",0,null]]}"#)?);
+            data[i] = Some(ir.data(parent, "tensors/", i as u64, 0, (8 + n + begin, end - begin), &Form::bytes())?);
         }
         let description = self.describe(description::Elements { length, header, tensors: data.clone() });
         let mut reached = self.reached(r)?;
@@ -370,32 +369,13 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Safetensors>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::safetensors::project(ir, &planned, url, copied, chunking)
-    }
-    fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::safetensors::reads(&planned, chunking)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Safetensors>(size)
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(store::SafetensorsStore::new(ir, objects, keys)?))
 }
 
@@ -431,30 +411,13 @@ mod tests {
     }
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::StoreDescription;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = description::StoreDescription;
-    type Plan = plan::StorePlan;
-    fn plan(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::StorePlan> {
-        plan::plan_store(description, &crate::project::safetensors::listing(ir))
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, url: &str, _: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::safetensors::project_store(ir, &planned, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

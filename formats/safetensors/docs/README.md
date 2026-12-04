@@ -54,6 +54,15 @@ which the store keeps, says which shard holds each.
 [formats/safetensors/spec.md §7](../../../formats/safetensors/spec.md#7-what-the-layout-does-not-express)
 lists what the layout does not express.
 
+## Source metadata
+
+The root keeps the header's length, its `__metadata__` members, and every tensor (its name, `dtype`,
+shape, `data_offsets` and any other member of its entry), with its path or the reason it is not
+presented. A store of shards is one group ([safetensors §9](../spec.md#9-the-store-form)): each
+presented shard's group keeps that metadata, and the root keeps every shard's key with its path or
+reason, each index's agreement with the headers, and each configuration as written. The format's
+document says it in full ([safetensors §5](../spec.md#5-source-metadata)).
+
 ## Reading the data types
 
 zarr-python has no `bfloat16`, `float8`, `float6` or `float4` types and no `packbits` codec.

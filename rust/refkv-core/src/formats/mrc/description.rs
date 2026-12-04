@@ -13,7 +13,7 @@ use serde_json::Value as J;
 #[derive(Clone, Debug, Serialize)]
 pub struct Description {
     pub byte_order: &'static str,
-    /// the header's fields, as source metadata (`project::header_json`)
+    /// the header's fields, as source metadata (`infra::record::header_json`)
     pub header: J,
     pub data: Data,
     pub elements: Elements,

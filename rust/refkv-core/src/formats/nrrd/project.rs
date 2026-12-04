@@ -12,15 +12,17 @@
 use crate::error::Error;
 
 use super::{contiguous, image_axes, key, translation, Copied};
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
-use crate::formats::nrrd::CHUNK_BYTES;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
 
+/// The most bytes of a chunk of the image (formats/nrrd/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), as NIfTI's.
+const CHUNK_BYTES: u64 = 1 << 17;
 /// The most channels given display windows, as NIfTI's (formats/nrrd/spec.md §4.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#44-channels>).
 const MAX_CHANNELS: u64 = 64;
@@ -192,14 +194,20 @@ pub fn plan(a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     Ok(Plan { header_axes, axes, shape, stored, data_type, grid, chunks })
 }
 
+/// The edge chunks the projection copies (§8.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>), by virtual offset, in
+/// the data's object.
+pub fn reads(ir: &Ir, description: &Description, plan: &Plan) -> crate::error::Res<Vec<(u64, u64)>> {
+    contiguous::object_reads(ir, description.elements.data_file, &plan.chunks)
+}
+
 /// The output of the input `description` describes, as `plan` cuts it; `copied` holds the edge
-/// chunks the store run read for it, by their (offset, length) in the data's object.
+/// chunks the store run read for it, by the (virtual offset, length) `reads` gave.
 pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let a = description;
     let Plan { header_axes: nrrd_axes, axes, shape, stored, data_type, grid, chunks } = plan;
     let (item, encoding) = (a.item, a.encoding.as_str());
     let endian = a.endian.unwrap_or("little");
-    let (start, length) = (a.data.offset, a.data.bytes);
     let data_key = a.data_key.clone();
     let size_of = |x: &str| nrrd_axes.iter().position(|y| *y == x).map(|i| a.sizes[i]);
     let pos = |x: &str| stored.iter().position(|s| *s == x).unwrap_or(0);
@@ -253,6 +261,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     // ranges of the data's object, an edge chunk's padding a range of the zero data source, or
     // copied with it
     let count = chunks.len();
+    let base = contiguous::object_base(ir, a.elements.data_file)?;
     let mut zeros = contiguous::Zeros::of(&chunks);
     let mut refs = Refs::new(ir, out);
     for (coords, chunk) in chunks {
@@ -264,10 +273,10 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
                     Part::Src(o, len) => Part::Obj(data_key.clone(), o, len),
                     other => other,
                 }).collect();
-                refs.chunk(k, start, length, 0, Some(parts))?;
+                refs.chunk(k, parts)?;
             }
             Chunk::Copy(o, len, pad) => {
-                let mut b = copied.get(&(o, len)).ok_or_else(|| Error::internal("a copied chunk's bytes were not read"))?.clone();
+                let mut b = copied.get(&(base + o, len)).ok_or_else(|| Error::internal("a copied chunk's bytes were not read"))?.clone();
                 b.resize(b.len() + pad as usize, 0);
                 refs.out.bytes(&k, b);
             }
@@ -284,4 +293,38 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
         "dataFile": data_key, "chunkShape": chunk_shape, "chunks": count, "orientation": applied, "translation": tr.is_some(),
     });
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    /// never made: the file run is refused (`Profile::parser`)
+    type Description = Description;
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &Copied, _chunking: &Chunking) -> crate::error::Res<Out> {
+        Err(Error::rejected("a NRRD input is zarrified as a store run"))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, description, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
 }

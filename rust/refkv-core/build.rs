@@ -3,25 +3,29 @@
 //! root, and at the sdist's; tools/profiles.py validates it),
 //! so that adding a format adds its own files and edits no shared list:
 //!
-//! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile, from its
-//!   directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
+//! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile but a layout,
+//!   from its directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
 //! - `projections.rs`, included by src/project/mod.rs: `pub mod <m>` for every profile with a
-//!   projection module, src/formats/<m>/project.rs;
+//!   projection module, src/formats/<m>/project.rs, which every profile that a run reads has;
 //! - `formats.rs`, included by src/run/mod.rs: `Format`, one variant per file profile (kind `file` or
-//!   `both`), each with its module's `Profile`, the format (`crate::formats::File`), and
-//!   `Convention`, refkv's convention of it (`crate::layouts::Convention`), and the order in which
-//!   a file's first bytes are tested (the registry's `sniff`, ties by name);
+//!   `both`), each with its module's `Profile`, the format (`crate::formats::File`), and its
+//!   projection's `Convention`, refkv's convention of it (`crate::layouts::Convention`), and the
+//!   order in which a file's first bytes are tested (the registry's `sniff`, ties by name);
 //! - `store_formats.rs`, included by src/run/store.rs: `StoreFormat`, one variant per profile with a
-//!   `store_run`, each with its module's `Store`, the format (`crate::formats::Store`), and
-//!   `StoreConvention`, refkv's convention of it (`crate::layouts::Convention`), and `StoreFormat::CHOSEN`, the keys that
-//!   choose a store's format (the registry's `store_run.root_keys`), in their precedence order,
-//!   which the hosts' `choose_profile` reads;
-//! - `layouts.rs`, included by src/layouts/mod.rs: `BESIDE`, each layout of the registry (kind
-//!   `layout`), its module's `Layout` (`crate::layouts::Beside`), by name;
+//!   `store_run`, each with its module's `Store`, the format (`crate::formats::Store`), and its
+//!   projection's `StoreConvention`, refkv's convention of it (`crate::layouts::Convention`), and
+//!   `StoreFormat::CHOSEN`, the keys that choose a store's format (the registry's
+//!   `store_run.root_keys`), in their precedence order, which the hosts' `choose_profile` reads;
+//! - `layouts.rs`, included by src/layouts/mod.rs: `pub mod <m>` for each layout of the registry
+//!   (kind `layout`), from src/formats/<m>/mod.rs, and `BESIDE`, each one's `Layout`
+//!   (`crate::layouts::Beside`), by name;
 //! - `refinements.rs`, included by src/formats/mod.rs: for each container (a profile some profile's
-//!   `chosen_by` names) whose module has the hooks its refinements fill, src/formats/<c>/refine.rs,
-//!   the table of its refinements, by name, each its module's `Refinement`, and `chosen_by`, the
+//!   `chosen_by` names), the table of its refinements, by name, each its module's `Refinement`,
+//!   which fills the hooks of the container's src/formats/<c>/refine.rs, and `chosen_by`, the
 //!   container of a profile;
+//! - `layers.rs`, included by src/project/mod.rs: for each container whose src/formats/<c>/layer.rs
+//!   says what a refinement adds to refkv's convention, the table of its refinements, by name, each
+//!   its projection's `Refinement`;
 //! - `registry.rs`, included by src/out.rs: the registry's entries, by name;
 //! - `schemas.rs`, included by src/rules.rs: the source models, src/formats/<m>/schema.json, by the
 //!   profile's name;
@@ -131,20 +135,56 @@ fn store_formats(all: &[Entry]) -> String {
     for (e, _) in &runs {
         writeln!(text, "            StoreFormat::{} => &crate::formats::{}::Store,", e.variant(), e.module()).unwrap();
     }
-    text.push_str("        }\n    }\n\n    /// refkv's convention of the format: its module's `StoreConvention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
+    text.push_str("        }\n    }\n\n    /// refkv's convention of the format: its projection's `StoreConvention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
     for (e, _) in &runs {
-        writeln!(text, "            StoreFormat::{} => &crate::formats::{}::StoreConvention,", e.variant(), e.module()).unwrap();
+        writeln!(text, "            StoreFormat::{} => &crate::project::{}::StoreConvention,", e.variant(), e.module()).unwrap();
     }
     text.push_str("        }\n    }\n}\n\n// each format's convention reads the description its parser gives\n");
     for (e, _) in &runs {
         let m = e.module();
-        writeln!(text, "const _: () = crate::formats::same_store_description::<crate::formats::{m}::Store, crate::formats::{m}::StoreConvention>();").unwrap();
+        writeln!(text, "const _: () = crate::layouts::same_store_description::<crate::formats::{m}::Store, crate::project::{m}::StoreConvention>();").unwrap();
     }
     text
 }
 
-/// `refinements.rs`: for each container `<c>` whose module has src/formats/<c>/refine.rs, which
-/// defines the trait `Refine`, the static `<C>` (the container's module name in upper case): its
+/// `layers.rs`: for each container `<c>` with src/formats/<c>/layer.rs (a module of its projection,
+/// which defines the trait `Refine` of what a refinement adds to refkv's convention), the static `<C>`
+/// (the container's module name in upper case): its refinements, by name, each with its projection's
+/// `Refinement`, which implements that trait. Each must have a projection, src/formats/<m>/project.rs.
+fn layers(all: &[Entry], src: &Path) -> String {
+    let mut text = String::new();
+    let mut containers: Vec<&str> = all.iter().filter_map(|e| e.chosen_by.as_deref()).collect();
+    containers.sort();
+    containers.dedup();
+    for c in containers {
+        let container = all.iter().find(|e| e.name == c).unwrap_or_else(|| panic!("chosen_by names no profile {c}"));
+        let m = container.module();
+        if !src.join("formats").join(&m).join("layer.rs").is_file() {
+            continue;
+        }
+        writeln!(
+            text,
+            "\n/// What the refinements of {} (the profiles whose `chosen_by` is `{c}`) add to refkv's convention, by name.\npub static {}: &[(&str, &dyn crate::project::{m}::layer::Refine)] = &[",
+            container.title,
+            m.to_uppercase()
+        )
+        .unwrap();
+        for e in all.iter().filter(|e| e.chosen_by.as_deref() == Some(c)) {
+            let r = e.module();
+            assert!(
+                src.join("formats").join(&r).join("project.rs").is_file(),
+                "the profile {} refines {c}, whose convention its projection adds to (src/formats/{m}/layer.rs), and has no src/formats/{r}/project.rs",
+                e.name
+            );
+            writeln!(text, "    ({:?}, &crate::project::{r}::Refinement),", e.name).unwrap();
+        }
+        text.push_str("];\n");
+    }
+    text
+}
+
+/// `refinements.rs`: for each container `<c>`, whose module must have src/formats/<c>/refine.rs,
+/// which defines the trait `Refine`, the static `<C>` (the container's module name in upper case): its
 /// refinements (the profiles whose `chosen_by` is `<c>`), by name, each with its module's
 /// `Refinement`, which implements that trait; and `chosen_by`, every profile's container.
 fn refinements(all: &[Entry], src: &Path) -> String {
@@ -165,9 +205,10 @@ fn refinements(all: &[Entry], src: &Path) -> String {
     for c in containers {
         let container = all.iter().find(|e| e.name == c).unwrap_or_else(|| panic!("chosen_by names no profile {c}"));
         let m = container.module();
-        if !src.join("formats").join(&m).join("refine.rs").is_file() {
-            continue;
-        }
+        assert!(
+            src.join("formats").join(&m).join("refine.rs").is_file(),
+            "the profile {c} chooses others (`chosen_by`), and its module has no src/formats/{m}/refine.rs"
+        );
         writeln!(
             text,
             "\n/// The refinements of {} (the profiles whose `chosen_by` is `{c}`), by name.\npub static {}: &[(&str, &dyn crate::formats::{m}::Refine)] = &[",
@@ -255,10 +296,16 @@ fn main() {
         let m = e.module();
         let file = src.join("formats").join(&m).join("mod.rs");
         assert!(file.is_file(), "the profile {} has no module src/formats/{m}/mod.rs", e.name);
-        writeln!(modules, "#[path = {}]\npub mod {m};", lit(&file)).unwrap();
+        // a layout is no format: it is mounted under crate::layouts (`layouts.rs`)
+        if e.kind != "layout" {
+            writeln!(modules, "#[path = {}]\npub mod {m};", lit(&file)).unwrap();
+        }
         let projection = src.join("formats").join(&m).join("project.rs");
         if projection.is_file() {
             writeln!(projections, "#[path = {}]\npub mod {m};", lit(&projection)).unwrap();
+        } else {
+            let written = e.kind == "file" || e.kind == "both" || e.store_run.is_some();
+            assert!(!written, "the profile {} has no projection src/formats/{m}/project.rs, which holds refkv's convention of it", e.name);
         }
     }
 
@@ -285,9 +332,9 @@ fn main() {
     for e in &files {
         writeln!(formats, "            Format::{} => &crate::formats::{}::Profile,", e.variant(), e.module()).unwrap();
     }
-    formats.push_str("        }\n    }\n\n    /// refkv's convention of the format: its module's `Convention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
+    formats.push_str("        }\n    }\n\n    /// refkv's convention of the format: its projection's `Convention`.\n    pub fn convention(self) -> &'static dyn crate::layouts::AnyConvention {\n        match self {\n");
     for e in &files {
-        writeln!(formats, "            Format::{} => &crate::formats::{}::Convention,", e.variant(), e.module()).unwrap();
+        writeln!(formats, "            Format::{} => &crate::project::{}::Convention,", e.variant(), e.module()).unwrap();
     }
     formats.push_str("        }\n    }\n\n    /// Whether the format's input, a file, is zarrified by a store run rather than a file\n    /// run (a file run of it only rejects, so a host hands it to its store run): the registry's\n    /// `store_run` form \"always\".\n    pub fn store_run(self) -> bool {\n        matches!(self, ");
     let always: Vec<String> = files.iter().filter(|e| e.store_run.as_ref().is_some_and(|r| r.form == "always")).map(|e| format!("Format::{}", e.variant())).collect();
@@ -295,19 +342,24 @@ fn main() {
     formats.push_str(")\n    }\n}\n\n// each format's convention reads the description its parser gives\n");
     for e in &files {
         let m = e.module();
-        writeln!(formats, "const _: () = crate::formats::same_description::<crate::formats::{m}::Profile, crate::formats::{m}::Convention>();").unwrap();
+        writeln!(formats, "const _: () = crate::layouts::same_description::<crate::formats::{m}::Profile, crate::project::{m}::Convention>();").unwrap();
     }
 
-    let mut layouts = String::from(
+    let mut layouts = String::new();
+    for e in all.iter().filter(|e| e.kind == "layout") {
+        writeln!(layouts, "#[path = {}]\npub mod {};", lit(&src.join("formats").join(e.module()).join("mod.rs")), e.module()).unwrap();
+    }
+    layouts.push_str(
         "/// Each layout of the registry (kind `layout`), written beside refkv's convention: its\n\
          /// module's `Layout`, by name. Generated by build.rs from the registry (formats/<name>/profile.json).\n\
          pub static BESIDE: &[&dyn Beside] = &[",
     );
-    layouts.push_str(&all.iter().filter(|e| e.kind == "layout").map(|e| format!("&crate::formats::{}::Layout", e.module())).collect::<Vec<_>>().join(", "));
+    layouts.push_str(&all.iter().filter(|e| e.kind == "layout").map(|e| format!("&{}::Layout", e.module())).collect::<Vec<_>>().join(", "));
     layouts.push_str("];\n");
 
     let store_formats = store_formats(&all);
     let refinements = refinements(&all, &src);
+    let layers = layers(&all, &src);
 
     let mut registry = String::from("/// The registry's entries (formats/<name>/profile.json), by name.\nstatic REGISTRY_TEXT: &[&str] = &[\n");
     for e in &all {
@@ -328,7 +380,7 @@ fn main() {
 
     let mut generated = vec![("modules.rs".to_string(), modules), ("projections.rs".into(), projections), ("formats.rs".into(), formats),
                              ("store_formats.rs".into(), store_formats), ("layouts.rs".into(), layouts),
-                             ("refinements.rs".into(), refinements),
+                             ("refinements.rs".into(), refinements), ("layers.rs".into(), layers),
                              ("registry.rs".into(), registry), ("schemas.rs".into(), schema)];
     generated.extend(rejects(&root.join("../..")));
     // a table removed: its file goes, so that no test reads its cases

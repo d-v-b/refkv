@@ -71,10 +71,11 @@ macro_rules! reject {
 }
 pub(crate) use reject;
 
-/// The TIFF parser's IR and description of a file, and refkv's plan of it (`tiff::plan::plan`),
-/// of the profile the parser found: Err with the parser's rejection, or the plan's.
+/// The TIFF parser's IR and description of a file, and refkv's plan of it, of the profile the
+/// parser chose (TIFF's `plan_tiff`, or a refinement's `plan`): Err with the parser's rejection,
+/// or the plan's. The plan's JSON names the profile (`profile`) of a refinement's.
 pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
-    use refkv_core::run::step::Step;
+    use refkv_core::parse::step::Step;
     let mut p = refkv_core::formats::tiff::Tiff::new(data.len() as u64);
     loop {
         match p.step()? {
@@ -87,10 +88,21 @@ pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, ser
             Step::Done => break,
         }
     }
-    let profile = if p.ndpi { "ndpi" } else if p.qptiff { "qptiff" } else { "tiff" };
+    let profile = refkv_core::Parser::chosen(&p).unwrap_or("tiff");
     let parsed = p.finish()?;
-    let plan = refkv_core::formats::tiff::plan::plan(profile, &parsed.description)?;
-    let plan = serde_json::to_value(&plan).map_err(refkv_core::error::Error::internal)?;
+    let json = |v: Result<serde_json::Value, serde_json::Error>| v.map_err(refkv_core::error::Error::internal);
+    // a refinement's plan's JSON is its plan's, after its profile's name
+    let tagged = |plan: serde_json::Value| {
+        let mut m = serde_json::Map::from_iter([("profile".to_string(), serde_json::json!(profile))]);
+        m.extend(plan.as_object().cloned().unwrap_or_default());
+        serde_json::Value::Object(m)
+    };
+    let d = &parsed.description;
+    let plan = match profile {
+        "ndpi" => tagged(json(serde_json::to_value(refkv_core::project::ndpi::plan::plan(d)?))?),
+        "qptiff" => tagged(json(serde_json::to_value(refkv_core::project::qptiff::plan::plan(d)?))?),
+        _ => json(serde_json::to_value(refkv_core::project::tiff::plan::plan_tiff(d)?))?,
+    };
     let (ir, description) = parsed.erase().into_json()?;
     Ok((ir, description, plan))
 }

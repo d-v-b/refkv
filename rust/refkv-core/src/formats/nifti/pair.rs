@@ -3,7 +3,7 @@
 //! file run finds by its magic and starts over as a store run (`Step::Beside`).
 //!
 //! Rounds: the header file's first 552 bytes; the rest of it, when it has more, as the mirror holds it; the probe
-//! for the image file; and the edge chunks the projection copies. The IR is a store's: the header file held,
+//! for the image file. The IR is a store's: the header file held,
 //! with the single file's `header`, `extender` and `extensions/<i>`, and the image file described in place,
 //! with `voxels`. The checks are the single file's, but that the voxel offset may be 0 and bounds the image file.
 //! The voxels are described as the single file's are (spec/stored-array.md §7
@@ -15,7 +15,7 @@ use crate::error::Error;
 use crate::ir::*;
 use crate::formats::nifti::{chain_values, check_header, detect_pair, stored};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::nifti::description::{Description, Elements};
 use serde_json::json;
 use std::collections::HashMap;
@@ -28,7 +28,6 @@ enum Phase {
     Head,
     Whole,
     Probed,
-    Copies,
     Done,
 }
 
@@ -46,10 +45,6 @@ pub struct NiftiPair {
     /// the sizes of the header's dimensions, in its order, and the bits of a voxel
     dims: Vec<u64>,
     bits: u64,
-    /// how the projection cuts the voxels, which gives the edge chunks it copies
-    chunking: crate::out::Chunking,
-    copies: Vec<(u64, u64)>,
-    copied: Vec<(u64, u64, Vec<u8>)>,
     got: HashMap<(usize, u64), Vec<u8>>,
     /// the keys the listing ignored, which the description carries (`StoreParser::ignored`)
     ignored: Vec<String>,
@@ -67,9 +62,8 @@ fn image_key(key: &str) -> Option<String> {
 }
 
 impl NiftiPair {
-    /// The listing's IR, its objects' elements and keys: one key, the header file; the projection
-    /// cuts the voxels as `chunking` says.
-    pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: crate::out::Chunking) -> Res<NiftiPair> {
+    /// The listing's IR, its objects' elements and keys: one key, the header file.
+    pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<NiftiPair> {
         if keys.len() != 1 || keys[0].0.contains('/') {
             return Err(Error::rejected(format!("a NIfTI pair's run starts from the header file alone, not {} objects", keys.len())));
         }
@@ -85,9 +79,6 @@ impl NiftiPair {
             total: 0,
             dims: Vec::new(),
             bits: 0,
-            chunking,
-            copies: Vec::new(),
-            copied: Vec::new(),
             got: HashMap::new(),
             ignored: Vec::new(),
         })
@@ -108,7 +99,7 @@ impl NiftiPair {
         Ok(())
     }
 
-    /// The image file's checks, and the edge chunks to copy.
+    /// The image file's checks.
     fn check_image(&mut self) -> Res<()> {
         let key = self.keys[0].0.clone();
         let image = image_key(&key).ok_or_else(|| Error::internal("a header file of no image file"))?;
@@ -122,16 +113,12 @@ impl NiftiPair {
                 ("size", num(size as f64)),
                 ("total_shown", text(&self.total.to_string())),
             ]),
-        )?;
-        let h = crate::formats::nifti::header(&self.head, self.version);
-        self.copies = crate::project::nifti::copy_ranges(&h, self.vox, &self.chunking)?;
-        Ok(())
+        )
     }
 
     /// The IR (formats/nifti/spec.md §7.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), and the
-    /// pair's description (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>);
-    /// the edge chunks the run read go to the projection through `StoreParser::copied`.
+    /// pair's description (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>).
     fn emit(&mut self) -> Res<Description> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let (header_file, image_file) = (self.elems[0], self.elems[1]);
@@ -166,9 +153,9 @@ impl NiftiPair {
         // its type as the header's `datatype` code gives it, not an output's data type, which is
         // its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": spec["samples"]}, "codec": {"endian": endian},
-                          "recipe": [["src", 0, null]]});
-        let voxels = ir.data(image_file, "voxels", NO_INDEX, 0, (self.vox, self.total), &form.to_string())?;
+        let geometry = json!({"datatype": h.get("datatype").i(), "samples": spec["samples"]});
+        let form = Form::whole(Some(geometry), Some(json!({"endian": endian})));
+        let voxels = ir.data(image_file, "voxels", NO_INDEX, 0, (self.vox, self.total), &form)?;
         let after = self.vox + self.total;
         if image_size > after {
             ir.add(GAP, image_file, "gaps/", after, "", 0, Some((after, image_size - after)))?;
@@ -186,7 +173,6 @@ impl NiftiPair {
         description.data_key = Some(self.keys[1].0.clone());
         description.ignored = std::mem::take(&mut self.ignored);
         self.ir = Some(ir);
-        // the edge chunks the run read for the projection are apart (`StoreParser::copied`)
         Ok(description)
     }
 }
@@ -216,16 +202,6 @@ impl StoreParser for NiftiPair {
                 }
                 Phase::Probed => {
                     self.check_image()?;
-                    self.phase = Phase::Copies;
-                    if !self.copies.is_empty() {
-                        return Ok(StoreStep::Read(self.copies.iter().map(|&(o, n)| (1, o, n)).collect()));
-                    }
-                }
-                Phase::Copies => {
-                    for (o, n) in std::mem::take(&mut self.copies) {
-                        let b = self.got.remove(&(1, o)).ok_or_else(|| Error::internal("a copied chunk was not read"))?;
-                        self.copied.push((o, n, b));
-                    }
                     self.phase = Phase::Done;
                 }
                 Phase::Done => return Ok(StoreStep::Done),
@@ -252,13 +228,6 @@ impl StoreParser for NiftiPair {
         self.keys.push((key.to_string(), size));
         self.elems.push(e);
         Ok(Some(e))
-    }
-
-    /// The edge chunks the projection copies (formats/nifti/spec.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>),
-    /// each by its (offset, length) in the image file.
-    fn copied(&mut self) -> crate::project::Copied {
-        std::mem::take(&mut self.copied).into_iter().map(|(o, n, b)| ((o, n), b)).collect()
     }
 
     fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {

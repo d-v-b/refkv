@@ -34,7 +34,8 @@ fn planned(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_jso
 /// `frames`; its sample count as `count`, its first sample's element as `first`, and a video or
 /// audio track's key as `declared_by`.
 fn with_plan(description: &Description) -> refkv_core::error::Res<serde_json::Value> {
-    use refkv_core::project::mp4::{plan, Coding};
+    use refkv_core::formats::mp4::coding::Coding;
+    use refkv_core::project::mp4::plan;
     let p = plan(description, &Default::default())?;
     let tracks: Vec<serde_json::Value> = description.tracks.iter().zip(&p.tracks)
         .map(|(t, f)| {
@@ -151,7 +152,7 @@ fn a_motion_jpeg_track_reads_its_first_sample_s_frame_header() {
         let media = mdat as u64 + GROWN as u64..moov as u64 + GROWN as u64;
         let mut parser = Mp4::new(data.len() as u64);
         let mut reads = Vec::new();
-        while let refkv_core::run::step::Step::Read(ranges) = parser.step().unwrap() {
+        while let refkv_core::parse::step::Step::Read(ranges) = parser.step().unwrap() {
             for (o, n) in ranges {
                 if media.contains(&o) && n != 16 {
                     reads.push(n);
@@ -206,7 +207,7 @@ fn a_fragment_takes_one_read() {
     }
     let mut parser = Mp4::new(data.len() as u64);
     let mut reads = 0;
-    while let refkv_core::run::step::Step::Read(ranges) = parser.step().unwrap() {
+    while let refkv_core::parse::step::Step::Read(ranges) = parser.step().unwrap() {
         for (o, n) in ranges {
             reads += 1;
             parser.feed(o, data[o as usize..(o + n) as usize].to_vec());

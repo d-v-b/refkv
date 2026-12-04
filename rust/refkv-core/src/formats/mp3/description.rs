@@ -3,6 +3,7 @@
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 
+use crate::infra::id3::Id3v2;
 use serde::Serialize;
 use serde_json::Value as J;
 
@@ -46,15 +47,6 @@ pub struct Info {
     pub encoder: J,
     pub delay: J,
     pub padding: J,
-}
-
-/// An ID3v2 tag's header: its version, flags and size, and whether a footer follows it.
-#[derive(Clone, Debug, Serialize)]
-pub struct Id3v2 {
-    pub version: [u8; 2],
-    pub flags: u8,
-    pub size: u64,
-    pub footer: bool,
 }
 
 /// An APE tag's version, size and item count.

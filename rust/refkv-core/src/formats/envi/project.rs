@@ -11,13 +11,13 @@
 
 use crate::error::Error;
 
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use super::{key, n};
 use crate::formats::envi::description::Description;
 use crate::formats::envi::stored_axes;
 use crate::ir::Ir;
 use crate::out::{array_json, bytes_codec, gzip_codecs, image_ome, root_json, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The image's axes, and the ENVI axis each is.
@@ -35,8 +35,6 @@ pub struct Image {
     pub data_type: &'static str,
     pub interleave: String,
     pub compression: &'static str,
-    /// the data's (start, length) in the data file
-    pub data_range: (u64, u64),
     /// the root's source metadata (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#51-the-root>)
     pub own: J,
     /// the array's document, `0/zarr.json` (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>),
@@ -122,7 +120,7 @@ pub fn image(d: &Description) -> crate::error::Res<Image> {
     own.insert("data_file".into(), json!(data_key));
     let header_key = d.header_file.key.clone();
     Ok(Image {
-        shape, chunk_shape, data_type, interleave: interleave.to_string(), compression, data_range: (start, length),
+        shape, chunk_shape, data_type, interleave: interleave.to_string(), compression,
         own: J::Object(own), array, chunks, header_key, data_key,
     })
 }
@@ -136,10 +134,9 @@ pub fn project(ir: &Ir, img: &Image, url: &str) -> crate::error::Res<Out> {
     out.json("zarr.json", &root_json(ome, "envi", &object_url(url, &img.header_key), Some(img.own.clone())));
     out.json("0/zarr.json", &img.array);
 
-    let (start, length) = img.data_range;
     let mut refs = Refs::new(ir, out);
     for (coords, (offset, len)) in &img.chunks {
-        refs.chunk(key("0/c/", *coords), start, length, 0, Some(vec![Part::Obj(img.data_key.clone(), *offset, *len)]))?;
+        refs.chunk(key("0/c/", *coords), vec![Part::Obj(img.data_key.clone(), *offset, *len)])?;
     }
     let mut out = refs.out;
     for k in out.entries.iter().map(|e| &e.0).chain(out.refs.iter().map(|r| &r.0)) {
@@ -152,4 +149,35 @@ pub fn project(ir: &Ir, img: &Image, url: &str) -> crate::error::Res<Out> {
         "chunkShape": img.chunk_shape, "chunks": img.chunks.len(),
     });
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    /// never made: the file run is refused (`Profile::parser`)
+    type Description = Description;
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        Err(Error::rejected("an ENVI input is zarrified as a store run"))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Image;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        image(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let image = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &image, url)
+    }
 }

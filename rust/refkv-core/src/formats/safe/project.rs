@@ -16,7 +16,8 @@ use crate::error::Error;
 use crate::formats::safe::description::{Description, Form};
 use crate::out::{array_json, convention, declare_array, group_doc, payload_size, root_property, transpose_codec, Out, Part, CONVENTION_KEY, MAX_PAYLOAD};
 use crate::formats::safe::jp2;
-use crate::formats::safe::product::{band_metadata, multiscales_cmo, proj_cmo, root_metadata, spatial_cmo, wkt2};
+use crate::formats::safe::product::{band_metadata, multiscales_cmo, root_metadata, wkt2};
+use crate::project::geo::{proj_cmo, spatial_cmo};
 use std::collections::HashSet;
 use serde_json::{json, Map, Value as J};
 
@@ -222,4 +223,35 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
     }
     out.summary = summary;
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(plan(description))
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(description, &plan, url)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(plan(description))
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(description, &plan, url)
+    }
 }

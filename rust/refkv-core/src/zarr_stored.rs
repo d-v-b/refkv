@@ -6,16 +6,19 @@
 //! `transpose` codecs); the bits of one element its data type gives; its chunk grid, under
 //! `full` (a Zarr chunk past an axis's end is stored whole); its codecs as the IR's chain,
 //! a codec the IR's list has no name for kept as `source` with the document's own id and
-//! configuration; and the bytes of one element its fill value gives. The parsers (`formats/zarr2/`,
-//! `formats/zarr3/`) find the chunks, by these chunk keys, and add the descriptions.
+//! configuration; and the bytes of one element its fill value gives. The parsers
+//! (`src/formats/zarr2/`, `src/formats/zarr3/`) find the chunks, by these chunk keys, and add the
+//! descriptions.
 //!
 //! Nothing here decides an output: no data type is named, no fill value written, and a document
 //! the Zarr profiles refuse is described as far as it reads.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Run, StoredArray};
 use crate::infra::json::Jv;
+use crate::infra::text::base64;
 use crate::formats::npy::header::{self, Lit};
-use crate::project::store::canonical_index;
+use crate::stored_type::{Logical, Order, StoredType};
+use crate::infra::text::canonical_index;
 use serde_json::{json, Value as J};
 
 const MAX_SAFE: i64 = 9007199254740991;
@@ -112,6 +115,7 @@ impl Layout {
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         };
         if let Some(s) = &self.storage {
             let axes = match &self.order {
@@ -149,19 +153,6 @@ impl Described {
             }
         }
     }
-}
-
-/// The bytes as a base64 string (RFC 4648 §4, with padding).
-fn base64(b: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
-    for c in b.chunks(3) {
-        let n = c.iter().enumerate().fold(0u32, |n, (i, &x)| n | u32::from(x) << (16 - 8 * i));
-        for i in 0..4 {
-            out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
-    out
 }
 
 /// A list of integers from `lo` to 2^53 − 1.
@@ -276,31 +267,31 @@ fn zarr2_fill(z: &Jv, descr: &Lit, item: u64) -> Option<Vec<u8>> {
     let v = z.get("fill_value").filter(|v| **v != Jv::Null)?;
     let item = item as usize;
     let t = header::dtype(crate::rules::of("npy"), descr).ok()?;
-    let little = t.little.unwrap_or(true);
-    let name = t.zarr.as_str().or(t.zarr["name"].as_str()).unwrap_or("").to_string();
+    let little = t.order().is_none_or(|o| o == Order::Little);
     let padded = |b: Vec<u8>| (b.len() <= item).then(|| {
         let mut b = b;
         b.resize(item, 0);
         b
     });
-    match name.as_str() {
-        _ if t.trailing.is_some() || name == "struct" => padded(crate::infra::text::from_base64(v.as_str()?)?),
-        "bool" => bool_bytes(v),
-        "fixed_length_utf32" => {
+    match &t {
+        StoredType::Struct { .. } | StoredType::Bytes { .. } | StoredType::Logical { logical: Logical::String { encoding: None, .. }, .. } => {
+            padded(crate::infra::text::from_base64(v.as_str()?)?)
+        }
+        StoredType::Logical { logical: Logical::Bool, .. } => bool_bytes(v),
+        StoredType::Logical { logical: Logical::String { .. }, .. } => {
             let s = match v {
                 Jv::Str(s) if s.lone.is_empty() => &s.text,
                 _ => return None,
             };
             padded(s.chars().flat_map(|c| ordered(u32::from(c).to_le_bytes().to_vec(), little)).collect())
         }
-        "numpy.datetime64" | "numpy.timedelta64" => match v {
+        StoredType::Logical { logical: Logical::Instant { .. } | Logical::Duration { .. }, .. } => match v {
             _ if v.as_str() == Some("NaT") => Some(ordered(i64::MIN.to_le_bytes().to_vec(), little)),
             _ => int_bytes(v, true, 8, little),
         },
-        n if n.starts_with("int") => int_bytes(v, true, item, little),
-        n if n.starts_with("uint") => int_bytes(v, false, item, little),
-        n if n.starts_with("float") => float_bytes(v, item, little, false),
-        n if n.starts_with("complex") => {
+        StoredType::Int { signed, .. } => int_bytes(v, *signed, item, little),
+        StoredType::Float { .. } => float_bytes(v, item, little, false),
+        StoredType::Logical { logical: Logical::Complex, .. } => {
             let (re, im) = match v.items() {
                 Some([re, im]) => (re, im),
                 Some(_) => return None,
@@ -695,15 +686,6 @@ mod tests {
         assert_eq!(int_bytes(&Jv::Int("256".into()), false, 1, true), None);
         assert_eq!(int_bytes(&Jv::Float(7.0), false, 2, false), Some(vec![0, 7]));
         assert_eq!(int_bytes(&Jv::Float(7.5), false, 2, false), None);
-    }
-
-    #[test]
-    fn base64_pads() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(&[0xff, 0xfe, 0xfd, 0xfc]), "//79/A==");
     }
 
     #[test]

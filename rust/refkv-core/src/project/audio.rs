@@ -5,7 +5,7 @@
 
 use crate::ir::Ir;
 use crate::out::stream_parts;
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 
 /// The first frame of the lead-in of an MP3 chunk that starts at frame `a`: none for the first
 /// chunk; else the two frames before the chunk, and before them the fewest frames whose main
@@ -25,12 +25,12 @@ pub fn reservoir_lead(a: usize, reservoir: u64, main: impl Fn(usize) -> u64) -> 
 }
 
 /// The chunks `{path}/c/{q}/0` of the `count` frames that are the IR's elements `first`,
-/// `first + 1`, ... (of the form `form`), `per` frames a chunk of `spf` samples each: chunk q the
-/// frames from its lead-in `lead(a)` to its last (the bytes between frames, which are no frame,
-/// left out: a decoder resyncs on them), the lead-in's samples dropped and frame j's at
-/// (j − a) · `spf`, charged as its first frame a. Returns the count of chunks.
+/// `first + 1`, ..., `per` frames a chunk of `spf` samples each: chunk q the frames from its
+/// lead-in `lead(a)` to its last (the bytes between frames, which are no frame, left out: a decoder
+/// resyncs on them), the lead-in's samples dropped and frame j's at (j − a) · `spf`. Returns the
+/// count of chunks.
 #[allow(clippy::too_many_arguments)]
-pub fn chunks(refs: &mut Refs, ir: &Ir, path: &str, first: usize, count: usize, per: usize, spf: u64, form: u32,
+pub fn chunks(refs: &mut Refs, ir: &Ir, path: &str, first: usize, count: usize, per: usize, spf: u64,
               lead: impl Fn(usize) -> usize) -> crate::error::Res<usize> {
     let frame = |j: usize| (ir.start[first + j], ir.len[first + j]);
     let chunks = count.div_ceil(per);
@@ -43,8 +43,7 @@ pub fn chunks(refs: &mut Refs, ir: &Ir, path: &str, first: usize, count: usize, 
                 (o, len, if j < a { -1 } else { ((j - a) as u64 * spf) as i64 })
             })
             .collect();
-        let (o, len) = frame(a);
-        refs.chunk(format!("{path}/c/{q}/0"), o, len, form, Some(stream_parts(&units)))?;
+        refs.chunk(format!("{path}/c/{q}/0"), stream_parts(&units))?;
     }
     Ok(chunks)
 }

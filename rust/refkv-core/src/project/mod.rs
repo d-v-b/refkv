@@ -9,14 +9,17 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>, and ND2's root
 //! source metadata of §5.1
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). A
-//! projection checks nothing (the parser checked the schema)
-//! and reads nothing (the IR holds what it needs).
+//! projection's checks are refkv's convention's (its plan's, by the profile's rules), and it
+//! reads nothing (the IR holds what it needs).
 
 use crate::error::Error;
 
 mod audio;
 mod contiguous;
+pub mod data_type;
+pub mod geo;
 pub mod hdf5_nodes;
+pub mod refs;
 pub mod store;
 pub mod zarr2_nodes;
 pub mod zarr3_nodes;
@@ -27,13 +30,18 @@ mod window;
 // Every profile's projection (src/formats/<m>/project.rs), by the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 
-use crate::infra::fed::uint;
+/// What the refinements of a container add to refkv's convention of it, where its `layer.rs` says
+/// (build.rs): each refinement's projection's `Refinement`, by name, so that the container's
+/// projection imports no refinement.
+pub mod refinements {
+    include!(concat!(env!("OUT_DIR"), "/layers.rs"));
+}
+
 use crate::ir::Ir;
-use crate::out::Out;
+use crate::layouts::{AnyConvention, Origin};
+use crate::out::{Chunking, Out};
 use crate::parsed::AnyDescription;
-use crate::infra::record::{Header, Num, width};
-use crate::infra::text::text_json;
-use serde_json::{Map, Value as J};
+use serde_json::Value as J;
 use std::fmt::Write;
 
 /// The bytes of the source's ranges a projection copies into the archive, by (offset, length).
@@ -44,48 +52,42 @@ pub type Copied = std::collections::HashMap<(u64, u64), Vec<u8>>;
 /// and length, and the padding's length.
 pub type CopiedChunk = (String, u64, u64, u64);
 
-/// The source's ranges the OME image of `profile` (`tiff`, `qptiff`, `ndpi` or `ims`, `ome_image`)
-/// samples for its `omero` windows, which a host reads before it asks for the image; none of an
-/// image across files, whose store run read them, and none of an NDPI's or an IMS input's. An
-/// error where refkv's plan rejects the input.
-pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
-    match profile {
-        "ims" => Ok(Vec::new()),
-        "qptiff" => qptiff::reads(ir, &crate::formats::tiff::plan::plan_qptiff(description.get()?)?),
-        "ndpi" => crate::formats::tiff::plan::plan_ndpi(description.get()?).map(|_| Vec::new()),
-        _ => tiff::ome_reads(ir, description),
+/// The source's ranges the OME image of what `origin` read (`ome_image`) samples for its `omero`
+/// windows, which a host reads before it asks for the image: those refkv's convention of the format
+/// reads (`Convention::reads`), none of a store run's, which the run read. An error where the
+/// convention refuses the input.
+pub fn ome_image_reads(origin: Origin, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
+    let convention = with_ome_image(origin)?;
+    convention.admit(ir, description, &Chunking::default())?;
+    match origin {
+        Origin::File(_) => convention.reads(ir, description, &Chunking::default()),
+        Origin::Store(_) => Ok(Vec::new()),
     }
 }
 
-/// The OME-Zarr 0.5 image refkv's convention writes at the root of a TIFF, QPTIFF, NDPI or IMS
-/// input (formats/tiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
-/// formats/qptiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>,
-/// formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>,
-/// formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>),
-/// as refkv's own output presents it but for the IR mirror; of the TIFF family, made from the
-/// parser's description through refkv's plan (`tiff::plan::plan`). Its nodes: the root group, with
+/// refkv's convention of the format, which gives an OME image apart (`Convention::gives_ome_image`).
+fn with_ome_image(origin: Origin) -> crate::error::Res<&'static dyn AnyConvention> {
+    Some(origin.convention()).filter(|c| c.gives_ome_image()).ok_or_else(|| Error::internal(format!("no OME image of a {} input", origin.name())))
+}
+
+/// The OME-Zarr 0.5 image refkv's convention writes at the root of an input of a format whose
+/// convention gives one apart (`Convention::gives_ome_image`, each format's own spec's section on its
+/// image), as refkv's own output presents it but for the IR mirror: the convention's hierarchy
+/// (`Convention::write`) of the parser's description. Its nodes: the root group, with
 /// its attributes without refkv's declarations and its source metadata (`own`), then each level's
 /// array, by path; and its documents and chunks, the arrays sharded as the plan asks
 /// (`shard::apply_all`, ranges joined across inner chunks unless `checksums`). `copied` holds the
 /// bytes of the ranges `ome_image_reads` gives. The root's document is declared for the URL `""`; a
 /// caller declares it again for its own.
-pub fn ome_image(profile: &str, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
-    // each profile's projection takes the description as its own type
-    let mut out = match profile {
-        "ims" => ims::project(ir, description.get()?, "")?,
-        "ndpi" => ndpi::project(ir, &crate::formats::tiff::plan::plan_ndpi(description.get()?)?, "")?,
-        "qptiff" => qptiff::project(ir, &crate::formats::tiff::plan::plan_qptiff(description.get()?)?, "", copied)?,
-        // a file run's description, or a store run's of an image across files
-        "tiff" => tiff::ome_project(ir, description, "", copied)?,
-        other => return Err(Error::internal(format!("no OME image of a {other} input"))),
-    };
+pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
+    let mut out = with_ome_image(origin)?.write(ir, description, "", copied, &Chunking::default())?;
     crate::run::shard::apply_all(&mut out, !checksums)?;
     let mut nodes = Vec::new();
     for (key, bytes) in &out.entries {
         let Some(path) = key.strip_suffix("zarr.json").map(|p| p.trim_end_matches('/')) else { continue };
         let doc: J = serde_json::from_slice(bytes).map_err(crate::error::Error::internal)?;
         let mut attributes = doc["attributes"].as_object().cloned().unwrap_or_default();
-        let own = attributes.remove(crate::out::CONVENTION_KEY).and_then(|v| v.get(profile).cloned()).unwrap_or(J::Null);
+        let own = attributes.remove(crate::out::CONVENTION_KEY).and_then(|v| v.get(origin.name()).cloned()).unwrap_or(J::Null);
         attributes.remove("zarr_conventions");
         let mut node = serde_json::json!({"path": path, "attributes": attributes, "own": own});
         if doc["node_type"] == "array" {
@@ -100,73 +102,7 @@ pub fn ome_image(profile: &str, ir: &Ir, description: &dyn AnyDescription, copie
 
 // ---- reading the descriptions and plans (JSON)
 
-/// A fixed-size character field: its bytes up to the first NUL, as a text value
-/// (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// UTF-8 if valid, else {"latin1": ...}.
-pub(crate) fn json_text(b: &[u8]) -> J {
-    text_json(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())])
-}
-
-/// Opaque bytes as a source metadata member (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// their base64 encoding.
-fn base64(b: &[u8]) -> String {
-    crate::infra::text::base64(b)
-}
-
-/// A float header value as the source metadata writes it (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
-/// a number, "NaN", "Infinity" or "-Infinity", or {"bits": hex} (its IEEE 754 bits, most
-/// significant first, as 2 * `width` lowercase hexadecimal digits) for a negative zero or
-/// a NaN other than the canonical one, whose bits a JSON number or "NaN" does not keep.
-pub(crate) fn float_json(bits: u64, width: usize, v: f64) -> J {
-    let canonical = if width == 4 { 0x7fc0_0000 } else { 0x7ff8_0000_0000_0000 };
-    if (v == 0.0 && v.is_sign_negative()) || (v.is_nan() && bits != canonical) {
-        serde_json::json!({"bits": format!("{bits:0w$x}", w = 2 * width)})
-    } else if v.is_nan() {
-        J::String("NaN".into())
-    } else if v.is_infinite() {
-        J::String(if v > 0.0 { "Infinity".into() } else { "-Infinity".into() })
-    } else {
-        serde_json::json!(v)
-    }
-}
-
 /// A count or index of a description or plan (an integer, or a number written as a float).
-/// A header value as the root's source metadata writes it (formats/mrc/spec.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>,
-/// formats/nifti/spec.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>): an
-/// integer exactly, whatever its magnitude; a float as a number, "NaN", "Infinity" or
-/// "-Infinity", or {"bits": hex} for a negative zero or a NaN other than the canonical one.
-fn header_value(h: &Header, at: usize, kind: &str) -> J {
-    match h.number(at, kind) {
-        Num::Int(v) => J::from(v),
-        Num::Float(v) => {
-            let w = width(kind);
-            float_json(uint(h.raw, at, w, h.little), w, v)
-        }
-    }
-}
-
-/// Every field of a header, in its table's order: `header` of the root's source metadata
-/// (texts as text, opaque bytes as base64, labels as a list of texts).
-pub(crate) fn header_json(h: &Header) -> J {
-    let mut out = Map::new();
-    for &(name, at, kind, count) in h.fields {
-        let v = match kind {
-            "c" => json_text(h.bytes(name)),
-            "b" => J::from(base64(h.bytes(name))),
-            "l" => J::Array(h.bytes(name).chunks(80).map(json_text).collect()),
-            _ if count == 1 => header_value(h, at, kind),
-            _ => J::Array((0..count).map(|k| header_value(h, at + k * width(kind), kind)).collect()),
-        };
-        out.insert(name.into(), v);
-    }
-    J::Object(out)
-}
-
 fn n(v: &J) -> u64 {
     v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)).unwrap_or(0)
 }

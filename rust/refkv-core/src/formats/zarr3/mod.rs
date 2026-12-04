@@ -13,7 +13,7 @@
 //!   records, central directory and the local header and data of each object that is not empty.
 //!
 //! Both find the candidates (the directories with a `zarr.json`), read every candidate's
-//! `zarr.json` in one batch, and classify them from the root down ([`classify`]): a node's
+//! `zarr.json` in one batch, and classify them from the root down ([`nodes::walk`]): a node's
 //! document is checked by the source model schema (`src/formats/zarr3/schema.json`), a node below an array
 //! or a node left out is not a node, and a node that fails below the root is left out and
 //! recorded. What the projection writes of a node is its own `zarr.json`, its attributes in place
@@ -25,10 +25,9 @@ use crate::error::Error;
 
 use crate::ir::{Ir, Res, NO_INDEX};
 use crate::infra::json::{self, Jv};
-use crate::run::step::Step;
-use crate::project::zarr3_nodes::classify;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::array::Row;
 use crate::zarr_stored::Layout;
 use crate::infra::zip::{self, DEFLATE_FORM};
@@ -36,11 +35,9 @@ use description::{Candidate, Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub mod description;
+pub mod nodes;
 
 pub const PROFILE: &str = "zarr3";
-/// The group the mirror and the other objects go in (formats/zarr3/spec.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#5-other-objects>).
-pub const SOURCE_GROUP: &str = "refkv_source";
 /// The rejection of a store, listed or zipped, whose root has no node.
 const NOT_ZARR: &str = "not a Zarr v3 store: the root has no zarr.json";
 
@@ -125,11 +122,10 @@ fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::R
 }
 
 /// The documents the IR holds, by node, with their top-level members' extents: those of the
-/// candidates the profile's classification reaches (`project/zarr3_nodes.rs`), so that the
-/// mirror follows it; none where the classification rejects the store, which the projection
-/// then rejects.
+/// candidates the walk of the store's nodes reaches ([`nodes::walk`]); none where it rejects the
+/// store, which the projection then rejects.
 fn held(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> BTreeMap<String, Vec<(String, u64, u64)>> {
-    classify(cands, docs).map(|c| c.held).unwrap_or_default()
+    nodes::walk(cands, docs, |_, _, _| {}).map(|w| w.held).unwrap_or_default()
 }
 
 /// The arrays a store's documents declare (spec/stored-array.md §7
@@ -278,7 +274,7 @@ impl StoreParser for Zarr3Store {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> Res<Box<dyn StoreParser>> {
+pub fn store_parser(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Box<dyn StoreParser>> {
     Ok(Box::new(Zarr3Store::new(ir, objects, keys)?))
 }
 
@@ -606,7 +602,7 @@ impl Zarr3Zip {
             let held = if key == "zarr.json" { Some("") } else { key.strip_suffix("/zarr.json") }.filter(|p| held.contains_key(*p));
             let doc = held.and_then(|p| self.docs.get(p)).and_then(|r| r.as_ref().ok());
             let data = match doc {
-                Some(_) if e.method == 8 => Some(ir.derived(s, "data", 0, (e.ds, e.cs), DEFLATE_FORM)?),
+                Some(_) if e.method == 8 => Some(ir.derived(s, "data", 0, (e.ds, e.cs), &DEFLATE_FORM)?),
                 Some(b) => Some(ir.value(s, "data", NO_INDEX, &format!("ascii[{}]", e.us), 0, (e.ds, e.us), Some(b))?),
                 None if e.method == 0 => Some(ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", e.us), 0, (e.ds, e.us), None)?),
                 None if e.cs > 0 => Some(ir.value(s, "data", NO_INDEX, &format!("bytes[{}]", e.cs), 0, (e.ds, e.cs), None)?),
@@ -646,8 +642,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         is_zipped(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Zarr3Zip>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Zarr3Zip>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
@@ -655,45 +651,13 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::zarr3_nodes::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::zarr3_nodes::hierarchy(description)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::zarr3::project(ir, &plan, url)
-    }
-}
-
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = Description;
-    type Plan = crate::project::zarr3_nodes::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::zarr3_nodes::hierarchy(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::zarr3::project(ir, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

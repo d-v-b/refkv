@@ -20,7 +20,7 @@ use crate::infra::fed::{Fed, Overlap};
 use crate::ir::{Ir, Res};
 use crate::infra::json;
 use crate::rules::{self, Rules};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use super::description::{self as described, Document, StoreDescription};
 use std::collections::{BTreeSet, HashMap};
 

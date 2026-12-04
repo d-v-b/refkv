@@ -203,6 +203,9 @@ The machinery that made eleven formats agree across two implementations:
 
 ## 7. Proposal: the conventions' source metadata
 
+This table is a historical proposal: it misses formats, and is not extended to new ones.
+What a format's convention keeps is in its document's section on source metadata.
+
 From [§1](#1-three-kinds-of-information), [§4](#4-numeric-metadata-as-arrays) and [§5](#5-metadata-that-scales-with-the-data):
 
 | format | root `S` (small, file-level) | metadata node `S` | arrays |

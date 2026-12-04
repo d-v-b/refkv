@@ -82,7 +82,7 @@ pub fn call(name: &str, p: &J) -> R<J> {
             let rules = rules::of("npy");
             let header = crate::formats::npy::header::parse(text(p, "header")?, rules.limit("max_rank") as usize)
                 .map_or_else(|e| bad(format!("not an NPY header: {e}")), Ok)?;
-            let t = crate::formats::npy::header::dtype(rules, &header.descr).map_err(|e| Refused::NoCodec(e.to_string()))?;
+            let t = crate::formats::npy::header::dtype(rules, &header.descr).and_then(|t| crate::project::data_type::of(&t)).map_err(|e| Refused::NoCodec(e.to_string()))?;
             Ok(json!({
                 "data_type": t.zarr, "fill_value": t.fill, "item_size": t.item, "trailing": t.trailing,
                 "endian": t.little.map(|l| if l { "little" } else { "big" }),

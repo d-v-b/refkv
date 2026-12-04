@@ -6,8 +6,8 @@
 //! listing's keys alone, which is what makes a volume of a billion chunks a few hundred
 //! thousand references. Each scale is read into a [`Scale`], or a reason it is not presented
 //! (the roles `scale` and `sharding`, and the rules of [`read_scale`]), which the projection
-//! (`formats/precomputed/project.rs`) calls. Beside the IR, the parser returns a description of the store
-//! (formats/precomputed/spec.md §11.4
+//! (`src/formats/precomputed/project.rs`) calls. Beside the IR, the parser returns a description of
+//! the store (formats/precomputed/spec.md §11.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#114-the-description>):
 //! `info` as parsed, from which the projection makes the hierarchy.
 
@@ -17,7 +17,7 @@ use crate::expr::V;
 use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Doc, Jv};
 use crate::rules::{self, num, text, Vars};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use description::Description;
 
 pub mod description;
@@ -304,34 +304,17 @@ impl StoreParser for Precomputed {
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Precomputed::new(ir, objects, keys)))
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = Description;
-    type Plan = crate::project::precomputed::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::precomputed::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::precomputed::project(ir, plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

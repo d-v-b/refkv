@@ -7,7 +7,7 @@
 use super::walk::{Recorded, Visit};
 use super::{le, parse_dataspace, parse_datatype, parse_filters, ravel, ExternalSlot, Filter, Header, Layout, Msg, H5};
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Sparse, StoredArray};
-use crate::run::beside::{written_key, Written};
+use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, Res};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, HashMap};
@@ -266,6 +266,14 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             ),
         };
         let size = (size > 0 && size <= u64::MAX / 8).then_some(size);
+        // the elements' stored type: of the datatype the reader read (a committed one's, as
+        // `datatype_place` gives), or, of a dataset it did not read, of its own message
+        let stored_type = match ds {
+            Some(_) => h5.datatype(&h).ok().and_then(|(d, _)| super::types::parse(&d).ok()),
+            None => one(&h, super::DATATYPE).filter(|(_, m)| m.flags & 2 == 0).and_then(|(_, m)| super::types::parse(&m.data).ok()),
+        }
+        .filter(|d| size == Some(d.size))
+        .and_then(|d| super::types::stored_type(&d));
         let (fill, undecoded) = fill_of(em.rec, base, &h, size);
         let mut a = StoredArray {
             element: em.structs[i],
@@ -278,6 +286,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type,
         };
         let Some(ds) = ds.filter(|_| size.is_some()) else {
             arrays.push(a);

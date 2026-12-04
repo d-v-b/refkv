@@ -555,6 +555,7 @@ def rejected_projects() -> dict[str, dict[str, bytes]]:
     # names that the steps of a written name reject
     add("outside", lambda name, _, __: {f"{name}.xlef": experiment(name, (written("../Solo.xlif"), uid("Solo")))})
     add("drive", lambda name, _, __: {f"{name}.xlef": experiment(name, (written("C:/Solo.xlif"), uid("Solo")))})
+    add("nul", lambda name, _, __: {f"{name}.xlef": experiment(name, (written("./So\0lo.xlif"), uid("Solo")))})
     add("absent", lambda name, d, _: {f"{name}.xlef": experiment(name, (written(f"./{d}/Solo.xlif"), uid("Solo")))})
     add("absent_lof", lambda name, d, im: {**named(name, d, im), f"{d}/Solo.lof": b""})
     out["absent_lof"].pop("_edge_reject_lif_xlef_absent_lof_/Solo.lof")
@@ -645,6 +646,14 @@ def rejected() -> dict[str, bytes]:
         "duplicate_block": Lif("x.lif", [Img("plane", "xy", {"x": 4, "y": 3})],
                                extra=[("MemBlock_1", bytes(12))]).build(),
         "shared_block": swap(pair(), 'MemoryBlockID="MemBlock_2"', block_id),
+        # an image with no stored array before one that has one
+        "first_not_integer": Lif("s.lif", [Img("a", "xy", {"x": 4, "y": 3},
+                                               dim_attrs={"y": {"NumberOfElements": "three"}}),
+                                           Img("b", "xy", {"x": 4, "y": 3})]).build(),
+        "first_no_memory": swap(pair(), block_id, 'MemoryBlockId="MemBlock_1"'),
+        "first_missing_block": swap(pair(), block_id, 'MemoryBlockID="MemBlock_9"'),
+        "middle_shared_block": swap(Lif("t.lif", [Img(n, "xy", {"x": 4, "y": 3}) for n in "abc"]),
+                                    'MemoryBlockID="MemBlock_2"', block_id),
         "short_block": plane(dim_attrs={"y": {"NumberOfElements": 4}}).build(),
         "data_type": plane(channel_attrs={0: {"DataType": 2}}).build(),
         "resolution_0": plane(channel_attrs={0: {"Resolution": 0}}).build(),

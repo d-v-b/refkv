@@ -17,10 +17,10 @@
 
 use crate::error::Error;
 
-use crate::formats::hdf5::types::{float_json, int_of};
-use crate::formats::hdf5::{Acc, Fail, Src, R};
-use crate::ir::{Ir, NO_INDEX};
-use crate::run::step::Step;
+use crate::infra::number::{float_json, int_of};
+use crate::infra::replay::{bad, Acc, Fail, Src, R};
+use crate::ir::{Form, Ir, NO_INDEX};
+use crate::parse::step::Step;
 use crate::rules::{self, Rules};
 use crate::infra::text::text_json;
 use serde_json::Value as J;
@@ -75,10 +75,6 @@ const FIRST: u64 = 1 << 16;
 /// when a writer spaced them with the headers between (MODIS's, of 16 descriptors each, every
 /// kilobyte or so).
 const BLOCK_HINT: u64 = 1 << 16;
-
-fn bad<T>(m: impl Into<String>) -> R<T> {
-    Err(Fail::Bad(crate::error::Error::Rejected(m.into())))
-}
 
 /// A big-endian reader of a structure's bytes: each read None past their end.
 struct Rd<'a> {
@@ -229,7 +225,7 @@ pub fn numeric(code: u8) -> Option<(&'static str, u64, bool)> {
 pub fn number_json(code: u8, b: &[u8], big: bool) -> J {
     match code {
         5 | 6 => float_json(b, big),
-        _ => crate::out::int_json(int_of(b, big, matches!(code, 20 | 22 | 24 | 26))),
+        _ => crate::infra::number::int_json(int_of(b, big, matches!(code, 20 | 22 | 24 | 26))),
     }
 }
 
@@ -263,7 +259,7 @@ pub struct Hdf4 {
     size: u64,
     src: Src,
     rules: &'static Rules,
-    asked: crate::run::sans::Asked,
+    asked: crate::parse::sans::Asked,
     started: bool,
     found: Option<Found>,
     /// the description of the file (`describe`)
@@ -989,11 +985,11 @@ impl Hdf4 {
                 };
                 el[i] = Some(ir.value(els, &name, d.rf as u64, &ty, 0, (d.off, d.len), Some(get(d.off, d.len)?))?);
             } else {
-                el[i] = Some(ir.data(els, &name, d.rf as u64, 0, (d.off, d.len), r#"{"recipe":[["src",0,null]]}"#)?);
+                el[i] = Some(ir.data(els, &name, d.rf as u64, 0, (d.off, d.len), &Form::bytes())?);
             }
         }
         let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;
-        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::run::sans::finish(true, ir, description, self.asked.stats())?;
+        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::parse::sans::finish(true, ir, description, self.asked.stats())?;
         let (arrays, chains, map) = stored::described(&found.descs, &found.dds, &el)?;
         // each dataset's stored array, by the element that keys it, its Vgroup's ref
         let key_of: HashMap<u64, u32> = arrays.iter().map(|a| (ir.nidx[a.element as usize], a.element)).collect();
@@ -1016,27 +1012,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.starts_with(&MAGIC)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Hdf4>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = crate::project::hdf4::Plan;
-    fn plan(&self, _: &Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::hdf4::plan(description)
-    }
-    fn write(&self, ir: &Ir, description: &description::Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::hdf4::project(ir, &plan, url)
-    }
-    /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
-        &[crate::parsed::Count::Rounds]
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Hdf4>(size)
     }
 }
 

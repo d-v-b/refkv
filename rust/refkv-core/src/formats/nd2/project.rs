@@ -4,14 +4,18 @@
 //! of §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>) from
 //! a valid IR: the IR holds what it needs.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
-use super::{along, image_axes, json_text};
+use super::{along, image_axes};
+use crate::infra::text::json_text;
 use crate::formats::nd2::description::{Chunk, Description};
-use crate::formats::nd2::plan::Plan;
+use crate::project::nd2::plan::Plan;
 use crate::infra::fed::Word;
 use crate::ir::{source_text, Ir, NO_INDEX, STRUCT};
-use crate::formats::nd2::lv::{base64, well_formed};
+use crate::formats::nd2::lv::well_formed;
+use crate::infra::text::base64;
 use crate::infra::text::{is_decimal, utf8_or_latin1};
 use crate::out::{array_json, bioformats2raw, bytes_codec, full_window, group_json, image_ome, omero_channel, omero_json, payload_size, transpose_codec, Out, Part, MAX_PAYLOAD};
 use crate::ir::types::{self, Ty, Val};
@@ -26,7 +30,8 @@ const MAX_ROOT_TOTAL: usize = 1 << 16;
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
 const TAGS: [&str; 2] = ["utf16", "float"];
 
-use crate::out::{int_json, int_text, js_string_size, json_size};
+use crate::infra::json::{js_string_size, json_size};
+use crate::infra::number::{int_json, int_text};
 
 // ---- values as JSON (formats/nd2/spec.md §5.1
 // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
@@ -408,6 +413,21 @@ pub fn project(ir: &Ir, description: &Description, p: &Plan, url: &str) -> crate
     out.summary = json!({"sizes": sizes, "dataType": data_type, "compressed": compressed, "paddedRows": wb != row,
                          "rowBlock": h, "positions": p.positions, "frames": json!(p.frames), "missing": missing, "channels": p.labels});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::nd2::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::nd2::plan::Plan> {
+        crate::project::nd2::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
 }
 
 #[cfg(test)]

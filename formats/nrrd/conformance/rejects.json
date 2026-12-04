@@ -42,6 +42,11 @@
       "message": "the data file \"image.raw\" does not exist"
     },
     {
+      "test": "reject_detached_nul",
+      "input": "nrrd_reject_detached_nul.nhdr",
+      "message": "the data file \"ima\u0000ge.raw\" is not a path below the header's directory"
+    },
+    {
       "test": "reject_detached_parent",
       "input": "nrrd_reject_detached_parent.nhdr",
       "message": "the data file \"../image.raw\" is not a path below the header's directory"

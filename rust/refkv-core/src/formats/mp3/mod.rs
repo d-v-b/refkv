@@ -15,13 +15,14 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use serde_json::{json, Value as J};
 
 pub mod description;
-use description::{Ape, Description, Elements, Id3v2, Info};
+use crate::infra::id3::{id3v1_json, Id3v2, ID3V1_TYPE, ID3V2_HEADER_TYPE};
+use description::{Ape, Description, Elements, Info};
 
 /// The versions by their header bits, and the layers by theirs (1 is Layer III).
 pub const VERSIONS: [&str; 4] = ["MPEG-2.5", "reserved", "MPEG-2", "MPEG-1"];
@@ -229,27 +230,6 @@ fn differs(s: &Head, h: &Head) -> (&'static str, String, String) {
     }
 }
 
-/// The ID3v1 tag's fields (formats/mp3/spec.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#51-the-root>), its 128 bytes `b`:
-/// each text field up to its first NUL, as a text value, an ID3v1.1 tag's track number, and the
-/// genre byte.
-pub fn id3v1_json(b: &[u8]) -> J {
-    let text = |r: std::ops::Range<usize>| crate::project::json_text(&b[r]);
-    json!({
-        "title": text(3..33), "artist": text(33..63), "album": text(63..93), "year": text(93..97),
-        "comment": text(97..127),
-        // ID3v1.1: a NUL at byte 125 makes byte 126 the track number
-        "track": if b[125] == 0 && b[126] != 0 { json!(b[126]) } else { J::Null },
-        "genre": b[127],
-    })
-}
-
-/// The ID3v1 tag as one record type (design/IR.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types>).
-pub const ID3V1_TYPE: &str = "{tag:ascii[3],title:cstr[30],artist:cstr[30],album:cstr[30],year:ascii[4],comment:cstr[30],genre:u1}";
-/// An ID3v2 tag's 10-byte header as one record type.
-pub const ID3V2_HEADER_TYPE: &str = "{id:ascii[3],version:u1[2],flags:u1,size:u1[4]}";
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
     Start,
@@ -416,12 +396,8 @@ impl Mp3 {
         let frames_struct = self.ir.struct_(0, "frames", NO_INDEX, 0, Some((first_o, span)))?;
         // no data type: what a decoder makes of the samples is an output's decision (conventions
         // design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({
-            "geometry": {"samples": s.samples(), "channels": s.channels()},
-            "codec": {"name": "mp3", "version": VERSIONS[s.version as usize], "sample_rate": s.rate()},
-            "recipe": [["src", 0, null]],
-        })
-        .to_string();
+        let codec = json!({"name": "mp3", "version": VERSIONS[s.version as usize], "sample_rate": s.rate()});
+        let form = Form::whole(Some(json!({"samples": s.samples(), "channels": s.channels()})), Some(codec));
         let mut first = 0u32;
         let mut main = Vec::with_capacity(frames.len());
         let mut used = 0u64;
@@ -477,27 +453,12 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Mp3>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Mp3>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
         false
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::mp3::Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::mp3::plan(description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::mp3::project(ir, description, &plan, url)
     }
 }
 

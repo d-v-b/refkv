@@ -16,7 +16,7 @@ use crate::ir::Ir;
 use crate::formats::netcdf3::description::{Attribute, Description, Text};
 use crate::formats::netcdf3::{named, Ty};
 use crate::out::{bytes_codec, declare, declared_group, grid_chunks, Chunk, Chunking, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde::Serialize;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashSet};
@@ -35,9 +35,9 @@ fn type_of(name: &str) -> Option<Ty> {
     named(name)
 }
 
-/// The bytes of an attribute's hexadecimal (`hdf5::file::hex`, which the parser writes it with).
+/// The bytes of an attribute's hexadecimal (`infra::text::hex`, which the parser writes it with).
 fn unhex(a: &Attribute) -> Vec<u8> {
-    crate::formats::hdf5::file::unhex(a.data.as_deref().unwrap_or(""))
+    crate::infra::text::unhex(a.data.as_deref().unwrap_or(""))
 }
 
 /// A type's Zarr data type (formats/netcdf3/spec.md §3.1
@@ -102,19 +102,19 @@ fn node_name(name: &Text) -> Result<String, &'static str> {
 fn fill_attribute(a: &Attribute, var: &Ty) -> Option<J> {
     let t = type_of(a.ty).filter(|t| a.count == 1 && t.name != "NC_CHAR" && var.name != "NC_CHAR")?;
     let raw = unhex(a);
-    let int = |signed| crate::formats::hdf5::types::int_of(&raw, true, signed);
+    let int = |signed| crate::infra::number::int_of(&raw, true, signed);
     let x = if t.float {
         if t.bytes == 4 { f32::from_bits(int(false) as u32) as f64 } else { f64::from_bits(int(false) as u64) }
     } else if var.float {
         int(t.signed) as f64
     } else {
-        return Some(crate::out::int_json(int(t.signed)));
+        return Some(crate::infra::number::int_json(int(t.signed)));
     };
     if var.float {
         return Some(json!(crate::infra::text::base64(&x.to_le_bytes())));
     }
     // a float `_FillValue` of an integer variable: the integer it is, where it is one
-    (x.is_finite() && x.fract() == 0.0 && x.abs() < 2f64.powi(63)).then(|| crate::out::int_json(x as i128))
+    (x.is_finite() && x.fract() == 0.0 && x.abs() < 2f64.powi(63)).then(|| crate::infra::number::int_json(x as i128))
 }
 
 /// A node's attributes as presented, each one's type, and the reasons for those not presented
@@ -405,7 +405,7 @@ fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
                     });
                 }
                 count += chunks.len() as u64;
-                contiguous::emit(&mut refs, chunks, (0, 0, 0), copied, &[&p], |c| c, &mut zeros)?;
+                contiguous::emit(&mut refs, chunks, copied, &[&p], |c| c, &mut zeros)?;
             }
             None => {
                 let (offset, stride, length, records) = match a.store {
@@ -416,7 +416,7 @@ fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
                 for r in 0..records {
                     let at = r.checked_mul(stride).and_then(|o| o.checked_add(offset)).ok_or_else(|| Error::internal("a record past 2^64 bytes"))?;
                     let coords = std::iter::once(r).chain(shape.iter().skip(1).map(|_| 0));
-                    refs.chunk(key(&p, coords), 0, 0, 0, Some(vec![Part::Src(at, length)]))?;
+                    refs.chunk(key(&p, coords), vec![Part::Src(at, length)])?;
                     count += 1;
                 }
             }
@@ -426,6 +426,29 @@ fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
     summary["chunk_entries"] = json!(count);
     out.summary = summary;
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url, copied, chunking)
+    }
+    /// The summary holds the parser's `rounds`.
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        reads(&plan, chunking)
+    }
 }
 
 #[cfg(test)]

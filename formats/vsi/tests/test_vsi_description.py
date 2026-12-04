@@ -413,8 +413,8 @@ def test_a_slides_description_is_what_tifffile_and_the_spec_read(path):
 
 @pytest.mark.parametrize("path", [p for p in FILES if p.name not in BIOFORMATS_CANNOT], ids=lambda p: p.name)
 def test_a_slides_description_is_what_bioformats_reads(path):
-    if not bioformats_process.available():
-        pytest.skip("Bio-Formats is not available (bioio-bioformats needs a JVM and Maven)")
+    if why := bioformats_process.unavailable():
+        pytest.skip(f"Bio-Formats is not available: {why}")
     said, _ = compared(path, True)
     assert said == ()
 

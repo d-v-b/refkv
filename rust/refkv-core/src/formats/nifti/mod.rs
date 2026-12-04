@@ -29,10 +29,10 @@ pub mod pair;
 use crate::infra::fed::{Fed, Word};
 use crate::infra::gz;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::infra::record::{Field, Header, Num};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use description::{Description, Elements, Extension, Gzip, Voxels};
 use serde_json::json;
 
@@ -342,10 +342,9 @@ impl Nifti {
             // its type as the header's `datatype` code gives it, not an output's data type, which is
             // its projection's (design/IR.md §2
             // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-            let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples},
-                              "codec": {"encoding": "gzip", "endian": endian, "skip": vox},
-                              "recipe": [["src", 0, null]]});
-            let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (0, self.size), &form.to_string())?;
+            let geometry = json!({"datatype": h.get("datatype").i(), "samples": samples});
+            let form = Form::whole(Some(geometry), Some(json!({"encoding": "gzip", "endian": endian, "skip": vox})));
+            let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (0, self.size), &form)?;
             let extender = got[length as usize..length as usize + 4].to_vec();
             let extensions = if extender[0] != 0 { extensions_in(got, length as usize + 4, vox, h.little) } else { Vec::new() };
             // `declared_by`, the key of the voxels' description: the stream, which holds the header
@@ -362,9 +361,9 @@ impl Nifti {
         // its type as the header's `datatype` code gives it, not an output's data type, which is
         // its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples}, "codec": {"endian": endian},
-                          "recipe": [["src", 0, null]]});
-        let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (vox, total as u64), &form.to_string())?;
+        let geometry = json!({"datatype": h.get("datatype").i(), "samples": samples});
+        let form = Form::whole(Some(geometry), Some(json!({"endian": endian})));
+        let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (vox, total as u64), &form)?;
         // the extensions are found once the chain is read (`finish`)
         let elements = Elements::File { header, extender, voxels, extensions: Vec::new() };
         let description = describe(&h, version, Some(&ext), (vox, total as u64), elements, None);
@@ -432,7 +431,7 @@ fn extensions_in(got: &[u8], start: usize, vox: u64, little: bool) -> Vec<Extens
         }
         let end = p + esize as usize;
         let text = TEXT_CODES.contains(&ecode) && esize as u64 <= SHOWN && end <= got.len();
-        found.push(Extension { esize, ecode, data: text.then(|| crate::project::json_text(&got[p + 8..end])) });
+        found.push(Extension { esize, ecode, data: text.then(|| crate::infra::text::json_text(&got[p + 8..end])) });
         p = end;
     }
     found
@@ -462,7 +461,7 @@ pub(crate) fn describe(h: &Header, version: u8, extender: Option<&[u8]>, (vox, t
     Description {
         version,
         byte_order: if h.little { "little" } else { "big" },
-        header: crate::project::header_json(h),
+        header: crate::infra::record::header_json(h),
         extender: extender.map(<[u8]>::to_vec),
         voxels: Voxels { offset: vox, bytes: total },
         elements,
@@ -495,58 +494,23 @@ impl crate::formats::File for Profile {
     fn detect_gzipped(&self, inflated: &[u8]) -> bool {
         detect(inflated).is_some()
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Nifti>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::nifti::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::nifti::plan(ir, description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::nifti::project(ir, description, plan, url, copied)
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::nifti::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Nifti>(size)
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-    Ok(Box::new(crate::formats::nifti::pair::NiftiPair::new(ir, objects, keys, *chunking)?))
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+    Ok(Box::new(crate::formats::nifti::pair::NiftiPair::new(ir, objects, keys)?))
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = Description;
-    type Plan = crate::project::nifti::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::nifti::plan(ir, description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::nifti::store_project(ir, description, plan, url, copied)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

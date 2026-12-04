@@ -7,6 +7,7 @@ mod phkv;
 mod vzip;
 
 use refkv_core::ir::check;
+use refkv_core::layouts::Origin;
 use refkv_core::ir::*;
 use refkv_core::ir::types::{self, Val};
 use pyo3::exceptions::{PyException, PyValueError};
@@ -150,7 +151,7 @@ impl PyIr {
         self.ir.types.list.clone()
     }
     fn forms(&self) -> Vec<String> {
-        self.ir.forms.list.clone()
+        self.ir.forms.list.iter().map(|f| f.text()).collect()
     }
     /// (run root, count, stride)
     fn runs(&self) -> Vec<(u32, u64, u64)> {
@@ -212,7 +213,7 @@ impl PyIr {
         Ok(self.ir.run(self.idx(i)?))
     }
     fn form(&self, i: i64) -> PyResult<Option<String>> {
-        Ok(self.ir.form(self.idx(i)?).map(|s| s.to_string()))
+        Ok(self.ir.form(self.idx(i)?).map(|f| f.text()))
     }
     fn target(&self, i: i64) -> PyResult<i64> {
         let t = self.ir.target(self.idx(i)?);
@@ -461,7 +462,7 @@ fn czi_xml_values(data: &[u8]) -> String {
 /// CZI level of r tile rows of height h (the last h2), w pixels of q bytes wide.
 #[pyfunction]
 fn czi_bands(h: u64, h2: u64, r: u64, w: u64, q: u64, uncompressed: bool) -> (String, u64, u64) {
-    let (y, rows, per) = refkv_core::formats::czi::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
+    let (y, rows, per) = refkv_core::project::czi::plan::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
     (y.to_string(), rows, per)
 }
 
@@ -639,7 +640,7 @@ impl PyRun {
     fn view(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         let r = self.get()?;
         let (ir, description) = r.shared().map_err(refused)?;
-        formats::view(py, r.format.name(), &formats::View { ir, description, store: false, held: None, chunking: r.chunking() })
+        formats::view(py, r.format.name(), &formats::View { ir, description, origin: Origin::File(r.format), held: None, chunking: r.chunking() })
     }
     /// What makes the references to the source's bytes of a run that is done (`SourceEntries`):
     /// its IR and description, shared with the run, which is kept.
@@ -727,7 +728,7 @@ impl PyStoreRun {
         let r = refkv_core::run::store::StoreRun::with_chunking(f, listing, concurrency, chunking).map_err(refused)?;
         Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
     }
-    /// How the run's parser and projection cut the store's arrays, given at its start.
+    /// How the run's projection cuts the store's arrays, given at its start.
     #[getter]
     fn chunking(&self) -> PyChunking {
         PyChunking(self.chunking)
@@ -814,7 +815,7 @@ impl PyStoreRun {
     /// None for a format that has none.
     fn view(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
-        let v = formats::View { ir: Arc::clone(&p.ir), description: Arc::clone(&p.description), store: true, held: Some(Arc::clone(&p.read)),
+        let v = formats::View { ir: Arc::clone(&p.ir), description: Arc::clone(&p.description), origin: Origin::Store(p.format), held: Some(Arc::clone(&p.read)),
                                 chunking: p.read.chunking };
         formats::view(py, p.format.name(), &v)
     }

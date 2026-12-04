@@ -22,8 +22,8 @@ are mounted beside it, or for which a module of the tests (`paths.directories_of
 `test_<m>.py` or has the prefix `test_<m>_`, the names the tests give a format's modules, even where
 none of the new format's would share its name; and a format any of whose homes or files exist.
 
-A dataset layout (a registry entry of kind `layout`, such as `mrc-dataset`) has no Rust module:
-remove its directory.
+A dataset layout (a registry entry of kind `layout`, such as `mrc-dataset`) has only a `mod.rs` in its Rust
+module's directory, declaring its `Layout`, which `build.rs` mounts as `crate::layouts::<m>`: remove the other files.
 """
 
 from __future__ import annotations
@@ -62,8 +62,8 @@ LATER = {
 
 
 def homes(p: str) -> list[str]:
-    """The two homes of the format `p` that every format but a dataset layout has, relative to the
-    root: its directory of everything that is not shipped code, and its Rust module's."""
+    """The two homes of the format `p`, relative to the root: its directory of everything that is not
+    shipped code, and its Rust module's."""
     return [Path(paths.template("profile", p)).parent.as_posix(), paths.template("core", p)]
 
 

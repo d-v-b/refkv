@@ -93,6 +93,9 @@
 {"checksums": "plain", "input": "lif/edge_reject_lif_channels_one_offset.lif", "plain": {"error": "Rejected", "message": "image 0 (two) has two channels at one BytesInc ([0, 0])"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_data_type.lif", "plain": {"error": "Rejected", "message": "image 0 (plane): channel 0 has an unsupported DataType 2, not 0 (integer) or 1 (float)"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_duplicate_block.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) names memory block MemBlock_1, which the file holds 2 times"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_first_missing_block.lif", "plain": {"error": "Rejected", "message": "image 0 (a) names memory block MemBlock_9, which the file does not hold"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_first_no_memory.lif", "plain": {"error": "Rejected", "message": "image 0 (a) has no Memory element with a MemoryBlockID"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_first_not_integer.lif", "plain": {"error": "Rejected", "message": "image 0 (a): dimension 1's DimID, NumberOfElements or BytesInc (2, three, 4) is not an integer"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_float8.lif", "plain": {"error": "Rejected", "message": "image 0 (plane): channel 0 is an unsupported float of 8 bits"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_lof_data_past_end.lof", "plain": {"error": "Rejected", "message": "the LOF's memory block of 1099511627776 bytes and its XML block run past the end of the 1801-byte file"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_lof_magic.lof", "plain": {"error": "Rejected", "message": "the LOF's magic bytes are 43, 42 and 42, not 42"}}
@@ -103,6 +106,7 @@
 {"checksums": "plain", "input": "lif/edge_reject_lif_lof_xml_block.lof", "plain": {"error": "Rejected", "message": "the LOF's XML block's test value is 113 and its magic byte 42, not 112 and 42"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_lof_xml_past_end.lof", "plain": {"error": "Rejected", "message": "the LOF's XML of 1048576 characters runs past the end of the 1801-byte file"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_lof_xml_utf16.lof", "plain": {"error": "Rejected", "message": "the XML header is not well-formed UTF-16"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_middle_shared_block.lif", "plain": {"error": "Rejected", "message": "image 1 (b) names memory block MemBlock_1, which image 0 names too"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_missing_block.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) names memory block MemBlock_9, which the file does not hold"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_mixed_types.lif", "plain": {"error": "Rejected", "message": "image 0 (two) has channels of different data types"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_no_dimensions.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) has 0 DimensionDescription elements, not 1 to 16"}}
@@ -138,6 +142,7 @@
 {"checksums": "plain", "input": "lif/edge_reject_lif_xlef_no_image.xlef", "plain": {"error": "Rejected", "message": "the LOF \"_edge_reject_lif_xlef_no_image_/Solo.lof\" that \"_edge_reject_lif_xlef_no_image_/Solo.xlif\" names holds no image"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_xlef_not_lof.xlef", "plain": {"error": "Rejected", "message": "the LOF \"_edge_reject_lif_xlef_not_lof_/Solo.lof\" is not a LOF file"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_xlef_not_utf8.xlef", "plain": {"error": "Rejected", "message": "the document \"_edge_reject_lif_xlef_not_utf8_/Solo.xlif\" is not UTF-8"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_xlef_nul.xlef", "plain": {"error": "Rejected", "message": "the name \".%5CSo%00lo.xlif\" of a Reference in \"edge_reject_lif_xlef_nul.xlef\" is not a path below the named file's directory: zarrify the file at the top of the set"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_xlef_outside.xlef", "plain": {"error": "Rejected", "message": "the name \"..%5CSolo.xlif\" of a Reference in \"edge_reject_lif_xlef_outside.xlef\" is not a path below the named file's directory: zarrify the file at the top of the set"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_xlef_role.xlef", "plain": {"error": "Rejected", "message": "the file \"_edge_reject_lif_xlef_role_/Solo.lof\" is named both as a document and as a LOF"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_xlef_root.xlef", "plain": {"error": "Rejected", "message": "the document \"_edge_reject_lif_xlef_root_/Solo.xlif\" has the root element Elsewhere, not LMSDataContainerHeader"}}

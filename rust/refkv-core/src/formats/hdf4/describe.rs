@@ -8,7 +8,7 @@
 use crate::error::Error;
 use super::description::{self as d, Description, Storage, Text};
 use super::{bad, text_json, vars_of, Acc, ChunkedHeader, Fail, Logical, Pass, Rd, Special, Stored, Vg, Vh, ATTRIBUTE, NDG, NT, R, SD, SDD, VERSION, VS};
-use crate::formats::hdf5::file::hex;
+use crate::infra::text::hex;
 use serde_json::Value as J;
 use std::collections::{BTreeMap, HashSet};
 

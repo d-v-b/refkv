@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
-use refkv_core::out::{Out, Part};
+use refkv_core::out::{Chunking, Out, Part};
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 use serde_json::{json, Value as J};
@@ -31,8 +31,13 @@ fn run_files(key: &str, files: BTreeMap<String, Vec<u8>>) -> refkv_core::error::
 }
 
 /// As `run_files`, with the facts the parser gave its projection.
-fn run_with_facts(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Ran, J)> {
-    let mut run = StoreRun::new(StoreFormat::Nrrd, vec![(key.to_string(), files[key].len() as u64)], 4)?;
+fn run_with_facts(key: &str, files: BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Ran, J)> {
+    run_cut(key, files, Chunking::default())
+}
+
+/// As `run_with_facts`, cut as `chunking` has it.
+fn run_cut(key: &str, mut files: BTreeMap<String, Vec<u8>>, chunking: Chunking) -> refkv_core::error::Res<(Ran, J)> {
+    let mut run = StoreRun::with_chunking(StoreFormat::Nrrd, vec![(key.to_string(), files[key].len() as u64)], 4, chunking)?;
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
             for k in run.probes().to_vec() {
@@ -267,6 +272,32 @@ fn the_data_is_cut_into_chunks_of_at_most_128_kib() {
     assert_eq!(out.data, vec![vec![0u8; 6000]]);
 }
 
+/// An edge chunk whose padding does not fit in a reference is copied, from the file that holds the
+/// data: the run reads it in a batch of its own after the parser's, which the summary counts, also
+/// when the parser's last reads a long detached header whole.
+#[test]
+fn a_copied_edge_chunk_is_read_after_the_parser() {
+    let fields = "NRRD0004\ntype: ushort\ndimension: 3\nsizes: 100 30 47\nendian: little\nencoding: raw\n";
+    let data: Vec<u8> = (0..282_000u32).map(|i| (i % 251) as u8).collect();
+    let detached = |comments: usize, tail: usize| {
+        let header = format!("{fields}data file: d.raw\n{}\n{}", "# a comment\n".repeat(comments), "x".repeat(tail));
+        BTreeMap::from([("a.nrrd".to_string(), header.into_bytes()), ("d.raw".to_string(), data.clone())])
+    };
+    let attached = BTreeMap::from([("a.nrrd".to_string(), [fields.as_bytes(), b"\n", &data].concat())]);
+    let mut want = data[192_000..].to_vec();
+    want.resize(96_000, 0);
+    for (case, files) in [("attached", attached), ("detached", detached(0, 0)), ("read whole last", detached(1 << 13, 1 << 17))] {
+        let cut = |chunking| {
+            let ((out, _, _), _) = run_cut("a.nrrd", files.clone(), chunking).unwrap();
+            (out.summary["batches"].as_u64().unwrap(), out.entries.iter().find(|e| e.0 == "0/c/2/0/0").map(|e| e.1.to_vec()))
+        };
+        let (referenced, none) = cut(Chunking::default());
+        let (copied, bytes) = cut(Chunking::new(Some(64), None, None));
+        assert_eq!((none, bytes.as_deref() == Some(&want[..])), (None, true), "{case}");
+        assert_eq!(copied, referenced + 1, "{case}");
+    }
+}
+
 /// A spatial axis whose direction has no component of its own (three axes in a 2-D space) is
 /// placed by the directions' lengths: the orientation is not applied.
 #[test]
@@ -300,7 +331,7 @@ fn about_names_no_field_type_encoding_or_space() {
 }
 
 /// A detached header's file over 64 KiB is held: when the header's reads reach its end, from
-/// them, with no read again; when bytes follow its blank line, read whole in the last batch.
+/// them, with no read again; when bytes follow its blank line, read whole in the parser's last batch.
 #[test]
 fn a_long_detached_header_is_held() {
     let mut header = b"NRRD0004\ntype: uchar\ndimension: 2\nsizes: 3 2\nencoding: raw\ndata file: d.raw\n".to_vec();

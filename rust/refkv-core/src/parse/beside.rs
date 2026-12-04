@@ -84,7 +84,7 @@ pub fn written_key(name: &[u8], dir: &str, how: Written) -> Option<String> {
     if how.windows {
         text = text.replace('\\', "/");
     }
-    if text.len() > MAX_NAME || text.starts_with('/') || text.contains(['\\', ':']) {
+    if text.len() > MAX_NAME || text.starts_with('/') || text.contains(['\\', ':', '\0']) {
         return None;
     }
     let mut key: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
@@ -240,6 +240,12 @@ mod tests {
     #[test]
     fn a_backslash_outside_a_windows_format_is_rejected() {
         assert_eq!(written_key(b"a\\b", "", PLAIN), None);
+    }
+
+    #[test]
+    fn a_nul_is_rejected() {
+        assert_eq!(written_key(b"a\0b", "", PLAIN), None);
+        assert_eq!(written_key(b"a%00b", "", LEICA), None);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use crate::error::Error;
 
 use crate::ir::check;
 use crate::ir::Ir;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::parsed::{ParseStats, Parsed};
 
 /// What a parser asked for: its requests, their bytes, and its rounds.

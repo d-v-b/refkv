@@ -9,12 +9,12 @@
 
 use crate::error::Error;
 
-use super::vsi::object_url;
+use crate::host::urls::object_url;
 use crate::formats::grib::description::{Description, Field};
 use crate::formats::grib::meta::{gaussian_latitude, Earth, GaussianRows, Grid, Projection, ReducedRows};
 use crate::formats::grib::names;
 use crate::out::{array_json, convention, gzip_array, group_doc, root_property, Out, Part, CONVENTION_KEY};
-use crate::formats::safe::product::{proj_cmo, spatial_cmo};
+use crate::project::geo::{proj_cmo, spatial_cmo};
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -756,4 +756,35 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
     }
     out.summary = summary;
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    // a GRIB file's run parses nothing: refkv's plan is the store run's (`StoreConvention`)
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &crate::ir::Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        Err(Error::rejected("a GRIB file is zarrified as a store run"))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description)
+    }
+    fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(description, &plan, url)
+    }
 }

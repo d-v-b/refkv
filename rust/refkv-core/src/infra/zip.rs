@@ -10,7 +10,8 @@
 use crate::error::Error;
 
 use crate::infra::fed::{Word, uint};
-use crate::ir::{Ir, NO_INDEX};
+use crate::ir::transform::Transform;
+use crate::ir::{Form, Ir, NO_INDEX};
 use crate::rules::{self, Rules, flag, num, text};
 
 pub const EOCD: &[u8; 4] = b"PK\x05\x06";
@@ -307,7 +308,7 @@ pub const LOCAL_TYPE: &str = "{signature:<u4,version:<u2,flags:<u2,method:<u2,ti
 pub const ZIP64_END_TYPE: &str = "{signature:<u4,size:<u8,version_made:<u2,version_needed:<u2,disk:<u4,cd_disk:<u4,entries_here:<u8,entries:<u8,cd_size:<u8,cd_offset:<u8}";
 pub const ZIP64_LOCATOR_TYPE: &str = "{signature:<u4,cd_disk:<u4,record_offset:<u8,disks:<u4}";
 pub const END_TYPE: &str = "{signature:<u4,disk:<u2,cd_disk:<u2,entries_here:<u2,entries:<u2,cd_size:<u4,cd_offset:<u4,comment_length:<u2}";
-pub const DEFLATE_FORM: &str = r#"{"transform":"deflate"}"#;
+pub const DEFLATE_FORM: Form = Form::derived(Transform::Deflate);
 
 /// The bytes of a zip file's end records and central directory, as read: the file's last bytes
 /// (the EOCD record and its comment end them), the central directory, and for a ZIP64 file the

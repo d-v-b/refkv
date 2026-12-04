@@ -23,6 +23,11 @@ default:
 test *args: ir-build
     uv run pytest -q {{args}}
 
+# Fetch the Bio-Formats jar the VSI tests compare with (formats/vsi/tests/bioformats_fetch.py; network,
+# unless the user's cache holds it): the tests fetch it themselves where this was not run
+bioformats-fetch:
+    uv run python formats/vsi/tests/bioformats_fetch.py
+
 # Build refkv (python/: the package, with its bindings to the IR core rust/refkv-core, the
 # parsers, the read planner and the projections, as the module refkv._core) into
 # the workspace's environment: `uv sync` (and `uv run`) build it with maturin, in release, and
@@ -100,14 +105,16 @@ virtualizarr-parity *args: ir-build
 
 # Check that zarrify makes of every input of the fixture corpus the output the committed manifest
 # records (tools/digest.py: a digest of each output's entries, source table,
-# placement and summary, with and without checksums, or the error that refuses the input)
+# placement and summary, with and without checksums, or the error that refuses the input); with
+# `--format <format>`, only that format's
 outputs-check *args: ir-build
     uv run python tools/digest.py {{args}}
 
 # Rewrite the manifest of outputs, after a change that is meant to alter them: commit it with the
-# change, so that its diff names the inputs whose outputs changed
-outputs-update: ir-build
-    uv run python tools/digest.py --update
+# change, so that its diff names the inputs whose outputs changed; with `--format <format>`, only
+# that format's manifests
+outputs-update *args: ir-build
+    uv run python tools/digest.py --update {{args}}
 
 # Check that every section reference ("§n") is a link to a heading that exists, whose number is
 # the "§n"'s, and test the check; that what derives from the profile registry
@@ -289,21 +296,11 @@ examples dir="examples-out": ir-build
     done
     if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
 
-# Run every format's example as a user does, `uv run <script>`: each in the environment its PEP 723
-# header gives, with refkv built from GitHub's main (network; a Rust toolchain), each figure saved
-# as <dir>/<format>.png
+# Run every format's example as a user does, `uv run --script <script>`, each in the environment its PEP 723
+# header gives but with this checkout's refkv (network; a Rust toolchain), each figure saved as
+# <dir>/<format>.png; one that fails twice, or runs past its limit, fails the recipe, an outage of its server too (tools/examples.py)
 examples-standalone dir="examples-out":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    root="$PWD"
-    docs="$({{paths}} docs '*')"
-    mkdir -p "{{dir}}" && cd "{{dir}}"
-    failed=()  # every example runs; the recipe fails after, naming the ones that failed
-    for f in "$root"/$docs/example.py; do
-        echo "== $f"
-        MPLBACKEND=Agg uv run --script "$f" || failed+=("$f")
-    done
-    if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
+    uv run --no-project python tools/examples.py "{{dir}}"
 
 # Store one virtual dataset as kerchunk JSON, kerchunk Parquet, Icechunk and vzip, and read each over HTTP (see design/comparison/README.md)
 compare-formats *args:
@@ -321,6 +318,11 @@ compare-mutants count="4" seed="0" *args:
     python3 tools/mutate.py conformance/results/mutants {{count}} {{seed}}
     uv run python tools/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
+
+# Compare this checkout's build of refkv with a commit's, input by input: the IR, the stored arrays, the
+# description and the outputs (tools/compare_builds.py; e.g. `just compare-builds origin/main --mutants 4`)
+compare-builds base *args: ir-build
+    uv run python tools/compare_builds.py {{base}} {{args}}
 
 # Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
 # `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no

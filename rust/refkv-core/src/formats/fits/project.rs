@@ -14,10 +14,12 @@ use crate::formats::fits::description::{Compression, Description, Descriptor, Hd
 use crate::formats::fits::{card, parse_cards, row_struct, tile_cut, Card, RowStruct, Value};
 use crate::formats::fits::codec::{prefix, TileRecord};
 use crate::ir::Ir;
-use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, int_json, item_size, json_size, Chunk, Chunking, Out, Part};
+use crate::infra::json::json_size;
+use crate::infra::number::int_json;
+use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, item_size, Chunk, Chunking, Out, Part};
 use crate::rules;
 use std::collections::HashMap;
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// An array of an HDU with its chunks: its path, data type, shape and dimension names, the
@@ -329,18 +331,14 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     for (is_image, own, node_arrays) in all_arrays {
         for node in node_arrays {
             let mut doc = node_doc(&node, stream);
-            let Node { path, data_type, shape, element, grid, chunks, .. } = node;
+            let Node { path, data_type, shape, grid, chunks, .. } = node;
             if is_image {
                 declare_array(&mut doc, PROFILE, own.clone());
             }
             refs.out.json(&format!("{path}/zarr.json"), &doc);
             summary_arrays.push(json!({"path": path, "shape": shape, "dataType": data_type, "chunkShape": grid}));
-            let (start, length, form) = match element {
-                Some(e) => (ir.start[e as usize], ir.len[e as usize], ir.form_id(e).ok_or_else(|| Error::internal("the data has no form"))?),
-                None => (0, 0, 0),
-            };
             count += chunks.len();
-            contiguous::emit(&mut refs, chunks, (start, length, form), copied, &[&format!("{path}/c/")], |c| c, &mut zeros)?;
+            contiguous::emit(&mut refs, chunks, copied, &[&format!("{path}/c/")], |c| c, &mut zeros)?;
         }
     }
     // the tile-compressed images (§3.3
@@ -359,7 +357,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
             let mut parts = refs.parts(start, length, form)?;
             parts.insert(0, Part::Lit(prefix));
             count += 1;
-            refs.chunk(key(&format!("{path}/c/"), coords), start, length, form, Some(parts))?;
+            refs.chunk(key(&format!("{path}/c/"), coords), parts)?;
         }
     }
     let mut out = refs.out;
@@ -595,6 +593,24 @@ fn tile_records(c: &Compression, table: &[u8]) -> crate::error::Res<Vec<TileReco
         });
     }
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    }
 }
 
 #[cfg(test)]

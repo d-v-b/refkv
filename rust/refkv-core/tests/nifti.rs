@@ -2,10 +2,10 @@
 
 mod common;
 
-use refkv_core::run::step::Step;
+use refkv_core::parse::step::Step;
 use std::collections::BTreeMap;
 use refkv_core::formats::nifti::Nifti;
-use refkv_core::out::Part;
+use refkv_core::out::{Chunking, Part};
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 
@@ -42,7 +42,12 @@ fn run_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) ->
 /// The store IR, the description, the run's counts and what it read for the projection, of the
 /// pair whose header file is `key`, the image file found by `beside`.
 fn parse_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<refkv_core::run::store::StoreParsed> {
-    let mut run = StoreRun::new(StoreFormat::Nifti, vec![(key.to_string(), data.len() as u64)], 4)?;
+    parse_pair_cut(key, data, beside, Chunking::default())
+}
+
+/// As `parse_pair`, cut as `chunking` has it.
+fn parse_pair_cut(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>, chunking: Chunking) -> refkv_core::error::Res<refkv_core::run::store::StoreParsed> {
+    let mut run = StoreRun::with_chunking(StoreFormat::Nifti, vec![(key.to_string(), data.len() as u64)], 4, chunking)?;
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
             for k in run.probes().to_vec() {
@@ -102,6 +107,27 @@ fn a_pairs_chunks_are_ranges_of_its_image_file() {
         common::kept(key, data.len() as u64),
         common::kept("nifti_pair_n1_le_offset.img", image),
     ]);
+}
+
+/// An edge chunk whose padding does not fit in a reference is copied, from the image file: the
+/// fixture's pair, its dimensions (NIfTI-2's `dim`) 47 slices of 30 rows of 100 bytes.
+#[test]
+fn a_pairs_copied_edge_chunk_is_of_its_image_file() {
+    let key = "nifti_pair_edge_chunk.hdr";
+    let mut data = fixture(key).unwrap();
+    for (i, v) in [3i64, 100, 30, 47, 1, 1, 1, 1].into_iter().enumerate() {
+        data[16 + 8 * i..24 + 8 * i].copy_from_slice(&v.to_le_bytes());
+    }
+    let image: Vec<u8> = (0..141_000u32).map(|i| (i % 251) as u8).collect();
+    let beside = |k: &str| (k == "nifti_pair_edge_chunk.img").then(|| image.clone());
+    let chunk = |chunking| {
+        let out = parse_pair_cut(key, &data, beside, chunking).unwrap().output("https://example.org/nifti/", false).unwrap();
+        out.entries.iter().find(|e| e.0 == "0/c/1/0/0").map(|e| e.1.to_vec())
+    };
+    let mut want = image[72_000..].to_vec();
+    want.resize(72_000, 0);
+    assert_eq!(chunk(Chunking::default()), None);
+    assert!(chunk(Chunking::new(Some(64), None, None)) == Some(want));
 }
 
 /// A header file past the limit of what the parser holds is rejected; no fixture is that long.

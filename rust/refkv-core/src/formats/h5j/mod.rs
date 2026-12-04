@@ -4,24 +4,28 @@
 //! refinement of HDF5 that extends its parse ([`Refinement`], `crate::formats::hdf5::refine`): the
 //! HDF5 parser (`hdf5/file.rs`) reads a file H5J's test claims ([`is_h5j`]) as it reads any other;
 //! then H5J's phase ([`ReadChannels`]) reads each channel's MP4 file with the MP4 parser
-//! (`formats/mp4/`), its reads moved by the dataset's address ([`Channels`]), the HDF5 IR takes each
-//! MP4 IR in place of its channel's data ([`crate::ir::Ir::graft_file`]), and the description its
-//! member `h5j`. A run of the profile requires the file to be an H5J file ([`H5jParser`]). The
-//! projection is `formats/h5j/project.rs`.
+//! (`src/formats/mp4/`), its reads moved by the dataset's address ([`Channels`]), the HDF5 IR takes
+//! each MP4 IR in place of its channel's data ([`crate::ir::Ir::graft_file`]), and the description
+//! its member `h5j`. A run of the profile requires the file to be an H5J file ([`H5jParser`]). The
+//! projection is `src/formats/h5j/project.rs`.
 
 use crate::error::Error;
 
 use crate::infra::fed::Fed;
-use crate::formats::hdf5::description::{Description, File};
+use crate::formats::hdf5::description::{Dataset, Description, File, Layout, Object, StorageKind};
 use crate::formats::hdf5::refine::{Extension, Reading, Refining};
 use crate::formats::hdf5::walk::lenient;
-use crate::formats::hdf5::{Fail, Hdf5, R, H5};
+use crate::formats::hdf5::objects::{dimension_only, fill_json};
+use crate::formats::hdf5::types::{self, Present};
+use crate::formats::hdf5::{unhex, Fail, Hdf5, R, H5};
 use crate::parsed::Refined;
 use crate::ir::Ir;
+use crate::formats::mp4::coding::{check_tracks, codings, Coding};
+use crate::formats::mp4::description::{Description as Mp4Description, Track};
 use crate::formats::mp4::Mp4;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, num, text, Rules};
-use serde_json::Value as J;
+use serde_json::json;
 use std::collections::HashMap;
 
 pub mod description;
@@ -62,17 +66,16 @@ struct Channel {
     header: u64,
     offset: u64,
     length: u64,
-    attributes: J,
     parser: Option<Mp4>,
     /// the reads the parser asked for, in its file's offsets, not yet fed
     pending: Vec<(u64, u64)>,
     /// the parse of its MP4 file, once done: its IR and description; or why its bytes don't read
     /// as an MP4 file
-    parsed: Option<(Ir, crate::formats::mp4::description::Description)>,
+    parsed: Option<(Ir, Mp4Description)>,
     unread: Option<String>,
 }
 
-/// The channels of an H5J file, read from the HDF5 hierarchy's nodes, and their MP4 files' parses.
+/// The channels of an H5J file, read from the HDF5 description's objects, and their MP4 files' parses.
 pub struct Channels {
     list: Vec<Channel>,
     rules: &'static Rules,
@@ -80,55 +83,140 @@ pub struct Channels {
     pad: crate::error::Res<(u64, u64)>,
 }
 
-/// The padding (right, bottom) the attributes of `/Channels`, as the HDF5 hierarchy presents them,
-/// give: 0 for one it lacks; Err when one is not one integer of at least 0 (formats/h5j/spec.md §8.2
+/// The most characters of an attribute's value that a message quotes.
+const QUOTED: usize = 200;
+
+/// The padding (right, bottom) the attributes of `/Channels` give: 0 for one it lacks; Err when one
+/// is not one integer of at least 0 (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
-pub fn pad(group: &J) -> crate::error::Res<(u64, u64)> {
-    let right = one_integer(group, "pad_right").transpose()?.unwrap_or(0);
-    let bottom = one_integer(group, "pad_bottom").transpose()?.unwrap_or(0);
-    Ok((right, bottom))
+pub fn pad(file: &File) -> crate::error::Res<(u64, u64)> {
+    let group = file.objects.iter().find(|o| matches!(o.segments.as_slice(), [g] if g.text() == (GROUP, true)));
+    let side = |name| group.and_then(|g| one_integer(g, name)).transpose().map(|x| x.unwrap_or(0));
+    Ok((side("pad_right")?, side("pad_bottom")?))
 }
 
-/// An integer attribute of one element, as the HDF5 hierarchy presents it (a JSON array of one integer).
-fn one_integer(attributes: &J, name: &str) -> Option<crate::error::Res<u64>> {
-    let v = attributes.get(name)?;
+/// An integer attribute of one element of an object, whose value is a JSON array of one integer.
+fn one_integer(o: &Object, name: &str) -> Option<crate::error::Res<u64>> {
+    let v = o.attributes.iter().rev().filter(|a| a.name == name && a.shared != Some(true)).find_map(|a| a.value.as_ref())?;
     let x = v.as_array().filter(|a| a.len() == 1).and_then(|a| a[0].as_i64()).or_else(|| v.as_i64());
     Some(match x {
         Some(x) if x >= 0 => Ok(x as u64),
-        _ => Err(Error::rejected(format!("/{GROUP}'s {name} is {v}, not one integer of at least 0"))),
+        _ => {
+            let v = v.to_string();
+            let quoted: String = v.chars().take(QUOTED).collect();
+            let more = if quoted.len() < v.len() { "..." } else { "" };
+            Err(Error::rejected(format!("/{GROUP}'s {name} is {quoted}{more}, not one integer of at least 0")))
+        }
     })
 }
 
+/// Where a channel's bytes are in the file, its offset and length: a contiguous dataset of one
+/// dimension of bytes; or why it is none (formats/h5j/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). One whose data
+/// lies outside the file, or that refkv's hierarchy has no node of, is none.
+fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
+    let no_bytes = || "not a dataset of bytes".to_string();
+    let d: &Dataset = match &o.dataset {
+        Some(Ok(d)) => d,
+        Some(Err(m)) => return Err(m.clone()),
+        None => return Err(no_bytes()),
+    };
+    let dt = types::parse(&unhex(&d.type_hex)).map_err(|_| no_bytes())?;
+    let present = types::present(&dt).map_err(|_| no_bytes())?;
+    let mut shape = d.dims.clone();
+    let name = match &present {
+        // a fixed-length string's bytes are its last axis
+        Present::Typed(t) if types::is_text(t) => {
+            shape.push(dt.size);
+            "uint8".to_string()
+        }
+        Present::Typed(t) => types::type_name(t).ok_or_else(no_bytes)?,
+        Present::Strings | Present::References => "string".to_string(),
+        Present::Records(_) => "records".to_string(),
+    };
+    if name != "uint8" || shape.len() != 1 {
+        return Err(format!("a dataset of {name} of shape {}, not bytes of one dimension", json!(shape)));
+    }
+    let kind = match (d.layout, &d.storage.kind) {
+        (Layout::Contiguous, _) if d.external.is_some() => "external",
+        (Layout::Contiguous, &StorageKind::Contiguous { offset: Some(offset), length, outside, .. }) if length > 0 => {
+            if outside == Some(true) {
+                return Err("its data lies outside the file".into());
+            }
+            if length != shape[0] {
+                return Err(format!("a dataset of {} bytes stored in {length}", shape[0]));
+            }
+            if dimension_only(o) {
+                return Err("a netCDF dimension without a variable".into());
+            }
+            if d.fill.as_ref().is_some_and(|f| fill_json(&dt, &present, &unhex(f)).is_none()) {
+                return Err("a fill value that is not one byte's".into());
+            }
+            return Ok((offset, length));
+        }
+        (Layout::Contiguous, _) => "none",
+        (Layout::Compact, _) => "compact",
+        (Layout::Chunked, StorageKind::Chunked { count: 0, .. }) => "none",
+        (Layout::Chunked, _) => "chunked",
+        (Layout::Null, _) => "null",
+        (Layout::Virtual, _) => "virtual",
+    };
+    Err(format!("a dataset of {kind} storage, not contiguous"))
+}
+
+/// What a channel holds: its MP4 file's description, that file's one track and its coding, 4:0:0
+/// video larger than the padding `pad`; or why it holds none (formats/h5j/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
+pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
+    let d = match (&c.unread, &c.mp4) {
+        (Some(r), _) => return Err(r.clone()),
+        (None, Some(d)) => d,
+        (None, None) => return Err("its MP4 file was not read".into()),
+    };
+    let mut codings = codings(d);
+    check_tracks(d, &codings).map_err(|e| format!("its MP4 file: {e}"))?;
+    let [track] = d.tracks.as_slice() else {
+        return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
+    };
+    let coding = codings.remove(0)?;
+    let Coding::Video { width, height, chroma, .. } = &coding else {
+        return Err(format!("its MP4 file's track is {}, not video", coding.format()));
+    };
+    if *chroma != "4:0:0" {
+        return Err(format!("its pictures are {chroma}, not 4:0:0 (monochrome)"));
+    }
+    let (right, bottom) = pad.as_ref().map_err(|m| m.to_string())?;
+    if right >= width || bottom >= height {
+        return Err(format!("a padding of {right} by {bottom} of pictures of {width} by {height}"));
+    }
+    Ok((d, track, coding))
+}
+
 impl Channels {
-    /// The channels the HDF5 hierarchy's `nodes` hold (`crate::project::hdf5_nodes`), each a
-    /// dataset `Channels/Channel_<n>`, in order of `n` (formats/h5j/spec.md §8.2
+    /// The channels the HDF5 description's objects `Channels/Channel_<n>` are, in order of `n`
+    /// (formats/h5j/spec.md §8.2
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>): a contiguous
-    /// dataset of one dimension of `uint8` is read as an MP4 file; any other is recorded with the
-    /// reason.
-    pub fn new(nodes: &[J]) -> crate::error::Res<Channels> {
+    /// dataset of one dimension of bytes is read as an MP4 file; any other is recorded with the
+    /// reason ([`bytes_of`]).
+    pub fn new(file: &File) -> crate::error::Res<Channels> {
         let rules = rules::of("h5j");
-        let group = nodes.iter().find(|n| n["path"] == GROUP).map(|n| &n["attributes"]).unwrap_or(&J::Null);
-        let pad = pad(group);
+        let pad = pad(file);
         let mut list = Vec::new();
-        for n in nodes {
-            let Some(name) = n["path"].as_str().and_then(|p| p.strip_prefix(GROUP)).and_then(|p| p.strip_prefix('/')) else { continue };
+        for o in &file.objects {
+            let [group, name] = o.segments.as_slice() else { continue };
+            let (name, true) = name.text() else { continue };
+            if group.text() != (GROUP, true) {
+                continue;
+            }
             let Some(number) = channel_number(name.as_bytes()) else { continue };
-            let a = &n["array"];
-            let store = &a["store"];
-            let unread = if a.is_null() {
-                Some("not a dataset of bytes".to_string())
-            } else if a["data_type"] != "uint8" || a["shape"].as_array().is_none_or(|s| s.len() != 1) {
-                Some(format!("a dataset of {} of shape {}, not bytes of one dimension", a["data_type"].as_str().unwrap_or("records"), a["shape"]))
-            } else if store["kind"] != "contiguous" {
-                Some(format!("a dataset of {} storage, not contiguous", store["kind"].as_str().unwrap_or("no")))
-            } else {
-                None
+            let (bytes, unread) = match bytes_of(o) {
+                Ok(b) => (Some(b), None),
+                Err(m) => (None, Some(m)),
             };
-            let (offset, length) = (store["offset"].as_u64().unwrap_or(0), store["length"].as_u64().unwrap_or(0));
-            let parser = unread.is_none().then(|| Mp4::new(length));
+            let (offset, length) = bytes.unwrap_or((0, 0));
             list.push(Channel {
-                name: name.to_string(), number, header: store["at"].as_u64().unwrap_or(0), offset, length,
-                attributes: n["attributes"].clone(), parser, pending: Vec::new(), parsed: None, unread,
+                name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| Mp4::new(n)),
+                pending: Vec::new(), parsed: None, unread,
             });
         }
         list.sort_by_key(|c| c.number);
@@ -218,30 +306,28 @@ impl Channels {
             };
             out.push(description::Channel {
                 name: c.name.clone(), path: format!("{GROUP}/{}", c.name), offset: c.offset, length: c.length,
-                attributes: c.attributes.clone(), unread: c.unread.clone(), mp4,
+                unread: c.unread.clone(), mp4,
             });
         }
         Ok(out)
     }
 
-    /// With no channel that refkv's plan presents (`crate::project::h5j::channels`), once every
-    /// parse is done, the rejection that names each channel's reason (formats/h5j/spec.md §8.3
+    /// With no channel that holds 4:0:0 video ([`coded`]), once every parse is done, the rejection
+    /// that names each channel's reason (formats/h5j/spec.md §8.3
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>), which chooses
     /// the profile (formats/h5j/spec.md §8.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>); else
     /// None.
     pub fn none_presented(&self) -> Option<Error> {
         let described = self.described(|_, e| Ok(e)).ok()?;
-        // which channels are presented does not depend on the chunking
-        let planned = crate::project::h5j::channels(&described, &self.pad, &crate::out::Chunking::default());
-        let presented = planned.iter().filter(|c| c.reason.is_none()).count();
-        let reasons: Vec<String> = planned.iter().filter_map(|c| Some(format!("{}: {}", c.name, c.reason.as_ref()?))).collect();
+        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad).err()?))).collect();
+        let presented = described.len() - reasons.len();
         self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
     }
 
     /// The description's `h5j` member (formats/h5j/spec.md §8.6
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#86-the-description>): each
-    /// channel's name, dataset path, offset, length and attributes, and its MP4 file's description,
+    /// channel's name, path, offset and length, and its MP4 file's description,
     /// its element ids the H5J IR's (`grafted` maps each MP4 IR's), or `unread`, why its bytes don't
     /// read as an MP4 file.
     pub fn description(&self, grafted: &HashMap<u64, Vec<u32>>) -> crate::error::Res<H5j> {
@@ -271,8 +357,8 @@ impl crate::formats::hdf5::Refine for Refinement {
     }
 }
 
-/// H5J's phase of the HDF5 parse, once the description is made: the channels the HDF5 hierarchy's
-/// nodes hold ([`Channels::new`]), each one's MP4 file read. The channels confirm the choice of the
+/// H5J's phase of the HDF5 parse, once the description is made: the channels it describes
+/// ([`Channels::new`]), each one's MP4 file read. The channels confirm the choice of the
 /// profile: too many channels, or none to present, make the file the HDF5 profile's
 /// (formats/h5j/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>).
 #[derive(Default)]
@@ -283,8 +369,7 @@ pub struct ReadChannels {
 impl Extension for ReadChannels {
     fn read(&mut self, file: &File, store: &Fed, want: &mut Vec<(u64, u64)>) -> R<Option<Error>> {
         if self.channels.is_none() {
-            let nodes = crate::project::hdf5_nodes::nodes(file).map_err(Fail::Bad)?;
-            match Channels::new(&nodes.nodes) {
+            match Channels::new(file) {
                 Ok(c) => self.channels = Some(c),
                 Err(m) => return Ok(Some(m)),
             }
@@ -323,7 +408,7 @@ impl crate::Parser for H5jParser {
     fn new(size: u64) -> Self {
         let mut h = Hdf5::new(size);
         // the profile's name
-        h.refining(Refining::Requires(crate::run::Format::H5j.name()));
+        h.refining(Refining::Requires("h5j"));
         H5jParser(h)
     }
     fn step(&mut self) -> crate::error::Res<Step> {
@@ -346,29 +431,90 @@ pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = Description;
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<H5jParser>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::h5j::Plan;
-    fn plan(&self, _: &Ir, description: &Self::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::h5j::plan(description.file()?, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::h5j::project(ir, &plan, url)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<H5jParser>(size)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formats::hdf5::description::{Attribute, DimensionScale, Kind, Storage, Text};
+
+    fn object(segments: &[&str], attributes: Vec<Attribute>, dataset: Option<Result<Dataset, String>>) -> Object {
+        Object {
+            address: 8, segments: segments.iter().map(|s| Text::Utf8(s.to_string())).collect(), attributes,
+            kind: if dataset.is_some() { Kind::Dataset } else { Kind::Group }, group: None, dims: None,
+            dataset: dataset.map(|d| d.map(Box::new)), unread: None,
+        }
+    }
+
+    /// A dataset of the datatype message `type_hex` and `dims`, of `layout` and `kind`.
+    fn dataset(type_hex: &str, dims: &[u64], layout: Layout, kind: StorageKind) -> Dataset {
+        Dataset {
+            datatype: json!(null), type_hex: type_hex.into(), dims: dims.to_vec(), maxdims: None, layout, filters: Vec::new(), fill: None,
+            external: None, chunked: None, storage: Storage { kind, element: None, object: None }, dimension_scale: None,
+            dimension_list: None, values: None,
+        }
+    }
+
+    /// A contiguous dataset of one dimension of bytes, or a fixed-length string's, is read as an
+    /// MP4 file; any other channel has its reason.
+    #[test]
+    fn a_channel_is_a_contiguous_dataset_of_bytes() {
+        let (u1, u2, text) = ("100000000100000000000800", "100000000200000000001000", "1300000040000000");
+        let at = |length, outside| StorageKind::Contiguous { address: Some(100), length, offset: Some(612), outside };
+        let none = || StorageKind::Contiguous { address: None, length: 0, offset: None, outside: None };
+        let external = Dataset { external: Some(None), ..dataset(u1, &[64], Layout::Contiguous, none()) };
+        let scale = DimensionScale { class: None, name: Some("This is a netCDF dimension but not a netCDF variable.  64".into()) };
+        let dimension = Dataset { dimension_scale: Some(scale), ..dataset(u1, &[64], Layout::Contiguous, at(64, None)) };
+        let filled = |fill: &str| Dataset { fill: Some(fill.repeat(32)), ..dataset(text, &[], Layout::Contiguous, at(64, None)) };
+        let chunked = |count| dataset(u1, &[64], Layout::Chunked, StorageKind::Chunked { count, shortest: None, masked: Vec::new() });
+        let cases: Vec<(Option<Result<Dataset, String>>, Result<(u64, u64), &str>)> = vec![
+            (Some(Ok(dataset(u1, &[64], Layout::Contiguous, at(64, None)))), Ok((612, 64))),
+            (Some(Ok(dataset(text, &[], Layout::Contiguous, at(64, None)))), Ok((612, 64))),
+            (None, Err("not a dataset of bytes")),
+            (Some(Err("no layout".into())), Err("no layout")),
+            (Some(Ok(dataset(u2, &[32], Layout::Contiguous, at(64, None)))), Err("a dataset of uint16 of shape [32], not bytes of one dimension")),
+            (Some(Ok(dataset(u1, &[8, 8], Layout::Contiguous, at(64, None)))), Err("a dataset of uint8 of shape [8,8], not bytes of one dimension")),
+            (Some(Ok(dataset(u1, &[64], Layout::Contiguous, at(64, Some(true))))), Err("its data lies outside the file")),
+            (Some(Ok(dataset(u1, &[64], Layout::Contiguous, at(32, None)))), Err("a dataset of 64 bytes stored in 32")),
+            (Some(Ok(dataset(u1, &[64], Layout::Contiguous, none()))), Err("a dataset of none storage, not contiguous")),
+            (Some(Ok(dimension)), Err("a netCDF dimension without a variable")),
+            (Some(Ok(filled("6161"))), Ok((612, 64))),
+            (Some(Ok(filled("6162"))), Err("a fill value that is not one byte's")),
+            (Some(Ok(chunked(4))), Err("a dataset of chunked storage, not contiguous")),
+            (Some(Ok(chunked(0))), Err("a dataset of none storage, not contiguous")),
+            (Some(Ok(external)), Err("a dataset of external storage, not contiguous")),
+            (Some(Ok(dataset(u1, &[64], Layout::Compact, StorageKind::Compact { offset: 1, length: 64 }))), Err("a dataset of compact storage, not contiguous")),
+            (Some(Ok(dataset(u1, &[64], Layout::Virtual, StorageKind::None {}))), Err("a dataset of virtual storage, not contiguous")),
+        ];
+        for (d, want) in cases {
+            let o = object(&[GROUP, "Channel_0"], Vec::new(), d);
+            assert_eq!(bytes_of(&o), want.map_err(str::to_string), "{:?}", o.dataset);
+        }
+    }
+
+    /// The padding is `/Channels`'s attributes': 0 for one it lacks, Err for one that is not one
+    /// integer of at least 0.
+    #[test]
+    fn the_padding_is_the_groups_attributes() {
+        let attribute = |name: &str, value| Attribute {
+            name: name.into(), shared: None, datatype: None, type_hex: None, dims: None, data: None, value: Some(value), error: None,
+        };
+        let of = |attributes| pad(&File { superblock: 0, user_block: 0, refined: None, objects: vec![object(&[], Vec::new(), None), object(&[GROUP], attributes, None)] });
+        assert_eq!(of(Vec::new()), Ok((0, 0)));
+        assert_eq!(of(vec![attribute("pad_right", json!([3])), attribute("pad_bottom", json!(2))]), Ok((3, 2)));
+        for bad in [json!([-1]), json!([1, 2]), json!("3")] {
+            let want = Error::rejected(format!("/Channels's pad_bottom is {bad}, not one integer of at least 0"));
+            assert_eq!(of(vec![attribute("pad_bottom", bad)]), Err(want));
+        }
+        // a long value is quoted in part
+        let want = format!("/Channels's pad_right is \"{}..., not one integer of at least 0", "a".repeat(QUOTED - 1));
+        assert_eq!(of(vec![attribute("pad_right", json!("a".repeat(1 << 16)))]), Err(Error::rejected(want)));
+        // and the padding is read beside any other attributes
+        assert_eq!(of(vec![attribute("other", json!("a".repeat(1 << 17))), attribute("pad_bottom", json!([2]))]), Ok((0, 2)));
+    }
 
     #[test]
     fn channel_names_are_channel_and_digits() {

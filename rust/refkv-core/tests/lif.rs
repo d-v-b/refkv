@@ -2,7 +2,7 @@
 
 mod common;
 
-use refkv_core::run::beside;
+use refkv_core::parse::beside;
 use refkv_core::formats::lif::Lif;
 use refkv_core::formats::lif::description::SetDescription;
 use refkv_core::run::store::{StoreFormat, StoreParsed, StoreRun};
@@ -55,10 +55,10 @@ fn lif_dir() -> PathBuf {
 /// by refkv's plan of its description.
 fn rejection(input: &str) -> String {
     let result = if input.ends_with(".xlef") {
-        run_project(&lif_dir(), input).and_then(|(p, _)| refkv_core::formats::lif::plan::plan_set(set_description(&p))).map(|_| ())
+        run_project(&lif_dir(), input).and_then(|(p, _)| refkv_core::project::lif::plan::plan_set(set_description(&p))).map(|_| ())
     } else {
         refkv_core::parse_typed::<Lif>(&std::fs::read(lif_dir().join(input)).unwrap())
-            .and_then(|p| refkv_core::formats::lif::plan::plan(&p.description))
+            .and_then(|p| refkv_core::project::lif::plan::plan(&p.description))
             .map(|_| ())
     };
     result.err().unwrap_or_else(|| panic!("{input} was accepted")).to_string()
@@ -85,7 +85,7 @@ fn a_project_is_a_valid_store_ir() {
     for (named, images, objects) in cases {
         let (parsed, files) = run_project(&lif_dir(), named).unwrap_or_else(|m| panic!("{named}: {m}"));
         refkv_core::ir::check::check(&parsed.ir).unwrap_or_else(|m| panic!("{named}: {m}"));
-        let plan = refkv_core::formats::lif::plan::plan_set(set_description(&parsed)).unwrap_or_else(|m| panic!("{named}: {m}"));
+        let plan = refkv_core::project::lif::plan::plan_set(set_description(&parsed)).unwrap_or_else(|m| panic!("{named}: {m}"));
         assert_eq!(plan.images.len(), images, "{named}");
         assert_eq!(files.len(), objects, "{named}");
         let out = parsed.output("https://example.org/set/", false).map_err(String::from).unwrap_or_else(|m| panic!("{named}: {m}"));
@@ -109,21 +109,30 @@ fn two_spellings_of_a_key_are_one_object() {
     let (parsed, files) = run_project(&dir, "a.xlef").unwrap();
     let description = set_description(&parsed);
     assert_eq!(description.documents.len(), 2);
-    assert_eq!(refkv_core::formats::lif::plan::plan_set(description).unwrap().images.len(), 1);
+    assert_eq!(refkv_core::project::lif::plan::plan_set(description).unwrap().images.len(), 1);
     assert_eq!(files.len(), 3);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// An image the parser makes no stored array for, which refkv's plan rejects, has a null
-/// `declared_by` in the description: one whose dimensions are not integers, and the second of two
-/// images naming one block; the other images keep their keys.
+/// `declared_by` in the description: one whose dimensions are not integers, one that names no
+/// memory block of the file, and the second of two images naming one block. The other images'
+/// arrays are numbered without it, from 0 with no gap.
 #[test]
 fn an_image_with_no_stored_array_declares_nothing() {
-    for (input, keyed) in [("edge_reject_lif_not_integer.lif", vec![false]), ("edge_reject_lif_shared_block.lif", vec![true, false])] {
+    for (input, indexes) in [
+        ("edge_reject_lif_not_integer.lif", vec![None]),
+        ("edge_reject_lif_shared_block.lif", vec![Some(0), None]),
+        ("edge_reject_lif_first_not_integer.lif", vec![None, Some(0)]),
+        ("edge_reject_lif_first_no_memory.lif", vec![None, Some(0)]),
+        ("edge_reject_lif_first_missing_block.lif", vec![None, Some(0)]),
+        ("edge_reject_lif_middle_shared_block.lif", vec![Some(0), None, Some(1)]),
+    ] {
         let (ir, description) = refkv_core::parse_bytes::<Lif>(&std::fs::read(lif_dir().join(input)).unwrap()).unwrap();
-        let got: Vec<bool> = description["images"].as_array().unwrap().iter().map(|im| !im["declared_by"].is_null()).collect();
-        assert_eq!(got, keyed, "{input}");
-        assert_eq!(ir.stored.arrays.len(), keyed.iter().filter(|&&k| k).count(), "{input}");
+        let got: Vec<Option<u64>> = description["images"].as_array().unwrap().iter().map(|im| im["declared_by"][1].as_u64()).collect();
+        assert_eq!(got, indexes, "{input}");
+        let described: Vec<Option<u64>> = ir.stored.arrays.iter().map(|a| a.index).collect();
+        assert_eq!(described, indexes.into_iter().filter(Option::is_some).collect::<Vec<_>>(), "{input}");
     }
 }
 
@@ -142,9 +151,10 @@ fn an_unpredicted_long_block_id_is_read() {
 /// Each image of an accepted fixture names its description by its key (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): `declared_by`
 /// is the id of the element of the XML that declares it (`header/xml`, or a LOF's
-/// `description/xml`, under the LOF's object in a project's store) and the image's index among
-/// that XML's images. The IR's descriptions are the images', each with that element as its one
-/// declaration and a grid whose rows' element is the data of the image's memory block.
+/// `description/xml`, under the LOF's object in a project's store) and the array's index among
+/// that XML's, which is the image's where every image has one. The IR's descriptions are the
+/// images', each with that element as its one declaration and a grid whose rows' element is the
+/// data of the image's memory block.
 #[test]
 fn every_accepted_fixtures_images_name_their_descriptions() {
     let (mut files, mut projects, mut images, mut rows) = (0, 0, 0, 0);

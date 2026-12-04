@@ -7,13 +7,14 @@
 //! and the channels' names and colors (its `omero`); the windows of its `omero` are sampled from
 //! the coarsest level's chunks, which the run reads (`reads`).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use super::tiled::{self, MAX_NAME};
 use super::{along, window, Copied};
 use crate::ir::Ir;
 use crate::out::{full_window, omero_channel, omero_json, root_json, sample_channels, type_window, Out, Part};
-use crate::formats::tiff::description::FileSet;
-use crate::formats::tiff::plan::{plan_set, plan_tiff, Level, Sizes, TiffPlan};
-use crate::parsed::AnyDescription;
+use crate::formats::tiff::description::Description;
+use crate::project::tiff::plan::{Level, Sizes, TiffPlan};
 use crate::formats::tiff::MAX_OMERO;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
@@ -185,7 +186,7 @@ pub fn set_reads(ir: &Ir, planned: &TiffPlan) -> crate::error::Res<Vec<(u64, u64
 /// The image of the TIFF store run (formats/tiff/spec.md §7.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): as `project`,
 /// its references ranges of the files that hold the planes, `copied` the bytes its windows sample,
-/// which the store run read (by virtual offset and length).
+/// which the store run read (by virtual offset and length, as `set_reads` gives them).
 pub fn project_set(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let axes = &planned.axes;
     let data_type = tiled::data_type(&planned.format)?;
@@ -199,7 +200,7 @@ pub fn project_set(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> c
     }
     let mut own = tiled::own(&planned.format, planned.micromanager.as_ref());
     own["files"] = json!(planned.set.as_ref().map(|s| &s.files));
-    let named = super::vsi::object_url(url, planned.set.as_ref().map_or("", |s| s.named_key.as_str()));
+    let named = crate::host::urls::object_url(url, planned.set.as_ref().map_or("", |s| s.named_key.as_str()));
     out.json("zarr.json", &root_json(ome, "tiff", &named, Some(own)));
     out.summary = json!({"axes": axes, "levels": shapes, "references": out.refs.len()});
     Ok(out)
@@ -221,21 +222,48 @@ pub fn project(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> crate
     Ok(out)
 }
 
-/// The OME image of a TIFF input (`project::ome_image`): of a file run's description, its
-/// image (`project`); of a store run's, its image across files (`project_set`).
-pub fn ome_project(ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied) -> crate::error::Res<Out> {
-    match description.get::<FileSet>() {
-        Ok(set) => project_set(ir, &plan_set(set)?, url, copied),
-        Err(_) => project(ir, &plan_tiff(description.get()?)?, url, copied),
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::tiff::plan::TiffPlan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
+        crate::project::tiff::plan::plan_tiff(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
     }
 }
 
-/// The ranges the OME image of a TIFF input samples (`project::ome_image_reads`): of a file run's
-/// description, those `reads` gives; none of a store run's, which the run read.
-pub fn ome_reads(ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
-    match description.get::<FileSet>() {
-        Ok(_) => Ok(Vec::new()),
-        Err(_) => reads(ir, &plan_tiff(description.get()?)?),
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::tiff::description::FileSet;
+    type Plan = crate::project::tiff::plan::TiffPlan;
+    fn plan(&self, _: &Ir, description: &crate::formats::tiff::description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
+        crate::project::tiff::plan::plan_set(description)
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, url: &str, copied: &Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project_set(ir, &plan, url, copied)
+    }
+    /// The bytes the image's windows sample (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>).
+    fn reads(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        set_reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
     }
 }
 
@@ -243,7 +271,7 @@ pub fn ome_reads(ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res
 mod tests {
     use super::*;
 
-    use crate::formats::tiff::plan::Format;
+    use crate::project::tiff::plan::Format;
 
     /// A plan of one sample a pixel and nothing else.
     fn one_sample() -> TiffPlan {

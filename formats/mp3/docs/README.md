@@ -61,6 +61,12 @@ frames that are not there (two files joined) decodes as the reader's
 decoder has it. [formats/mp3/spec.md §7](../../../formats/mp3/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
+## Source metadata
+
+The root keeps the stream's parameters (version, sample rate, channels, frames, bitrate), the info
+frame's counts and LAME fields, and the ID3v1 tag's fields. The format's document says it in full
+([mp3 §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its

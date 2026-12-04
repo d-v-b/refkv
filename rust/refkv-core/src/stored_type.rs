@@ -1,0 +1,462 @@
+//! What a stored array's elements are, as they come out of a chain (spec/stored-array.md §2.6
+//! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): a
+//! primitive type, how an element's bytes lie, and over it, where the source says so, a logical
+//! type, what those bytes mean, as Arrow lays a logical type over a physical one. The IR's own
+//! model: it names no output's data types, and an output's projection maps it to its own.
+
+use serde_json::{Value as J, json};
+
+/// The units of an instant or a duration, NumPy's datetime units.
+pub const UNITS: &[&str] = &["Y", "M", "W", "D", "h", "m", "s", "ms", "us", "ns", "ps", "fs", "as"];
+
+/// The order of a multi-byte number's bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Order {
+    Little,
+    Big,
+}
+
+impl Order {
+    pub fn name(self) -> &'static str {
+        match self {
+            Order::Little => "little",
+            Order::Big => "big",
+        }
+    }
+}
+
+/// A floating-point format, by its standard's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FloatFormat {
+    /// IEEE 754 binary16
+    Binary16,
+    /// IEEE 754 binary32
+    Binary32,
+    /// IEEE 754 binary64
+    Binary64,
+}
+
+impl FloatFormat {
+    pub fn bits(self) -> u64 {
+        match self {
+            FloatFormat::Binary16 => 16,
+            FloatFormat::Binary32 => 32,
+            FloatFormat::Binary64 => 64,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            FloatFormat::Binary16 => "binary16",
+            FloatFormat::Binary32 => "binary32",
+            FloatFormat::Binary64 => "binary64",
+        }
+    }
+}
+
+/// How a string's characters end within its fixed width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum End {
+    /// the characters, then zeros to the width: the first zero character ends them
+    NullPadded,
+    /// the characters, then a zero character, unless they fill the width; what follows the zero
+    /// is not of the string
+    NullTerminated,
+    /// the characters, then spaces to the width: trailing spaces are not of the string
+    SpacePadded,
+}
+
+impl End {
+    pub fn name(self) -> &'static str {
+        match self {
+            End::NullPadded => "null_padded",
+            End::NullTerminated => "null_terminated",
+            End::SpacePadded => "space_padded",
+        }
+    }
+}
+
+/// A string's character encoding: None, bytes of no encoding the source declares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Encoding {
+    /// ASCII, one byte a character
+    Ascii,
+    /// UTF-8
+    Utf8,
+    /// UTF-32, one code unit of 32 bits a character
+    Utf32,
+}
+
+impl Encoding {
+    pub fn name(self) -> &'static str {
+        match self {
+            Encoding::Ascii => "ascii",
+            Encoding::Utf8 => "utf8",
+            Encoding::Utf32 => "utf32",
+        }
+    }
+}
+
+/// One named value of an enumeration.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct EnumMember {
+    pub name: String,
+    pub value: i128,
+}
+
+/// What an element's bytes mean, where the source says more than its primitive type does.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Logical {
+    /// a truth value: 0 false, any other true; over an integer of 8 bits
+    Bool,
+    /// a complex number: over an array of 2, its real part, then its imaginary part
+    Complex,
+    /// a string of a fixed width: over bytes (no encoding, ASCII or UTF-8), or an array of code
+    /// units (UTF-32)
+    String { encoding: Option<Encoding>, end: End },
+    /// one of named values: over an integer of at most 64 bits, each value of its range, no name
+    /// twice; a value no member names is still the integer's
+    Enum { members: Vec<EnumMember> },
+    /// a point in time: `count` `unit`s from 1970-01-01T00:00:00 UTC, the integer's least
+    /// value none (NumPy's NaT); over a signed integer of 64 bits
+    Instant { unit: String, count: u64 },
+    /// a length of time: `count` `unit`s, the integer's least value none; over a signed integer
+    /// of 64 bits
+    Duration { unit: String, count: u64 },
+}
+
+/// One member of a structure: its name, its offset in bytes from the structure's start, and its
+/// type.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Member {
+    pub name: String,
+    pub offset: u64,
+    pub of: StoredType,
+}
+
+/// A stored array's element type (spec/stored-array.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum StoredType {
+    /// an integer of `bits` bits, two's complement where `signed`; `order` for more than 8 bits of
+    /// whole bytes (one not of whole bytes packs most significant bit first, as the description's
+    /// `item_bits` say)
+    Int { bits: u64, signed: bool, order: Option<Order> },
+    /// a floating-point number; `order` always (each format has more than 8 bits)
+    Float { format: FloatFormat, order: Order },
+    /// `size` bytes the IR gives no structure
+    Bytes { size: u64 },
+    /// members at offsets within `size` bytes; bytes no member covers are padding
+    Struct { size: u64, members: Vec<Member> },
+    /// a fixed array of elements of one type, its axes the slowest-varying first, in C order
+    Array { shape: Vec<u64>, of: Box<StoredType> },
+    /// `logical` over `storage`
+    Logical { logical: Logical, storage: Box<StoredType> },
+}
+
+impl StoredType {
+    /// The bits of one element; None past 2^64.
+    pub fn bits(&self) -> Option<u64> {
+        match self {
+            StoredType::Int { bits, .. } => Some(*bits),
+            StoredType::Float { format, .. } => Some(format.bits()),
+            StoredType::Bytes { size } | StoredType::Struct { size, .. } => size.checked_mul(8),
+            StoredType::Array { shape, of } => shape.iter().try_fold(of.bits()?, |acc, &n| acc.checked_mul(n)),
+            StoredType::Logical { storage, .. } => storage.bits(),
+        }
+    }
+
+    /// The bytes of one element, where it is of whole bytes; None past 2^64, or for a part not of
+    /// whole bytes.
+    pub fn bytes(&self) -> Option<u64> {
+        match self {
+            StoredType::Int { bits, .. } => (bits % 8 == 0).then_some(bits / 8),
+            StoredType::Float { format, .. } => Some(format.bits() / 8),
+            StoredType::Bytes { size } | StoredType::Struct { size, .. } => Some(*size),
+            StoredType::Array { shape, of } => shape.iter().try_fold(of.bytes()?, |acc, &n| acc.checked_mul(n)),
+            StoredType::Logical { storage, .. } => storage.bytes(),
+        }
+    }
+
+    /// The byte order of its first number of more than 8 bits, in member and storage order; None
+    /// where it has none.
+    pub fn order(&self) -> Option<Order> {
+        match self {
+            StoredType::Int { order, .. } => *order,
+            StoredType::Float { order, .. } => Some(*order),
+            StoredType::Bytes { .. } => None,
+            StoredType::Struct { members, .. } => members.iter().find_map(|m| m.of.order()),
+            StoredType::Array { of, .. } => of.order(),
+            StoredType::Logical { storage, .. } => storage.order(),
+        }
+    }
+
+    /// The types it is made of, itself included.
+    pub fn count(&self) -> u64 {
+        1 + match self {
+            StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Bytes { .. } => 0,
+            StoredType::Struct { members, .. } => members.iter().map(|m| m.of.count()).sum(),
+            StoredType::Array { of, .. } => of.count(),
+            StoredType::Logical { logical: Logical::Enum { members }, storage } => members.len() as u64 + storage.count(),
+            StoredType::Logical { storage, .. } => storage.count(),
+        }
+    }
+
+    /// Its JSON form (spec/stored-array.md §2.6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>).
+    pub fn to_json(&self) -> J {
+        match self {
+            StoredType::Int { bits, signed, order } => {
+                json!({"kind": "int", "bits": bits, "signed": signed, "order": order.map(Order::name)})
+            }
+            StoredType::Float { format, order } => json!({"kind": "float", "format": format.name(), "order": order.name()}),
+            StoredType::Bytes { size } => json!({"kind": "bytes", "size": size}),
+            StoredType::Struct { size, members } => json!({
+                "kind": "struct",
+                "size": size,
+                "members": members.iter().map(|m| json!({"name": m.name, "offset": m.offset, "type": m.of.to_json()})).collect::<Vec<J>>(),
+            }),
+            StoredType::Array { shape, of } => json!({"kind": "array", "shape": shape, "of": of.to_json()}),
+            StoredType::Logical { logical, storage } => {
+                let mut j = match logical {
+                    Logical::Bool => json!({"kind": "bool"}),
+                    Logical::Complex => json!({"kind": "complex"}),
+                    Logical::String { encoding, end } => json!({"kind": "string", "encoding": encoding.map(Encoding::name), "end": end.name()}),
+                    Logical::Enum { members } => json!({
+                        "kind": "enum",
+                        "members": members.iter().map(|m| json!({"name": m.name, "value": value_json(m.value)})).collect::<Vec<J>>(),
+                    }),
+                    Logical::Instant { unit, count } => json!({"kind": "instant", "unit": unit, "count": count}),
+                    Logical::Duration { unit, count } => json!({"kind": "duration", "unit": unit, "count": count}),
+                };
+                j["storage"] = storage.to_json();
+                j
+            }
+        }
+    }
+
+    /// The problem, if any, with the type (spec/stored-array.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>): an
+    /// integer of no bits, or of more than 8 bits of whole bytes without a byte order, or of any
+    /// other with one; a structure with two members of one name, or whose member passes its end;
+    /// an array of no axes; a logical type over a storage it does not take, a time of no count or
+    /// of a unit not NumPy's, or an enumeration with two members of one name or a value out of its
+    /// integer's range.
+    pub fn problem(&self) -> Option<String> {
+        match self {
+            StoredType::Int { bits: 0, .. } => Some("an integer of no bits".into()),
+            StoredType::Int { bits, order, .. } if (*bits > 8 && bits % 8 == 0) != order.is_some() => {
+                Some(format!("an integer of {bits} bits {} a byte order", if order.is_some() { "with" } else { "without" }))
+            }
+            StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Bytes { .. } => None,
+            StoredType::Struct { size, members } => {
+                let mut names = std::collections::HashSet::new();
+                members.iter().find_map(|m| {
+                    if !names.insert(m.name.as_str()) {
+                        return Some(format!("two members named {:?}", m.name));
+                    }
+                    let end = m.of.bits().map(|b| b.div_ceil(8)).and_then(|b| b.checked_add(m.offset));
+                    if end.is_none_or(|e| e > *size) {
+                        return Some(format!("its member {:?} passes its {size} bytes", m.name));
+                    }
+                    m.of.problem().map(|p| format!("its member {:?}: {p}", m.name))
+                })
+            }
+            StoredType::Array { shape, of } => {
+                if shape.is_empty() {
+                    return Some("an array of no axes".into());
+                }
+                of.problem()
+            }
+            StoredType::Logical { logical, storage } => {
+                let takes = match (logical, &**storage) {
+                    (Logical::Bool, StoredType::Int { bits: 8, .. }) => true,
+                    (Logical::Complex, StoredType::Array { shape, of }) => shape == &[2] && matches!(**of, StoredType::Float { .. } | StoredType::Int { .. }),
+                    (Logical::String { encoding: None | Some(Encoding::Ascii | Encoding::Utf8), .. }, StoredType::Bytes { .. }) => true,
+                    (Logical::String { encoding: Some(Encoding::Utf32), .. }, StoredType::Array { shape, of }) => {
+                        shape.len() == 1 && matches!(**of, StoredType::Int { bits: 32, signed: false, .. })
+                    }
+                    (Logical::Instant { count, unit } | Logical::Duration { count, unit }, StoredType::Int { bits: 64, signed: true, .. }) => {
+                        *count > 0 && UNITS.contains(&unit.as_str())
+                    }
+                    (Logical::Enum { .. }, StoredType::Int { bits: 1..=64, .. }) => true,
+                    _ => false,
+                };
+                if !takes {
+                    let kind = self.to_json()["kind"].as_str().unwrap_or("").to_string();
+                    let article = if kind.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+                    return Some(format!("{article} {kind} over {}", storage.to_json()["kind"].as_str().unwrap_or("")));
+                }
+                if let (Logical::Enum { members }, StoredType::Int { bits, signed, .. }) = (logical, &**storage) {
+                    let (least, most) = if *signed { (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1) } else { (0, (1i128 << bits) - 1) };
+                    let mut names = std::collections::HashSet::new();
+                    let found = members.iter().find_map(|m| {
+                        if !names.insert(m.name.as_str()) {
+                            return Some(format!("two members named {:?}", m.name));
+                        }
+                        (m.value < least || m.value > most).then(|| format!("its member {:?} of {}, past its integer", m.name, m.value))
+                    });
+                    if found.is_some() {
+                        return found;
+                    }
+                }
+                storage.problem()
+            }
+        }
+    }
+}
+
+/// An enumeration value's JSON: an integer of at most 64 bits, signed or not.
+fn value_json(v: i128) -> J {
+    i64::try_from(v).map(J::from).or_else(|_| u64::try_from(v).map(J::from)).unwrap_or(J::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn int(bits: u64, signed: bool, order: Option<Order>) -> StoredType {
+        StoredType::Int { bits, signed, order }
+    }
+
+    fn over(logical: Logical, storage: StoredType) -> StoredType {
+        StoredType::Logical { logical, storage: Box::new(storage) }
+    }
+
+    /// Types of every kind, nested: their bits, types counted and first byte order, and no
+    /// problem.
+    #[test]
+    fn sizes_and_counts_types() {
+        let le = Some(Order::Little);
+        let f32 = StoredType::Float { format: FloatFormat::Binary32, order: Order::Big };
+        let utf32 = over(Logical::String { encoding: Some(Encoding::Utf32), end: End::NullPadded }, StoredType::Array { shape: vec![3], of: Box::new(int(32, false, le)) });
+        let s = StoredType::Struct { size: 40, members: vec![
+            Member { name: "flag".into(), offset: 0, of: over(Logical::Bool, int(8, false, None)) },
+            Member { name: "z".into(), offset: 4, of: over(Logical::Complex, StoredType::Array { shape: vec![2], of: Box::new(f32.clone()) }) },
+            Member { name: "t".into(), offset: 12, of: over(Logical::Instant { unit: "s".into(), count: 1 }, int(64, true, le)) },
+            Member { name: "name".into(), offset: 20, of: utf32.clone() },
+            Member { name: "raw".into(), offset: 32, of: StoredType::Bytes { size: 8 } },
+        ] };
+        let cases: Vec<(StoredType, Option<u64>, u64, Option<Order>)> = vec![
+            (int(12, false, None), Some(12), 1, None),
+            (int(16, false, le), Some(16), 1, le),
+            (int(4, true, None), Some(4), 1, None),
+            (f32.clone(), Some(32), 1, Some(Order::Big)),
+            (StoredType::Bytes { size: 3 }, Some(24), 1, None),
+            (utf32, Some(96), 3, le),
+            (over(Logical::Duration { unit: "ns".into(), count: 10 }, int(64, true, le)), Some(64), 2, le),
+            (StoredType::Array { shape: vec![2, 3], of: Box::new(f32) }, Some(192), 2, Some(Order::Big)),
+            (s, Some(320), 12, Some(Order::Big)),
+            (StoredType::Array { shape: vec![u64::MAX, 2], of: Box::new(int(8, false, None)) }, None, 2, None),
+            (over(Logical::Bool, int(8, true, None)), Some(8), 2, None),
+            (over(Logical::String { encoding: Some(Encoding::Ascii), end: End::SpacePadded }, StoredType::Bytes { size: 4 }), Some(32), 2, None),
+            (over(Logical::String { encoding: Some(Encoding::Utf8), end: End::NullTerminated }, StoredType::Bytes { size: 4 }), Some(32), 2, None),
+            (over(Logical::Enum { members: vec![enum_member("LOW", -128), enum_member("HIGH", 127)] }, int(8, true, None)), Some(8), 4, None),
+            (over(Logical::Enum { members: vec![enum_member("MAX", u64::MAX as i128)] }, int(64, false, Some(Order::Big))), Some(64), 3, Some(Order::Big)),
+        ];
+        assert_eq!(StoredType::Bytes { size: u64::MAX }.bytes(), Some(u64::MAX));
+        for (t, bits, count, order) in cases {
+            assert_eq!((t.bits(), t.count(), t.order(), t.problem()), (bits, count, order, None), "{t:?}");
+            assert_eq!(t.bytes(), bits.filter(|b| b % 8 == 0).map(|b| b / 8), "{t:?}");
+        }
+    }
+
+    fn enum_member(name: &str, value: i128) -> EnumMember {
+        EnumMember { name: name.into(), value }
+    }
+
+    /// An enumeration's JSON: its members' names and values, a value of 64 bits unsigned too.
+    #[test]
+    fn writes_an_enumerations_members() {
+        let t = over(Logical::Enum { members: vec![enum_member("A", -1), enum_member("B", u64::MAX as i128)] }, int(64, false, Some(Order::Little)));
+        assert_eq!(t.to_json()["members"], json!([{"name": "A", "value": -1}, {"name": "B", "value": u64::MAX}]));
+    }
+
+    #[test]
+    fn an_integer_of_no_bits_is_a_problem() {
+        assert_eq!(int(0, false, None).problem().unwrap(), "an integer of no bits");
+    }
+
+    #[test]
+    fn a_multi_byte_integer_without_a_byte_order_is_a_problem() {
+        assert_eq!(int(16, false, None).problem().unwrap(), "an integer of 16 bits without a byte order");
+    }
+
+    #[test]
+    fn a_byte_with_a_byte_order_is_a_problem() {
+        assert_eq!(int(8, false, Some(Order::Big)).problem().unwrap(), "an integer of 8 bits with a byte order");
+    }
+
+    #[test]
+    fn a_member_past_its_structures_end_is_a_problem() {
+        let t = StoredType::Struct { size: 3, members: vec![Member { name: "a".into(), offset: 2, of: int(16, true, Some(Order::Little)) }] };
+        assert_eq!(t.problem().unwrap(), "its member \"a\" passes its 3 bytes");
+    }
+
+    #[test]
+    fn a_members_problem_is_its_structures() {
+        let t = StoredType::Struct { size: 2, members: vec![Member { name: "a".into(), offset: 0, of: int(16, true, None) }] };
+        assert_eq!(t.problem().unwrap(), "its member \"a\": an integer of 16 bits without a byte order");
+    }
+
+    #[test]
+    fn an_array_of_no_axes_is_a_problem() {
+        assert_eq!(StoredType::Array { shape: vec![], of: Box::new(int(8, false, None)) }.problem().unwrap(), "an array of no axes");
+    }
+
+    #[test]
+    fn a_logical_type_over_a_storage_it_does_not_take_is_a_problem() {
+        assert_eq!(over(Logical::Bool, int(16, false, Some(Order::Little))).problem().unwrap(), "a bool over int");
+    }
+
+    #[test]
+    fn a_time_of_no_count_is_a_problem() {
+        assert_eq!(over(Logical::Instant { unit: "s".into(), count: 0 }, int(64, true, Some(Order::Little))).problem().unwrap(), "an instant over int");
+    }
+
+    #[test]
+    fn a_time_of_a_unit_not_numpys_is_a_problem() {
+        assert_eq!(over(Logical::Duration { unit: "fortnight".into(), count: 1 }, int(64, true, Some(Order::Little))).problem().unwrap(), "a duration over int");
+    }
+
+    #[test]
+    fn an_integer_not_of_whole_bytes_with_a_byte_order_is_a_problem() {
+        assert_eq!(int(12, false, Some(Order::Little)).problem().unwrap(), "an integer of 12 bits with a byte order");
+    }
+
+    #[test]
+    fn an_enumeration_over_a_float_is_a_problem() {
+        let t = over(Logical::Enum { members: vec![] }, StoredType::Float { format: FloatFormat::Binary32, order: Order::Little });
+        assert_eq!(t.problem().unwrap(), "an enum over float");
+    }
+
+    #[test]
+    fn an_enumerations_two_members_of_one_name_are_a_problem() {
+        let t = over(Logical::Enum { members: vec![enum_member("A", 0), enum_member("A", 1)] }, int(8, false, None));
+        assert_eq!(t.problem().unwrap(), "two members named \"A\"");
+    }
+
+    #[test]
+    fn an_enumeration_over_an_integer_past_64_bits_is_a_problem() {
+        let t = over(Logical::Enum { members: vec![] }, int(128, false, Some(Order::Little)));
+        assert_eq!(t.problem().unwrap(), "an enum over int");
+    }
+
+    #[test]
+    fn an_enumerations_value_past_its_integer_is_a_problem() {
+        let t = over(Logical::Enum { members: vec![enum_member("A", 128)] }, int(8, true, None));
+        assert_eq!(t.problem().unwrap(), "its member \"A\" of 128, past its integer");
+    }
+
+    #[test]
+    fn a_string_of_an_encoding_over_a_storage_it_does_not_take_is_a_problem() {
+        let t = over(Logical::String { encoding: Some(Encoding::Utf8), end: End::NullPadded }, StoredType::Array { shape: vec![2], of: Box::new(int(32, false, Some(Order::Little))) });
+        assert_eq!(t.problem().unwrap(), "a string over array");
+    }
+
+    #[test]
+    fn two_members_of_one_name_are_a_problem() {
+        let byte = |offset| Member { name: "a".into(), offset, of: int(8, false, None) };
+        assert_eq!(StoredType::Struct { size: 2, members: vec![byte(0), byte(1)] }.problem().unwrap(), "two members named \"a\"");
+    }
+}

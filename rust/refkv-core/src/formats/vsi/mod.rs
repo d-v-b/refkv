@@ -1,6 +1,6 @@
 //! A sans-IO parser of Olympus VSI slides (formats/vsi/spec.md, the profile's §9
 //! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>) as a store
-//! run ([`crate::run::store::StoreParser`]) whose objects are the `.vsi` file and the tile files
+//! run ([`crate::parse::store::StoreParser`]) whose objects are the `.vsi` file and the tile files
 //! beside it, every one described in place (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 //!
@@ -20,7 +20,6 @@ use crate::error::Error;
 mod describe;
 pub mod description;
 pub mod ets;
-pub mod plan;
 mod stored;
 pub mod tiff;
 pub mod tree;
@@ -28,7 +27,7 @@ pub mod tree;
 use crate::infra::fed::Word;
 use crate::ir::{Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use description::Description;
@@ -645,55 +644,23 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::refused("a VSI file is zarrified as a store run, with its tile files")
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    /// none: a VSI file is never a file run (`parser` refuses it)
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
-    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        Err(Error::rejected("a VSI input is zarrified as a store run"))
+    fn parser(&self, _size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::refused("a VSI file is zarrified as a store run, with its tile files")
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Vsi::new(ir, objects, keys)?))
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::vsi::project(ir, description, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

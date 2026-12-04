@@ -1,13 +1,13 @@
 //! The stored arrays of a LIF, LOF or LIFEXT file (spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): one for each
-//! image, keyed by the XML that declares it, with the image's index. An image's samples lie in its
-//! memory block where its dimensions' and channels' `BytesInc` put them, so its storage order is
-//! read off those: the axes by the bytes between two of their elements, the largest first. Where
-//! every axis packs the faster ones end to end, the image is one unit; where one does not (rows
-//! with bytes between them, channels apart), each run of packed samples is a unit, a range of the
-//! block's data; and where an axis steps by fewer bytes than the faster ones span, the axes do
-//! not nest (the samples share bytes, or lie in an order no order of the axes gives) and the array
-//! has no grid.
+//! image that has one (`reached`), keyed by the XML that declares it, with its index among that
+//! XML's arrays. An image's samples lie in its memory block where its dimensions' and channels'
+//! `BytesInc` put them, so its storage order is read off those: the axes by the bytes between
+//! two of their elements, the largest first. Where every axis packs the faster ones end to end,
+//! the image is one unit; where one does not (rows with bytes between them, channels apart),
+//! each run of packed samples is a unit, a range of the block's data; and where an axis steps
+//! by fewer bytes than the faster ones span, the axes do not nest (the samples share bytes, or
+//! lie in an order no order of the axes gives) and the array has no grid.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArray};
 use crate::ir::{Ir, Res, DATA, NO_INDEX};
@@ -121,16 +121,16 @@ fn block_data(ir: &Ir) -> HashMap<u64, (u32, u64)> {
     out
 }
 
-/// The descriptions of the images, in their order, keyed by `key` with their indexes (each image's
-/// index among those the XML declares, beside it); their one chain, of samples stored as they are;
-/// and their rows. `limit` is the chunk map's, of the file
+/// The descriptions of the images that have a stored array, in their order, keyed by `key` with
+/// their indexes among these (from 0, with no gap, whatever images have none); their one chain, of
+/// samples stored as they are; and their rows. `limit` is the chunk map's, of the file
 /// (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>):
 /// an image whose rows alone would pass it keeps none there, so they are not built here either.
 pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u64) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
     let blocks = block_data(ir);
     let mut arrays = Vec::with_capacity(images.len());
     let mut map = ChunkMap::default();
-    for (a, (k, im)) in images.iter().enumerate() {
+    for (a, (_, im)) in images.iter().enumerate() {
         let l = laid(&im.dims, &im.offsets, im.item);
         let rank = l.axes.len();
         let shape: Vec<u64> = l.axes.iter().map(|a| a.n).collect();
@@ -169,7 +169,7 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
         }
         arrays.push(StoredArray {
             element: key,
-            index: Some(*k as u64),
+            index: Some(a as u64),
             declarations: vec![Place::Element { element: key, member: None, range: None }],
             axes: order.iter().enumerate().any(|(i, &s)| s != i as u32).then_some(order),
             shape: Some(shape),
@@ -178,6 +178,7 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
             chains: if grid.is_some() { vec![0] } else { Vec::new() },
             grid,
             unit_parameters: Vec::new(),
+            stored_type: None,
         });
     }
     Ok((arrays, vec![Chain::new()], map))

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::store::object_key;
-use refkv_core::project::zarr2::is_chunk;
+use refkv_core::project::store::v2_chunk;
 use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
@@ -155,7 +155,7 @@ fn other_objects_are_escaped_and_chunk_keys_follow_the_grid() {
         ("01.0", &[20, 2][..], ".", false), ("2.0", &[2, 2][..], ".", false), ("0", &[2, 2][..], ".", false),
         ("0.0.0", &[2, 2][..], ".", false), ("+1.0", &[2, 2][..], ".", false), ("0.0", &[0, 2][..], ".", false),
     ] {
-        assert_eq!(is_chunk(rest, grid, sep), chunk, "{rest} {grid:?} {sep}");
+        assert_eq!(v2_chunk(rest, grid, sep), chunk, "{rest} {grid:?} {sep}");
     }
 }
 
@@ -217,6 +217,20 @@ macro_rules! reject {
             assert!(e.to_string().contains($why), "{}: {e}", $dir);
         }
     };
+}
+
+/// A node where refkv's hierarchy keeps the source metadata rejects refkv's output alone: the store
+/// is parsed, its documents held.
+#[test]
+fn a_node_at_refkv_source_rejects_the_output_alone() {
+    let files = walk(&fixtures().join("zarr2_reject_objects_collision"));
+    let bytes: Vec<&Vec<u8>> = files.values().collect();
+    let parsed = run_store_parsed(StoreFormat::Zarr2, listing(&files), &|k| bytes[k].clone()).unwrap();
+    let description: &refkv_core::formats::zarr2::description::Description = parsed.description.get().unwrap();
+    assert_eq!(description.documents, [".zgroup", "refkv_source/.zgroup"]);
+    refkv_core::ir::check::check(&parsed.ir).unwrap();
+    let message = "the node refkv_source is where the store's source metadata goes (refkv_source/)";
+    assert_eq!(parsed.output("https://data.test/s/", false).err().map(String::from).as_deref(), Some(message));
 }
 
 // one test per case of formats/zarr2/conformance/rejects.json (build.rs)

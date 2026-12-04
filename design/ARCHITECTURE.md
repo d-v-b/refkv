@@ -248,7 +248,7 @@ These invariants give, for every format at once:
   unless the IR says `alias`, and the projection decides what an alias becomes (one
   array, or a link), instead of silently multiplying. That check was not built, so
   the class is bounded rather than ended. `Refs`
-  ([rust/refkv-core/src/ir/refs.rs](../rust/refkv-core/src/ir/refs.rs)) counts references, up
+  ([rust/refkv-core/src/project/refs.rs](../rust/refkv-core/src/project/refs.rs)) counts references, up
   to 2^22 + 4 × size, and exact repeats, up to 2^20: a repeat has the source ranges
   of an earlier reference. It does not consult aliases, and a
   reference that overlaps another without equaling it is not a repeat. The
@@ -299,7 +299,7 @@ ends at "readable".
   | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-core/src/run/store.rs) |
   | a store's bytes read | 2^24 + 2 × the listed sizes' sum | store.rs |
   | a store's objects | 2^24 | `MAX_OBJECTS`, ir.rs |
-  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/ir/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
+  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/project/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
   | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-core/src/mirror.rs) |
   | the view's documents | 2^24 bytes | `TOTAL`, mirror.rs |
   | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json` |
@@ -457,7 +457,7 @@ three homes, each one directory:
 | home | what it holds |
 |---|---|
 | `formats/<p>/` | everything of the format that is not shipped code: its registry entry, document (`spec.md`), stored arrays, description, source metadata and source-model notes, changes, user docs, demo example, fixtures and their generators, conformance data (corpus, rejects, revised fixtures, output manifest), Python tests, JS tests and pixel check, and an optional plan |
-| `rust/refkv-core/src/formats/<m>/` | its Rust code (none for a dataset layout, such as `mrc-dataset`): `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
+| `rust/refkv-core/src/formats/<m>/` | its Rust code (for a dataset layout, such as `mrc-dataset`, only a `mod.rs`, mounted as `crate::layouts::<m>`): `mod.rs` (the `Profile` and the parser), `project.rs` (refkv's convention, with `plan.rs`, refkv's plan of a source, where the format has one), `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
 | `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py`, and its other modules (DICOM's `store_form.py`) |
 
 The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES` is the one
@@ -489,15 +489,17 @@ says what to write in each, in order.
 
 **Shared code, by role.** Code that serves every format names none, and lives by its role:
 
-- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers that name
-  no format: the bytes fed to a parser, text, JSON, XML, records, gzip and ZIP), `src/run/` (a run:
-  the parser driven by the read planner, store runs, seal, shards, sources beside the input),
+- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
+  formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the headers
+  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4), `src/parse/` (what a
+  parser is, of a file or a store, and the names of sources beside the input), `src/run/` (a run: the
+  parser driven by the read planner, store runs, seal, shards),
   `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
   I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
   `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's output), `routines.rs`
   (the coding routines), `rules.rs` and `expr.rs` (the source model schema's checker and its
   expressions), `error.rs` (the core's error), `wasm.rs` (the wasm32 hosts' C-ABI) and
-  `zarr_stored.rs` (Zarr's stored arrays, family code below), under `lib.rs`.
+  `zarr_stored.rs` (Zarr's stored arrays, a shared helper below), under `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
@@ -510,32 +512,55 @@ says what to write in each, in order.
   repository's tooling and its tests.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
-H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). There is no
-`families/` directory yet: step 10d of
-[d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459) restructures family code into
-refinements, and adds it then. Until then family code stays where it is, named for its role: the core's `zarr_stored.rs`,
-and `src/project/`'s `hdf5_nodes`, `zarr2_nodes`, `zarr3_nodes`, `tiled`, `window`, `audio` and
-`contiguous`.
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container's module
+defines in `refine.rs` the hooks it asks a refinement, the trait `Refine`, and the refinement's
+module implements it as its `Refinement`. The core's `build.rs` lists each container's
+refinements from the registry (`crate::formats::refinements`), and fails for a container without a
+`refine.rs`; so the container's module imports no refinement, and a refinement imports its
+container. There is no `families/` directory. The container's projection names no refinement
+either: where a refinement adds to the container's convention, the container's `layer.rs`, a
+module of its projection, defines those hooks, and the refinement's projection implements them
+as its `Refinement`, which `build.rs` lists too (`crate::project::refinements`). So the plan of a
+Zarr v2 store asks the projection of the refinement that claimed it for its layer
+(`layer::Refine::layer`), and OME-Zarr's parser holds only its claim. An OME image a host
+asks for apart is the format's own convention's (`Convention::gives_ome_image`).
+
+**Shared helpers.** Code several formats use, of one family or of several, is named for its role,
+such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
+`window`, `audio` and `contiguous`. `src/project/` also holds the hierarchies `hdf5_nodes`,
+`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. `src/infra/` holds most of what
+parsers share. A format's module takes a helper from the core's shared modules, not from another
+format. It imports another for what that format is: a refinement its container, VSI the TIFF parser
+(it embeds TIFFs), H5J the MP4 parser (its channels are MP4 files), the MRC dataset layout
+MRC (it lays out an MRC file). Exceptions remain, such as `npy::header`, NumPy's type strings, which
+the Zarr formats' shared code reads, and the formats' constants and functions `out.rs` and
+`routines.rs` use, which step 10b of #459 rewrites.
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
-or the package's modules, never kept by hand:
+or the package's modules, not kept by hand. Generated lists include:
 
 - the build scripts' tables, written at build time and never committed: the core's `build.rs`
-  (the format modules, projections, `Format` and `StoreFormat`, the registry, the source models,
-  the reject tests) and the bindings' (each format's class module);
+  (the format modules, projections, `Format` and `StoreFormat`, the dataset layouts, the
+  containers' refinements, the registry, the source models, the reject tests) and the bindings' (each format's class module);
 - committed, written by `just profiles` (`tools/profiles.py`): the profile classes
   (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
   the root `pyproject.toml`'s pyrefly search-path for each format's tests, and `tools/paths.json`.
   `just sections` runs `tools/profiles.py check`, which fails while any is stale;
-- the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions),
+- the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions, the list of source metadata),
   rendered by `tools/blocks.py` when the site is built, and never committed.
 
-`docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`). The
-list that remains by hand, a format's examples in the `where` column of `design/TECHNIQUES.md`, is
-to be rendered too, in step 12 of #459.
+`docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
+
+Not every list is generated yet. Some are still kept by hand, for example the format examples in the
+`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN` and `routines::call`, and the
+CLIs' usage texts. These are examples, not a complete list;
+[#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
+Leftovers). A layout plugin's `formats` that names profiles, such as that of the example
+`refkv.layouts.examples.ome_zarr_06`, is not one of these: it says which conventions its author
+wrote the layout for, so a format does not join it by existing.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
-which rightly belongs to shared code (or, once it exists, to `families/`) changes that code too,
+which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
 and its diff shows it; review judges whether the generalization is right. CI checks that each
 format's required files are where the templates put them (`tools/test_profiles.py`), that a
 registry entry is in its own format's directory (`profiles.load`), and that the generated files are

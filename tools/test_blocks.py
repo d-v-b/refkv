@@ -54,6 +54,9 @@ def test_blocks_render_from_where_they_are():
         ("stored-arrays", "spec/stored-array.md", "### TIFF: stored arrays"),
         ("stored-arrays", "spec/stored-array.md", "([stored-array.md](stored-array.md))"),
         ("stored-arrays", "spec/stored-array.md", f"[the TIFF profile]({rel(TIFF, 'spec/stored-array.md')})"),
+        ("source-metadata", "docs/zarrify/README.md",
+         (f"- TIFF: [tiff.md §5]({rel(TIFF, 'docs/zarrify/README.md')}#5-source-metadata), and in short, [its README]("
+          f"{rel(paths.template('docs', 'tiff') + '/README.md', 'docs/zarrify/README.md')}#source-metadata)")),
         ("descriptions", "docs/build.md",
          f"[tiff/description.json]({rel(paths.template('description', 'tiff'), 'docs/build.md')})"),
     ):
@@ -78,6 +81,31 @@ def test_a_missing_heading_is_an_error():
     tiff["store_run"] = {**tiff["store_run"], "section": "99-nowhere"}
     with pytest.raises(ValueError, match="no heading with the anchor '99-nowhere'"):
         blocks.beside_table(entries, blocks.linker(HUB))
+
+
+def test_source_metadata_links_a_readme_that_has_the_section(tmp_path, monkeypatch):
+    """A README with the section is linked; one without it, or none, is not."""
+    monkeypatch.setattr(blocks, "ROOT", tmp_path)
+    tiff = [e for e in profiles.load() if e["name"] == "tiff"]
+    spec, readme = tmp_path / TIFF, tmp_path / paths.template("docs", "tiff") / "README.md"
+    readme.parent.mkdir(parents=True)
+    spec.write_text("## 5. Source metadata\n")
+    item = f"- TIFF: [tiff.md §5]({TIFF}#5-source-metadata)"
+    linked = f"{item}, and in short, [its README]({paths.template('docs', 'tiff')}/README.md#source-metadata)"
+    for text, want in ((None, item), ("## Try it\n", item), ("## Source metadata\n", linked)):
+        if text is not None:
+            readme.write_text(text)
+        assert blocks.source_metadata(tiff, blocks.linker("a.md")) == f"{want}.", text
+
+
+def test_a_document_without_source_metadata_is_an_error(tmp_path, monkeypatch):
+    spec = tmp_path / TIFF
+    spec.parent.mkdir(parents=True)
+    spec.write_text("## 12. Source metadata as JSON\n")
+    monkeypatch.setattr(blocks, "ROOT", tmp_path)
+    tiff = [e for e in profiles.load() if e["name"] == "tiff"]
+    with pytest.raises(ValueError, match="has no section titled 'Source metadata'"):
+        blocks.source_metadata(tiff, blocks.linker(HUB))
 
 
 def test_a_block_no_document_marks_is_an_error():

@@ -11,14 +11,15 @@
 
 use crate::error::Error;
 
-use super::vsi::object_url;
-use super::{along, contiguous, header_json, image_axes, n, Copied};
+use crate::host::urls::object_url;
+use super::{along, contiguous, image_axes, n, Copied};
+use crate::infra::record::header_json;
 use crate::ir::Ir;
 use crate::formats::nifti::description::Description;
 use crate::formats::nifti::header;
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, GZIP_LEVEL, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/nifti/spec.md §4.1
@@ -50,11 +51,8 @@ struct Cut {
     chunks: Vec<(Vec<u64>, Chunk)>,
 }
 
-/// refkv's plan of a file or a pair: the voxel data's range (a pair's in its image file) and its
-/// cut, made once for `reads` and once for `project`.
+/// refkv's plan of a file or a pair: the cut of the voxel data, made once for `reads` and once for `project`.
 pub struct Plan {
-    /// the voxel data's (offset, length): in the IR's source, or a pair's image file
-    pub voxels: (u64, u64),
     /// the array's axes
     pub axes: Vec<&'static str>,
     /// the voxels' axes in file order, and their sizes
@@ -76,7 +74,7 @@ pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::e
         None => (ir.start[voxels as usize], ir.len[voxels as usize]),
     };
     let Cut { axes, stored, shape, item, grid, chunks } = cut(&h, (vox, length), description.gzip.is_some(), chunking)?;
-    Ok(Plan { voxels: (vox, length), axes, stored, shape, item, grid, chunks })
+    Ok(Plan { axes, stored, shape, item, grid, chunks })
 }
 
 fn cut(h: &Header, (vox, length): (u64, u64), gzipped: bool, chunking: &Chunking) -> crate::error::Res<Cut> {
@@ -118,18 +116,16 @@ fn parts<'a>(ir: &'a Ir, description: &'a Description) -> crate::error::Res<(&'a
     Ok((raw, elements.voxels()))
 }
 
-/// The image file's ranges of the edge chunks a pair's projection copies (§7.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>), of voxels at `vox`,
-/// cut as `chunking` says.
-pub fn copy_ranges(h: &Header, vox: u64, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-    // a pair is not gzipped: only a gzip stream's chunk takes the length
-    Ok(contiguous::copy_reads(&cut(h, (vox, 0), false, chunking)?.chunks).collect())
-}
-
 /// The source's ranges of the edge chunks the projection copies (§7.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>).
 pub fn reads(plan: &Plan) -> Vec<(u64, u64)> {
     contiguous::copy_reads(&plan.chunks).collect()
+}
+
+/// `reads` of a pair, by virtual offset, in the image file (§7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>).
+pub fn store_reads(ir: &Ir, description: &Description, plan: &Plan) -> crate::error::Res<Vec<(u64, u64)>> {
+    contiguous::object_reads(ir, description.elements.voxels(), &plan.chunks)
 }
 
 /// The output of the input `description` describes, as `plan` cuts it.
@@ -137,9 +133,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     let (raw, voxels) = parts(ir, description)?;
     let version = description.version;
     let h = header(raw, version);
-    let form = ir.form_id(voxels).ok_or_else(|| Error::internal("the voxels have no form"))?;
     let data_key = description.data_key.as_deref();
-    let (vox, length) = plan.voxels;
     let dim: Vec<i64> = h.values("dim").iter().map(|x| x.i()).collect();
     let c = if dim[0] >= 5 { dim[5] as u64 } else { 1 };
     let spec = &crate::rules::of("nifti").table("datatypes")[h.get("datatype").i().to_string()];
@@ -278,7 +272,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     refs.in_object_of(voxels);
     let mut zeros = contiguous::Zeros::of(&chunks);
     // the chunks' coordinates in the array's axis order
-    contiguous::emit(&mut refs, chunks, (vox, length, form), copied, &["0/c/"], |c| axes.iter().map(|a| c[pos(a)]).collect(), &mut zeros)?;
+    contiguous::emit(&mut refs, chunks, copied, &["0/c/"], |c| axes.iter().map(|a| c[pos(a)]).collect(), &mut zeros)?;
     let mut out = refs.out;
     let sizes: Map<String, J> = axes.iter().map(|a| (a.to_string(), json!(shape_of(a)))).collect();
     // whether the extender says extensions follow; a pair's header file may have none
@@ -303,8 +297,45 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
 /// header-and-image pair (§7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), its
 /// store URL `url`: the single file's, of the image file's voxels, with the header file's URL as its
-/// source's. `copied` holds the edge chunks the store run read, by their (offset, length) in the
-/// image file.
+/// source's. `copied` holds the edge chunks the store run read, by the (virtual offset, length)
+/// `store_reads` gave.
 pub fn store_project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     project(ir, description, plan, url, copied)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        store_project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        store_reads(ir, description, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
 }

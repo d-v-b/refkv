@@ -1,4 +1,5 @@
-//! The OME layer of the Zarr v2 store format (src/formats/ome_zarr/mod.rs): every OME-Zarr fixture store it
+//! OME-Zarr's test of a Zarr v2 store (src/formats/ome_zarr/mod.rs) and its OME layer
+//! (src/formats/ome_zarr/project.rs): every OME-Zarr fixture store it
 //! accepts is OME-Zarr's, a valid store IR whose leaves rebuild each held document byte for byte
 //! and whose output references the store's objects; a Zarr v2 store that does not declare OME-NGFF 0.4 stays Zarr v2's; one test per
 //! rejected fixture (each the role of `src/formats/ome_zarr/schema.json`, or the Zarr v2 rule, that

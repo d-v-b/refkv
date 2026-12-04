@@ -1,16 +1,16 @@
-//! The description of a TIFF, a QPTIFF or an NDPI (formats/tiff/spec.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>,
-//! formats/ndpi/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>):
-//! what the parser found of the file's known structures, in TIFF's own terms, beside the IR. It
-//! holds every IFD of the tree with the values of its tags the profile reads, the structures the
-//! first IFD's ImageDescription and the file's header hold (OME-XML, an ImageJ hyperstack, a
-//! Micro-Manager stack, an Aperio description, a QPI description of each IFD), and, for an NDPI,
-//! the headers of its images' streams. It holds none of an output's decisions: which IFDs are
-//! levels or planes, the axes, the chunks and their padding, the scales and the position are the
-//! projection's.
+//! The description of a TIFF or of a refined file (formats/tiff/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>): what the
+//! parser found of the file's known structures, in TIFF's own terms, beside the IR. It holds every
+//! IFD of the tree with the values of its tags the profile reads, the structures the first IFD's
+//! ImageDescription and the file's header hold (OME-XML, an ImageJ hyperstack, a Micro-Manager
+//! stack, an Aperio description), and the member a refinement adds to each IFD (a QPI description).
+//! A refinement may describe the file itself instead (`refine::Refine::describe_file`, NDPI's).
+//! It holds none of an output's decisions: which IFDs are levels or planes, the axes, the chunks
+//! and their padding, the scales and the position are the projection's.
 
 use super::*;
 use super::description::{self as d, ByteOrder, Entry, Pairs};
+use super::refine::Described;
 
 /// A list of (name, value) pairs, in order.
 fn pairs(p: &[(String, String)]) -> Pairs {
@@ -113,12 +113,17 @@ impl Tiff {
         if need.is_empty() { Ok(out) } else { Err(Stop::Need(need)) }
     }
 
-    /// The description of a TIFF or QPTIFF (`describe`, but for an NDPI): its header, its tree's
-    /// IFDs with their tags, and the structures it holds, once the bytes they need are read.
-    /// `imagej` is the hyperstack the layout found, which the IR's planes follow.
+    /// The description of the file: its refinement's own, where it describes the file itself;
+    /// else its header, its tree's IFDs with their tags, and the structures it holds, once the
+    /// bytes they need are read. `imagej` is the hyperstack the layout found, which the IR's planes
+    /// follow.
     pub(super) fn describe(&self, imagej: Option<&ImageJ>) -> Got<Description> {
-        if self.ndpi {
-            return self.describe_ndpi();
+        if let Some(r) = self.refinement() {
+            match r.describe_file(self)? {
+                Described::Tiff => {}
+                Described::Own(description) => return Ok(Description::Refined(d::RefinedFile { refinement: r, description })),
+                Described::Need(need) => return Err(Stop::Need(need)),
+            }
         }
         let tree: Vec<usize> = (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect();
         let index: HashMap<usize, usize> = tree.iter().enumerate().map(|(i, &k)| (k, i)).collect();
@@ -144,7 +149,7 @@ impl Tiff {
                     tags: self.described_tags(k, &vals[&k]),
                     tiles: None,
                     strips: None,
-                    qpi: self.qptiff.then(|| text_of(k).as_deref().and_then(qpi_description)),
+                    refined: d::IfdMember(self.refinement().and_then(|r| Some((r.ifd_member()?, r.describe_ifd(text_of(k).as_deref()))))),
                 }
             })
             .collect();
@@ -157,7 +162,7 @@ impl Tiff {
             lzw_tails: tails,
             structures: None,
         };
-        if self.qptiff {
+        if self.refined.is_some() {
             return Ok(Description::Tiff(Box::new(out)));
         }
         let description = self.chain.first().and_then(|&i0| text_of(i0));
@@ -195,102 +200,12 @@ impl Tiff {
         Ok(Description::Tiff(Box::new(out)))
     }
 
-    /// The description of an NDPI (formats/ndpi/spec.md §7.1
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>): its
-    /// main chain's IFDs with the values of NDPI's table, and of each image with a Magnification
-    /// above 0, its tiles with their high bytes, McuStarts with McuStartsHighBytes, its focal
-    /// offset, its acquisition tags and its stream's header.
-    fn describe_ndpi(&self) -> Got<Description> {
-        let mut need = Vec::new();
-        let mut ifds = Vec::with_capacity(self.chain.len());
-        for &k in &self.chain {
-            let m = self.nload(k, None, &mut need, false)?;
-            let f = &self.ifds[k];
-            let mut entries: Vec<(u16, usize)> = f.first.iter().map(|(&t, &i)| (t, i)).filter(|&(t, _)| m.contains_key(&t)).collect();
-            entries.sort_unstable_by_key(|x| x.1);
-            let tags = entries
-                .into_iter()
-                .map(|(tag, i)| {
-                    let e = &f.entries[i];
-                    Entry { tag, typ: e.typ, count: e.count, value: m[&tag].clone() }
-                })
-                .collect();
-            let mut ifd = d::NdpiIfd { offset: f.offset, element: f.el, tags, tiles: None, image: None, set_strips: None };
-            let image = m.get(&65421).and_then(|v| v.first()).is_some_and(|x| x > 0.0);
-            if image {
-                let (s0, n) = (Self::nint(&m, 273).unwrap_or(0), Self::nint(&m, 279).unwrap_or(0));
-                let tile_tables =
-                    self.ndpi_tiles(k).map(|t| d::TileTables { offsets: t.offsets, byte_counts: t.counts, high_tables_fit: t.matched });
-                let starts = m.get(&65426).and_then(|v| v.ints()).map(|s| {
-                    self.mcu_starts(k, s.to_vec(), m.get(&65432).and_then(|v| v.ints()))
-                });
-                let elements = d::Elements { mcu_starts: self.ent_facts(k, 65426), mcu_starts_high: self.ent_facts(k, 65432) };
-                let focal_offset = self.ndpi_focal(k, &mut need);
-                let acquisition = self.ndpi_acquisition(k, &mut need).0;
-                // the Fluorescence refkv's plan labels a single channel with (formats/ndpi/spec.md §4
-                // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
-                let label = acquisition
-                    .get("Fluorescence")
-                    .and_then(|v| v.as_str())
-                    .filter(|t| !t.is_empty() && t.len() <= crate::project::MAX_NAME)
-                    .map(str::to_string);
-                // the stream's header: a JPEG XR stream's, a JPEG strip's before its first restart
-                // interval, or its frame header
-                let fits = (s0 as u128 + n as u128) <= self.size as u128;
-                let mut stream = None;
-                if Self::nint(&m, 259) == Some(ndpi::JPEGXR) {
-                    let tiled = [322u16, 323].iter().all(|&t| Self::nint(&m, t).is_some_and(|v| v >= 1)) && f.has(324) && f.has(325);
-                    let first = self.ndpi_first(k, &m, tiled).filter(|x| x.1 > 0);
-                    let header = match first.filter(|&(o, c)| self.within(o, c)) {
-                        Some((o, c)) => match self.ndpi_stream(o, c) {
-                            Ok(h) => h,
-                            Err(r) => {
-                                need.push(r);
-                                None
-                            }
-                        },
-                        None => None,
-                    };
-                    stream = Some(d::Stream::Jpegxr {
-                        first: first.map(|(o, c)| [o, c]),
-                        header: header.map(|(pixel_format, width, height)| d::XrHeader { pixel_format, width, height }),
-                    });
-                } else if let Some(x) = starts.as_ref().filter(|x| x.same_length && x.high_word) {
-                    let first = x.starts.first().copied().filter(|&f| f >= 2 && f <= n);
-                    stream = Some(d::Stream::JpegHeader(match first.filter(|_| fits) {
-                        Some(f) => match self.heads.get(&(s0, f)) {
-                            Some(b) => Some(b.clone()),
-                            None => {
-                                need.push((s0, f));
-                                None
-                            }
-                        },
-                        None => None,
-                    }));
-                } else if starts.is_none() && fits && n >= 4 {
-                    stream = Some(d::Stream::JpegFrame(match self.ndpi_frame(s0, n) {
-                        Ok(f) => f.map(d::Frame),
-                        Err(r) => {
-                            need.push(r);
-                            None
-                        }
-                    }));
-                }
-                ifd.image = Some(d::NdpiImage { tile_tables, mcu_starts: starts, elements, focal_offset, acquisition, label, stream });
-            }
-            ifds.push(ifd);
-        }
-        if !need.is_empty() {
-            return Err(Stop::Need(need));
-        }
-        Ok(Description::Ndpi(Box::new(d::NdpiFile { byte_order: ByteOrder::Little, bigtiff: false, size: self.size, ifds })))
-    }
-
     /// The description with the IR's elements the layout's reads did not know yet: each IFD's
-    /// `tiles` and `strips`, and an ImageJ hyperstack's planes.
-    pub(super) fn finished_description(&self) -> Option<Description> {
-        let mut out = self.description.clone()?;
-        let tree: Vec<usize> = if self.ndpi { self.chain.clone() } else { (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect() };
+    /// `tiles` and `strips`, and an ImageJ hyperstack's planes; None before the layout described
+    /// the file.
+    pub(super) fn finished_description(&self) -> crate::error::Res<Option<Description>> {
+        let Some(mut out) = self.description.clone() else { return Ok(None) };
+        let tree: Vec<usize> = if self.chain_only() { self.chain.clone() } else { (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect() };
         let units = |k: usize| self.set.tiles.get(&k).copied().unwrap_or((None, None));
         match &mut out {
             Description::Tiff(t) => {
@@ -309,12 +224,11 @@ impl Tiff {
                     ij.planes = Some(planes);
                 }
             }
-            Description::Ndpi(n) => {
-                for (e, &k) in n.ifds.iter_mut().zip(&tree) {
-                    e.tiles = units(k).0;
-                }
+            Description::Refined(r) => {
+                let tiles: Vec<_> = tree.iter().map(|&k| units(k)).collect();
+                r.description = r.refinement.finish_description(&r.description, &tiles)?;
             }
         }
-        Some(out)
+        Ok(Some(out))
     }
 }

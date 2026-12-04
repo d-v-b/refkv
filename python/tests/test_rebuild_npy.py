@@ -14,6 +14,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import paths
 import pytest
 
@@ -71,13 +72,29 @@ def data_of(parsed: Parsed, position: dict[int, int], header: int) -> tuple[list
     return list(stored.shape), stored.axes is not None, span, start, length
 
 
+def presented(description: Any) -> tuple[Any, list[Any]]:
+    """The source metadata and the arrays the output presents: the description's, but for a member
+    whose array would be at `refkv_source`, which the parser reads as any other
+    (formats/npy/spec.md §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#86-the-description>).
+    An archive of no other array is rejected."""
+    own = description["own"]
+    if own["kind"] == "npy":
+        return own, description["arrays"]
+    members = [{**{k: v for k, v in m.items() if k not in ("path", "header")}, "reason": "reserved"}
+               if m["name"] == "refkv_source.npy" else m for m in own["members"]]
+    if not any("path" in m for m in members):
+        reasons = ", ".join(f"{m['name'][:200]} ({m['reason']})" for m in members)
+        raise Rejected(f"no member can be presented: {reasons}")
+    return {**own, "members": members}, [a for a in description["arrays"] if a["path"] != "refkv_source"]
+
+
 def projected(parsed: Parsed) -> Written:
     """A NumPy file's output as formats/npy/spec.md specifies it, from the parser's description,
     the IR's stored arrays and the routines."""
-    description: Any = parsed.description
+    own, arrays = presented(parsed.description)
     position = {a.element: k for k, a in enumerate(parsed.ir.stored_arrays().arrays)}
-    out = Written({"zarr.json": group(declaration(parsed, own=description["own"]))})
-    for entry in description["arrays"]:
+    out = Written({"zarr.json": group(declaration(parsed, own=own))})
+    for entry in arrays:
         declared = npy_array_type(entry["header"])
         rank = len(declared["shape"])
         # fixed-length bytes are uint8 along a trailing axis
@@ -152,13 +169,21 @@ def sizeless(tmp_path: Path) -> Path:
     return path
 
 
+def reserved(tmp_path: Path) -> Path:
+    """An archive whose only array is at `refkv_source`: the parser reads it, and the output
+    rejects it."""
+    path = tmp_path / "reserved.npz"
+    np.savez(path, refkv_source=np.arange(3))
+    return path
+
+
 @pytest.mark.parametrize("checksums", [False, True], ids=["plain", "checksums"])
 def test_a_projection_written_with_the_public_tools_writes_what_zarrify_writes(monkeypatch, tmp_path, chunking,
                                                                               checksums):
     """Every NumPy fixture: `.npy` files and archives, either order and byte order, fixed-length
     bytes, structures, scalars, arrays of no elements, arrays cut into chunks with a padded or a
     copied edge, deflated members, members not presented, and the inputs the profile rejects; and
-    an array whose stored array has no grid."""
+    an array whose stored array has no grid, and an archive whose only array is at `refkv_source`."""
     def rebuilt(path: Path) -> ReferenceStore:
         async def no_output(_self):
             raise AssertionError("refkv's own output was built")
@@ -168,11 +193,11 @@ def test_a_projection_written_with_the_public_tools_writes_what_zarrify_writes(m
             return seal(projected(parsed), [parsed])
 
     seen: dict[str, int] = dict.fromkeys(("output", "rejected", "copied", "padded", "deflated", "transposed"), 0)
-    for path in [*FIXTURES, sizeless(tmp_path)]:
+    for path in [*FIXTURES, sizeless(tmp_path), reserved(tmp_path)]:
         want = outcome(lambda path=path: zarrify(str(path), checksums=checksums, chunking=chunking))
         got = outcome(lambda path=path: rebuilt(path))
         assert got == want, path.name
-        assert path.parent != tmp_path or "array/c/0/0" in got[1]["entries"], "the array with no grid has its chunk"
+        assert path.name != "bytes_a.npy" or "array/c/0/0" in got[1]["entries"], "the array with no grid has its chunk"
         seen[got[0]] += 1
         if got[0] == "output":
             entries = got[1]["entries"]

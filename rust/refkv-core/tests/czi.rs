@@ -6,7 +6,7 @@ mod common;
 use common::{fixture, fixtures_dir};
 use refkv_core::formats::czi::Czi;
 use refkv_core::formats::czi::description::SetDescription;
-use refkv_core::formats::czi::plan::Plan;
+use refkv_core::project::czi::plan::Plan;
 use refkv_core::{parse_bytes, parse_typed};
 
 // one test per case of formats/czi/conformance/rejects.json (build.rs), each the message its check
@@ -16,7 +16,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(fixture(concat!("czi/", $input))).unwrap();
-            match parse_typed::<Czi>(&data).and_then(|p| refkv_core::formats::czi::plan::plan(&p.description)) {
+            match parse_typed::<Czi>(&data).and_then(|p| refkv_core::project::czi::plan::plan(&p.description)) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
             }
@@ -48,7 +48,7 @@ fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::
         Err(m) if m.to_string().starts_with("the file names siblings") => {}
         Err(m) => return Err(m),
         Ok(p) => {
-            let plan = refkv_core::formats::czi::plan::plan(&p.description)?;
+            let plan = refkv_core::project::czi::plan::plan(&p.description)?;
             let (ir, description) = p.into_json_typed()?;
             return Ok((ir, description, plan));
         }
@@ -70,7 +70,7 @@ fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::
         }
     }
     let parsed = run.finish()?;
-    let plan = refkv_core::formats::czi::plan::plan_set(parsed.description.get::<SetDescription>()?)?;
+    let plan = refkv_core::project::czi::plan::plan_set(parsed.description.get::<SetDescription>()?)?;
     let (ir, facts, _, _) = parsed.into_json()?;
     Ok((ir, facts, plan))
 }

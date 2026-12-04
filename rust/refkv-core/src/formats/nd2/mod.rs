@@ -11,17 +11,18 @@
 use crate::error::Error;
 
 use crate::ir::check;
+use crate::ir::transform::Transform;
 use crate::ir::*;
 use lv::Decoded;
 use schema::FrameHead;
+use serde_json::{json, Value as J};
 use crate::infra::text::utf8_or_latin1;
 use crate::infra::xml;
 use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 
 pub mod description;
-pub mod plan;
 mod stored;
 pub mod lv;
 pub mod schema;
@@ -755,11 +756,7 @@ impl Nd2 {
             };
             let el = match tree {
                 Some(Tree::Lv(dec)) if dec.compressed => {
-                    let form = format!(
-                        "{{\"transform\":\"{}\",\"skip\":12,\"size\":{}}}",
-                        crate::ir::transform::Transform::Nd2LvZlib.name(),
-                        dec.bytes.len()
-                    );
+                    let form = Form::Derived { transform: Transform::Nd2LvZlib, skip: Some(12), prefix: None, size: Some(dec.bytes.len() as u64) };
                     let e = self.ir.derived(s, "lv", 0, (start, len), &form)?;
                     lv::emit(&mut self.ir, e, e, 0, &dec.bytes, &dec.records)?;
                     Some(e)
@@ -775,7 +772,7 @@ impl Nd2 {
                         "xml",
                         0,
                         (start, len),
-                        &format!("{{\"transform\":\"{}\"}}", crate::ir::transform::Transform::XmlVariant.name()),
+                        &Form::derived(Transform::XmlVariant),
                     )?;
                     let (name, nidx) = source_names(&[&el.name], &[]).remove(0);
                     emit_xml(&mut self.ir, e, e, &el, &name, nidx)?;
@@ -867,18 +864,10 @@ impl Nd2 {
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let bits = facts.bpc;
         let (width, comp) = (facts.width, facts.comp);
-        let pixels_form = if compressed {
-            None
-        } else if wb == r {
-            Some(format!(
-                "{{\"geometry\":{{\"shape\":[{h},{width},{comp}],\"bits\":{bits}}},\"recipe\":[[\"src\",0,{}]]}}",
-                h * r
-            ))
-        } else {
-            Some(format!(
-                "{{\"geometry\":{{\"shape\":[{h},{width},{comp}],\"bits\":{bits}}},\"recipe\":[[\"rows\",0,{wb},{r},{h}]]}}"
-            ))
-        };
+        let form = |codec: Option<J>, part: RecipePart| Form::data(Some(json!({"shape": [h, width, comp], "bits": bits})), codec, vec![part]);
+        let pixels_form = (!compressed).then(|| {
+            form(None, if wb == r { RecipePart::Src { offset: 0, length: Some(h * r) } } else { RecipePart::Rows { offset: 0, stride: wb, length: r, count: h } })
+        });
         let parent = self.ir.struct_(0, "frames", NO_INDEX, 0, None)?;
         let mut prev: Option<u32> = None;
         for &(f, k) in frames {
@@ -897,10 +886,7 @@ impl Nd2 {
                     .value(s, "timestamp", NO_INDEX, "<f8", 0, (start, 8), None)?;
                 let px = start + 8;
                 if compressed {
-                    let form = format!(
-                        "{{\"geometry\":{{\"shape\":[{h},{width},{comp}],\"bits\":{bits}}},\"codec\":{{\"compression\":\"zlib\"}},\"recipe\":[[\"src\",0,{}]]}}",
-                        d - 8
-                    );
+                    let form = form(Some(json!({"compression": "zlib"})), RecipePart::Src { offset: 0, length: Some(d - 8) });
                     self.ir.data(s, "pixels", NO_INDEX, 0, (px, d - 8), &form)?;
                 } else {
                     let len = (h * wb).min(size - px);
@@ -910,7 +896,7 @@ impl Nd2 {
                         NO_INDEX,
                         0,
                         (px, len),
-                        pixels_form.as_deref().unwrap(),
+                        pixels_form.as_ref().unwrap(),
                     )?;
                     let rest = d - 8 - h * wb;
                     let at = px + h * wb;
@@ -1037,26 +1023,11 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && head[..4] == [0xda, 0xce, 0xbe, 0x0a]
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Nd2>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Nd2>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
         false
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::nd2::project(ir, description, &plan, url)
     }
 }

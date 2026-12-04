@@ -9,11 +9,11 @@
 
 use crate::error::Error;
 
-use crate::run::beside::{Tree, MAX_FILES};
+use crate::parse::beside::{Tree, MAX_FILES};
 use crate::formats::czi::{Czi, Planes};
 use crate::ir::{Ir, Res};
-use crate::run::step::Step;
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::step::Step;
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::czi::description::{Description, Part, SetDescription};
 
 #[derive(PartialEq, Clone, Copy)]
@@ -146,11 +146,7 @@ impl CziSet {
         }
         let named = named.ok_or_else(|| Error::internal("no named file"))?;
         let facts = SetDescription { named, named_key: self.named_key.clone(), files };
-        // refkv's plan of the image, made here as the file run's `reads` makes it, so that an image
-        // its checks reject is rejected before the run is done (as the TIFF store run's sampled
-        // reads make TIFF's)
-        crate::formats::czi::plan::plan_set(&facts)?;
-        let parsed = crate::run::sans::finish(true, ir, facts, Default::default())?;
+        let parsed = crate::parse::sans::finish(true, ir, facts, Default::default())?;
         self.finished = Some((parsed.ir, parsed.description));
         Ok(())
     }

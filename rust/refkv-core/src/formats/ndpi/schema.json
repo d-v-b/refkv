@@ -1,7 +1,7 @@
 {
   "source_model": "ndpi",
   "version": 1,
-  "about": "The source model of a Hamamatsu NDPI slide (formats/ndpi/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md>): a little-endian classic TIFF with 64-bit offsets (an 8-byte first-IFD offset, 8-byte next-IFD offsets, a high word per entry after each IFD) whose levels are single JPEG strips with restart markers, or JPEG XR tiles or strips. The TIFF parser reads it in its NDPI variant (rust/refkv-core/src/formats/tiff/mod.rs) and checks the source model's roles where the profile meets each, and describes each image's stream header; refkv's plan of the image (rust/refkv-core/src/formats/tiff/plan.rs) checks the levels, the strips' JPEG headers and their restart intervals (rust/refkv-core/src/formats/ndpi/mod.rs) from the parser's description.",
+  "about": "The source model of a Hamamatsu NDPI slide (formats/ndpi/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md>): a little-endian classic TIFF with 64-bit offsets (an 8-byte first-IFD offset, 8-byte next-IFD offsets, a high word per entry after each IFD) whose levels are single JPEG strips with restart markers, or JPEG XR tiles or strips. The TIFF parser reads it as NDPI's refinement of it says (`Refinement`, rust/refkv-core/src/formats/ndpi/mod.rs) and checks the source model's roles where the profile meets each, and describes each image's stream header; refkv's plan of the image (rust/refkv-core/src/formats/ndpi/plan.rs) checks the levels, the strips' JPEG headers (rust/refkv-core/src/formats/ndpi/mod.rs) and their restart intervals (rust/refkv-core/src/formats/ndpi/plan/grid.rs) from the parser's description.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_ifds": 100000,

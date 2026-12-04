@@ -14,8 +14,7 @@
 use crate::ir::Ir;
 use crate::infra::json::{self, Jv};
 use crate::out::{convention, Out, Part, CONVENTION_KEY};
-use super::store::{check_key, declare, object_key};
-use super::zarr2;
+use super::store::{check_key, declare, object_key, v2_chunk};
 use super::zarr3_nodes::{Plan, PlannedKind};
 use crate::formats::zarr3::description::{Description, Form};
 use serde_json::{json, Value as J};
@@ -29,12 +28,12 @@ const PROFILE: &str = "zarr3";
 /// the indexes, each after the separator).
 pub fn is_chunk(rest: &str, v2: bool, sep: &str, counts: &[u64]) -> bool {
     if v2 {
-        return zarr2::is_chunk(rest, counts, sep);
+        return v2_chunk(rest, counts, sep);
     }
     if counts.is_empty() {
         return rest == "c";
     }
-    rest.strip_prefix('c').and_then(|r| r.strip_prefix(sep)).is_some_and(|r| zarr2::is_chunk(r, counts, sep))
+    rest.strip_prefix('c').and_then(|r| r.strip_prefix(sep)).is_some_and(|r| v2_chunk(r, counts, sep))
 }
 
 /// A node's attributes: those kept in place, then the declaration, when the node is the root
@@ -85,7 +84,7 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     let zip = planned.form == Form::Zip;
     let mut out = Out::new(url);
     let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
-    let mut arrays: HashMap<String, &super::zarr3_nodes::Grid> = HashMap::new();
+    let mut arrays: HashMap<String, &crate::formats::zarr3::nodes::Grid> = HashMap::new();
     let (mut groups, mut narrays, mut sharded) = (0u64, 0u64, 0u64);
     for n in &planned.nodes {
         let path = n.path.as_str();
@@ -190,4 +189,35 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
         out.summary["notPresented"] = json!(n);
     }
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::zarr3_nodes::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = crate::project::zarr3_nodes::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
 }

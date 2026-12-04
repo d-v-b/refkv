@@ -13,19 +13,20 @@
 
 use crate::error::Error;
 
-use crate::formats::czi::coding::{Head, JpegFrame, jpeg_frame_header};
+use crate::infra::jpeg::{Head, JpegFrame, jpeg_frame_header};
 use crate::expr::V;
 use crate::infra::fed::{Fed, Word, uint};
 use crate::ir::*;
-use crate::run::step::Step;
-use crate::out::int_json;
+use crate::parse::step::Step;
+use crate::infra::number::int_json;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::infra::text::latin1;
 use serde_json::{json, Value as J};
 
 mod stored;
 mod describe;
+pub mod coding;
 pub mod description;
 use description::{Brand, Description};
 
@@ -991,10 +992,8 @@ impl Mp4 {
                 let ts = self.ir.struct_(ss, "", k as u64, 0, None)?;
                 // a sample's form: its sample entry's type, read whole (formats/mp4/source-model.md
                 // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements>)
-                let form = json!({
-                    "codec": {"name": latin1(&t.entries.first().map(|e| e.typ).unwrap_or(*b"    "))},
-                    "recipe": [["src", 0, null]],
-                }).to_string();
+                let name = latin1(&t.entries.first().map(|e| e.typ).unwrap_or(*b"    "));
+                let form = Form::whole(None, Some(json!({"name": name})));
                 for (j, (&o, &n)) in offsets.iter().zip(&sizes).enumerate() {
                     self.rules.check("sample", rules::env([
                         ("track", num(t.id as f64)), ("j", num(j as f64)), ("offset", num(o as f64)), ("length", num(n as f64)), ("size", num(self.size as f64)),
@@ -1263,7 +1262,7 @@ fn presentation(t: &Track) -> Vec<i64> {
 /// presented after the sync sample before it. So a sample after a sync sample in decode order
 /// may be presented before it (a leading picture: a camera's B-frames after an IDR picture, or
 /// an open group's, which may reference the group before) but not before the sync sample
-/// before; a chunk that holds one decodes from that sync sample (formats/mp4/project.rs,
+/// before; a chunk that holds one decodes from that sync sample (src/formats/mp4/project.rs,
 /// `video_units`), and never from one further back.
 pub fn gops(pts: &[i64], sync: &[u64]) -> crate::error::Res<()> {
     let n = pts.len();
@@ -1616,32 +1615,12 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Mp4>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Mp4>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
         false
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::mp4::Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::mp4::plan(description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::mp4::project(ir, description, &plan, url)
-    }
-    /// A file with no track to zarrify, which refkv's plan rejects (`project::mp4::plan`), before
-    /// the run is done, as the profile's other checks do.
-    fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
-        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
     }
 }
 

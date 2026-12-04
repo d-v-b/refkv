@@ -17,11 +17,9 @@ from typing import TYPE_CHECKING, Any
 from refkv.ir.stored import Codec, Each, StoredArray
 from refkv.ir.stored import Value as ParamValue
 
-from .values import Array, Ref, Value, cut
+from .values import Array, Value
 
 if TYPE_CHECKING:
-    from refkv.ir import Unit
-
     from .read import Parsed
 
 __all__ = ["stored_array", "zarr_codecs"]
@@ -82,31 +80,6 @@ def _lengths(axis: object, length: int, short: bool) -> int | list[Any]:
     return runs or 1  # an axis of no units: any chunk length does
 
 
-def _unit(parsed: Parsed, unit: Unit) -> Value:
-    """The bytes of a unit as a value (spec/stored-array.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#41-the-arrow-schema>): what its
-    element's recipe gives; with a range, that range of the element's own bytes, taken before any
-    recipe; or its ranges of the sources. ValueError for a unit in a member of a run, whose
-    element's extent is the run's first member's: this does not place the others yet."""
-    if unit.ranges is not None:
-        objects = parsed._objects  # noqa: SLF001 (the input's objects, by key)
-        return Value(tuple(Ref(parsed, 0 if key is None else objects.index(key), offset, length)
-                           for key, offset, length in unit.ranges))
-    if unit.element is None:
-        raise ValueError(f"the unit at {unit.coords} names neither an element nor ranges")
-    if unit.member is not None:
-        raise ValueError(f"the unit at {unit.coords} lies in member {unit.member} of a run of elements, "
-                         "which stored_array does not place yet")
-    space = parsed.ir.space(unit.element)
-    if space != 0:
-        raise ValueError(f"the unit at {unit.coords} lies in what {parsed.ir.path(space)!r} decodes to, which no "
-                         "range of a source holds: reference that element's own bytes (Parsed.encoded) under "
-                         "the codec that undoes its transform")
-    if unit.range is None:
-        return parsed.reference(unit.element)
-    return cut(Value((parsed.span(unit.element),)), unit.range[0], unit.range[0] + unit.range[1])
-
-
 def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any], *, endian: str | None = None,
                  inner_shape: Sequence[int] = (), fill_value: object = None,
                  dimension_names: Sequence[str | None] | None = None,
@@ -119,8 +92,8 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any],
       decodes from the bytes as stored;
     - its chunk grid is the description's grid: regular where every unit of an axis has one
       length, rectilinear otherwise (a last unit stored cut, under the `short` edge);
-    - its chunks are the chunk map's units, at their coordinates, each a value of the bytes that
-      hold it;
+    - its chunks are the chunk map's units, at their coordinates, each the value of the bytes that
+      hold it (`Parsed.unit`);
     - its codecs are `bytes`, of the byte order `endian` (`"little"`, `"big"`, or None for a type
       that has none), then the Zarr codecs of its chain (`zarr_codecs`).
 
@@ -134,9 +107,8 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any],
     ValueError for an array whose storage the IR does not model (no grid, or no extent: a
     description a profile may still present, from the declaring structure), whose
     elements are not whole bytes, whose units are encoded with more than one chain or skip codecs
-    of it, whose chain has no Zarr codecs yet, whose units lie in the members of a run of
-    elements (an ND2 file's frames), which this does not place yet, or whose units lie in a
-    derived space (a deflated `.npz` member's data, which only its stream, decoded, holds)."""
+    of it, whose chain has no Zarr codecs yet, or whose units lie in a derived space (a deflated
+    `.npz` member's data, which only its stream, decoded, holds: `Parsed.unit`)."""
     stored = parsed.ir.stored_arrays()
     if not 0 <= array < len(stored.arrays):
         raise ValueError(f"no stored array {array}: the IR describes {len(stored.arrays)}")
@@ -170,7 +142,7 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any],
         coords = [0] * n
         for i, at in enumerate(axes):
             coords[at] = unit.coords[i]
-        chunks[*coords, *([0] * len(inner))] = _unit(parsed, unit)
+        chunks[*coords, *([0] * len(inner))] = parsed.unit(unit)
     return Array([*shape, *inner], data_type if isinstance(data_type, str) else dict(data_type),
                  [*chunk_shape, *inner], codecs, dict(chunks), fill_value,
                  None if dimension_names is None else list(dimension_names),

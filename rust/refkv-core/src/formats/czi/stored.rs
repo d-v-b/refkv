@@ -7,7 +7,8 @@
 //! the parser read, on its finished IR.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, StoredArray};
-use crate::formats::czi::coding::{JpegFrame, JPEG};
+use crate::formats::czi::coding::JPEG;
+use crate::infra::jpeg::JpegFrame;
 use crate::ir::Res;
 use serde_json::Value as J;
 use std::collections::BTreeMap;
@@ -127,6 +128,7 @@ pub(super) fn described(subblocks: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Cha
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         };
         if let (Some(shape), Some((encoding, unit))) = (shape, s.data) {
             // one unit, the whole subblock

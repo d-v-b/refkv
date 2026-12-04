@@ -3,7 +3,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>) from a valid IR:
 //! one array per level, whose chunk is the level's strip (with the level's size in its SOF0 when
 //! the frame's differs), or, with McuStarts, `a × b` of the
-//! strip's restart intervals as a JPEG stream of their own (`ndpi::Grid`); the plan holds the
+//! strip's restart intervals as a JPEG stream of their own (`ndpi::plan::grid`); the plan holds the
 //! sizes, the grids, scales and translation, and the IR the McuStarts values. A JPEG XR level's
 //! chunks are its tiles (the members of its IFD's `tiles`), or its strip, each as it is, of the
 //! data type and samples its streams' pixel format gives. Its `omero` is the RGB samples the
@@ -11,15 +11,20 @@
 //! type's whole range for a window. A level's planes are stacked along a `z` axis, each with
 //! chunks of its own, when the plan's axes have one.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::tiled;
 use crate::ir::Ir;
-use crate::formats::ndpi::{combine, tag_values, Grid};
-use crate::formats::tiff::description::EntryElements;
-use crate::formats::tiff::plan::{NdpiPlan, NdpiPlane};
+use crate::formats::tiff::description::Description;
+use crate::formats::ndpi::description::EntryElements;
+use crate::project::ndpi::plan::{NdpiPlan, NdpiPlane};
+use crate::project::ndpi::plan::grid::Grid;
+use crate::formats::ndpi::tag_values;
+use crate::formats::tiff::refine::combine;
 use crate::out::{array_json, omero_channel, omero_json, root_json, sample_channels, transpose_codec, type_window, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Value as J};
 
 /// A tag's integer values from the elements of its entry, as the IR holds them (None: its value
@@ -56,7 +61,7 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
                 // (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
                 &NdpiPlane::Jpegxr { tw, th, strip, length, tiles, .. } => {
                     match tiles {
-                        None => refs.chunk(format!("{at}0/0"), strip, length, 0, Some(vec![Part::Src(strip, length)]))?,
+                        None => refs.chunk(format!("{at}0/0"), vec![Part::Src(strip, length)])?,
                         Some(tiles) => {
                             let across = w.div_ceil(tw);
                             let per = across * h.div_ceil(th);
@@ -77,11 +82,11 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
                         }
                         None => vec![Part::Src(strip, length)],
                     };
-                    refs.chunk(format!("{at}0/0"), strip, length, 0, Some(parts))?;
+                    refs.chunk(format!("{at}0/0"), parts)?;
                     [3, h, w]
                 }
-                NdpiPlane::Jpeg { strip, length, grid: Some(grid), starts, high, .. } => {
-                    let (strip, length) = (*strip, *length);
+                NdpiPlane::Jpeg { length, grid: Some(grid), starts, high, .. } => {
+                    let length = *length;
                     let starts = values(ir, starts.as_ref()).ok_or_else(|| Error::internal("no McuStarts in the IR"))?;
                     let high = values(ir, high.as_ref());
                     let g = Grid::from_planned(grid, combine(starts, high.as_deref()), length);
@@ -92,7 +97,7 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
                     for u in 0..down {
                         for v in 0..across {
                             let parts = g.parts(u, v, g.b, &before, &sof, &after);
-                            refs.chunk(format!("{at}{u}/{v}"), strip, length, 0, Some(parts))?;
+                            refs.chunk(format!("{at}{u}/{v}"), parts)?;
                         }
                     }
                     g.chunk_shape()
@@ -121,4 +126,26 @@ pub fn project(ir: &Ir, planned: &NdpiPlan, url: &str) -> crate::error::Res<Out>
     let references = out.refs.len();
     out.summary = json!({"axes": axes, "levels": shapes, "references": references, "codec": codec});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::ndpi::plan::NdpiPlan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::ndpi::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+    /// A file refkv's plan rejects (`crate::project::ndpi::plan::plan`), before the run is done.
+    fn admit(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
 }

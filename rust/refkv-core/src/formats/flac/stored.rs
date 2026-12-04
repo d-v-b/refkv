@@ -33,6 +33,7 @@ pub(crate) fn described(info: u32, channels: u64, bits: u64, frames: &[(u32, u64
         grid: Some(Grid::dense(vec![AxisUnits::Each(block), AxisUnits::Each(channels)], Edge::Short)),
         chains: vec![0],
         unit_parameters: Vec::new(),
+        stored_type: None,
     };
     Ok((vec![array], vec![chain], map))
 }

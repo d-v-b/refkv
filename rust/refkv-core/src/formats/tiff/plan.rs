@@ -1,43 +1,87 @@
-//! refkv's plan of a TIFF, QPTIFF or NDPI image (formats/tiff/spec.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
-//! formats/qptiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>,
-//! formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>):
-//! the decisions of refkv's convention, made from the parser's description of the file
-//! (formats/tiff/spec.md §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>)
-//! and nothing else: which IFDs are the levels and the planes, and how OME-XML's TiffData, an
-//! ImageJ hyperstack or a Micro-Manager index map maps the planes to them; the image's checks
+//! refkv's plan of a TIFF image (formats/tiff/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>): the decisions of
+//! refkv's convention, made from the parser's description of the file (formats/tiff/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>) and nothing
+//! else: which IFDs are the levels and the planes, and how OME-XML's TiffData, an ImageJ
+//! hyperstack or a Micro-Manager index map maps the planes to them; the image's checks
 //! (formats/tiff/spec.md §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#72-rejection>);
 //! how strips are joined, padded and sharded (§4.5
 //! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>); and the scales and
-//! position, converted to the axes' units. The plan is public data (`TiffPlan`, `QptiffPlan`,
-//! `NdpiPlan`), which the convention's projections (`formats/tiff/project.rs`,
-//! `formats/qptiff/project.rs`, `formats/ndpi/project.rs`) read by field; it belongs to refkv's
+//! position, converted to the axes' units. The plan is public data (`TiffPlan`), which the
+//! convention's projection (`src/formats/tiff/project.rs`) reads by field; it belongs to refkv's
 //! convention, not to the IR.
 //!
-//! It lives beside the parser, whose helpers of TIFF's structures it shares, and reads none of the
+//! Its file lives beside the parser, whose helpers of TIFF's structures it shares, though it is a
+//! module of the projection (`crate::project::tiff::plan`), and it reads none of the
 //! parser's state: a `Src` is made from a description alone, and gives the parser's helpers' names
-//! over the description's values, so that the checks run in the profile's order.
+//! over the description's values, so that the checks run in the profile's order. A refinement's
+//! plan (`src/formats/<m>/plan.rs`: QPTIFF's, NDPI's) is its own, made over a `Src` with the
+//! refinement's tables and source model, of this module's types and checks (its `pub(crate)`
+//! API).
 
 use crate::error::Error;
 
-use super::description::{Description, EntryElements, FileSet, LzwTail, NdpiIfd, NdpiImage, Pairs, Stream, Structures, Tail, TiffFile, TiffIfd};
-use super::*;
+use crate::formats::tiff::refine::ViewIfd;
+use crate::formats::tiff::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
+use crate::expr::V;
+use crate::formats::tiff::{
+    eer_bits, first_int, get, int_attr, is_used, jpeg_prefix, row_size, strips_hold_their_rows, unsigned, Fmt, Got, ImageJ,
+    Loaded, Mm, Ome, Stop, Typed, Vals,
+};
+use crate::infra::xml;
+use crate::rules::{self, flag, int, num, text, Rules};
+use serde_json::Value as J;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use crate::parsed::Refined;
 use serde::{Serialize, Serializer};
+
+// ---- the plan's limits and helpers, which the parser does not use
+
+/// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
+const MAX_JOINED_BYTES: u128 = 1 << 20;
+const MAX_JOINED_STRIPS: u128 = 1 << 10;
+/// The most decoded bytes of a shard of compressed strips (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
+const MAX_SHARD_BYTES: u128 = 1 << 30;
+
+/// Whether a compression is EER's (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
+fn is_eer(compression: u64) -> bool {
+    matches!(compression, 65000..=65002)
+}
+
+/// The element that holds an IFD's chunks, of its (tiles, strips) elements: its strips for an
+/// image in strips (`strips`), and for a tiled one its tiles, which are the strips' element
+/// where the IFD has neither TileOffsets nor TileByteCounts (`Tiff::tile_tables`).
+fn units_element((tiles, strip_tables): (Option<u32>, Option<u32>), strips: bool) -> Option<u32> {
+    if strips { strip_tables } else { tiles.or(strip_tables) }
+}
+
+/// A Micro-Manager stack's planes across its files.
+struct MmStack {
+    /// frames, channels, slices
+    sizes: (u64, u64, u64),
+    /// (frame, channel, slice, file, main-chain index)
+    entries: Vec<(u64, u64, u64, usize, usize)>,
+}
+
+impl MmStack {
+    /// Each plane's (file, main-chain index), in the plane order of (t, c, z).
+    fn plan(&self, plane_c: u64, size_z: u64, count: usize) -> Vec<Option<(usize, usize)>> {
+        let mut plan = vec![None; count];
+        for &(t, c, z, f, i) in &self.entries {
+            let at = ((t * plane_c + c) * size_z + z) as usize;
+            if let Some(p) = plan.get_mut(at) {
+                *p = Some((f, i));
+            }
+        }
+        plan
+    }
+}
 
 // ---- the plan's types. Each serializes to the JSON the plan was before it had a type, member
 // for member, which the tests read; no host sees it.
-
-/// refkv's plan of an input the TIFF parser read, of the profile it found: a TIFF's, a QPTIFF's
-/// or an NDPI's. Its JSON names the profile (`profile`) of a QPTIFF's and an NDPI's.
-#[derive(Clone, Debug, Serialize)]
-#[serde(tag = "profile", rename_all = "lowercase")]
-#[allow(clippy::large_enum_variant)] // one a run, which a profile takes apart at once
-pub enum Plan {
-    Qptiff(QptiffPlan),
-    Ndpi(NdpiPlan),
-    #[serde(untagged)]
-    Tiff(TiffPlan),
-}
 
 /// A number of a scale or a translation, as the plan writes it into the output: an integer (the
 /// 1 of a scale along `t` or `c`, the 0 of a translation along an axis without a position), or a
@@ -270,126 +314,24 @@ pub struct SetKeys {
     pub files: Vec<String>,
 }
 
-/// refkv's plan of a QPTIFF image (formats/qptiff/spec.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>).
-#[derive(Clone, Debug, Serialize)]
-pub struct QptiffPlan {
-    #[serde(flatten)]
-    pub format: Format,
-    /// each channel image's QPI `Name` and `Color`
-    pub channels: Vec<QptiffChannel>,
-    pub axes: Vec<&'static str>,
-    #[serde(flatten)]
-    pub geometry: Geometry,
-    /// the slide's ID, when not empty
-    pub name: Option<String>,
-    pub levels: Vec<Level>,
-}
-
-/// A QPTIFF channel image's QPI `Name` and `Color`.
-#[derive(Clone, Debug, Serialize)]
-pub struct QptiffChannel {
-    pub name: Option<String>,
-    pub color: Option<String>,
-}
-
-/// refkv's plan of an NDPI image (formats/ndpi/spec.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>).
-#[derive(Clone, Debug, Serialize)]
-pub struct NdpiPlan {
-    pub ifds: usize,
-    pub axes: Vec<&'static str>,
-    /// the samples' data type, their count and the codec: of the JPEG XR streams' pixel format,
-    /// else 8-bit RGB JPEG's
-    pub data_type: &'static str,
-    pub samples: u64,
-    pub codec: &'static str,
-    /// the Fluorescence a single channel is labeled with
-    pub label: Option<String>,
-    /// the root's source metadata: level 0's acquisition tags and what is kept of the focal planes
-    pub own: serde_json::Map<String, J>,
-    #[serde(flatten)]
-    pub geometry: Geometry,
-    pub levels: Vec<NdpiLevel>,
-}
-
-/// An NDPI level: its size, its planes (one, or one per focal plane), and each plane's IFD
-/// element, the key of its stored array's description.
-#[derive(Clone, Debug, Serialize)]
-pub struct NdpiLevel {
-    pub w: u64,
-    pub h: u64,
-    pub planes: Vec<NdpiPlane>,
-    pub declared_by: Vec<u32>,
-}
-
-/// An NDPI plane's chunks: a JPEG XR level's tiles, or its strip, each a chunk of `tw` × `th`;
-/// or a JPEG level's strip, whole (with the level's size spliced into its frame header at
-/// `frame`, when the frame's differs) or cut into chunks of its restart intervals (`grid`, with
-/// the IR's elements of McuStarts and McuStartsHighBytes).
-#[derive(Clone, Debug, Serialize)]
-#[serde(untagged)]
-pub enum NdpiPlane {
-    Jpegxr {
-        tw: u64,
-        th: u64,
-        strip: u64,
-        length: u64,
-        /// the IFD of a tiled level, by index in the description
-        tiles_ifd: Option<usize>,
-        /// of a tiled level, the element of its IFD's tiles (None: it has none)
-        #[serde(skip_serializing_if = "Option::is_none")]
-        tiles: Option<Option<u32>>,
-    },
-    Jpeg {
-        strip: u64,
-        length: u64,
-        starts: Option<EntryElements>,
-        high: Option<EntryElements>,
-        grid: Option<ndpi::Planned>,
-        frame: Option<u64>,
-    },
-}
-
-/// refkv's plan of the image a description describes, of profile `profile` (`tiff`, `qptiff` or
-/// `ndpi`): its levels, each with its planes' tiles or strips and the IFDs that declare them, its
-/// sizes and axes, its data type's and codecs' fields, its strips' joins, pads and shards, its
-/// scales, units and translation, and its channels' names and colors. An error for an input the
-/// convention rejects, with the profile's message.
-pub fn plan(profile: &str, description: &Description) -> crate::error::Res<Plan> {
-    let s = Src::of(profile, description)?;
-    match profile {
-        "ndpi" => done(s.derive_ndpi()).map(Plan::Ndpi),
-        "qptiff" => done(s.derive_qptiff()).map(Plan::Qptiff),
-        _ => done(s.derive()).map(Plan::Tiff),
-    }
-}
-
-/// refkv's plan of a TIFF (`plan` of the profile `tiff`).
+/// refkv's plan of the TIFF image a description describes: its levels, each with its planes'
+/// tiles or strips and the IFDs that declare them, its sizes and axes, its data type's and codecs'
+/// fields, its strips' joins, pads and shards, its scales, units and translation, and its
+/// channels' names and colors. An error for an input the convention rejects, with the profile's
+/// message.
 pub fn plan_tiff(description: &Description) -> crate::error::Res<TiffPlan> {
-    done(Src::of("tiff", description)?.derive())
-}
-
-/// refkv's plan of a QPTIFF (`plan` of the profile `qptiff`).
-pub fn plan_qptiff(description: &Description) -> crate::error::Res<QptiffPlan> {
-    done(Src::of("qptiff", description)?.derive_qptiff())
-}
-
-/// refkv's plan of an NDPI (`plan` of the profile `ndpi`).
-pub fn plan_ndpi(description: &Description) -> crate::error::Res<NdpiPlan> {
-    done(Src::of("ndpi", description)?.derive_ndpi())
+    done(Src::of(description, None, rules::of("tiff"))?.derive())
 }
 
 /// refkv's plan of an image across files (formats/tiff/spec.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), as `plan`
-/// of a TIFF: the named file's image, its planes in the files the named file's parser found.
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), as
+/// `plan_tiff`'s: the named file's image, its planes in the files the named file's parser found.
 pub fn plan_set(description: &FileSet) -> crate::error::Res<TiffPlan> {
-    done(Src::of_set("tiff", description)?.derive())
+    done(Src::of_set(description)?.derive())
 }
 
 /// A plan made, or the rejection of the input it was made of.
-fn done<T>(made: Got<T>) -> crate::error::Res<T> {
+pub(crate) fn done<T>(made: Got<T>) -> crate::error::Res<T> {
     match made {
         Ok(p) => Ok(p),
         Err(Stop::Reject(m)) => Err(m),
@@ -403,7 +345,7 @@ fn done<T>(made: Got<T>) -> crate::error::Res<T> {
 /// stream of its own, which the sharding codec finds through the shard's index. A level stays
 /// one strip a chunk when it has one strip, when two do not fit, or when its last strip is short
 /// and cannot be padded: the sharding codec refuses the `rectilinear` grid that then needs.
-pub(super) fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u64, compression: u64) {
+fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u64, compression: u64) {
     if !matches!(compression, 5 | 8 | 32946 | 50000) {
         return;
     }
@@ -418,14 +360,14 @@ pub(super) fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u6
     }
 }
 
-/// An entry's value, as the description holds it: a TIFF's (`Loaded`) or an NDPI's (`Nv`). Its
-/// readings are those of the value as the description writes it (`description::Entry`), which the
-/// plan read before the description had a type: an NDPI's value read as a TIFF's, and the
-/// reverse, read as its JSON reads.
+/// An entry's value, as the description holds it: a TIFF's (`Loaded`) or a refinement's (`Typed`,
+/// NDPI's). Its readings are those of the value as the description writes it
+/// (`description::Entry`), which the plan read before the description had a type: a refinement's
+/// value read as a TIFF's, and the reverse, read as its JSON reads.
 #[derive(Clone, Copy)]
-pub(super) enum Value<'a> {
+pub(crate) enum Value<'a> {
     Tiff(&'a Loaded),
-    Ndpi(&'a Nv),
+    Typed(&'a Typed),
 }
 
 impl Value<'_> {
@@ -433,10 +375,10 @@ impl Value<'_> {
     /// not write as a list, or with a member that is not one).
     fn ints(self) -> Option<Vec<u64>> {
         match self {
-            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => Some(v.clone()),
-            Value::Ndpi(Nv::Signed(v)) => v.iter().map(|&x| u64::try_from(x).ok()).collect(),
-            Value::Tiff(Loaded::Pairs(p)) | Value::Ndpi(Nv::Rats(p)) => p.is_empty().then(Vec::new),
-            Value::Ndpi(Nv::Floats(v)) => v.is_empty().then(Vec::new),
+            Value::Tiff(Loaded::Ints(v)) | Value::Typed(Typed::Ints(v)) => Some(v.clone()),
+            Value::Typed(Typed::Signed(v)) => v.iter().map(|&x| u64::try_from(x).ok()).collect(),
+            Value::Tiff(Loaded::Pairs(p)) | Value::Typed(Typed::Rats(p)) => p.is_empty().then(Vec::new),
+            Value::Typed(Typed::Floats(v)) => v.is_empty().then(Vec::new),
             Value::Tiff(Loaded::Bytes(_)) => None,
         }
     }
@@ -445,46 +387,46 @@ impl Value<'_> {
     /// write as a list).
     fn len(self) -> usize {
         match self {
-            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.len(),
-            Value::Tiff(Loaded::Pairs(p)) | Value::Ndpi(Nv::Rats(p)) => p.len(),
-            Value::Ndpi(Nv::Signed(v)) => v.len(),
-            Value::Ndpi(Nv::Floats(v)) => v.len(),
+            Value::Tiff(Loaded::Ints(v)) | Value::Typed(Typed::Ints(v)) => v.len(),
+            Value::Tiff(Loaded::Pairs(p)) | Value::Typed(Typed::Rats(p)) => p.len(),
+            Value::Typed(Typed::Signed(v)) => v.len(),
+            Value::Typed(Typed::Floats(v)) => v.len(),
             Value::Tiff(Loaded::Bytes(_)) => 0,
         }
     }
 
     /// Each member as an unsigned integer, 0 for one that is not.
-    fn unsigned(self) -> Vec<u64> {
+    pub(crate) fn unsigned(self) -> Vec<u64> {
         match self {
-            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.clone(),
-            Value::Ndpi(Nv::Signed(v)) => v.iter().map(|&x| u64::try_from(x).unwrap_or(0)).collect(),
+            Value::Tiff(Loaded::Ints(v)) | Value::Typed(Typed::Ints(v)) => v.clone(),
+            Value::Typed(Typed::Signed(v)) => v.iter().map(|&x| u64::try_from(x).unwrap_or(0)).collect(),
             other => vec![0; other.len()],
         }
     }
 
     /// Each member as a signed integer, 0 for one that is not.
-    fn signed(self) -> Vec<i64> {
+    pub(crate) fn signed(self) -> Vec<i64> {
         match self {
-            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.iter().map(|&x| i64::try_from(x).unwrap_or(0)).collect(),
-            Value::Ndpi(Nv::Signed(v)) => v.clone(),
+            Value::Tiff(Loaded::Ints(v)) | Value::Typed(Typed::Ints(v)) => v.iter().map(|&x| i64::try_from(x).unwrap_or(0)).collect(),
+            Value::Typed(Typed::Signed(v)) => v.clone(),
             other => vec![0; other.len()],
         }
     }
 
     /// Each member as a float, NaN for one that is not a number.
-    fn floats(self) -> Vec<f64> {
+    pub(crate) fn floats(self) -> Vec<f64> {
         match self {
-            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.iter().map(|&x| x as f64).collect(),
-            Value::Ndpi(Nv::Signed(v)) => v.iter().map(|&x| x as f64).collect(),
-            Value::Ndpi(Nv::Floats(v)) => v.clone(),
+            Value::Tiff(Loaded::Ints(v)) | Value::Typed(Typed::Ints(v)) => v.iter().map(|&x| x as f64).collect(),
+            Value::Typed(Typed::Signed(v)) => v.iter().map(|&x| x as f64).collect(),
+            Value::Typed(Typed::Floats(v)) => v.clone(),
             other => vec![f64::NAN; other.len()],
         }
     }
 
     /// Each member as a `[numerator, denominator]` pair, (0, 0) for one that is not.
-    fn pairs(self) -> Vec<(u64, u64)> {
+    pub(crate) fn pairs(self) -> Vec<(u64, u64)> {
         match self {
-            Value::Tiff(Loaded::Pairs(p)) | Value::Ndpi(Nv::Rats(p)) => p.clone(),
+            Value::Tiff(Loaded::Pairs(p)) | Value::Typed(Typed::Rats(p)) => p.clone(),
             other => vec![(0, 0); other.len()],
         }
     }
@@ -500,30 +442,24 @@ impl Value<'_> {
 }
 
 /// An entry of an IFD, as the description holds it.
-pub(super) struct PEnt<'a> {
+pub(crate) struct PEnt<'a> {
     pub typ: u16,
     pub count: u64,
     pub value: Value<'a>,
 }
 
-/// An IFD as the description holds it: a TIFF's or an NDPI's.
-#[derive(Clone, Copy)]
-pub(super) enum IfdOf<'a> {
-    Tiff(&'a TiffIfd),
-    Ndpi(&'a NdpiIfd),
-}
-
 /// An IFD, as the description holds it.
-pub(super) struct PIfd<'a> {
+pub(crate) struct PIfd<'a> {
     pub offset: u64,
     pub el: u32,
     pub subs: Vec<usize>,
     /// its tags, in the order of its entries
-    tags: Vec<(u16, PEnt<'a>)>,
+    pub tags: Vec<(u16, PEnt<'a>)>,
     pub tiles: Option<u32>,
     pub strips: Option<u32>,
-    /// the description's IFD
-    pub d: IfdOf<'a>,
+    /// the refinement's description of the IFD, of a TIFF's IFD that has the member a refinement
+    /// adds (`description::IfdMember`)
+    refined: Option<&'a Refined>,
 }
 
 impl<'a> PIfd<'a> {
@@ -536,46 +472,39 @@ impl<'a> PIfd<'a> {
 
     fn of_tiff(f: &'a TiffIfd) -> PIfd<'a> {
         let tags = f.tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Tiff(&e.value) })).collect();
-        PIfd { offset: f.offset, el: f.element, subs: f.subifds.clone(), tags, tiles: f.tiles, strips: f.strips, d: IfdOf::Tiff(f) }
+        let refined = f.refined.0.as_ref().and_then(|m| m.1.as_ref());
+        PIfd { offset: f.offset, el: f.element, subs: f.subifds.clone(), tags, tiles: f.tiles, strips: f.strips, refined }
     }
 
-    fn of_ndpi(f: &'a NdpiIfd) -> PIfd<'a> {
-        let tags = f.tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Ndpi(&e.value) })).collect();
-        PIfd { offset: f.offset, el: f.element, subs: Vec::new(), tags, tiles: f.tiles, strips: None, d: IfdOf::Ndpi(f) }
+    /// An IFD of a refinement's own description of a file (`refine::Refine::view`): its tags'
+    /// values read by their field types; no SubIFDs nor `strips`.
+    fn of_view(f: ViewIfd<'a>) -> PIfd<'a> {
+        let tags = f.tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Typed(&e.value) })).collect();
+        PIfd { offset: f.offset, el: f.element, subs: Vec::new(), tags, tiles: f.tiles, strips: None, refined: None }
     }
 
-    /// What the description holds of an NDPI image.
-    fn image(&self) -> Option<&'a NdpiImage> {
-        match self.d {
-            IfdOf::Ndpi(f) => f.image.as_ref(),
-            IfdOf::Tiff(_) => None,
-        }
-    }
-
-    /// An NDPI image's stream header, as the description holds it.
-    fn stream(&self) -> Option<&'a Stream> {
-        self.image()?.stream.as_ref()
-    }
-
-    /// A QPTIFF IFD's QPI description, as the description holds it.
-    fn qpi(&self) -> Option<&'a Qpi> {
-        match self.d {
-            IfdOf::Tiff(f) => f.qpi.as_ref()?.as_ref(),
-            IfdOf::Ndpi(_) => None,
-        }
+    /// The refinement's description of the IFD (QPTIFF's QPI description), as the description
+    /// holds it.
+    pub(crate) fn refined(&self) -> Option<&'a Refined> {
+        self.refined
     }
 }
 
-/// The file a description describes, as the plan reads it.
-pub(super) struct Src<'a> {
+/// The file a description describes, as the plan reads it: TIFF's plan's, and the API of the
+/// refinements' plans (`src/formats/<m>/plan.rs`), which make it with their own tables and source
+/// model.
+pub(crate) struct Src<'a> {
     pub rules: &'static Rules,
     pub le: bool,
     pub big: bool,
     pub size: u64,
-    pub qptiff: bool,
+    /// the refinement whose plan this is, if any (`refine.rs`), whose tables the plan reads
+    refinement: Option<&'static dyn crate::formats::tiff::Refine>,
     pub ifds: Vec<PIfd<'a>>,
+    /// the main chain, by index in `ifds`: a TIFF's description's; none of a refinement's own
+    /// description, whose refinement's plan gives it (NDPI's, every IFD)
     pub chain: Vec<usize>,
-    /// a TIFF's description (None of an NDPI's)
+    /// a TIFF's description (None of a refinement's own)
     tiff: Option<&'a TiffFile>,
     /// of an image across files (formats/tiff/spec.md §7.4
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): the
@@ -587,22 +516,24 @@ pub(super) struct Src<'a> {
 }
 
 impl<'a> Src<'a> {
-    /// The file `d` describes, of the profile `profile` (`tiff`, `qptiff` or `ndpi`).
-    pub fn of(profile: &str, d: &'a Description) -> crate::error::Res<Src<'a>> {
-        let ndpi = profile == "ndpi";
+    /// The file `d` describes, read with the tables of `refinement` (None: TIFF's) and the source
+    /// model `rules`.
+    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn crate::formats::tiff::Refine>, rules: &'static Rules) -> crate::error::Res<Src<'a>> {
         let (ifds, tiff, le, big, size): (Vec<PIfd<'a>>, _, _, _, _) = match d {
             Description::Tiff(t) => (t.ifds.iter().map(PIfd::of_tiff).collect(), Some(&**t), t.byte_order, t.bigtiff, t.size),
-            Description::Ndpi(n) => (n.ifds.iter().map(PIfd::of_ndpi).collect(), None, n.byte_order, n.bigtiff, n.size),
+            Description::Refined(r) => {
+                let v = r.refinement.view(&r.description)?;
+                (v.ifds.into_iter().map(PIfd::of_view).collect(), None, v.byte_order, v.bigtiff, v.size)
+            }
         };
-        let chain = if ndpi { (0..ifds.len()).collect() } else { tiff.map(|t| t.chain.clone()).unwrap_or_default() };
         Ok(Src {
-            rules: rules::of(profile),
-            le: le == super::description::ByteOrder::Little,
+            rules,
+            le: le == ByteOrder::Little,
             big,
             size,
-            qptiff: profile == "qptiff",
+            refinement,
             ifds,
-            chain,
+            chain: tiff.map(|t| t.chain.clone()).unwrap_or_default(),
             tiff,
             named: None,
             siblings: Vec::new(),
@@ -610,13 +541,13 @@ impl<'a> Src<'a> {
         })
     }
 
-    /// The image across files `s` describes, of the profile `profile`: its named file's, with
-    /// the other files.
-    pub fn of_set(profile: &str, s: &'a FileSet) -> crate::error::Res<Src<'a>> {
-        let mut src = Src::of(profile, &s.named)?;
+    /// The image across files `s` describes, as TIFF's: its named file's, with the other files.
+    pub fn of_set(s: &'a FileSet) -> crate::error::Res<Src<'a>> {
+        let tiff = rules::of("tiff");
+        let mut src = Src::of(&s.named, None, tiff)?;
         src.named = Some(s.named_key.clone());
         for f in &s.files {
-            src.siblings.push((f.key.clone(), Src::of(profile, &f.description)?));
+            src.siblings.push((f.key.clone(), Src::of(&f.description, None, tiff)?));
         }
         Ok(src)
     }
@@ -626,13 +557,13 @@ impl<'a> Src<'a> {
         self.tiff?.structures.as_ref()
     }
 
-    fn within(&self, o: u64, n: u64) -> bool {
+    pub(crate) fn within(&self, o: u64, n: u64) -> bool {
         o.checked_add(n).is_some_and(|e| e <= self.size)
     }
 
     /// A tag of the table whose values the layout reads for every IFD it uses.
     fn used(&self, tag: u16) -> bool {
-        if self.qptiff { QPTIFF_TABLE.contains(&tag) && tag != 270 && tag != 330 } else { is_used(tag) }
+        self.refinement.map_or(is_used(tag), |r| r.used(tag))
     }
 
     /// An entry's integers (the first only, with `first`), as the profile reads them; None for a
@@ -644,7 +575,7 @@ impl<'a> Src<'a> {
 
     /// The profile's `load`: the values of the table's tags an IFD's layout reads (all of them, or
     /// all but its tile tables), each integer tag's checked (the `values` role).
-    fn load(&self, ks: &[usize], tiles: bool, _description: bool) -> Got<Vec<Vals>> {
+    pub(crate) fn load(&self, ks: &[usize], tiles: bool, _description: bool) -> Got<Vec<Vals>> {
         let mut out = Vec::with_capacity(ks.len());
         for &k in ks {
             let mut m = Vals::new();
@@ -720,7 +651,7 @@ impl<'a> Src<'a> {
                 None => 0,
                 Some(id) if Some(id) == o.uuid_texts.get(&k) => 0,
                 Some(id) => {
-                    let key = crate::run::beside::written_key(id.as_bytes(), "", Default::default()).unwrap_or_default();
+                    let key = crate::parse::beside::written_key(id.as_bytes(), "", Default::default()).unwrap_or_default();
                     if key == *own { 0 } else { keys.iter().position(|w| *w == key).map_or(0, |i| i + 1) }
                 }
             };
@@ -738,109 +669,6 @@ impl<'a> Src<'a> {
         })
     }
 
-    /// IFD `k`'s tags of NDPI's table (those of `only`, or all), as the description holds them:
-    /// a scalar's first value, an array's every value; with `check`, an integer tag's values are
-    /// checked (the `values` role).
-    fn nload(&self, k: usize, only: Option<&[u16]>, _need: &mut Vec<(u64, u64)>, check: bool) -> Res<NVals> {
-        let mut out = NVals::new();
-        for (tag, e) in &self.ifds[k].tags {
-            let tag = *tag;
-            if !NDPI_TABLE.contains(&tag) || only.is_some_and(|o| !o.contains(&tag)) {
-                continue;
-            }
-            let v = match e.typ {
-                1 | 3 | 4 | 13 | 16 | 18 => {
-                    let v = e.value.unsigned();
-                    if check {
-                        let safe = v.iter().all(|&x| x <= MAX_SAFE);
-                        self.rules.check("values", rules::env([("tag", int(tag as i128)), ("safe", flag(safe))]))?;
-                    }
-                    Nv::Ints(v)
-                }
-                8 | 9 => Nv::Signed(e.value.signed()),
-                11 | 12 => Nv::Floats(e.value.floats()),
-                5 => Nv::Rats(e.value.pairs()),
-                _ => return Err(Error::internal("an NDPI tag of an unexpected type")),
-            };
-            out.insert(tag, v);
-        }
-        Ok(out)
-    }
-
-    /// A tag's first value, or the `required` role's rejection naming it.
-    fn nreq(&self, m: &NVals, tag: u16, what: &str) -> Res<f64> {
-        match m.get(&tag).and_then(|v| v.first()) {
-            Some(x) => Ok(x),
-            None => {
-                self.rules.check("required", rules::env([("what", text(what)), ("present", flag(false))]))?;
-                Ok(0.0)
-            }
-        }
-    }
-
-    fn nint(m: &NVals, tag: u16) -> Option<u64> {
-        m.get(&tag).and_then(|v| v.ints()).and_then(|v| v.first().copied())
-    }
-
-    /// An NDPI image's tiles with their high bytes, as the description holds them.
-    fn ndpi_tiles(&self, k: usize) -> Option<NdpiTiles> {
-        let t = self.ifds[k].image()?.tile_tables.as_ref()?;
-        Some(NdpiTiles { offsets: t.offsets.clone(), counts: t.byte_counts.clone(), matched: t.high_tables_fit, added: Vec::new() })
-    }
-
-    /// A JPEG XR image's first stream, `[offset, length]`.
-    fn ndpi_first(&self, k: usize) -> Option<(u64, u64)> {
-        match self.ifds[k].stream()? {
-            Stream::Jpegxr { first: Some([o, c]), .. } => Some((*o, *c)),
-            _ => None,
-        }
-    }
-
-    /// A JPEG XR image's first stream's header: its pixel format, width and height.
-    fn ndpi_stream(&self, k: usize) -> Option<ndpi::Stream> {
-        match self.ifds[k].stream()? {
-            Stream::Jpegxr { header: Some(h), .. } => Some((h.pixel_format, h.width, h.height)),
-            _ => None,
-        }
-    }
-
-    /// A JPEG strip's bytes before its first restart interval.
-    fn jpeg_header(&self, k: usize) -> Option<Vec<u8>> {
-        match self.ifds[k].stream()? {
-            Stream::JpegHeader(Some(b)) => Some(b.clone()),
-            _ => None,
-        }
-    }
-
-    /// A JPEG strip's frame header, without McuStarts.
-    fn ndpi_frame(&self, k: usize) -> Option<ndpi::Frame> {
-        match self.ifds[k].stream()? {
-            Stream::JpegFrame(Some(f)) => Some(f.0),
-            _ => None,
-        }
-    }
-
-    /// An image's focal offset in nanometers.
-    fn ndpi_focal(&self, k: usize) -> Option<i64> {
-        self.ifds[k].image()?.focal_offset
-    }
-
-    /// An image's acquisition tags as the root's source metadata, and the Fluorescence a single
-    /// channel is labeled with: its text, when UTF-8, not empty and at most `MAX_NAME` bytes.
-    fn ndpi_acquisition(&self, k: usize) -> (serde_json::Map<String, J>, Option<String>) {
-        self.ifds[k].image().map_or_else(Default::default, |i| (i.acquisition.clone(), i.label.clone()))
-    }
-
-    /// An image's McuStarts with McuStartsHighBytes, as the description holds them.
-    fn mcu_starts(&self, k: usize) -> Option<McuStarts> {
-        self.ifds[k].image()?.mcu_starts.clone()
-    }
-
-    /// An entry's elements for the projection (`Tiff::ent_facts`), as the description holds them.
-    fn ent_facts(&self, k: usize, tag: u16) -> Option<EntryElements> {
-        self.ifds[k].image().and_then(|i| if tag == 65426 { i.elements.mcu_starts } else { i.elements.mcu_starts_high })
-    }
-
     /// The bytes the parser read of the short last LZW strips it describes, each distinct range
     /// once.
     fn described_tail_reads(&self) -> u128 {
@@ -849,7 +677,7 @@ impl<'a> Src<'a> {
     }
 
     /// The element that holds IFD `k`'s chunks, of an image in strips or tiled (`units_element`).
-    fn units_of(&self, k: usize, strips: bool) -> Option<u32> {
+    pub(crate) fn units_of(&self, k: usize, strips: bool) -> Option<u32> {
         units_element((self.ifds[k].tiles, self.ifds[k].strips), strips)
     }
 }
@@ -907,7 +735,7 @@ impl Src<'_> {
         Ok(())
     }
 
-    fn req(&self, k: usize, m: &Vals, tag: u16, default: Option<u64>) -> Got<u64> {
+    pub(crate) fn req(&self, k: usize, m: &Vals, tag: u16, default: Option<u64>) -> Got<u64> {
         if let Some(v) = first_int(m, tag) {
             return Ok(v);
         }
@@ -921,7 +749,7 @@ impl Src<'_> {
         Ok(0)
     }
 
-    fn reqs(&self, k: usize, m: &Vals, tag: u16) -> Got<Vec<u64>> {
+    pub(crate) fn reqs(&self, k: usize, m: &Vals, tag: u16) -> Got<Vec<u64>> {
         match m.get(&tag) {
             Some(Loaded::Ints(v)) => Ok(v.clone()),
             _ => {
@@ -934,7 +762,7 @@ impl Src<'_> {
         }
     }
 
-    fn fmt(&self, k: usize, m: &Vals) -> Got<Fmt> {
+    pub(crate) fn fmt(&self, k: usize, m: &Vals) -> Got<Fmt> {
         // TIFF 6.0's default, which a bilevel image's writer may rely on
         let bits = match m.get(&258) {
             Some(Loaded::Ints(v)) => v.clone(),
@@ -997,7 +825,7 @@ impl Src<'_> {
     /// it and as its description takes it (formats/tiff/spec.md §2
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>,
     /// `tiff/stored.rs`).
-    fn tiled(&self, k: usize) -> bool {
+    pub(crate) fn tiled(&self, k: usize) -> bool {
         self.ifds[k].has(322) && self.ifds[k].has(323)
     }
 
@@ -1006,11 +834,11 @@ impl Src<'_> {
     /// writers list a tiled image's tiles. An IFD with one of its own tables and not the other has
     /// no tile tables (`check_size`): libtiff and tifffile would pair the one with a strips'
     /// table, and its description takes the strips' two.
-    fn tile_tables(&self, k: usize) -> (u16, u16) {
+    pub(crate) fn tile_tables(&self, k: usize) -> (u16, u16) {
         if self.ifds[k].has(324) || self.ifds[k].has(325) { (324, 325) } else { (273, 279) }
     }
 
-    fn check_size(&self, k: usize, m: &Vals) -> Got<()> {
+    pub(crate) fn check_size(&self, k: usize, m: &Vals) -> Got<()> {
         let w = self.req(k, m, 256, None)?;
         let h = self.req(k, m, 257, None)?;
         let tiled = self.tiled(k);
@@ -1038,7 +866,7 @@ impl Src<'_> {
         Ok(())
     }
 
-    fn check_samples(&self, k: usize, m: &Vals) -> Got<()> {
+    pub(crate) fn check_samples(&self, k: usize, m: &Vals) -> Got<()> {
         let compression = self.req(k, m, 259, Some(1))?;
         let fill = self.req(k, m, 266, Some(1))?;
         let photometric = self.req(k, m, 262, Some(0))?;
@@ -1109,7 +937,7 @@ impl Src<'_> {
 
     /// The `strips` role of an IFD that is not tiled: StripOffsets, StripByteCounts and a
     /// RowsPerStrip of at least 1.
-    fn check_strips(&self, k: usize, m: &Vals) -> Got<()> {
+    pub(crate) fn check_strips(&self, k: usize, m: &Vals) -> Got<()> {
         let rows = self.req(k, m, 278, Some(u32::MAX as u64))?;
         self.rules.check(
             "strips",
@@ -1671,389 +1499,6 @@ impl Src<'_> {
         Ok(MmStack { sizes, entries })
     }
 
-    /// The NDPI layout: levels, chunk grids, scales and translation, as facts for
-    /// `formats/ndpi/project.rs`. Asks for the values and strip headers not read yet.
-    fn derive_ndpi(&self) -> Got<NdpiPlan> {
-        let mut need = Vec::new();
-        let mut mags = Vec::new();
-        for &k in &self.chain {
-            mags.push(self.nload(k, Some(&[65421]), &mut need, false)?);
-        }
-        let positive = |j: usize| mags[j].get(&65421).and_then(|v| v.first()).is_some_and(|m| m > 0.0);
-        let starts_of = |k: usize, _: &NVals| self.mcu_starts(k);
-        let tiled_of = |k: usize, m: &NVals| {
-            let f = &self.ifds[k];
-            [322u16, 323].iter().all(|&t| Self::nint(m, t).is_some_and(|v| v >= 1)) && f.has(324) && f.has(325)
-        };
-        // focal offsets are read only when a Magnification has more than one image
-        // (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
-        let mut seen = HashSet::new();
-        let repeated = (0..self.chain.len())
-            .filter(|&j| positive(j))
-            .filter_map(|j| mags[j].get(&65421).and_then(|v| v.first()))
-            .any(|m| !seen.insert(m.to_bits()));
-        // the levels (formats/ndpi/spec.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
-        let mut tags: Vec<(usize, NVals)> = Vec::new();
-        let mut levels: Vec<(usize, f64, u64, u64, u64, bool)> = Vec::new(); // the images: (IFD, magnification, w, h, compression, tiled)
-        let mut last_size: Option<(u64, u64)> = None; // of the last new Magnification's first image
-        let mut magnifications = HashSet::new();
-        for (j, &k) in self.chain.iter().enumerate() {
-            self.nload(k, Some(&[65421]), &mut need, true)?; // the profile reads Magnification first
-            let mag = self.nreq(&mags[j], 65421, "Magnification")?;
-            if !(mag > 0.0) {
-                continue;
-            }
-            let m = self.nload(k, None, &mut need, true)?;
-            let w = self.nreq(&m, 256, "ImageWidth")? as u64;
-            let h = self.nreq(&m, 257, "ImageLength")? as u64;
-            let w = Self::nint(&m, 256).unwrap_or(w);
-            let h = Self::nint(&m, 257).unwrap_or(h);
-            let compression = Self::nint(&m, 259).unwrap_or(1);
-            let photometric = if compression == 7 { Some(self.nreq(&m, 262, "PhotometricInterpretation")? as u64) } else { Self::nint(&m, 262) };
-            let bits = m.get(&258).and_then(|v| v.ints()).map(|v| v.to_vec()).unwrap_or_default();
-            let f = &self.ifds[k];
-            let one_strip = [273u16, 279].iter().all(|&t| f.field(t).is_some_and(|e| e.count == 1));
-            let tiled = tiled_of(k, &m);
-            // an image of an earlier Magnification is a plane of that level, not a new level
-            let new_magnification = magnifications.insert(mag.to_bits());
-            let smaller = !new_magnification || last_size.is_none_or(|l| w < l.0 && h < l.1);
-            self.rules.check(
-                "level",
-                rules::env([
-                    ("compression", num(compression as f64)),
-                    ("first_compression", num(levels.first().map_or(compression, |l| l.4) as f64)),
-                    ("photometric", photometric.map(|p| num(p as f64)).unwrap_or(V::Absent)),
-                    ("spp", num(Self::nint(&m, 277).unwrap_or(1) as f64)),
-                    ("bits", V::List(bits.iter().map(|&b| V::Num(b as f64)).collect())),
-                    ("one_strip", flag(one_strip)),
-                    ("tiled", flag(tiled)),
-                    ("smaller", flag(smaller)),
-                    ("width", num(w as f64)),
-                    ("height", num(h as f64)),
-                ]),
-            )?;
-            if new_magnification {
-                last_size = Some((w, h));
-            }
-            levels.push((k, mag, w, h, compression, tiled));
-            tags.push((k, m));
-        }
-        self.rules.check("images", rules::env([("levels", num(levels.len() as f64))]))?;
-        let vals = |k: usize| &tags.iter().find(|t| t.0 == k).unwrap().1;
-        // scale and position (formats/ndpi/spec.md §4
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
-        let (k0, _, bw, bh, _, _) = levels[0];
-        let m0 = vals(k0);
-        let per_unit = self
-            .rules
-            .table("resolution_units")
-            .get(Self::nint(m0, 296).unwrap_or(0).to_string())
-            .and_then(|x| x.as_f64());
-        let physical = |tag: u16| -> Option<f64> {
-            let pu = per_unit?;
-            let Some(Nv::Rats(r)) = m0.get(&tag) else { return None };
-            let (n, d) = *r.first()?;
-            if n == 0 || d == 0 {
-                return None;
-            }
-            let pixel = pu / (n as f64 / d as f64);
-            (pixel < 25.4).then_some(pixel)
-        };
-        let (px, py) = (physical(282), physical(283));
-        let mut units = BTreeMap::new();
-        for (a, p) in [("x", px), ("y", py)] {
-            if p.is_some() {
-                units.insert(a.to_string(), "micrometer".to_string());
-            }
-        }
-        // the chunks of each level; the header's pieces are data sources, numbered by first use
-        let mut pieces: Vec<Vec<u8>> = Vec::new();
-        // by image: its plane (None: an image whose frame cannot be given its size, in no level),
-        // its grid, and what the focal plane rule reads of it
-        let mut out: Vec<Option<NdpiPlane>> = Vec::new();
-        let mut grids: Vec<Option<ndpi::Grid>> = Vec::new();
-        let mut images: Vec<ndpi::Image> = Vec::new();
-        // the pixel format of level 0's first JPEG XR stream (formats/ndpi/spec.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
-        let mut format0: Option<[u8; 16]> = None;
-        for (li, &(k, mag, w, h, compression, tiled)) in levels.iter().enumerate() {
-            let m = vals(k);
-            let offset = if repeated { self.ndpi_focal(k) } else { None };
-            let image = |cut: ndpi::Cut, framed: bool| ndpi::Image { magnification: mag, width: w, height: h, cut, framed, offset };
-            let (s0, n) = (Self::nint(m, 273).unwrap_or(0), Self::nint(m, 279).unwrap_or(0));
-            if compression == ndpi::JPEGXR {
-                // a JPEG XR level: its tiles, or its strip, each a chunk
-                let (cw, ch) = if tiled {
-                    let (tw, th) = (Self::nint(m, 322).unwrap_or(1), Self::nint(m, 323).unwrap_or(1));
-                    let t = self.ndpi_tiles(k).ok_or_else(|| Stop::Reject(Error::internal("an NDPI level's tile tables were not read")))?;
-                    let within = t.offsets.iter().zip(&t.counts).all(|(&o, &c)| c == 0 || self.within(o, c));
-                    self.rules.check(
-                        "tiles",
-                        rules::env([
-                            ("tiles", num(h.div_ceil(th).saturating_mul(w.div_ceil(tw)) as f64)),
-                            ("offsets", num(t.offsets.len() as f64)),
-                            ("counts", num(t.counts.len() as f64)),
-                            ("high", flag(t.matched)),
-                            ("within", flag(within)),
-                        ]),
-                    )?;
-                    (tw, th)
-                } else {
-                    let within = (s0 as u128 + n as u128) <= self.size as u128;
-                    self.rules.check("strip", rules::env([("within", flag(within)), ("length", num(n as f64))]))?;
-                    (w, h)
-                };
-                let first = self.ndpi_first(k).filter(|x| x.1 > 0);
-                let header = if first.is_some() { self.ndpi_stream(k) } else { None };
-                let format = header.map(|x| x.0);
-                if li == 0 {
-                    format0 = format;
-                }
-                let (fw, fh) = header.map_or((0, 0), |x| (x.1, x.2));
-                self.rules.check(
-                    "jpegxr",
-                    rules::env([
-                        ("stream", flag(first.is_some())),
-                        ("header", flag(header.is_some())),
-                        ("format", text(&format.as_ref().map(ndpi::hex).unwrap_or_default())),
-                        ("supported", flag(format.as_ref().and_then(ndpi::pixel_format).is_some())),
-                        ("same", flag(format.is_some() && format == format0)),
-                        ("width", num(fw as f64)),
-                        ("height", num(fh as f64)),
-                        ("chunk_width", num(cw as f64)),
-                        ("chunk_height", num(ch as f64)),
-                    ]),
-                )?;
-                // a tiled JPEG XR level's chunks are its IFD's tiles
-                let tiles_ifd = tiled.then_some(k);
-                out.push(Some(NdpiPlane::Jpegxr { tw: cw, th: ch, strip: s0, length: n, tiles_ifd, tiles: tiles_ifd.map(|k| self.ifds[k].tiles) }));
-                grids.push(None);
-                images.push(image(ndpi::Cut::Fixed(ch, cw), true));
-                continue;
-            }
-            let within = (s0 as u128 + n as u128) <= self.size as u128;
-            self.rules.check("strip", rules::env([("within", flag(within)), ("length", num(n as f64))]))?;
-            let head = starts_of(k, m);
-            // the projection adds McuStartsHighBytes as the layout does
-            let added = head.as_ref().is_some_and(|x| x.added);
-            if let Some(x) = &head {
-                self.rules.check(
-                    "mcu_starts",
-                    rules::env([
-                        ("same_length", flag(x.same_length)),
-                        ("high_word", flag(x.high_word)),
-                        ("first", x.starts.first().map(|&f| num(f as f64)).unwrap_or(V::Absent)),
-                        ("length", num(n as f64)),
-                    ]),
-                )?;
-            }
-            // a strip without McuStarts whose frame is not the level's size, but has its MCU rows
-            // and columns, is spliced the level's (formats/ndpi/spec.md §7
-            // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>); with
-            // others, the level is not a level
-            let mut frame = None;
-            if head.is_none() {
-                let f = self.ndpi_frame(k);
-                if let Some(f) = f.filter(|f| (f.height, f.width) != (h, w)) {
-                    let covers = f.covers(h, w);
-                    self.rules.check(
-                        "frame",
-                        rules::env([
-                            ("level", num(li as f64)),
-                            ("covers", flag(covers)),
-                            ("frame_height", num(f.height as f64)),
-                            ("frame_width", num(f.width as f64)),
-                            ("height", num(h as f64)),
-                            ("width", num(w as f64)),
-                        ]),
-                    )?;
-                    if !covers {
-                        out.push(None);
-                        grids.push(None);
-                        images.push(image(ndpi::Cut::Fixed(h, w), false));
-                        continue;
-                    }
-                    frame = Some(f.at);
-                }
-            }
-            let grid = match head {
-                None => None,
-                Some(McuStarts { starts, .. }) => {
-                    let Some(hb) = self.jpeg_header(k) else {
-                        return Err(Stop::Reject(Error::internal("a strip header the description does not hold passed the checks")));
-                    };
-                    let hd = ndpi::header(&hb, self.rules)?;
-                    let (before, after) = (ndpi::piece(&mut pieces, &hb[..hd.sof.0]), ndpi::piece(&mut pieces, &hb[hd.sof.1..]));
-                    Some(ndpi::Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.rules)?)
-                }
-            };
-            let high = if added { self.ent_facts(k, 65432) } else { None };
-            let cut = grid.as_ref().map_or(ndpi::Cut::Fixed(h, w), |g| ndpi::Cut::Intervals { restart: g.h.restart, mw: g.h.mw, mh: g.h.mh });
-            out.push(Some(NdpiPlane::Jpeg { strip: s0, length: n, starts: self.ent_facts(k, 65426), high, grid: None, frame }));
-            grids.push(grid);
-            images.push(image(cut, true));
-        }
-        // the levels and their planes (formats/ndpi/spec.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>); with images to
-        // choose from, the data sources are numbered again by the first use of those kept, and a
-        // level's planes get one chunk height (§7
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
-        let chosen = ndpi::levels(&images);
-        if repeated {
-            let mut pieces: Vec<Vec<u8>> = Vec::new();
-            for level in &chosen.levels {
-                let (mut at, mut planes) = (Vec::new(), Vec::new());
-                for &i in level {
-                    if let Some(g) = grids[i].take() {
-                        let (a, b) = g.pieces();
-                        let (before, after) = (ndpi::piece(&mut pieces, a), ndpi::piece(&mut pieces, b));
-                        at.push(i);
-                        planes.push((g, before, after));
-                    }
-                }
-                ndpi::Grid::one_height(&mut planes, self.rules)?;
-                for (i, (g, _, _)) in at.into_iter().zip(planes) {
-                    grids[i] = Some(g);
-                }
-            }
-        }
-        let offsets = chosen.offsets.as_deref().unwrap_or(&[]);
-        let stacked = offsets.len() > 1;
-        // `z`'s scale and position, when its planes are evenly spaced (§4
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
-        let step = if stacked { ndpi::even_step(offsets) } else { None };
-        if step.is_some() {
-            units.insert("z".to_string(), "micrometer".to_string());
-        }
-        let (scale_z, start_z) = step.map_or((1.0, 0.0), |s| (s as f64 / 1000.0, offsets[0] as f64 / 1000.0));
-        let mut facts_of_levels = Vec::with_capacity(chosen.levels.len());
-        let mut scales = Vec::with_capacity(chosen.levels.len());
-        for level in &chosen.levels {
-            let (w, h) = (images[level[0]].width, images[level[0]].height);
-            let planes: Vec<NdpiPlane> = level
-                .iter()
-                .map(|&i| {
-                    // an image of a level has a plane: `ndpi::levels` leaves out those that have none
-                    let mut p = out[i].take().ok_or_else(|| Stop::Reject(Error::internal("an NDPI level's image has no plane")))?;
-                    if let (Some(g), NdpiPlane::Jpeg { grid, .. }) = (&grids[i], &mut p) {
-                        *grid = Some(g.planned());
-                    }
-                    Ok(p)
-                })
-                .collect::<Got<_>>()?;
-            // `declared_by`: each plane's IFD, the key of its stored array's description
-            let declared_by: Vec<u32> = level.iter().map(|&i| self.ifds[levels[i].0].el).collect();
-            facts_of_levels.push(NdpiLevel { w, h, planes, declared_by });
-            let (sy, sx) = (Coord::Float(py.unwrap_or(1.0) * (bh as f64 / h as f64)), Coord::Float(px.unwrap_or(1.0) * (bw as f64 / w as f64)));
-            scales.push(if stacked { vec![Coord::Int(1), Coord::Float(scale_z), sy, sx] } else { vec![Coord::Int(1), sy, sx] });
-        }
-        let mut position = None;
-        if let (Some(sx), Some(sy), Some(ox), Some(oy)) =
-            (px, py, m0.get(&65422).and_then(|v| v.first()), m0.get(&65423).and_then(|v| v.first()))
-        {
-            let (x, y) = (ox / 1000.0 - bw as f64 * sx / 2.0, oy / 1000.0 - bh as f64 * sy / 2.0);
-            self.rules.check("translation", rules::env([("x", num(x)), ("y", num(y))]))?;
-            position = Some((y, x));
-        }
-        let (zero, float) = (Coord::Int(0), Coord::Float);
-        let translation = match (stacked, position) {
-            (false, Some((y, x))) => Some(vec![zero, float(y), float(x)]),
-            (true, Some((y, x))) => Some(vec![zero, float(start_z), float(y), float(x)]),
-            (true, None) if step.is_some() => Some(vec![zero, float(start_z), zero, zero]),
-            _ => None,
-        };
-        // the pixels (formats/ndpi/spec.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>), and level 0's
-        // acquisition tags (§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
-        let (data_type, samples, codec) = match format0.as_ref().and_then(ndpi::pixel_format) {
-            Some((t, s)) => (t, s, "imagecodecs_jpegxr"),
-            None => ("uint8", 3, "imagecodecs_jpeg"),
-        };
-        let (mut own, label) = self.ndpi_acquisition(k0);
-        if !need.is_empty() {
-            return Err(Stop::Need(need));
-        }
-        // what the source metadata keeps of the focal planes (§5
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
-        if let Some(o) = &chosen.offsets {
-            own.insert("FocalOffsets".into(), json!(o));
-        }
-        if !chosen.left_out.is_empty() {
-            let entries: Vec<J> = chosen
-                .left_out
-                .iter()
-                .map(|&(i, reason)| {
-                    let im = &images[i];
-                    let mut e = json!({
-                        "ifd": self.chain.iter().position(|&k| k == levels[i].0),
-                        "magnification": crate::project::float_json(im.magnification.to_bits(), 8, im.magnification),
-                        "width": im.width,
-                        "height": im.height,
-                        "reason": reason,
-                    });
-                    if let Some(o) = im.offset {
-                        e["offset"] = json!(o);
-                    }
-                    e
-                })
-                .collect();
-            own.insert("LeftOut".into(), J::Array(entries));
-        }
-        let axes: &[&'static str] = if stacked { &["c", "z", "y", "x"] } else { &["c", "y", "x"] };
-        Ok(NdpiPlan {
-            ifds: self.chain.len(),
-            axes: axes.to_vec(),
-            data_type,
-            samples,
-            codec,
-            label,
-            own,
-            geometry: Geometry { units, scales, translation },
-            levels: facts_of_levels,
-        })
-    }
-
-    /// A QPTIFF level of the IFDs `ks` (one per channel), each checked (the `size`, `samples`,
-    /// `strips` and `level` roles): all the same size, tiling and format, IFD 0's format, and
-    /// smaller than the level before. A level in strips has the chunk width `w` and height
-    /// `min(RowsPerStrip, h)`.
-    fn qlevel(&self, index: usize, ks: &[usize], vals: &HashMap<usize, Vals>, f0: &Fmt, prev: Option<&Level>) -> Got<Level> {
-        let mut first: Option<(u64, u64, bool, u64, u64)> = None;
-        for &k in ks {
-            let m = &vals[&k];
-            self.check_size(k, m)?;
-            let f = self.fmt(k, m)?;
-            self.check_samples(k, m)?;
-            let w = self.req(k, m, 256, None)?;
-            let h = self.req(k, m, 257, None)?;
-            let tiled = self.tiled(k);
-            let (tw, th) = if tiled {
-                (self.req(k, m, 322, None)?, self.req(k, m, 323, None)?)
-            } else {
-                self.check_strips(k, m)?;
-                (w, self.req(k, m, 278, Some(u32::MAX as u64))?.min(h))
-            };
-            let this = (w, h, tiled, tw, th);
-            let same = first.is_none_or(|x| x == this);
-            let smaller = prev.is_none_or(|p| w < p.w && h < p.h);
-            self.rules.check(
-                "level",
-                rules::env([
-                    ("offset", num(self.ifds[k].offset as f64)),
-                    ("level", num(index as f64)),
-                    ("previous", num(index.saturating_sub(1) as f64)),
-                    ("same", flag(same)),
-                    ("format", flag(f == *f0)),
-                    ("smaller", flag(smaller)),
-                ]),
-            )?;
-            first.get_or_insert(this);
-        }
-        let (w, h, tiled, tw, th) = first.ok_or_else(|| Stop::Reject(Error::internal("an empty QPTIFF level")))?;
-        Ok(Level::new(w, h, tw, th, ks.to_vec(), !tiled))
-    }
-
     /// Joins the strips of each uncompressed level into chunks of at most 2^20 bytes and 2^10
     /// strips, as even as whole strips allow (formats/tiff/spec.md §4.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>). A level stays one strip a chunk
@@ -2091,7 +1536,7 @@ impl Src<'_> {
     /// padded, which the profile's `padding` role decides. Returns whether each level is kept: padded,
     /// or without a short last strip. Each strip's pad is keyed by its IFD's index in the level and
     /// the strip's.
-    fn pad_strips(&self, levels: &mut [Level], vals: &HashMap<usize, Vals>, bits: u64, spp: u64, planar: u64, compression: u64) -> Got<Vec<bool>> {
+    pub(crate) fn pad_strips(&self, levels: &mut [Level], vals: &HashMap<usize, Vals>, bits: u64, spp: u64, planar: u64, compression: u64) -> Got<Vec<bool>> {
         let contig = spp > 1 && planar == 1;
         let samples = if spp > 1 && !contig { spp } else { 1 };
         // the sizes in bytes, from the file's integers, in u128 (a product that does not fit in u64
@@ -2231,203 +1676,41 @@ impl Src<'_> {
         }
         Ok(keep)
     }
+}
 
-    /// The QPTIFF layout: the channels (the FullResolution images at the start of the main
-    /// chain), the levels (the runs of ReducedResolution images), the data type and codecs,
-    /// each IFD's tiles or strips, the pixel size, the position and the channels' names and
-    /// colors, as facts for `formats/qptiff/project.rs`. Asks for the values not read yet.
-    fn derive_qptiff(&self) -> Got<QptiffPlan> {
-        self.rules.check("images", rules::env([("ifds", num(self.chain.len() as f64))]))?;
-        // every main-chain IFD's values but its tile and strip tables, and its description, in one batch
-        let loaded = self.load(&self.chain, false, true)?;
-        let mut vals: HashMap<usize, Vals> = self.chain.iter().copied().zip(loaded).collect();
-        // each IFD's QPI description, as the parser read it
-        let desc = |k: usize| -> Option<Qpi> { self.ifds[k].qpi().cloned() };
-        let kinds: Vec<Option<Qpi>> = self.chain.iter().map(|&k| desc(k)).collect();
-        let is = |q: &Option<Qpi>, t: &str| q.as_ref().is_some_and(|q| q.is(t));
-        let n = kinds.iter().take_while(|q| is(q, "FullResolution")).count();
-        let later = kinds[n..].iter().any(|q| is(q, "FullResolution"));
-        let i0 = self.chain[0];
-        let m0 = vals[&i0].clone(); // kept while the tables are loaded below
-        let m0 = &m0;
-        let f0 = self.fmt(i0, m0)?;
-        let (bits, spp, sample_format, planar, compression, predictor, photometric) = f0;
-        self.rules.check(
-            "baseline",
-            rules::env([
-                ("described", flag(kinds[0].is_some())),
-                ("baseline", flag(n >= 1)),
-                ("channels", num(n as f64)),
-                ("later", flag(later)),
-                ("spp", num(spp as f64)),
-            ]),
-        )?;
-        self.rules.check(
-            "predictor",
-            rules::env([
-                ("compression", num(compression as f64)),
-                ("predictor", num(predictor as f64)),
-                ("sample_format", num(sample_format as f64)),
-            ]),
-        )?;
-        let reduced: Vec<usize> =
-            self.chain.iter().copied().zip(&kinds).filter(|(_, q)| is(q, "ReducedResolution")).map(|(k, _)| k).collect();
-        self.rules.check(
-            "reduced",
-            rules::env([
-                ("channels", num(n as f64)),
-                ("reduced", num(reduced.len() as f64)),
-                ("remainder", num((reduced.len() % n) as f64)),
-            ]),
-        )?;
-        let mut levels = vec![self.qlevel(0, &self.chain[..n], &vals, &f0, None)?];
-        for (i, g) in reduced.chunks(n).enumerate() {
-            let lv = self.qlevel(i + 1, g, &vals, &f0, levels.last())?;
-            levels.push(lv);
+#[cfg(test)]
+mod tests {
+    use super::{shard_strips, Level};
+
+    #[test]
+    fn compressed_strips_shard_within_the_limits() {
+        // (w, h, th, in strips, bits, spp, planar, compression, the strips of a shard)
+        let cases: [(u64, u64, u64, bool, u64, u64, u64, u64, u64); 20] = [
+            (1344, 1024, 1, true, 16, 1, 1, 5, 1024),          // LZW, one shard a plane
+            (1344, 1024, 1, true, 16, 1, 1, 8, 1024),          // Deflate
+            (1344, 1024, 1, true, 16, 1, 1, 32946, 1024),      // the other Deflate
+            (1344, 1024, 1, true, 16, 1, 1, 50000, 1024),      // zstd
+            (16, 4096, 1, true, 8, 1, 1, 8, 1024),             // at the strip limit
+            (16, 3000, 1, true, 8, 1, 1, 8, 1000),             // 3000 strips, 3 even shards
+            (1 << 16, 1 << 16, 32, true, 8, 1, 1, 8, 512),     // 2^21 bytes a strip: the byte limit first
+            (1 << 16, 1 << 14, 16, true, 8, 3, 1, 8, 256),     // interleaved samples count in a row's bytes
+            (1 << 16, 1 << 14, 16, true, 8, 3, 2, 8, 1024),    // planar samples do not
+            (1 << 19, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 2),  // two strips of 2^29 bytes fit
+            (1000, 2, 1, true, 8, 1, 1, 8, 2),                 // two strips are enough
+            (100, 1, 1, true, 8, 1, 1, 8, 1),                  // one strip: no shard
+            (1 << 20, 1 << 11, 1 << 10, true, 8, 1, 1, 8, 1),  // two strips of 2^30 bytes do not fit
+            (1344, 1024, 1, false, 16, 1, 1, 8, 1),            // tiles: no shard
+            (1344, 1024, 1, true, 16, 1, 1, 1, 1),             // uncompressed strips join instead
+            (1344, 1024, 8, true, 8, 1, 1, 7, 1),              // JPEG
+            (1344, 1024, 8, true, 8, 1, 1, 34712, 1),          // JPEG 2000
+            (1344, 1000, 16, true, 8, 1, 1, 5, 63),            // a short last LZW strip is padded, and a strip
+            (1344, 1000, 16, true, 8, 1, 1, 8, 1),             // a short last Deflate strip is not: no shard
+            (1344, 1000, 16, true, 8, 1, 1, 50000, 1),         // nor one of zstd
+        ];
+        for (w, h, th, strips, bits, spp, planar, compression, want) in cases {
+            let mut levels = [Level::new(w, h, w, th, vec![], strips)];
+            shard_strips(&mut levels, bits, spp, planar, compression);
+            assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
         }
-        // data type and codecs (formats/qptiff/spec.md §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#41-data-types-and-codecs>)
-        let mut env = rules::env([
-            ("bits", num(bits as f64)),
-            ("sample_format", num(sample_format as f64)),
-            ("spp", num(spp as f64)),
-            ("planar", num(planar as f64)),
-            ("compression", num(compression as f64)),
-            ("photometric", photometric.map(|p| num(p as f64)).unwrap_or(V::Absent)),
-        ]);
-        self.rules.check("image", &mut env)?;
-        // the tiles or strips of every IFD of every level: their tables, in one batch
-        let used: Vec<usize> = levels.iter().flat_map(|l| l.ifds.iter().copied()).collect();
-        for (k, m) in used.iter().copied().zip(self.load(&used, true, false)?) {
-            let d = vals.get(&k).and_then(|old| old.get(&270).cloned());
-            let mut m = m;
-            if let Some(d) = d {
-                m.insert(270, d);
-            }
-            vals.insert(k, m);
-        }
-        let contig = spp > 1 && planar == 1;
-        let samples = if spp > 1 && !contig { spp } else { 1 };
-        let jpeg = compression == 7;
-        let mut prefixes = HashMap::new();
-        for lv in &levels {
-            let per: u128 = if lv.strips {
-                lv.h.div_ceil(lv.th) as u128
-            } else {
-                lv.w.div_ceil(lv.tw) as u128 * lv.h.div_ceil(lv.th) as u128
-            };
-            for &k in &lv.ifds {
-                let m = &vals[&k];
-                let (ot, ct) = if lv.strips { (273, 279) } else { self.tile_tables(k) };
-                let offsets = self.reqs(k, m, ot)?;
-                let counts = self.reqs(k, m, ct)?;
-                let (prefix, has_tables, tables_ok) = jpeg_prefix(m, jpeg, spp, photometric);
-                self.rules.check(
-                    "plane",
-                    rules::env([
-                        ("offset", num(self.ifds[k].offset as f64)),
-                        ("jpeg", flag(jpeg)),
-                        ("has_tables", flag(has_tables)),
-                        ("tables_ok", flag(tables_ok)),
-                        ("tiles", num(offsets.len() as f64)),
-                        ("counts", num(counts.len() as f64)),
-                        ("expected", num((samples as u128 * per) as f64)),
-                    ]),
-                )?;
-                if prefixes.contains_key(&k) {
-                    continue;
-                }
-                for (j, (&o, &c)) in offsets.iter().zip(&counts).enumerate() {
-                    if c == 0 {
-                        continue;
-                    }
-                    let within = (o as u128 + c as u128) <= self.size as u128;
-                    self.rules.check(
-                        "tile",
-                        rules::env([
-                            ("k", num(j as f64)),
-                            ("offset", num(self.ifds[k].offset as f64)),
-                            ("within", flag(within)),
-                            ("count", num(c as f64)),
-                            ("jpeg", flag(jpeg)),
-                        ]),
-                    )?;
-                }
-                prefixes.insert(k, prefix);
-            }
-        }
-        let keep = self.pad_strips(&mut levels, &vals, bits, spp, planar, compression)?;
-        let levels: Vec<Level> = levels.into_iter().zip(keep).filter(|(_, k)| *k).map(|(l, _)| l).collect();
-        // pixel size (the TIFF convention's resolution tags) and position (formats/qptiff/spec.md §4.3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#43-arrays>)
-        let per_unit = self
-            .rules
-            .table("resolution_units")
-            .get(first_int(m0, 296).unwrap_or(0).to_string())
-            .and_then(|x| x.as_f64());
-        let rational = |tag: u16| -> Option<(u64, u64)> {
-            let Some(Loaded::Pairs(p)) = m0.get(&tag) else { return None };
-            p.first().copied()
-        };
-        let physical = |tag: u16| -> Option<f64> {
-            let pu = per_unit?;
-            let (a, b) = rational(tag)?;
-            if a == 0 || b == 0 {
-                return None;
-            }
-            let pixel = pu / (a as f64 / b as f64);
-            (pixel < 25.4).then_some(pixel)
-        };
-        let (px, py) = (physical(282), physical(283));
-        let has_c = n > 1 || spp > 1;
-        let axes: Vec<&'static str> = if has_c { vec!["c", "y", "x"] } else { vec!["y", "x"] };
-        let mut units = BTreeMap::new();
-        for (a, p) in [("x", px), ("y", py)] {
-            if p.is_some() {
-                units.insert(a.to_string(), "micrometer".to_string());
-            }
-        }
-        let (w0, h0) = (levels[0].w, levels[0].h);
-        let scales: Vec<Vec<Coord>> = levels
-            .iter()
-            .map(|lv| {
-                let sy = Coord::Float(py.unwrap_or(1.0) * (h0 as f64 / lv.h as f64));
-                let sx = Coord::Float(px.unwrap_or(1.0) * (w0 as f64 / lv.w as f64));
-                if has_c { vec![Coord::Int(1), sy, sx] } else { vec![sy, sx] }
-            })
-            .collect();
-        let mut translation = None;
-        if let (Some(_), Some(_), Some(pu)) = (px, py, per_unit) {
-            let position = |tag: u16| -> Option<f64> {
-                let (a, b) = rational(tag)?;
-                (b != 0).then(|| a as f64 / b as f64 * pu)
-            };
-            if let (Some(x), Some(y)) = (position(286), position(287)) {
-                self.rules.check("translation", rules::env([("x", num(x)), ("y", num(y))]))?;
-                let (y, x) = (Coord::Float(y), Coord::Float(x));
-                translation = Some(if has_c { vec![Coord::Int(0), y, x] } else { vec![y, x] });
-            }
-        }
-        let channels: Vec<QptiffChannel> = kinds[..n]
-            .iter()
-            .map(|q| {
-                let q = q.as_ref().expect("a channel is a described FullResolution image");
-                QptiffChannel { name: q.name.clone(), color: q.color.clone() }
-            })
-            .collect();
-        let name = kinds[0].as_ref().and_then(|q| q.slide_id.clone()).filter(|s| !s.is_empty());
-        let _ = prefixes;
-        let mut levels = levels;
-        for lv in &mut levels {
-            lv.planes = lv.ifds.iter().map(|&k| self.units_of(k, lv.strips)).collect();
-            lv.declared_by = lv.ifds.iter().map(|&k| Some(self.ifds[k].el)).collect();
-        }
-        Ok(QptiffPlan {
-            format: Format { little: self.le, bigtiff: self.big, ifds: self.chain.len(), bits, spp, sample_format, planar, compression, predictor, photometric },
-            channels,
-            axes,
-            geometry: Geometry { units, scales, translation },
-            name,
-            levels,
-        })
-    }}
+    }
+}

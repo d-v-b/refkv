@@ -17,13 +17,13 @@ mod stored;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
-use crate::run::step::Step;
-use crate::out::int_json;
+use crate::parse::step::Step;
+use crate::infra::number::int_json;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans::{self, Asked};
+use crate::parse::sans::{self, Asked};
 use crate::infra::text::text_json;
 use description::{Block as BlockOf, BlockType, Description, Elements, SeekTable};
-use crate::formats::mp3::description::Id3v2;
+use crate::infra::id3::{self, Id3v2};
 use serde_json::{json, Value as J};
 
 /// The first read, and the most a metadata read asks for beyond what it needs.
@@ -45,9 +45,9 @@ pub const STREAMINFO_TYPE: &str = "{min_block_size:>u2,max_block_size:>u2,min_fr
 /// A seek point (RFC 9639 §8.5.1).
 pub const SEEK_POINT_TYPE: &str = "{sample:>u8,offset:>u8,samples:>u2}";
 /// An ID3v2 tag's 10-byte header (as the MP3 profile's).
-pub const ID3V2_HEADER_TYPE: &str = crate::formats::mp3::ID3V2_HEADER_TYPE;
+pub const ID3V2_HEADER_TYPE: &str = id3::ID3V2_HEADER_TYPE;
 /// The ID3v1 tag (as the MP3 profile's).
-pub const ID3V1_TYPE: &str = crate::formats::mp3::ID3V1_TYPE;
+pub const ID3V1_TYPE: &str = id3::ID3V1_TYPE;
 
 /// The frames of a shard (formats/flac/spec.md §4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the default of
@@ -775,11 +775,8 @@ impl Flac {
         // no data type: `bits_per_sample` gives the samples' width, and an output's data type is
         // its plan's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = |n: u64| json!({
-            "geometry": {"samples": n, "channels": si.channels},
-            "codec": {"name": "flac", "sample_rate": si.rate, "bits_per_sample": si.bits},
-            "recipe": [["src", 0, null]],
-        }).to_string();
+        let codec = json!({"name": "flac", "sample_rate": si.rate, "bits_per_sample": si.bits});
+        let form = |n: u64| Form::whole(Some(json!({"samples": n, "channels": si.channels})), Some(codec.clone()));
         let mut first = 0u32;
         for (j, &(o, n, b)) in self.frames.iter().enumerate() {
             let i = self.ir.data(s, "", j as u64, 0, (o, n), &form(b))?;
@@ -802,7 +799,7 @@ impl Flac {
             blocks, seek_table: self.seek_table.clone(), vorbis_comment: self.vorbis_comment.clone(),
             cuesheets: self.cuesheets.clone(), pictures: self.pictures.iter().map(|p| p.0.clone()).collect(),
             applications: self.applications.clone(), id3v2: self.id3v2.clone(),
-            id3v1: self.id3v1.as_ref().map(|(_, b)| crate::formats::mp3::id3v1_json(b)),
+            id3v1: self.id3v1.as_ref().map(|(_, b)| id3::id3v1_json(b)),
             elements: Elements {
                 frames: first, streaminfo: self.info_value, id3v1, pictures: self.pictures.iter().map(|p| p.1).collect(),
             },
@@ -842,26 +839,11 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Flac>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Flac>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
         false
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::flac::Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::flac::plan(description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::flac::project(ir, description, &plan, url)
     }
 }

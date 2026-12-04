@@ -5,7 +5,7 @@
 //! the stream is inflated only as far as the header, and its trailer says how many bytes it holds.
 
 use crate::infra::fed::Fed;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use serde_json::Value as J;
 
 /// The bytes a gzip member starts with: its magic number, and the method deflate.

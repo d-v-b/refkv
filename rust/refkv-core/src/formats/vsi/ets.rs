@@ -7,7 +7,7 @@
 //! headers and the directory as values, each tile as a data element.
 
 use crate::infra::fed::Word;
-use crate::ir::{GAP, Ir, NO_INDEX, Res};
+use crate::ir::{Form, GAP, Ir, NO_INDEX, Res};
 use crate::rules::{self, Rules, num, text};
 use serde_json::{Value as J, json};
 
@@ -177,13 +177,9 @@ pub fn directory(s: &Sis, d: &[u8]) -> Vec<Tile> {
 }
 
 /// The form of the tiles of a file: their geometry and codec, read in place.
-pub fn form(e: &Ets) -> String {
-    json!({
-        "geometry": {"shape": [e.tile_height, e.tile_width], "samples": e.channels, "bits": 8 * e.bytes},
-        "codec": {"compression": e.codec},
-        "recipe": [["src", 0, null]],
-    })
-    .to_string()
+pub fn form(e: &Ets) -> Form {
+    let geometry = json!({"shape": [e.tile_height, e.tile_width], "samples": e.channels, "bits": 8 * e.bytes});
+    Form::whole(Some(geometry), Some(json!({"compression": e.codec})))
 }
 
 /// Emits the tile file's elements under its object `o` (described in place): the headers, the

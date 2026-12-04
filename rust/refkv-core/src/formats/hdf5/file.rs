@@ -31,14 +31,14 @@ use crate::error::Error;
 use super::types::{self, describe, present, values_json, Dt, Field, FieldKind, Kind, Lookup, Present};
 use super::walk::{lenient, visit, Emit, Visit};
 use super::{le, Acc, Collection, Dataset, Fail, Index, Layout, Target, CHECKSUM, DEFLATE, FLETCHER32, H5, R, SHUFFLE, UNDEFINED};
+use super::masks::{stored_chunks, StoredChunk};
 use super::refine::{Extension, Reading, Refining, Replacement};
 use crate::formats::refinements::HDF5 as REFINEMENTS;
-use crate::run::beside::{written_key, Written};
+use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
-use crate::run::step::Step;
-use crate::project::hdf5_nodes::{chunk_parts, ChunkPart};
+use crate::parse::step::Step;
 use crate::rules::{self, num, Rules, Vars};
-use crate::infra::text::utf8_or_latin1;
+use crate::infra::text::{hex, utf8_or_latin1};
 use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -552,10 +552,10 @@ impl Hdf5 {
         }
         let ch = self.h.chunks(at, ds, true)?;
         let bytes = super::product(&ds.chunk).saturating_mul(size as u128);
-        let Some(parts) = chunk_parts(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), self.limit("max_storage_bytes")) else { return Ok(()) };
+        let Some(chunks) = stored_chunks(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), self.limit("max_storage_bytes")) else { return Ok(()) };
         let mut acc = Acc::default();
-        for (c, part) in ch.list.iter().zip(parts) {
-            let Some(ChunkPart { stored, wrap: Some(DEFLATE) }) = part else { continue };
+        for (c, chunk) in ch.list.iter().zip(chunks) {
+            let Some(StoredChunk { stored, skipped: Some(DEFLATE) }) = chunk else { continue };
             let idx = super::ravel(&c.0, &ds.grid);
             if self.adlers.contains_key(&(at, idx)) {
                 continue;
@@ -1189,15 +1189,6 @@ fn adler32(b: &[u8]) -> u32 {
     c << 16 | a
 }
 
-/// Bytes as lowercase hexadecimal, and back.
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
-pub fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2).filter_map(|k| u8::from_str_radix(&s[2 * k..2 * k + 2], 16).ok()).collect()
-}
-
 /// How a dataset whose elements the description decodes is presented (formats/hdf5/spec.md §8.7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): one of
 /// variable-length strings, object references or records, of no external files, held in as many
@@ -1249,30 +1240,7 @@ impl crate::formats::File for Profile {
     fn detect_late(&self, head: &[u8]) -> bool {
         super::user_block(head).is_some()
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Hdf5>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
-    /// `write` itself: a layout reads them as JSON (`project::hdf5::hierarchy`).
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::hdf5::project(ir, description, url, copied, chunking)
-    }
-    /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
-        &[crate::parsed::Count::Rounds]
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::hdf5::reads(ir, description, chunking)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Hdf5>(size)
     }
 }

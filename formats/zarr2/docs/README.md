@@ -52,6 +52,13 @@ array.
 A store whose **root** declares OME-NGFF 0.4 is migrated to OME-Zarr 0.5
 instead; see [ome-zarr](../../ome-zarr/docs/README.md).
 
+## Source metadata
+
+Each node keeps its own attributes and the layout members its `zarr.json` does not reproduce, as
+`{"attributes": ..., "metadata": ...}`. The node documents the profile reads, and every other object
+that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+document says it in full ([zarr2 §4](../spec.md#4-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public store and plots it with matplotlib. Its
@@ -140,6 +147,7 @@ Rejected:
 - A store whose root is an array that cannot be presented, for the same reasons.
 - A group's own documents that are not valid.
 - A group and an array at the same path.
+- A node at `refkv_source` or below it, where refkv keeps the store's source metadata.
 - A store URL whose server has no listing operation (a plain web server).
 
 Notes:

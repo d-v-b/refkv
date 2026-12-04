@@ -139,6 +139,7 @@ impl Vsi {
                 grid: None,
                 chains: Vec::new(),
                 unit_parameters: Vec::new(),
+                stored_type: None,
             };
             if let Some((h, w)) = size {
                 let mut shape: Vec<u64> = outer.iter().map(|&c| coord_size(e, c) as u64).collect();

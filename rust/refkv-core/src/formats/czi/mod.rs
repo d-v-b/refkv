@@ -28,20 +28,18 @@ use crate::error::Error;
 mod stored;
 mod describe;
 pub mod description;
-pub mod plan;
 pub mod cxml;
 pub mod coding;
 pub mod set;
 
-pub use plan::bands;
-
 use crate::array::Place;
-use coding::Head;
+use crate::infra::jpeg::{jpeg_frame_header, Head, JpegFrame};
 use crate::infra::fed::{Fed, Word};
+use crate::ir::transform::Transform;
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::ir::types;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -153,7 +151,7 @@ struct Sub {
     /// `dimensions` value where the copy has any
     copy_els: Vec<u32>,
     /// the frame header of the stream of a JpgFile or lossless JPEG subblock, where it has one
-    frame: Option<coding::JpegFrame>,
+    frame: Option<JpegFrame>,
     /// whether its data, with no coded size, is a Zstandard frame that declares no content size
     unsized_frame: bool,
     /// the value that keeps the data of a subblock with no coded size
@@ -271,7 +269,7 @@ pub struct Czi {
     /// the attachment directory's entries, as the description holds them
     att_entries: Vec<description::Attachment>,
     /// data forms by (pixel type, compression, form flag, coded width, coded height)
-    forms: HashMap<(i32, i32, bool, u64, u64), String>,
+    forms: HashMap<(i32, i32, bool, u64, u64), Form>,
     /// what the parse asked for
     pub asked: sans::Asked,
     pub held_max: u64,
@@ -1153,7 +1151,7 @@ impl Czi {
                     // a JPEG stream's frame header, which its description is made from
                     // (`czi/stored.rs`): the coded size read it from these same bytes
                     let frame = match e.comp {
-                        coding::JPEG | coding::LJPEG => coding::jpeg_frame_header(&h).ok().flatten(),
+                        coding::JPEG | coding::LJPEG => jpeg_frame_header(&h).ok().flatten(),
                         _ => None,
                     };
                     // and a Zstandard frame of no declared size, which has no coded size
@@ -1210,14 +1208,9 @@ impl Czi {
                 // says (a JpgFile stream's being lossless, Zstd1's hi-lo packing); the data type
                 // and codecs are an output's (design/IR.md §2
                 // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-                let mut f = json!({
-                    "geometry": {"shape": shape, "pixel_type": e.pt, "compression": e.comp},
-                    "recipe": [["src", 0, null]],
-                });
-                if flag {
-                    f["codec"] = if e.comp == coding::JPEG { json!({"lossless": true}) } else { json!({"hi_lo_byte_unpacking": true}) };
-                }
-                let f = f.to_string();
+                let codec = if e.comp == coding::JPEG { json!({"lossless": true}) } else { json!({"hi_lo_byte_unpacking": true}) };
+                let geometry = json!({"shape": shape, "pixel_type": e.pt, "compression": e.comp});
+                let f = Form::whole(Some(geometry), flag.then_some(codec));
                 self.forms.insert(key, f.clone());
                 f
             }
@@ -1327,7 +1320,7 @@ impl Czi {
                 }
             }
             if kind == b"Zip-Comp" || kind == b"ZIP" {
-                self.ir.derived(s, "data", 0, (at, n), &format!("{{\"transform\":\"{}\"}}", crate::ir::transform::Transform::Gzip.name()))?;
+                self.ir.derived(s, "data", 0, (at, n), &Form::derived(Transform::Gzip))?;
             } else {
                 self.ir.value(s, "data", NO_INDEX, &format!("bytes[{n}]"), 0, (at, n), None)?;
             }
@@ -1533,59 +1526,23 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 16 && &head[..16] == b"ZISRAWFILE\0\0\0\0\0\0"
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Czi>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::czi::project(ir, &plan, url)
-    }
-    /// An image refkv's plan's checks reject (`czi::plan`), before the run is done.
-    fn admit(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<()> {
-        crate::layouts::Convention::plan(self, ir, description, chunking).map(drop)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Czi>(size)
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::czi::set::CziSet::new(ir, objects, keys)?))
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::SetDescription;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = description::SetDescription;
-    type Plan = plan::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
-        plan::plan_set(description)
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::czi::project_set(ir, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

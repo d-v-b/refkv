@@ -1,6 +1,6 @@
 //! A sans-IO parser of ENVI rasters (formats/envi/spec.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#8-envi-profile>) as a store run
-//! ([`crate::run::store::StoreParser`]) whose objects are the header file, which the input names, and
+//! ([`crate::parse::store::StoreParser`]) whose objects are the header file, which the input names, and
 //! the data file beside it, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The data file is
 //! described in place; the header file, which no chunk references, is held.
@@ -15,9 +15,9 @@
 use crate::error::Error;
 
 use crate::expr::V;
-use crate::ir::{GAP, Ir, NO_INDEX, Res, key_name};
+use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
 use serde_json::{Map, Value as J, json};
 
@@ -400,8 +400,8 @@ impl Envi {
         // its type as the header's `data type` code gives it, not an output's data type, which is
         // its projection's (design/IR.md §2
         // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-        let form = json!({"geometry": {"data_type": f.code, "shape": f.stored_shape()}, "codec": codec, "recipe": [["src", 0, null]]});
-        let data = ir.data(o, "data", NO_INDEX, 0, (start, length), &form.to_string())?;
+        let form = Form::whole(Some(json!({"data_type": f.code, "shape": f.stored_shape()})), Some(J::Object(codec)));
+        let data = ir.data(o, "data", NO_INDEX, 0, (start, length), &form)?;
         let size = self.keys[self.data].1;
         if start > 0 {
             ir.add(GAP, o, "gaps/", 0, "", 0, Some((0, start)))?;
@@ -562,28 +562,13 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, _size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::refused("an ENVI header is zarrified as a store run, with its data file")
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    /// never made: the file run is refused (`parser`)
-    type Description = Description;
-    type Plan = ();
-    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
-    }
-    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        Err(Error::rejected("an ENVI input is zarrified as a store run"))
+    fn parser(&self, _size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::refused("an ENVI header is zarrified as a store run, with its data file")
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Envi::new(ir, objects, keys)?))
 }
 
@@ -633,30 +618,13 @@ mod tests {
     }
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = Description;
-    type Plan = crate::project::envi::Image;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::envi::image(description)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let image = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::envi::project(ir, &image, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

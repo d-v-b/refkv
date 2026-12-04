@@ -10,13 +10,15 @@
 
 use crate::error::Error;
 
-use super::{contiguous, header_json, json_text, n, Copied};
+use super::{contiguous, n, Copied};
+use crate::infra::record::header_json;
+use crate::infra::text::json_text;
 use crate::ir::Ir;
 use crate::formats::mrc::description::Description;
 use crate::formats::mrc::{data_type, header};
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, GZIP_LEVEL};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/mrc/spec.md §4.1
@@ -150,7 +152,7 @@ fn valid(v: f64) -> bool {
 }
 
 /// What the image makes of the file `description` describes, as `plan` cuts it, which the dataset
-/// beside it reads too (`crate::formats::mrc_dataset`).
+/// beside it reads too (`crate::layouts::mrc_dataset`).
 pub(crate) struct Image {
     /// the root's OME-Zarr metadata
     ome: J,
@@ -280,17 +282,32 @@ pub(crate) fn image(ir: &Ir, description: &Description, plan: &Plan) -> crate::e
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#4-the-image>).
 pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let Image { ome, own, array, summary, .. } = image(ir, description, &plan)?;
-    let (_, data) = parts(ir, description)?;
-    let (offset, form) = (ir.start[data as usize], ir.form_id(data).ok_or_else(|| Error::internal("the data has no form"))?);
-    let length = ir.len[data as usize];
     let mut out = Out::new(url);
     out.json("zarr.json", &root_json(ome, "mrc", url, Some(J::Object(own))));
     out.json("0/zarr.json", &array);
     let mut refs = Refs::new(ir, out);
     let mut zeros = contiguous::Zeros::of(&plan.chunks);
-    contiguous::emit(&mut refs, plan.chunks, (offset, length, form), copied, &["0/c/"], |c| c, &mut zeros)?;
+    contiguous::emit(&mut refs, plan.chunks, copied, &["0/c/"], |c| c, &mut zeros)?;
     let mut out = refs.out;
     out.summary = summary;
     Ok(out)
 }
 
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
+    }
+    /// The image; the dataset beside it is a layout of its own (`crate::layouts::mrc_dataset`).
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    }
+}

@@ -13,9 +13,9 @@ use super::{along, key};
 use crate::formats::ims::description::{Channel, Datatype, Description};
 use crate::formats::hdf5;
 use crate::ir::Ir;
-use crate::formats::ims::{decimals, integer, jf, length_unit, timestamp, unit_rgb, WS};
+use crate::formats::ims::{decimals, integer, jf, length_unit, own, timestamp, unit_rgb, WS};
 use crate::out::{array_json, image_ome, omero_channel, omero_json, omero_window, root_json, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
@@ -225,14 +225,8 @@ pub fn plan(d: &Description) -> Plan {
     Plan { axes, units, scales, name: name.map(str::to_string), translations, omero, dtype: data_type.0, arrays, summary }
 }
 
-/// The output of the file `description` describes, through refkv's plan of it (`plan`).
-pub fn project(ir: &Ir, description: &crate::formats::hdf5::description::Description, url: &str) -> crate::error::Res<Out> {
-    let description = crate::formats::ims::own(description)?;
-    project_planned(ir, description, plan(description), url)
-}
-
 /// The output of the file `description` describes, through refkv's plan of it, `planned`.
-pub fn project_planned(ir: &Ir, description: &Description, planned: Plan, url: &str) -> crate::error::Res<Out> {
+pub fn project(ir: &Ir, description: &Description, planned: Plan, url: &str) -> crate::error::Res<Out> {
     let axes = &planned.axes;
     let name = planned.name.as_ref().map_or(J::Null, |n| json!(n));
     let mut ome = image_ome(axes, &planned.units, &planned.scales, Some(&name), planned.translations.as_deref())?;
@@ -269,7 +263,10 @@ pub fn project_planned(ir: &Ir, description: &Description, planned: Plan, url: &
             // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#78-chunk-references>)
             let trim = level.trim;
             let parts = (trim > 0).then(|| vec![Part::Src(start, length.saturating_sub(trim))]);
-            refs.chunk(k, start, length, form, parts)?;
+            match parts {
+                Some(parts) => refs.chunk(k, parts)?,
+                None => refs.element(k, start, length, form)?,
+            }
             count += 1;
         }
     }
@@ -278,4 +275,22 @@ pub fn project_planned(ir: &Ir, description: &Description, planned: Plan, url: &
     summary["chunks"] = json!(count);
     out.summary = summary;
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = crate::formats::hdf5::description::Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(plan(own(description)?))
+    }
+    fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, own(description)?, plan, url)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
 }

@@ -6,7 +6,7 @@
 use serde::Serialize;
 use serde_json::Value as J;
 
-pub use crate::formats::netcdf3::description::Text;
+pub use crate::infra::text::Text;
 
 /// The description: the count of descriptors, the library version, the Vgroups, the Vdatas, the
 /// SD interface's datasets, and the refs of the DFSD interface's datasets (NDG elements).

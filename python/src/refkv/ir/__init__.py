@@ -76,6 +76,12 @@ class Ir:
     def extent(self, i: int) -> tuple[int, int]:
         return self._core.extent(i)
 
+    def run(self, i: int) -> tuple[int, int] | None:
+        """Where element `i` is a run's root (design/IR.md §1
+        <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>), the run's member count and
+        stride: member j's extents are member 0's, j strides further. None for any other element."""
+        return self._core.run(i)
+
     def form(self, i: int) -> str | None:
         return self._core.form(i)
 
@@ -118,6 +124,12 @@ class Ir:
         descriptions and the `undescribed` mark."""
         return _read_stored(self._core.stored_arrays())
 
+    def stored_arrays_json(self) -> str:
+        """The arrays the source stores in their JSON form (spec/stored-array.md §2.5
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>), one
+        document, which spec/stored-array.json is the schema of: what `stored_arrays` reads."""
+        return self._core.stored_arrays()
+
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of
         `stored_arrays().arrays`, in the chunk map's order: its rows, without an Arrow reader."""
@@ -156,12 +168,13 @@ class Unit:
     """A unit of a stored array, a row of the chunk map (spec/stored-array.md §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#42-rows>): its coordinates in
     storage order; the IR element that holds its bytes (its recipe gives them); `member`, where
-    that element is in a run's subtree, the position of the run's member the unit is in; `range`,
+    that element is in a run's subtree, the position of the run's member the unit is in (not a
+    data member, which `Parsed.span` and `Parsed.reference` take); `range`,
     where the unit is part of the element, its (offset, length) within the element's own bytes;
     or, where no element holds it, its `ranges`, each (object key, or None for the parsed source;
     offset; length); the chain it is encoded with, None for its array's first; and the codecs of
     the chain it skips, as a bit mask. `member`, `range`, `chain` and `skips` are None where they
-    do not apply."""
+    do not apply. `Parsed.unit` gives its bytes."""
 
     coords: tuple[int, ...]
     element: int | None

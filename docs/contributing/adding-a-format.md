@@ -117,7 +117,8 @@ the two disagree:
   looser reader.
 
 **Expect writers to deviate from the standard.** Decide whether to follow the
-de facto readers, and record the decision with a dated change note:
+de facto readers, and record the decision: in a new document itself, and for a document that
+exists, with a dated change note:
 
 - ISO 14496-12 makes a version 0 `ctts` offset unsigned. Apple writes −3003
   there, and QuickTime and ffmpeg read it as signed. Reading it unsigned
@@ -192,6 +193,8 @@ input:
 - signed `ctts` ([#153](https://github.com/d-v-b/refkv/pull/153)).
 
 HDF5 lists unpresented objects with a reason instead of rejecting the file.
+Before rejecting a variant as out of the plan's scope, look for public files that have it. If the
+layout would hold them unchanged, widen the scope.
 
 **The signature.** See [zarrify §1.2](../../spec/zarrify.md#12-input), "Choosing
 the profile".
@@ -202,9 +205,14 @@ the profile".
   it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
   one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
   The profile is then a refinement of that profile's container: the container's module
-  defines in `refine.rs` the hooks its parser asks each refinement, by the trait `Refine`, and
+  defines in `refine.rs` the hooks it asks each refinement, by the trait `Refine`, and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
-  container's refinements from the registry, so the container's parser names none of them.
+  container's refinements from the registry, so the container's module imports none of
+  them, and the build fails for a container without a `refine.rs`. Where a refinement adds to
+  the container's convention, as OME-Zarr adds its layer to Zarr v2's, those hooks are the
+  container's `layer.rs`, declared by its `project.rs`, and the refinement's `project.rs`
+  implements them as its `Refinement`: the refinement's `mod.rs` keeps only what its parser
+  needs.
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
@@ -310,7 +318,8 @@ the registry of kind `layout`, with a module of its own in the Rust core,
 `src/formats/<m>/mod.rs`, declaring a `pub struct Layout` that implements `layouts::Beside`: the
 group it writes under the root (`node`), the formats it is of (`of`), and `admit`, `reads` and
 `write_into`, which writes it into refkv's convention's hierarchy of the parse
-(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it.
+(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it, and mounts the module as
+`crate::layouts::<m>`, since it is output code.
 
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
@@ -358,6 +367,9 @@ good models.
   `formats/<p>/changes/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
   `Changed <date>, with no change to any output: …`. A file per change keeps two PRs on one
   document from editing one paragraph ([zarrify, Profiles](../../spec/zarrify.md#profiles)).
+  A new document has no change yet, so leave `changes/` out: git keeps no empty directory, and the
+  checks and the documentation site accept the header line's link to it (GitHub has no page for it
+  until the first change).
   Version 0 until release. A draft names what it covers and links its plan.
 - **Part 1, the convention:**
   - the unnumbered `## Layout` table of entries;
@@ -368,7 +380,8 @@ good models.
   - the source's fields (a table of field, offset, type and meaning);
   - data types;
   - the arrays;
-  - source metadata;
+  - source metadata, in a section `## <n>. Source metadata`, which `just sections` requires, since
+    the documentation site links to it;
   - an annotated example;
   - "What the layout does not express" (informative). On MRC, writing this
     section surfaced cell angles, symmetry and per-section tilt records, and
@@ -378,6 +391,10 @@ good models.
   - reading (its rounds and window sizes);
   - the checks, "in this order", each with its message;
   - chunks and the source table;
+  - the description, what the parser returns beside the IR, in a numbered section such as
+    `### 8.5 The description`, which `python/tests/test_description_documented.py` requires. Its
+    JSON Schema, `formats/<p>/description.json`, is optional; the one of a profile with a store run
+    admits the member `ignored`;
   - the summary line both implementations print.
 - **Part 3, the convention's general rules:** those of the rules every convention may follow
   (attributes, arrays, images, units, source metadata as JSON, source values as arrays, the
@@ -419,15 +436,17 @@ The registry is one file per format in the format's own directory at the reposit
 home #459 gives a format's files; every reader (the core's `build.rs`, the spec tools, the browser
 code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
 time (`python/tools/registry.py`).
-Then run `just profiles`. It regenerates `python/src/refkv/pipeline/profile_classes.py` (and
-`python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
+Then run `just profiles`. It regenerates `python/src/refkv/pipeline/profile_classes.py` and
+`tools/paths.json` (and `python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
 and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)), and the documents' generated tables
 (`tools/tables.py`): a codec added to the core's list, `array::CODECS`, gets its row of
 [stored-array §3.2](../../spec/stored-array.md#32-the-list), whose prose cells you then write.
+Once the format has tests, it also adds their directory to the root `pyproject.toml`'s pyrefly
+search path.
 
-Commit them. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
-`docs/zarrify/README.md`, the stored arrays of every format and the index of
-descriptions are not committed: the documentation site renders them from the
+Commit what it wrote. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
+`docs/zarrify/README.md`, the list of each format's source metadata, the stored arrays of every
+format and the index of descriptions are not committed: the documentation site renders them from the
 registry and your format's own files when it is built (`just docs`,
 `tools/blocks.py`).
 
@@ -447,11 +466,6 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   - a `pub struct Profile`, the format, implementing `formats::File` (`src/formats/mod.rs`), what
     refkv reads: the parser's `Description` of the source, `detect` and `parser`, and optionally
     `whole`;
-  - a `pub struct Convention`, refkv's convention of it, implementing `layouts::Convention`
-    (`src/layouts/mod.rs`), what refkv writes: the same `Description`, refkv's `Plan` of the
-    source, `plan` and `write` (from the IR, the description and the run's `out::Chunking`), and
-    optionally `admit` (a source the convention refuses before the run is done), `reads` and
-    `summary_counts`;
   - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`, which gives a
     `parsed::Parsed` (the IR, the description and the parser's `ParseStats`);
 - `description.rs`, the description: Rust types deriving `Serialize`, which the parser builds and
@@ -460,7 +474,16 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   projection read; a value the output only copies as source metadata may stay a
   `serde_json::Value`;
 - `project.rs`, the projection to the Zarr layout (which `build.rs` mounts as
-  `crate::project::<m>`, beside the projections' shared helpers in `src/project/`);
+  `crate::project::<m>`, beside the projections' shared helpers in `src/project/`), with a
+  `pub struct Convention`, refkv's convention of the format, implementing `layouts::Convention`
+  (`src/layouts/mod.rs`), what refkv writes: the same `Description`, refkv's `Plan` of the
+  source, `plan` and `write` (from the IR, the description and the run's `out::Chunking`), and
+  optionally `admit` (a source the convention refuses before the run is done), `reads` and
+  `summary_counts`. The parser's modules use none of it;
+- `plan.rs`, refkv's plan of a source, where the format has one apart from `project.rs`: its file
+  is beside the parser's, but `project.rs` declares it (`pub mod plan;`), so that it is
+  `crate::project::<m>::plan`, on the output side, and reaches the parser's items by
+  `crate::formats::<m>::`. `mod.rs` does not declare it;
 - `stored.rs`, which builds the stored-array descriptions, their codec
   chains and the chunk map from what the parser reached. The parser's `finish`
   passes them to `Ir::describe` once its IR is finished
@@ -468,9 +491,26 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   is a small model;
 - `schema.json`, the source model's JSON Schema, and its prose in
   `formats/<p>/source-model.md` (the format's document, `formats/<p>/spec.md`, has no
-  section on the IR);
-And beside the directory, `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
-  from the reject table ([§6](#6-fixtures-tests-and-verification)).
+  section on the IR).
+
+One file of the format's own goes outside its homes: `rust/refkv-core/tests/<m>.rs`, which includes
+the reject tests that `build.rs` generates from the reject table
+([§6](#6-fixtures-tests-and-verification)). Some formats have a second, the module of the Python
+bindings that gives their class (what `Run.view()` or `StoreRun.view()` gives),
+`rust/refkv-python/src/formats/<m>.rs`, which is optional.
+
+**A model of a whole parser.** MRC's (`src/formats/mrc/`) is small: it reads a file in one round (a
+gzipped one takes more). `crate::parser!(Mrc, Description)` implements `crate::Parser` by the type's
+own `new`, `step`, `feed` and `finish`. A plain file's `step` returns a `Step::Read` of `(offset,
+length)` ranges, or `Step::Done`. `feed` hands their bytes to a `Fed` (`src/infra/fed.rs`), whose
+`get` and `from` give them back. `Fed::default()` keeps the ranges apart; `Fed::new` takes an
+`Overlap`, what a feed does to the bytes held where it meets them, such as `Overlap::MergeKeep` for
+a header read in growing windows. A parser of several rounds can ask through `sans::Asked`
+(`src/parse/sans.rs`), as safetensors's does: `ask` drops a round's empty and repeated ranges, sorts
+the rest and counts them, and `stats` gives the counts, for which a parser without any passes
+`Default::default()`. `Form::whole(geometry, codec)` (`src/ir/form.rs`) is the form of a `data`
+element whose bytes are read whole. `sans::finish(done, ir, description, stats)` sorts and checks
+the IR and gives the `Parsed` that `finish` returns, once it has described the stored arrays.
 
 **Never panic.** The wasm build must reject malformed input, not abort.
 Panics on fixed-offset slices and short records were fixed after review or
@@ -528,7 +568,7 @@ only `refkv.zarr` and zarr's entry points load.
 A file read as a store run ([zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
 headers, VSI's tiles and GRIB's index files are) follows
 [zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
-section's sibling table. `refkv_core::run::beside::written_key` turns a written name into a key. A
+section's sibling table. `refkv_core::parse::beside::written_key` turns a written name into a key. A
 profile whose file may name no sibling reads it **on demand**: its file parser returns
 `Step::Beside` on finding one, each host then starts over with a store run of the format, and a
 file that names none keeps its file run's output.
@@ -541,20 +581,22 @@ rejection names it and `section` is the anchor of the section of the profile's d
 The documentation site lists it in the table of [zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores). Then
 add to `src/formats/<m>/mod.rs`, which the `StoreFormat` that `build.rs` generates names, a
 `pub struct Store`, the format, implementing `formats::Store` (its `Description` and
-`parser(ir, objects, keys, chunking)`), and a `pub struct StoreConvention`, refkv's convention of
-it, implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
+`parser(ir, objects, keys)`), and to `src/formats/<m>/project.rs` a `pub struct StoreConvention`,
+refkv's convention of it, implementing `layouts::Convention` (its `Description` and `Plan`, `plan` and
 `write(ir, description, url, copied, chunking)`), as a file profile's `Convention` does.
 
-`chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a parser or
-projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
-`copy_threshold` rather than a constant, as `layouts::Convention::{write, reads}` do with theirs. A
-store parser is told the keys the listing ignored (`StoreParser::ignored`), which its description
-carries for a projection that reads them and for the hosts; `refkv_source` records them whatever
-the description carries.
+`chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a projection
+that cuts contiguous values, and so chooses the edge chunks to copy, uses its `copy_threshold`
+rather than a constant, as `layouts::Convention::{write, reads}` do with theirs. A parser is not
+given it. A store parser is told the keys the listing ignored
+(`StoreParser::ignored`), which its description carries for a projection that reads them and for the
+hosts; `refkv_source` records them whatever the description carries.
 
-A parser that reads bytes for the projection apart from what it describes (edge chunks it copies,
-windows it samples) gives them through `StoreParser::copied`, by their offset and length, and its
-own counts through `StoreParser::counts`, which the summary holds; neither goes in the description.
+A parser reads only what its IR and description need. The bytes a projection needs beyond them
+(edge chunks it copies, windows it samples) are the ranges `layouts::Convention::reads` gives, in a
+store by virtual offset: the run reads them in one batch once the parser is done and gives them to
+`write` by those offsets and lengths. A parser's own counts are its `StoreParser::counts`, which the
+summary holds; they don't go in the description.
 
 A store run's parser returns the profile's description of the input beside the IR (its
 document's section "The description"), which the projection reads and the hosts get
@@ -656,17 +698,17 @@ A store's source is a listing of objects, not one byte stream
 `store`, or `both` when it has a file form too, and the generated classes follow:
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
-In the core, and in place of
-[§5.2](#52-the-rust-core)'s `formats::File`, add:
+In the core, and for kind `store` in place of
+[§5.2](#52-the-rust-core)'s `formats::File` and its `Convention`, add:
 
-- a type implementing `StoreParser` (`rust/refkv-core/src/run/store.rs`: `step`, `feed`,
+- a type implementing `StoreParser` (`rust/refkv-core/src/parse/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
-  `StoreFormat` that `build.rs` generates, and `Store` and `StoreConvention` in `src/formats/<m>/mod.rs`
+  `StoreFormat` that `build.rs` generates, and `Store` in `src/formats/<m>/mod.rs`
   ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
   store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
   `suffix`, which a key at any depth that ends in it chooses it by;
-- the projection in `src/formats/<m>/project.rs`, which `StoreConvention::write` calls.
+- the projection in `src/formats/<m>/project.rs`, with the `StoreConvention` whose `write` calls it.
 
 Decide what each object is in the IR
 ([design/IR.md §4](../../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
@@ -769,11 +811,11 @@ valid inputs, comparing every value, and one test per error case.
 
 ### Verification against an independent reader
 
-Every profile compares its output with the format's own library, value for
-value: a test in `formats/<p>/tests/` zarrifies each accepted fixture, reads the output back
-through zarr-python, and compares it with the reader, in `just test` (and so in CI). The browser
-code is held to the same output by `compare.py`, which CI's `fixture-compare` job runs on every
-fixture. The readers so far:
+Every profile compares its output with an independent reader, the format's own library where it has
+one, value for value: a test in `formats/<p>/tests/` zarrifies each accepted fixture, reads the
+output back through zarr-python, and compares it with the reader, in `just test` (and so in CI). The
+browser code is held to the same output by `compare.py`, which CI's `fixture-compare` job runs on
+every fixture. The table gives examples, and is not extended:
 
 | format | independent reader |
 |---|---|
@@ -797,7 +839,8 @@ fixture. The readers so far:
 | SAFE | rasterio |
 | Neuroglancer precomputed | tensorstore |
 
-Add the reader to the root `pyproject.toml`'s `dev` group, then run `uv lock`.
+If such a reader is already in the root `pyproject.toml`'s `dev` group and is exact, use it.
+Otherwise add one there, then run `uv lock`.
 
 - **Test with the real consumer too.** Pixel equality was not enough for NWB:
   pynwb's `NWBZarrIO` failed on a NaN attribute that the arrays never showed
@@ -821,7 +864,7 @@ Add the reader to the root `pyproject.toml`'s `dev` group, then run `uv lock`.
 List public inputs in `formats/<p>/conformance/corpus.txt`, one
 `url|name|no-ref|ends-sha256=…` line each.
 - Record the fingerprints with
-  `uv run python tools/corpus_hash.py record`. 31 inputs added
+  `uv run python tools/corpus_hash.py record --format <p>`. 31 inputs added
   with seven profiles had none, and the nightly's fingerprint check failed on
   every run until [#138](https://github.com/d-v-b/refkv/pull/138).
 - Pin URLs to a commit or version.
@@ -839,6 +882,7 @@ Write `formats/<p>/docs/README.md` on the template the other pages share
 ([nrrd](../../formats/nrrd/docs/README.md), [mrc](../../formats/mrc/docs/README.md)):
 - who it is for;
 - what you get;
+- source metadata: in short, what the hierarchy keeps of it, under the heading `## Source metadata`;
 - try it;
 - viewing;
 - supported and not supported;
@@ -848,10 +892,13 @@ Write `formats/<p>/docs/README.md` on the template the other pages share
 Add `formats/<p>/docs/example.py`, a self-contained script (PEP 723) that the
 nightly runs; `just examples` runs them locally.
 
-Two hand-written rows are easy to forget, since nothing checks them:
-- the format's bullet on source metadata in
-  [docs/zarrify/README.md](../zarrify/README.md);
-- its row in [design/TECHNIQUES.md](../../design/TECHNIQUES.md).
+A plain file profile needs no row in a list of the documentation; a store input
+([§5.6](#56-a-store-input)) and a codec new to the core's list, `array::CODECS`
+([§5.1](#51-the-registry)), do. The documentation site renders the formats of
+[docs/zarrify/README.md](../zarrify/README.md), and where each one's source metadata is, from the
+format's own files. The table of
+[TECHNIQUES §7](../../design/TECHNIQUES.md#7-proposal-the-conventions-source-metadata) is not
+extended, and the formats its other tables name are examples.
 
 A demo example is `formats/<p>/demo.html`, with a `<!-- credit: … -->`
 line. Check these first:
@@ -936,6 +983,20 @@ just outputs-check
 (`tools/digest.py`). A new format's inputs have no records yet: `just outputs-update` writes its
 manifest, `formats/<p>/conformance/manifest.jsonl`, which the PR commits. For a format that has
 one, the PR names each output it changes.
+
+While you work, some of these can run on your format alone:
+- `just outputs-check --format <p>` and `just outputs-update --format <p>` read and write only the
+  manifests of your format's fixture directories. They leave out another format's fixtures that your
+  parser reads, so run `just outputs-check` whole before the PR.
+- `uv run python tools/corpus_hash.py record --format <p>` fingerprints only your format's corpus.
+- `just test formats/<p>/tests` passes its arguments to pytest.
+- `just cli-identical --only <p>` converts only the inputs whose name contains `<p>`.
+- `cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml --test <m>`
+  runs `rust/refkv-core/tests/<m>.rs`; `--lib formats::<m>::` in place of `--test <m>` runs the unit
+  tests of the parser's modules in `src/formats/<m>/`, and `--lib project::<m>::` those of
+  `project.rs` and the plan.
+
+A PR runs CI's light tier alone, which the header of `.github/workflows/ci.yml` lists.
 
 Stale builds gave agents false results more than once:
 - The core embeds the registry at compile time, so rebuild after editing a registry

@@ -24,13 +24,13 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, Descrip
     p.room = room;
     loop {
         match p.step().unwrap() {
-            refkv_core::run::step::Step::Read(r) => {
+            refkv_core::parse::step::Step::Read(r) => {
                 for (o, n) in r {
                     p.feed(o, data[o as usize..(o + n) as usize].to_vec());
                 }
             }
-            refkv_core::run::step::Step::Beside => panic!("the file names siblings"),
-            refkv_core::run::step::Step::Done => break,
+            refkv_core::parse::step::Step::Beside => panic!("the file names siblings"),
+            refkv_core::parse::step::Step::Done => break,
         }
     }
     let p = p.finish().unwrap();

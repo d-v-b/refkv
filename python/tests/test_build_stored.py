@@ -5,26 +5,33 @@ from their stored arrays and headers, and read back against `numpy.load`."""
 
 import base64
 import contextlib
+import dataclasses
 import json
 import math
+import struct
 import zipfile
 import zlib
 from pathlib import Path
 from typing import Any, cast
 
+import astropy.io.fits
+import av
 import h5py
 import netCDF4
 import numpy as np
 import paths
+import pydicom
+import pydicom.encaps
 import pytest
 import scipy.io
 import zarr
 import zarr.storage
 
 import refkv.zarr
-from refkv.build import Array, Parsed, Written, read, seal, stored_array, zarr_codecs
+from refkv.build import Array, Parsed, Ref, Value, Written, read, seal, stored_array, zarr_codecs
 from refkv.formats.npy.routines import npy_array_type
-from refkv.ir.stored import Codec, Each, ElementPlace, Source, StoredArray
+from refkv.ir import Kind, Unit
+from refkv.ir.stored import Codec, Each, ElementPlace, ExtentPlace, Source, StoredArray
 from refkv.ir.stored import Value as ParamValue
 from refkv.layouts import dump
 from refkv.routines.coding import NoCodec
@@ -159,19 +166,338 @@ def test_stored_array_refuses_elements_that_are_not_whole_bytes():
             stored_array(parsed, bits[0], "bool")
 
 
-def test_stored_array_refuses_a_unit_in_a_member_of_a_run():
-    """An ND2 file's frames fold into a run: each unit names the run's first member's element and
-    its own position among the members, which `stored_array` does not place yet."""
-    for path in sorted(paths.of("nd2").fixtures.glob("*.nd2")):
+def value_bytes(parsed: Parsed, value: Value) -> bytes:
+    """The bytes a value reads: each part's, in order."""
+    return b"".join(parsed.bytes((p.source, p.offset, p.length)) if isinstance(p, Ref) else cast("Any", p).data
+                    for p in value.parts)
+
+
+def units_of(parsed: Parsed) -> list[Unit]:
+    """The units of every array the IR describes, in the chunk map's order."""
+    stored = parsed.ir.stored_arrays()
+    return [u for k, a in enumerate(stored.arrays) if a.grid is not None for u in parsed.ir.units(k)]
+
+
+def nd2_frame(data: bytes, j: int) -> int:
+    """Where frame `j`'s pixels begin in an ND2 file: its chunk `ImageDataSeq|j!` (a header of the
+    magic, the name's length and the data's, then the name), past the data's 8-byte timestamp."""
+    name = data.index(b"ImageDataSeq|%d!" % j)
+    _, name_length, _ = struct.unpack("<IIQ", data[name - 16:name])
+    return name + name_length + 8
+
+
+def test_a_unit_is_the_bytes_that_hold_it():
+    """`Parsed.unit` places every kind of row of the chunk map where another reader of the format
+    finds its bytes: a DICOM frame in a run's member (pydicom), a row of a padded ND2 frame, a
+    range of a run's member (the file's own chunk records), an H5J channel's stream, a struct (h5py),
+    a FITS heap, a range of a struct (astropy), MP4 video samples, aliases among them, one past its
+    target's extent (ffmpeg), a DICOM frame's fragments, ranges of the file (pydicom), and a Zarr v2
+    chunk, an object of a store (the file). A row of an element alone, a
+    data element or an alias within its target's extent, is what `Parsed.reference` gives it, its
+    recipe applied."""
+    seen: dict[str, int] = {}
+    for name in ("dicom_explicit_signed16_frames.dcm", "dicom_rgb_planar.dcm"):
+        path = paths.of("dicom").fixtures / name
+        ds = pydicom.dcmread(path)
+        frame = ds.Rows * ds.Columns * ds.SamplesPerPixel * ds.BitsAllocated // 8
         with read(path) as parsed:
-            stored = parsed.ir.stored_arrays()
-            for k, a in enumerate(stored.arrays):
-                plain = a.grid is not None and a.item_bits and a.item_bits % 8 == 0 and len(a.chains) == 1
-                if plain and not stored.chains[a.chains[0]] and any(u.member is not None for u in parsed.ir.units(k)):
-                    with pytest.raises(ValueError, match=r"member .* of a run"):
-                        stored_array(parsed, k, "uint16")
-                    return
-    pytest.fail("no ND2 fixture has an array of the empty chain whose units lie in a run's members")
+            units = units_of(parsed)
+            assert [u.member for u in units] == list(range(int(ds.NumberOfFrames)))
+            for j, u in enumerate(units):
+                assert value_bytes(parsed, parsed.unit(u)) == ds.PixelData[j * frame:(j + 1) * frame], (name, j)
+                seen["run member"] = seen.get("run member", 0) + 1
+    path = paths.of("nd2").fixtures / "nd2_padded_rgb.nd2"
+    data = path.read_bytes()
+    with read(path) as parsed:
+        attributes = cast("Any", parsed.description)["attributes"]
+        row = attributes["uiWidth"] * attributes["uiComp"]
+        for u in units_of(parsed):
+            assert u.member is not None
+            assert u.range is not None
+            frame, y = u.coords[0], u.coords[1]
+            at = nd2_frame(data, frame) + y * attributes["uiWidthBytes"]
+            assert value_bytes(parsed, parsed.unit(u)) == data[at:at + row], u
+            seen["run member and range"] = seen.get("run member and range", 0) + 1
+    path = paths.of("h5j").fixtures / "h5j_8bit.h5j"
+    with read(path) as parsed, h5py.File(path) as f:
+        [u] = [u for u in units_of(parsed) if parsed.ir.kind(cast("int", u.element)) == Kind.STRUCT]
+        assert value_bytes(parsed, parsed.unit(u)) == f["Channels/Channel_0"][()].tobytes()
+        seen["struct"] = 1
+    path = paths.of("fits").fixtures / "fits_comp_gzip1.fits"
+    with read(path) as parsed, astropy.io.fits.open(path, disable_image_compression=True) as opened:
+        hdus = cast("Any", opened)
+        header = hdus[1].header
+        heap = hdus.fileinfo(1)["datLoc"] + header.get("THEAP", header["NAXIS1"] * header["NAXIS2"])
+        [u] = [u for u in units_of(parsed) if u.range is not None and u.element is not None
+               and parsed.ir.kind(u.element) == Kind.STRUCT]
+        assert value_bytes(parsed, parsed.unit(u)) == path.read_bytes()[heap:heap + header["PCOUNT"]]
+        seen["range of a struct"] = 1
+    path = paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov"
+    with av.open(str(path)) as container:
+        packets = [bytes(p) for p in container.demux(container.streams.video[0]) if p.size]
+    with read(path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        for k, a in enumerate(stored.arrays):
+            units = parsed.ir.units(k) if a.grid is not None else []
+            aliases = [u for u in units if u.element is not None and parsed.ir.kind(u.element) == Kind.ALIAS]
+            if aliases:
+                assert [value_bytes(parsed, parsed.unit(u)) for u in units] == packets, a.path
+                past = [u for u in aliases if sum(parsed.ir.extent(cast("int", u.element)))
+                        > sum(parsed.ir.extent(parsed.ir.target(cast("int", u.element))))]
+                seen["an alias past its target"] = seen.get("an alias past its target", 0) + len(past)
+    path = paths.of("dicom").fixtures / "dicom_jpeg_rgb_fragments_bot.dcm"
+    ds = pydicom.dcmread(path)
+    want = list(pydicom.encaps.generate_frames(ds.PixelData, number_of_frames=int(ds.NumberOfFrames)))
+    with read(path) as parsed:
+        units = units_of(parsed)
+        assert all(u.ranges is not None for u in units)
+        assert [value_bytes(parsed, parsed.unit(u)) for u in units] == want
+        seen["ranges of the file"] = len(units)
+    store = paths.of("zarr2").fixtures / "zarr2_codecs"
+    with read(store) as parsed:
+        for u in units_of(parsed):
+            [(key, _, _)] = cast("Any", u.ranges)
+            assert value_bytes(parsed, parsed.unit(u)) == (store / key).read_bytes()  # a chunk is a whole object
+            seen["ranges of a store's object"] = seen.get("ranges of a store's object", 0) + 1
+    for path in (paths.of("tiff").fixtures / "edge_shared_tables.tif", paths.of("czi").fixtures / "czi_bgr24_raw.czi"):
+        with read(path) as parsed:
+            for u in units_of(parsed):
+                if u.element is not None and u.member is None and u.range is None:
+                    assert parsed.unit(u) == parsed.reference(u.element), (path.name, u)
+                    seen[Kind(parsed.ir.kind(u.element)).name] = 1
+    assert {"run member", "run member and range", "struct", "range of a struct", "an alias past its target",
+            "ranges of the file", "ranges of a store's object", "ALIAS", "DATA"} <= seen.keys(), seen
+    assert all(count > 0 for count in seen.values()), seen
+
+
+def test_stored_array_places_units_in_the_members_of_a_run():
+    """A DICOM file's frames fold into a run, each unit a member: read back, the array is the
+    frames pydicom reads."""
+    path = paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm"
+    with read(path) as parsed:
+        [k] = [k for k, a in enumerate(parsed.ir.stored_arrays().arrays) if a.grid is not None]
+        assert all(u.member is not None for u in parsed.ir.units(k))
+        array = stored_array(parsed, k, "int16", endian="little")
+        out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": {}})})
+        store = refkv.zarr.store(seal(out | array.entries(to="frames"), [parsed]))
+    got = np.asarray(zarr.open_array(store, path="frames", mode="r", zarr_format=3)[...])
+    assert np.array_equal(got, pydicom.dcmread(path).pixel_array)
+
+
+def test_unit_refuses_a_unit_in_a_derived_space():
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed:
+        [u, *_] = units_of(parsed)
+        with pytest.raises(ValueError, match="lies in what 'entries/0/data' decodes to"):
+            parsed.unit(u)
+
+
+def test_unit_refuses_a_unit_whose_element_is_derived():
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed:
+        stream = parsed.ir.index("entries/0/data")
+        with pytest.raises(ValueError, match="is 'entries/0/data', derived"):
+            parsed.unit(Unit((0,), stream, None, None, None, None, None))
+
+
+def test_unit_refuses_a_unit_of_no_element_and_no_ranges():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed, \
+            pytest.raises(ValueError, match="names neither an element nor ranges"):
+        parsed.unit(Unit((0,), None, None, None, None, None, None))
+
+
+def test_unit_refuses_a_member_of_an_element_in_no_run():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        [u] = units_of(parsed)
+        with pytest.raises(ValueError, match="is in no run"):
+            parsed.unit(dataclasses.replace(u, member=1))
+
+
+def test_unit_refuses_a_member_past_its_runs_count():
+    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+        u = units_of(parsed)[0]
+        with pytest.raises(ValueError, match="is in member 4 of a run of 4"):
+            parsed.unit(dataclasses.replace(u, member=4))
+
+
+def test_unit_refuses_a_unit_in_a_run_without_its_member():
+    with read(paths.of("nd2").fixtures / "nd2_compressed_positions.nd2") as parsed:
+        u = units_of(parsed)[0]
+        assert parsed.ir.run(cast("int", u.element)) is None  # below the run's root, in its subtree
+        with pytest.raises(ValueError, match="'frames/0/pixels', in the run 'frames/0', without its member"):
+            parsed.unit(dataclasses.replace(u, member=None))
+
+
+def test_unit_refuses_a_range_past_its_objects_size():
+    store = paths.of("zarr2").fixtures / "zarr2_codecs"
+    with read(store) as parsed:
+        [(key, _, _)] = cast("Any", units_of(parsed)[0].ranges)
+        size = (store / key).stat().st_size
+        with pytest.raises(ValueError, match=f"which is not within the {size} bytes of its source"):
+            parsed.unit(Unit((0,), None, None, None, ((key, 1, size),), None, None))
+
+
+def test_unit_refuses_a_range_past_its_elements_extent():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        [u] = units_of(parsed)
+        length = parsed.ir.extent(cast("int", u.element))[1]
+        with pytest.raises(ValueError, match=f"which is not within its {length} bytes"):
+            parsed.unit(dataclasses.replace(u, range=(1, length)))
+
+
+def test_unit_refuses_an_alias_with_no_extent_of_its_own():
+    with read(paths.of("tiff").fixtures / "edge_pointer_list.tif") as parsed:
+        alias = parsed.ir.index("ifds/0/ifd_50001/70")
+        with pytest.raises(ValueError, match="an alias of 'ifds/1' with no extent of its own"):
+            parsed.unit(Unit((0,), alias, None, None, None, None, None))
+
+
+def test_unit_refuses_an_element_past_its_sources_size():
+    """The IR's check bounds every extent but an alias's: a source shorter than an alias's extent
+    is refused."""
+    with read(paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov") as parsed:
+        alias = parsed.ir.index("samples/0/10")
+        start, length = parsed.ir.extent(alias)
+        parsed.sources = (dataclasses.replace(parsed.sources[0], size=start + length - 1),)
+        with pytest.raises(ValueError, match=f"which is not within the {start + length - 1} bytes of its source"):
+            parsed.unit(Unit((0,), alias, None, None, None, None, None))
+
+
+def test_unit_refuses_a_range_of_an_object_the_run_did_not_list():
+    with read(paths.of("zarr2").fixtures / "zarr2_codecs") as parsed, \
+            pytest.raises(ValueError, match=r"the object 'nothing/0\.0' is not among the sources"):
+        parsed.unit(Unit((0,), None, None, None, (("nothing/0.0", 0, 1),), None, None))
+
+
+def ref_bytes(parsed: Parsed, ref: Ref) -> bytes:
+    """The bytes of a range of a source."""
+    return parsed.bytes((ref.source, ref.offset, ref.length))
+
+
+def test_a_place_is_the_bytes_that_hold_it():
+    """`Parsed.place` reads a place's bytes where the file holds them, no recipe applied: an
+    element whole (`span`'s), a DICOM frame in a run's member and a range of one (by its declared
+    size, pydicom), a derived element (`encoded`'s), an alias by its own extent, past its target's,
+    a range of the parsed source or of an object of a store, and declarations in a store's objects
+    (the files)."""
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        assert parsed.place(ElementPlace(e, None, None)) == parsed.span(e)
+        assert ref_bytes(parsed, parsed.place(ExtentPlace(None, 0, 6))) == b"\x93NUMPY"
+        assert parsed.key_of(0) is None
+    with read(paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov") as parsed:
+        alias = parsed.ir.index("samples/0/10")
+        start, length = parsed.ir.extent(alias)
+        assert start + length > sum(parsed.ir.extent(parsed.ir.target(alias)))
+        assert parsed.place(ElementPlace(alias, None, None)) == Ref(parsed, 0, start, length)
+    path = paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm"
+    ds = pydicom.dcmread(path)
+    frame = ds.Rows * ds.Columns * ds.SamplesPerPixel * ds.BitsAllocated // 8
+    with read(path) as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        frames = [ref_bytes(parsed, parsed.place(ElementPlace(e, j, None))) for j in range(int(ds.NumberOfFrames))]
+        assert frames == [ds.PixelData[j * frame:(j + 1) * frame] for j in range(int(ds.NumberOfFrames))]
+        assert ref_bytes(parsed, parsed.place(ElementPlace(e, 1, (2, 3)))) == ds.PixelData[frame + 2:frame + 5]
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed:
+        stream = parsed.ir.index("entries/0/data")
+        assert parsed.place(ElementPlace(stream, None, None)) == parsed.encoded(stream)
+    store = paths.of("zarr2").fixtures / "zarr2_codecs"
+    with read(store) as parsed:
+        [(key, _, _)] = cast("Any", units_of(parsed)[0].ranges)
+        held = parsed.place(ExtentPlace(key, 1, 3))
+        assert parsed.key_of(held.source) == key
+        assert ref_bytes(parsed, held) == (store / key).read_bytes()[1:4]
+    store = paths.of("safetensors").fixtures / "st_store_mixed"
+    with read(store) as parsed:
+        declared = [d for a in parsed.ir.stored_arrays().arrays for d in a.declarations]
+        keys = {e: key for key, e in zip([k for k, _, _ in parsed.ir.object_bases()],
+                                          [i for i in range(len(parsed.ir)) if parsed.ir.kind(i) == Kind.OBJECT],
+                                          strict=True)}
+        assert len({parsed.place(d).source for d in declared}) > 1
+        for d in declared:
+            assert isinstance(d, ElementPlace)
+            assert d.range is not None
+            start = parsed.ir.extent(d.element)[0] + d.range[0]
+            # the key the IR gives the object above the element
+            at = d.element
+            while at not in keys:
+                at = parsed.ir.parent(at)
+            assert ref_bytes(parsed, parsed.place(d)) == (store / keys[at]).read_bytes()[start:start + d.range[1]]
+
+
+def test_place_refuses_an_element_in_a_derived_space():
+    with read(paths.of("npy").fixtures / "npz_compressed.npz") as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        with pytest.raises(ValueError, match="lies in what 'entries/0/data' decodes to"):
+            parsed.place(ElementPlace(e, None, None))
+
+
+def test_place_refuses_a_member_of_an_element_in_no_run():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        with pytest.raises(ValueError, match="is in no run"):
+            parsed.place(ElementPlace(e, 1, None))
+
+
+def test_place_refuses_a_member_past_its_runs_count():
+    with read(paths.of("dicom").fixtures / "dicom_explicit_signed16_frames.dcm") as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        with pytest.raises(ValueError, match="is in member 4 of a run of 4"):
+            parsed.place(ElementPlace(e, 4, None))
+
+
+def test_place_refuses_an_element_in_a_run_without_its_member():
+    with read(paths.of("nd2").fixtures / "nd2_compressed_positions.nd2") as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        assert parsed.ir.run(e) is None  # below the run's root, in its subtree
+        with pytest.raises(ValueError, match="'frames/0/pixels', in the run 'frames/0', without its member"):
+            parsed.place(ElementPlace(e, None, None))
+
+
+def test_place_refuses_a_null_key_in_a_stores_ir():
+    with read(paths.of("zarr2").fixtures / "zarr2_codecs") as parsed, \
+            pytest.raises(ValueError, match=r"names the parsed source \(a null key\) in a store's IR"):
+        parsed.place(ExtentPlace(None, 0, 4))
+
+
+def test_place_refuses_a_range_past_its_objects_size():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        size = cast("int", parsed.sources[0].size)
+        with pytest.raises(ValueError, match=f"which is not within the {size} bytes of its source"):
+            parsed.place(ExtentPlace(None, 1, size))
+
+
+def test_place_refuses_a_range_past_its_elements_extent():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed:
+        e = cast("int", units_of(parsed)[0].element)
+        length = parsed.ir.extent(e)[1]
+        with pytest.raises(ValueError, match=f"which is not within its {length} bytes"):
+            parsed.place(ElementPlace(e, None, (1, length)))
+
+
+def test_place_refuses_an_alias_with_no_extent_of_its_own():
+    with read(paths.of("tiff").fixtures / "edge_pointer_list.tif") as parsed:
+        alias = parsed.ir.index("ifds/0/ifd_50001/70")
+        with pytest.raises(ValueError, match="an alias of 'ifds/1' with no extent of its own"):
+            parsed.place(ElementPlace(alias, None, None))
+
+
+def test_place_refuses_an_element_past_its_sources_size():
+    with read(paths.of("mp4").fixtures / "mov_h264_pcm_odd_size.mov") as parsed:
+        alias = parsed.ir.index("samples/0/10")
+        start, length = parsed.ir.extent(alias)
+        parsed.sources = (dataclasses.replace(parsed.sources[0], size=start + length - 1),)
+        with pytest.raises(ValueError, match=f"which is not within the {start + length - 1} bytes of its source"):
+            parsed.place(ElementPlace(alias, None, None))
+
+
+def test_place_refuses_a_range_of_an_object_the_run_did_not_list():
+    with read(paths.of("zarr2").fixtures / "zarr2_codecs") as parsed, \
+            pytest.raises(ValueError, match=r"the object 'nothing/0\.0' is not among the sources"):
+        parsed.place(ExtentPlace("nothing/0.0", 0, 1))
+
+
+def test_key_of_refuses_a_source_the_input_does_not_have():
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed, pytest.raises(KeyError, match="no source 1"):
+        parsed.key_of(1)
 
 
 def test_stored_array_refuses_a_chain_it_has_no_codecs_for():

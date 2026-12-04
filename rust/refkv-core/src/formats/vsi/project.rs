@@ -9,32 +9,20 @@
 //! the IR's elements it names, and refkv's plan made from the description (`vsi::plan`); it checks
 //! only the archive's own limits.
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::{along, image_axes, key, translation};
 use crate::formats::vsi::description::Description;
-use crate::formats::vsi::plan::{Channel, Image, Plan, Source};
+use crate::project::vsi::plan::{Channel, Image, Plan, Source};
+use crate::host::urls::object_url;
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declared_group, image_ome, transpose_codec, Out, Part, BGRA, RGBA};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 const PROFILE: &str = "vsi";
-
-/// The URL of the object with relative key `key` (spec/zarrify.md §1.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), as the hosts
-/// make it: the unreserved bytes and `!$&'()*+,;=:@/` as they are, every other percent-encoded.
-pub fn object_url(store_url: &str, key: &str) -> String {
-    let mut s = String::from(store_url);
-    for &b in key.as_bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&b) {
-            s.push(b as char);
-        } else {
-            s.push_str(&format!("%{b:02X}"));
-        }
-    }
-    s
-}
 
 /// The codecs of a tile file's arrays (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): `transpose`
@@ -196,7 +184,7 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
                     return Err(Error::internal(format!("no element {el}")));
                 };
                 let coords = axes.iter().map(|a| along(a, [ti, if samples > 1 { 0 } else { ci }, zi, y, x]));
-                refs.chunk(key(&format!("{path}/{l}/c/"), coords), start, length, 0, Some(vec![Part::Obj(key_ets.clone(), start, length)]))?;
+                refs.chunk(key(&format!("{path}/{l}/c/"), coords), vec![Part::Obj(key_ets.clone(), start, length)])?;
                 chunks += 1;
             }
             summary = json!({"name": name, "kind": "stack", "source": "tiles", "id": stack.map(|s| s.id), "dataType": data_type, "samples": samples, "codec": codec,
@@ -248,10 +236,9 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
                     parts.push(Part::Obj(vsi_key.to_string(), o + 2, len - 2));
                 }
             } else {
-                parts = crate::formats::vsi::tiff::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
+                parts = crate::project::vsi::plan::runs(vsi_key, strips.iter().map(|&[_, o, n]| (o, n)));
             }
-            let [_, start, length] = strips[0];
-            refs.chunk(key(&format!("{path}/0/c/"), vec![0; axes.len()]), start, length, 0, Some(parts))?;
+            refs.chunk(key(&format!("{path}/0/c/"), vec![0; axes.len()]), parts)?;
             summary = json!({"name": name, "kind": if stack.is_some() { "stack" } else { "macro" }, "source": "ifd", "id": stack.map(|s| s.id), "dataType": data_type, "samples": samples, "codec": if compression == 7 { "jpeg" } else { "raw" },
                              "axes": axes, "levels": [[w, h]], "chunks": 1});
             count = 1;
@@ -290,4 +277,35 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
     }
     out.summary = json!({"images": summaries, "notPresented": plan.not_presented.len(), "chunks": chunks, "dataSources": out.data.len()});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    /// none: a VSI file is never a file run (`Profile::parser` refuses it)
+    type Plan = ();
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn write(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        Err(Error::rejected("a VSI input is zarrified as a store run"))
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = crate::project::vsi::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::vsi::plan::Plan> {
+        crate::project::vsi::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
 }

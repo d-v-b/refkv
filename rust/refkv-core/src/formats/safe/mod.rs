@@ -2,7 +2,7 @@
 //! profile's §8 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>),
 //! in both forms:
 //!
-//! - **the directory form**, a store ([`crate::run::store::StoreParser`]): a store IR whose objects
+//! - **the directory form**, a store ([`crate::parse::store::StoreParser`]): a store IR whose objects
 //!   are the listing's. The XML documents it reads whole are held (the product and tile
 //!   metadata, and every other XML document of at most 2^16 bytes); the band files, read in
 //!   ranges, are described in place (design/IR.md §4
@@ -27,12 +27,13 @@ pub mod product;
 mod stored;
 
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::store::{StoreParser, StoreStep};
+use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use jp2::{BandReader, Codestream};
 use product::{Geocoding, Image};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use crate::infra::xmltree::Element;
 
@@ -41,7 +42,6 @@ const MARKER: &str = "_$folder$";
 pub const MAX_HELD_XML: u64 = 1 << 16;
 /// A read of the zip file's own structures, not of an object.
 const FILE: usize = usize::MAX;
-pub const TILE_FORM: &str = r#"{"codec":"jpeg2000-tile-part","recipe":[["src",0,null]]}"#;
 const SOT_TYPE: &str = "{marker:>u2,lsot:>u2,isot:>u2,psot:>u4,tpsot:u1,tnsot:u1}";
 
 pub fn is_xml(key: &str) -> bool {
@@ -553,7 +553,7 @@ impl Safe {
                 let d = ir.struct_(s, "data", NO_INDEX, 0, Some((e.ds, e.us)))?;
                 reached.push((k, emit_band(ir, d, e.ds, &b.cs)?));
             } else if self.deflated[obj.entry] {
-                ir.derived(s, "data", 0, (e.ds, e.cs), DEFLATE_FORM)?;
+                ir.derived(s, "data", 0, (e.ds, e.cs), &DEFLATE_FORM)?;
             } else {
                 let ty = if is_xml(&obj.key) && !self.markers.contains(&o) { "ascii" } else { "bytes" };
                 ir.value(s, "data", NO_INDEX, &format!("{ty}[{}]", e.us), 0, (e.ds, e.us), None)?;
@@ -647,10 +647,11 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
             }
         }
         let mut tiles = Vec::with_capacity(cs.tiles.len());
+        let tile = Form::whole(None, Some(json!("jpeg2000-tile-part")));
         for (k, (&(s, psot), sot)) in cs.tiles.iter().zip(&cs.sots).enumerate() {
             let t = ir.struct_(c, "tiles/", k as u64, 0, Some((base + s, psot)))?;
             ir.value(t, "sot", NO_INDEX, SOT_TYPE, 0, (base + s, 12), Some(sot))?;
-            ir.data(t, "body", NO_INDEX, 0, (base + s + 12, psot - 12), TILE_FORM)?;
+            ir.data(t, "body", NO_INDEX, 0, (base + s + 12, psot - 12), &tile)?;
             tiles.push(t);
         }
         ir.value(c, "eoc", NO_INDEX, ">u2", 0, (base + cs.n - 2, 2), Some(&[0xFF, 0xD9]))?;
@@ -701,8 +702,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && &head[..4] == b"PK\x03\x04"
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Safe>(size)
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Safe>(size)
     }
     /// It takes exactly the ranges it asked for.
     fn whole(&self) -> bool {
@@ -710,23 +711,8 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = description::Description;
-    type Plan = crate::project::safe::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        Ok(crate::project::safe::plan(description))
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::safe::project(description, &plan, url)
-    }
-}
-
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Safe::new_store(ir, objects, keys)))
 }
 
@@ -745,30 +731,13 @@ mod tests {
     }
 }
 
-/// The profile's store run: the format (`crate::formats::Store`) and refkv's convention of it
-/// (`crate::layouts::Convention`).
+/// The profile's store run: the format (`crate::formats::Store`).
 pub struct Store;
 
 impl crate::formats::Store for Store {
     type Description = description::Description;
-    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
-              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
-        store_parser(ir, objects, keys, chunking)
-    }
-}
-
-/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
-pub struct StoreConvention;
-
-impl crate::layouts::Convention for StoreConvention {
-    type Description = description::Description;
-    type Plan = crate::project::safe::Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        Ok(crate::project::safe::plan(description))
-    }
-    fn write(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied,
-               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::safe::project(description, &plan, url)
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
+              -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
+        store_parser(ir, objects, keys)
     }
 }

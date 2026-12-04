@@ -18,13 +18,12 @@ use crate::error::Error;
 use super::{contiguous, key};
 use crate::formats::hdf4::description::{self as d, Dataset, Description, Segment, Storage, Text, Vdata, Vgroup};
 use crate::formats::hdf4::{number_json, numeric, ATTRIBUTE, NDG, VG, VH};
-use crate::formats::hdf5::file::unhex;
-use crate::formats::hdf5::types::{float_json, int_of};
+use crate::infra::number::{float_json, int_of};
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, grid_chunks, Chunk, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use crate::rules::Rules;
-use crate::infra::text::text_json;
+use crate::infra::text::{text_json, unhex};
 use serde::Serialize;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -1267,14 +1266,14 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
                             p => parts.push(p),
                         }
                     }
-                    refs.chunk(chunk_key(path, &coords), 0, 0, 0, Some(parts))?;
+                    refs.chunk(chunk_key(path, &coords), parts)?;
                     count += 1;
                 }
             }
             Store::Whole(segs) => {
                 let total: u64 = segs.iter().map(|s| s.1).sum();
                 let parts = parts_of(segs, 0, total, &mut zeros, &mut refs.out)?;
-                refs.chunk(chunk_key(path, &vec![0; a.shape.len()]), 0, 0, 0, Some(parts))?;
+                refs.chunk(chunk_key(path, &vec![0; a.shape.len()]), parts)?;
                 count += 1;
             }
             Store::Chunked { chunks, .. } => {
@@ -1282,7 +1281,7 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
                     let segs = &ch.segments;
                     let total: u64 = segs.iter().map(|s| s.1).sum();
                     let parts = parts_of(segs, 0, total, &mut zeros, &mut refs.out)?;
-                    refs.chunk(chunk_key(path, &ch.at), 0, 0, 0, Some(parts))?;
+                    refs.chunk(chunk_key(path, &ch.at), parts)?;
                     count += 1;
                 }
             }
@@ -1294,6 +1293,25 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
     summary["chunk_entries"] = json!(count);
     out.summary = summary;
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url)
+    }
+    /// The summary holds the parser's `rounds`.
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
+    }
 }
 
 #[cfg(test)]

@@ -240,20 +240,6 @@ pub fn band_name(basename: &str, r: u64) -> (String, bool) {
 
 // ---- the GeoZarr attributes (§5 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#5-georeferencing-geozarr>)
 
-pub fn proj_cmo() -> J {
-    json!({"uuid": "f17cb550-5864-4468-aeb7-f3180cfb622f",
-           "schema_url": "https://raw.githubusercontent.com/zarr-conventions/proj/refs/tags/v0.1/schema.json",
-           "spec_url": "https://github.com/zarr-conventions/proj/blob/v0.1/README.md",
-           "name": "proj", "description": "Coordinate reference system information for geospatial data"})
-}
-
-pub fn spatial_cmo() -> J {
-    json!({"uuid": "689b58e2-cf7b-45e0-9fff-9cfc0883d6b4",
-           "schema_url": "https://raw.githubusercontent.com/zarr-conventions/spatial/refs/tags/v0.1/schema.json",
-           "spec_url": "https://github.com/zarr-conventions/spatial/blob/v0.1/README.md",
-           "name": "spatial", "description": "Spatial coordinate information"})
-}
-
 pub fn multiscales_cmo() -> J {
     json!({"uuid": "d35379db-88df-4056-af3a-620245f8e347",
            "schema_url": "https://raw.githubusercontent.com/zarr-conventions/multiscales/refs/tags/v0.1/schema.json",
@@ -324,7 +310,7 @@ pub fn typed(t: &str) -> J {
         return float_json(t.parse::<f64>().unwrap());
     }
     // the manifests' integers are of 64 bits at most: one outside is text
-    crate::out::int_text(t, i64::MIN as i128, u64::MAX as i128).unwrap_or_else(|| json!(t))
+    crate::infra::number::int_text(t, i64::MIN as i128, u64::MAX as i128).unwrap_or_else(|| json!(t))
 }
 
 /// The value of the one element of `els`, or None (absent).

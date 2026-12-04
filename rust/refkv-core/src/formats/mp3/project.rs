@@ -15,7 +15,7 @@ use crate::ir::Ir;
 use crate::formats::mp3::description::Description;
 use crate::formats::mp3::{RESERVOIR, VERSIONS};
 use crate::out::{array_json, declared_group, Chunking, Out};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The array's path.
@@ -97,9 +97,8 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let shape = [samples, channels];
     let array = array_json(&shape, "float32", json!([per_chunk as u64 * spf, channels]), json!([{"name": "refkv.stream", "configuration": {"format": "mp3"}}]), &["time", "channel"]);
     out.json(&format!("{ARRAY}/zarr.json"), &array);
-    let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a frame has no form"))?;
     let mut refs = Refs::new(ir, out);
-    let chunks = audio::chunks(&mut refs, ir, ARRAY, first, count, per_chunk, spf, form, |a| leads[a / per_chunk])?;
+    let chunks = audio::chunks(&mut refs, ir, ARRAY, first, count, per_chunk, spf, |a| leads[a / per_chunk])?;
     let mut out = refs.out;
     let tags: Vec<&str> = [("id3v2", has_id3v2), ("id3v1", d.id3v1.is_some()), ("ape", d.ape.is_some())]
         .into_iter()
@@ -112,6 +111,21 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
         "strayBytes": d.stray_bytes,
     });
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description, chunking)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, description, &plan, url)
+    }
 }
 
 #[cfg(test)]

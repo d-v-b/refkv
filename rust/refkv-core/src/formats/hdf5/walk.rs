@@ -4,8 +4,8 @@
 //! rejecting, and `Emit` describes what the walk read as the IR's elements.
 
 use super::{self as hdf5, address, le, Acc, Fail, Header, Links, R, H5};
-use crate::ir::{Ir, NO_INDEX};
-use serde_json::json;
+use crate::ir::{Form, Ir, NO_INDEX};
+use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc as Rc;
 
@@ -513,15 +513,16 @@ impl Emit<'_> {
                     let first = ch.list.iter().map(|c| c.1).min().unwrap();
                     let end = ch.list.iter().map(|c| c.1 + c.2).max().unwrap();
                     if self.h.src.within(first, end - first) {
-                        let form = json!({"geometry": {"chunk": ds.chunk, "size": ds.datatype.size, "grid": max_grid}, "codec": {"filters": ds.filters}, "recipe": [["src", 0, null]]});
-                        let id = self.ir.data(o, "data", NO_INDEX, 0, (first + self.h.src.base, end - first), &form.to_string())?;
+                        let geometry = json!({"chunk": ds.chunk, "size": ds.datatype.size, "grid": max_grid});
+                        let form = Form::whole(Some(geometry), Some(json!({"filters": ds.filters})));
+                        let id = self.ir.data(o, "data", NO_INDEX, 0, (first + self.h.src.base, end - first), &form)?;
                         self.rec.implicit.insert(at, (id, first));
                     }
                 } else if !ch.list.is_empty() && (image || !self.full()) {
                     let s = self.ir.struct_(o, "chunks", NO_INDEX, 0, None)?;
                     self.chunks_of.insert(at, s);
-                    let base = json!({"geometry": {"chunk": ds.chunk, "size": ds.datatype.size}, "codec": {"filters": ds.filters}, "recipe": [["src", 0, null]]});
-                    let plain = base.to_string();
+                    let form = |codec: J| Form::whole(Some(json!({"chunk": ds.chunk, "size": ds.datatype.size})), Some(codec));
+                    let plain = form(json!({"filters": ds.filters}));
                     let mut sorted: Vec<(u128, &(Vec<u64>, u64, u64, u32))> =
                         ch.list.iter().map(|c| (hdf5::ravel(&c.0, &ds.grid), c)).collect();
                     sorted.sort_by_key(|x| x.0);
@@ -529,14 +530,8 @@ impl Emit<'_> {
                         if self.spent(at) {
                             break;
                         }
-                        let form = if *mask == 0 {
-                            plain.clone()
-                        } else {
-                            let mut f = base.clone();
-                            f["codec"]["mask"] = json!(mask);
-                            f.to_string()
-                        };
-                        let id = self.ir.data(s, "", idx as u64, 0, (*a + self.h.src.base, *n), &form)?;
+                        let masked = (*mask != 0).then(|| form(json!({"filters": ds.filters, "mask": mask})));
+                        let id = self.ir.data(s, "", idx as u64, 0, (*a + self.h.src.base, *n), masked.as_ref().unwrap_or(&plain))?;
                         self.rec.chunk.insert((at, idx), id);
                     }
                 }
@@ -550,8 +545,8 @@ impl Emit<'_> {
                         self.grafted.insert(at, map);
                         self.data_of.insert(at, id);
                     } else if n > 0 && self.h.src.within(a, n) {
-                        let form = json!({"geometry": {"shape": ds.dims, "size": ds.datatype.size}, "codec": {"filters": ds.filters}, "recipe": [["src", 0, null]]});
-                        let id = self.ir.data(o, "data", NO_INDEX, 0, (a + self.h.src.base, n), &form.to_string())?;
+                        let form = Form::whole(Some(json!({"shape": ds.dims, "size": ds.datatype.size})), Some(json!({"filters": ds.filters})));
+                        let id = self.ir.data(o, "data", NO_INDEX, 0, (a + self.h.src.base, n), &form)?;
                         self.data_of.insert(at, id);
                     }
                 }

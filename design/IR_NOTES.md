@@ -73,9 +73,9 @@ are kept where each quantity is counted, and `Budget`'s `read` and `reads` are n
 charged
 ([ARCHITECTURE.md §3.5](ARCHITECTURE.md#35-resources-and-io)).
 
-**References.** A projection never writes a range itself: `Refs.chunk(key,
-element)` writes the element's recipe (source ranges, literals, shared data
-sources) and charges the budget.
+**References.** A projection writes its references through `Refs`, which charges
+each to the budget: `Refs::element` writes an element's recipe (source ranges,
+literals, shared data sources), and `Refs::chunk` the parts it is given.
 
 ## 2. How the IR is stored (the mirror)
 

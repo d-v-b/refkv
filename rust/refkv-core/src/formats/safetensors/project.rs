@@ -10,13 +10,16 @@
 //! its bytes (formats/safetensors/spec.md §8.3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use crate::error::Error;
 
 use super::{contiguous, Copied};
 use crate::ir::Ir;
 use crate::out::{array_json, declared_group, grid_chunks, metadata_group, Chunk, Chunking, Out, Part};
-use crate::formats::safetensors::plan::{Plan, PlannedArray, StorePlan};
-use crate::ir::refs::Refs;
+use crate::formats::safetensors::description::Description;
+use crate::project::safetensors::plan::{Plan, PlannedArray, StorePlan};
+use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 
@@ -97,8 +100,7 @@ pub fn project(ir: &Ir, planned: &Plan, url: &str, copied: &Copied, chunking: &C
         // a chunk of rank 0 is `<path>/c` (§8.3
         // <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>)
         let prefix = if a.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
-        let form = a.data.and_then(|d| ir.form_id(d)).unwrap_or(0);
-        contiguous::emit(&mut refs, chunks, (a.offset, a.length, form), copied, &[&prefix], |k| k, &mut zeros)?;
+        contiguous::emit(&mut refs, chunks, copied, &[&prefix], |k| k, &mut zeros)?;
     }
     let mut out = refs.out;
     let mut unpresented: BTreeMap<String, u64> = BTreeMap::new();
@@ -164,7 +166,7 @@ pub fn project_store(ir: &Ir, planned: &StorePlan, url: &str) -> crate::error::R
                 }).collect();
                 let k = super::key(&prefix, c.into_iter());
                 check_key(&k)?;
-                refs.chunk(k, a.offset, a.length, 0, Some(parts))?;
+                refs.chunk(k, parts)?;
                 chunks_total += 1;
             }
         }
@@ -184,4 +186,39 @@ pub fn project_store(ir: &Ir, planned: &StorePlan, url: &str) -> crate::error::R
 pub fn listing(ir: &Ir) -> Vec<(String, u64)> {
     let src = ir.sources();
     src.objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect()
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::safetensors::plan::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<crate::project::safetensors::plan::Plan> {
+        crate::project::safetensors::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &planned, url, copied, chunking)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        reads(&planned, chunking)
+    }
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = crate::formats::safetensors::description::StoreDescription;
+    type Plan = crate::project::safetensors::plan::StorePlan;
+    fn plan(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, _: &Chunking) -> crate::error::Res<crate::project::safetensors::plan::StorePlan> {
+        crate::project::safetensors::plan::plan_store(description, &listing(ir))
+    }
+    fn write(&self, ir: &Ir, description: &crate::formats::safetensors::description::StoreDescription, url: &str, _: &Copied,
+               chunking: &Chunking) -> crate::error::Res<Out> {
+        let planned = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project_store(ir, &planned, url)
+    }
 }

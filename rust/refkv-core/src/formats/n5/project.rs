@@ -12,7 +12,8 @@ use crate::ir::Ir;
 use crate::formats::n5::{compression, document_key};
 use crate::formats::n5::description::{Description, Kind};
 use crate::out::{convention, root_property, Out, Part, CONVENTION_KEY, SOURCE_NODE};
-use crate::project::store::{canonical_index, check_key, object_key, OBJECTS};
+use crate::infra::text::canonical_index;
+use crate::project::store::{check_key, object_key, OBJECTS};
 use crate::infra::json::{self, Js, Jv};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -637,4 +638,20 @@ pub fn project(ir: &Ir, plan: Plan, url: &str) -> crate::error::Res<Out> {
         "images": images.iter().map(|i| json!({"path": i.path, "convention": i.convention})).collect::<Vec<J>>(),
     });
     Ok(out)
+}
+
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
+    type Description = Description;
+    type Plan = Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, plan, url)
+    }
 }

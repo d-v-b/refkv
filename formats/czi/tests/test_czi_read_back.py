@@ -251,7 +251,10 @@ def chunk_bytes(root: zarr.Group, key: str) -> bytes:
 
 def czifile_pixels(p: Placed, hw: tuple[int, int]) -> np.ndarray:
     """czifile's pixels of the subblock, [h, w] or [h, w, samples]; of one czifile cannot reshape for
-    the bytes after its pixels, the first pixels' bytes, as czifile reads them."""
+    the bytes after its pixels, the first pixels' bytes, as czifile reads them. JPEG XR decodes by
+    imagecodecs' decoder, not Windows' WIC, as in test_czi_stored.py's `czifile_reads`."""
+    if p.entry.compression == czifile.CziCompressionType.JPEGXR:
+        p.entry.decode = imagecodecs.jpegxr_decode
     dtype, samples = TYPES[int(p.entry.pixel_type)]
     try:
         a = np.asarray(p.segment.data())
@@ -385,12 +388,13 @@ def covered(out, array: str, doc: dict, plane: dict[str, int]) -> np.ndarray:
 def libczi_composite(reader: Any, roi: tuple[int, int, int, int], plane: dict[str, int], pixel_type: str,
                      scene: int | None) -> np.ndarray | None:
     """libCZI's composite of a scene's plane over `roi`; None where libCZI's build has no decoder of
-    its subblocks (it builds without a JPEG decoder, and its jxrlib reads neither 24bppRGB nor
-    32bppBGRA)."""
+    its subblocks (it builds without a JPEG decoder, its jxrlib reads neither 24bppRGB nor
+    32bppBGRA, and on Windows it reads JPEG XR by WIC, which it has no float pixels from)."""
     try:
         return np.asarray(reader.read(roi=roi, plane=plane, pixel_type=pixel_type, scene=scene))
     except Exception as e:
-        if "not implemented" in str(e) or "Unsupported pixel format" in str(e):
+        if "not implemented" in str(e) or "Unsupported pixel format" in str(e) or (
+                pixel_type == "Gray32Float" and "need to look into these formats" in str(e)):
             return None
         raise
 

@@ -19,9 +19,9 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
-use crate::run::step::Step;
+use crate::parse::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::sans;
+use crate::parse::sans;
 use crate::infra::text::latin1;
 use crate::ir::transform::Transform;
 use serde_json::{json, Value as J};
@@ -646,7 +646,7 @@ impl Fits {
         self.rules.check("stream", rules::env([("method", name), ("ok", flag(decoded.is_ok())), ("reason", text(&reason))]))?;
         let size = decoded.map_err(|e| Error::Rejected(e.to_string()))?;
         let length = raw.len() as u64;
-        let form = json!({"transform": transform.name(), "size": size}).to_string();
+        let form = Form::Derived { transform, skip: None, prefix: None, size: Some(size) };
         self.space = self.ir.derived(0, "stream", 0, (0, length), &form)?;
         self.parent = self.space;
         self.size = size;
@@ -923,8 +923,8 @@ impl Fits {
             let shape: Vec<u64> = axes.iter().rev().copied().collect();
             // its type as BITPIX gives it, not an output's data type, which is its projection's
             // (design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
-            let form = json!({"geometry": {"bitpix": bitpix, "shape": shape}, "codec": {"endian": "big"}, "recipe": [["src", 0, null]]});
-            elements.data = Some(self.ir.data(s, "data", NO_INDEX, space, (data_offset, total), &form.to_string())?);
+            let form = Form::whole(Some(json!({"bitpix": bitpix, "shape": shape})), Some(json!({"endian": "big"})));
+            elements.data = Some(self.ir.data(s, "data", NO_INDEX, space, (data_offset, total), &form)?);
         } else if let Some(c) = &comp {
             // the main table (held once read), the gap; the heap's chunks follow the table
             let ty = Self::table_type(&c.columns, c.rows);
@@ -936,15 +936,15 @@ impl Fits {
             }
         } else if let (true, Some(t)) = (kind == "table", &table) {
             if rows > 0 {
-                let form = json!({"geometry": {"rows": t.rows, "row_bytes": t.row_bytes}, "recipe": [["src", 0, null]]});
-                elements.rows = Some(self.ir.data(s, "rows", NO_INDEX, space, (data_offset, rows), &form.to_string())?);
+                let form = Form::whole(Some(json!({"rows": t.rows, "row_bytes": t.row_bytes})), None);
+                elements.rows = Some(self.ir.data(s, "rows", NO_INDEX, space, (data_offset, rows), &form)?);
             }
             if gap > 0 {
                 elements.gap = Some(self.ir.value(s, "gap", NO_INDEX, &format!("bytes[{gap}]"), space, (data_offset + rows, gap), None)?);
             }
             if heap > 0 {
-                let form = json!({"geometry": {"bytes": heap}, "recipe": [["src", 0, null]]});
-                elements.heap = Some(self.ir.data(s, "heap", NO_INDEX, space, (data_offset + rows + gap, heap), &form.to_string())?);
+                let form = Form::whole(Some(json!({"bytes": heap})), None);
+                elements.heap = Some(self.ir.data(s, "heap", NO_INDEX, space, (data_offset + rows + gap, heap), &form)?);
             }
         }
         let pad = hdu_end.saturating_sub(data_end);
@@ -1199,13 +1199,13 @@ impl Fits {
                 let start = p.heap_offset + s0;
                 let length = s1 + n1 - s0;
                 let adjacent = present.windows(2).all(|w| w[0].0 + w[0].1 == w[1].0);
-                let recipe: Vec<J> = if adjacent {
-                    vec![json!(["src", 0, null])]
+                let recipe = if adjacent {
+                    vec![RecipePart::WHOLE]
                 } else {
-                    present.iter().map(|&(s, n)| json!(["src", s - s0, n])).collect()
+                    present.iter().map(|&(s, n)| RecipePart::Src { offset: s - s0, length: Some(n) }).collect()
                 };
-                let form = json!({"geometry": {"tiles": [ch.first, ch.count]}, "recipe": recipe});
-                Some(self.ir.data(p.node, "heap/", j as u64, 0, (start, length), &form.to_string())?)
+                let form = Form::data(Some(json!({"tiles": [ch.first, ch.count]})), None, recipe);
+                Some(self.ir.data(p.node, "heap/", j as u64, 0, (start, length), &form)?)
             } else {
                 None
             };
@@ -1263,26 +1263,8 @@ impl crate::formats::File for Profile {
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
     }
-    fn parser(&self, size: u64) -> crate::run::AnyParser {
-        crate::run::AnyParser::of::<Fits>(size)
-    }
-}
-
-/// refkv's convention of the profile's files (`crate::layouts::Convention`).
-pub struct Convention;
-
-impl crate::layouts::Convention for Convention {
-    type Description = Description;
-    type Plan = crate::project::fits::Plan;
-    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::fits::plan(ir, description, chunking)
-    }
-    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        crate::project::fits::project(ir, description, plan, url, copied)
-    }
-    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        Ok(crate::project::fits::reads(&crate::layouts::Convention::plan(self, ir, description, chunking)?))
+    fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
+        crate::parse::FileParser::of::<Fits>(size)
     }
 }
 

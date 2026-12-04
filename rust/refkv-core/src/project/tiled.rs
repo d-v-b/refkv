@@ -7,10 +7,10 @@
 
 use super::contiguous::Zeros;
 use super::{key, window, Copied};
-use crate::formats::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, QptiffPlan, TiffPlan};
+use crate::project::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, TiffPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, image_ome, rectilinear_array_json, tiff_codecs, transpose_codec, Out, Part};
-use crate::ir::refs::Refs;
+use crate::project::refs::Refs;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
 
@@ -40,18 +40,6 @@ impl Image for TiffPlan {
     }
     fn eer(&self) -> Option<&Eer> {
         self.eer.as_ref()
-    }
-}
-
-impl Image for QptiffPlan {
-    fn format(&self) -> &Format {
-        &self.format
-    }
-    fn axes(&self) -> &[&'static str] {
-        &self.axes
-    }
-    fn levels(&self) -> &[Level] {
-        &self.levels
     }
 }
 
@@ -152,7 +140,11 @@ pub fn plane(refs: &mut Refs, prefix: &str, e: Option<u64>, per: u64, across: u6
     for (k, start, length, form) in members {
         let (s, j) = (k / per, k % per);
         let (row, col) = (j / across, j % across);
-        refs.chunk(key(prefix, coords(s, row, col)), start, length, form, parts(k, row, start, length))?;
+        let name = key(prefix, coords(s, row, col));
+        match parts(k, row, start, length) {
+            Some(parts) => refs.chunk(name, parts)?,
+            None => refs.element(name, start, length, form)?,
+        }
     }
     Ok(())
 }

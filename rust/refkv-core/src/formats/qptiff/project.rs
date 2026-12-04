@@ -6,10 +6,14 @@
 //! colors (its `omero`), sizes, scales and translation; the windows of its `omero` are sampled
 //! from the coarsest level's chunks, which the run reads (`reads`).
 
+/// refkv's plan of a source (`plan.rs`, beside the parser's modules).
+pub mod plan;
 use super::tiled::{self, MAX_NAME};
 use super::{window, Copied};
 use crate::ir::Ir;
-use crate::formats::tiff::plan::{Level, QptiffChannel, QptiffPlan};
+use crate::formats::tiff::description::Description;
+use crate::project::qptiff::plan::{QptiffChannel, QptiffPlan};
+use crate::project::tiff::plan::{Format, Level};
 use crate::out::{omero_channel, omero_json, root_json, sample_channels, type_window, Out};
 use serde_json::{json, Value as J};
 
@@ -27,6 +31,18 @@ fn color(v: Option<&str>) -> String {
 /// A channel's QPI `Name` when it is present, not empty and at most 256 bytes.
 fn label(v: Option<&str>) -> Option<&str> {
     v.filter(|s| !s.is_empty() && s.len() <= MAX_NAME)
+}
+
+impl tiled::Image for QptiffPlan {
+    fn format(&self) -> &Format {
+        &self.format
+    }
+    fn axes(&self) -> &[&'static str] {
+        &self.axes
+    }
+    fn levels(&self) -> &[Level] {
+        &self.levels
+    }
 }
 
 /// The `omero` member (formats/qptiff/spec.md §4.3
@@ -140,4 +156,25 @@ pub fn project(ir: &Ir, planned: &QptiffPlan, url: &str, copied: &Copied) -> cra
     out.json("zarr.json", &root_json(ome, "qptiff", url, Some(tiled::own(&planned.format, None))));
     out.summary = json!({"axes": axes, "levels": shapes, "channels": channels.len(), "references": out.refs.len()});
     Ok(out)
+}
+
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
+    type Description = Description;
+    type Plan = crate::project::qptiff::plan::QptiffPlan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::qptiff::plan::plan(description)
+    }
+    fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+        let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
+        project(ir, &plan, url, copied)
+    }
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        reads(ir, &crate::layouts::Convention::plan(self, ir, description, chunking)?)
+    }
+    fn gives_ome_image(&self) -> bool {
+        true
+    }
 }

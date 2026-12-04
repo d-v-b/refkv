@@ -33,7 +33,7 @@ def read(self, url, start, end):
 def offline(self, req):
     raise OSError(f"offline: {req.full_url} is not cached")
 
-P.Upstream.block, P.Upstream.read, P.Upstream._open = block, read, offline
+P.Upstream.block, P.Upstream.read, P.Upstream._fetch = block, read, offline
 
 def strip(o):
     # the frozen reference's root records its own revision (HARNESS.md): read at the current one
