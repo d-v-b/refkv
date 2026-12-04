@@ -93,6 +93,9 @@
 {"checksums": "plain", "input": "lif/edge_reject_lif_channels_one_offset.lif", "plain": {"error": "Rejected", "message": "image 0 (two) has two channels at one BytesInc ([0, 0])"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_data_type.lif", "plain": {"error": "Rejected", "message": "image 0 (plane): channel 0 has an unsupported DataType 2, not 0 (integer) or 1 (float)"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_duplicate_block.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) names memory block MemBlock_1, which the file holds 2 times"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_extent.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) has an array extent of 9007199254740991, more than 2^31"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_fields.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) has 65537 fields, more than 65536"}}
+{"checksums": "plain", "input": "lif/edge_reject_lif_fields_2_128.lif", "plain": {"error": "Rejected", "message": "image 0 (plane) has 340282366920938500000000000000000000000 fields, more than 65536"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_first_missing_block.lif", "plain": {"error": "Rejected", "message": "image 0 (a) names memory block MemBlock_9, which the file does not hold"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_first_no_memory.lif", "plain": {"error": "Rejected", "message": "image 0 (a) has no Memory element with a MemoryBlockID"}}
 {"checksums": "plain", "input": "lif/edge_reject_lif_first_not_integer.lif", "plain": {"error": "Rejected", "message": "image 0 (a): dimension 1's DimID, NumberOfElements or BytesInc (2, three, 4) is not an integer"}}

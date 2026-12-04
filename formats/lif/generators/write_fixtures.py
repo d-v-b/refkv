@@ -10,7 +10,8 @@ elements and whose blocks have 64-bit sizes whatever its `Version`. Each image i
 from the fastest, `c` where its channels are (`c` first: interleaved), with the BytesInc of each
 packed in that order, as LAS X writes them. Every accepted fixture is read once here by liffile,
 which must give each image's array, as the generator laid it out. Rejected fixtures
-(`edge_reject_lif_*`) each break one rule the profile rejects.
+(`edge_reject_lif_*`) each break one rule the profile rejects, or several of which the first is the
+one they are for.
 
 A LAS X project is an XLEF, XLCF, XLIF or XLLF document and the documents and LOFs it names, in a
 directory `_<name>_` beside it (`project`): UTF-8 XML with a byte order mark, whose names are
@@ -596,6 +597,15 @@ def plane(dim_attrs: dict[str, dict[str, object]] | None = None,
                              channel_attrs=channel_attrs or {})])
 
 
+def repeated(counts: dict[int, int]) -> bytes:
+    """A file of one 4 x 3 uint8 image with more dimensions of BytesInc 0, which repeat its samples:
+    each one's NumberOfElements by its DimID."""
+    lif = plane()
+    dims = "".join(f"<DimensionDescription{attrs(DimID=i, NumberOfElements=n, BytesInc=0, BitInc=0)}/>"
+                   for i, n in counts.items())
+    return lif.build(lif.xml().replace("</Dimensions>", dims + "</Dimensions>"))
+
+
 def pair() -> Lif:
     return Lif("s.lif", [Img("a", "xy", {"x": 4, "y": 3}), Img("b", "xy", {"x": 4, "y": 3})])
 
@@ -675,6 +685,11 @@ def rejected() -> dict[str, bytes]:
         # 2^30 time points of BytesInc 0: within the block, but more planes than references
         "planes": Lif("q.lif", [Img("plane", "xyt", {"x": 4, "y": 3, "t": 2},
                                     dim_attrs={"t": {"NumberOfElements": 1 << 30, "BytesInc": 0}})]).build(),
+        "fields": repeated({20: 65537}),
+        # 2^128 fields: their product wraps to 0 in 128 bits
+        "fields_2_128": repeated(dict.fromkeys(range(20, 28), 1 << 16)),
+        # T and Z past 2^31, and with them and 2^23 fields, more than 2^128 planes
+        "extent": repeated({4: (1 << 53) - 1, 3: (1 << 53) - 1, 20: 1 << 23}),
         "rows_overlap": plane(dim_attrs={"y": {"BytesInc": 3}}).build(),
         "no_dimensions": plane().build().replace(utf16("DimensionDescription"), utf16("DimensionDescript0n")),
     }
