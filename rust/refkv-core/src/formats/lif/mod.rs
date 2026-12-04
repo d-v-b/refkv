@@ -749,7 +749,7 @@ impl Lif {
         // the chunk map's limit, of the file (spec/stored-array.md §6
         // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
         let limit = (1u64 << 22).saturating_add(self.size.saturating_mul(4));
-        let (arrays, chains, map) = stored::described(&ir, key, &self.reached, limit)?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&ir, key, &self.reached, limit)?;
         ir.describe(arrays, chains, map)?;
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }

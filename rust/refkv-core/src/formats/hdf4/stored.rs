@@ -5,10 +5,9 @@
 //! turns the descriptors into the elements it makes of them.
 
 use super::{Dd, Logical};
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Fill, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use serde_json::json;
-use std::collections::BTreeMap;
 
 /// How a unit's bytes are encoded: as they are, deflated (a zlib stream), or by another of HDF4's
 /// methods, by its code.
@@ -23,14 +22,8 @@ impl Method {
     fn chain(self) -> Chain {
         match self {
             Method::Plain => Vec::new(),
-            Method::Deflate => vec![Codec { name: "zlib".into(), parameters: BTreeMap::new() }],
-            Method::Other(m) => vec![Codec {
-                name: "source".into(),
-                parameters: BTreeMap::from([
-                    ("format".to_string(), Param::Value(json!("hdf4"))),
-                    ("id".to_string(), Param::Value(json!(m))),
-                ]),
-            }],
+            Method::Deflate => vec![Codec::named("zlib")],
+            Method::Other(m) => vec![Codec::new("source", [("format", Param::Value(json!("hdf4"))), ("id", Param::Value(json!(m)))])],
         }
     }
 }
@@ -85,23 +78,20 @@ fn unit(l: &Logical, dds: &[Dd], el: &[Option<u32>]) -> Option<(Option<u32>, Opt
 }
 
 /// The descriptions of `descs`, each descriptor `d`'s element `el[d]` (None for one of no bytes).
-pub(super) fn described(descs: &[Desc], dds: &[Dd], el: &[Option<u32>]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut chain_of: BTreeMap<Method, u32> = BTreeMap::new();
-    let mut arrays = Vec::new();
-    let mut map = ChunkMap::default();
+pub(super) fn described(descs: &[Desc], dds: &[Dd], el: &[Option<u32>]) -> Res<Stored> {
+    let mut stored = Stored::default();
     let mut keys = std::collections::BTreeSet::new();
     for d in descs {
         // a Vgroup the file lists twice among its datasets is one array
         let Some(key) = d.vg.and_then(|v| el[v]).filter(|&k| keys.insert(k)) else { continue };
-        let array = arrays.len() as u32;
-        let mut declarations: Vec<Place> = d.declarations.iter().filter_map(|&k| el[k]).map(|element| Place::Element { element, member: None, range: None }).collect();
+        let array = stored.arrays.len() as u32;
+        let mut declarations: Vec<Place> = d.declarations.iter().filter_map(|&k| el[k]).map(Place::whole).collect();
         // the fill of the grid, which is sparse whole or chunked: a dataset may hold no data, and
         // a chunk table need not list every chunk
         let fill = match d.fill {
             DescFill::Undefined => None,
             DescFill::Declared(vh) => {
-                declarations.extend(el[vh].map(|element| Place::Element { element, member: None, range: None }));
+                declarations.extend(el[vh].map(Place::whole));
                 None
             }
             DescFill::FormatDefault => Some(Fill::FormatDefault),
@@ -123,10 +113,7 @@ pub(super) fn described(descs: &[Desc], dds: &[Dd], el: &[Option<u32>]) -> Res<(
         };
         // the units and their rows, or none where one of them has no place
         let units: Option<(Grid, Vec<(Vec<u64>, &Logical, Method)>)> = match (&d.layout, &d.shape) {
-            (Some(Layout::Whole(u)), Some(shape)) => {
-                let axes = shape.iter().map(|&n| if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }).collect();
-                Some((Grid::sparse(axes, Edge::Short, fill.clone()), u.iter().map(|(l, m)| (vec![0; shape.len()], l, *m)).collect()))
-            }
+            (Some(Layout::Whole(u)), Some(shape)) => Some((Grid::whole_sparse(shape, fill.clone()), u.iter().map(|(l, m)| (vec![0; shape.len()], l, *m)).collect())),
             (Some(Layout::Chunked { chunk, rows }), Some(_)) => {
                 let axes = chunk.iter().map(|&n| AxisUnits::Each(n)).collect();
                 Some((Grid::sparse(axes, Edge::Full, fill.clone()), rows.iter().map(|(at, l, m)| (at.clone(), l, *m)).collect()))
@@ -143,21 +130,17 @@ pub(super) fn described(descs: &[Desc], dds: &[Dd], el: &[Option<u32>]) -> Res<(
                 methods.push(Method::Plain);
             }
             for &m in &methods {
-                let c = *chain_of.entry(m).or_insert_with(|| {
-                    chains.push(m.chain());
-                    chains.len() as u32 - 1
-                });
-                a.chains.push(c);
+                a.chains.push(stored.chain(m.chain()));
             }
             a.grid = Some(grid);
             for (at, (element, range, ranges), m) in placed {
                 let chain = methods.iter().position(|&x| x == m).filter(|&k| k > 0).map(|k| k as u32);
-                map.push(Row { array, coords: at, element, range, ranges, chain, ..Row::default() })?;
+                stored.map.push(Row { array, coords: at, element, range, ranges, chain, ..Row::default() })?;
             }
         }
-        arrays.push(a);
+        stored.arrays.push(a);
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]
@@ -188,7 +171,7 @@ mod tests {
     #[test]
     fn a_dataset_is_described_as_its_layout_stores_it() {
         let whole = |segs: Vec<(Option<usize>, u64, u64)>| Layout::Whole(Some((Logical { len: segs.iter().map(|s| s.2).sum(), segs }, Method::Plain)));
-        let (arrays, chains, map) = described(&[
+        let Stored { arrays, chains, map, .. } = described(&[
             keyed(0, whole(vec![(Some(3), 200, 64)]), vec![4, 4]),
             keyed(6, whole(vec![(Some(3), 200, 48)]), vec![3, 4]),
             keyed(7, whole(vec![(Some(3), 200, 16), (Some(4), 300, 16)]), vec![8]),
@@ -212,7 +195,7 @@ mod tests {
     #[test]
     fn a_vgroup_listed_twice_is_one_array() {
         let d = desc(Layout::Whole(None), vec![2]);
-        let (arrays, _, _) = described(&[d.clone(), d], &dds(), &el()).unwrap();
+        let Stored { arrays, .. } = described(&[d.clone(), d], &dds(), &el()).unwrap();
         assert_eq!(arrays.len(), 1);
     }
 
@@ -220,7 +203,7 @@ mod tests {
     #[test]
     fn zeros_of_a_block_never_written_leave_no_grid() {
         let l = Logical { len: 64, segs: vec![(Some(3), 200, 32), (None, 0, 32)] };
-        let (arrays, _, map) = described(&[desc(Layout::Whole(Some((l, Method::Plain))), vec![16])], &dds(), &el()).unwrap();
+        let Stored { arrays, map, .. } = described(&[desc(Layout::Whole(Some((l, Method::Plain))), vec![16])], &dds(), &el()).unwrap();
         assert_eq!((arrays[0].grid.as_ref(), map.len()), (None, 0));
     }
 }

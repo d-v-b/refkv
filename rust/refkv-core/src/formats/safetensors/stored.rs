@@ -7,10 +7,9 @@
 
 use crate::error::Error;
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{Codec, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use serde_json::json;
-use std::collections::BTreeMap;
 
 /// What a tensor's description is built from: the range of the header's bytes that holds its
 /// entry's `dtype` value (a JSON string, with its quotes), its entry's shape, the bits of an
@@ -159,35 +158,24 @@ pub(super) fn dtype_spans(raw: &[u8], skip: &str) -> Option<Vec<(u64, u64)>> {
 /// of its whole shape, in the chain of its element's bits, an empty one for whole bytes and
 /// `lsb_first` for fewer than 8 bits, which the buffer packs from each byte's least significant
 /// bit; a tensor of no bytes has no unit. safetensors defines no fill value.
-pub(super) fn described(files: &[Tensors]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut chain_index: BTreeMap<u64, u32> = BTreeMap::new();
-    let mut map = ChunkMap::default();
+pub(super) fn described(files: &[Tensors]) -> Res<Stored> {
+    let mut stored = Stored::default();
     for f in files {
         for (index, t) in f.tensors.iter().enumerate() {
             let packed = t.bits < 8;
-            let chain = *chain_index.entry(if packed { t.bits } else { 0 }).or_insert_with(|| {
-                let codec = |bits: u64| Codec { name: "lsb_first".into(), parameters: BTreeMap::from([("bits".to_string(), Param::Value(json!(bits)))]) };
-                chains.push(if packed { vec![codec(t.bits)] } else { Vec::new() });
-                (chains.len() - 1) as u32
-            });
-            let row = Row { array: arrays.len() as u32, coords: vec![0; t.shape.len()], ..Row::default() };
+            let chain = stored.chain(if packed { vec![Codec::new("lsb_first", [("bits", Param::Value(json!(t.bits)))])] } else { Vec::new() });
+            let row = Row { array: stored.arrays.len() as u32, coords: vec![0; t.shape.len()], ..Row::default() };
             match (t.at.1, t.element) {
                 (0, _) => {}
-                (_, Some(e)) => map.push(Row { element: Some(e), ..row })?,
+                (_, Some(e)) => stored.map.push(Row { element: Some(e), ..row })?,
                 (_, None) => return Err(Error::internal("a tensor of bytes without its data's element")),
             }
-            arrays.push(StoredArray {
+            stored.arrays.push(StoredArray {
                 element: f.key,
                 index: Some(index as u64),
                 declarations: vec![Place::Element { element: f.key, member: None, range: Some(t.dtype) }],
                 // one unit of the whole tensor: an axis of length 0 has none, and declares no length
-                grid: Some(Grid {
-                    axes: t.shape.iter().map(|&n| if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }).collect(),
-                    edge: Edge::Short,
-                    sparse: None,
-                }),
+                grid: Some(Grid::whole(&t.shape)),
                 shape: Some(t.shape.clone()),
                 axes: None,
                 item_bits: Some(t.bits),
@@ -198,12 +186,14 @@ pub(super) fn described(files: &[Tensors]) -> Res<(Vec<StoredArray>, Vec<Chain>,
             });
         }
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::array::{AxisUnits, Edge};
+    use std::collections::BTreeMap;
 
     fn spans(header: &str) -> Option<Vec<&str>> {
         let spans = dtype_spans(header.as_bytes(), "__metadata__")?;
@@ -256,7 +246,7 @@ mod tests {
                 tensor(&[8], 4, (139, 4), Some(7)),
             ] },
         ];
-        let (arrays, chains, map) = described(&files).unwrap();
+        let Stored { arrays, chains, map, .. } = described(&files).unwrap();
         let lsb = |bits: u64| vec![Codec { name: "lsb_first".into(), parameters: BTreeMap::from([("bits".to_string(), Param::Value(json!(bits)))]) }];
         assert_eq!(chains, vec![Vec::new(), lsb(4), lsb(6)]);
         let got: Vec<_> = arrays.iter().map(|a| (a.element, a.index, a.shape.clone().unwrap(), a.item_bits, a.chains.clone())).collect();
