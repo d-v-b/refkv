@@ -20,6 +20,7 @@ import h5py
 import netCDF4
 import numpy as np
 import paths
+import pyarrow as pa
 import pydicom
 import pydicom.encaps
 import pytest
@@ -936,6 +937,12 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
                 seen["missing"] += len(parsed.ir.units(k)) < grid_units(a)
                 seen["compressed"] += bool(chain)
                 seen["fortran" if fmt == 2 else "transposed"] += a.axes is not None
+            # each chunk's row of the manifest carries its array's stored type, as the description gives it
+            types = [a["stored_type"] for a in json.loads(parsed.ir.stored_arrays_json())["arrays"]]
+            by_path = {a.path: k for k, a in enumerate(stored.arrays)}  # Zarr: one array to a document
+            for row in pa.table(parsed.manifest()).select(["path", "stored_type"]).to_pylist():
+                row_type = None if row["stored_type"] is None else json.loads(row["stored_type"])
+                assert row_type == types[by_path[row["path"]]], f"{path.name}: {row['path']}"
             out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": {}})})
             for node, (array, _, _) in built.items():
                 out |= array.entries(to=node)
@@ -960,7 +967,7 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             held = stored_type(original.metadata.to_dict())
             assert held is not None, at
             assert typed is not None, at
-            assert numpy_dtype(typed).str == held.str, at
+            assert numpy_dtype(typed) == held, at  # a structure's members too, not only its size
             got = zarr.open_array(ours, path=node, mode="r", zarr_format=3)
             assert got.shape == original.shape, at
             want = np.ascontiguousarray(values.astype(held)).tobytes()

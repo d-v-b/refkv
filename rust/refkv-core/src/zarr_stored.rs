@@ -346,7 +346,7 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     // the order of the elements' bytes, as the codec that lays them out declares it
     let byte_order = endian(&codecs[k..]);
     // a codec that does not read could be one that lays the elements out: their order is then unknown
-    let stored_type = dt.as_ref().filter(|_| all_named).and_then(|t| zarr3_type(t, byte_order));
+    let stored_type = dt.as_ref().filter(|_| all_named && inner_named(&codecs[k..])).and_then(|t| zarr3_type(t, byte_order));
     let storage = match (axes, keys) {
         (Some((axes, counts)), Some((v2, sep))) if all_named && transformers && (item_bits.is_some() || chain.first().is_some_and(|c| c.name == "source")) => {
             let fill = dt.as_ref().and_then(|t| zarr3_fill(d.get("fill_value")?, t, byte_order));
@@ -514,6 +514,20 @@ fn endian(codecs: &[(String, Option<&Jv>)]) -> Option<Option<bool>> {
             endian(&inner[k..])
         }
         _ => None,
+    }
+}
+
+/// Whether every inner codec of a leading `sharding_indexed` codec (of `codecs`, after their leading
+/// transposes) is one named, as the document's own must be: true where none leads.
+fn inner_named(codecs: &[(String, Option<&Jv>)]) -> bool {
+    match codecs.first() {
+        Some((name, conf)) if name == "sharding_indexed" => {
+            let Some(items) = conf.and_then(|c| c.get("codecs")).and_then(Jv::items) else { return false };
+            let inner: Vec<(String, Option<&Jv>)> = items.iter().filter_map(named).collect();
+            let k = inner.iter().take_while(|(n, _)| n == "transpose").count();
+            inner.len() == items.len() && inner_named(&inner[k..])
+        }
+        _ => true,
     }
 }
 

@@ -882,6 +882,7 @@ def zarr_stored_type(tmp_path: Path, document: dict) -> StoredType | None:
     `zarr.json` where it has a `node_type`, else a Zarr v2 `.zarray`. The array has `item_bits` (but
     an object array's), without which it never has a stored type."""
     v3 = "node_type" in document
+    tmp_path.mkdir(exist_ok=True)
     (tmp_path / ("zarr.json" if v3 else ".zarray")).write_text(json.dumps(document))
     with build_read(tmp_path) as parsed:
         (d,) = parsed.ir.stored_arrays().arrays
@@ -932,7 +933,13 @@ def test_a_zarr3_number_another_codec_lays_out_has_no_stored_type(tmp_path):
 
 
 def test_a_zarr3_number_after_a_codec_that_does_not_read_has_no_stored_type(tmp_path):
-    """A codec whose configuration is not an object could be one that changes the elements before
-    `bytes` lays them out."""
+    """A codec whose configuration is not an object, among the document's codecs or a shard's inner
+    ones, could be one that changes the elements before `bytes` lays them out: no element, even of
+    one byte, has a stored type."""
     codecs = [{"name": "someone.reorder", "configuration": 5}, {"name": "bytes", "configuration": {"endian": "big"}}]
-    assert zarr_stored_type(tmp_path, zarr3_document("int16", codecs)) is None
+    assert zarr_stored_type(tmp_path / "top", zarr3_document("int16", codecs)) is None
+    sharding = {"chunk_shape": [1], "codecs": codecs, "index_codecs": [{"name": "bytes", "configuration": {}}]}
+    sharded = [{"name": "sharding_indexed", "configuration": sharding}]
+    assert zarr_stored_type(tmp_path / "inner", zarr3_document("int16", sharded)) is None
+    sharding["codecs"] = [{"name": "someone.reorder", "configuration": 5}, {"name": "bytes"}]
+    assert zarr_stored_type(tmp_path / "byte", zarr3_document("uint8", sharded)) is None

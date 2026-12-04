@@ -30,9 +30,10 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   `r<N>` N / 8 `bytes`. An element of more than one byte, a number's, takes the order of the codec
   that lays the elements out, as the fill value does (below): the `bytes` codec after the leading
   transposes, or the first of a leading `sharding_indexed` codec's inner codecs, after their
-  transposes. It is absent where that codec is `bytes` without `endian` of `little` or `big`, or
-  another codec, whose order is its own, and where a codec of `codecs` is not one named (it could
-  be one that changes the elements before them).
+  transposes. Such a number has none where that codec is `bytes` without `endian` of `little` or
+  `big`, or another codec, whose order is its own. No element has one where a codec of `codecs`, or
+  of a leading `sharding_indexed` codec's inner codecs, is not one named: it could be one that
+  changes the elements before they are laid out.
 - **The grid** is the document's `chunk_grid`, under `full`: `regular`, each axis `Each` of its
   `chunk_shape`; `rectilinear` of the `inline` kind, an axis given as one size `Each` of it, and an
   axis given as a list the chunks it needs to cover the axis (each run cut there), `Each` where
