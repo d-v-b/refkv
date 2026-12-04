@@ -8,7 +8,11 @@ values that name the bytes they read, and `seal`, which checks an output and mak
 format's description, its plan and the routines that build on them come in later steps. One part of
 the description is there already: the IR describes each array the source stores
 ([spec/stored-array.md](../spec/stored-array.md)), as `p.ir.stored_arrays()` and `p.ir.chunk_map()`
-give them.
+give them. Both are in the IR's terms (elements, members, places). `p.manifest()` gives the map's
+rows in the sources' terms ([spec/stored-array.md §4.3](../spec/stored-array.md#43-the-manifest)):
+one Arrow row per unit, with its array's path, coordinates, origin and shape, the codecs that decode
+it, and its bytes as ranges of objects by key. `p.object_source(key)` gives a key's index in
+`p.sources`. pyarrow (`pa.table`), polars (`pl.DataFrame`, not `pl.from_arrow`) and DuckDB read it.
 
 ## Reading an input
 

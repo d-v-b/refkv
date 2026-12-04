@@ -521,7 +521,11 @@ values that name the bytes they read, and <code class="docutils literal notransl
 format’s description, its plan and the routines that build on them come in later steps. One part of
 the description is there already: the IR describes each array the source stores
 (<a class="reference internal" href="../spec/stored-array.html"><span class="std std-doc">spec/stored-array.md</span></a>), as <code class="docutils literal notranslate"><span class="pre">p.ir.stored_arrays()</span></code> and <code class="docutils literal notranslate"><span class="pre">p.ir.chunk_map()</span></code>
-give them.</p>
+give them. Both are in the IR’s terms (elements, members, places). <code class="docutils literal notranslate"><span class="pre">p.manifest()</span></code> gives the map’s
+rows in the sources’ terms (<a class="reference internal" href="../spec/stored-array.html#the-manifest"><span class="std std-ref">spec/stored-array.md §4.3</span></a>):
+one Arrow row per unit, with its array’s path, coordinates, origin and shape, the codecs that decode
+it, and its bytes as ranges of objects by key. <code class="docutils literal notranslate"><span class="pre">p.object_source(key)</span></code> gives a key’s index in
+<code class="docutils literal notranslate"><span class="pre">p.sources</span></code>. pyarrow (<code class="docutils literal notranslate"><span class="pre">pa.table</span></code>), polars (<code class="docutils literal notranslate"><span class="pre">pl.DataFrame</span></code>, not <code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read it.</p>
 <section id="reading-an-input">
 <h2>Reading an input<a class="headerlink" href="#reading-an-input" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">refkv.build.read(location)</span></code> reads a file or a store as <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> does, with the same sniffing,
