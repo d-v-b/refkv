@@ -1090,9 +1090,8 @@ revisions of VIRTUALIZE.md, this document's earlier name, which records its chan
 generated from the registry) adds a file, which `tools/changelog.py` checks. A
 **profile revision** is a profile's document as of a change's date: two zarrifiers conform to
 the same profile revision ([§1.1](#11-output-and-equivalence)) when they follow the document
-as of the same date. This document's own changes, and those of
-[spec/conventions.md](conventions.md), are recorded in the same form, in
-`spec/changes/zarrify/` and `spec/changes/conventions/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
+as of the same date. This document's own changes, and those of the other documents in `spec/`,
+are recorded in the same form, each document's in `spec/changes/<name>/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
 apply to every profile, and to a store input's in particular the store input rules of
 [§1.4](#14-store-inputs)–[§1.6](#16-json-documents). The output has the convention's layout
 for the input ([§2](#2-the-zarr-layout)); the profile says how the input is read, which inputs

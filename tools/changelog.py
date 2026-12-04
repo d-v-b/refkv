@@ -1,5 +1,6 @@
-"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of spec/zarrify.md
-and spec/conventions.md, in the form spec/zarrify.md's Profiles section gives
+"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of the documents in
+spec/ (the hubs: spec/<name>.md, its changes in spec/changes/<name>/), in the form spec/zarrify.md's
+Profiles section gives
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profiles>: one file per change,
 formats/<name>/changes/<date>-<slug>.md, a paragraph `Changed <date>[, with no change to any
 output]: ...` (or another qualifier after the date) with the date of its name; and in the document,
@@ -15,7 +16,8 @@ The merge base, not REF, so that a branch behind REF is not charged with REF's o
 document that moved since is compared with its text at its old path, and a change file that moved
 is not one added, so that a move hides no change. One
 file per change, so that two PRs that change one document add two files rather than edit one
-paragraph.
+paragraph: no document in spec/ holds a line `Changed <date>...` of its own (outside a fenced code
+block), and a directory spec/changes/<name>/ makes spec/<name>.md a hub, whose document links it.
 """
 
 from __future__ import annotations
@@ -30,12 +32,11 @@ from dataclasses import dataclass
 import paths
 
 ROOT = paths.ROOT
-# The documents that are not a format's, with their version lines: their changes are recorded in
-# the same form, but not checked against a base.
-HUBS = {"zarrify": (paths.rel(paths.ZARRIFY_HUB), "Profiles version: "),
-        "conventions": (paths.rel(paths.CONVENTIONS_HUB), None)}
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
+# a line of a document that is a change of its own, and a fenced code block, which may quote one
+CHANGED_LINE = re.compile(r"^Changed \d{4}-\d{2}-\d{2}\b", re.MULTILINE)
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
 HISTORY = "Changes before 2026-10-22 are recorded in"
 POINTER = "Changes: "
@@ -86,9 +87,25 @@ def changelog(text: str, version: str = "Convention version: ") -> Changelog | N
     return Changelog(entries, start, end)
 
 
+def hubs() -> dict[str, str]:
+    """The documents that are not a format's, by name, from the root: spec/<name>.md for each
+    directory spec/changes/<name>/, which holds its change files. Their changes are recorded in the
+    same form, but not checked against a base. A document named may be missing."""
+    there = ROOT / paths.rel(paths.CHANGES)
+    if not there.is_dir():
+        return {}
+    return {d.name: f"{paths.rel(paths.SPEC)}/{d.name}.md" for d in sorted(there.iterdir()) if d.is_dir()}
+
+
 def changes_dir(name: str) -> str:
     """The directory of a document's change files, from the root: a hub's, or a format's."""
-    return f"{paths.rel(paths.CHANGES)}/{name}" if name in HUBS else paths.template("changes", name)
+    return f"{paths.rel(paths.CHANGES)}/{name}" if name in hubs() else paths.template("changes", name)
+
+
+def inline(text: str) -> bool:
+    """Whether a document holds a change of its own: a line `Changed <date>...` outside a fenced code
+    block."""
+    return CHANGED_LINE.search(FENCE.sub("", text)) is not None
 
 
 def pointer(name: str) -> str:
@@ -142,16 +159,25 @@ def problems_of(name: str, text: str, files: dict[str, str], version: str = "Con
     return out
 
 
-def hub_problems(name: str, path: str, version: str | None) -> list[str]:
-    """The problems of spec/zarrify.md's or spec/conventions.md's changelog."""
+def hub_problems(name: str, path: str) -> list[str]:
+    """The problems of a hub's changelog: its change files, and its document's link to them."""
     text = (ROOT / path).read_text(encoding="utf-8")
     out = change_problems(name, changes(name))
     there = posixpath.relpath(changes_dir(name), posixpath.dirname(path))
     if f"]({there}/)" not in text:
         out.append(f"{path}: no link to {there}/")
-    log = changelog(text, version) if version is not None else None
-    if log is not None and any(e.startswith("Changed ") for e in log.entries):
-        out.append(f"{path}: a change is in the document: move it to {changes_dir(name)}/<date>-<slug>.md")
+    return out
+
+
+def spec_problems() -> list[str]:
+    """Each document in spec/ that holds a change of its own: its changes go to spec/changes/<name>/,
+    which makes it a hub."""
+    out = []
+    for doc in sorted((ROOT / paths.rel(paths.SPEC)).glob("*.md")):
+        if inline(doc.read_text(encoding="utf-8")):
+            rel = doc.relative_to(ROOT).as_posix()
+            out.append(f"{rel}: a change is in the document: move it to {paths.rel(paths.CHANGES)}/{doc.stem}/"
+                       "<date>-<slug>.md")
     return out
 
 
@@ -246,13 +272,15 @@ def check(base: str | None) -> list[str]:
         out += problems_of(name, text, changes(name))
         if left is not None and (why := unrecorded(left, name, text, f"the merge base of {base} and HEAD")):
             out.append(why)
-    for name, (path, version) in HUBS.items():
-        out += hub_problems(name, path, version)
-    # the formats' change directories, and any other beside the hubs'
-    hubs = ROOT / paths.rel(paths.CHANGES)
-    dirs = {**paths.each("changes", ROOT), **{d.name: d for d in hubs.iterdir()}}
+    hub = {name: path for name, path in hubs().items() if (ROOT / path).is_file()}
+    for name, path in hub.items():
+        out += hub_problems(name, path)
+    out += spec_problems()
+    # the formats' change directories, and the hubs' whose document is missing
+    there = ROOT / paths.rel(paths.CHANGES)
+    dirs = {**paths.each("changes", ROOT), **({d.name: d for d in there.iterdir()} if there.is_dir() else {})}
     out += [f"{d.relative_to(ROOT).as_posix()}/: no document {name}" for name, d in sorted(dirs.items())
-            if d.is_dir() and name not in documents.keys() | HUBS.keys()]
+            if d.is_dir() and name not in documents.keys() | hub.keys()]
     return out
 
 
