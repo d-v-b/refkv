@@ -326,7 +326,7 @@ fn value_parameter(ir: &Ir, codec: &Codec, name: &str) -> Option<Option<f64>> {
 fn integer_parameter(ir: &Ir, codec: &Codec, name: &str) -> Option<Option<i128>> {
     match codec.parameters.get(name)? {
         Param::Value(v) => Some(v.as_i64().map(i128::from).or_else(|| v.as_u64().map(i128::from)).or_else(|| {
-            v.as_f64().filter(|x| x.fract() == 0.0 && x.abs() < 2f64.powi(127)).map(|x| x as i128)
+            v.as_f64().filter(|x| x.fract() == 0.0 && (-2f64.powi(127)..2f64.powi(127)).contains(x)).map(|x| x as i128)
         })),
         Param::Source(place) => held(ir, place).map(decimal_integer),
     }
@@ -1953,7 +1953,7 @@ fn check_chains(ctx: &Ctx, chains: &[Chain]) -> Res<()> {
                 let slope_one = integer_parameter(ctx.ir, codec, "slope").is_none_or(|s| s == Some(1));
                 let whole = integer_parameter(ctx.ir, codec, "intercept").is_none_or(|i| i.is_some());
                 if !slope_one || !whole {
-                    return Err(Error::internal(format!("chain {k}'s codec {} makes integers, and its slope is not 1 or its intercept no integer of at most 128 bits", codec.name)));
+                    return Err(Error::internal(format!("chain {k}'s codec {} makes integers, and its slope is not 1 or its intercept no signed 128-bit integer", codec.name)));
                 }
             }
         }
@@ -3580,9 +3580,9 @@ mod tests {
 
     #[test]
     fn refuses_an_integer_output_of_a_slope_other_than_1_or_an_intercept_no_integer() {
-        for (name, v) in [("slope", json!(2)), ("intercept", json!(0.5))] {
+        for (name, v) in [("slope", json!(2)), ("intercept", json!(0.5)), ("intercept", json!(1e40))] {
             let s = scale(int_out(8, true, None), &[(name, Param::Value(v))]);
-            assert!(refusal(scaled(vec![vec![s]], SIGNED_BYTE)).contains("makes integers, and its slope is not 1 or its intercept no integer of at most 128 bits"), "{name}");
+            assert!(refusal(scaled(vec![vec![s]], SIGNED_BYTE)).contains("makes integers, and its slope is not 1 or its intercept no signed 128-bit integer"), "{name}");
         }
     }
 

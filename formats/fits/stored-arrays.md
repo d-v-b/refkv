@@ -127,14 +127,15 @@ decoded file's.
   astropy reads them but for a card binary64 does not hold, whose number astropy rounds to it
   first and refkv reads exactly (`BSCALE = 1.0000000000000000001`): with `BSCALE` absent or 1, a
   `BZERO` of 2^(n−1) on an image of 16, 32 or 64 bits, an unsigned `int` of those bits,
-  big-endian; or of −128 on one of 8 bits, a signed 8-bit
-  `int`. It is a big-endian `binary64` `float` otherwise. Where the numbers are exactly 1 and 0,
-  or a card is no number or not a decimal the entry reads (a complex value, a string, a
-  `HIERARCH` card, a number past `binary64`'s range), the chain has none, and the values are the
-  profile's to scale. A `BLANK` card is the profile's: the value codec maps a blank pixel as any
-  other. astropy computes the floats of an image of 8 or 16 bits, or of `binary32`, in
-  `binary32`, `BSCALE`, `BZERO` and each step rounded to it, so that its values may differ from the
-  codec's beyond their last bit (most where the sum cancels).
+  big-endian; or of −128 on one of 8 bits, a signed 8-bit `int`. It is a big-endian `binary64`
+  `float` otherwise. Where the numbers are exactly 1 and 0, or a card is no number or not a
+  decimal the entry reads (a complex value, a string, a `HIERARCH` card, a number past
+  `binary64`'s range), the chain has none, and the values are the profile's to scale. A `BLANK`
+  card is the profile's: the value codec maps a blank pixel as any other. astropy computes the
+  floats of an image of 8 or 16 bits, or of `binary32`, in `binary32`, `BSCALE`, `BZERO` and each
+  step rounded to it, so that its values may differ from the codec's beyond their last bit (most
+  where the sum cancels), and be infinite or NaN where a number or product passes `binary32`'s
+  range and the codec's is finite.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
   given where `item_bits` is and a reader can decode the elements, every number big-endian, as
   FITS stores them (FITS Standard 4.0, sections 5.2 and 5.3):

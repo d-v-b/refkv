@@ -906,8 +906,8 @@ def images_against_astropy(path: Path) -> tuple[int, int]:
                     # BZERO and each step rounded to it: the codec's binary64 values are more precise.
                     # The same steps on the IR's elements and numbers are astropy's values exactly;
                     # and the test's binary64 model of the codec, from the numbers just checked, is
-                    # within those roundings of them, where both are finite (a NaN pixel, or a scale
-                    # past binary32, has no rounding to bound)
+                    # within those roundings of them wherever astropy's is finite (a NaN or infinite
+                    # pixel, or a scale or product past binary32, has no rounding to bound)
                     assert (got.dtype.kind, got.dtype.itemsize) == ("f", 8), at
                     [codec] = chain
                     slope, intercept = scale_numbers(parsed, codec)
@@ -920,7 +920,8 @@ def images_against_astropy(path: Path) -> tuple[int, int]:
                     np.testing.assert_array_equal(theirs, want, err_msg=at)
                     product = np.abs(x.astype("f8") * float(slope))
                     bound = 2.0**-22 * (product + abs(float(intercept)) + np.abs(want.astype("f8")))
-                    finite = np.isfinite(want) & np.isfinite(got)
+                    finite = np.isfinite(want)
+                    assert np.all(np.isfinite(got[finite])), at
                     assert np.all(np.abs(got - want.astype("f8"))[finite] <= bound[finite]), at
                 else:
                     assert (got.dtype.kind, got.dtype.itemsize) == (want.dtype.kind, want.dtype.itemsize), at

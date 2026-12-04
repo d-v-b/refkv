@@ -123,7 +123,7 @@ def value_token(d: Described, data: bytes, a: StoredArray, param: object) -> tup
     whole = record[8:10] == "= " and record[10:at].strip(" ") == "" and record[end:end + 1] in ("", " ", "/")
     if not whole or not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?", token):
         return None
-    return fits.Card.fromstring(record).keyword, token
+    return str(fits.Card.fromstring(record).keyword), token
 
 
 def scale_output(header: Astropy, bitpix: int | None) -> dict | None:
@@ -368,11 +368,11 @@ def expected_chain(header: Astropy, names: list[str]) -> list[str]:
 
 
 def check_codecs(d: Described, data: bytes, a: StoredArray, header: Astropy, names: list[str],
-                 values: int) -> list[str]:
-    """The first chain's codecs after its `values` value codecs, and their parameters, against
+                 skip: int) -> list[str]:
+    """The first chain's codecs after its `skip` value codecs, and their parameters, against
     astropy's reading of the header."""
     want = expected_chain(header, names)
-    chain = d.stored.chains[a.chains[0]][values:]
+    chain = d.stored.chains[a.chains[0]][skip:]
     if [c.name for c in chain] != want:
         return [f"chain {[c.name for c in chain]}, astropy's reading {want}"]
     said = []
