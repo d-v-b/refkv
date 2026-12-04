@@ -2310,17 +2310,24 @@ mod tests {
     }
 
     /// The manifest (spec/stored-array.md §4.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>) of an IR of
-    /// one light array refuses, a budget error, to hold more bytes beyond the chunk map's than its
-    /// limit: its chain's text is one.
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>) refuses, a
+    /// budget error, to make more bytes beyond the chunk map's than its limit, a text of `codecs`
+    /// charged each time it is made: four rows of a chain of two like codecs, skipping none, the
+    /// first, the second and none, make the whole chain's text once and the one codec's twice (the
+    /// second time a text it holds already).
     #[test]
     fn the_manifest_refuses_more_than_its_budget() {
         let mut ir = file_ir();
         let mut map = ChunkMap::default();
         let a = light(4, 0, 0, &mut map);
-        ir.describe(vec![a], vec![vec![codec("source", &[("format", Param::Value(json!("hdf5")))])]], map).unwrap();
-        assert_eq!(crate::manifest::manifest(&ir).unwrap().len(), 4);
-        assert!(matches!(crate::manifest::manifest_within(&ir, 0), Err(Error::Budget(_))));
+        map.skips = vec![None, Some(1), Some(2), None];
+        let source = codec("source", &[("format", Param::Value(json!("hdf5")))]);
+        ir.describe(vec![a], vec![vec![source.clone(), source]], map).unwrap();
+        let m = crate::manifest::manifest(&ir).unwrap();
+        let (two, one) = (m.text(m.codecs[0]).len() as u64, m.text(m.codecs[1]).len() as u64);
+        assert_eq!((m.codecs[1], m.texts.values.iter().filter(|t| t.starts_with('[')).count()), (m.codecs[2], 2));
+        assert!(crate::manifest::manifest_within(&ir, two + 2 * one).is_ok());
+        assert!(matches!(crate::manifest::manifest_within(&ir, two + 2 * one - 1), Err(Error::Budget(_))));
     }
 
     /// An array of 2000 listed runs keyed by `element`, of chains `chains`, with a declaration, its

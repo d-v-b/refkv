@@ -433,10 +433,13 @@ unquoted. Text and bytes are views ([§4.1](#41-the-arrow-schema) uses offsets):
 share, such as an array's path or the `codecs` of a chain and the codecs it skips, is held once and
 viewed by each row, so a row costs the same however long its chain. Beyond what each row holds as
 the chunk map does (its array, coordinates and first part, the objects' keys and the IR's shared
-bytes), a manifest holds at most 2^26 bytes and sixteen for each byte of the input: its `codecs`
-texts, its rows' `unit_parameters`, and 32 for each part of a recipe past a row's first. One past
-that is refused, a budget error, so that however its rows, the codecs they skip and their recipes
-multiply, it is bounded by the chunk map and the input.
+bytes), a manifest makes at most 2^26 bytes and sixteen for each byte of the input: its `codecs`
+texts, each counted every time it is made (once for each chain and codecs skipped that a row first
+has, whether or not another row's text is the same), its rows' `unit_parameters`, and 32 for each
+part of a recipe past a row's first. One past that is refused, a budget error, so that however its
+rows, the codecs they skip and their recipes multiply, it is bounded by the chunk map and the input.
+A reader that copies each row's `codecs` out of the shared buffer (into Python strings, say) pays
+for each row's copy: group or keep rows by `codecs` before reading it out.
 
 A codec of `codecs` is a JSON object of:
 

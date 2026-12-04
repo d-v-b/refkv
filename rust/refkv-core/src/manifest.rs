@@ -440,9 +440,10 @@ fn facts(ir: &Ir, texts: &mut Held<String>, a: &StoredArray) -> Res<ArrayFacts> 
     })
 }
 
-/// The most bytes a manifest of an IR may hold beyond what each row holds as the chunk map does (its
+/// The most bytes a manifest of an IR may make beyond what each row holds as the chunk map does (its
 /// array, coordinates and first part, the objects' keys and the IR's shared bytes): its codecs'
-/// texts, its rows' unit parameters, and the parts past each row's first, 32 bytes each. That is
+/// texts, each time one is made (for each chain and codecs skipped first met), its rows' unit
+/// parameters, and the parts past each row's first, 32 bytes each. That is
 /// 2^26 and sixteen for each byte of the input, so that whatever the rows, their chains, the codecs
 /// they skip and their recipes multiply, the manifest is bounded by the chunk map and the input.
 pub fn budget(ir: &Ir) -> u64 {
@@ -524,9 +525,10 @@ pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
                     };
                     list.push(v);
                 }
-                let before = r.texts.bytes;
-                let t = r.texts.add(J::Array(list).to_string())?;
-                spent = spent.saturating_add(r.texts.bytes - before);
+                // charged each time it is made, held once or not: making it costs its length
+                let text = J::Array(list).to_string();
+                spent = spent.saturating_add(text.len() as u64);
+                let t = r.texts.add(text)?;
                 chain_texts.insert((chain_id, skips), t);
                 t
             }
@@ -542,7 +544,8 @@ pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
                 Some(Column::Float64(v)) => v[k].map(J::from),
                 None => None,
             };
-            let at = u.codec as usize - (0..u.codec as usize).filter(|&j| skipped(j)).count();
+            let before = if u.codec >= 64 { skips } else { skips & ((1u64 << u.codec) - 1) };
+            let at = u.codec as usize - before.count_ones() as usize;
             if let J::Object(m) = unit.entry(at.to_string()).or_insert_with(|| J::Object(Map::new())) {
                 m.insert(u.name.clone(), value.unwrap_or(J::Null));
             }
