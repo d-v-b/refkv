@@ -96,14 +96,19 @@ def _fill(parsed: Parsed, a: StoredArray, presented: Mapping[str, Any], where: s
             raw = parsed.bytes((ref.source, ref.offset, ref.length))
         case _:  # none the source gives, or its format's default, zero bytes
             return presented["fill_value"]
+    size = (a.item_bits or 0) // 8
+    if len(raw) != size:
+        raise ValueError(f"{where}: a fill value of {len(raw)} bytes, for elements of {size}")
     if not any(raw):
         return presented["fill_value"]
     kind = presented["data_type"]
+    if presented["trailing"]:
+        raise ValueError(f"{where}: a fill value of bytes, which the caller gives as fill_value")
     # each number's `struct` format: a complex number's is its two parts'
     numbers = {"bool": "?", "int8": "b", "uint8": "B", "int16": "h", "uint16": "H", "int32": "i", "uint32": "I",
                "int64": "q", "uint64": "Q", "float16": "e", "float32": "f", "float64": "d", "complex64": "ff",
                "complex128": "dd"}
-    if not isinstance(kind, str) or kind not in numbers or presented["trailing"]:
+    if not isinstance(kind, str) or kind not in numbers:
         raise ValueError(f"{where}: a fill value of type {kind}, which the caller gives as fill_value")
     order = ">" if presented["endian"] == "big" else "<"
     values = [_number(x) for x in struct.unpack(order + numbers[kind], raw)]
@@ -111,7 +116,8 @@ def _fill(parsed: Parsed, a: StoredArray, presented: Mapping[str, Any], where: s
 
 
 def _number(x: object) -> object:
-    """A fill value's number as Zarr's JSON writes it: a float that is not finite as a string."""
+    """A fill value's number as Zarr's JSON writes it: a float that is not finite as a string (a
+    NaN's payload is not kept: zarr-python takes no hex fill value for a float)."""
     if isinstance(x, float) and not math.isfinite(x):
         return "NaN" if math.isnan(x) else "Infinity" if x > 0 else "-Infinity"
     return x

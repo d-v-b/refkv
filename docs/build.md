@@ -166,7 +166,10 @@ with read("weights.npz") as p:
 
 Where a description gives the element's stored type, `stored_array` presents it as the Zarr data
 type refkv's convention does (`p.ir.presented_type(k)`), with its byte order, and takes the fill
-value from the description's grid (a number the source gives, else the type's zero). Where a
+value from the description's grid: a number or truth value the source gives, else the type's
+zero, which is also what it takes where the source's fill is one the IR cannot express (the
+description's declarations hold it); a fill of another type it refuses unless the caller passes
+`fill_value`. Where a
 description has no stored type, or one the convention presents no data type
 of, the caller gives the data type, its byte order and the fill value: what the source declares,
 which a profile's routine reads (`npy_array_type` for an NPY header, `stored_array(p, k,
