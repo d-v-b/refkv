@@ -36,10 +36,12 @@ ROOT = paths.ROOT
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
 # a change in a document, however cased, wrapped, marked up, punctuated or quoted: the word
-# `changed`, then a date (four digits, then `-`, `/` or `.`) after at most a few characters that are
-# no letter or digit, and perhaps `on`, `in`, `at` or `since` (a document quotes the form as
-# `Changed <date>`); bounded, so that no input makes the search slow
-CHANGED_TEXT = re.compile(r"(?<![a-z0-9])changed[^a-z0-9]{0,16}(?:(?:on|in|at|since)[^a-z0-9]{1,16})?\d{4}[-/.]\d",
+# `changed`, then a date (four digits, then `-`, `/`, `.` or a typographic dash), with only
+# characters that are no letter or digit between, and perhaps `on`, `in`, `at` or `since` (a
+# document quotes the form as `Changed <date>`). A date in another form is not sought: a change
+# file's name gives its date in this one, and a looser date would take prose (`changed 12345 rows`)
+# for a change.
+CHANGED_TEXT = re.compile(r"(?<![a-z0-9])changed[^a-z0-9]*(?:(?:on|in|at|since)[^a-z0-9]+)?\d{4}[-/.\u2010-\u2015]\d",
                           re.IGNORECASE)
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
 HISTORY = "Changes before 2026-10-22 are recorded in"
