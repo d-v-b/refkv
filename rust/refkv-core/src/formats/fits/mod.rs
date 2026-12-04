@@ -1354,8 +1354,8 @@ impl Fits {
             facts.stream = Some(Stream { method: method(d.transform), length: d.length, size: self.size });
         }
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
-        if let Some((arrays, chains, map)) = described {
-            parsed.ir.describe(arrays, chains, map)?;
+        if let Some(stored) = described {
+            parsed.ir.describe(stored)?;
         }
         Ok(parsed)
     }

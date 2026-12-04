@@ -171,7 +171,7 @@ fn describe(ir: &mut Ir, layouts: &BTreeMap<String, Layout>, element: &HashMap<S
     for (p, c, e) in units {
         by.entry(p).or_default().push((c, e));
     }
-    let mut d = crate::zarr_stored::Described::default();
+    let mut d = crate::array::Stored::default();
     for (p, l) in layouts {
         let (Some(&e), Some(&doc)) = (element.get(p), document.get(p)) else {
             return Err(Error::internal(format!("the array {p:?} has no document in the IR")));
@@ -179,7 +179,7 @@ fn describe(ir: &mut Ir, layouts: &BTreeMap<String, Layout>, element: &HashMap<S
         let place = crate::array::Place::whole(doc);
         l.describe(e, vec![place], by.get(p).map_or(&[][..], Vec::as_slice), &mut d)?;
     }
-    ir.describe(d.arrays, d.chains, d.map)
+    ir.describe(d)
 }
 
 // ---- the store form

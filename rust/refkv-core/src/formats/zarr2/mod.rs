@@ -317,12 +317,12 @@ fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(St
             units[i].push((c, crate::array::Row { ranges: Some(vec![(Some(key.clone()), 0, *n)]), ..Default::default() }));
         }
     }
-    let mut d = crate::zarr_stored::Described::default();
+    let mut d = crate::array::Stored::default();
     for ((_, k, layout), units) in layouts.iter().zip(&units) {
         let e = objects[*k];
         layout.describe(e, vec![crate::array::Place::whole(e)], units, &mut d)?;
     }
-    ir.describe(d.arrays, d.chains, d.map)
+    ir.describe(d)
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
