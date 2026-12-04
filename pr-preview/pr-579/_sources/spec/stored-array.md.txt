@@ -3,7 +3,8 @@
 A **stored array** is one structure that a source itself declares as an array, described as the
 source stores it, at the byte level: its shape, the size of its elements in bits and how they
 pack, how the source cuts it into units and whether it may leave a unit out, the codecs that
-decode a unit to the elements' bytes, the fill value of a unit it leaves out, where the source
+decode a unit to the elements' bytes and those that map the elements to the values the source
+declares, the fill value of a unit it leaves out, where the source
 declares what its elements are and, in the IR's own types, what they are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
 ([design/IR.md](../design/IR.md)); projections and profiles read them, together
 with the source's own declarations, and decide everything about the output, starting with its data
@@ -23,8 +24,16 @@ unless the codec's entry gives their type; `jpeg`'s and `jpegls`' entries no lon
 samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 ([§4.3](#43-the-manifest)).
+Changed 2026-12-04: a chain may begin with a value codec, `scale_offset`, which maps each element
+to the value the source declares; the stored type stays that of the elements before it
+([§2](#2-the-description), [§2.6](#26-the-stored-type), [§3.1](#31-chains), [§3.2](#32-the-list),
+[§5.1](#51-each-description), [§5.2](#52-the-chunk-map)).
 Changed 2026-12-04: a run may be asked for its stored arrays in full, and a parser may then read
 what only its descriptions need ([§6](#6-in-the-ir), **In full**).
+Changed 2026-12-04: [§6](#6-in-the-ir) gives what a file grafted into a file (an H5J channel's
+MP4 file) does to its ids, descriptions and rows; its chains are found in the table by value.
+Before, they were appended, so that two equal ones failed the parse unless a fallback dropped
+one.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -73,13 +82,13 @@ A description has these members (the Rust type `StoredArray` of `rust/refkv-core
 | `grid` | how the source cuts the array into units ([§2.3](#23-the-grid)), and, where its layout may leave a unit out, the fill value ([§2.4](#24-sparse-grids-and-the-fill-value)); absent where the IR does not model the array's storage |
 | `chains` | the codec chains a unit may be encoded with, by position in the IR's chain table ([§3.1](#31-chains)) |
 | `unit_parameters` | the codec parameters whose values differ from unit to unit, each a column of the chunk map ([§3.1](#31-chains)) |
-| `stored_type` | what the elements are as they come out of a chain, in the IR's own types ([§2.6](#26-the-stored-type)); absent where the parser does not say, where the description fell back ([§6](#6-in-the-ir)), and always where `item_bits` is absent |
+| `stored_type` | what the elements are as decoding leaves them, before the value codecs a chain begins with ([§3.1](#31-chains)), in the IR's own types ([§2.6](#26-the-stored-type)); absent where the parser does not say, where the description fell back ([§6](#6-in-the-ir)), and always where `item_bits` is absent |
 
-A description stops at the elements as they come out of a chain. Its stored type, where it has
-one, says what they are: their primitive type, with its byte order and a structure's members, and
+A description stops at the elements as decoding leaves them, and at the value codecs its chains
+begin with ([§3.1](#31-chains)). Its stored type, where it has one, says what the elements are: their primitive type, with its byte order and a structure's members, and
 the logical type the source declares over it ([§2.6](#26-the-stored-type)). How they are presented
 (the output's data type, a string's or a reference's form) and what the values mean beyond their
-type (a scale, a blank, dimension names) are the profile's: it reads them from the declarations,
+type (a scale no value codec gives, a blank, dimension names) are the profile's: it reads them from the declarations,
 or, where a codec makes the elements, from the codec's entry ([§3.2](#32-the-list)); and so is
 the type itself, where the description has none.
 
@@ -199,7 +208,9 @@ source stores it where the chain is empty or its codecs make no elements, and as
 makes them leaves them otherwise, in the byte order that codec's entry gives
 ([§3.2](#32-the-list)). Whether the integers a codec makes are signed is the source's
 declaration, unless the codec's entry gives their type (as `lerc`'s does): the codec gives their
-bits, which are a signed integer's where the source says so. It is
+bits, which are a signed integer's where the source says so. A value codec
+([§3.1](#31-chains)) does not change it: the stored type is that of the elements the value codec
+takes, and its `output` gives the type of the values it makes. It is
 the IR's own model, which names no output's data types: a **primitive** type, how an element's
 bytes lie, and, over it, where the source says more, a **logical** type, what those bytes mean,
 as Arrow lays a logical type over a physical one. A projection maps it to its output's data type.
@@ -239,14 +250,23 @@ double). The format's paragraph of [§7](#7-the-formats) says which of its array
 
 A chain lists every step the source encodes a unit with, in encoding order. Decoding runs it from
 last to first, on the unit's bytes as its element or ranges give them ([§4](#4-the-chunk-map)),
-and ends with the elements' bytes:
+and its codecs but its value codecs (below) end with the elements' bytes:
 
 - **as the source stores them**, in its byte order, packed as `item_bits` and `pad_from` say, with
   bits most significant first within a byte; or
 - **as a codec makes them**: a codec that makes the elements rather than restoring them (JPEG's
   decoding, GRIB's unpacking) states in its entry the bytes it makes.
 
-Every codec takes bytes to bytes. An array stored as is has one empty chain.
+Every codec takes bytes to bytes, but a value codec. An array stored as is has one empty chain.
+
+**Value codecs.** A value codec (`scale_offset`, the one of the list) maps each element the codecs
+after it leave, a number of the description's stored type, to the value the source declares, of
+the type its `output` parameter gives. It comes first in a chain, before the codecs that take
+bytes, so that decoding runs it last, on the elements; a chain has at most one; and every chain of an array begins with value
+codecs of the same outputs, so that a unit's values have one type whichever chain encodes it. A
+description whose chains begin with one has a stored type, an `int` or a `float`. A parser gives
+one only where the source declares a transform other than the identity (a FITS image of no
+`BSCALE` and `BZERO`, or of 1 and 0, has none).
 
 The IR holds one table of distinct chains, and a description names its chains by their positions
 in it, each once. A unit's chain is the description's first, `chains[0]`, unless its row gives
@@ -315,6 +335,7 @@ which tools/tables.py writes into the table; the other cells are its prose.
 | `skip` | `length` bytes that a reader passes over, then the bytes its decoding makes | `length` | none | `length`: the count: a value, or a place that holds it as the source writes it in ASCII, decimal digits with a `+` before them allowed (the descriptor of NRRD's `byte skip`) | the bytes after the first `length` |
 | `shuffle` | the bytes of elements of `element_size` bytes each: every element's first byte, then every element's second, and so on, then the bytes past the last whole element as they are | `element_size` | none | `element_size`: a place of one value, or a value where the source has no field for it | the elements' bytes, each element's together |
 | `lsb_first` | elements of `bits` bits each, packed from each byte's least significant bit: bit k of the unit is bit k mod 8, counted from the least significant, of byte ⌊k / 8⌋, and an element's first bit is its least significant | `bits` | none | `bits`: a value, from 1 to 7, the array's `item_bits` | the elements packed most significant bit first, as [§3.1](#31-chains) packs them |
+| `scale_offset` | the elements decoding leaves, numbers of the description's stored type, an `int` or a `float` | `slope`, `intercept`, `output` | `slope`: `Float64`, `intercept`: `Float64` | `slope` and `intercept`: each a value, a finite number; a place of a decimal in ASCII, the place's bytes all of it: an optional sign, then digits with a point among or after them, or a point and digits, then an optional exponent (`E`, `e`, `D` or `d`, an optional sign and digits); or, where `output` is a `float`, a column; absent, 1 and 0. `output`: a value, a stored type ([§2.6](#26-the-stored-type)) of kind `int` or `float` | each element x as a number of `output`: of a `float`, `slope` × x + `intercept`, with x, `slope` and `intercept` as binary64 (each rounded to the nearest), the product and the sum each rounded to binary64, then the sum rounded to `output`'s format; of an `int`, where `slope` is 1, `intercept` an integer and the stored type an `int`, both of at most 64 bits, x + `intercept` exactly, which `output` holds for every x |
 | `h5_fletcher32` | bytes, then their Fletcher-32 checksum as HDF5 computes it (4 bytes) | none | none | none | the bytes before the checksum |
 | `h5_lz4` | the layout of HDF5's LZ4 filter (32004): the decoded length (8 bytes, big-endian), a block size (4 bytes, big-endian), then each block as its stored length (4 bytes, big-endian) and an [LZ4 block](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md), or the block's bytes as they are where the stored length is the block's own | none | none | none | the blocks' bytes, joined |
 | `h5_szip` | what HDF5's SZIP filter (4) writes | `options`, `pixels_per_block`, `bits_per_pixel`, `pixels_per_scanline` | none | `options`, `pixels_per_block`, `bits_per_pixel`, `pixels_per_scanline`: each a place of one value | what the filter decodes it to |
@@ -533,7 +554,8 @@ list names its objects, once each, none of which holds a description's key or a 
   list ([§3.2](#32-the-list)), with only its entry's parameters.
 - **`axes`.** When given, a permutation of the rank other than the identity.
 - **`item_bits`, `pad_from` and the fill.** `item_bits` is set when its grid's fill is given,
-  and when `grid` is, unless every chain of the array begins with `source`; it is at least 1. `pad_from` is below the rank, given only when `item_bits` is set and
+  and when `grid` is, unless every chain of the array begins with `source` after its value
+  codecs; it is at least 1. `pad_from` is below the rank, given only when `item_bits` is set and
   is not a multiple of 8. A given fill value is ceil(`item_bits` / 8) bytes: a base64 string of
   that many, or a place of that length (a range's or an extent's length, else its element's).
 - **The stored type.** Its bits are `item_bits`, which is then set. An `int` has at least one
@@ -542,6 +564,16 @@ list names its objects, once each, none of which holds a description's key or a 
   storage its row of [§2.6](#26-the-stored-type) allows, an `instant`'s or a `duration`'s unit
   is one of those listed there, and an `enum`'s members have unique names and values in its
   integer's range; and every type it is made of is so too.
+- **Value codecs.** A chain of the table has at most one, before every other codec
+  ([§3.1](#31-chains)). Its `output` is a stored type of kind `int` or `float` that passes the
+  checks of a stored type below. Its `slope` and `intercept`, where given as values or as places
+  whose bytes the IR holds, are finite numbers, a place's a decimal of its entry's form; and,
+  where `output` is an `int`, they are 1 and an integer (a whole number in either form). A
+  description's chains begin with value codecs of the same outputs; where they have one, its
+  stored type is an `int` or a `float`, and none of its unit parameters is a column of a value
+  codec whose `output` is an `int`. Where that `output` is an `int`, the stored type is an `int`
+  too, both of at most 64 bits, and each stored integer plus the intercept, where it is known so
+  (0 where absent), is in the output's range.
 - **`unit_parameters`.** None is listed twice. Each names a chain of the description, a codec of
   that chain that appears once there, a parameter the codec's entry allows as a column, and no
   parameter the codec gives itself.
@@ -575,7 +607,9 @@ list names its objects, once each, none of which holds a description's key or a 
   identity;
 - the first chain and no skips are written as null;
 - `chain` is a position in the array's `chains`, and `skips` names only codecs of the unit's
-  chain;
+  chain, and no value codec ([§3.1](#31-chains)), so that every unit's values are of its value
+  codecs' outputs;
+- a value codec's parameter column holds a finite number on each row that sets it;
 - each parameter column is set exactly on the rows whose array lists it for the row's chain and
   that do not skip its codec;
 - every `element` is an element of the IR;
@@ -601,7 +635,7 @@ what only its descriptions need, which no output does, as its format's paragraph
 [§7](#7-the-formats) says. Without it, a parser reads only what its output needs, and its
 descriptions may be coarser, as that paragraph says, but no less true.
 
-**Only two things change ids afterwards.**
+**Only three things change ids afterwards.**
 
 - **A graft** carries a file IR's descriptions and rows into the store it joins, in order:
   - it fits the file's arrays, in the file's order, to the store's chunk map limit as it stands
@@ -623,6 +657,34 @@ descriptions may be coarser, as that paragraph says, but no less true.
   `element`, every place's element and the `element` column take their new ids; `array` takes the
   description's new position, after the store's; parameter columns of one name join; and the
   parsed source's null key, in every place and in `ranges`, becomes the file's key in the store.
+- **A file graft** (after the file's describe, before the parent's) joins a file IR to a file IR not
+  yet finished, the file's root taking the place of one of its structs, as a file held in a range of
+  its bytes is (an H5J channel's MP4 file,
+  [formats/h5j/stored-arrays.md](../formats/h5j/stored-arrays.md)). The graft charges the file's
+  elements but its root to the parent's records and elements, and fails, before it adds any, where
+  that would pass their limits; it gives them ids after the parent's elements so far, their extents
+  moved on by the file's offset in the parent's bytes (an element of no extent at 0 stays there).
+  The parent's parser joins each grafted file's descriptions and rows to its own at its describe, in
+  the order it joins them (an H5J file's channels by number), before the steps of **Built at
+  finish**, which then take them as its own and charge them to the parent's limits:
+  - `element`, every place's element and the `element` column take the graft's ids (the file's
+    root's id becomes the struct's); a range of the parsed source, in a place and in `ranges`, moves
+    on by the file's offset and stays the parsed source's (its key stays null); a range of another
+    object is unchanged;
+  - each of the file's chains, its places renumbered so, is found in the chain table by its value,
+    as a store graft's are: a chain the table has (the parser's own, or an earlier grafted file's)
+    keeps its position, and a new one is appended, in the order of the file's table; each of the
+    file's descriptions names the positions its chains found. The renumbering is one to one, so
+    the file's chains stay distinct, and each description names each of its chains once;
+  - the file's descriptions follow those joined before them, and its rows' `array` moves on by
+    their number; a row's `coords`, `chain`, `member`, `range`, `skips` and parameter values are
+    unchanged, and parameter columns of one name join. Describe then sorts them all by
+    `(element, index)` and fits them to the parent's limits, so an array that kept its rows in its
+    file may fall back in the parent;
+  - a file marked `undescribed` has no descriptions, chains or rows, so it adds none, and leaves no
+    mark on the parent: a file IR's mark is of its whole source, and the parent's own description
+    of the file's bytes holds them (an H5J channel's HDF5 dataset, whose row, where it keeps one, is
+    the struct the file took the place of).
 - **An unfold** of a run (a store's own `check::finish` may unfold one) gives its members after the first new ids: each row's and place's element in
   member j's subtree moves to member j's copy, and `member` is cleared on every element that was
   in the run.
