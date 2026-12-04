@@ -198,8 +198,9 @@ impl Run {
         Ok(true)
     }
 
-    /// The caller wants the file's stored arrays described in full, before the first poll
-    /// (`Parser::describe_in_full`): the parser may read what only that description needs.
+    /// The caller wants the file's stored arrays described in full, before the run is done
+    /// (`Parser::describe_in_full`): the parser may read what only that description needs, from
+    /// the step it is told at; a host tells it before the first poll.
     pub fn describe(&mut self) -> Res<()> {
         self.parser.as_mut().ok_or_else(|| Error::internal("the stored arrays asked for after the parse"))?.describe_in_full();
         Ok(())

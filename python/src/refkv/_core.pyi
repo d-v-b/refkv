@@ -247,7 +247,7 @@ class Run:
         <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>)."""
     def finish(self) -> tuple[Ir, str, str]: ...
     def describe(self) -> None:
-        """Asks for the stored arrays described in full, before the first poll (`Run::describe`):
+        """Asks for the stored arrays described in full, before the run is done (`Run::describe`):
         the parser may read what only that description needs."""
     def defer_projection(self) -> None:
         """Leaves the built-in projection's reads out of the run, before its first poll:

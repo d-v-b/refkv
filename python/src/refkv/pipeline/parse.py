@@ -161,7 +161,7 @@ async def parse_store_async(location: str, options: Options, *,
         async def zarrify_file(where: str, named: str | None, profile: str) -> ReferenceStore:
             """The file at `where` (named `named`) of the store, zarrified by the profile `profile`."""
             each = Options(url=named, profile=profile, checksums=checksums, policy=policy, registry=registry,
-                           chunking=chunking, described=options.described)
+                           chunking=chunking)
             parsed = await parse_async(where, each, written=written)
             out = await parsed.output_async(written)
             return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,

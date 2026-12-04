@@ -635,7 +635,7 @@ impl PyRun {
         self.get()?.defer_projection();
         Ok(())
     }
-    /// Asks for the stored arrays described in full, before the first poll (`Run::describe`):
+    /// Asks for the stored arrays described in full, before the run is done (`Run::describe`):
     /// the parser may read what only that description needs.
     fn describe(&mut self) -> PyResult<()> {
         self.get()?.describe().map_err(refused)
@@ -781,15 +781,15 @@ impl PyStoreRun {
     fn found_as(&mut self, size: u64, key: &str) -> PyResult<()> {
         self.get()?.found_as(size, key).map_err(refused)
     }
-    /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
-    /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
-    /// projection records as its convention says, and `folders`, its empty `d/` keys
-    /// (`Store.folders`), which a SAFE directory's parser reads as directories.
     /// Asks for the stored arrays described in full, before the first poll
     /// (`StoreRun::describe`): the parser may read what only that description needs.
     fn describe(&mut self) -> PyResult<()> {
         self.get()?.describe().map_err(refused)
     }
+    /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
+    /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
+    /// projection records as its convention says, and `folders`, its empty `d/` keys
+    /// (`Store.folders`), which a SAFE directory's parser reads as directories.
     #[pyo3(signature = (keys, folders=Vec::new()))]
     fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> PyResult<()> {
         self.get()?.ignore(keys, folders).map_err(refused)
