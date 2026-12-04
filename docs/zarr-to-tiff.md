@@ -68,14 +68,16 @@ Anything else is refused with a ValueError:
   `numcodecs.zlib` and `numcodecs.zstd` are zlib and Zstandard;
 - a shard index other than Zarr's default (little-endian, optionally with a
   CRC32C);
-- a chunk the store leaves out when no fill value is given;
+- a chunk the store leaves out when no fill value is given, or when its tile
+  of the fill value would be more than 2 GiB, which the example does not
+  build;
 - planes or chunks of 2³² rows or columns or more, which a TIFF tag of 32
   bits cannot give, and a shard shorter than its own index;
 - a TIFF file that a reader with the default policy cannot read as one value
   ([§6.7](../spec/refkv.md#67-reader-policy)): chunks in more than 1024
   objects (reading the TIFF reads each object at least once, and such a
   reader makes at most 1024 reads for one value), or more than 2 GiB (the
-  most it takes for one value), or tiles of more than 2 GiB. The file is therefore always a classic TIFF,
+  most it takes for one value). The file is therefore always a classic TIFF,
   whose offsets reach 4 GiB. Counting objects is a lower bound: the reader
   counts reads after it coalesces ranges that are close, so a shard whose
   chunks lie far apart can still take more reads than its one object.
@@ -281,9 +283,10 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
     not multiples of 16, or chunks of several sizes along an axis; encoded with codecs TIFF has no
     compression for (Blosc, filters), or with several chains; with a chunk the store leaves out and
     no fill value; of no elements; of planes or chunks of 2**32 rows or columns or more; with a shard
-    shorter than its index; in a zipped store, whose arrays it cannot name; and for a TIFF file that
-    a reader with the default policy cannot read in one value: chunks in more objects than it reads,
-    or more bytes than it takes, or tiles of more.
+    shorter than its index; in a zipped store, whose arrays it cannot name; with a chunk the store
+    leaves out whose tile of the fill value would be more than 2 GiB; and for a TIFF file that a
+    reader with the default policy cannot read in one value: chunks in more objects than it reads,
+    or more bytes than it takes.
     """
     with read(location) as p:
         a = array_at(p, node)
@@ -311,13 +314,12 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
             raise ValueError(f"{where}: chunks of {length} x {width}; a TIFF tile's sides are multiples of 16")
         if max(*a.shape[-2:], length, width) >= 2**32:
             raise ValueError(f"{where}: planes or chunks of 2**32 rows or columns or more, which TIFF cannot hold")
-        bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
-        if length * width * bits // 8 > MAX_GET_BYTES:  # before building a tile of the fill value
-            raise ValueError(f"{where}: tiles of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
-                             "default policy does not take for one value")
-        chunks = chunks_of(p, a, shard)
         planes, (rows, columns) = (a.shape[0] if len(a.shape) == 3 else 1), a.shape[-2:]
         across, down = -(-columns // width), -(-rows // length)
+        if 8 * planes * across * down > MAX_GET_BYTES:  # each tile's offset and byte count, before listing them
+            raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
+                             "default policy does not take for one value")
+        chunks = chunks_of(p, a, shard)
         # every page's tiles, row by row: each chunk's bytes, or None for one the store leaves out (a
         # shard's inner chunks past the array's end are no tile)
         lead = [[z] if len(a.shape) == 3 else [] for z in range(planes)]
@@ -329,14 +331,23 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
         sources = {s: k for k, s in enumerate(used)}  # each object's position in the sidecar's sources
         known = [p.sources[s] for s in used]
 
-    fill = fill_tile(a, length * width, code) if any(c is None for page in pages for c in page) else b""
+    bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
+    stored = sum(n for page in pages for c in page if c for _, _, n in c)
+    raw = length * width * bits // 8 if any(c is None for page in pages for c in page) else 0
+    if raw > MAX_GET_BYTES:  # before building it
+        raise ValueError(f"{where}: chunks the store leaves out, whose tile of the fill value would be more than "
+                         f"{MAX_GET_BYTES:,} bytes, which this example does not build")
+    if stored + raw * (code == 1) > MAX_GET_BYTES:
+        raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
+                         "default policy does not take for one value")
+    fill = fill_tile(a, length * width, code) if raw else b""
     order = "<" if t.order in ("little", None) else ">"
     sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1
     tags = [(256, 4, columns), (257, 4, rows), (258, 3, bits), (259, 3, code), (262, 3, 1), (277, 3, 1),
             (284, 3, 1), (322, 4, width), (323, 4, length), (339, 3, sample_format)]
 
     # the TIFF file's bytes: its tiles', then, once they fit a classic TIFF file's 32-bit offsets, its IFDs'
-    total = sum(n for page in pages for c in page if c for _, _, n in c) + len(fill)
+    total = stored + len(fill)
     size = len(header(order, tags, pages, len(fill))) if total <= MAX_GET_BYTES else 0
     if total + size > MAX_GET_BYTES:
         raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
