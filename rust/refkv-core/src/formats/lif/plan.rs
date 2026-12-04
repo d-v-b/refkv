@@ -376,7 +376,10 @@ impl Layout {
             + item as u128;
         let field_dims: Vec<(usize, u64, u64, u64)> =
             used.iter().copied().filter(|&j| !(1..=4).contains(&dims[j].0)).map(|j| (j, dims[j].0, dims[j].1, dims[j].2)).collect();
-        let field_count: u128 = field_dims.iter().map(|d| d.2 as u128).product();
+        // the counts are the XML's, and need few bytes of the block where the dimensions' samples
+        // overlap (a BytesInc of 0, or a small one): a product of 2^128 or more stays at 2^128 - 1,
+        // over both limits, where a plain one would wrap
+        let field_count = field_dims.iter().fold(1u128, |n, d| n.saturating_mul(d.2 as u128));
         env.insert("x", flag(x.is_some()));
         env.insert("repeated", repeated.map_or(V::Absent, |r| num(r as f64)));
         env.insert("types", num(types.len() as f64));
@@ -390,7 +393,8 @@ impl Layout {
         env.insert("extent", num(biggest as f64));
         env.insert("fields", num(field_count as f64));
         let chunked = if interleaved { 1 } else { m as u128 };
-        let planes = t.map_or(1, |p| p.0 as u128) * chunked * z.map_or(1, |p| p.0 as u128) * field_count;
+        let (times, depths) = (t.map_or(1, |p| p.0 as u128), z.map_or(1, |p| p.0 as u128));
+        let planes = field_count.saturating_mul(chunked).saturating_mul(times).saturating_mul(depths);
         env.insert("planes", num(planes as f64));
         rules.check("layout", env)?;
         let data_type = match (dt, item) {

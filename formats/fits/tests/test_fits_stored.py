@@ -3,7 +3,9 @@
 astropy, the reference reader. Every HDU astropy reads is compared with its descriptions:
 
 - an image: its shape, its sample size, its one unit's place against where astropy finds the
-  data, and the unit's bytes against the values astropy reads, unscaled;
+  data, and the unit's bytes against the values astropy reads, unscaled; and its chain's value
+  codec `scale_offset` against astropy's reading of `BSCALE` and `BZERO` (and a tile-compressed
+  image's, which is not quantized, likewise);
 - a table: its rows and its heap, each one unit, against the rows' and the heap's bytes as astropy
   holds them;
 - a tile-compressed image: its shape, its sample size, its tile grid, its chains and their
@@ -25,6 +27,7 @@ import bz2
 import gzip
 import json
 import math
+import re
 import struct
 import warnings
 from collections import Counter
@@ -102,6 +105,80 @@ def card_at(d: Described, data: bytes, a: StoredArray, param: object) -> Astropy
         return None
     start = d.ir.extent(a.element)[0] + offset
     return fits.Card.fromstring(data[start:start + CARD].decode("latin-1"))
+
+
+def value_token(d: Described, data: bytes, a: StoredArray, param: object) -> tuple[str, str] | None:
+    """The keyword of the card a `scale_offset` parameter's place lies in, and the place's bytes:
+    where the place is a range of the array's header that is exactly a card's value, from its first
+    character after the value indicator and the spaces to the space or `/` after it, a decimal."""
+    if not isinstance(param, Source) or not isinstance(param.place, ElementPlace) or param.place.range is None:
+        return None
+    offset, length = param.place.range
+    if param.place.element != a.element or offset % CARD < 10 or offset % CARD + length > CARD:
+        return None
+    start = d.ir.extent(a.element)[0]
+    record = data[start + offset - offset % CARD:][:CARD].decode("latin-1")
+    at, end = offset % CARD, offset % CARD + length
+    token = record[at:end]
+    whole = record[8:10] == "= " and record[10:at].strip(" ") == "" and record[end:end + 1] in ("", " ", "/")
+    if not whole or not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?", token):
+        return None
+    return str(fits.Card.fromstring(record).keyword), token
+
+
+def scale_output(header: Astropy, bitpix: int | None) -> dict | None:
+    """The `output` of the value codec of an image of BITPIX `bitpix` (None: of no value codec):
+    whether it scales, and to integers, as astropy reads its header's `BSCALE` and `BZERO`
+    (`_ImageBaseHDU._dtype_for_bitpix`, by their numbers, whether the cards write integers or
+    reals): None where they are 1 and 0, or either is no number; the integers of the other
+    signedness under the standard's conventions for them (`BSCALE` 1, and `BZERO` 2^(n-1) of 16,
+    32 or 64 bits, or -128 of 8). Else big-endian binary64, refkv's choice of a float (astropy
+    gives binary32 of 8 or 16 bits, and keeps a float image's own format)."""
+    scale, zero = header.get("BSCALE", 1), header.get("BZERO", 0)
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (scale, zero))
+    if bitpix is None or not numbers or (scale == 1 and zero == 0):
+        return None
+    if scale == 1 and bitpix in (16, 32, 64) and zero == 1 << (bitpix - 1):
+        return {"kind": "int", "bits": bitpix, "signed": False, "order": "big"}
+    if scale == 1 and bitpix == 8 and zero == -128:
+        return {"kind": "int", "bits": 8, "signed": True, "order": None}
+    return {"kind": "float", "format": "binary64", "order": "big"}
+
+
+def check_scaling(d: Described, data: bytes, a: StoredArray, header: Astropy, bitpix: int | None,
+                  seen: Counter) -> tuple[list[str], int]:
+    """The value codec each of an image's chains begins with against astropy's reading of its
+    header (`scale_output`), its `slope` and `intercept` the places of `BSCALE`'s and `BZERO`'s
+    values, each absent with its card; and the number of value codecs each chain begins with."""
+    want = scale_output(header, bitpix)
+    chains = [d.stored.chains[c] for c in a.chains]
+    if want is None:
+        if any(c[:1] and c[0].name == "scale_offset" for c in chains):
+            cards = f"BSCALE {header.get('BSCALE')} and BZERO {header.get('BZERO')}"
+            return [f"chains {chains} with a scale, of {cards}"], 0
+        return [], 0
+    said = []
+    for chain in chains:
+        if not chain or chain[0].name != "scale_offset":
+            return [f"chain {[c.name for c in chain]} without the scale astropy reads"], 0
+        codec = chain[0]
+        if codec.parameters.get("output") != Value(want) or set(codec.parameters) - {"slope", "intercept", "output"}:
+            said.append(f"scale_offset of {codec.parameters}, astropy's reading {want}")
+        for name, keyword in (("slope", "BSCALE"), ("intercept", "BZERO")):
+            param = codec.parameters.get(name)
+            if keyword not in header:
+                if param is not None:
+                    said.append(f"{name} at {param}, of no {keyword} card")
+                continue
+            token = value_token(d, data, a, param)
+            number = None if token is None else Fraction(token[1].translate(str.maketrans("Dd", "Ee")))
+            # an integer card's number exactly; a real one's as astropy rounds it to binary64
+            read = header[keyword]
+            if token is None or token[0] != keyword or number is None or (
+                    number != read if type(read) is int else float(number) != read):
+                said.append(f"{name} {token} at {param}, astropy's {keyword} {header[keyword]!r}")
+    seen[f"value codecs to {want['kind']}"] += 1
+    return said, 1
 
 
 @cache
@@ -232,9 +309,10 @@ def tile_scaling(d: Described, a: StoredArray, table: Astropy, r: int) -> tuple[
 
 
 def check_whole(d: Described, data: bytes, k: int, want: tuple[tuple[int, ...], int], theirs: tuple[int, bytes],
-                what: str, seen: Counter) -> list[str]:
+                what: str, seen: Counter, image: Astropy | None = None) -> list[str]:
     """An array stored as it is, in one unit, against astropy's: its shape `want[0]` of elements
-    of `want[1]` bits, its bytes `theirs[1]` at `theirs[0]`."""
+    of `want[1]` bits, its bytes `theirs[1]` at `theirs[0]`; an image's (`image`, its header) the
+    value codec its chain begins with (`check_scaling`)."""
     a = d.stored.arrays[k]
     shape, bits = want
     rows = d.rows.get(k, [])
@@ -247,8 +325,12 @@ def check_whole(d: Described, data: bytes, k: int, want: tuple[tuple[int, ...], 
         return [*said, "a grid, a chain or a row of elements of no size"] if a.grid or a.chains or rows else said
     if a.grid != Grid(tuple(Each(n) if n else Listed(()) for n in shape), "short", None):
         said.append(f"grid {a.grid} of {shape}")
-    if [d.stored.chains[c] for c in a.chains] != [()] or a.unit_parameters:
-        said.append(f"chains {a.chains}, not the one empty chain")
+    values = 0
+    if image is not None:
+        scaled, values = check_scaling(d, data, a, image, image["BITPIX"], seen)
+        said += scaled
+    if [d.stored.chains[c][values:] for c in a.chains] != [()] or a.unit_parameters:
+        said.append(f"chains {a.chains}, not the one empty chain after its value codecs")
     size = math.prod(shape) * bits // 8
     if size != len(theirs[1]):
         said.append(f"{size} bytes, astropy {len(theirs[1])}")
@@ -285,10 +367,12 @@ def expected_chain(header: Astropy, names: list[str]) -> list[str]:
     return {"GZIP_1": ["gzip"], "GZIP_2": ["shuffle", "gzip"], "NOCOMPRESS": []}[kind]
 
 
-def check_codecs(d: Described, data: bytes, a: StoredArray, header: Astropy, names: list[str]) -> list[str]:
-    """The first chain's codecs and their parameters against astropy's reading of the header."""
+def check_codecs(d: Described, data: bytes, a: StoredArray, header: Astropy, names: list[str],
+                 skip: int) -> list[str]:
+    """The first chain's codecs after its `skip` value codecs, and their parameters, against
+    astropy's reading of the header."""
     want = expected_chain(header, names)
-    chain = d.stored.chains[a.chains[0]]
+    chain = d.stored.chains[a.chains[0]][skip:]
     if [c.name for c in chain] != want:
         return [f"chain {[c.name for c in chain]}, astropy's reading {want}"]
     said = []
@@ -392,8 +476,11 @@ def check_tiled(d: Described, data: bytes, k: int, table: Astropy, image: Astrop
     tiles = Grid(tuple(Each(t) for t in tile), "short", Sparse(None))
     if a.grid != tiles or (image is not None and tuple(image.tile_shape) != tile):
         return [*said, f"grid {a.grid}, tiles of {tile}"]
-    said += check_codecs(d, data, a, header, names)
-    chains = [d.stored.chains[c] for c in a.chains]
+    # a quantized image's floats, and the integers `source` makes, take no value codec
+    plain = not quantized and expected_chain(header, names) != ["source"]
+    scaled, values = check_scaling(d, data, a, header, header["ZBITPIX"] if plain else None, seen)
+    said += scaled + check_codecs(d, data, a, header, names, values)
+    chains = [d.stored.chains[c][values:] for c in a.chains]
     seen["quantized images"] += quantized
     fallback = (Codec("gzip", {}),)
     # a tile in GZIP_COMPRESSED_DATA is a gzip stream of its elements: a second chain, unless the
@@ -518,7 +605,7 @@ def check_hdu(d: Described, data: bytes, arrays: list[int], table: Astropy, imag
         want = (table.shape, abs(header["BITPIX"]))
         if table.data.dtype.itemsize * 8 != want[1] or table.data.shape != want[0]:
             said.append(f"astropy reads {table.data.dtype} of {table.data.shape}")
-        return said + check_whole(d, data, arrays[0], want, (info["datLoc"], stored), "image units", seen)
+        return said + check_whole(d, data, arrays[0], want, (info["datLoc"], stored), "image units", seen, header)
     seen["tile-compressed image HDUs" if tiled else "tables"] += 1
     if tiled:
         said += check_tiled(d, data, arrays[0], table, image, seen)
@@ -647,6 +734,8 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
         "table rows that hold no tile": 1,
         "tiles decoded": 1473,
         "tiles decoded to a NaN": 8,
+        "value codecs to int": 4,
+        "value codecs to float": 1,
     }
 
 
@@ -721,8 +810,10 @@ def test_cases_no_fixture_holds_are_described_as_astropy_reads_them(tmp_path):
     in the first bytes of data that PCOUNT makes longer; Rice with no ZNAMEn cards, its parameters
     the defaults; a quantized image whose blank value is a BLANK card; quantized images in GZIP_1,
     GZIP_2 and NOCOMPRESS, of 32 and 64 bits; and floats and integers of 8 and 64 bits stored
-    whole, in GZIP_1 and GZIP_2; an image of one tile, which is all of its element; and a tile in
-    GZIP_COMPRESSED_DATA of an image in GZIP_1."""
+    whole, in GZIP_1 and GZIP_2; an image of one tile, which is all of its element; a tile in
+    GZIP_COMPRESSED_DATA of an image in GZIP_1; and the value codecs of signed bytes, of unsigned
+    integers of 32 and 64 bits, of a scale and an offset, of a tile-compressed image of unsigned
+    integers, and none for cards of 1 and 0."""
     plain = written(tmp_path / "plain.fits", fits.ImageHDU(np.arange(12, dtype=">i2").reshape(3, 4)))
     d, said, seen = crafted(tmp_path, "pcount.fits", recarded(plain, {"PCOUNT": 4}))
     assert (said, seen["image units"], seen["image units in part of an element"]) == ((), 1, 1)
@@ -769,6 +860,20 @@ def test_cases_no_fixture_holds_are_described_as_astropy_reads_them(tmp_path):
             shuffle = (Codec("shuffle", {"element_size": Value(np.dtype(dtype).itemsize)}),) if kind == "GZIP_2" else ()
             assert (said, seen["tiles decoded"]) == ((), 3), (kind, dtype)
             assert chain == (*shuffle, Codec("gzip", {}))
+
+    # value codecs: astropy writes signed bytes and unsigned integers by the standard's conventions
+    for dtype in ("i1", "u4", "u8"):
+        image = written(tmp_path / "s.fits", fits.ImageHDU(np.arange(6, dtype=dtype)))
+        d, said, seen = crafted(tmp_path, f"scaled_{dtype}.fits", image)
+        assert (said, seen["value codecs to int"], seen["image units"]) == ((), 1, 1), dtype
+    for cards, kind in (((("BSCALE", 0.5), ("BZERO", 3)), "float"), ((("BSCALE", 1), ("BZERO", 0)), None)):
+        d, said, seen = crafted(tmp_path, f"scaled_{kind}.fits", recarded(plain, {}, cards))
+        assert (said, seen["value codecs to float"], seen["image units"]) == ((), int(kind is not None), 1), cards
+        assert [c.name for c in d.stored.chains[d.stored.arrays[0].chains[0]]] == ["scale_offset"] * (kind is not None)
+    unsigned = fits.CompImageHDU(noise((12, 20), "u2"), compression_type="GZIP_2", tile_shape=(5, 20))
+    d, said, seen = crafted(tmp_path, "scaled_tiles.fits", written(tmp_path / "t.fits", unsigned))
+    assert (said, seen["value codecs to int"], seen["tiles decoded"]) == ((), 1, 3)
+    assert [c.name for c in d.stored.chains[d.stored.arrays[0].chains[0]]] == ["scale_offset", "shuffle", "gzip"]
 
 
 def tiled_file(columns: list[tuple[str, str]], rows: bytes, heap: bytes, row_bytes: int, *, kind: str = "NOCOMPRESS",
