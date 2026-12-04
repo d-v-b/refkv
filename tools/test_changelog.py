@@ -193,7 +193,8 @@ def test_the_documents_in_spec_that_are_well_formed(tmp_path, monkeypatch):
     """A hub's changes are its directory's files, which its document links; a document in spec/ may
     quote a change's form with `<date>`, use the word in prose, and need not be a hub."""
     quoted = ("# Q\n\n```\nChanged <date>: quoted.\n```\n\nA line `Changed <date>, with no change to any\n"
-              "output: ...`, wrapped. Changed files are listed; the rule changed twice, on two days.\n")
+              "output: ...`, wrapped. Changed files are listed; the rule changed 2 of its fields, `changed[0]`\n"
+              "is its first, and the text is unchanged 2026-10-31 on.\n")
     documents = {"h": f"# H\n\n{LINK}Added 2026-10-30.\n", "q": quoted, "plain": "# P\n"}
     files = {"2026-10-31-x.md": "Changed 2026-10-31: x ([§1](../../h.md#1-one)).\n"}
     spec(tmp_path, monkeypatch, documents, {"h": files})
@@ -219,7 +220,11 @@ def test_the_documents_in_spec_that_are_well_formed(tmp_path, monkeypatch):
         "# H\n\n_Changed_ 2026-10-31: in emphasis.\n",
         "# H\n\nThis sentence was changed\non 2026-10-31, in prose.\n",
         "# H\n\nChanged [2026-10-31](changes/h/2026-10-31-x.md): its date linked.\n",
-        "# H\n\nChanged (2026-10-31) — in parentheses.\n",
+        "# H\n\nChanged (2026-10-31): in parentheses.\n",
+        "# H\n\n**Changed:** 2026-10-31: a bold label.\n",
+        "# H\n\nChanged **2026-10-31**: its date in bold.\n",
+        "# H\n\nChanged — 2026-10-31: after a dash.\n",
+        "# H\n\nChanged since 2026-10-31: after a word.\n",
         "# H\n\n- example:\n- ```json\n  {}\n  ```\n\nChanged 2026-10-31: after a fence in a list.\n",
         "# H\n\nSome (`a code\nspan`). Changed 2026-10-31: after a span wrapped, `N` rose.\n",
         "# H\n\n```\nChanged 2026-10-31: quoted with a date.\n```\n",
