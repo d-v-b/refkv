@@ -24,6 +24,8 @@ samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 ([§4.3](#43-the-manifest)), and the arrays table gives each array's own facts beside it
 ([§4.4](#44-the-arrays-table)).
+Changed 2026-12-04: a run may be asked for its stored arrays in full, and a parser may then read
+what only its descriptions need ([§6](#6-in-the-ir), **In full**).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -643,6 +645,13 @@ in it; fits the descriptions to their limit (below), which falls back the same w
 chains it leaves unnamed; sorts the rows; and checks them ([§5](#5-checks)). Each
 format's projection reads them where its parser builds them, with the format's description and the plan refkv's convention
 makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed input.
+
+**In full.** A run may be asked, before it reads, for its stored arrays in full: a host's
+`describe`, which reading an input for its stored arrays asks for (Python's `refkv.build.read`,
+and `zarrify` with a plugin layout), and which an output alone does not. A parser may then read
+what only its descriptions need, which no output does, as its format's paragraph of
+[§7](#7-the-formats) says. Without it, a parser reads only what its output needs, and its
+descriptions may be coarser, as that paragraph says, but no less true.
 
 **Only two things change ids afterwards.**
 

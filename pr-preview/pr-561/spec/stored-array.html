@@ -535,7 +535,9 @@ unless the codec’s entry gives their type; <code class="docutils literal notra
 samples unsigned (<a class="reference internal" href="#the-stored-type">§2.6</a>, <a class="reference internal" href="#the-list">§3.2</a>).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources’ terms
 (<a class="reference internal" href="#the-manifest">§4.3</a>), and the arrays table gives each array’s own facts beside it
-(<a class="reference internal" href="#the-arrays-table">§4.4</a>).</p>
+(<a class="reference internal" href="#the-arrays-table">§4.4</a>).
+Changed 2026-12-04: a run may be asked for its stored arrays in full, and a parser may then read
+what only its descriptions need (<a class="reference internal" href="#in-the-ir">§6</a>, <strong>In full</strong>).</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.</p>
 <section id="stored-arrays">
@@ -1672,6 +1674,12 @@ in it; fits the descriptions to their limit (below), which falls back the same w
 chains it leaves unnamed; sorts the rows; and checks them (<a class="reference internal" href="#checks">§5</a>). Each
 format’s projection reads them where its parser builds them, with the format’s description and the plan refkv’s convention
 makes from it (<a class="reference internal" href="#stored-arrays">§1</a>), and so may any layout, from the parsed input.</p>
+<p><strong>In full.</strong> A run may be asked, before it reads, for its stored arrays in full: a host’s
+<code class="docutils literal notranslate"><span class="pre">describe</span></code>, which reading an input for its stored arrays asks for (Python’s <code class="docutils literal notranslate"><span class="pre">refkv.build.read</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> with a plugin layout), and which an output alone does not. A parser may then read
+what only its descriptions need, which no output does, as its format’s paragraph of
+<a class="reference internal" href="#the-formats">§7</a> says. Without it, a parser reads only what its output needs, and its
+descriptions may be coarser, as that paragraph says, but no less true.</p>
 <p><strong>Only two things change ids afterwards.</strong></p>
 <ul>
 <li><p><strong>A graft</strong> carries a file IR’s descriptions and rows into the store it joins, in order:</p>
@@ -3151,6 +3159,12 @@ chunk keys name the chunks in the document’s order of the axes.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is eight times the size of an element of <code class="docutils literal notranslate"><span class="pre">dtype</span></code> as NumPy lays it out, read as a
 NumPy header’s <code class="docutils literal notranslate"><span class="pre">descr</span></code> is (as <a class="reference internal" href="../formats/npy/stored-arrays.html"><span class="std std-doc">npy/stored-arrays.md</span></a> says), a structure’s fields given as lists: absent
 for <code class="docutils literal notranslate"><span class="pre">|O</span></code>, an object array’s, and for any type of no size NumPy knows.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
+<code class="docutils literal notranslate"><span class="pre">dtype</span></code>’s, as a NumPy header’s <code class="docutils literal notranslate"><span class="pre">descr</span></code> is typed (<a class="reference internal" href="../formats/npy/stored-arrays.html"><span class="std std-doc">npy/stored-arrays.md</span></a>), wherever
+<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: Zarr v2’s <code class="docutils literal notranslate"><span class="pre">dtype</span></code> is the type of the elements its filters decode to, so a
+chain of filters does not change it. It is absent wherever a header’s would be, such as for a
+type of the machine’s byte order (<code class="docutils literal notranslate"><span class="pre">=</span></code>, <code class="docutils literal notranslate"><span class="pre">|</span></code> or none on a type of more than one byte), a long double, or
+a datetime or timedelta of no unit.</p></li>
 <li><p><strong>The grid</strong> is the document’s <code class="docutils literal notranslate"><span class="pre">chunks</span></code>, each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its chunk length, under <code class="docutils literal notranslate"><span class="pre">full</span></code>: Zarr
 v2 stores a chunk past an axis’s end whole. A unit is a chunk object of the array that is not
 empty, its row <code class="docutils literal notranslate"><span class="pre">ranges</span></code>, the whole object by its key: the key below the array’s path, its
@@ -3206,6 +3220,16 @@ each in turn. Any <code class="docutils literal notranslate"><span class="pre">t
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is the bits of a data type of Zarr v3’s core: 8 for <code class="docutils literal notranslate"><span class="pre">bool</span></code>, <code class="docutils literal notranslate"><span class="pre">int8</span></code> and <code class="docutils literal notranslate"><span class="pre">uint8</span></code>;
 16, 32 and 64 for the integers and floats of those sizes; 64 and 128 for <code class="docutils literal notranslate"><span class="pre">complex64</span></code> and
 <code class="docutils literal notranslate"><span class="pre">complex128</span></code>; <code class="docutils literal notranslate"><span class="pre">N</span></code> for <code class="docutils literal notranslate"><span class="pre">r&lt;N&gt;</span></code>. Any other data type (an extension’s, such as <code class="docutils literal notranslate"><span class="pre">string</span></code>) gives none.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
+the core data type’s, wherever <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: <code class="docutils literal notranslate"><span class="pre">bool</span></code> a <code class="docutils literal notranslate"><span class="pre">bool</span></code> over an unsigned byte; an
+integer an <code class="docutils literal notranslate"><span class="pre">int</span></code>; a float a <code class="docutils literal notranslate"><span class="pre">float</span></code>; a complex number a <code class="docutils literal notranslate"><span class="pre">complex</span></code> over an <code class="docutils literal notranslate"><span class="pre">array</span></code> of two floats;
+<code class="docutils literal notranslate"><span class="pre">r&lt;N&gt;</span></code> N / 8 <code class="docutils literal notranslate"><span class="pre">bytes</span></code>. An element of more than one byte, a number’s, takes the order of the codec
+that lays the elements out, as the fill value does (below): the <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec after the leading
+transposes, or the first of a leading <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> codec’s inner codecs, after their
+transposes. Such a number has none where that codec is <code class="docutils literal notranslate"><span class="pre">bytes</span></code> without <code class="docutils literal notranslate"><span class="pre">endian</span></code> of <code class="docutils literal notranslate"><span class="pre">little</span></code> or
+<code class="docutils literal notranslate"><span class="pre">big</span></code>, or another codec, whose order is its own. No element has one where a codec of <code class="docutils literal notranslate"><span class="pre">codecs</span></code>, or
+of a leading <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> codec’s inner codecs, is not one named: it could be one that
+changes the elements before they are laid out.</p></li>
 <li><p><strong>The grid</strong> is the document’s <code class="docutils literal notranslate"><span class="pre">chunk_grid</span></code>, under <code class="docutils literal notranslate"><span class="pre">full</span></code>: <code class="docutils literal notranslate"><span class="pre">regular</span></code>, each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its
 <code class="docutils literal notranslate"><span class="pre">chunk_shape</span></code>; <code class="docutils literal notranslate"><span class="pre">rectilinear</span></code> of the <code class="docutils literal notranslate"><span class="pre">inline</span></code> kind, an axis given as one size <code class="docutils literal notranslate"><span class="pre">Each</span></code> of it, and an
 axis given as a list the chunks it needs to cover the axis (each run cut there), <code class="docutils literal notranslate"><span class="pre">Each</span></code> where
@@ -3219,8 +3243,39 @@ but <code class="docutils literal notranslate"><span class="pre">bytes</span></c
 <code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.gzip</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.zstd</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.blosc</span></code>,
 <code class="docutils literal notranslate"><span class="pre">numcodecs.lzma</span></code> of <code class="docutils literal notranslate"><span class="pre">format</span></code> 1 or none, and <code class="docutils literal notranslate"><span class="pre">numcodecs.shuffle</span></code>), are those entries. Any other
 is <code class="docutils literal notranslate"><span class="pre">source</span></code>, with <code class="docutils literal notranslate"><span class="pre">format</span></code> <code class="docutils literal notranslate"><span class="pre">zarr3</span></code>, <code class="docutils literal notranslate"><span class="pre">id</span></code> the codec’s name, and <code class="docutils literal notranslate"><span class="pre">parameters</span></code> its configuration,
-where it has one: <code class="docutils literal notranslate"><span class="pre">crc32c</span></code>, <code class="docutils literal notranslate"><span class="pre">vlen-utf8</span></code>, and <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>, whose units are its shards. An
-array of no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> has a grid only where its chain begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p></li>
+where it has one: <code class="docutils literal notranslate"><span class="pre">crc32c</span></code>, <code class="docutils literal notranslate"><span class="pre">vlen-utf8</span></code>, and <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>, whose units are its shards
+where they are not its inner chunks (below). An array of no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> has a grid only where
+its chain begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p></li>
+<li><p><strong>Inner chunks.</strong> Where the run is asked for its stored arrays in full
+(<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>, <strong>In full</strong>), an array whose one
+codec is <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> (no transpose before it, no codec after it), of a configuration read
+below, has as its units its inner chunks, where every shard’s index reads. Otherwise its units
+are its shards. Its grid’s axes are each <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the codec’s <code class="docutils literal notranslate"><span class="pre">chunk_shape</span></code>; its storage
+order is the one the inner codecs’ leading transposes give, as the document’s give it above; its
+chain is the inner codecs after those transposes, as above; and its fill value is as above. A
+unit is an inner chunk a shard holds within the array: listed, its row’s <code class="docutils literal notranslate"><span class="pre">ranges</span></code> that range of
+the shard’s object; zipped, its row’s <code class="docutils literal notranslate"><span class="pre">range</span></code> of the shard entry’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element.</p>
+<ul>
+<li><p><strong>The configurations read</strong>: every axis of the grid <code class="docutils literal notranslate"><span class="pre">Each</span></code> of a size its <code class="docutils literal notranslate"><span class="pre">chunk_shape</span></code>
+divides; <code class="docutils literal notranslate"><span class="pre">index_codecs</span></code> <code class="docutils literal notranslate"><span class="pre">bytes</span></code> with an <code class="docutils literal notranslate"><span class="pre">endian</span></code>, then perhaps <code class="docutils literal notranslate"><span class="pre">crc32c</span></code> (of no configuration
+or an empty one); <code class="docutils literal notranslate"><span class="pre">index_location</span></code> absent, <code class="docutils literal notranslate"><span class="pre">end</span></code> or <code class="docutils literal notranslate"><span class="pre">start</span></code>; an index of at most 2^24 bytes;
+and inner <code class="docutils literal notranslate"><span class="pre">codecs</span></code> a nonempty list of codecs each named, whose chain begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>
+where the array has no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. zarr-python reads a transpose before <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>
+differently from how it writes one, so the units of such an array stay its shards.</p></li>
+<li><p><strong>A shard’s index</strong>, at its end or start, is an entry per inner chunk of the shard, in C order
+of the document’s axes, each the chunk’s offset and length in the shard, two unsigned
+integers of 8 bytes in the <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec’s order, both <code class="docutils literal notranslate"><span class="pre">2^64</span> <span class="pre">−</span> <span class="pre">1</span></code> for a chunk the shard does
+not hold; then, with <code class="docutils literal notranslate"><span class="pre">crc32c</span></code>, the CRC-32C of the entries, little-endian. It reads where the
+shard is at least as long, the checksum holds, and each entry is both <code class="docutils literal notranslate"><span class="pre">2^64</span> <span class="pre">−</span> <span class="pre">1</span></code> or a range
+within the shard’s bytes besides the index. A chunk of no bytes there is one the shard does not hold,
+as an empty object is a chunk the store does not; an entry of a chunk past the array’s end is
+not read.</p></li>
+<li><p><strong>The units stay the shards</strong> for an array with a shard whose index does not read, or,
+zipped, that the zip file compresses (which then has no grid, below), and for one whose
+shards’ indexes would take the store’s past 2^24 bytes together (about a million inner
+chunks), the arrays counted in path order.</p></li>
+</ul>
+</li>
 <li><p><strong>The fill value.</strong> The grid is sparse: a store may leave a chunk out. Its fill is <code class="docutils literal notranslate"><span class="pre">given</span></code>, a
 value, the bytes of the document’s <code class="docutils literal notranslate"><span class="pre">fill_value</span></code> for a core data type: a boolean; an integer in
 the type’s range; a float as a number (rounded to the type, never past its largest), <code class="docutils literal notranslate"><span class="pre">NaN</span></code>,
