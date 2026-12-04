@@ -46,7 +46,7 @@ impl Image for TiffPlan {
 /// The data type of the samples (formats/tiff/spec.md §4.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
 pub fn data_type(f: &Format) -> crate::error::Res<String> {
-    crate::routines::tiff_data_type_of(f.sample_format, f.bits)
+    crate::project::routines::tiff_data_type_of(f.sample_format, f.bits)
 }
 
 /// Whether the samples are packed, of 1 or 12 bits, so that their type's range is not theirs, and

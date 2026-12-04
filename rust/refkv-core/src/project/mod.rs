@@ -20,6 +20,9 @@ pub mod data_type;
 pub mod geo;
 pub mod hdf5_nodes;
 pub mod refs;
+pub mod routines;
+pub mod shard;
+pub mod source;
 pub mod store;
 pub mod zarr2_nodes;
 pub mod zarr3_nodes;
@@ -81,7 +84,7 @@ fn with_ome_image(origin: Origin) -> crate::error::Res<&'static dyn AnyConventio
 /// caller declares it again for its own.
 pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
     let mut out = with_ome_image(origin)?.write(ir, description, "", copied, &Chunking::default())?;
-    crate::run::shard::apply_all(&mut out, !checksums)?;
+    crate::project::shard::apply_all(&mut out, !checksums)?;
     let mut nodes = Vec::new();
     for (key, bytes) in &out.entries {
         let Some(path) = key.strip_suffix("zarr.json").map(|p| p.trim_end_matches('/')) else { continue };

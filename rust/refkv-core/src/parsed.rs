@@ -22,7 +22,7 @@ use std::any::Any;
 /// plugin see, is its `Serialize`'s.
 pub trait Description: Serialize + Send + Sync + 'static {
     /// The keys of a store's listing that are not objects of the IR, which the description
-    /// carries to the output for `refkv_source` to record (`run::source::write`): the keys the
+    /// carries to the output for `refkv_source` to record (`project::source::write`): the keys the
     /// format itself ignored (`ignored`), and a SAFE product's empty directories
     /// (`empty_dirs`). A file's description has none.
     fn unlisted(&self) -> Unlisted {
@@ -38,7 +38,7 @@ pub trait Description: Serialize + Send + Sync + 'static {
 }
 
 /// A store's keys that no object of the IR holds, which `refkv_source`'s source metadata records
-/// (`run::source::write`).
+/// (`project::source::write`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Unlisted {
     /// keys the format's parser ignored

@@ -7,12 +7,14 @@
 //! per grid, holding its coordinates and an array per variable, whose chunks are the file's
 //! messages, one field each. refkv's plan ([`plan`]) decides which fields are presented.
 
+/// The names this convention gives arrays and dimensions (`names.rs`, beside the parser's modules).
+pub mod names;
+
 use crate::error::Error;
 
 use crate::host::urls::object_url;
 use crate::formats::grib::description::{Description, Field};
 use crate::formats::grib::meta::{gaussian_latitude, Earth, GaussianRows, Grid, Projection, ReducedRows};
-use crate::formats::grib::names;
 use crate::out::{array_json, convention, gzip_array, group_doc, root_property, Out, Part, CONVENTION_KEY};
 use crate::project::geo::{proj_cmo, spatial_cmo};
 use serde_json::{json, Map, Value as J};

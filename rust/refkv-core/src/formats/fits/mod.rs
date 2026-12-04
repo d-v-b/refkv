@@ -30,7 +30,6 @@ use std::io::{Cursor, Read};
 
 pub mod description;
 mod stored;
-pub mod codec;
 
 use description::{Compression, Description, Descriptor, Elements, Hdu, HeapChunk, Kind, Parameters, Stream, Table};
 

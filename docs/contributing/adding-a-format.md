@@ -324,7 +324,7 @@ group it writes under the root (`node`), the formats it is of (`of`), and `admit
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
 [TECHNIQUES §2](../../design/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
-array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/run/shard.rs` does the
+array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/project/shard.rs` does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.
 

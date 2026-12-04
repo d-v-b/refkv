@@ -4,8 +4,6 @@
 
 pub mod plan;
 pub mod seal;
-pub mod shard;
-pub mod source;
 pub mod store;
 
 use crate::error::{Error, Res};
@@ -356,7 +354,7 @@ pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts:
     let Options { layouts, checksums, written, chunking } = *options;
     let input = crate::layouts::Input { origin: Origin::File(format), ir, description };
     let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied, chunking }, layouts)?;
-    crate::run::shard::apply_all(&mut out, !checksums)?;
+    crate::project::shard::apply_all(&mut out, !checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         for &k in format.convention().summary_counts() {
             m.insert(k.name().into(), counts.get(k).map_or(J::Null, J::from));
@@ -365,7 +363,7 @@ pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts:
         m.insert("planner".into(), stats);
         m.insert("elements".into(), ir.len().into());
     }
-    crate::run::source::write(&mut out, ir, &description.unlisted(), format.name())?;
+    crate::project::source::write(&mut out, ir, &description.unlisted(), format.name())?;
     crate::run::seal::out(&mut out, Some(ir.size), &Default::default(), checksums && written)?;
     Ok(out)
 }

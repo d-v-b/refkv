@@ -6,13 +6,17 @@
 //! `heap` for a table, and an empty group for an HDU without data, each declaring the convention
 //! with its own cards. A compressed file's arrays have one chunk each, its whole stream.
 
+/// The codec `refkv.fits_tiles` that decodes the chunks of a tile-compressed image this convention
+/// writes (`codec.rs`, beside the parser's modules).
+pub mod codec;
+
 use crate::error::Error;
 
 use super::{contiguous, key, Copied};
 use crate::infra::fed::Word;
 use crate::formats::fits::description::{Compression, Description, Descriptor, Hdu, Kind, Stream};
 use crate::formats::fits::{card, image_type, parse_cards, row_type, tile_cut, Card, RowType, Value};
-use crate::formats::fits::codec::{prefix, TileRecord};
+use self::codec::{prefix, TileRecord};
 use crate::ir::Ir;
 use crate::infra::json::json_size;
 use crate::infra::number::int_json;

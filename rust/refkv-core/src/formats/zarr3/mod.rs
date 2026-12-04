@@ -29,7 +29,7 @@ use crate::parse::step::Step;
 use crate::rules::{self, Rules};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::array::Row;
-use crate::zarr_stored::Layout;
+use crate::formats::zarr_stored::Layout;
 use crate::infra::zip::{self, DEFLATE_FORM};
 use description::{Candidate, Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -143,7 +143,7 @@ fn layouts(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>)
         if d.value.get("node_type").and_then(Jv::as_str) != Some("array") {
             continue;
         }
-        if let Some(l) = crate::zarr_stored::zarr3(&d.value) {
+        if let Some(l) = crate::formats::zarr_stored::zarr3(&d.value) {
             out.insert(p.clone(), l);
         }
     }
