@@ -18,6 +18,7 @@ from __future__ import annotations
 import functools
 import inspect
 import json
+import re
 import shutil
 import sys
 import tomllib
@@ -101,8 +102,10 @@ class Case:
     group: str | None = None
     ours: Mapping[str, Any] = field(default_factory=dict)
 
-    def theirs(self, path: Path) -> Any:
-        return self.parser(**self.options, **{k: f(path) for k, f in self.located.items()})
+    def theirs(self, path: Path, without: str | None = None) -> Any:
+        """VirtualiZarr's parser, given the case's options, but `without`."""
+        return self.parser(**{k: v for k, v in self.options.items() if k != without},
+                           **{k: f(path) for k, f in self.located.items() if k != without})
 
     def refkv(self) -> RefkvParser:
         return RefkvParser(group=self.group, **self.ours)
@@ -114,9 +117,15 @@ class Case:
 
     @property
     def untranslated(self) -> list[str]:
-        """The options VirtualiZarr's parser is given that refkv's is not, nor their equivalent."""
-        given = {"group"} if self.group is not None else set()
-        return sorted(set() if self.ours else self.named - given)
+        """The options VirtualiZarr's parser is given that refkv's is not, by its own name for
+        them (`EQUIVALENTS`), with the same value."""
+        given = {"group": self.group, **self.ours}
+        return sorted(n for n in self.named if n not in EQUIVALENTS
+                      or n not in self.options or given.get(EQUIVALENTS[n]) != self.options[n])
+
+
+EQUIVALENTS = {"group": "group", "skip_variables": "skip_variables", "drop_variables": "skip_variables"}
+"""VirtualiZarr's parsers' options that RefkvParser takes, by RefkvParser's name for each."""
 
 
 def dataset() -> xr.Dataset:
@@ -348,10 +357,10 @@ def icechunk_repository(d: Path, group: str | None = None) -> Path:
 
 
 def dmrpp(d: Path) -> Path:
-    """A DMR++ document of an HDF5 file of a chunked dataset at its root and one in each of two
+    """A DMR++ document of an HDF5 file of two chunked datasets at its root and one in each of two
     groups, its chunks as HDF5 places them."""
     source = d / "groups.h5"
-    placed = (("", "r", (4, 4)), ("g", "a", (4, 4)), ("h", "b", (2, 4)))
+    placed = (("", "r", (4, 4)), ("", "s", (2, 4)), ("g", "a", (4, 4)), ("h", "b", (2, 4)))
     with h5py.File(source, "w") as f:
         for group, name, shape in placed:
             f.require_group(group or "/").create_dataset(name, data=np.arange(float(np.prod(shape))).reshape(shape),
@@ -427,6 +436,20 @@ def grib_fields(d: Path) -> Path:
     return p
 
 
+def grib_heights(d: Path) -> Path:
+    """The GRIB fields, and a copy of the last message, a temperature 2 m above ground, made a dew
+    point 10 m above ground: two variables at heights of their own, which gribberish gives a
+    dimension each (`hag_0`, `hag_1`), and with `accumulate_dims` one between them."""
+    p = grib_fields(d)
+    message = bytearray((paths.of("grib").fixtures / "grib_ecmwf_2t.grib2").read_bytes())
+    product = 126  # section 4, the product definition, of template 4.0
+    assert (message[product + 4], message[product + 7:product + 11], message[product + 22]) == (4, bytes(4), 103)
+    message[product + 10] = 6  # parameter 0.0.6, dew point temperature
+    message[product + 24:product + 28] = (10).to_bytes(4, "big")  # first fixed surface's value, m
+    p.write_bytes(p.read_bytes() + message)
+    return p
+
+
 def icechunk_history(d: Path) -> Path:
     """The Icechunk repository with a second commit on `main` that changes the root's attributes;
     its first snapshot tagged `first`, on the branch `other`, and its id in the file `snapshot`."""
@@ -493,7 +516,7 @@ CASES = {
     "GRIB filter_by_variable_attrs": Case(grib_fields, GribberishParser, {
         "filter_by_variable_attrs": {"tmp": {"fixed_surface_type": "ground or water surface"}}}),
     "GRIB perserve_dims": Case(grib_fields, GribberishParser, {"perserve_dims": ["hag"]}),
-    "GRIB accumulate_dims": Case(grib_fields, GribberishParser, {"accumulate_dims": True, "perserve_dims": ["hag"]}),
+    "GRIB accumulate_dims": Case(grib_heights, GribberishParser, {"accumulate_dims": True, "perserve_dims": ["hag"]}),
     "GRIB collapse_groups": Case(grib_fields, GribberishParser, {"collapse_groups": True}),
     "GRIB adjust_longitude_range": Case(grib_fields, GribberishParser, {"adjust_longitude_range": True}),
     "GRIB north_up": Case(copied("grib/grib_scan_40.grib2"), GribberishParser, {"north_up": True}),
@@ -518,7 +541,7 @@ CASES = {
     "Icechunk snapshot_id": Case(icechunk_history, IcechunkParser, located=snapshot),
     "DMR++": Case(dmrpp, DMRPPParser),
     "DMR++ group": Case(dmrpp, DMRPPParser, {"group": "h"}, group="h"),
-    "DMR++ skip_variables": Case(dmrpp, DMRPPParser, {"skip_variables": ["r"]}, ours={"skip_variables": ["r"]}),
+    "DMR++ skip_variables": Case(dmrpp, DMRPPParser, {"skip_variables": ["s"]}, ours={"skip_variables": ["s"]}),
 }
 
 PARSERS = (HDFParser, NetCDF3Parser, FITSParser, ZarrParser, ZippedZarrParser, ENVIParser, HDF4Parser, DMRPPParser,
@@ -613,11 +636,12 @@ def registry() -> ObjectStoreRegistry:
 @pytest.fixture(scope="session")
 def parsed(tmp_path_factory: pytest.TempPathFactory, registry: ObjectStoreRegistry) -> Callable[[str], Any]:
     """A case's ManifestStores, each parsed once a session: VirtualiZarr's parser's and refkv's,
-    and VirtualiZarr's parser's with no options, where the case gives it some (else None). An
+    and, by each option the case gives VirtualiZarr's parser, its parser's without that option. An
     exception a parser raised stands in for its store, and is raised again by each comparison."""
 
     @functools.cache
-    def parse(case: str) -> tuple[ManifestStore | Exception, ManifestStore | Exception, Any]:
+    def parse(case: str) -> tuple[ManifestStore | Exception, ManifestStore | Exception,
+                                  dict[str, ManifestStore | Exception]]:
         c = CASES[case]
         path = c.write(tmp_path_factory.mktemp("fixture"))
 
@@ -627,8 +651,8 @@ def parsed(tmp_path_factory: pytest.TempPathFactory, registry: ObjectStoreRegist
             except Exception as e:  # noqa: BLE001 (raised again by every comparison)
                 return e
 
-        default = run(c.parser) if c.named else None
-        return run(lambda: c.theirs(path)), run(c.refkv), default
+        without = {n: run(functools.partial(c.theirs, path, n)) for n in sorted(c.named)}
+        return run(functools.partial(c.theirs, path)), run(c.refkv), without
 
     return parse
 
@@ -681,7 +705,7 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
             cx, cy = (codecs(m) for m in (a[name], b[name]))
             if cx != cy:
                 out.append(f"{name}: VirtualiZarr's {cx!r}, refkv's {cy!r}")
-        return out if set(a) & set(b) else ["no array in common"]
+        return out if set(a) & set(b) or not (a or b) else ["no array in common"]
     if aspect == "groups":
         x, y = groups(theirs._group), groups(ours._group)
         return [] if x == y else [f"VirtualiZarr's {x!r}, refkv's {y!r}"]
@@ -690,7 +714,7 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
         y = ours._group.metadata.attributes
         return [] if x == y else [f"VirtualiZarr's {x!r}, refkv's {y!r}"]
     common = sorted(set(a) & set(b))
-    if not common:
+    if not common and (a or b):
         return ["no array in common"]
     out = []
     for name in common:
@@ -733,15 +757,18 @@ def test_parity(parsed: Callable[[str], Any], case: str, aspect: str) -> None:
     assert differences(theirs, ours, aspect) == []
 
 
-@pytest.mark.parametrize("case", [c for c in CASES if CASES[c].named])
-def test_a_cases_options_change_virtualizarr_s_output(parsed: Callable[[str], Any], case: str) -> None:
-    """VirtualiZarr's parser presents the case's fixture otherwise with the case's options than
-    without, so that the case compares the options, not two stores that ignore them."""
-    theirs, _, default = parsed(case)
+@pytest.mark.parametrize(("case", "option"), [pytest.param(c, n, id=f"{c}: {n}")
+                                               for c in CASES for n in sorted(CASES[c].named)])
+def test_each_option_of_a_case_changes_virtualizarr_s_output(parsed: Callable[[str], Any], case: str,
+                                                              option: str) -> None:
+    """VirtualiZarr's parser presents the case's fixture otherwise with each of the case's options
+    than with the others alone, or fails without it, so that the case compares each option, not
+    stores that ignore it."""
+    theirs, _, without = parsed(case)
     assert not isinstance(theirs, Exception), theirs
-    if isinstance(default, Exception):
+    if isinstance(without[option], Exception):
         return
-    assert any(differences(default, theirs, aspect) for aspect in ASPECTS)
+    assert any(differences(without[option], theirs, aspect) for aspect in ASPECTS)
 
 
 @pytest.mark.parametrize("parser", PARSERS, ids=[p.__name__ for p in PARSERS])
@@ -758,8 +785,8 @@ def test_every_option_of_every_parser_is_compared(parser: Callable[..., Any]) ->
 def test_a_gap_of_a_whole_case_names_the_options_refkv_is_not_given(case: str) -> None:
     """A case whose every aspect is a gap names each option refkv's parser is not given, so that
     the gap stays open until refkv takes the option, and not only the format."""
-    reason = KNOWN_GAPS[(case, ALL)].reason
-    assert [n for n in CASES[case].untranslated if n not in reason] == []
+    named = set(re.findall(r"\w+", KNOWN_GAPS[(case, ALL)].reason))
+    assert [n for n in CASES[case].untranslated if n not in named] == []
 
 
 @pytest.mark.parametrize("header", ["e.hdr", "e.img.hdr"])
