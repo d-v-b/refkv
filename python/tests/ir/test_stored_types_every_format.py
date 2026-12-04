@@ -8,12 +8,12 @@ of any of its chains makes elements of a type the IR does not know, unless its r
 elements are of no type the IR models (objects, or a long double, whose layout is the
 machine's). The codecs of an unknown type are `source`, the source's own codec, and `lerc`,
 whose blob holds its own type, which no parser reads. The type is the reader's dtype of the
-elements, integers of fewer bits than their bytes compared as the reader unpacks them. Where
+elements, integers of other than 8, 16, 32 or 64 bits compared as the reader unpacks them. Where
 the reader reads a type and no such codec is in the way, the IR gives the elements a size.
 
 The rule is the one d-v-b/refkv#459 settles for every format, and differs from the spec as it
-stands: the spec gives no type to a description with no grid ([§6](
-https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir)) and lets a chain
+stands: the spec gives no type to a description with no grid (spec/stored-array.md §6
+<https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>) and lets a chain
 that begins with `source` have one, and `lerc`'s entry gives its own. The inputs of the formats
 already typed that differ are listed in `KNOWN`, by array, each with what is to settle; only
 whether such an array has a type is excused, the way its reason says, and its type, where it has
