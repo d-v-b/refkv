@@ -3819,14 +3819,15 @@ fn moved_place(p: &mut Place, at: &dyn Fn(u32) -> u32, shift: u64) {
 /// by `at`, ranges of the source moved `shift` bytes on, and each chain looked up in `into`'s table
 /// by its JSON text, a new one appended (spec/stored-array.md §6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
-/// channels are its MP4 files' arrays). The renumbering is one to one, so the file's chains,
-/// distinct in its table, stay distinct, and each array names each of its chains once. They are
-/// numbered through [`Stored::chain`], as a parser numbers its own. A file marked `undescribed` has no descriptions, chains or rows
-/// (spec/stored-array.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>),
-/// so it adds none, and `into` takes no mark of it: a file IR's mark is of the whole source, and
-/// the file's bytes are `into`'s to describe (an H5J channel's, its dataset's).
+/// channels are its MP4 files' arrays), through [`Stored::chain`], as a parser numbers its own.
+/// `at` is one to one on a checked file's elements (`Ir::graft_file`'s ids), so the file's chains,
+/// distinct in its table, stay distinct, and each array names each of its chains once. A file
+/// marked `undescribed` has no descriptions, chains or rows (spec/stored-array.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>), so it adds none,
+/// and `into` takes no mark of it: a file IR's mark is of the whole source, and the file's bytes
+/// are `into`'s to describe (an H5J channel's, its dataset's).
 pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
-    // a chain equal to one in the table is that one, as the table holds no chain twice
+    // a chain equal to one in the table is that one
     let mut position = Vec::with_capacity(from.chains.len());
     for c in &from.chains {
         let mut c = c.clone();
