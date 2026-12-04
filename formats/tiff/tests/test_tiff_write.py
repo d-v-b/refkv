@@ -136,6 +136,16 @@ def test_head_takes_any_buffer():
     assert head([[(258, 3, 2, cast("bytes", memoryview(value)))]], "<") == head([[(258, 3, 2, value.tobytes())]], "<")
 
 
+def test_head_rejects_a_tag_that_is_no_integer():
+    with pytest.raises(ValueError, match="not an integer"):  # before entries are sorted by tag
+        head([[(cast("int", None), 3, 1, b"\1\0"), (257, 3, 1, b"\1\0")]], "<")
+
+
+def test_head_rejects_a_value_of_objects():
+    with pytest.raises(ValueError, match="a value of objects"):
+        head([[(65000, 7, 8, cast("bytes", np.array([object()], dtype=object)))]], "<")
+
+
 def test_head_rejects_a_count_that_is_no_integer():
     with pytest.raises(ValueError, match="not an integer"):
         head([[(256, 3, cast("int", 1.0), b"\1\0")]], "<")
