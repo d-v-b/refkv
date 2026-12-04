@@ -5,7 +5,9 @@ where it is documented in depth. A name that is not here is private, whatever it
 may change in any release. So is a module this page has no section for: its `__all__`, if it has
 one, lists what refkv's own modules import from it. Each module here has an `__all__` that lists
 exactly the names its section lists: [python/tests/test_public_api.py](../python/tests/test_public_api.py)
-reads this page, checks both ways, and imports every name.
+reads this page, checks both ways, and imports every name. The names of
+`refkv.experimental_virtualizarr` are public but experimental: they can change in any release,
+with no deprecation period.
 
 A bullet that names a module followed by `.*` stands for every name of that module's `__all__`, and
 `<m>` in a module's name stands for the package of each format under `refkv.formats` that has
@@ -179,7 +181,7 @@ Reference stores read through zarr-python, with the `zarr` extra ([virtual-datas
 
 ## `refkv.experimental_virtualizarr`
 
-Experimental: its names, signatures and output can change in any release, with no deprecation period. refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
+refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)). Experimental: its names, signatures and output can change in any release, with no deprecation period.
 
 - `RefkvParser`: a VirtualiZarr parser that zarrifies a file ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 - `manifest_store`: a reference store's hierarchy as a VirtualiZarr `ManifestStore` ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).

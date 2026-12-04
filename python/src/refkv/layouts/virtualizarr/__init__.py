@@ -56,8 +56,7 @@ class VirtualiZarr:
         (`"text"`), which strict JSON readers parse."""
         unknown = sorted(set(given) - {"nonfinite"})
         if unknown:
-            raise ValueError(f"unknown options {unknown}: refkv.experimental-virtualizarr takes nonfinite "
-                             "(token or text)")
+            raise ValueError(f"unknown options {unknown}: {self.name} takes nonfinite (token or text)")
         nonfinite = given.get("nonfinite", "token")
         if nonfinite not in ("token", "text"):
             raise ValueError(f"nonfinite is token or text, not {nonfinite!r}")
@@ -70,5 +69,5 @@ class VirtualiZarr:
         [parsed] = inputs
         writer = writers().get(parsed.profile)
         if writer is None:
-            raise ValueError(f"refkv.experimental-virtualizarr presents no {parsed.profile} input")
+            raise ValueError(f"{self.name} presents no {parsed.profile} input")
         return writer(parsed, options["nonfinite"] == "token")
