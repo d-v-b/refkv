@@ -347,6 +347,18 @@ def test_every_image_reads_as_pydicom_and_imagecodecs_read_it(path, tmp_path):
     np.testing.assert_array_equal(got, want)
 
 
+def test_a_frame_that_is_a_jp2_file_is_read_unchecked(tmp_path):
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: pydicom's
+    file of GDCM's, whose frame is a JP2 file, which the standard does not allow, is read as before,
+    its SIZ unchecked, and its array is the image imagecodecs decodes, of pydicom's data type."""
+    path = pydicom_file("GDCMJ2K_TextGBR.dcm")
+    _, root, _ = zarrified(path, tmp_path, "dicom")
+    got = ndarray(root.get_array("0")[...])
+    want = pydicom_image(pydicom.dcmread(path))
+    assert (got.dtype, got.shape) == (want.dtype, want.shape)
+    np.testing.assert_array_equal(got, want)
+
+
 def infinite_window(ds: pydicom.Dataset) -> None:
     """A VOI window that overflows when it is mapped back through the rescale."""
     ds.WindowCenter = ds.WindowWidth = "1e300"
@@ -355,7 +367,9 @@ def infinite_window(ds: pydicom.Dataset) -> None:
 
 def many_fragments(ds: pydicom.Dataset) -> None:
     """One frame in more fragments than a chunk's reference holds."""
-    ds.PixelData = encapsulate([bytes(20_000)], fragments_per_frame=10_000, has_bot=False)
+    # a JPEG 2000 codestream's SOC and SIZ, of one unsigned component of 16 bits, which the parser reads
+    siz = b"\xff\x4f\xff\x51\x00\x29" + bytes(34) + b"\x00\x01\x0f\x01\x01\x00"
+    ds.PixelData = encapsulate([siz + bytes(20_000 - len(siz))], fragments_per_frame=10_000, has_bot=False)
     ds["PixelData"].VR = "OB"
     ds.file_meta.TransferSyntaxUID = JPEG2000Lossless
 

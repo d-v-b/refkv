@@ -82,9 +82,49 @@
       "message": "High Bit 3 is not Bits Stored - 1"
     },
     {
+      "test": "dicom_reject_htj2k_signed_stream",
+      "input": "dicom_reject_htj2k_signed_stream.dcm",
+      "message": "frame 0 is signed for Pixel Representation 0"
+    },
+    {
       "test": "dicom_reject_increment_length",
       "input": "dicom_reject_increment_length.dcm",
       "message": "(0028,0009) has a length that is not a multiple of 4"
+    },
+    {
+      "test": "dicom_reject_j2k_components",
+      "input": "dicom_reject_j2k_components.dcm",
+      "message": "frame 0 has 3 components for Samples per Pixel 1"
+    },
+    {
+      "test": "dicom_reject_j2k_mixed_signs",
+      "input": "dicom_reject_j2k_mixed_signs.dcm",
+      "message": "frame 0 has components of both signs"
+    },
+    {
+      "test": "dicom_reject_j2k_not_codestream",
+      "input": "dicom_reject_j2k_not_codestream.dcm",
+      "message": "frame 0 is not a JPEG 2000 codestream (SOC, then SIZ)"
+    },
+    {
+      "test": "dicom_reject_j2k_precision",
+      "input": "dicom_reject_j2k_precision.dcm",
+      "message": "frame 0 has a precision of 16 bits for Bits Allocated 8"
+    },
+    {
+      "test": "dicom_reject_j2k_signed_stream",
+      "input": "dicom_reject_j2k_signed_stream.dcm",
+      "message": "frame 0 is signed for Pixel Representation 0"
+    },
+    {
+      "test": "dicom_reject_j2k_unsigned_component_signed_pixels",
+      "input": "dicom_reject_j2k_unsigned_component_signed_pixels.dcm",
+      "message": "frame 0 is unsigned, of 12 bits, for signed pixels of Bits Allocated 16"
+    },
+    {
+      "test": "dicom_reject_j2k_unsigned_stream_signed_pixels",
+      "input": "dicom_reject_j2k_unsigned_stream_signed_pixels.dcm",
+      "message": "frame 0 is unsigned, of 12 bits, for signed pixels of Bits Allocated 16"
     },
     {
       "test": "dicom_reject_j2k_ybr_422_not_subsampled",

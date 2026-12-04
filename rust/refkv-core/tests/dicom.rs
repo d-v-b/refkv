@@ -42,6 +42,15 @@ fn short(g: u16, e: u16, vr: &[u8; 2], v: &[u8]) -> Vec<u8> {
     b
 }
 
+/// A JPEG 2000 codestream's SOC and SIZ (ISO/IEC 15444-1 A.5.1), of one unsigned component of 8
+/// bits, which the profile reads of each frame.
+fn siz() -> Vec<u8> {
+    let mut b = vec![0xFF, 0x4F, 0xFF, 0x51, 0, 41];
+    b.extend([0u8; 34]);
+    b.extend([0, 1, 7, 1, 1]);
+    b
+}
+
 #[test]
 fn a_long_fragment_chain_is_walked_to_its_end() {
     // 600 frames of 70,000 bytes, without an offset table: each fragment's item header is
@@ -58,7 +67,8 @@ fn a_long_fragment_chain_is_walked_to_its_end() {
     for _ in 0..n {
         body.extend_from_slice(&[0xFE, 0xFF, 0x00, 0xE0]);
         body.extend_from_slice(&70_000u32.to_le_bytes());
-        body.extend(std::iter::repeat_n(0u8, 70_000));
+        body.extend(siz());
+        body.extend(std::iter::repeat_n(0u8, 70_000 - siz().len()));
     }
     body.extend_from_slice(&[0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0]);
     let data = dicom("1.2.840.10008.1.2.4.90", &body);
@@ -96,8 +106,12 @@ fn a_file_whose_frame_has_too_many_fragments_is_read_and_refkvs_output_refuses_i
     body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
     body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]);
     body.extend_from_slice(&[0xFE, 0xFF, 0x00, 0xE0, 0, 0, 0, 0]);
-    for _ in 0..10_000 {
-        body.extend_from_slice(&[0xFE, 0xFF, 0x00, 0xE0, 2, 0, 0, 0, 1, 2]);
+    // the frame's stream, two bytes a fragment, starts with SIZ
+    let mut stream = siz();
+    stream.resize(20_000, 1);
+    for pair in stream.chunks(2) {
+        body.extend_from_slice(&[0xFE, 0xFF, 0x00, 0xE0, 2, 0, 0, 0]);
+        body.extend_from_slice(pair);
     }
     body.extend_from_slice(&[0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0]);
     read_and_refused(&dicom("1.2.840.10008.1.2.4.90", &body), "frame 0's reference payload exceeds 65519 bytes");
