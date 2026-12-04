@@ -78,9 +78,10 @@ dev = [
     "gribberish>=1.3.0",
 ]
 # the parser VirtualiZarr documents for TIFF, for the parity harness alone, in an environment of its
-# own (`just virtualizarr-parity`): virtual-tiff registers zarr codecs under imagecodecs-zarr's names
-# (imagecodecs_jpeg, ...), and zarr, given two, takes the last registered, so beside it an archive
-# that names an imagecodecs codec (TIFF, CZI, NDPI, ...) decodes with virtual-tiff's class of it
+# own (`just virtualizarr-parity`): virtual-tiff registers zarr codecs under 13 of imagecodecs-zarr's
+# names (imagecodecs_jpeg, imagecodecs_lzw, ...), and zarr, given two, takes whichever it loaded last,
+# so beside it an archive that names one of them (TIFF, CZI, NDPI, ...) may decode with virtual-tiff's
+# class of it
 tiff-parity = ["virtual-tiff>=0.5.0"]
 # the comparison with kerchunk and Icechunk (design/comparison, design/experiments)
 bench = [
@@ -98,7 +99,7 @@ docs = [
 [tool.uv]
 # the root is a workspace, not a package: nothing to build here
 package = false
-# `uv sync` and `uv run` install every group but tiff-parity, in CI too
+# `uv sync` and `uv run` install every group but tiff-parity, in CI too; `just virtualizarr-parity` adds it
 default-groups = ["dev", "bench", "docs"]
 # imagecodecs 2026.11.11 changes what czifile reads in the CZI comparison (formats/czi/tests/test_czi_stored.py);
 # the free-threaded job does not use uv.lock and took it. Lift this once the comparison is updated for it.
