@@ -4241,6 +4241,45 @@ mod tests {
         })
         .contains("in an object marked undescribed"));
     }
+
+    /// A grafted file's arrays and rows follow those already joined, renumbered and moved, and
+    /// each of its chains is found in the table by its value, a new one appended: a second file
+    /// whose chains equal the first's adds none, and the table holds no chain twice.
+    #[test]
+    fn joining_a_grafted_file_finds_its_chains_by_value() {
+        let jpeg = vec![codec("jpeg", &[])];
+        let at_source = |offset: u64| vec![codec("source", &[("parameters", Param::Source(Place::Extent { object: None, offset, length: 4 }))])];
+        let array = |chains: Vec<u32>| StoredArray { chains, ..valid().arrays[1].clone() };
+        let mut map = ChunkMap::default();
+        map.push(Row { array: 0, element: Some(4), ..Row::default() }).unwrap();
+        map.push(Row { array: 1, ranges: Some(vec![(None, 10, 4), (Some("beside.bin".into()), 0, 4)]), chain: Some(1), ..Row::default() }).unwrap();
+        // the file's table: jpeg, a source whose parameters are 4 of its bytes, and the empty chain
+        let file = Stored { arrays: vec![array(vec![0]), array(vec![1, 2])], chains: vec![jpeg.clone(), at_source(0), vec![]], map, ..Stored::default() };
+        // the parser's own: the empty chain and jpeg
+        let mut into = Stored { arrays: vec![array(vec![1])], chains: vec![vec![], jpeg.clone()], ..Stored::default() };
+        join_grafted(&mut into, &file, &|e| e + 100, 7).unwrap();
+        assert_eq!(into.chains, vec![vec![], jpeg.clone(), at_source(7)]);
+        let chains = |arrays: &[StoredArray]| arrays.iter().map(|a| a.chains.clone()).collect::<Vec<_>>();
+        assert_eq!(chains(&into.arrays), vec![vec![1], vec![1], vec![2, 0]]);
+        assert_eq!(into.arrays[1].element, 104);
+        assert_eq!(into.arrays[1].declarations, vec![Place::Extent { object: None, offset: 7, length: 8 }]);
+        assert_eq!((into.map.array.clone(), into.map.element.clone(), into.map.chain.clone()), (vec![1, 2], vec![Some(104), None], vec![None, Some(1)]));
+        let r = into.map.ranges_of(1).unwrap();
+        assert_eq!((into.map.range_offset[r.clone()].to_vec(), into.map.range_object[r].iter().map(Option::is_some).collect::<Vec<_>>()), (vec![17, 0], vec![false, true]));
+        // a second file at the same offset: every chain is in the table; at another, its source is new
+        join_grafted(&mut into, &file, &|e| e + 200, 7).unwrap();
+        assert_eq!((into.chains.len(), chains(&into.arrays[3..])), (3, vec![vec![1], vec![2, 0]]));
+        join_grafted(&mut into, &file, &|e| e + 300, 50).unwrap();
+        assert_eq!(into.chains, vec![vec![], jpeg, at_source(7), at_source(50)]);
+        assert_eq!((chains(&into.arrays[5..]), into.map.array.clone()), (vec![vec![1], vec![3, 0]], vec![1, 2, 3, 4, 5, 6]));
+    }
+
+    #[test]
+    fn joining_refuses_a_grafted_array_naming_a_chain_its_table_has_not() {
+        let file = Stored { arrays: vec![StoredArray { chains: vec![1], ..valid().arrays[1].clone() }], chains: vec![vec![]], ..Stored::default() };
+        let mut into = Stored::default();
+        assert_eq!(join_grafted(&mut into, &file, &|e| e, 0).unwrap_err(), Error::internal("a grafted stored array names chain 1, which its table has not"));
+    }
 }
 
 /// What a description's place names once its IR is grafted into another (`Ir::graft_file`): an
@@ -4255,25 +4294,28 @@ fn moved_place(p: &mut Place, at: &dyn Fn(u32) -> u32, shift: u64) {
 
 /// The descriptions, chains and rows of a file IR's stored arrays `from`, after those of `into`
 /// (a parser's own, not yet described), as `Ir::graft_file` grafted the IR: elements renumbered
-/// by `at`, ranges of the source moved `shift` bytes on, and chains after `into`'s (spec/stored-array.md
-/// §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
-/// channels are its MP4 files' arrays). The chains are pushed, not numbered through [`Stored::chain`]:
-/// `into` is not numbered through it after (a chain equal to one before would be numbered otherwise).
-/// A file marked `undescribed` has no descriptions, chains or rows (spec/stored-array.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>), so it adds none, and
-/// `into` takes no mark of it: a file IR's mark is of the whole source, and the file's bytes are
-/// `into`'s to describe (an H5J channel's, its dataset's).
+/// by `at`, ranges of the source moved `shift` bytes on, and each chain looked up in `into`'s table
+/// by its JSON text, a new one appended (spec/stored-array.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
+/// channels are its MP4 files' arrays), through [`Stored::chain`], as a parser numbers its own.
+/// `at` is one to one on a checked file's elements (`Ir::graft_file`'s ids), so the file's chains,
+/// distinct in its table, stay distinct, and each array names each of its chains once. A file
+/// marked `undescribed` has no descriptions, chains or rows (spec/stored-array.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>), so it adds none,
+/// and `into` takes no mark of it: a file IR's mark is of the whole source, and the file's bytes
+/// are `into`'s to describe (an H5J channel's, its dataset's).
 pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
-    let Stored { arrays, chains, map, .. } = into;
-    let chain_base = chains.len() as u32;
-    let array_base = arrays.len() as u32;
+    // a chain equal to one in the table is that one
+    let mut position = Vec::with_capacity(from.chains.len());
     for c in &from.chains {
         let mut c = c.clone();
         for p in c.iter_mut().flat_map(|x| x.parameters.values_mut().filter_map(Param::places)) {
             moved_place(p, at, shift);
         }
-        chains.push(c);
+        position.push(into.chain(c));
     }
+    let Stored { arrays, map, .. } = into;
+    let array_base = arrays.len() as u32;
     for a in &from.arrays {
         let mut a = a.clone();
         a.element = at(a.element);
@@ -4281,7 +4323,7 @@ pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, s
             moved_place(p, at, shift);
         }
         for c in a.chains.iter_mut() {
-            *c += chain_base;
+            *c = *position.get(*c as usize).ok_or_else(|| Error::internal(format!("a grafted stored array names chain {c}, which its table has not")))?;
         }
         arrays.push(a);
     }
