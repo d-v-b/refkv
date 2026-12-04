@@ -534,6 +534,22 @@ does not read. <code class="docutils literal notranslate"><span class="pre">axes
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is eight times the datatype’s size, the bytes of one stored element (for a
 variable-length type, of its heap reference); absent where the datatype does not read or its
 size is 0, and for a dataset the parser did not read whose datatype message is shared.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="../../spec/stored-array.html#the-stored-type"><span class="std std-ref">stored-array.md §2.6</span></a>) is
+the type of the datatype the first declaration holds, where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: an integer
+or bitfield of all its bits, an <code class="docutils literal notranslate"><span class="pre">int</span></code> (a bitfield unsigned); an IEEE float, a <code class="docutils literal notranslate"><span class="pre">float</span></code>; an
+opaque type, <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; a fixed-length string, a <code class="docutils literal notranslate"><span class="pre">string</span></code> over <code class="docutils literal notranslate"><span class="pre">bytes</span></code> of its character set
+(<code class="docutils literal notranslate"><span class="pre">ascii</span></code> or <code class="docutils literal notranslate"><span class="pre">utf8</span></code>) and padding (<code class="docutils literal notranslate"><span class="pre">null_terminated</span></code>, <code class="docutils literal notranslate"><span class="pre">null_padded</span></code> or <code class="docutils literal notranslate"><span class="pre">space_padded</span></code>); an
+enumeration of a 1-byte integer whose members are exactly <code class="docutils literal notranslate"><span class="pre">FALSE</span> <span class="pre">=</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">TRUE</span> <span class="pre">=</span> <span class="pre">1</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">bool</span></code>; another enumeration of an integer of at most 8 bytes, an <code class="docutils literal notranslate"><span class="pre">enum</span></code> of its members’ names
+(one not UTF-8 read as Latin-1) and values, or that integer where two names read alike; a
+compound, a <code class="docutils literal notranslate"><span class="pre">struct</span></code> of its members in the order the datatype lists them; an array, an
+<code class="docutils literal notranslate"><span class="pre">array</span></code>. A dataset has none where its datatype, or a part of it, is of another kind (a time, a
+reference, a variable-length type, a float not IEEE’s), is an integer or bitfield of fewer bits
+than its bytes’, or has a compound member’s name that is not UTF-8, two compound members of one
+name, a padding or character set the format reserves, or parts whose sizes disagree with the
+datatype’s. The type is the datatype’s declaration where h5py reads more into it: h5py’s
+datetimes (an opaque type it tags <code class="docutils literal notranslate"><span class="pre">NUMPY:&lt;M8…</span></code>) are <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, its booleans wider than a byte an
+<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>.</p></li>
 <li><p><strong>A chunked dataset</strong> whose chunk index and filter pipeline the parser read has the grid of its
 chunk shape, <code class="docutils literal notranslate"><span class="pre">Each</span></code> on every axis, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, and one chain: its filter pipeline’s codecs
 (<a class="reference internal" href="../../spec/stored-array.html#the-list"><span class="std std-ref">stored-array.md §3.2</span></a>), in the pipeline’s order. A filter the list has no name for, or whose

@@ -526,7 +526,9 @@ type. This document is not a convention: nothing it specifies is written in an o
 two differ, this document governs.
 Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).
 Changed 2026-12-03: a description gives what its elements are, in the IR’s own types
-(<a class="reference internal" href="#the-stored-type">§2.6</a>); an output’s data types stay its projection’s.</p>
+(<a class="reference internal" href="#the-stored-type">§2.6</a>); an output’s data types stay its projection’s.
+Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
+zero or by spaces, and booleans over a signed byte (<a class="reference internal" href="#the-stored-type">§2.6</a>).</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.</p>
 <section id="stored-arrays">
@@ -770,7 +772,7 @@ as Arrow lays a logical type over a physical one. A projection maps it to its ou
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bool</span></code></p></td>
 <td><p>none</p></td>
-<td><p>an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of 8 bits</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">int</span></code> of 8 bits</p></td>
 <td><p>false where 0, else true</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">complex</span></code></p></td>
@@ -779,16 +781,21 @@ as Arrow lays a logical type over a physical one. A projection maps it to its ou
 <td><p>a complex number: its real part, then its imaginary part</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">string</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code>: null or <code class="docutils literal notranslate"><span class="pre">&quot;utf32&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">end</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;null_padded&quot;</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes</span></code> (<code class="docutils literal notranslate"><span class="pre">encoding</span></code> null), or an <code class="docutils literal notranslate"><span class="pre">array</span></code> of one axis of unsigned 32-bit <code class="docutils literal notranslate"><span class="pre">int</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;utf32&quot;</span></code>)</p></td>
-<td><p>a string of a fixed width, its characters ended by the first zero or the width</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code>: null (none the source declares), <code class="docutils literal notranslate"><span class="pre">&quot;ascii&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;utf8&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;utf32&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">end</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;null_padded&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;null_terminated&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;space_padded&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bytes</span></code> (<code class="docutils literal notranslate"><span class="pre">encoding</span></code> null, <code class="docutils literal notranslate"><span class="pre">&quot;ascii&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;utf8&quot;</span></code>), or an <code class="docutils literal notranslate"><span class="pre">array</span></code> of one axis of unsigned 32-bit <code class="docutils literal notranslate"><span class="pre">int</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;utf32&quot;</span></code>)</p></td>
+<td><p>a string of a fixed width: its characters, then zeros to the width (<code class="docutils literal notranslate"><span class="pre">&quot;null_padded&quot;</span></code>), a zero unless they fill it, after which the bytes are not the string’s (<code class="docutils literal notranslate"><span class="pre">&quot;null_terminated&quot;</span></code>), or spaces to the width, which are not the string’s (<code class="docutils literal notranslate"><span class="pre">&quot;space_padded&quot;</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">instant</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">enum</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">members</span></code>, each <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">…,</span> <span class="pre">&quot;value&quot;:</span> <span class="pre">v}</span></code>, their names unique</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">int</span></code> of at most 64 bits, each <code class="docutils literal notranslate"><span class="pre">v</span></code> of its range</p></td>
+<td><p>one of named values; a value no member names is still the integer’s</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">instant</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">unit</span></code>; <code class="docutils literal notranslate"><span class="pre">count</span></code>, at least 1</p></td>
 <td><p>a signed <code class="docutils literal notranslate"><span class="pre">int</span></code> of 64 bits</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">count</span></code> × <code class="docutils literal notranslate"><span class="pre">unit</span></code> from 1970-01-01T00:00:00 UTC, the integer’s least value none</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">duration</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">duration</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">unit</span></code>; <code class="docutils literal notranslate"><span class="pre">count</span></code>, at least 1</p></td>
 <td><p>a signed <code class="docutils literal notranslate"><span class="pre">int</span></code> of 64 bits</p></td>
 <td><p>a length of <code class="docutils literal notranslate"><span class="pre">count</span></code> × <code class="docutils literal notranslate"><span class="pre">unit</span></code>, the integer’s least value none</p></td>
@@ -1321,8 +1328,9 @@ that many, or a place of that length (a range’s or an extent’s length, else 
 <li><p><strong>The stored type.</strong> Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, which is then set. An <code class="docutils literal notranslate"><span class="pre">int</span></code> has at least one
 bit, and a byte order exactly when it has more than 8 of whole bytes; a <code class="docutils literal notranslate"><span class="pre">struct</span></code>’s members have
 unique names and end within its size; an <code class="docutils literal notranslate"><span class="pre">array</span></code> has at least one axis; a logical type is over a
-storage its row of <a class="reference internal" href="#the-stored-type">§2.6</a> allows, and an <code class="docutils literal notranslate"><span class="pre">instant</span></code>’s or a <code class="docutils literal notranslate"><span class="pre">duration</span></code>’s unit
-is one of those listed there; and every type it is made of is so too.</p></li>
+storage its row of <a class="reference internal" href="#the-stored-type">§2.6</a> allows, an <code class="docutils literal notranslate"><span class="pre">instant</span></code>’s or a <code class="docutils literal notranslate"><span class="pre">duration</span></code>’s unit
+is one of those listed there, and an <code class="docutils literal notranslate"><span class="pre">enum</span></code>’s members have unique names and values in its
+integer’s range; and every type it is made of is so too.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">unit_parameters</span></code>.</strong> None is listed twice. Each names a chain of the description, a codec of
 that chain that appears once there, a parameter the codec’s entry allows as a column, and no
 parameter the codec gives itself.</p></li>
@@ -2012,6 +2020,22 @@ does not read. <code class="docutils literal notranslate"><span class="pre">axes
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is eight times the datatype’s size, the bytes of one stored element (for a
 variable-length type, of its heap reference); absent where the datatype does not read or its
 size is 0, and for a dataset the parser did not read whose datatype message is shared.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
+the type of the datatype the first declaration holds, where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: an integer
+or bitfield of all its bits, an <code class="docutils literal notranslate"><span class="pre">int</span></code> (a bitfield unsigned); an IEEE float, a <code class="docutils literal notranslate"><span class="pre">float</span></code>; an
+opaque type, <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; a fixed-length string, a <code class="docutils literal notranslate"><span class="pre">string</span></code> over <code class="docutils literal notranslate"><span class="pre">bytes</span></code> of its character set
+(<code class="docutils literal notranslate"><span class="pre">ascii</span></code> or <code class="docutils literal notranslate"><span class="pre">utf8</span></code>) and padding (<code class="docutils literal notranslate"><span class="pre">null_terminated</span></code>, <code class="docutils literal notranslate"><span class="pre">null_padded</span></code> or <code class="docutils literal notranslate"><span class="pre">space_padded</span></code>); an
+enumeration of a 1-byte integer whose members are exactly <code class="docutils literal notranslate"><span class="pre">FALSE</span> <span class="pre">=</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">TRUE</span> <span class="pre">=</span> <span class="pre">1</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">bool</span></code>; another enumeration of an integer of at most 8 bytes, an <code class="docutils literal notranslate"><span class="pre">enum</span></code> of its members’ names
+(one not UTF-8 read as Latin-1) and values, or that integer where two names read alike; a
+compound, a <code class="docutils literal notranslate"><span class="pre">struct</span></code> of its members in the order the datatype lists them; an array, an
+<code class="docutils literal notranslate"><span class="pre">array</span></code>. A dataset has none where its datatype, or a part of it, is of another kind (a time, a
+reference, a variable-length type, a float not IEEE’s), is an integer or bitfield of fewer bits
+than its bytes’, or has a compound member’s name that is not UTF-8, two compound members of one
+name, a padding or character set the format reserves, or parts whose sizes disagree with the
+datatype’s. The type is the datatype’s declaration where h5py reads more into it: h5py’s
+datetimes (an opaque type it tags <code class="docutils literal notranslate"><span class="pre">NUMPY:&lt;M8…</span></code>) are <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, its booleans wider than a byte an
+<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>.</p></li>
 <li><p><strong>A chunked dataset</strong> whose chunk index and filter pipeline the parser read has the grid of its
 chunk shape, <code class="docutils literal notranslate"><span class="pre">Each</span></code> on every axis, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, and one chain: its filter pipeline’s codecs
 (<a class="reference internal" href="#the-list">stored-array.md §3.2</a>), in the pipeline’s order. A filter the list has no name for, or whose
