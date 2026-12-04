@@ -12,7 +12,7 @@
 //! the fragments' item headers, those the Basic Offset Table predicts in one batch; then the
 //! frames' first two bytes for a JPEG with three samples, or a lossless JPEG frame's markers
 //! up to its first SOS, from its first 512 bytes, as a JPEG-LS frame's are, or an RLE frame's
-//! header, or a JPEG 2000 frame's SIZ for YBR_FULL_422; (4) the scan of the elements after
+//! header, or a JPEG 2000 or HTJ2K frame's SIZ; (4) the scan of the elements after
 //! Pixel Data; then the root's source metadata (`json.rs`) and the IR are built from what
 //! was read.
 
@@ -32,6 +32,7 @@ use crate::infra::text::{is_decimal, latin1};
 use description::{Attributes, Description, Elements, Eot, Nested, PixelData, Span, Structure};
 use elements::*;
 use json::{dictionary_vr, is_integer, is_text, numeric, Pixel, Translator, EOT_TAGS, MAX_TEXT, PADDING};
+use crate::stored_type::{Order, StoredType};
 use serde_json::{json, Value as J};
 use std::collections::{HashMap, HashSet};
 
@@ -275,6 +276,21 @@ pub struct Palette {
     pub tables: [u64; 3],
     /// the red, green and blue tables' elements
     pub els: [El; 3],
+}
+
+/// The stored type of a sample of `bits` bits, Bits Allocated (formats/dicom/stored-arrays.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/stored-arrays.md>): an integer, signed
+/// where Pixel Representation is 1, in the byte order `order` where it has more than 8 bits. None
+/// for a size the profile does not read, and for a signed sample of 1 bit, which it does not read
+/// either: of Bits Allocated 1, Pixel Representation must be 0 (formats/dicom/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>).
+pub fn sample_type(bits: u64, signed: bool, order: Order) -> Option<StoredType> {
+    match (bits, signed) {
+        (1, true) => None,
+        (1 | 8, _) => Some(StoredType::Int { bits, signed, order: None }),
+        (16 | 32, _) => Some(StoredType::Int { bits, signed, order: Some(order) }),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1010,7 +1026,9 @@ impl Dicom {
             "jpeg2k" if img.photometric == "YBR_FULL_422" => {
                 let subsampled = frames.first().map_or(Ok(false), |f| half_width_chroma(&self.b, f))?;
                 check(self.rules, "ybr_422_frame", &mut rules::env([("subsampled", flag(subsampled))]))?;
+                self.j2k_check(img, &frames)?;
             }
+            "jpeg2k" | "htj2k" => self.j2k_check(img, &frames)?,
             _ => {}
         }
         Ok(())
@@ -1042,6 +1060,45 @@ impl Dicom {
                 ("first", num(word(4) as f64)),
             ]);
             check(self.rules, "rle_frame", &mut env)?;
+        }
+        Ok(())
+    }
+
+    /// Each JPEG 2000 or HTJ2K frame's SIZ, as far as the components of a pixel, read for every
+    /// frame at once: its components' sign and precision against the attributes. A frame that is a
+    /// JP2 file is not checked.
+    fn j2k_check(&mut self, img: &Image, frames: &[Vec<(u64, u64)>]) -> R<()> {
+        let mut heads = Vec::with_capacity(frames.len());
+        let mut want = Vec::new();
+        for ranges in frames {
+            match j2k_head(&self.b, ranges, img.spp) {
+                Ok(h) => heads.push(h),
+                Err(Fail::Miss(o, n)) => want.push((o, n)),
+                Err(e) => return Err(e),
+            }
+        }
+        if let Some(&(o, m)) = want.first() {
+            self.want = want;
+            return Err(Fail::Miss(o, m));
+        }
+        for (f, h) in heads.iter().enumerate() {
+            let k = h.unwrap_or_default();
+            if k.jp2 {
+                continue;
+            }
+            let mut env = rules::env([
+                ("f", num(f as f64)),
+                ("header", flag(h.is_some())),
+                ("components", num(k.components as f64)),
+                ("precision", num(k.precision as f64)),
+                ("least", num(k.least as f64)),
+                ("stream_signed", flag(k.signed)),
+                ("mixed", flag(k.mixed)),
+                ("spp", num(img.spp as f64)),
+                ("bits_allocated", num(img.bits_allocated as f64)),
+                ("signed", flag(img.signed)),
+            ]);
+            check(self.rules, "j2k_frame", &mut env)?;
         }
         Ok(())
     }
@@ -1197,6 +1254,49 @@ fn palette_tables(v: &Vals, bits_allocated: u64) -> R<Option<Palette>> {
 fn half_width_chroma(b: &Bytes, ranges: &[(u64, u64)]) -> R<bool> {
     let Some(h) = Stream::new(b, ranges).get(0, 51)? else { return Ok(false) };
     Ok(h[..4] == [0xFF, 0x4F, 0xFF, 0x51] && h[40..42] == [0, 3] && h[43..45] == [1, 1] && h[46..48] == [2, 1] && h[49..51] == [2, 1])
+}
+
+/// What a JPEG 2000 codestream's SIZ says of its first components: their number (`Csiz`), the
+/// greatest and the least precision of those of a pixel, and whether one of them is signed, and
+/// whether their signs differ; or that the frame is a JP2 file, whose SIZ is not read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct J2kHead {
+    jp2: bool,
+    components: u64,
+    precision: u64,
+    least: u64,
+    signed: bool,
+    mixed: bool,
+}
+
+/// A JP2 file's signature box (ISO/IEC 15444-1 I.5.1), its first 12 bytes.
+const JP2_SIGNATURE: [u8; 12] = [0, 0, 0, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
+
+/// A JPEG 2000 frame's head: a JP2 file where its stream starts with the signature box, or else
+/// the SIZ of the codestream its first `42 + 3 * spp` bytes start, of its first `spp` components
+/// (ISO/IEC 15444-1 A.5.1: `Ssiz`, a component's sign in its high bit and its precision less one
+/// in the others); None where it starts neither, or its stream ends before those bytes.
+fn j2k_head(b: &Bytes, ranges: &[(u64, u64)], spp: u64) -> R<Option<J2kHead>> {
+    let s = Stream::new(b, ranges);
+    let jp2 = Some(J2kHead { jp2: true, ..J2kHead::default() });
+    // a stream that ends before the SIZ's bytes was held to its end, its first 12 among them
+    let Some(h) = s.get(0, 42 + 3 * spp)? else { return Ok(s.get(0, 12)?.filter(|h| h[..] == JP2_SIGNATURE).and(jp2)) };
+    if h[..12] == JP2_SIGNATURE {
+        return Ok(jp2);
+    }
+    if h[..4] != [0xFF, 0x4F, 0xFF, 0x51] {
+        return Ok(None);
+    }
+    let ssiz: Vec<u8> = (0..spp as usize).map(|i| h[42 + 3 * i]).collect();
+    let precisions = || ssiz.iter().map(|s| (s & 0x7F) as u64 + 1);
+    Ok(Some(J2kHead {
+        jp2: false,
+        components: u16::from_be_bytes([h[40], h[41]]) as u64,
+        precision: precisions().max().unwrap_or(0),
+        least: precisions().min().unwrap_or(0),
+        signed: ssiz.iter().any(|s| s & 0x80 != 0),
+        mixed: ssiz.iter().any(|s| s & 0x80 != ssiz[0] & 0x80),
+    }))
 }
 
 /// A frame's stream, which runs through its ranges in order.
@@ -1732,6 +1832,27 @@ impl crate::formats::File for Profile {
 mod tests {
     use super::*;
 
+    /// A sample is an integer of Bits Allocated, signed as Pixel Representation says, with a byte
+    /// order of more than 8 bits.
+    #[test]
+    fn a_sample_is_an_integer_of_bits_allocated() {
+        let int = |bits, signed, order| Some(StoredType::Int { bits, signed, order });
+        assert_eq!(sample_type(1, false, Order::Big), int(1, false, None));
+        assert_eq!(sample_type(8, true, Order::Big), int(8, true, None));
+        assert_eq!(sample_type(16, false, Order::Big), int(16, false, Some(Order::Big)));
+        assert_eq!(sample_type(32, true, Order::Little), int(32, true, Some(Order::Little)));
+    }
+
+    #[test]
+    fn a_sample_of_a_size_the_profile_does_not_read_has_no_type() {
+        assert_eq!([0, 12, 24, 64].map(|bits| sample_type(bits, false, Order::Little)), [None, None, None, None]);
+    }
+
+    #[test]
+    fn a_signed_sample_of_1_bit_has_no_type() {
+        assert_eq!(sample_type(1, true, Order::Little), None);
+    }
+
     /// A stream in three ranges reads the same within a range, across them and to its end.
     #[test]
     fn a_stream_runs_through_its_ranges() {
@@ -1758,5 +1879,50 @@ mod tests {
         let mut b = Bytes::new(20);
         b.feed(0, (0..5).collect());
         assert_eq!(Stream::new(&b, &[(2, 3), (10, 4)]).get(2, 3), Err(Fail::Miss(10, 2)));
+    }
+
+    /// `stream`'s head, one range, all of it held, of `spp` components.
+    fn head_of(stream: Vec<u8>, spp: u64) -> R<Option<J2kHead>> {
+        let n = stream.len() as u64;
+        let mut b = Bytes::new(n);
+        b.feed(0, stream);
+        j2k_head(&b, &[(0, n)], spp)
+    }
+
+    /// A codestream's SIZ of `ssiz`, `Csiz` their number.
+    fn siz(ssiz: &[u8]) -> Vec<u8> {
+        let mut h = vec![0xFF, 0x4F, 0xFF, 0x51];
+        h.resize(40, 0);
+        h.extend((ssiz.len() as u16).to_be_bytes());
+        h.extend(ssiz.iter().flat_map(|&s| [s, 1, 1]));
+        h
+    }
+
+    /// A codestream's SIZ gives its components' number, precisions and signs; a JP2 file is only
+    /// that.
+    #[test]
+    fn a_frames_head_is_its_codestreams_siz_or_a_jp2_file() {
+        let head = |jp2, components, precision, least, signed, mixed| J2kHead { jp2, components, precision, least, signed, mixed };
+        for (stream, spp, want) in [
+            (siz(&[7]), 1, head(false, 1, 8, 8, false, false)),
+            (siz(&[0x8F]), 1, head(false, 1, 16, 16, true, false)),
+            (siz(&[15, 11, 11]), 3, head(false, 3, 16, 12, false, false)),
+            (siz(&[7, 0x87, 7]), 3, head(false, 3, 8, 8, true, true)),
+            (siz(&[7, 7, 7, 7]), 3, head(false, 4, 8, 8, false, false)),
+            ([&JP2_SIGNATURE[..], &[0; 33]].concat(), 1, head(true, 0, 0, 0, false, false)),
+            (JP2_SIGNATURE.to_vec(), 3, head(true, 0, 0, 0, false, false)),
+        ] {
+            assert_eq!(head_of(stream, spp), Ok(Some(want)), "{want:?}");
+        }
+    }
+
+    #[test]
+    fn a_frame_neither_a_codestream_nor_a_jp2_file_has_no_head() {
+        assert_eq!([vec![0; 45], vec![0; 12]].map(|s| head_of(s, 1)), [Ok(None), Ok(None)]);
+    }
+
+    #[test]
+    fn a_frame_shorter_than_its_siz_has_no_head() {
+        assert_eq!([siz(&[7])[..44].to_vec(), siz(&[7, 7])].map(|s| head_of(s, 3)), [Ok(None), Ok(None)]);
     }
 }

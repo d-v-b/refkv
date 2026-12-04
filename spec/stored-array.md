@@ -18,6 +18,9 @@ Changed 2026-12-03: a description gives what its elements are, in the IR's own t
 ([§2.6](#26-the-stored-type)); an output's data types stay its projection's.
 Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
 zero or by spaces, and booleans over a signed byte ([§2.6](#26-the-stored-type)).
+Changed 2026-12-04: whether the integers a codec makes are signed is the source's declaration,
+unless the codec's entry gives their type; `jpeg`'s and `jpegls`' entries no longer call their
+samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 ([§4.3](#43-the-manifest)), and the arrays table gives each array's own facts beside it
 ([§4.4](#44-the-arrays-table)).
@@ -193,7 +196,9 @@ Integers are written exactly, at any size.
 A description's `stored_type` is what each of its elements is as decoding leaves it: as the
 source stores it where the chain is empty or its codecs make no elements, and as the codec that
 makes them leaves them otherwise, in the byte order that codec's entry gives
-([§3.2](#32-the-list)). It is
+([§3.2](#32-the-list)). Whether the integers a codec makes are signed is the source's
+declaration, unless the codec's entry gives their type (as `lerc`'s does): the codec gives their
+bits, which are a signed integer's where the source says so. It is
 the IR's own model, which names no output's data types: a **primitive** type, how an element's
 bytes lie, and, over it, where the source says more, a **logical** type, what those bytes mean,
 as Arrow lays a logical type over a physical one. A projection maps it to its output's data type.
@@ -321,9 +326,9 @@ which tools/tables.py writes into the table; the other cells are its prose.
 | `packbits` | PackBits runs (TIFF 6.0 §9) | none | none | none | the runs' bytes |
 | `tiff_predictor` | a unit's rows, each differenced along its columns as TIFF's Predictor says: 2, each sample less the same sample of the pixel before it, as unsigned integers of `item_bits` bits in the byte order `byte_order` gives, modulo 2^`item_bits` (TIFF 6.0 §14); 3, the row's samples' most significant bytes, then their next and so on to their least, each byte less an earlier byte of that row of bytes, modulo 256 (Adobe's [TIFF Technical Note 3](http://chriscox.org/TIFFTN3d1.pdf)); that byte is as many places before it as a pixel has samples. A pixel's samples are the unit's last axis where `planar_configuration` is absent or 1 and the unit has three axes, else one | `predictor`, `planar_configuration`, `byte_order` | none | `predictor`, and `planar_configuration` where the image has more than one sample and the field: each a place of a field's one value; `byte_order`: a place of the file's byte order mark | the rows' elements, summed back, in the file's byte order |
 | `ccitt_t6` | one ITU-T T.6 (Group 4) stream of the unit's rows | none | none | none | elements of 1 bit, 1 for a coded black run and 0 for a white one, most significant bit first, each row padded to a whole byte |
-| `jpegls` | one JPEG-LS stream (ISO/IEC 14495-1), whichever its interleave mode | none | none | none | the frame's samples, each an unsigned integer of `item_bits` bits, little-endian, a pixel's components together in the frame's order |
+| `jpegls` | one JPEG-LS stream (ISO/IEC 14495-1), whichever its interleave mode | none | none | none | the frame's samples, each an integer of `item_bits` bits, its stream's precision and zeros above it, little-endian, a pixel's components together in the frame's order |
 | `dicom_rle` | one frame of DICOM's RLE (PS3.5 [Annex G](https://dicom.nema.org/medical/dicom/current/output/chtml/part05/chapter_G.html)): a header of 16 unsigned 32-bit integers, little-endian, the number of segments and each one's offset in the frame, then the segments, each the PackBits runs of one byte of every sample of one plane, a sample's most significant byte first | none | none | none | the frame's samples, of `item_bits` bits, little-endian, a pixel's samples a plane each, one after another: the unit's first axis where it has three. The bytes a segment's runs give past its plane's are dropped |
-| `jpeg` | one JPEG stream (ISO/IEC 10918-1) of the sequential DCT-based, progressive DCT-based or lossless process, whose sample precision is at most `item_bits`, which is 8 or 16; with `tables`, an abbreviated stream whose tables `tables` holds | `tables` | none | `tables`: a place of an abbreviated stream of tables alone (TIFF's JPEGTables) | the frame's samples, each an unsigned integer of `item_bits` bits, little-endian, a pixel's components together in the frame's order, every component at the frame's size. Converting their color space is the profile's, which reads how the source declares it |
+| `jpeg` | one JPEG stream (ISO/IEC 10918-1) of the sequential DCT-based, progressive DCT-based or lossless process, whose sample precision is at most `item_bits`, which is 8 or 16; with `tables`, an abbreviated stream whose tables `tables` holds | `tables` | none | `tables`: a place of an abbreviated stream of tables alone (TIFF's JPEGTables) | the frame's samples, each an integer of `item_bits` bits, its stream's precision and zeros above it, little-endian, a pixel's components together in the frame's order, every component at the frame's size. Converting their color space is the profile's, which reads how the source declares it |
 | `jpeg_restart_interval` | the entropy-coded data of one restart interval of a baseline JPEG stream's scan (ISO/IEC 10918-1), without the restart marker or EOI after it | `header` | none | `header`: a place of the stream's header | the samples of the interval's MCUs, one byte each, a pixel's components together in the frame's order, every component at the unit's size: the frame header gives the whole stream's size, and a unit's is its grid's. Converting their color space is the profile's, as for `jpeg` |
 | `jpeg2k` | one JPEG 2000 codestream (ISO/IEC 15444-1), bare or in a JP2 file | none | none | none | the image's samples, of `item_bits` bits, little-endian, a pixel's components together in the codestream's order |
 | `jpegxl` | one JPEG XL codestream (ISO/IEC 18181-1), bare or in its container (18181-2) | none | none | none | the image's samples, of `item_bits` bits, little-endian, a pixel's channels together |
