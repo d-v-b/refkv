@@ -37,6 +37,7 @@ import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import paths
@@ -118,10 +119,11 @@ def fits_(path: Path, parsed: Parsed) -> Expected:
     out: Expected = {}
     unscaled = {"do_not_scale_image_data": True}
     with fits.open(path, disable_image_compression=True, **unscaled) as tables, fits.open(path, **unscaled) as images:
+        units: Any = tables  # an HDUList's item is an HDU, which its stubs do not say
         for i, a in enumerate(stored.arrays):
             key = parsed.ir.path(a.element) or ""
             hdu = int(key.removeprefix("stream/").split("/")[1])
-            tiled = hdu < len(tables) and tables[hdu].header.get("ZIMAGE", False) is True
+            tiled = hdu < len(tables) and units[hdu].header.get("ZIMAGE", False) is True
             if a.index == (2 if tiled else 1):
                 out[i] = np.dtype("V1")
                 continue
@@ -129,9 +131,9 @@ def fits_(path: Path, parsed: Parsed) -> Expected:
             table = (
                 want is not None
                 and a.index == (1 if tiled else 0)
-                and isinstance(tables[hdu], (fits.BinTableHDU, fits.TableHDU))
+                and isinstance(units[hdu], (fits.BinTableHDU, fits.TableHDU))
             )
-            row = tables[hdu].header.get("NAXIS1") if table else None
+            row = units[hdu].header.get("NAXIS1") if table else None
             if want is None:
                 out[i] = LeftOut("astropy reads no data of it")
             elif row is not None and want.itemsize != row:
@@ -209,7 +211,7 @@ def document(path: Path, key: str) -> dict:
     return json.loads((path / key).read_text())
 
 
-def v2_fields(d: str | list) -> object:
+def v2_fields(d: str | list) -> Any:
     """A Zarr v2 `dtype` as NumPy takes it: a structured one's fields as tuples, a field's shape a
     tuple."""
     if isinstance(d, str):
@@ -350,7 +352,7 @@ def test_the_lists_name_inputs_and_profiles():
     `KNOWN` and `LEFT_OUT` name inputs of the corpus, so that a profile added, or an input or
     profile renamed, leaves no entry behind."""
     lists = [set(READERS), set(NO_READER), set(UNTYPED)]
-    assert sorted(p for names in lists for p in names) == sorted(e["name"] for e in REGISTRY)
+    assert sorted(p for names in lists for p in names) == sorted(str(e["name"]) for e in REGISTRY)
     assert set(KNOWN) | set(LEFT_OUT) <= set(INPUTS)
 
 
