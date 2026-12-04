@@ -913,7 +913,7 @@ pub(crate) fn out_py<'py>(py: Python<'py>, o: &refkv_core::out::Out) -> PyResult
         refs.append((k.as_str(), ps))?;
     }
     let data: Vec<Bound<'py, PyBytes>> = o.data.iter().map(|d| PyBytes::new(py, d)).collect();
-    let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_core::out::to_text(&o.summary));
+    let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_core::infra::json::to_text(&o.summary));
     Ok(t.into_pyobject(py)?.into_any())
 }
 
@@ -1056,7 +1056,7 @@ fn grib_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Ve
 #[pyfunction]
 fn coding(py: Python<'_>, name: &str, params: &str) -> PyResult<String> {
     // without the GIL: a host rule may take a whole listing
-    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::project::routines::call(name, &p).map(|v| v.to_string())));
+    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::host::routine(name, &p).map(|v| v.to_string())));
     match r.map_err(|e| PyValueError::new_err(e.to_string()))? {
         Ok(v) => Ok(v),
         Err(refkv_core::project::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),

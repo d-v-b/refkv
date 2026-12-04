@@ -15,6 +15,7 @@
 //! conformance/zarrify/reference/refkv_reference/_legacy_common.py.
 
 use crate::error::Error;
+use crate::infra::json::to_text;
 
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
@@ -92,6 +93,18 @@ impl Chunking {
 
 pub const SOURCE_NODE: &str = "refkv_source";
 
+/// Whether the bytes entry `key` of an output whose lazy prefixes are `lazy` is late: read when the
+/// archive opens (a pinned entry, spec/bindings/vzip.md §14.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#142-recommended-layout-informative>),
+/// and written uncompressed. Those are the hierarchy's metadata documents: a key that is `zarr.json`
+/// or ends in `/zarr.json`, the key of a node's metadata in Zarr v3
+/// (<https://zarr-specs.readthedocs.io/en/latest/v3/core/index.html#metadata-keys>), and not under a
+/// lazy prefix (the source metadata node's, and those of nodes a profile has one of per tile, which
+/// are read only when asked for, like chunks).
+pub fn late(key: &str, lazy: &[String]) -> bool {
+    (key == "zarr.json" || key.ends_with("/zarr.json")) && !lazy.iter().any(|p| key.starts_with(p.as_str()))
+}
+
 #[derive(Default)]
 pub struct Out {
     pub url: String,
@@ -142,12 +155,6 @@ where
     *at = out.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
     *items = out;
     Ok(())
-}
-
-/// JSON text as the hosts write documents: compact, UTF-8 (no \u escapes but
-/// for control characters), members in insertion order.
-pub fn to_text(v: &J) -> String {
-    serde_json::to_string(v).unwrap()
 }
 
 impl Out {
@@ -939,6 +946,20 @@ pub fn grid_chunks(offset: u64, shape: &[u64], item: u64, limit: u64, max_payloa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lazy() -> Vec<String> {
+        vec!["refkv_source/".into()]
+    }
+
+    #[test]
+    fn late_documents() {
+        assert!(late("zarr.json", &lazy()));
+        assert!(late("a/b/zarr.json", &lazy()));
+        assert!(!late("foozarr.json", &lazy()));
+        assert!(!late("a/foozarr.json", &lazy()));
+        assert!(!late("refkv_source/zarr.json", &lazy()));
+        assert!(!late("a/zarr.json/c", &lazy()));
+    }
 
     /// A convention's URLs at a version from 1 name the format's files where tools/paths.json's
     /// templates put them (its `schema` and `spec`), at the version's tag, as tools/profiles.py's

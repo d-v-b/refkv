@@ -722,7 +722,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:
 
 - a row in the table of root keys in
   [zarrify §1.4](../../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
-  `NOT_CHOSEN` (`rust/refkv-core/src/run/store.rs`), which changes the reject tables' entries of the
+  `NOT_CHOSEN` (`rust/refkv-core/src/formats/mod.rs`), which changes the reject tables' entries of the
   other store profiles;
 - the usage text: `STORES` in `python/src/refkv/zarrify/__main__.py`, and
   `rust/refkv-cli/src/main.rs`;

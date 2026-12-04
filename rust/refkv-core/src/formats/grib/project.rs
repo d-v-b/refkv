@@ -12,7 +12,7 @@ pub mod names;
 
 use crate::error::Error;
 
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use crate::formats::grib::description::{Description, Field};
 use crate::formats::grib::meta::{gaussian_latitude, Earth, GaussianRows, Grid, Projection, ReducedRows};
 use crate::out::{array_json, convention, gzip_array, group_doc, root_property, Out, Part, CONVENTION_KEY};

@@ -21,6 +21,85 @@ use crate::parse::{AnyParser, FileParser};
 
 include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 
+/// The bytes a file's signatures test, and of what a gzipped file inflates to (spec/zarrify.md §1.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>).
+pub const SNIFF: usize = 552;
+/// The bytes its late signatures test: up to a superblock after a 64 KiB user block.
+pub const SNIFF_LATE: usize = 65_600;
+
+// `Format`: one variant per file profile of the registry (formats/<name>/profile.json; build.rs)
+include!(concat!(env!("OUT_DIR"), "/formats.rs"));
+
+impl Format {
+    /// The format of a profile's name, if a file profile's.
+    pub fn from_name(s: &str) -> Option<Format> {
+        Format::ALL.iter().copied().find(|f| f.name() == s)
+    }
+
+    /// The format a file's first bytes give, if one of these: the first, in the registry's
+    /// `sniff` order, whose profile's `detect` takes the first `SNIFF` of them, else the first
+    /// whose `detect_late` takes them all, else, of a gzip member, the first whose `detect_gzipped`
+    /// takes what they inflate to (spec/zarrify.md §1.2
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). A host passes
+    /// `SNIFF` bytes, and `SNIFF_LATE` if that gives no format.
+    pub fn sniff(head: &[u8]) -> Option<Format> {
+        let early = &head[..head.len().min(SNIFF)];
+        Format::SNIFFED
+            .iter()
+            .copied()
+            .find(|f| f.file().detect(early))
+            .or_else(|| Format::SNIFFED.iter().copied().find(|f| f.file().detect_late(head)))
+            .or_else(|| {
+                let inflated = crate::infra::gz::start(head, SNIFF as u64)?;
+                Format::SNIFFED.iter().copied().find(|f| f.file().detect_gzipped(&inflated))
+            })
+    }
+}
+
+// `StoreFormat`: one variant per profile of the registry with a store run (formats/<name>/profile.json; build.rs)
+include!(concat!(env!("OUT_DIR"), "/store_formats.rs"));
+
+/// How a store's keys choose a store format (the registry's `store_run.root_keys`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChosenBy {
+    /// any one of these keys at the store's root (a key without `/`)
+    RootKeys(&'static [&'static str]),
+    /// a key, at any depth, that ends in this
+    Suffix(&'static str),
+}
+
+/// The rejection of a store whose keys choose no format (spec/zarrify.md §1.4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>). It names the
+/// formats in another order than [`StoreFormat::CHOSEN`]'s, and SAFE by a shorter name than its
+/// title, so it is written out rather than built from the registry (#459 records building it);
+/// a test checks that it names every key that chooses a format.
+pub const NOT_CHOSEN: &str = "not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has no \
+zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors";
+
+impl StoreFormat {
+    /// The profile's name, which a store run reports as its profile until its parser chooses a
+    /// refinement.
+    pub fn profile(self) -> &'static str {
+        self.name()
+    }
+
+    /// The format a store's keys choose (spec/zarrify.md §1.4
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the first of
+    /// [`StoreFormat::CHOSEN`] whose keys the store has; None for a store none chooses. A Zarr v2
+    /// store's run finds out whether it is OME-Zarr's (its summary's `format`).
+    pub fn choose<'a>(keys: impl IntoIterator<Item = &'a str>) -> Option<StoreFormat> {
+        let keys: Vec<&str> = keys.into_iter().collect();
+        let root: std::collections::HashSet<&str> = keys.iter().copied().filter(|k| !k.contains('/')).collect();
+        StoreFormat::CHOSEN
+            .iter()
+            .find(|(_, by)| match by {
+                ChosenBy::RootKeys(names) => names.iter().any(|n| root.contains(n)),
+                ChosenBy::Suffix(s) => keys.iter().any(|k| k.ends_with(s)),
+            })
+            .map(|&(f, _)| f)
+    }
+}
+
 /// Zarr v2 and v3 stores read as inputs: their arrays' stored descriptions (shared by both parsers).
 pub mod zarr_stored;
 
@@ -112,5 +191,20 @@ pub trait AnyStore: Sync {
 impl<P: Store> AnyStore for P {
     fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>> {
         Store::parser(self, ir, objects, keys)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rejection_names_every_key_that_chooses() {
+        for (_, by) in StoreFormat::CHOSEN {
+            match by {
+                ChosenBy::RootKeys(names) => assert!(names.iter().all(|n| NOT_CHOSEN.contains(n))),
+                ChosenBy::Suffix(s) => assert!(NOT_CHOSEN.contains(&format!("ends in {s}"))),
+            }
+        }
     }
 }

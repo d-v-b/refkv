@@ -8,7 +8,8 @@
 
 use crate::error::Error;
 use crate::infra::crc::crc32c;
-use crate::out::{payload_size, to_text, Out, Part, MAX_PAYLOAD};
+use crate::infra::json::to_text;
+use crate::out::{payload_size, Out, Part, MAX_PAYLOAD};
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
 
