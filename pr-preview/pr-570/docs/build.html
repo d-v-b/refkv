@@ -197,6 +197,7 @@
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -525,7 +526,8 @@ give them. Both are in the IR’s terms (elements, members, places). <code class
 rows in the sources’ terms (<a class="reference internal" href="../spec/stored-array.html#the-manifest"><span class="std std-ref">spec/stored-array.md §4.3</span></a>):
 one Arrow row per unit, with its array’s path, coordinates, origin and shape, the codecs that decode
 it, and its bytes as ranges of objects by key. <code class="docutils literal notranslate"><span class="pre">p.object_source(key)</span></code> gives a key’s index in
-<code class="docutils literal notranslate"><span class="pre">p.sources</span></code>. pyarrow (<code class="docutils literal notranslate"><span class="pre">pa.table</span></code>), polars (<code class="docutils literal notranslate"><span class="pre">pl.DataFrame</span></code>, not <code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read it.</p>
+<code class="docutils literal notranslate"><span class="pre">p.sources</span></code>. pyarrow (<code class="docutils literal notranslate"><span class="pre">pa.table</span></code>), polars (<code class="docutils literal notranslate"><span class="pre">pl.DataFrame</span></code>, not <code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read it;
+<a class="reference internal" href="manifest-audit.html"><span class="std std-doc">manifest-audit.md</span></a> audits inputs with it.</p>
 <section id="reading-an-input">
 <h2>Reading an input<a class="headerlink" href="#reading-an-input" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">refkv.build.read(location)</span></code> reads a file or a store as <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> does, with the same sniffing,
@@ -671,7 +673,6 @@ one projection of the input, and nothing else in <code class="docutils literal n
 projection of one: a Zarr array with the description’s shape and grid, a chunk for each unit, its
 bytes referenced where they lie.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">refkv.build</span><span class="w"> </span><span class="kn">import</span> <span class="n">Written</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">seal</span><span class="p">,</span> <span class="n">stored_array</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.formats.npy.routines</span><span class="w"> </span><span class="kn">import</span> <span class="n">npy_array_type</span>
 
 <span class="k">with</span> <span class="n">read</span><span class="p">(</span><span class="s2">"weights.npz"</span><span class="p">)</span> <span class="k">as</span> <span class="n">p</span><span class="p">:</span>
     <span class="n">described</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">ir</span><span class="o">.</span><span class="n">stored_arrays</span><span class="p">()</span><span class="o">.</span><span class="n">arrays</span>
@@ -681,17 +682,19 @@ bytes referenced where they lie.</p>
         <span class="n">k</span> <span class="o">=</span> <span class="n">position</span><span class="p">[</span><span class="n">entry</span><span class="p">[</span><span class="s2">"stored"</span><span class="p">]]</span>
         <span class="k">if</span> <span class="s2">"deflate"</span> <span class="ow">in</span> <span class="n">entry</span> <span class="ow">or</span> <span class="n">described</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">grid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">continue</span>                               <span class="c1"># see below</span>
-        <span class="n">t</span> <span class="o">=</span> <span class="n">npy_array_type</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"header"</span><span class="p">])</span>        <span class="c1"># the header's declaration, as the profile reads it</span>
-        <span class="n">array</span> <span class="o">=</span> <span class="n">stored_array</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span><span class="p">[</span><span class="s2">"data_type"</span><span class="p">],</span> <span class="n">endian</span><span class="o">=</span><span class="n">t</span><span class="p">[</span><span class="s2">"endian"</span><span class="p">],</span>
-                             <span class="n">inner_shape</span><span class="o">=</span><span class="p">[</span><span class="n">t</span><span class="p">[</span><span class="s2">"trailing"</span><span class="p">]]</span> <span class="k">if</span> <span class="n">t</span><span class="p">[</span><span class="s2">"trailing"</span><span class="p">]</span> <span class="k">else</span> <span class="p">(),</span>
-                             <span class="n">fill_value</span><span class="o">=</span><span class="n">t</span><span class="p">[</span><span class="s2">"fill_value"</span><span class="p">])</span>
-        <span class="n">out</span> <span class="o">|=</span> <span class="n">array</span><span class="o">.</span><span class="n">entries</span><span class="p">(</span><span class="n">to</span><span class="o">=</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span>
+        <span class="n">out</span> <span class="o">|=</span> <span class="n">stored_array</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">entries</span><span class="p">(</span><span class="n">to</span><span class="o">=</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">seal</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">])</span>
 </pre></div>
 </div>
-<p>A description stops at the bytes of an element: the data type, its byte order and the fill value
-are what the source declares, which a profile’s routine reads (<code class="docutils literal notranslate"><span class="pre">npy_array_type</span></code> for an NPY
-header), and the caller gives them. Nothing here asks for refkv’s own output. A description may hold an
+<p>Where a description gives the element’s stored type, <code class="docutils literal notranslate"><span class="pre">stored_array</span></code> presents it as the Zarr data
+type refkv’s convention does (<code class="docutils literal notranslate"><span class="pre">p.ir.presented_type(k)</span></code>), with its byte order, and takes the fill
+value from the description’s grid: a number or truth value the source gives, else the type’s
+zero, which is also what it takes where the source’s fill is one the IR cannot express (the
+description’s declarations hold it); a nonzero fill of another type, or a fill that is not one
+element’s bytes, it refuses unless the caller passes <code class="docutils literal notranslate"><span class="pre">fill_value</span></code>. Where a description has no
+stored type, or one the convention presents no data type
+of, the caller gives the data type, its byte order and the fill value: what the source declares,
+which a profile’s routine reads (<code class="docutils literal notranslate"><span class="pre">npy_array_type</span></code> for an NPY header, <code class="docutils literal notranslate"><span class="pre">stored_array(p,</span> <span class="pre">k,</span> <span class="pre">t[&quot;data_type&quot;],</span> <span class="pre">endian=t[&quot;endian&quot;],</span> <span class="pre">...)</span></code>). Nothing here asks for refkv’s own output. A description may hold an
 array whose path is <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, where <code class="docutils literal notranslate"><span class="pre">source(p)</span></code> (below) puts the references to the input’s
 bytes: a projection that adds those writes no array there, and <code class="docutils literal notranslate"><span class="pre">seal</span></code> does not check that. <code class="docutils literal notranslate"><span class="pre">p.description</span></code> is
 the profile’s description of the input, where its parser returns one, and None where it does not

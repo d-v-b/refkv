@@ -197,6 +197,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -1135,7 +1136,10 @@ reads its band files in ranges (their boxes, main headers and tile-part
 headers), with HTTP range requests, and a response that is not of the
 requested length is a failure (<a class="reference internal" href="../formats/safe/spec.html#objects-and-reading"><span class="std std-ref">safe.md §8.2</span></a>).
 The safetensors profile’s store form is another: it reads each shard’s header in ranges, in
-the same way (<a class="reference internal" href="../formats/safetensors/spec.html#reading-and-checks"><span class="std std-ref">safetensors.md §9.3</span></a>).</p>
+the same way (<a class="reference internal" href="../formats/safetensors/spec.html#reading-and-checks"><span class="std std-ref">safetensors.md §9.3</span></a>). So is
+the Zarr v3 profile, asked for its stored arrays in full (never by <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> alone): it reads the
+index of each shard of a sharded array in a range, for the array’s stored description, on which
+the output does not depend (<a class="reference internal" href="../formats/zarr3/spec.html#reading"><span class="std std-ref">zarr3.md §7.2</span></a>).</p>
 <p><strong>Object URLs.</strong> The <strong>base</strong> of the store is <code class="docutils literal notranslate"><span class="pre">U</span></code>, but for a Hub store
 (<a class="reference internal" href="#listing-a-store">§1.5</a>), whose base is the URL it gives its files at the
 pinned commit. The URL of the object with key <code class="docutils literal notranslate"><span class="pre">k</span></code> is the base followed by
