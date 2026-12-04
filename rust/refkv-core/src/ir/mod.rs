@@ -704,13 +704,15 @@ impl Ir {
     /// they are sorted here), described once from the finished IR (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): counted
     /// against the budget, and checked ([`crate::array::check`]); the IR keeps none it refuses.
-    pub fn describe(&mut self, arrays: Vec<crate::array::StoredArray>, chains: Vec<crate::array::Chain>, map: crate::array::ChunkMap) -> Res<()> {
+    /// Of `described`, the arrays, chains and map are read; its other fields are set here.
+    pub fn describe(&mut self, described: crate::array::Stored) -> Res<()> {
         if !self.finished {
             return Err(Error::internal("arrays described before the IR is finished"));
         }
         if !self.stored.is_empty() {
             return Err(Error::internal("the IR's arrays described twice"));
         }
+        let crate::array::Stored { arrays, chains, map, .. } = described;
         let mut stored = crate::array::Stored { arrays, chains, map, ..Default::default() };
         // the arrays in (element, index) order, so that which fall back follows from the source
         // alone; then the map's limit, which never rejects: an array whose rows would pass it

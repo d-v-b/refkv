@@ -523,8 +523,8 @@ impl Netcdf3 {
                 },
             }
         }).collect();
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(header, &vars)?;
-        parsed.ir.describe(arrays, chains, map)?;
+        let stored = stored::described(header, &vars)?;
+        parsed.ir.describe(stored)?;
         Ok(parsed)
     }
 }
