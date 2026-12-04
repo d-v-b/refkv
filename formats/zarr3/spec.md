@@ -239,9 +239,11 @@ can leave, rather than read the fill value; `empty` records that the object was 
 
 **Sharded arrays.** An array whose codecs hold `sharding_indexed` has shards as its chunks: the
 chunk grid's chunks are the shards, and each shard object is a chunk object, referenced whole,
-with the codec and its index passing through. The inner chunks are not referenced one by one,
-which would need every shard's index read: the profile reads no chunk
-([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads part of a shard
+with the codec and its index passing through. The output does not reference the inner chunks one
+by one, so it is the same whatever a shard holds. The profile reads each shard's index
+([§7.2](#72-reading)) only for the array's stored description, whose units are then the inner
+chunks ([stored-arrays.md](stored-arrays.md); [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)).
+A reader that reads part of a shard
 (its index, then an inner chunk) asks the reference store for ranges of the shard's entry, which
 it reads as ranges of the shard's object, so partial reads stay exact. A shard of a sharded
 array is the same reference as any chunk; VirtualiZarr's `ZarrParser` references shards whole
@@ -545,8 +547,9 @@ Then:
 
 The profile reads, in rounds: the file's last `min(size, 65557)` bytes; the ZIP64 locator and
 record, when there are; the central directory; every object's local header; then the candidates'
-documents; then the index of each stored shard of an array whose units may be its inner chunks
-([stored-arrays.md](stored-arrays.md)), a range of its data. It reads no other part of a chunk. Each local header is a
+documents; then the index of each stored shard of an array whose units may be its inner
+chunks ([stored-arrays.md](stored-arrays.md)), a range of its data. It reads no other part of a
+chunk. Each local header is a
 read of 30 bytes, which the read planner merges where they are close; a zip file of many large
 chunks costs a request per chunk here. (VirtualiZarr presumes that a local header's lengths are
 the central directory's, and reads none when the entries are then contiguous; this profile reads

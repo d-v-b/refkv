@@ -139,7 +139,7 @@ impl Shard {
     /// document's order), its index's bytes `index` and its size. An entry of a chunk past the
     /// array's end is not read. None where the index does not read: not its length, a checksum
     /// that fails, an entry of one `2^64 − 1` but not both, or a chunk not within the shard's
-    /// bytes besides the index. A chunk of no bytes is not one the shard holds.
+    /// bytes besides the index. A chunk of no bytes, within them, is not one the shard holds.
     pub fn units(&self, shard: &[u64], index: &[u8], size: u64) -> Option<Vec<(Vec<u64>, u64, u64)>> {
         let n = self.index_len();
         if index.len() as u64 != n {
@@ -174,14 +174,16 @@ impl Shard {
                 continue;
             }
             match (offset, length) {
-                (u64::MAX, u64::MAX) | (_, 0) => continue,
+                (u64::MAX, u64::MAX) => continue,
                 (u64::MAX, _) | (_, u64::MAX) => return None,
                 _ => {}
             }
             if offset < lo || offset.checked_add(length)? > hi {
                 return None;
             }
-            out.push((at, offset, length));
+            if length > 0 {
+                out.push((at, offset, length));
+            }
         }
         Some(out)
     }
@@ -499,6 +501,7 @@ fn sharding(conf: Option<&Jv>, shape: &[u64], outer: &Storage, sized: bool) -> O
         return None;
     }
     let shard = Shard { per, counts, little, crc, start };
+    // the keys stay the shards': they name the objects, which hold the inner chunks
     let storage = Storage { axes: chunk.iter().map(|&c| AxisUnits::Each(c)).collect(), fill: outer.fill.clone(), chain, keys: outer.keys.clone() };
     let order = (order.iter().enumerate().any(|(i, &a)| a as usize != i)).then_some(order);
     Some(Inner { shard, order, storage })
@@ -917,6 +920,7 @@ mod tests {
         let s = shard(&[1], &[1], true, false, false);
         assert_eq!(s.units(&[0], &index(&[(u64::MAX, 4)], true, false), 64), None);
         assert_eq!(s.units(&[0], &index(&[(0, u64::MAX)], true, false), 64), None);
+        assert_eq!(s.units(&[0], &index(&[(u64::MAX, 0)], true, false), 64), None);
     }
 
     #[test]
@@ -925,6 +929,7 @@ mod tests {
         let end = shard(&[1], &[1], true, false, false);
         assert_eq!(end.units(&[0], &index(&[(10, 40)], true, false), 64), None);
         assert_eq!(end.units(&[0], &index(&[(u64::MAX - 1, 2)], true, false), 64), None);
+        assert_eq!(end.units(&[0], &index(&[(1_000_000_000, 0)], true, false), 64), None);
         let start = shard(&[1], &[1], true, false, true);
         assert_eq!(start.units(&[0], &index(&[(8, 8)], true, false), 64), None);
     }

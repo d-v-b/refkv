@@ -58,7 +58,7 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
     integers of 8 bytes in the `bytes` codec's order, both `2^64 − 1` for a chunk the shard does
     not hold; then, with `crc32c`, the CRC-32C of the entries, little-endian. It reads where the
     shard is at least as long, the checksum holds, and each entry is both `2^64 − 1` or a range
-    within the shard's bytes besides the index. A chunk of no bytes is one the shard does not hold,
+    within the shard's bytes besides the index. A chunk of no bytes there is one the shard does not hold,
     as an empty object is a chunk the store does not; an entry of a chunk past the array's end is
     not read.
   - **The units stay the shards** for an array with a shard whose index does not read, or,
