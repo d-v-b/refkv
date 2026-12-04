@@ -12,7 +12,7 @@ use crate::error::Error;
 
 use super::description::{Descriptor, Hdu, Kind, Table};
 use super::{ascii_row_type, card, column_type, image_type, parse_card, parse_cards, row_type, shaped_row, str_of, tile_at, Card, Value, CARD};
-use crate::array::{is_decimal, AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{decimal_integer, decimal_value, AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
 use crate::stored_type::FloatFormat;
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res};
@@ -76,11 +76,12 @@ fn card_place(header: u32, raw: &[u8], count: usize, keyword: &str) -> Option<Pl
 }
 
 /// The place of the number the first card of `keyword` holds, in the header `header` (its bytes
-/// `raw`, its cards before END `count`): the bytes of the card's value, from its first character to
-/// the space or `/` after its last, where the card has a value indicator and they are a decimal as
-/// the `scale_offset` entry reads one (spec/stored-array.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>); else None.
-fn number_place(header: u32, raw: &[u8], count: usize, keyword: &str) -> Option<Place> {
+/// `raw`, its cards before END `count`), and the number's bytes: the card's value, from its first
+/// character to the space or `/` after its last, where the card has a value indicator and they are
+/// a decimal as the `scale_offset` entry reads one (spec/stored-array.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>), of a finite
+/// binary64; else None.
+fn number_place<'a>(header: u32, raw: &'a [u8], count: usize, keyword: &str) -> Option<(Param, &'a [u8])> {
     let Some(Place::Element { range: Some((at, _)), .. }) = card_place(header, raw, count, keyword) else { return None };
     let rec = &raw[at as usize..at as usize + CARD];
     if &rec[8..10] != b"= " {
@@ -89,49 +90,42 @@ fn number_place(header: u32, raw: &[u8], count: usize, keyword: &str) -> Option<
     let field = &rec[10..];
     let start = field.iter().position(|&b| b != b' ')?;
     let len = field[start..].iter().position(|&b| b == b' ' || b == b'/').unwrap_or(field.len() - start);
-    is_decimal(&field[start..start + len]).then(|| Place::Element { element: header, member: None, range: Some((at + 10 + start as u64, len as u64)) })
+    let token = &field[start..start + len];
+    decimal_value(token)?;
+    Some((Param::Source(Place::Element { element: header, member: None, range: Some((at + 10 + start as u64, len as u64)) }), token))
 }
 
 /// The value codec of an image of BITPIX `bitpix` whose header `header` holds `cards` (its bytes
 /// `raw`, its cards before END `count`): `scale_offset`, where `BSCALE` or `BZERO` makes its
 /// physical values other than those it stores (FITS Standard 4.0 section 4.4.2.5: `BZERO +
 /// BSCALE × stored`), each given as the place of its number, and absent where the header has no
-/// such card. To the integers of the other signedness where they are the standard's convention for
-/// them (section 5.2.5): an integer `BZERO` of 2^(n-1) on an image of 16, 32 or 64 bits, or of -128
-/// on one of 8, with `BSCALE` absent or the integer 1; to binary64 otherwise, big-endian as FITS
-/// stores its numbers. None where the cards are 1 and 0, or a card is no number or one the entry
-/// does not read.
+/// such card. To the integers of the other signedness where the numbers are the standard's
+/// convention for them (section 5.2.5), exactly, as astropy reads them: `BSCALE` absent or 1, and
+/// `BZERO` 2^(n-1) on an image of 16, 32 or 64 bits, or -128 on one of 8; to binary64 otherwise,
+/// big-endian as FITS stores its numbers. None where the numbers are exactly 1 and 0, or a card
+/// is no number or one the entry does not read.
 fn scaling(header: u32, (cards, raw, count): (&[Card], &[u8], usize), bitpix: i64) -> Option<Codec> {
-    // a card's number: None of a card that is no number; Some(None) of no card
+    // a card's number, its place and its bytes: None of a card that is no number or one the entry
+    // does not read; Some(None) of no card
     let number = |k: &str| match card(cards, k).map(|c| &c.value) {
         None => Some(None),
-        Some(Value::Int(n)) => Some(Some(*n as f64)),
-        Some(Value::Real(x, _)) if x.is_finite() => Some(Some(*x)),
+        Some(Value::Int(_) | Value::Real(..)) => number_place(header, raw, count, k).map(Some),
         Some(_) => None,
     };
     let (slope, zero) = (number("BSCALE")?, number("BZERO")?);
-    if slope.unwrap_or(1.0) == 1.0 && zero.unwrap_or(0.0) == 0.0 {
+    let exact = |n: &Option<(Param, &[u8])>, absent: i128| n.as_ref().map_or(Some(absent), |(_, b)| decimal_integer(b));
+    let (s, z) = (exact(&slope, 1), exact(&zero, 0));
+    if (s, z) == (Some(1), Some(0)) {
         return None;
     }
-    let place = |k: &str| -> Option<Option<Param>> {
-        match card(cards, k) {
-            None => Some(None),
-            Some(_) => Some(Some(Param::Source(number_place(header, raw, count, k)?))),
-        }
-    };
-    let (slope_at, zero_at) = (place("BSCALE")?, place("BZERO")?);
-    let int = |k: &str| match card(cards, k).map(|c| &c.value) {
-        Some(Value::Int(n)) => Some(*n),
-        _ => None,
-    };
-    let unit_slope = card(cards, "BSCALE").is_none() || int("BSCALE") == Some(1);
     let bits = bitpix.unsigned_abs();
-    let output = match (bitpix, int("BZERO")) {
-        (16 | 32 | 64, Some(z)) if unit_slope && z == 1i128 << (bits - 1) => StoredType::Int { bits, signed: false, order: Some(Order::Big) },
-        (8, Some(-128)) if unit_slope => StoredType::Int { bits: 8, signed: true, order: None },
+    let output = match (bitpix, s, z) {
+        (16 | 32 | 64, Some(1), Some(z)) if z == 1i128 << (bits - 1) => StoredType::Int { bits, signed: false, order: Some(Order::Big) },
+        (8, Some(1), Some(-128)) => StoredType::Int { bits: 8, signed: true, order: None },
         _ => StoredType::Float { format: FloatFormat::Binary64, order: Order::Big },
     };
-    Some(codec("scale_offset", [("slope", slope_at), ("intercept", zero_at), ("output", Some(Param::Value(output.to_json())))]))
+    let (slope, zero) = (slope.map(|n| n.0), zero.map(|n| n.0));
+    Some(codec("scale_offset", [("slope", slope), ("intercept", zero), ("output", Some(Param::Value(output.to_json())))]))
 }
 
 impl Built {

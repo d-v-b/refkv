@@ -248,6 +248,96 @@ pub fn is_decimal(b: &[u8]) -> bool {
     k == b.len()
 }
 
+/// The number a decimal of `is_decimal`'s form is, as binary64 (rounded to the nearest); None for
+/// bytes of no decimal, or one past binary64's range.
+pub fn decimal_value(b: &[u8]) -> Option<f64> {
+    if !is_decimal(b) {
+        return None;
+    }
+    let text: String = b.iter().map(|&c| if matches!(c, b'D' | b'd') { 'E' } else { c as char }).collect();
+    text.parse::<f64>().ok().filter(|x| x.is_finite())
+}
+
+/// The integer a decimal of `is_decimal`'s form is, exactly: None for bytes of no decimal, for a
+/// decimal that is no integer, and for one past 2^127 in magnitude.
+pub fn decimal_integer(b: &[u8]) -> Option<i128> {
+    if !is_decimal(b) {
+        return None;
+    }
+    let (negative, rest) = match b[0] {
+        b'-' => (true, &b[1..]),
+        b'+' => (false, &b[1..]),
+        _ => (false, b),
+    };
+    let e = rest.iter().position(|c| matches!(c, b'E' | b'e' | b'D' | b'd')).unwrap_or(rest.len());
+    let (mantissa, exponent) = (&rest[..e], &rest[e..]);
+    let exponent: i64 = if exponent.is_empty() { 0 } else { std::str::from_utf8(&exponent[1..]).ok()?.parse().ok()? };
+    let fraction = mantissa.iter().position(|&c| c == b'.').map_or(0, |p| mantissa.len() - p - 1);
+    let digits: Vec<u8> = mantissa.iter().copied().filter(|&c| c != b'.').collect();
+    // the digits, without zeros before them, times 10^scale
+    let mut scale = exponent.checked_sub(fraction as i64)?;
+    let mut d = &digits[digits.iter().take_while(|&&c| c == b'0').count()..];
+    while let [rest @ .., b'0'] = d {
+        d = rest;
+        scale = scale.checked_add(1)?;
+    }
+    if d.is_empty() {
+        return Some(0);
+    }
+    if scale < 0 || d.len() as i64 + scale > 39 {
+        return None;
+    }
+    let mut v: i128 = 0;
+    for &c in d {
+        v = v.checked_mul(10)?.checked_add(i128::from(c - b'0'))?;
+    }
+    for _ in 0..scale {
+        v = v.checked_mul(10)?;
+    }
+    Some(if negative { -v } else { v })
+}
+
+/// The bytes a place names, where the IR holds them: a range, or all, of a value element outside
+/// any run; else None.
+fn held<'a>(ir: &'a Ir, place: &Place) -> Option<&'a [u8]> {
+    let Place::Element { element, member: None, range } = place else { return None };
+    let bytes = ir.value_bytes(*element)?;
+    match range {
+        None => Some(bytes),
+        Some((o, n)) => bytes.get(usize::try_from(*o).ok()?..usize::try_from(o.checked_add(*n)?).ok()?),
+    }
+}
+
+/// A value codec's parameter `name`, where it is given in the codec and its number is known: a
+/// value's, or a held place's. Some(None) of a parameter it gives that is no finite number (or no
+/// decimal); None of one it does not give, or gives as a place whose bytes the IR does not hold.
+fn value_parameter(ir: &Ir, codec: &Codec, name: &str) -> Option<Option<f64>> {
+    match codec.parameters.get(name)? {
+        Param::Value(v) => Some(v.as_f64().filter(|x| x.is_finite())),
+        Param::Source(place) => held(ir, place).map(decimal_value),
+    }
+}
+
+/// A value codec's parameter `name` as an exact integer, where it is given and known: Some(None)
+/// where it is no integer.
+fn integer_parameter(ir: &Ir, codec: &Codec, name: &str) -> Option<Option<i128>> {
+    match codec.parameters.get(name)? {
+        Param::Value(v) => Some(v.as_i64().map(i128::from).or_else(|| v.as_u64().map(i128::from)).or_else(|| {
+            v.as_f64().filter(|x| x.fract() == 0.0 && x.abs() < 2f64.powi(127)).map(|x| x as i128)
+        })),
+        Param::Source(place) => held(ir, place).map(decimal_integer),
+    }
+}
+
+/// The least and greatest integers of an `int` of at most 64 bits.
+fn int_range(t: &StoredType) -> Option<(i128, i128)> {
+    match *t {
+        StoredType::Int { bits, signed: true, .. } if (1..=64).contains(&bits) => Some((-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)),
+        StoredType::Int { bits, signed: false, .. } if (1..=64).contains(&bits) => Some((0, (1i128 << bits) - 1)),
+        _ => None,
+    }
+}
+
 /// A parameter no unit gives as a column.
 const fn fixed(name: &'static str) -> ParamEntry {
     ParamEntry { name, column: None }
@@ -1751,6 +1841,23 @@ impl StoredArray {
         if column_into_int {
             return Err(Error::rejected("a unit parameter is a column of a value codec that makes integers"));
         }
+        // to an integer: of integers of at most 64 bits, each with the intercept in the output's range
+        if let Some(&c) = self.chains.first() {
+            for codec in value_codecs(&chains[c as usize]) {
+                let Some(out) = value_output(codec).filter(|o| matches!(o, StoredType::Int { .. })) else { continue };
+                let (Some((lo, hi)), Some((out_lo, out_hi))) = (self.stored_type.as_ref().and_then(int_range), int_range(&out)) else {
+                    return Err(Error::rejected("a value codec makes integers of more than 64 bits, or of elements that are no such integers"));
+                };
+                // absent, 0; a place whose bytes the IR does not hold, unknown here
+                let intercept = if codec.parameters.contains_key("intercept") { integer_parameter(ctx.ir, codec, "intercept").flatten() } else { Some(0) };
+                if let Some(i) = intercept {
+                    let fits = lo.checked_add(i).is_some_and(|l| l >= out_lo) && hi.checked_add(i).is_some_and(|h| h <= out_hi);
+                    if !fits {
+                        return Err(Error::rejected(format!("a value codec makes integers past its output's range: [{lo}, {hi}] + {i}")));
+                    }
+                }
+            }
+        }
         let given = matches!(self.fill(), Some(Fill::Given(_)));
         // elements that `source` makes are of the size the source's encoding gives them, which
         // the IR need not know: every chain of the array then begins with it, after its value codecs
@@ -1831,26 +1938,16 @@ fn check_chains(ctx: &Ctx, chains: &[Chain]) -> Res<()> {
             let Some(out) = value_output(codec) else {
                 return Err(Error::internal(format!("chain {k}'s codec {} has no output of an int or a float", codec.name)));
             };
-            let number = |name: &str| match codec.parameters.get(name) {
-                Some(Param::Value(v)) => Some(v.as_f64().filter(|x| x.is_finite())),
-                _ => None,
-            };
+            // a value, or a place whose bytes the IR holds, is a finite number
             for name in ["slope", "intercept"] {
-                if number(name) == Some(None) {
-                    return Err(Error::internal(format!("chain {k}'s codec {}'s {name} is a value that is no finite number", codec.name)));
+                if value_parameter(ctx.ir, codec, name) == Some(None) {
+                    return Err(Error::internal(format!("chain {k}'s codec {}'s {name} is no finite number", codec.name)));
                 }
             }
             // to an integer, exactly: stored + intercept
             if matches!(out, StoredType::Int { .. }) {
-                let integer = |v: &J| v.as_i64().is_some() || v.as_u64().is_some();
-                let slope_one = match codec.parameters.get("slope") {
-                    Some(Param::Value(v)) => v.as_i64() == Some(1),
-                    _ => true,
-                };
-                let whole = match codec.parameters.get("intercept") {
-                    Some(Param::Value(v)) => integer(v),
-                    _ => true,
-                };
+                let slope_one = integer_parameter(ctx.ir, codec, "slope").is_none_or(|s| s == Some(1));
+                let whole = integer_parameter(ctx.ir, codec, "intercept").is_none_or(|i| i.is_some());
                 if !slope_one || !whole {
                     return Err(Error::internal(format!("chain {k}'s codec {} makes integers, and its slope is not 1 or its intercept no integer", codec.name)));
                 }
@@ -2001,6 +2098,11 @@ impl ChunkMap {
                 }
                 m => m.unwrap_or(0),
             };
+            // a value codec maps every unit's elements, so that each unit's values have one type
+            let values = value_codecs(codecs).len();
+            if skips & ((1u64 << values.min(63)) - 1) != 0 {
+                return Err(row("it skips a value codec".into()));
+            }
             let expected = sets.entry((a, chain)).or_insert_with(|| {
                 d.unit_parameters.iter().filter(|u| u.chain == chain).filter_map(|u| {
                     let codec = codecs.get(u.codec as usize)?;
@@ -2012,6 +2114,9 @@ impl ChunkMap {
                 let set = self.params.get(name).is_some_and(|col| col.get(k).is_some());
                 if want != set {
                     return Err(row(format!("its column {name:?} is {}", if want { "null, but its array gives it" } else { "set, but its codec is skipped" })));
+                }
+                if (*codec as usize) < values && self.params.get(name).and_then(|col| col.get(k)).is_some_and(|v| matches!(v, Scalar::Float64(x) if !x.is_finite())) {
+                    return Err(row(format!("its column {name:?} of a value codec is no finite number")));
                 }
             }
             for (name, col) in &self.params {
@@ -2263,8 +2368,13 @@ mod tests {
     /// A file IR: the root, a header value (element 1), a run of 3 chunks (element 3, stride 10)
     /// under a struct (element 2), and a data element (element 4), finished.
     fn file_ir() -> Ir {
+        file_ir_holding(None)
+    }
+
+    /// `file_ir`, its header holding `held` where given.
+    fn file_ir_holding(held: Option<&[u8]>) -> Ir {
         let mut ir = Ir::new(100);
-        ir.value(0, "header", NO_INDEX, "bytes[8]", 0, (0, 8), None).unwrap();
+        ir.value(0, "header", NO_INDEX, "bytes[8]", 0, (0, 8), held).unwrap();
         let s = ir.struct_(0, "chunks", NO_INDEX, 0, Some((10, 30))).unwrap();
         let first = ir.data(s, "c", 0, 0, (10, 10), &Form::bytes()).unwrap();
         let second = ir.data(s, "c", 1, 0, (20, 10), &Form::bytes()).unwrap();
@@ -3339,6 +3449,22 @@ mod tests {
     }
 
     const BYTE: Option<StoredType> = Some(StoredType::Int { bits: 8, signed: false, order: None });
+    const SIGNED_BYTE: Option<StoredType> = Some(StoredType::Int { bits: 8, signed: true, order: None });
+    /// The header's bytes where a test holds them: a slope of 1, an intercept of 128, and no number.
+    const HEADER: &[u8] = b"1 128 x ";
+
+    fn at(offset: u64, length: u64) -> Param {
+        Param::Source(Place::Element { element: 1, member: None, range: Some((offset, length)) })
+    }
+
+    /// `refusal`, of an IR whose header holds `HEADER`.
+    fn refusal_held(f: impl FnOnce(&mut Stored)) -> String {
+        let mut s = valid();
+        f(&mut s);
+        let mut ir = file_ir_holding(Some(HEADER));
+        ir.stored = std::sync::Arc::new(s);
+        check_with(&ir, TEST_CODECS).unwrap_err().to_string()
+    }
 
     /// A value codec's output is an `int` or a `float` written as a stored type; a place's decimal is
     /// FITS's form of a number; a chain is its value codecs, then its decoding codecs; and
@@ -3380,8 +3506,38 @@ mod tests {
         let slope = Param::Source(Place::Element { element: 1, member: None, range: Some((0, 3)) });
         let to_float = scale(json!({"kind": "float", "format": "binary32", "order": "big"}), &[("slope", slope), ("intercept", Param::Value(json!(0.5)))]);
         let mut v = valid();
-        scaled(vec![vec![to_float, codec("squash", &[])]], Some(StoredType::Int { bits: 8, signed: true, order: None }))(&mut v);
+        scaled(vec![vec![to_float, codec("squash", &[])]], SIGNED_BYTE)(&mut v);
         check_with(&with(v), TEST_CODECS).unwrap();
+        // whole numbers written as floats; places the IR holds, read as their decimals
+        let floats = scale(int_out(8, true, None), &[("slope", Param::Value(json!(1.0))), ("intercept", Param::Value(json!(-128.0)))]);
+        let mut v = valid();
+        scaled(vec![vec![floats]], BYTE)(&mut v);
+        check_with(&with(v), TEST_CODECS).unwrap();
+        let places = scale(int_out(8, false, None), &[("slope", at(0, 1)), ("intercept", at(2, 3))]);
+        let mut v = valid();
+        scaled(vec![vec![places]], SIGNED_BYTE)(&mut v);
+        let mut ir = file_ir_holding(Some(HEADER));
+        ir.stored = std::sync::Arc::new(v);
+        check_with(&ir, TEST_CODECS).unwrap();
+        // the decimals' numbers, as binary64 and exactly as integers
+        let cases: [(&str, Option<f64>, Option<i128>); 12] = [
+            ("1", Some(1.0), Some(1)),
+            ("1.0", Some(1.0), Some(1)),
+            ("-1500", Some(-1500.0), Some(-1500)),
+            ("3.2768E4", Some(32768.0), Some(32768)),
+            ("1.50D1", Some(15.0), Some(15)),
+            ("9223372036854775808", Some(2f64.powi(63)), Some(1 << 63)),
+            ("0.000", Some(0.0), Some(0)),
+            ("100e-2", Some(1.0), Some(1)),
+            ("4.57E-02", Some(0.0457), None),
+            ("1.0000000000000000001", Some(1.0), None),
+            ("1E400", None, None),
+            ("x", None, None),
+        ];
+        for (text, value, integer) in cases {
+            assert_eq!((decimal_value(text.as_bytes()), decimal_integer(text.as_bytes())), (value, integer), "{text}");
+        }
+        assert_eq!(decimal_integer(b"1E39"), None);
     }
 
     #[test]
@@ -3393,7 +3549,7 @@ mod tests {
     #[test]
     fn refuses_two_value_codecs_in_a_chain() {
         let s = scale(int_out(8, true, None), &[]);
-        assert!(refusal(scaled(vec![vec![s.clone(), s]], BYTE)).contains("begins with 2 value codecs, not one"));
+        assert!(refusal(scaled(vec![vec![s.clone(), s]], SIGNED_BYTE)).contains("begins with 2 value codecs, not one"));
     }
 
     #[test]
@@ -3405,7 +3561,7 @@ mod tests {
     fn refuses_a_slope_or_intercept_value_that_is_no_finite_number() {
         for name in ["slope", "intercept"] {
             let s = scale(json!({"kind": "float", "format": "binary64", "order": "big"}), &[(name, Param::Value(json!("2")))]);
-            assert!(refusal(scaled(vec![vec![s]], BYTE)).contains(&format!("{name} is a value that is no finite number")), "{name}");
+            assert!(refusal(scaled(vec![vec![s]], BYTE)).contains(&format!("{name} is no finite number")), "{name}");
         }
     }
 
@@ -3413,13 +3569,61 @@ mod tests {
     fn refuses_an_integer_output_of_a_slope_other_than_1_or_an_intercept_no_integer() {
         for (name, v) in [("slope", json!(2)), ("intercept", json!(0.5))] {
             let s = scale(int_out(8, true, None), &[(name, Param::Value(v))]);
-            assert!(refusal(scaled(vec![vec![s]], BYTE)).contains("makes integers, and its slope is not 1 or its intercept no integer"), "{name}");
+            assert!(refusal(scaled(vec![vec![s]], SIGNED_BYTE)).contains("makes integers, and its slope is not 1 or its intercept no integer"), "{name}");
         }
     }
 
     #[test]
+    fn refuses_a_held_place_of_no_finite_number() {
+        let s = scale(json!({"kind": "float", "format": "binary64", "order": "big"}), &[("slope", at(6, 1))]);
+        assert!(refusal_held(scaled(vec![vec![s]], BYTE)).contains("slope is no finite number"));
+    }
+
+    #[test]
+    fn refuses_an_integer_output_of_elements_that_are_no_integers() {
+        let s = scale(int_out(8, true, None), &[]);
+        let floats = Some(StoredType::Float { format: FloatFormat::Binary16, order: Order::Big });
+        let refused = refusal(|v| {
+            scaled(vec![vec![s]], floats)(v);
+            v.arrays[3].item_bits = Some(16);
+        });
+        assert!(refused.contains("of elements that are no such integers"), "{refused}");
+    }
+
+    #[test]
+    fn refuses_an_integer_output_past_its_range() {
+        // unsigned bytes to signed bytes, by an intercept of 0 (absent), or of the held 128
+        assert!(refusal(scaled(vec![vec![scale(int_out(8, true, None), &[])]], BYTE)).contains("past its output's range: [0, 255] + 0"));
+        let s = scale(int_out(8, true, None), &[("intercept", at(2, 3))]);
+        assert!(refusal_held(scaled(vec![vec![s]], BYTE)).contains("past its output's range: [0, 255] + 128"));
+    }
+
+    #[test]
+    fn refuses_a_row_that_skips_a_value_codec() {
+        let refused = refusal(|s| {
+            s.chains.push(vec![scale(json!({"kind": "float", "format": "binary64", "order": "big"}), &[]), codec("squash", &[])]);
+            s.arrays[1].chains = vec![3];
+            s.arrays[1].stored_type = Some(StoredType::Int { bits: 64, signed: true, order: Some(Order::Big) });
+            s.map.skips[4] = Some(1);
+        });
+        assert!(refused.contains("it skips a value codec"), "{refused}");
+    }
+
+    #[test]
+    fn refuses_a_value_codecs_column_of_no_finite_number() {
+        let refused = refusal(|s| {
+            s.chains.push(vec![scale(json!({"kind": "float", "format": "binary64", "order": "big"}), &[])]);
+            s.arrays[1].chains = vec![3];
+            s.arrays[1].stored_type = Some(StoredType::Int { bits: 64, signed: true, order: Some(Order::Big) });
+            s.arrays[1].unit_parameters = vec![UnitParameter { chain: 0, codec: 0, name: "slope".into() }];
+            s.map.params.insert("p.scale_offset.slope".into(), Column::Float64(vec![None, None, None, None, Some(f64::NAN)]));
+        });
+        assert!(refused.contains("of a value codec is no finite number"), "{refused}");
+    }
+
+    #[test]
     fn refuses_chains_that_begin_with_value_codecs_of_different_outputs() {
-        assert!(refusal(scaled(vec![vec![scale(int_out(8, true, None), &[])], vec![]], BYTE)).contains("value codecs of different outputs"));
+        assert!(refusal(scaled(vec![vec![scale(int_out(8, true, None), &[])], vec![]], SIGNED_BYTE)).contains("value codecs of different outputs"));
     }
 
     #[test]

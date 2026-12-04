@@ -3,7 +3,8 @@
 A **stored array** is one structure that a source itself declares as an array, described as the
 source stores it, at the byte level: its shape, the size of its elements in bits and how they
 pack, how the source cuts it into units and whether it may leave a unit out, the codecs that
-decode a unit to the elements' bytes, the fill value of a unit it leaves out, where the source
+decode a unit to the elements' bytes and those that map the elements to the values the source
+declares, the fill value of a unit it leaves out, where the source
 declares what its elements are and, in the IR's own types, what they are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
 ([design/IR.md](../design/IR.md)); projections and profiles read them, together
 with the source's own declarations, and decide everything about the output, starting with its data
@@ -243,7 +244,7 @@ double). The format's paragraph of [§7](#7-the-formats) says which of its array
 
 A chain lists every step the source encodes a unit with, in encoding order. Decoding runs it from
 last to first, on the unit's bytes as its element or ranges give them ([§4](#4-the-chunk-map)),
-and ends with the elements' bytes:
+and its codecs but its value codecs (below) end with the elements' bytes:
 
 - **as the source stores them**, in its byte order, packed as `item_bits` and `pad_from` say, with
   bits most significant first within a byte; or
@@ -252,10 +253,10 @@ and ends with the elements' bytes:
 
 Every codec takes bytes to bytes, but a value codec. An array stored as is has one empty chain.
 
-**Value codecs.** A value codec (`scale_offset`, the one of the list) maps each element decoding
-leaves, a number of the description's stored type, to the value the source declares, of the type
-its `output` parameter gives. It comes first in a chain, before the codecs that take bytes, so that
-decoding runs it last; a chain has at most one; and every chain of an array begins with value
+**Value codecs.** A value codec (`scale_offset`, the one of the list) maps each element the codecs
+after it leave, a number of the description's stored type, to the value the source declares, of
+the type its `output` parameter gives. It comes first in a chain, before the codecs that take
+bytes, so that decoding runs it last, on the elements; a chain has at most one; and every chain of an array begins with value
 codecs of the same outputs, so that a unit's values have one type whichever chain encodes it. A
 description whose chains begin with one has a stored type, an `int` or a `float`. A parser gives
 one only where the source declares a transform other than the identity (a FITS image of no
@@ -328,7 +329,7 @@ which tools/tables.py writes into the table; the other cells are its prose.
 | `skip` | `length` bytes that a reader passes over, then the bytes its decoding makes | `length` | none | `length`: the count: a value, or a place that holds it as the source writes it in ASCII, decimal digits with a `+` before them allowed (the descriptor of NRRD's `byte skip`) | the bytes after the first `length` |
 | `shuffle` | the bytes of elements of `element_size` bytes each: every element's first byte, then every element's second, and so on, then the bytes past the last whole element as they are | `element_size` | none | `element_size`: a place of one value, or a value where the source has no field for it | the elements' bytes, each element's together |
 | `lsb_first` | elements of `bits` bits each, packed from each byte's least significant bit: bit k of the unit is bit k mod 8, counted from the least significant, of byte ⌊k / 8⌋, and an element's first bit is its least significant | `bits` | none | `bits`: a value, from 1 to 7, the array's `item_bits` | the elements packed most significant bit first, as [§3.1](#31-chains) packs them |
-| `scale_offset` | the elements decoding leaves, numbers of the description's stored type, an `int` or a `float` | `slope`, `intercept`, `output` | `slope`: `Float64`, `intercept`: `Float64` | `slope` and `intercept`: each a value, a finite number; a place of a decimal in ASCII, the place's bytes all of it: an optional sign, then digits with a point among or after them, or a point and digits, then an optional exponent (`E`, `e`, `D` or `d`, an optional sign and digits); or, where `output` is a `float`, a column; absent, 1 and 0. `output`: a value, a stored type ([§2.6](#26-the-stored-type)) of kind `int` or `float` | each element x as a number of `output`: of a `float`, `slope` × x + `intercept`, with x, `slope` and `intercept` as binary64 (each rounded to the nearest), the product and the sum each rounded to binary64, then the sum rounded to `output`'s format; of an `int`, where `slope` is 1 and `intercept` an integer, x + `intercept` exactly, which `output` holds for every x |
+| `scale_offset` | the elements decoding leaves, numbers of the description's stored type, an `int` or a `float` | `slope`, `intercept`, `output` | `slope`: `Float64`, `intercept`: `Float64` | `slope` and `intercept`: each a value, a finite number; a place of a decimal in ASCII, the place's bytes all of it: an optional sign, then digits with a point among or after them, or a point and digits, then an optional exponent (`E`, `e`, `D` or `d`, an optional sign and digits); or, where `output` is a `float`, a column; absent, 1 and 0. `output`: a value, a stored type ([§2.6](#26-the-stored-type)) of kind `int` or `float` | each element x as a number of `output`: of a `float`, `slope` × x + `intercept`, with x, `slope` and `intercept` as binary64 (each rounded to the nearest), the product and the sum each rounded to binary64, then the sum rounded to `output`'s format; of an `int`, where `slope` is 1, `intercept` an integer and the stored type an `int`, both of at most 64 bits, x + `intercept` exactly, which `output` holds for every x |
 | `h5_fletcher32` | bytes, then their Fletcher-32 checksum as HDF5 computes it (4 bytes) | none | none | none | the bytes before the checksum |
 | `h5_lz4` | the layout of HDF5's LZ4 filter (32004): the decoded length (8 bytes, big-endian), a block size (4 bytes, big-endian), then each block as its stored length (4 bytes, big-endian) and an [LZ4 block](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md), or the block's bytes as they are where the stored length is the block's own | none | none | none | the blocks' bytes, joined |
 | `h5_szip` | what HDF5's SZIP filter (4) writes | `options`, `pixels_per_block`, `bits_per_pixel`, `pixels_per_scanline` | none | `options`, `pixels_per_block`, `bits_per_pixel`, `pixels_per_scanline`: each a place of one value | what the filter decodes it to |
@@ -558,11 +559,15 @@ list names its objects, once each, none of which holds a description's key or a 
   is one of those listed there, and an `enum`'s members have unique names and values in its
   integer's range; and every type it is made of is so too.
 - **Value codecs.** A chain of the table has at most one, before every other codec
-  ([§3.1](#31-chains)); its `output` is a stored type of kind `int` or `float` that passes the
-  checks of a stored type below, its `slope` and `intercept` given as values are finite numbers,
-  and, where `output` is an `int`, they are 1 and an integer. A description's chains begin with
-  value codecs of the same outputs; where they have one, its stored type is an `int` or a `float`,
-  and none of its unit parameters is a column of a value codec whose `output` is an `int`.
+  ([§3.1](#31-chains)). Its `output` is a stored type of kind `int` or `float` that passes the
+  checks of a stored type below. Its `slope` and `intercept`, where given as values or as places
+  whose bytes the IR holds, are finite numbers, a place's a decimal of its entry's form; and,
+  where `output` is an `int`, they are 1 and an integer (a whole number in either form). A
+  description's chains begin with value codecs of the same outputs; where they have one, its
+  stored type is an `int` or a `float`, and none of its unit parameters is a column of a value
+  codec whose `output` is an `int`. Where that `output` is an `int`, the stored type is an `int`
+  too, both of at most 64 bits, and each stored integer plus the intercept, where it is known so
+  (0 where absent), is in the output's range.
 - **`unit_parameters`.** None is listed twice. Each names a chain of the description, a codec of
   that chain that appears once there, a parameter the codec's entry allows as a column, and no
   parameter the codec gives itself.
@@ -596,7 +601,9 @@ list names its objects, once each, none of which holds a description's key or a 
   identity;
 - the first chain and no skips are written as null;
 - `chain` is a position in the array's `chains`, and `skips` names only codecs of the unit's
-  chain;
+  chain, and no value codec ([§3.1](#31-chains)), so that every unit's values are of its value
+  codecs' outputs;
+- a value codec's parameter column holds a finite number on each row that sets it;
 - each parameter column is set exactly on the rows whose array lists it for the row's chain and
   that do not skip its codec;
 - every `element` is an element of the IR;

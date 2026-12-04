@@ -61,7 +61,8 @@ decoded file's.
     ([fits.md §3.3](spec.md#33-tile-compressed-images)), each absent where the
     header has no such card; `gzip` for `GZIP_1`; `shuffle`, then `gzip`, for `GZIP_2`, the
     shuffle's `element_size` a value, the bytes of an element (4 under quantization), for which
-    the header has no card; and no codec for `NOCOMPRESS`.
+    the header has no card; and no codec for `NOCOMPRESS`. Each chain begins with the image's
+    value codec, where it has one (`scale_offset`, below).
   - **Quantization.** A float image (`ZBITPIX` below 0) whose table has the columns `ZSCALE` and
     `ZZERO` is quantized (FITS Standard 4.0 section 10.2): its elements are the integers its
     tiles store, each 4 bytes, big-endian, two's complement, which the codecs above code, and its
@@ -83,8 +84,9 @@ decoded file's.
     floor(500 × N).
   - **The second chain.** A tile in `GZIP_COMPRESSED_DATA` is a gzip stream of its elements as
     an image stores them, never quantized. Where the table has that column, the image is not
-    quantized and the first chain is not `gzip` alone, the description has a second chain,
-    `gzip`, which those tiles' rows name; where the first chain is `gzip` alone, they are in it.
+    quantized and the first chain is not `gzip` alone (after its value codec), the description
+    has a second chain, `gzip` (after the same value codec), which those tiles' rows name; where
+    the first chain is that, they are in it.
     A quantized image has no second chain: such a tile holds its floats, not the integers of its
     other tiles (below).
   - **`source`.** A `RICE_1` image whose `BYTEPIX` (4 where absent) is not the bytes of an
@@ -120,15 +122,17 @@ decoded file's.
   first in each of its chains: its `slope` the place of `BSCALE`'s value and its `intercept` of
   `BZERO`'s, each absent where the header has no such card. The place is the value's own bytes in
   the card, from its first character to the space or `/` after its last. Its `output` is the
-  integers of the other signedness where the cards are the standard's convention for them
-  (section 5.2.5), with `BSCALE` absent or the integer 1: an integer `BZERO` of 2^(n−1) on an
-  image of 16, 32 or 64 bits, an unsigned `int` of those bits, big-endian; or of −128 on one of 8
-  bits, a signed 8-bit `int`. It is a big-endian `binary64` `float` otherwise. Where the cards are
-  1 and 0, or either is no number or not a decimal the entry reads (a complex value, a string, a
-  `HIERARCH` card), the chain has none, and the values are the profile's to scale. A `BLANK` card
-  is the profile's: the value codec maps a blank pixel as any other. astropy computes the floats
-  of an image of 8 or 16 bits in `binary32`, which may differ from the codec's, rounded to
-  `binary32`, in their last bit.
+  integers of the other signedness where the cards' numbers are, exactly, the standard's
+  convention for them (section 5.2.5), however the cards write them (`1`, `1.0`, `3.2768E4`), as
+  astropy reads them: with `BSCALE` absent or 1, a `BZERO` of 2^(n−1) on an image of 16, 32 or 64
+  bits, an unsigned `int` of those bits, big-endian; or of −128 on one of 8 bits, a signed 8-bit
+  `int`. It is a big-endian `binary64` `float` otherwise. Where the numbers are exactly 1 and 0,
+  or a card is no number or not a decimal the entry reads (a complex value, a string, a
+  `HIERARCH` card, a number past `binary64`'s range), the chain has none, and the values are the
+  profile's to scale. A `BLANK` card is the profile's: the value codec maps a blank pixel as any
+  other. astropy computes the floats of an image of 8 or 16 bits, or of `binary32`, in
+  `binary32`, `BSCALE` and each step rounded to it, so that its values may differ from the
+  codec's beyond their last bit (most where the sum cancels).
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
   given where `item_bits` is and a reader can decode the elements, every number big-endian, as
   FITS stores them (FITS Standard 4.0, sections 5.2 and 5.3):

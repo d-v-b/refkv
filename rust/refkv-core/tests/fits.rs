@@ -98,8 +98,9 @@ fn image(bitpix: i64, cards: &[(&str, &str)]) -> Vec<u8> {
 
 /// An image's `BSCALE` and `BZERO` are the value codec `scale_offset`, first in its chain
 /// (formats/fits/stored-arrays.md): the places of their values' own bytes, each absent with its
-/// card; to the integers of the other signedness under the standard's conventions for them, to
-/// big-endian binary64 otherwise; and none where they are 1 and 0, absent, or not read.
+/// card; to the integers of the other signedness where their numbers are, exactly, the standard's
+/// conventions for them, however the cards write them; to big-endian binary64 otherwise; and none
+/// where they are 1 and 0, absent, or not read.
 #[test]
 fn an_images_scale_is_its_value_codec() {
     let uint = |bits: u64| json!({"kind": "int", "bits": bits, "signed": false, "order": "big"});
@@ -114,8 +115,13 @@ fn an_images_scale_is_its_value_codec() {
         (32, vec![("BZERO", "2147483648")], Some((uint(32), None, Some("2147483648")))),
         (64, vec![("BZERO", "9223372036854775808")], Some((uint(64), None, Some("9223372036854775808")))),
         (8, vec![("BZERO", "-128")], Some((json!({"kind": "int", "bits": 8, "signed": true, "order": null}), None, Some("-128")))),
-        (16, vec![("BSCALE", "1.0"), ("BZERO", "32768")], Some((float.clone(), Some("1.0"), Some("32768")))),
-        (16, vec![("BZERO", "32768.")], Some((float.clone(), None, Some("32768.")))),
+        (16, vec![("BSCALE", "1.0"), ("BZERO", "32768")], Some((uint(16), Some("1.0"), Some("32768")))),
+        (16, vec![("BZERO", "32768.")], Some((uint(16), None, Some("32768.")))),
+        (16, vec![("BZERO", "3.2768E4")], Some((uint(16), None, Some("3.2768E4")))),
+        (64, vec![("BSCALE", "1.0"), ("BZERO", "9223372036854775808.")], Some((uint(64), Some("1.0"), Some("9223372036854775808.")))),
+        (8, vec![("BZERO", "-1.28D2")], Some((json!({"kind": "int", "bits": 8, "signed": true, "order": null}), None, Some("-1.28D2")))),
+        (16, vec![("BSCALE", "1.0000000000000000001"), ("BZERO", "32768")], Some((float.clone(), Some("1.0000000000000000001"), Some("32768")))),
+        (16, vec![("BZERO", "32768.5")], Some((float.clone(), None, Some("32768.5")))),
         (16, vec![("BZERO", "-32768")], Some((float.clone(), None, Some("-32768")))),
         (8, vec![("BZERO", "128")], Some((float.clone(), None, Some("128")))),
         (16, vec![("BSCALE", "0.5")], Some((float.clone(), Some("0.5"), None))),
@@ -123,6 +129,7 @@ fn an_images_scale_is_its_value_codec() {
         (16, vec![("BSCALE", "'2'"), ("BZERO", "3")], None),
         (16, vec![("BSCALE", "(1, 2)")], None),
         (16, vec![("BZERO", "T")], None),
+        (16, vec![("BZERO", "1E400")], None),
     ];
     for (bitpix, cards, want) in cases {
         let at = format!("BITPIX {bitpix} {cards:?}");

@@ -819,8 +819,8 @@ def test_fits_stored_types_of_files_no_fixture_holds_are_astropys(tmp_path):
 def decimal(b: bytes) -> Fraction:
     """The number a value codec's parameter place holds, as the `scale_offset` entry reads it
     (spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>):
-    a decimal in ASCII, spaces around it, its exponent marked E or D, exactly."""
-    text = b.decode("ascii").strip(" ")
+    a decimal in ASCII, the place's bytes all of it, its exponent marked E or D, exactly."""
+    text = b.decode("ascii")
     assert re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?", text), b
     return Fraction(re.sub("[Dd]", "e", text))
 
@@ -831,6 +831,22 @@ def ref_bytes(parsed: Any, value: Any) -> bytes:
     return b"".join(parsed.bytes((p.source, p.offset, p.length)) for p in parts)
 
 
+def scale_numbers(parsed: Any, codec: Codec) -> tuple[Fraction, Fraction]:
+    """A `scale_offset` codec's slope and intercept, exactly: each a value, or the decimal its place
+    holds; absent, 1 and 0."""
+
+    def number(name: str, default: int) -> Fraction:
+        p = codec.parameters.get(name)
+        if p is None:
+            return Fraction(default)
+        if isinstance(p, Value):
+            return Fraction(p.value)  # type: ignore[arg-type]
+        assert isinstance(p, Source)
+        return decimal(ref_bytes(parsed, parsed.place(p.place)))
+
+    return number("slope", 1), number("intercept", 0)
+
+
 def through_values(parsed: Any, chain: tuple[Codec, ...], values: np.ndarray) -> np.ndarray:
     """`values`, the elements of a unit as its decoding codecs leave them, taken through the value
     codecs that start `chain`, from the last to the first, as their entries say: `scale_offset`'s
@@ -839,17 +855,7 @@ def through_values(parsed: Any, chain: tuple[Codec, ...], values: np.ndarray) ->
     for codec in reversed(chain):
         if codec.name != "scale_offset":
             continue
-
-        def number(name: str, default: int, codec: Codec = codec) -> Fraction:
-            p = codec.parameters.get(name)
-            if p is None:
-                return Fraction(default)
-            if isinstance(p, Value):
-                return Fraction(p.value)  # type: ignore[arg-type]
-            assert isinstance(p, Source)
-            return decimal(ref_bytes(parsed, parsed.place(p.place)))
-
-        slope, intercept = number("slope", 1), number("intercept", 0)
+        slope, intercept = scale_numbers(parsed, codec)
         output = codec.parameters["output"]
         assert isinstance(output, Value)
         out = read_type(output.value)
@@ -863,16 +869,10 @@ def through_values(parsed: Any, chain: tuple[Codec, ...], values: np.ndarray) ->
     return values
 
 
-@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
-@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
-def test_fits_images_values_are_astropys(path):
-    """The goal of the value codec `scale_offset` for FITS: from the IR alone, an image's elements,
-    read by its stored type and taken through its chain's value codecs, are the values astropy
-    gives it, scaled by `BSCALE` and `BZERO`: an integer of the other signedness where they are
-    the standard's convention for unsigned integers (`BSCALE` 1 and `BZERO` 2^(n-1)) or for signed
-    bytes (`BZERO` -128), and otherwise the same numbers, to astropy's precision where it computes
-    them as 4-byte floats. A tile-compressed image's tiles, which take decoding codecs first, are
-    formats/fits/tests/test_fits_stored.py's."""
+def images_against_astropy(path: Path) -> int:
+    """Each image of the FITS file at `path` against astropy's values, as
+    `test_fits_images_values_are_astropys` says; the number compared."""
+    compared = 0
     with build_read(path) as parsed, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         stored = parsed.ir.stored_arrays()
@@ -898,11 +898,70 @@ def test_fits_images_values_are_astropys(path):
                 [unit] = units
                 stored_values = np.frombuffer(ref_bytes(parsed, parsed.unit(unit)), numpy_dtype(a.stored_type))
                 got = through_values(parsed, chain, stored_values.reshape(a.shape)).reshape(want.shape)
-                if want.dtype.kind == "f" and want.dtype.itemsize == 4 and got.dtype.itemsize == 8:
-                    np.testing.assert_array_max_ulp(got.astype("f4"), want, maxulp=1)
+                compared += 1
+                if want.dtype == np.dtype("f4"):
+                    # astropy scales an image of 8 or 16 bits, or of binary32, in binary32, BSCALE and
+                    # each step rounded to it: the codec's binary64 values are more precise. The same
+                    # steps on the IR's elements and numbers are astropy's values exactly
+                    assert (got.dtype.kind, got.dtype.itemsize) == ("f", 8), at
+                    [codec] = chain
+                    slope, intercept = scale_numbers(parsed, codec)
+                    theirs = stored_values.reshape(want.shape).astype("f4")
+                    if slope != 1:
+                        np.multiply(theirs, float(slope), theirs)
+                    if intercept != 0:
+                        theirs += float(intercept)
+                    np.testing.assert_array_equal(theirs, want, err_msg=at)
                 else:
                     assert (got.dtype.kind, got.dtype.itemsize) == (want.dtype.kind, want.dtype.itemsize), at
                     np.testing.assert_array_equal(got, want, err_msg=at)
+    return compared
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
+def test_fits_images_values_are_astropys(path):
+    """The goal of the value codec `scale_offset` for FITS: from the IR alone, an image's elements,
+    read by its stored type and taken through its chain's value codecs, are the values astropy
+    gives it, scaled by `BSCALE` and `BZERO`: an integer of the other signedness where their
+    numbers are the standard's convention for unsigned integers (`BSCALE` 1 and `BZERO` 2^(n-1))
+    or for signed bytes (`BZERO` -128), and otherwise the same numbers, exactly where astropy
+    computes them in binary64; where it computes them in binary32, the IR's elements and numbers
+    are those it computes from. A tile-compressed image's tiles, which take decoding codecs first,
+    are formats/fits/tests/test_fits_stored.py's."""
+    images_against_astropy(path)
+
+
+def fits_image(path: Path, bitpix: int, values: list[int] | list[float], cards: tuple[tuple[str, str], ...]) -> Path:
+    """A FITS file of one primary image of BITPIX `bitpix` holding `values`, with the cards `cards`
+    (each keyword and its value field as written) after its axes."""
+    header = [("SIMPLE", "T"), ("BITPIX", str(bitpix)), ("NAXIS", "1"), ("NAXIS1", str(len(values))), *cards]
+    text = "".join(f"{f'{k:<8}= {v:>20}':<80}" for k, v in header) + f"{'END':<80}"
+    dtype = {8: "u1", 16: ">i2", 32: ">i4", 64: ">i8", -32: ">f4", -64: ">f8"}[bitpix]
+    data = np.array(values, dtype).tobytes()
+    path.write_bytes(text.encode().ljust(2880, b" ") + data.ljust(2880, b"\0"))
+    return path
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+def test_fits_images_of_cards_no_fixture_holds_are_astropys(tmp_path):
+    """As `test_fits_images_values_are_astropys`, of cards the fixtures lack: the conventions written
+    as reals and in exponent form, of 16 and 64 bits, and signed bytes; a scale and an offset that cancel, of 16 and
+    32 bits; and of floats of 64 bits, an exponent marked D. (astropy refuses signed bytes whose
+    BZERO is written as a real: it takes them as the convention's, then adds the real to them.)"""
+    small, large = [-32768, -1, 0, 1, 3, 32767], [-(2**63), -1, 0, 1, 3, 2**63 - 1]
+    cases: list[tuple[int, list[int] | list[float], tuple[tuple[str, str], ...]]] = [
+        (16, small, (("BSCALE", "1.0"), ("BZERO", "32768."))),
+        (16, small, (("BZERO", "3.2768E4"),)),
+        (64, large, (("BSCALE", "1.0"), ("BZERO", "9223372036854775808"))),
+        (8, [0, 1, 127, 128, 255], (("BZERO", "-128"),)),
+        (16, small, (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
+        (32, [-(2**31), -1, 0, 1, 3, 2**31 - 1], (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
+        (-64, [-1.5, 0.0, 0.1, 3.0, 1e300], (("BSCALE", "2.5"), ("BZERO", "1.5D0"))),
+    ]
+    for k, (bitpix, values, cards) in enumerate(cases):
+        path = fits_image(tmp_path / f"scaled_{k}.fits", bitpix, values, cards)
+        assert images_against_astropy(path) == 1, (bitpix, cards)
 
 
 def tiled(tmp_path: Path, name: str, data: np.ndarray, kind: str, **cards: object) -> StoredArray:

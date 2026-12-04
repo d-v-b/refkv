@@ -27,6 +27,7 @@ import bz2
 import gzip
 import json
 import math
+import re
 import struct
 import warnings
 from collections import Counter
@@ -107,31 +108,38 @@ def card_at(d: Described, data: bytes, a: StoredArray, param: object) -> Astropy
 
 
 def value_token(d: Described, data: bytes, a: StoredArray, param: object) -> tuple[str, str] | None:
-    """The keyword of the card a `scale_offset` parameter's place lies in, and the place's bytes,
-    where it is a range of the array's header within a card's value field."""
+    """The keyword of the card a `scale_offset` parameter's place lies in, and the place's bytes:
+    where the place is a range of the array's header that is exactly a card's value, from its first
+    character after the value indicator and the spaces to the space or `/` after it, a decimal."""
     if not isinstance(param, Source) or not isinstance(param.place, ElementPlace) or param.place.range is None:
         return None
     offset, length = param.place.range
     if param.place.element != a.element or offset % CARD < 10 or offset % CARD + length > CARD:
         return None
     start = d.ir.extent(a.element)[0]
-    card = fits.Card.fromstring(data[start + offset - offset % CARD:][:CARD].decode("latin-1"))
-    return card.keyword, data[start + offset:start + offset + length].decode("latin-1")
+    record = data[start + offset - offset % CARD:][:CARD].decode("latin-1")
+    at, end = offset % CARD, offset % CARD + length
+    token = record[at:end]
+    whole = record[8:10] == "= " and record[10:at].strip(" ") == "" and record[end:end + 1] in ("", " ", "/")
+    if not whole or not re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?", token):
+        return None
+    return fits.Card.fromstring(record).keyword, token
 
 
 def scale_output(header: Astropy, bitpix: int | None) -> dict | None:
     """The `output` of the value codec of an image of BITPIX `bitpix` (None: of no value codec),
-    by astropy's reading of its header's `BSCALE` and `BZERO`: None where they are 1 and 0; the
-    integers of the other signedness under the standard's conventions for them (`BSCALE` absent or
-    the integer 1, and `BZERO` the integer 2^(n-1) of 16, 32 or 64 bits, or -128 of 8); else
-    big-endian binary64."""
+    as astropy reads its header's `BSCALE` and `BZERO` (`_ImageBaseHDU._dtype_for_bitpix`, by their
+    numbers, whether the cards write integers or reals): None where they are 1 and 0, or either is
+    no number; the integers of the other signedness under the standard's conventions for them
+    (`BSCALE` 1, and `BZERO` 2^(n-1) of 16, 32 or 64 bits, or -128 of 8); else big-endian
+    binary64."""
     scale, zero = header.get("BSCALE", 1), header.get("BZERO", 0)
-    if bitpix is None or (scale == 1 and zero == 0):
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (scale, zero))
+    if bitpix is None or not numbers or (scale == 1 and zero == 0):
         return None
-    unit = "BSCALE" not in header or (type(scale) is int and scale == 1)
-    if unit and type(zero) is int and bitpix in (16, 32, 64) and zero == 1 << (bitpix - 1):
+    if scale == 1 and bitpix in (16, 32, 64) and zero == 1 << (bitpix - 1):
         return {"kind": "int", "bits": bitpix, "signed": False, "order": "big"}
-    if unit and type(zero) is int and bitpix == 8 and zero == -128:
+    if scale == 1 and bitpix == 8 and zero == -128:
         return {"kind": "int", "bits": 8, "signed": True, "order": None}
     return {"kind": "float", "format": "binary64", "order": "big"}
 
@@ -162,7 +170,7 @@ def check_scaling(d: Described, data: bytes, a: StoredArray, header: Astropy, bi
                     said.append(f"{name} at {param}, of no {keyword} card")
                 continue
             token = value_token(d, data, a, param)
-            number = None if token is None else float(token[1].translate(str.maketrans("Dd", "Ee")))
+            number = None if token is None else float(Fraction(token[1].translate(str.maketrans("Dd", "Ee"))))
             if token is None or token[0] != keyword or number != header[keyword]:
                 said.append(f"{name} {token} at {param}, astropy's {keyword} {header[keyword]!r}")
     seen[f"value codecs to {want['kind']}"] += 1
