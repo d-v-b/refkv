@@ -497,6 +497,13 @@ def _array(v: JSON, where: str) -> StoredArray:
     )
 
 
+def read_type(v: JSON) -> StoredType:
+    """The stored type a JSON value writes (spec/stored-array.md §2.6
+    <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): a
+    description's `stored_type`, or a value codec's `output`. TypeError and ValueError as `read`'s."""
+    return _type(v, "stored type")
+
+
 def read(document: str) -> Stored:
     """The stored arrays of the JSON document `refkv._core.Ir.stored_arrays` gives, held to
     spec/stored-array.json: TypeError for a value of another type, ValueError for an object whose
