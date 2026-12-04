@@ -74,7 +74,7 @@ fn chain_of_tiles(e: &ets::Ets) -> Chain {
         ets::JPEG2000 if matches!(e.bytes, 1 | 2) => vec![Codec::named("jpeg2k")],
         _ => {
             let parameters = [("format", json!(FORMAT)), ("id", json!(e.compression))];
-            vec![Codec { name: "source".into(), parameters: parameters.into_iter().map(|(k, v)| (k.to_string(), Param::Value(v))).collect() }]
+            vec![Codec::new("source", parameters.map(|(k, v)| (k, Param::Value(v))))]
         }
     }
 }

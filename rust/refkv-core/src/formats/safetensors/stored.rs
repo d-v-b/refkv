@@ -175,7 +175,7 @@ pub(super) fn described(files: &[Tensors]) -> Res<Stored> {
                 index: Some(index as u64),
                 declarations: vec![Place::Element { element: f.key, member: None, range: Some(t.dtype) }],
                 // one unit of the whole tensor: an axis of length 0 has none, and declares no length
-                grid: Some(Grid::whole(&t.shape, None)),
+                grid: Some(Grid::whole(&t.shape)),
                 shape: Some(t.shape.clone()),
                 axes: None,
                 item_bits: Some(t.bits),

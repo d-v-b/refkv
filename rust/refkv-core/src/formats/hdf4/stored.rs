@@ -8,7 +8,6 @@ use super::{Dd, Logical};
 use crate::array::{AxisUnits, Chain, Codec, Edge, Fill, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use serde_json::json;
-use std::collections::BTreeMap;
 
 /// How a unit's bytes are encoded: as they are, deflated (a zlib stream), or by another of HDF4's
 /// methods, by its code.
@@ -23,14 +22,8 @@ impl Method {
     fn chain(self) -> Chain {
         match self {
             Method::Plain => Vec::new(),
-            Method::Deflate => vec![Codec { name: "zlib".into(), parameters: BTreeMap::new() }],
-            Method::Other(m) => vec![Codec {
-                name: "source".into(),
-                parameters: BTreeMap::from([
-                    ("format".to_string(), Param::Value(json!("hdf4"))),
-                    ("id".to_string(), Param::Value(json!(m))),
-                ]),
-            }],
+            Method::Deflate => vec![Codec::named("zlib")],
+            Method::Other(m) => vec![Codec::new("source", [("format", Param::Value(json!("hdf4"))), ("id", Param::Value(json!(m)))])],
         }
     }
 }
@@ -120,7 +113,7 @@ pub(super) fn described(descs: &[Desc], dds: &[Dd], el: &[Option<u32>]) -> Res<S
         };
         // the units and their rows, or none where one of them has no place
         let units: Option<(Grid, Vec<(Vec<u64>, &Logical, Method)>)> = match (&d.layout, &d.shape) {
-            (Some(Layout::Whole(u)), Some(shape)) => Some((Grid::whole(shape, Some(fill.clone())), u.iter().map(|(l, m)| (vec![0; shape.len()], l, *m)).collect())),
+            (Some(Layout::Whole(u)), Some(shape)) => Some((Grid::whole_sparse(shape, fill.clone()), u.iter().map(|(l, m)| (vec![0; shape.len()], l, *m)).collect())),
             (Some(Layout::Chunked { chunk, rows }), Some(_)) => {
                 let axes = chunk.iter().map(|&n| AxisUnits::Each(n)).collect();
                 Some((Grid::sparse(axes, Edge::Full, fill.clone()), rows.iter().map(|(at, l, m)| (at.clone(), l, *m)).collect()))

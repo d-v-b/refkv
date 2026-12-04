@@ -204,7 +204,7 @@ pub(super) fn described(reached: &[Reached]) -> Res<Stored> {
                     axes: None,
                     item_bits: Some(1),
                     pad_from: None,
-                    grid: kept.then(|| Units::whole(&[b.points], None)),
+                    grid: kept.then(|| Units::whole(&[b.points])),
                     chains,
                     unit_parameters: Vec::new(),
                     stored_type: None,
@@ -255,7 +255,10 @@ pub(super) fn described(reached: &[Reached]) -> Res<Stored> {
                     }
                     Values::Short => (None, None, 0, None),
                 };
-                let grid = chain.is_some().then(|| Units::whole(&shape, sparse.map(Some)));
+                let grid = chain.is_some().then(|| match sparse {
+                    Some(fill) => Units::whole_sparse(&shape, Some(fill)),
+                    None => Units::whole(&shape),
+                });
                 let chains = chain.map(|c| stored.chain(c)).into_iter().collect();
                 stored.arrays.push(StoredArray {
                     element: f.message,

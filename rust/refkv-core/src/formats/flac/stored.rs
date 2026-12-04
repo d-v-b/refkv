@@ -4,7 +4,6 @@
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
-use std::collections::BTreeMap;
 
 /// The description of a stream whose STREAMINFO block is the value `info`, of `channels`
 /// channels and samples of `bits` bits, and whose frames are `frames`, each its element and its
@@ -15,7 +14,7 @@ pub(crate) fn described(info: u32, channels: u64, bits: u64, frames: &[(u32, u64
     let block = frames.first().map_or(0, |f| f.1);
     let streaminfo = Place::whole(info);
     let setup = Param::Source(streaminfo.clone());
-    let chain: Chain = vec![Codec { name: "flac".into(), parameters: BTreeMap::from([("setup".to_string(), setup)]) }];
+    let chain: Chain = vec![Codec::new("flac", [("setup", setup)])];
     let mut map = ChunkMap::default();
     for (j, &(element, _)) in frames.iter().enumerate() {
         map.push(Row { array: 0, coords: vec![j as u64, 0], element: Some(element), ..Row::default() })?;

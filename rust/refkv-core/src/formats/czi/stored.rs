@@ -173,7 +173,6 @@ mod tests {
                 let shape: Vec<u64> = if pixels.samples > 1 { vec![5, 7, pixels.samples] } else { vec![5, 7] };
                 assert_eq!((a.element, a.index, a.axes.clone(), a.pad_from), (4, None, None, None));
                 assert_eq!(a.declarations, vec![Place::whole(6), Place::whole(7)]);
-
                 assert_eq!((a.shape.clone(), a.item_bits), (Some(shape.clone()), Some(pixels.bits)));
                 assert_eq!(a.grid, Some(Grid { axes: shape.iter().map(|&n| AxisUnits::Each(n)).collect(), edge: Edge::Short, sparse: None }));
                 assert_eq!((a.chains.clone(), a.unit_parameters.len()), (vec![0], 0));

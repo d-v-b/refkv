@@ -90,7 +90,7 @@ pub(super) fn described(r: &Reached) -> Res<Stored> {
         // a packed mode's rows each end on a byte
         pad_from: r.packed.then_some(shape.len() as u32 - 1),
         // one unit, the whole array: the header's checks leave no axis of length 0
-        grid: Some(Grid::whole(&shape, None)),
+        grid: Some(Grid::whole(&shape)),
         shape: Some(shape),
         chains: vec![0],
         unit_parameters: Vec::new(),

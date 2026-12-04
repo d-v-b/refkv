@@ -11,7 +11,7 @@ use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row, Scala
 use crate::ir::Res;
 use crate::infra::text::latin1;
 use serde_json::json;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 /// What a track's descriptions need, taken as its samples are laid out.
 pub(super) struct Media {
@@ -104,8 +104,7 @@ pub(super) fn described(media: &[Media]) -> Res<Stored> {
             Kind::Video { codec, setup, luma, bits, chroma, .. } => {
                 let sizes: Vec<&(u64, u64)> = std::iter::once(luma).chain(chroma.iter()).chain(chroma.iter()).collect();
                 for (plane, &&(w, h)) in sizes.iter().enumerate() {
-                    let parameters = [("setup".to_string(), Param::Source(Place::whole(*setup))), ("plane".to_string(), Param::Value(json!(plane)))];
-                    let chain = vec![Codec { name: codec.to_string(), parameters: parameters.into_iter().collect() }];
+                    let chain = vec![Codec::new(codec, [("setup", Param::Source(Place::whole(*setup))), ("plane", Param::Value(json!(plane)))])];
                     planes.push((vec![h, w], Some(*bits), chain, Some(format!("p.{codec}.sync"))));
                 }
             }
@@ -114,12 +113,11 @@ pub(super) fn described(media: &[Media]) -> Res<Stored> {
                 if *components > 1 {
                     shape.push(*components);
                 }
-                planes.push((shape, Some(8), vec![Codec { name: "jpeg".into(), parameters: BTreeMap::new() }], None));
+                planes.push((shape, Some(8), vec![Codec::named("jpeg")], None));
             }
             Kind::Source { id } => {
                 // an element a sample, of whatever the encoding decodes one to
-                let parameters = [("format".to_string(), Param::Value(json!("mp4"))), ("id".to_string(), Param::Value(json!(id)))];
-                planes.push((Vec::new(), None, vec![Codec { name: "source".into(), parameters: parameters.into_iter().collect() }], None));
+                planes.push((Vec::new(), None, vec![Codec::new("source", [("format", Param::Value(json!("mp4"))), ("id", Param::Value(json!(id)))])], None));
             }
             Kind::Other => {}
         }

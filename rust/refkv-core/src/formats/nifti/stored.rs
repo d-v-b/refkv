@@ -8,7 +8,6 @@
 use crate::array::{Chain, ChunkMap, Codec, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use serde_json::json;
-use std::collections::BTreeMap;
 
 /// What the voxels' description needs, taken as the header is checked.
 pub(crate) struct Voxels {
@@ -36,8 +35,8 @@ pub(crate) fn described(v: &Voxels) -> Res<Stored> {
     // order: decoding inflates the stream, then passes over them
     let chain: Chain = match v.skip {
         Some(length) => vec![
-            Codec { name: "skip".into(), parameters: BTreeMap::from([("length".to_string(), Param::Value(json!(length)))]) },
-            Codec { name: "gzip".into(), parameters: BTreeMap::new() },
+            Codec::new("skip", [("length", Param::Value(json!(length)))]),
+            Codec::named("gzip"),
         ],
         None => Vec::new(),
     };
@@ -49,7 +48,7 @@ pub(crate) fn described(v: &Voxels) -> Res<Stored> {
         declarations: v.header.iter().map(|&element| Place::whole(element)).collect(),
         axes: (n >= 2).then(|| (0..n as u32).rev().collect()),
         // one unit of the whole array: every dimension is at least 1
-        grid: Some(Grid::whole(&shape, None)),
+        grid: Some(Grid::whole(&shape)),
         shape: Some(shape),
         item_bits: Some(v.bits),
         pad_from: None,

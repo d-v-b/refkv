@@ -6,7 +6,6 @@
 
 use crate::array::{Chain, ChunkMap, Codec, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
-use std::collections::BTreeMap;
 
 /// What the array's description needs, taken as the IR is emitted.
 pub(super) struct Reached {
@@ -37,10 +36,10 @@ pub(super) fn described(a: &Reached) -> Res<Stored> {
     let mut chain = Chain::new();
     if let Some((line, within)) = a.skip {
         let length = Param::Source(Place::Element { element: line, member: None, range: Some(within) });
-        chain.push(Codec { name: "skip".into(), parameters: BTreeMap::from([("length".to_string(), length)]) });
+        chain.push(Codec::new("skip", [("length", length)]));
     }
     if a.gzip {
-        chain.push(Codec { name: "gzip".into(), parameters: BTreeMap::new() });
+        chain.push(Codec::named("gzip"));
     }
     let array = StoredArray {
         element: a.header,
@@ -51,7 +50,7 @@ pub(super) fn described(a: &Reached) -> Res<Stored> {
         item_bits: Some(a.item * 8),
         pad_from: None,
         // one unit of the whole array (the profile rejects an axis of no samples)
-        grid: Some(Grid::whole(&a.shape, None)),
+        grid: Some(Grid::whole(&a.shape)),
         chains: vec![0],
         unit_parameters: Vec::new(),
         stored_type: None,
@@ -87,7 +86,7 @@ mod tests {
             assert_eq!(names(&chains[0]), want);
             if let Some((line, within)) = skip {
                 let length = Param::Source(Place::Element { element: line, member: None, range: Some(within) });
-                assert_eq!(chains[0][0].parameters, BTreeMap::from([("length".to_string(), length)]));
+                assert_eq!(chains[0][0].parameters, std::collections::BTreeMap::from([("length".to_string(), length)]));
             }
             assert_eq!((map.len(), map.array[0], map.coords_of(0), map.element[0], map.range[0]), (1, 0, &[0, 0, 0][..], Some(9), None));
         }

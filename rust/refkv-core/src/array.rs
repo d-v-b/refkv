@@ -876,7 +876,7 @@ impl Param {
 
 impl Codec {
     /// The codec `name` with `parameters`, each a `Param` or an `Option<Param>`: a parameter given
-    /// as None is left out.
+    /// as None is left out (with none at all, [`Codec::named`]).
     pub fn new<'a, P: Into<Option<Param>>>(name: &str, parameters: impl IntoIterator<Item = (&'a str, P)>) -> Codec {
         Codec { name: name.into(), parameters: parameters.into_iter().filter_map(|(k, v)| Some((k.to_string(), v.into()?))).collect() }
     }
@@ -904,10 +904,15 @@ impl AxisUnits {
 }
 
 impl Grid {
-    /// One unit holding the whole array of `shape` ([`AxisUnits::whole`] on each axis), sparse
-    /// with `fill` where given.
-    pub fn whole(shape: &[u64], sparse: Option<Option<Fill>>) -> Grid {
-        Grid { axes: shape.iter().map(|&n| AxisUnits::whole(n)).collect(), edge: Edge::Short, sparse: sparse.map(|fill| Sparse { fill }) }
+    /// A dense grid of one unit, the whole array of `shape` ([`AxisUnits::whole`] on each axis).
+    pub fn whole(shape: &[u64]) -> Grid {
+        Grid::dense(shape.iter().map(|&n| AxisUnits::whole(n)).collect(), Edge::Short)
+    }
+
+    /// A sparse grid of one unit, the whole array of `shape`, holding `fill` where the source
+    /// leaves the unit out.
+    pub fn whole_sparse(shape: &[u64], fill: Option<Fill>) -> Grid {
+        Grid::sparse(shape.iter().map(|&n| AxisUnits::whole(n)).collect(), Edge::Short, fill)
     }
 
     /// A dense grid: the source stores every unit.
@@ -1009,6 +1014,8 @@ impl Stored {
 
     /// The position of `chain` in the chain table, added at its end where the table has no chain
     /// of the same JSON text: a parser's chains are numbered in the order it first names them.
+    /// The table is built by this alone: a chain pushed or changed beside it may be numbered
+    /// otherwise.
     pub fn chain(&mut self, chain: Chain) -> u32 {
         self.index_chains();
         let text = chain_json(&chain).to_string();
@@ -2213,27 +2220,50 @@ mod tests {
         Stored { arrays: vec![base, scalar, ungridded, empty], chains, map, ..Stored::default() }
     }
 
-    /// The builders parsers share give the parts they used to write by hand: a codec with its
-    /// given parameters (a None left out); an element's whole bytes; one unit over each axis, none
-    /// over an axis of no elements; each chain once in the table, numbered as first named; and an
-    /// element's child by name, where it has no name index.
+    /// A codec keeps the parameters given, a None left out, each a `Param` or an `Option<Param>`;
+    /// `named` gives one with none.
     #[test]
-    fn the_shared_builders_make_what_parsers_wrote() {
+    fn a_codec_holds_the_parameters_given() {
         let one = || Param::Value(json!(1));
         let given = Codec::new("c", [("a", Some(one())), ("b", None)]);
         assert_eq!(given, Codec::new("c", [("a", one())]));
         assert_eq!(given.parameters.keys().collect::<Vec<_>>(), ["a"]);
+        assert_eq!(Codec::new("c", [("b", None::<Param>)]), Codec::named("c"));
         assert_eq!(Codec::named("z"), Codec { name: "z".into(), parameters: BTreeMap::new() });
-        assert_eq!(Place::whole(7), Place::Element { element: 7, member: None, range: None });
-        assert_eq!(Grid::whole(&[3, 0], None), Grid::dense(vec![AxisUnits::Each(3), AxisUnits::List(Vec::new())], Edge::Short));
-        assert_eq!(Grid::whole(&[2], Some(None)), Grid::sparse(vec![AxisUnits::Each(2)], Edge::Short, None));
+    }
 
+    /// A whole place is all of an element's bytes, outside any member.
+    #[test]
+    fn a_whole_place_is_an_element_s_bytes() {
+        assert_eq!(Place::whole(7), Place::Element { element: 7, member: None, range: None });
+    }
+
+    /// A whole grid is one unit over each axis, none over an axis of no elements, dense or sparse
+    /// with or without a fill.
+    #[test]
+    fn a_whole_grid_is_one_unit() {
+        let axes = || vec![AxisUnits::Each(3), AxisUnits::List(Vec::new())];
+        assert_eq!(Grid::whole(&[3, 0]), Grid::dense(axes(), Edge::Short));
+        assert_eq!(Grid::whole(&[]), Grid::dense(Vec::new(), Edge::Short));
+        assert_eq!(Grid::whole_sparse(&[3, 0], None), Grid::sparse(axes(), Edge::Short, None));
+        let fill = Some(Fill::FormatDefault);
+        assert_eq!(Grid::whole_sparse(&[3, 0], fill.clone()), Grid::sparse(axes(), Edge::Short, fill));
+    }
+
+    /// Each chain is in the table once, numbered as first named, after the chains the table holds.
+    #[test]
+    fn a_chain_is_numbered_as_first_named() {
+        let given = Codec::new("c", [("a", Param::Value(json!(1)))]);
         let mut s = Stored { chains: vec![vec![Codec::named("x")]], ..Stored::default() };
         let numbers: Vec<u32> = [vec![Codec::named("y")], vec![Codec::named("x")], vec![], vec![Codec::named("y")], vec![given.clone()]]
             .into_iter().map(|c| s.chain(c)).collect();
         assert_eq!(numbers, [1, 0, 2, 1, 3]);
         assert_eq!(s.chains, vec![vec![Codec::named("x")], vec![Codec::named("y")], vec![], vec![given]]);
+    }
 
+    /// A child by name is one with no name index.
+    #[test]
+    fn a_child_is_found_by_its_name() {
         let ir = file_ir();
         let name = |i: Option<u32>| i.map(|i| ir.names.get(ir.name[i as usize]).to_string());
         assert_eq!(name(ir.child(0, "data")), Some("data".into()));

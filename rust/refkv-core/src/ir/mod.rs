@@ -1262,7 +1262,7 @@ impl Ir {
         &self.kids[a..b]
     }
 
-    /// The child of `parent` named `name` with no name index, the first where several are.
+    /// The first child of `parent` that is named `name` and has no name index.
     pub fn child(&self, parent: u32, name: &str) -> Option<u32> {
         self.children(parent).iter().copied().find(|&c| self.nidx[c as usize] == NO_INDEX && self.names.get(self.name[c as usize]) == name)
     }

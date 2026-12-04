@@ -313,7 +313,7 @@ fn described(reached: &[Reached]) -> crate::error::Res<Stored> {
         let item_bits = a.item.and_then(|i| i.checked_mul(8));
         let presented = a.presented && item_bits.is_some();
         // one unit of the whole array: an axis of length 0 has none, and declares no length
-        let grid = presented.then(|| Grid::whole(&shape, None));
+        let grid = presented.then(|| Grid::whole(&shape));
         if let (true, Some(d)) = (presented, a.data) {
             map.push(Row { array: k as u32, coords: vec![0; r], element: Some(d), ..Row::default() })?;
         }

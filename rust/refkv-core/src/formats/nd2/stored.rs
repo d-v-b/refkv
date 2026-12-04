@@ -10,7 +10,6 @@ use crate::error::Error;
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, Stored, StoredArray};
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res, NO_INDEX, STRUCT};
-use std::collections::BTreeMap;
 
 /// How `ImageAttributesLV!` says a frame is stored.
 pub(super) struct Frame {
@@ -143,7 +142,7 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
         stored_type: None,
     };
     // one chain for every frame: none, or the zlib stream a compressed frame is
-    let chain: Chain = if frame.compressed { vec![Codec { name: "zlib".into(), parameters: BTreeMap::new() }] } else { Vec::new() };
+    let chain: Chain = if frame.compressed { vec![Codec::named("zlib")] } else { Vec::new() };
     let mut stored = Stored::default();
     // what remains of the chunk map's limit, as describe fits the arrays to it, in this order: an
     // array whose rows would pass it has no grid, and its rows, which may be a row of the image

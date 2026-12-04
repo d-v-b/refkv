@@ -8,7 +8,6 @@
 use super::jp2::Codestream;
 use crate::array::{AxisUnits, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
-use std::collections::BTreeMap;
 
 /// What a band file's description needs, taken as its elements are emitted.
 pub(super) struct Reached {
@@ -58,7 +57,7 @@ pub(super) fn described(bands: &[Reached]) -> Res<Stored> {
         // a tile's bytes decode with the main header before the tiles: the codestream's first bytes
         let header = Place::Element { element: b.codestream, member: None, range: Some((0, b.header)) };
         // (a chain of its own for each band file, whose header no other file's chain names)
-        stored.chains.push(vec![Codec { name: "jpeg2k_tile".into(), parameters: BTreeMap::from([("header".to_string(), Param::Source(header))]) }]);
+        stored.chains.push(vec![Codec::new("jpeg2k_tile", [("header", Param::Source(header))])]);
         // a tile is cut at the image's right and bottom edges, and one larger than the image is
         // the image
         let lengths = [b.tile.0.min(height), b.tile.1.min(width)];
@@ -116,7 +115,7 @@ mod tests {
             assert_eq!(a.grid, Some(Grid { axes: each(&units), edge: Edge::Short, sparse: None }));
             assert_eq!((a.chains.clone(), a.unit_parameters.len()), (vec![0], 0));
             let header = Param::Source(Place::Element { element: 7, member: None, range: Some((0, 120)) });
-            assert_eq!(chains, vec![vec![Codec { name: "jpeg2k_tile".into(), parameters: BTreeMap::from([("header".to_string(), header)]) }]]);
+            assert_eq!(chains, vec![vec![Codec { name: "jpeg2k_tile".into(), parameters: std::collections::BTreeMap::from([("header".to_string(), header)]) }]]);
             assert_eq!(map.len(), coords.len());
             for (k, c) in coords.iter().enumerate() {
                 assert_eq!((map.array[k], map.coords_of(k), map.element[k], map.range[k]), (0, &c[..], Some(tiles[k]), None));
