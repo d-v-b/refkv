@@ -808,7 +808,7 @@ fn fit(weights: &[u64], room: u64) -> (Vec<bool>, u64) {
 }
 
 /// An IR's stored arrays: the descriptions, the chain table they name and the chunk map. A
-/// parser builds one (arrays, chains through [`Stored::chain`], map) and passes it to
+/// parser builds one (arrays, chains, most through [`Stored::chain`], map) and passes it to
 /// [`crate::ir::Ir::describe`], which sets the marks of arrays left undescribed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stored {

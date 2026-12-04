@@ -705,7 +705,7 @@ impl Ir {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): counted
     /// against the budget, and checked ([`crate::array::check`]); the IR keeps none it refuses.
     /// Of `described`, a parser's, the arrays, chains and map are read, and its chain index is
-    /// rebuilt; its marks of arrays left undescribed must be unset, since the budget here sets them.
+    /// dropped; its marks of arrays left undescribed must be unset, since the budget here sets them.
     pub fn describe(&mut self, described: crate::array::Stored) -> Res<()> {
         if !self.finished {
             return Err(Error::internal("arrays described before the IR is finished"));
