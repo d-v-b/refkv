@@ -23,8 +23,8 @@ unless the codec's entry gives their type; `jpeg`'s and `jpegls`' entries no lon
 samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 ([§4.3](#43-the-manifest)).
-Changed 2026-12-04, with no change to any output: what a file grafted into a file (an H5J
-channel's MP4 file) does to the ids, descriptions and rows ([§6](#6-in-the-ir)).
+Changed 2026-12-04, with no change to any output: [§6](#6-in-the-ir) gives what a file grafted
+into a file (an H5J channel's MP4 file) does to its ids, descriptions and rows.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -616,15 +616,16 @@ makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed 
   `element`, every place's element and the `element` column take their new ids; `array` takes the
   description's new position, after the store's; parameter columns of one name join; and the
   parsed source's null key, in every place and in `ranges`, becomes the file's key in the store.
-- **A file graft** joins a file IR to a file IR not yet finished, the file's root taking the place
-  of one of its structs, as a file held in a range of its bytes is (an H5J channel's MP4 file,
+- **A file graft** (after the file's describe, before the parent's) joins a file IR to a file IR not
+  yet finished, the file's root taking the place of one of its structs, as a file held in a range of
+  its bytes is (an H5J channel's MP4 file,
   [formats/h5j/stored-arrays.md](../formats/h5j/stored-arrays.md)). The graft charges the file's
-  elements but its root to the parent's records and elements, and fails before it adds any where
-  they pass them; it gives them ids after the parent's elements so far, their extents moved on by
-  the file's offset in the parent's bytes (an element of no extent at 0 stays there). The parent's
-  parser joins each grafted file's descriptions and rows to its own at its describe, in the order
-  it joins them (an H5J file's channels by number), before the steps of **Built at finish**, which
-  then take them as its own and charge them to the parent's limits:
+  elements but its root to the parent's records and elements, and fails, before it adds any, where
+  that would pass their limits; it gives them ids after the parent's elements so far, their extents
+  moved on by the file's offset in the parent's bytes (an element of no extent at 0 stays there).
+  The parent's parser joins each grafted file's descriptions and rows to its own at its describe, in
+  the order it joins them (an H5J file's channels by number), before the steps of **Built at
+  finish**, which then take them as its own and charge them to the parent's limits:
   - `element`, every place's element and the `element` column take the graft's ids (the file's
     root's id becomes the struct's); a range of the parsed source, in a place and in `ranges`, moves
     on by the file's offset and stays the parsed source's (its key stays null); a range of another
@@ -633,8 +634,9 @@ makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed 
     each earlier grafted file's), in the file's order, their places renumbered so, and each of its
     descriptions' positions in the table moves on by the number of those chains. Unlike a store
     graft's, they are not looked up by value: a chain equal to one already in the table stands in
-    it twice, which the checks refuse ([§3.1](#31-chains), [§5.1](#51-each-description)), and the
-    parent's describe fails;
+    it twice, and where both are still named once the limits' fallbacks have dropped the chains no
+    description names, the checks refuse the table ([§3.1](#31-chains),
+    [§5.1](#51-each-description)) and the parent's describe fails;
   - the file's descriptions follow those joined before them, and its rows' `array` moves on by
     their number; a row's `coords`, `chain`, `member`, `range`, `skips` and parameter values are
     unchanged, and parameter columns of one name join. Describe then sorts them all by
