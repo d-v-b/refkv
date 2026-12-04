@@ -866,8 +866,8 @@ def test_a_file_without_links_is_presented_whatever_the_floor(tmp_path, monkeypa
 
 
 def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):
-    """Links that would present and walk more than `COPIES` times what the file's own nodes and
-    links are, where that is more than the floor (made small here)."""
+    """Links that would present and walk more than `COPIES` times what presenting the file's own
+    nodes and links does, where that is more than the floor (made small here)."""
     monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 1024)
     path = tmp_path / "copies.h5"
     with h5py.File(path, "w") as f:
