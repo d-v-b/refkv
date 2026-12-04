@@ -12,7 +12,8 @@ give them. Both are in the IR's terms (elements, members, places). `p.manifest()
 rows in the sources' terms ([spec/stored-array.md §4.3](../spec/stored-array.md#43-the-manifest)):
 one Arrow row per unit, with its array's path, coordinates, origin and shape, the codecs that decode
 it, and its bytes as ranges of objects by key. `p.object_source(key)` gives a key's index in
-`p.sources`. pyarrow (`pa.table`), polars (`pl.DataFrame`, not `pl.from_arrow`) and DuckDB read it.
+`p.sources`. pyarrow (`pa.table`), polars (`pl.DataFrame`, not `pl.from_arrow`) and DuckDB read it;
+[manifest-audit.md](manifest-audit.md) audits inputs with it.
 
 ## Reading an input
 
