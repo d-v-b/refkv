@@ -2,7 +2,7 @@
 
 Each fixture is parsed twice: by the parser VirtualiZarr has for its format (HDFParser,
 NetCDF3Parser, FITSParser, ZarrParser, ZippedZarrParser, ENVIParser) and by
-`refkv.virtualizarr.RefkvParser`, with its default layout. The two ManifestStores are compared
+`refkv.experimental_virtualizarr.RefkvParser`, with its default layout. The two ManifestStores are compared
 aspect by aspect: which arrays they hold, and for each array both hold its shape, data type,
 fill value, dimension names, attributes, chunk byte ranges and decoded values, and the root
 group's attributes. Each difference that https://github.com/d-v-b/refkv/issues/271 tracks is a
@@ -43,7 +43,7 @@ from virtualizarr.parsers import (
     ZippedZarrParser,
 )
 
-from refkv.virtualizarr import RefkvParser
+from refkv.experimental_virtualizarr import RefkvParser
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths

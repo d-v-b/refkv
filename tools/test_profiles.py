@@ -227,7 +227,7 @@ def test_the_entry_points_end_where_the_table_does():
     """A table followed by another table, or by another's comment, with no blank line between keeps
     what follows it."""
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
-    last = '"refkv.virtualizarr" = "refkv.layouts.virtualizarr:VirtualiZarr"\n'
+    last = '"refkv.experimental-virtualizarr" = "refkv.layouts.virtualizarr:VirtualiZarr"\n'
     for after in ("[tool.example]", "# the extras"):
         tight = text.replace(f"{last}\n", f"{last}{after}\n")
         assert tight != text

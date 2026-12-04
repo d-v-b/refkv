@@ -98,7 +98,7 @@ base-install-check python="" mode="":
 example-oisst:
     cd "$(mktemp -d)" && uv run --project "{{justfile_directory()}}" python "{{justfile_directory()}}/docs/examples/oisst.py"
 
-# Compare refkv's VirtualiZarr parser (refkv.virtualizarr) with VirtualiZarr's own parsers on generated
+# Compare refkv's VirtualiZarr parser (refkv.experimental_virtualizarr) with VirtualiZarr's own parsers on generated
 # fixtures (conformance/virtualizarr/test_parity.py); each open gap of issue #271 is a strict xfail
 virtualizarr-parity *args: ir-build
     uv run pytest -q conformance/virtualizarr {{args}}

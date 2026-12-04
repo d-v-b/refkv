@@ -1,4 +1,4 @@
-"""refkv.virtualizarr: reference stores as VirtualiZarr manifest stores, and RefkvParser.
+"""refkv.experimental_virtualizarr: reference stores as VirtualiZarr manifest stores, and RefkvParser.
 
 conformance/virtualizarr compares RefkvParser with VirtualiZarr's own parsers."""
 
@@ -22,7 +22,7 @@ import refkv.pipeline.parse
 from refkv import Concat, Policy, Range, ReferenceStore, Source
 from refkv.errors import ResolutionError
 from refkv.layouts import Layout, LayoutRejected
-from refkv.virtualizarr import RefkvParser, manifest_store
+from refkv.experimental_virtualizarr import RefkvParser, manifest_store
 from refkv.zarrify import Rejected, zarrify
 
 GROUP = b'{"zarr_format": 3, "node_type": "group", "attributes": {"title": "kinds"}}'
@@ -198,7 +198,7 @@ def test_refkv_parser(tmp_path, registry):
 
     for url in (str(path), path.as_uri()):
         result = RefkvParser()(url, registry)
-        # the refkv.virtualizarr layout: no refkv_source, and none of refkv's declarations
+        # the refkv.experimental-virtualizarr layout: no refkv_source, and none of refkv's declarations
         assert "refkv_source" not in result._group.groups
         assert "refkv_zarrified" not in result._group.metadata.attributes
         np.testing.assert_array_equal(read(result, "a"), data)
@@ -217,7 +217,7 @@ def test_refkv_parser(tmp_path, registry):
         assert set(vds.variables) == {"a"}
 
     # an ENVI raster by its data file, as VirtualiZarr names it: zarrified from the header beside
-    # it, and presented by the refkv.virtualizarr layout under the data file's name
+    # it, and presented by the refkv.experimental-virtualizarr layout under the data file's name
     raster = np.arange(12, dtype="<i2").reshape(1, 3, 4)
     (tmp_path / "e.img").write_bytes(raster.tobytes())
     (tmp_path / "e.hdr").write_text(ENVI_HEADER)
@@ -272,7 +272,7 @@ def test_refkv_parser_gives_refkv_s_own_output_of_an_input_its_layout_refuses(tm
     path = tmp_path / "zero.fits"
     path.write_bytes(header + np.array([1, 2], ">i2").tobytes().ljust(2880, b"\0"))
     with pytest.raises(LayoutRejected, match="BSCALE = 0"):
-        zarrify(str(path), layout=Layout("refkv.virtualizarr"))
+        zarrify(str(path), layout=Layout("refkv.experimental-virtualizarr"))
     parses: list[str] = []
     parse = refkv.pipeline.parse.parse_async
 

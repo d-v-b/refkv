@@ -1,4 +1,4 @@
-"""The layout `refkv.virtualizarr` finds its profiles by discovery: each its format's
+"""The layout `refkv.experimental-virtualizarr` finds its profiles by discovery: each its format's
 `virtualizarr` module (`refkv.formats.<m>.virtualizarr`), whose `write` presents its inputs."""
 
 import importlib

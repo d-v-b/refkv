@@ -554,7 +554,7 @@ alone:
 - `routines.py`: its convention's routines, each listed in its `__all__`, which `refkv.routines`
   and `refkv.build` export (a layout plugin's tools: hierarchies, coding routines such as
   `tiff_codecs`); the routines several formats share are modules of `refkv.routines`;
-- `virtualizarr.py`: its writer for the `refkv.virtualizarr` layout, `write(parsed, token)`;
+- `virtualizarr.py`: its writer for the `refkv.experimental-virtualizarr` layout, `write(parsed, token)`;
 - `codecs.py`: a codec of its own ([§5.4](#54-a-new-codec-only-if-none-fits));
 - `hooks.py`: the functions by which it takes part in a step of shared code
   (`refkv._modules.format_hooks`), each named for the step, such as `store_profile` (a store's

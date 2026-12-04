@@ -1,4 +1,4 @@
-"""How the layout `refkv.virtualizarr` presents a netCDF3 file, as VirtualiZarr 2.8.0's `NetCDF3Parser`
+"""How the layout `refkv.experimental-virtualizarr` presents a netCDF3 file, as VirtualiZarr 2.8.0's `NetCDF3Parser`
 does (`virtualizarr/parsers/netcdf3.py`).
 
 **netCDF3** (`NetCDF3Parser`): the variables and dimension names the netCDF3 convention presents

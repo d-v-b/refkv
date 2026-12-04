@@ -1,4 +1,4 @@
-"""The layout `refkv.virtualizarr` (python/src/refkv/layouts/virtualizarr/, and each profile's
+"""The layout `refkv.experimental-virtualizarr` (python/src/refkv/layouts/virtualizarr/, and each profile's
 writer, python/src/refkv/formats/<m>/virtualizarr.py) against
 VirtualiZarr's own parsers: over HDF5, netCDF-4, netCDF3, FITS, ENVI and zipped Zarr v3 files, every document is
 the one VirtualiZarr's `ManifestStore` serves but for the differences its profile's module's docstring keeps,
@@ -54,7 +54,7 @@ pytest.importorskip("virtualizarr", minversion="2.8.0")
 from virtualizarr.parsers.fits import _attributes, _hdu_names
 
 imagecodecs.numcodecs.register_codecs(verbose=False)  # VirtualiZarr's lzf arrays
-NAME = "refkv.virtualizarr"
+NAME = "refkv.experimental-virtualizarr"
 PHONY = re.compile(r"phony_dim_[0-9]+")
 ALLOWED = frozenset({"json"})  # the check codes the module's docstring names
 

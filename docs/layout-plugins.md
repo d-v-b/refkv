@@ -31,11 +31,12 @@ python -m refkv.zarrify ophys.nwb out.vzip --layout refkv.example.ome-zarr-06 \
                                 {"name": "x", "type": "space"}]}]}'
 ```
 
-## Supported layouts
+## An experimental layout
 
-Beside the examples, refkv supports one layout, which it keeps working from release to release:
+Beside the examples, refkv has one experimental layout. It is not stable: its name, options and
+output can change in any release, with no deprecation period.
 
-- **`refkv.virtualizarr`**
+- **`refkv.experimental-virtualizarr`**
   ([refkv.layouts.virtualizarr](../python/src/refkv/layouts/virtualizarr/), with each profile's
   writer in its format's package, `refkv.formats.<m>.virtualizarr`)
   presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file as
@@ -54,7 +55,7 @@ Beside the examples, refkv supports one layout, which it keeps working from rele
   (`virtualizarr/hdf5.py`).
 
 ```sh
-python -m refkv.zarrify data.nc out.vzip --layout refkv.virtualizarr
+python -m refkv.zarrify data.nc out.vzip --layout refkv.experimental-virtualizarr
 ```
 
 ## A plugin

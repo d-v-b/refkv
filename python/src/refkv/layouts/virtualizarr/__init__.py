@@ -1,4 +1,4 @@
-"""The layout `refkv.virtualizarr` (spec/layout.md
+"""The layout `refkv.experimental-virtualizarr` (spec/layout.md
 <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): a file presented as VirtualiZarr's own
 parsers present it, so that code written against VirtualiZarr's parser of its format finds the
 arrays, dimension names and attributes it expects. Its chunk references, chunk grids and codecs are
@@ -6,9 +6,10 @@ those of refkv's own output, and it writes none of refkv's declarations and no `
 node. Each input's are made from its parser's description (and, where its module says so, the
 IR) with its convention's routines (`refkv.routines`), with no output of refkv's: the layout
 is that output's peer for every format it presents.
-It writes its documents with `dump`, so it runs without the `layouts` extra.
+It writes its documents with `dump`, so it runs without the `layouts` extra. It is experimental:
+its name, options and output can change in any release, with no deprecation period.
 
-    python -m refkv.zarrify data.nc out.vzip --layout refkv.virtualizarr
+    python -m refkv.zarrify data.nc out.vzip --layout refkv.experimental-virtualizarr
 
 The reference is VirtualiZarr 2.8.0, read profile by profile. Each profile the layout presents has a
 `virtualizarr` module in its format's package (`refkv.formats.<m>.virtualizarr`, `<m>` the
@@ -42,7 +43,7 @@ def writers() -> Mapping[str, Callable[[Parsed, bool], Written]]:
 
 
 class VirtualiZarr:
-    name = "refkv.virtualizarr"
+    name = "refkv.experimental-virtualizarr"
 
     @property
     def formats(self) -> Mapping[str, frozenset[int]]:
@@ -55,7 +56,8 @@ class VirtualiZarr:
         (`"text"`), which strict JSON readers parse."""
         unknown = sorted(set(given) - {"nonfinite"})
         if unknown:
-            raise ValueError(f"unknown options {unknown}: refkv.virtualizarr takes nonfinite (token or text)")
+            raise ValueError(f"unknown options {unknown}: refkv.experimental-virtualizarr takes nonfinite "
+                             "(token or text)")
         nonfinite = given.get("nonfinite", "token")
         if nonfinite not in ("token", "text"):
             raise ValueError(f"nonfinite is token or text, not {nonfinite!r}")
@@ -68,5 +70,5 @@ class VirtualiZarr:
         [parsed] = inputs
         writer = writers().get(parsed.profile)
         if writer is None:
-            raise ValueError(f"refkv.virtualizarr presents no {parsed.profile} input")
+            raise ValueError(f"refkv.experimental-virtualizarr presents no {parsed.profile} input")
         return writer(parsed, options["nonfinite"] == "token")

@@ -87,7 +87,7 @@ jobs:
   # (python/tests/check_base_install.py checks that). The test environment, but for the
   # packages without free-threaded wheels, which would be built from source or cannot be:
   # ecCodes' library (eccodeslib, eckitlib; the GRIB comparisons skip without it), astropy (the
-  # FITS tests that compare with it, and the refkv.virtualizarr layout's, whose FITSParser reads with
+  # FITS tests that compare with it, and the refkv.experimental-virtualizarr layout's, whose FITSParser reads with
   # it, are left out), pylibCZIrw and JPype (bioio-bioformats'); and
   # imagecodecs, whose locked release has no free-threaded wheel: its first that has, 2026.10.10,
   # is installed instead (the lock keeps the release the fixture generators encode with).
@@ -279,7 +279,7 @@ jobs:
           name: fixture-compare-${{ matrix.shard }}
           path: conformance/results/fixtures/results.json
 
-  # refkv's VirtualiZarr parser (refkv.virtualizarr) against VirtualiZarr's own parsers, on generated
+  # refkv's VirtualiZarr parser (refkv.experimental_virtualizarr) against VirtualiZarr's own parsers, on generated
   # fixtures (conformance/virtualizarr/test_parity.py): each open gap of
   # https://github.com/d-v-b/refkv/issues/271 is a strict xfail, which fails once the gap closes
   virtualizarr-parity:

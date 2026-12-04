@@ -177,13 +177,13 @@ Reference stores read through zarr-python, with the `zarr` extra ([virtual-datas
 - `store`: a reference store as a read-only zarr store ([virtual-datasets.md](virtual-datasets.md#an-example-five-years-of-sea-surface-temperature)).
 - `ZarrStore`: the read-only `zarr.abc.store.Store` both give ([zarr/\_\_init\_\_.py](../python/src/refkv/zarr/__init__.py)).
 
-## `refkv.virtualizarr`
+## `refkv.experimental_virtualizarr`
 
-refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
+Experimental: its names, signatures and output can change in any release, with no deprecation period. refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 
 - `RefkvParser`: a VirtualiZarr parser that zarrifies a file ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 - `manifest_store`: a reference store's hierarchy as a VirtualiZarr `ManifestStore` ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
-- `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.virtualizarr` ([layout-plugins.md](layout-plugins.md#supported-layouts)).
+- `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.experimental-virtualizarr` ([layout-plugins.md](layout-plugins.md#an-experimental-layout)).
 
 ## `refkv.convert`
 
@@ -273,4 +273,4 @@ The groups the distribution `refkv` declares entry points in ([python/pyproject.
 - `console_scripts`: `refkv`, the command line, `refkv zarrify <input> <out.vzip>` ([zarrify/README.md](zarrify/README.md#two-ways-to-run-it)).
 - `zarr.codecs`: the codecs refkv's archives name that zarr-python and imagecodecs-zarr do not provide, which zarr loads by name ([zarrify/README.md](zarrify/README.md#formats)).
 - `zarr.data_type`: the data types refkv's archives name that zarr-python does not provide ([dtypes.py](../python/src/refkv/zarr/dtypes.py)).
-- `refkv.layouts`: the layouts a call may name: refkv's own `refkv.convention`, the supported `refkv.virtualizarr`, the examples, and any plugin's ([layout-plugins.md](layout-plugins.md#a-plugin)).
+- `refkv.layouts`: the layouts a call may name: refkv's own `refkv.convention`, the experimental `refkv.experimental-virtualizarr`, the examples, and any plugin's ([layout-plugins.md](layout-plugins.md#a-plugin)).
