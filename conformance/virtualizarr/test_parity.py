@@ -575,15 +575,16 @@ def unless(case: str) -> str:
     return f"; and its options {', '.join(names)}, which RefkvParser does not take" if names else ""
 
 
-NEEDED = {
-    ("HDF5 links and references", "links_and_references"): NotImplementedError,
-    ("ENVI header elsewhere", "header_url"): FileNotFoundError,
-    ("kerchunk JSON fs_root", "fs_root"): ValueError,
-    ("kerchunk Parquet fs_root", "fs_root"): ValueError,
+NEEDED: dict[tuple[str, str], tuple[type[Exception], str]] = {
+    ("HDF5 links and references", "links_and_references"): (NotImplementedError, "HDF5 object dtype"),
+    ("ENVI header elsewhere", "header_url"): (FileNotFoundError, "header file"),
+    ("kerchunk JSON fs_root", "fs_root"): (ValueError, "fs_root was not specified"),
+    ("kerchunk Parquet fs_root", "fs_root"): (ValueError, "fs_root was not specified"),
 }
 """The options of a case without which VirtualiZarr's parser fails on its fixture, and what it
-raises: the object references it cannot read without `links_and_references`, the header it does
-not find beside the data file, the relative file names it cannot resolve without `fs_root`."""
+raises, by its type and a pattern of its message: the object references it cannot read without
+`links_and_references`, the header it does not find beside the data file, the relative file names
+it cannot resolve without `fs_root`."""
 
 ALL = "*"
 KNOWN_GAPS: dict[tuple[str, str], Gap] = {
@@ -780,12 +781,18 @@ def test_each_option_of_a_case_changes_virtualizarr_s_output(parsed: Callable[[s
     each option, not stores that ignore it."""
     theirs, _, without = parsed(case)
     assert not isinstance(theirs, Exception), theirs
-    needed = NEEDED.get((case, option))
-    if needed is not None:
-        assert isinstance(without[option], needed), without[option]
+    assert arrays(theirs._group), "the case's options leave VirtualiZarr's parser nothing to present"
+    if (case, option) in NEEDED:
+        raised, message = NEEDED[(case, option)]
+        assert isinstance(without[option], raised), without[option]
+        assert re.search(message, str(without[option])), without[option]
         return
     assert not isinstance(without[option], Exception), without[option]
     assert any(differences(without[option], theirs, aspect) for aspect in ASPECTS)
+
+
+def test_each_needed_option_is_one_of_its_case_s() -> None:
+    assert [k for k in NEEDED if k[0] not in CASES or k[1] not in CASES[k[0]].named] == []
 
 
 @pytest.mark.parametrize("parser", PARSERS, ids=[p.__name__ for p in PARSERS])
