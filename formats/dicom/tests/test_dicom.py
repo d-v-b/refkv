@@ -347,10 +347,10 @@ def test_every_image_reads_as_pydicom_and_imagecodecs_read_it(path, tmp_path):
     np.testing.assert_array_equal(got, want)
 
 
-def test_a_codestream_in_a_jp2_file_reads_as_pydicom_reads_it(tmp_path):
+def test_a_frame_that_is_a_jp2_file_is_read_unchecked(tmp_path):
     """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: pydicom's
-    file of GDCM's, whose frame is a JP2 file, which the standard does not allow, has its SIZ read
-    from its codestream box, and its array is the image pydicom reads."""
+    file of GDCM's, whose frame is a JP2 file, which the standard does not allow, is read as before,
+    its SIZ unchecked, and its array is the image imagecodecs decodes, of pydicom's data type."""
     path = pydicom_file("GDCMJ2K_TextGBR.dcm")
     _, root, _ = zarrified(path, tmp_path, "dicom")
     got = ndarray(root.get_array("0")[...])

@@ -1232,14 +1232,11 @@ The input is rejected if a stream has fewer than 8 bytes, or its number of segme
 order, so the array has no `transpose`.
 
 **JPEG 2000 and HTJ2K.** For `jpeg2k` and `htj2k`, each frame's SIZ, as far as `S` components, is
-read: the first `42 + 3S` bytes of its codestream. A codestream starts the stream (`FF 4F FF 51`), or
-follows the header of the contiguous codestream box (`jp2c`) of a JP2 file, which starts with the
-signature box (`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`, ISO/IEC 15444-1 Annex I); the standard does not
-allow a JP2 file here, but GDCM has written them and decoders read them. A JP2 file's boxes are walked
-from the signature box, each by its length (`XLBox` where `LBox` is 1), to the first `jp2c`. Every
-frame is read at once, and then from where a walk stops, until every walk ends. The input is rejected
-if a stream holds no codestream (a JP2 file without `jp2c`, or with a box shorter than its header,
-`LBox` 0 among them, before it), or the codestream is shorter; or if:
+read, for every frame at once: its first `42 + 3S` bytes. A frame whose bytes start with a JP2 file's
+signature box (`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`, ISO/IEC 15444-1 Annex I) is not checked: the
+standard does not allow a JP2 file here, but GDCM has written them, and a JP2 file's header boxes,
+which can change what a decoder gives, are not read. The input is rejected if any other frame does
+not start a codestream (`FF 4F FF 51`), or is shorter; or if:
 
 - `Csiz` is not `S`;
 - the components' signs (the high bit of each `Ssiz`) differ;
@@ -1252,12 +1249,12 @@ A decoder gives a signed codestream's samples sign-extended to Bits Allocated an
 zero-extended, so these are the frames whose decoded samples are the integers the attributes declare.
 
 **JPEG 2000 of `YBR_FULL_422`.** Such frames are not in the standard's list for this transfer
-syntax, and IDC's slides have them. Besides the checks above, the first 51 bytes of the first frame's
-codestream (as above) are read. The input is rejected unless its SIZ gives three components, the
-first with `XRsiz` and `YRsiz` of 1 and the others with `XRsiz` 2 and `YRsiz` 1. OpenJPEG, which
-imagecodecs calls, takes that pattern for sYCC, upsamples the chroma and converts to RGB, and the
-Neuroglancer fork's decoder follows the same rule; a stream labeled so without that pattern would
-decode to its samples as stored. Later frames' subsampling is not checked.
+syntax, and IDC's slides have them. Besides the checks above, the first frame's first 51 bytes are
+read. The input is rejected unless they start a codestream (`FF 4F FF 51`) whose SIZ gives three
+components, the first with `XRsiz` and `YRsiz` of 1 and the others with `XRsiz` 2 and `YRsiz` 1.
+OpenJPEG, which imagecodecs calls, takes that pattern for sYCC, upsamples the chroma and converts to
+RGB, and the Neuroglancer fork's decoder follows the same rule; a stream labeled so without that
+pattern would decode to its samples as stored. Later frames' subsampling is not checked.
 
 ### 7.6 Chunk references
 
