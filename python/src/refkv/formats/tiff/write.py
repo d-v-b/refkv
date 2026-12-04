@@ -10,6 +10,7 @@ with the offsets of the data placed there. `entry` packs an entry's values.
 
 from __future__ import annotations
 
+import operator
 import struct
 from collections.abc import Sequence
 from typing import Literal
@@ -31,13 +32,22 @@ _BYTES = {1, 2, 6, 7}
 _RATIONALS = {5, 10}
 
 
+def _integer(x: int, what: str) -> int:
+    """`x` as an int; ValueError for what is no integer (a float, say), whatever its annotation."""
+    try:
+        return operator.index(x)
+    except TypeError:
+        raise ValueError(f"{what} {x!r}, not an integer") from None
+
+
 def _check(order: str, tag: int, kind: int, where: str) -> None:
-    """ValueError for a byte order not `<` or `>`, a tag no entry can hold, or an unknown type."""
+    """ValueError for a byte order not `<` or `>`, a tag that is no integer or that no entry can
+    hold, or a type that is no integer or is unknown."""
     if order not in ("<", ">"):
         raise ValueError(f"byte order {order!r}, not '<' or '>'")
-    if not 0 <= tag <= 0xFFFF:
+    if not 0 <= _integer(tag, f"{where}tag") <= 0xFFFF:
         raise ValueError(f"{where}tag {tag}: a tag is 0 to 65535")
-    if kind not in _FORMATS:
+    if _integer(kind, f"{where}tag {tag}: field type") not in _FORMATS:  # 3.0 is in it, as 3
         raise ValueError(f"{where}tag {tag}: no TIFF field type {kind}")
 
 
@@ -46,14 +56,15 @@ def entry(tag: int, kind: int, values: Sequence[int | float] | bytes | bytearray
     """The entry of `tag` of TIFF field type `kind`, its `values` packed in byte order `order`:
     numbers (a RATIONAL's or SRATIONAL's as numerator, denominator, numerator...), or the bytes of a
     BYTE, ASCII, SBYTE or UNDEFINED value as they are (an ASCII value's NUL included). No values
-    give an entry of count 0. Raises ValueError for a byte order not `<` or `>`, a tag outside 0 to
-    65535, an unknown type, bytes for a type of numbers wider than a byte, a rational value of an
-    odd number of numbers, or a number its type cannot hold."""
+    give an entry of count 0. Raises ValueError for a byte order not `<` or `>`, a tag that is no
+    integer or is outside 0 to 65535, an unknown type, bytes for a type of numbers wider than a
+    byte, a rational value of an odd number of numbers, or a number its type cannot hold."""
     _check(order, tag, kind, "")
     if isinstance(values, bytes | bytearray | memoryview):
         if kind not in _BYTES:
             raise ValueError(f"tag {tag}: bytes for field type {kind}, whose values are wider than a byte")
-        return tag, kind, len(values), bytes(values)
+        raw = bytes(values)  # a memoryview's len() counts its items, not its bytes
+        return tag, kind, len(raw), raw
     per = 2 if kind in _RATIONALS else 1
     if len(values) % per:
         raise ValueError(f"tag {tag}: a rational value of an odd number of numbers, {len(values)}")
@@ -78,10 +89,13 @@ def head(pages: Sequence[Sequence[Entry]], order: Order, big: bool = False) -> b
     are, so they must be in byte order `order`, and the offsets among them are the caller's: this
     writes only the offsets of the IFDs and of their values.
 
+    An entry's value is bytes, or any other buffer, whose bytes are copied.
+
     Raises ValueError for a byte order not `<` or `>`, no pages, a page of no entries or of more
-    than a classic IFD holds (65535), an entry of a tag outside 0 to 65535, of an unknown type, of
-    a count its field cannot hold, or whose count and type do not give its value's length, a
-    BigTIFF type in a classic TIFF, or a classic TIFF head of 4 GiB or more."""
+    entries than its IFD's count holds (65535 in a classic TIFF), an entry of a tag that is no
+    integer or is outside 0 to 65535, of an unknown type, of a count that is no integer or that its
+    field cannot hold, of a value that is no buffer, or whose count and type do not give its
+    value's length, a BigTIFF type in a classic TIFF, or a classic TIFF head of 4 GiB or more."""
     if order not in ("<", ">"):
         raise ValueError(f"byte order {order!r}, not '<' or '>'")
     if not pages:
@@ -97,8 +111,13 @@ def head(pages: Sequence[Sequence[Entry]], order: Order, big: bool = False) -> b
         if len(page) >= 1 << (8 * _size(count)):
             raise ValueError(f"IFD {k}: {len(page)} entries, more than its entry count can hold")
         entries = []
-        for tag, kind, n, value in sorted(page, key=lambda e: e[0]):
+        for tag, kind, given, buffer in sorted(page, key=lambda e: e[0]):
             _check(order, tag, kind, f"IFD {k}, ")
+            n = _integer(given, f"IFD {k}, tag {tag}: count")
+            try:  # another buffer's bytes, which its len() may not count
+                value = buffer if isinstance(buffer, bytes) else memoryview(buffer).tobytes()
+            except TypeError:
+                raise ValueError(f"IFD {k}, tag {tag}: a value of {type(buffer).__name__}, not bytes") from None
             if kind in _BIG_ONLY and not big:
                 raise ValueError(f"IFD {k}, tag {tag}: field type {kind} is BigTIFF's, not a classic TIFF's")
             if not 0 <= n < 1 << (8 * inline):
@@ -106,7 +125,7 @@ def head(pages: Sequence[Sequence[Entry]], order: Order, big: bool = False) -> b
             if len(value) != n * _size(_FORMATS[kind]):
                 raise ValueError(f"IFD {k}, tag {tag}: {n} values of field type {kind} are "
                                  f"{n * _size(_FORMATS[kind])} bytes, not {len(value)}")
-            entries.append((tag, kind, n, value if isinstance(value, bytes) else bytes(value)))
+            entries.append((tag, kind, n, value))
         sorted_pages.append(entries)
 
     def length(entries: list[Entry]) -> int:
