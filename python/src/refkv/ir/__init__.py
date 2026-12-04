@@ -13,6 +13,7 @@ import dataclasses
 import enum
 
 from refkv import _core
+from refkv.errors import Rejected
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
 
@@ -141,8 +142,13 @@ class Ir:
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
         map resolved into the sources' terms, a row for each unit, which array it is of, where in the
         array it lies, the codecs that decode it and its bytes, as ranges of objects; an object of the
-        Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB read."""
-        return self._core.manifest()
+        Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB read. `Rejected`
+        (refkv.errors) past its budget, and for a recipe past 2^64 bytes or of more runs than a
+        reference payload holds."""
+        try:
+            return self._core.manifest()
+        except _core.Rejected as e:
+            raise Rejected(str(e)) from None
 
     def at(self, path: str) -> int | None:
         """The index of the element at `path`, or None."""

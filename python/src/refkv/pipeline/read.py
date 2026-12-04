@@ -25,7 +25,7 @@ from typing import Any, Self, TypeVar, Unpack, cast, overload
 from refkv import Range, ReferenceStore, Source, _core, _sync
 from refkv import open as open_archive
 from refkv.entries import MERGE_GAP, SOURCE_FILE
-from refkv.errors import NoIrError, RefkvError, Rejected, ResolutionError
+from refkv.errors import NoIrError, RefkvError, ResolutionError
 from refkv.host.inputs import is_store, local_path
 from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
@@ -469,12 +469,10 @@ class Parsed:
         with no units has no rows: `ir.stored_arrays()` describes every array. An object of the Arrow
         PyCapsule interface, which pyarrow (`pa.table(p.manifest())`, without a copy), polars
         (`pl.DataFrame(p.manifest())`; `pl.from_arrow` makes it one struct Series) and DuckDB read.
-        `Rejected` past the manifest's budget: more entries than 2^22 and four for each byte of the
-        input."""
-        try:
-            return self._ir.manifest()
-        except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+        `Rejected` as `ir.manifest()` raises it: past the manifest's budget, more bytes beyond the
+        chunk map's than 2^26 and sixteen for each byte of the input, and for a recipe past 2^64
+        bytes or of more runs than a reference payload holds."""
+        return self._ir.manifest()
 
     def encoded(self, i: int) -> Ref:
         """The bytes of its source that a derived element `i` is derived from: a deflated archive

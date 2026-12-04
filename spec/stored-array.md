@@ -418,7 +418,8 @@ axes, grid and fill value. It crosses the Python binding as one Arrow record bat
 | `origin` | `LargeList<UInt64>` | no | the array index of the unit's first element, in storage order |
 | `shape` | `LargeList<UInt64>` | no | the unit's elements within the array along each axis: at an axis's end, those before it |
 | `unit_shape` | `LargeList<UInt64>` | no | the decoded unit's shape: `shape`, but along an `Each(n)` axis of a `full` grid, `n` ([§2.3](#23-the-grid)) |
-| `codecs` | `LargeList<Struct<name: Utf8View, label: Utf8View, parameters: Utf8View, places: Utf8View, unit_parameters: Utf8View>>` | no | the unit's chain, in encoding order (decoding runs it last to first), less the codecs its row skips ([§3.1](#31-chains)), each as below |
+| `codecs` | `Utf8View` | no | the unit's chain, in encoding order (decoding runs it last to first), less the codecs its row skips ([§3.1](#31-chains)): a JSON array, each codec as below |
+| `unit_parameters` | `Utf8View` | yes | the row's unit parameters ([§3.1](#31-chains)), as a JSON object by the position of their codec in `codecs` (`"0"` its first), each an object of the codec's unit parameters, each its value (null where the map's column has none); null where the row has none |
 | `stored_type` | `Utf8View` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
 | `item_bits` | `UInt64` | yes | the array's `item_bits` ([§2](#2-the-description)) |
 | `pad_from` | `UInt64` | yes | the array's `pad_from` ([§2](#2-the-description)) |
@@ -429,27 +430,27 @@ axes, grid and fill value. It crosses the Python binding as one Arrow record bat
 The schema's metadata gives `refkv.manifest`, the schema's version, `0`. No column's or field's name
 is a reserved word of SQL as DuckDB reads it (`array` and `offset` are), so a query names each
 unquoted. Text and bytes are views ([§4.1](#41-the-arrow-schema) uses offsets): a value many rows
-share, such as an array's path or a codec's parameters, is held once and viewed by each row. A
-manifest of more list entries (axis values, codecs and parts, over all its rows) than 2^22 and four
-for each byte of the input, the bound of the projection's references, is refused, a budget error,
-so that its size is bounded by the input's however its rows and their chains multiply.
+share, such as an array's path or the `codecs` of a chain and the codecs it skips, is held once and
+viewed by each row, so a row costs the same however long its chain. Beyond what each row holds as
+the chunk map does (its array, coordinates and first part, the objects' keys and the IR's shared
+bytes), a manifest holds at most 2^26 bytes and sixteen for each byte of the input: its `codecs`
+texts, its rows' `unit_parameters`, and 32 for each part of a recipe past a row's first. One past
+that is refused, a budget error, so that however its rows, the codecs they skip and their recipes
+multiply, it is bounded by the chunk map and the input.
 
-A codec of `codecs` gives:
+A codec of `codecs` is a JSON object of:
 
 - `name`, its name ([§3.2](#32-the-list)), and `label`, the same but for a `source` codec, whose
   label is `<format>:<id>`, followed by ` (<name>)` where it has a name;
-- `parameters`, a JSON object of the parameters that are values, each as its value;
-- `places`, a JSON object of the parameters that are places ([§2.2](#22-places-and-parameters)),
-  each as the range of its bytes, `{"object": …, "start": …, "length": …}`, resolved as a unit's
-  bytes are (below) with no recipe, and, for a place in a derived space, with `object` null and
-  `decoded_from` the stream, an object of `decoded_from`'s fields; null where none is a place. A
-  value and a place are therefore never confused, as [§2.2](#22-places-and-parameters) requires;
-- `unit_parameters`, a JSON object of the row's unit parameters for the codec
-  ([§3.1](#31-chains)), each as its value, null where the map's column has none; null where the
-  codec has no unit parameters.
+- `parameters`, an object of the parameters that are values, each as its value;
+- `places`, an object of the parameters that are places ([§2.2](#22-places-and-parameters)), each
+  as the range of its bytes, `{"object": …, "start": …, "length": …}`, resolved as a unit's bytes
+  are (below) with no recipe, and, for a place in a derived space, with `object` null and
+  `decoded_from` the stream, an object of `decoded_from`'s fields; empty where none is a place. A
+  value and a place are therefore never confused, as [§2.2](#22-places-and-parameters) requires.
 
-A codec sees all three, with the unit's `unit_shape`, `item_bits` and `pad_from`, as
-[§3.1](#31-chains) says.
+A codec sees its parameters, its places and its unit parameters, with the unit's `unit_shape`,
+`item_bits` and `pad_from`, as [§3.1](#31-chains) says.
 
 A row's bytes are its unit's ([§4.2](#42-rows)), resolved as follows:
 
@@ -481,7 +482,8 @@ then ranges of what the stream decodes to, counted from its first byte. The tran
 The manifest refuses, as a whole, an IR with a unit in a derived space whose derived element is
 itself in a derived space, a unit that is itself a derived element, or one that is an alias with no
 extent of its own (none of refkv's parsers makes one), and one with a recipe whose parts reach past
-2^64 bytes or with a `rows` part of more runs than a reference payload holds.
+2^64 bytes or with a `rows` part of more runs than a reference payload holds, and one past its
+budget (above).
 
 `origin` and `shape` follow from the grid: along an `Each(n)` axis of length `L`, unit `c` starts
 at `c·n` and holds `min(n, L − c·n)` elements; along a `List` axis, each unit starts where the

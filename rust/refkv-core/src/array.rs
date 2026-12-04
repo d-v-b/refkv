@@ -2309,6 +2309,20 @@ mod tests {
         assert_eq!(ir.describe(vec![a], vec![], ChunkMap::default()).unwrap_err(), Error::internal("the IR's arrays described twice"));
     }
 
+    /// The manifest (spec/stored-array.md §4.3
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>) of an IR of
+    /// one light array refuses, a budget error, to hold more bytes beyond the chunk map's than its
+    /// limit: its chain's text is one.
+    #[test]
+    fn the_manifest_refuses_more_than_its_budget() {
+        let mut ir = file_ir();
+        let mut map = ChunkMap::default();
+        let a = light(4, 0, 0, &mut map);
+        ir.describe(vec![a], vec![vec![codec("source", &[("format", Param::Value(json!("hdf5")))])]], map).unwrap();
+        assert_eq!(crate::manifest::manifest(&ir).unwrap().len(), 4);
+        assert!(matches!(crate::manifest::manifest_within(&ir, 0), Err(Error::Budget(_))));
+    }
+
     /// An array of 2000 listed runs keyed by `element`, of chains `chains`, with a declaration, its
     /// sparse grid holding no unit and no fill: its fallen-back description costs 3 entries, and
     /// its full one 2000 and a chain's more.

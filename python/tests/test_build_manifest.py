@@ -3,7 +3,8 @@
 refkv reads, a row for each unit of the chunk map, with its array's facts, its chain's codecs less
 those it skips, and parts that are the bytes `Parsed.unit` gives, whose origins and shapes tile the
 array; each deflated NPZ member's rows decoded to the array NumPy reads; a value many rows share
-held once; and one test for each refusal: the manifest's budget, and `object_source`'s."""
+held once; and one test for each refusal of `object_source` (the manifest's own refusals are the
+Rust core's tests')."""
 
 import bz2
 import gzip
@@ -108,8 +109,9 @@ def check(p: Parsed) -> int:
         if math.prod(a.shape) <= TILED:
             c = cover.setdefault(id(a), np.zeros(a.shape, np.uint8))
             c[tuple(slice(o, o + n) for o, n in zip(row["origin"], row["shape"], strict=True))] += 1
-        got = [(c["name"], json.loads(c["parameters"]), set(json.loads(c["places"] or "{}")),
-                set(json.loads(c["unit_parameters"] or "{}"))) for c in row["codecs"]]
+        unit = json.loads(row["unit_parameters"] or "{}")
+        got = [(c["name"], c["parameters"], set(c["places"]), set(unit.get(str(k), {})))
+               for k, c in enumerate(json.loads(row["codecs"]))]
         assert got == codecs(stored, a, u.chain, u.skips), (row["path"], row["coords"])
         assert row["nbytes"] == sum(x["length"] for x in row["parts"])
         if (d := row["decoded_from"]) is not None:
@@ -173,26 +175,11 @@ def test_a_value_many_rows_share_is_held_once(tmp_path):
         (tmp_path / "a" / str(k)).write_bytes(b"\x01")
     with read(tmp_path) as p:
         table = pa.table(p.manifest())
-    parameters = table.column("codecs").combine_chunks().flatten().field("parameters")
-    assert len(parameters) == chunks
-    assert all(blob in v.as_py() for v in parameters)
-    data = {b.address: b.size for b in parameters.buffers()[2:] if b is not None}
+    codecs = table.column("codecs").combine_chunks()
+    assert len(codecs) == chunks
+    assert all(blob in v.as_py() for v in codecs)
+    data = {b.address: b.size for b in codecs.buffers()[2:] if b is not None}
     assert sum(data.values()) < 2 * len(blob)
-
-
-def test_manifest_refuses_more_entries_than_its_budget(tmp_path):
-    # 2500 units each of a chain of 2000 codecs: 5 million entries, past 2^22 and four for each of the
-    # input's bytes
-    filters, chunks = 2000, 2500
-    (tmp_path / ".zgroup").write_text(json.dumps({"zarr_format": 2}))
-    (tmp_path / "a").mkdir()
-    (tmp_path / "a" / ".zarray").write_text(json.dumps({
-        "zarr_format": 2, "shape": [chunks], "chunks": [1], "dtype": "|u1", "compressor": None,
-        "filters": [{"id": "unlisted", "k": k} for k in range(filters)], "fill_value": 0, "order": "C"}))
-    for k in range(chunks):
-        (tmp_path / "a" / str(k)).write_bytes(b"\x01")
-    with read(tmp_path) as p, pytest.raises(Rejected, match="budget"):
-        p.manifest()
 
 
 def test_object_source_refuses_a_key_the_run_did_not_list():

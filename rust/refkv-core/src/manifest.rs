@@ -30,14 +30,17 @@ pub const MANIFEST_VERSION: &str = "0";
 pub struct Held<T> {
     pub values: Vec<T>,
     index: HashMap<T, u32>,
+    /// the values' bytes, summed
+    pub bytes: u64,
 }
 
-impl<T: Clone + Eq + Hash> Held<T> {
+impl<T: Clone + Eq + Hash + AsRef<[u8]>> Held<T> {
     fn add(&mut self, v: T) -> Res<u32> {
         if let Some(&k) = self.index.get(&v) {
             return Ok(k);
         }
         let k = u32::try_from(self.values.len()).map_err(|_| Error::internal("the manifest: more than 2^32 distinct values"))?;
+        self.bytes = self.bytes.saturating_add(v.as_ref().len() as u64);
         self.index.insert(v.clone(), k);
         self.values.push(v);
         Ok(k)
@@ -64,18 +67,6 @@ pub struct Decoded {
     pub size: Option<u64>,
 }
 
-/// A codec of a unit's chain: its name, label, the parameters that are values and those that are
-/// places, resolved (texts, the same for every unit the chain encodes: JSON objects, the places'
-/// None where it has none), and the unit's own parameters, as a JSON object, where it has any.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Step {
-    pub name: u32,
-    pub label: u32,
-    pub parameters: u32,
-    pub places: Option<u32>,
-    pub unit_parameters: Option<String>,
-}
-
 /// The manifest as columns: row k's list values run from the previous row's end to its own. Text
 /// and bytes are indices of `texts` and `blobs`.
 #[derive(Clone, Debug, Default)]
@@ -90,8 +81,10 @@ pub struct Manifest {
     pub origin: Vec<u64>,
     pub shape: Vec<u64>,
     pub unit_shape: Vec<u64>,
-    pub codecs_end: Vec<u64>,
-    pub codecs: Vec<Step>,
+    /// each row's codecs, a text: a JSON array, held once for each chain and the codecs it skips
+    pub codecs: Vec<u32>,
+    /// each row's unit parameters, a JSON object by the position of their codec in its `codecs`
+    pub unit_parameters: Vec<Option<String>>,
     pub stored_type: Vec<Option<u32>>,
     pub item_bits: Vec<Option<u64>>,
     pub pad_from: Vec<Option<u64>>,
@@ -447,53 +440,50 @@ fn facts(ir: &Ir, texts: &mut Held<String>, a: &StoredArray) -> Res<ArrayFacts> 
     })
 }
 
-/// A codec of a chain, as every unit it encodes shares it: its name, label, parameters and places,
-/// as `Step` gives them.
-type Chained = (u32, u32, u32, Option<u32>);
+/// The most bytes a manifest of an IR may hold beyond what each row holds as the chunk map does (its
+/// array, coordinates and first part, the objects' keys and the IR's shared bytes): its codecs'
+/// texts, its rows' unit parameters, and the parts past each row's first, 32 bytes each. That is
+/// 2^26 and sixteen for each byte of the input, so that whatever the rows, their chains, the codecs
+/// they skip and their recipes multiply, the manifest is bounded by the chunk map and the input.
+pub fn budget(ir: &Ir) -> u64 {
+    (1u64 << 26).saturating_add(ir.size.saturating_mul(16))
+}
 
-/// The most list entries (axis values, codecs and parts, over every row) a manifest of an IR may
-/// hold: as many as the projection's references (`project::refs`), 2^22 and four for each byte of
-/// the input, so that the manifest is bounded by the input's size, however its rows and their
-/// chains or recipes multiply.
-pub fn entries_limit(ir: &Ir) -> u64 {
-    (1u64 << 22).saturating_add(ir.size.saturating_mul(4))
+/// A codec of a chain, as a JSON object of the manifest's `codecs`: its name, its label, the
+/// parameters that are values and those that are places, resolved.
+fn codec_json(r: &mut Resolver, codec: &Codec) -> Res<J> {
+    let (mut values, mut places) = (Map::new(), Map::new());
+    for (name, p) in &codec.parameters {
+        match p {
+            Param::Value(v) => values.insert(name.clone(), v.clone()),
+            Param::Source(place) => places.insert(name.clone(), r.place(place)?),
+        };
+    }
+    Ok(json!({"name": codec.name, "label": label(codec), "parameters": values, "places": places}))
 }
 
 /// The manifest of an IR's chunk map. An internal error for a row the checks would refuse, a unit
 /// in a derived space within a derived space, or an alias with no extent of its own; Rejected for a
 /// recipe past 2^64 bytes or with more runs than a reference payload holds; a budget error past
-/// `entries_limit`.
+/// `budget`.
 pub fn manifest(ir: &Ir) -> Res<Manifest> {
+    manifest_within(ir, budget(ir))
+}
+
+/// The manifest of an IR's chunk map, of at most `limit` bytes beyond the chunk map's.
+pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
     let stored = &ir.stored;
     let map = &stored.map;
     let mut r = Resolver { ir, texts: Held::default(), blobs: Held::default(), objects: HashMap::new(), streams: HashMap::new(), shared: HashMap::new() };
     let arrays = stored.arrays.iter().map(|a| facts(ir, &mut r.texts, a)).collect::<Res<Vec<_>>>()?;
-    // each codec of each chain: its name, label and parameters, places resolved
-    let mut steps: HashMap<(u32, usize), Chained> = HashMap::new();
+    // each codec of each chain, as JSON
+    let mut codec_values: HashMap<(u32, usize), J> = HashMap::new();
+    // each chain less the codecs a row skips, as a text
+    let mut chain_texts: HashMap<(u32, u64), u32> = HashMap::new();
     // each range object's key
     let mut range_objects: HashMap<u32, u32> = HashMap::new();
     let mut out = Manifest::default();
-    let limit = entries_limit(ir);
-    let within = |out: &Manifest| -> Res<()> {
-        let n = (out.coords.len() + out.codecs.len() + out.parts.len()) as u64;
-        if n > limit {
-            return Err(Error::budget(format!("the manifest: more than {limit} entries (axis values, codecs and parts)")));
-        }
-        Ok(())
-    };
-    // the entries every row holds at least, counted before any is made: its axes, its chain's codecs
-    // less those it skips, and a part
-    let mut least = 0u64;
-    for k in 0..map.len() {
-        let a = stored.arrays.get(map.array[k] as usize);
-        let chain = a.and_then(|a| a.chains.get(map.chain[k].unwrap_or(0) as usize)).and_then(|&c| stored.chains.get(c as usize));
-        let codecs = chain.map_or(0, |c| c.len() as u64);
-        let skipped = u64::from((map.skips[k].unwrap_or(0) & if codecs >= 64 { u64::MAX } else { (1u64 << codecs) - 1 }).count_ones());
-        least = least.saturating_add(map.coords_of(k).len() as u64 + codecs - skipped + 1);
-    }
-    if least > limit {
-        return Err(Error::budget(format!("the manifest: more than {limit} entries (axis values, codecs and parts)")));
-    }
+    let mut spent = 0u64;
     for k in 0..map.len() {
         let ai = map.array[k] as usize;
         let a = stored.arrays.get(ai).ok_or_else(|| Error::internal(format!("the manifest: a row of no array {ai}")))?;
@@ -513,47 +503,53 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
             out.unit_shape.push(unit);
         }
         out.axes_end.push(out.coords.len() as u64);
-        within(&out)?;
-        // the chain, less the codecs the row skips, each with its parameters and the row's unit parameters
+        // the chain, less the codecs the row skips, as one text a row of the same chain and skips shares
         let position = map.chain[k].unwrap_or(0);
         let chain_id = *a.chains.get(position as usize).ok_or_else(|| Error::internal(format!("the manifest: a row of {} names chain {position}", named())))?;
         let chain = stored.chains.get(chain_id as usize).ok_or_else(|| Error::internal(format!("the manifest: no chain {chain_id}")))?;
-        let skips = map.skips[k].unwrap_or(0);
-        for (j, codec) in chain.iter().enumerate() {
-            if j < 64 && skips & (1u64 << j) != 0 {
-                continue;
-            }
-            let (name, label_k, parameters, places) = match steps.get(&(chain_id, j)) {
-                Some(&s) => s,
-                None => {
-                    let (mut values, mut places) = (Map::new(), Map::new());
-                    for (name, p) in &codec.parameters {
-                        match p {
-                            Param::Value(v) => values.insert(name.clone(), v.clone()),
-                            Param::Source(place) => places.insert(name.clone(), r.place(place)?),
-                        };
-                    }
-                    let places = if places.is_empty() { None } else { Some(r.texts.add(J::Object(places).to_string())?) };
-                    let s = (r.texts.add(codec.name.clone())?, r.texts.add(label(codec))?, r.texts.add(J::Object(values).to_string())?, places);
-                    steps.insert((chain_id, j), s);
-                    s
+        let skips = map.skips[k].unwrap_or(0) & if chain.len() >= 64 { u64::MAX } else { (1u64 << chain.len()) - 1 };
+        let skipped = |j: usize| j < 64 && skips & (1u64 << j) != 0;
+        let text = match chain_texts.get(&(chain_id, skips)) {
+            Some(&t) => t,
+            None => {
+                let mut list = Vec::with_capacity(chain.len());
+                for (j, codec) in chain.iter().enumerate().filter(|&(j, _)| !skipped(j)) {
+                    let v = match codec_values.get(&(chain_id, j)) {
+                        Some(v) => v.clone(),
+                        None => {
+                            let v = codec_json(&mut r, codec)?;
+                            codec_values.insert((chain_id, j), v.clone());
+                            v
+                        }
+                    };
+                    list.push(v);
                 }
-            };
-            let mut unit = Map::new();
-            for u in a.unit_parameters.iter().filter(|u| u.chain == position && u.codec as usize == j) {
-                let value = match map.params.get(&format!("p.{}.{}", codec.name, u.name)) {
-                    Some(Column::UInt64(v)) => v[k].map(J::from),
-                    Some(Column::Int64(v)) => v[k].map(J::from),
-                    Some(Column::Float64(v)) => v[k].map(J::from),
-                    None => None,
-                };
-                unit.insert(u.name.clone(), value.unwrap_or(J::Null));
+                let before = r.texts.bytes;
+                let t = r.texts.add(J::Array(list).to_string())?;
+                spent = spent.saturating_add(r.texts.bytes - before);
+                chain_texts.insert((chain_id, skips), t);
+                t
             }
-            let unit_parameters = (!unit.is_empty()).then(|| J::Object(unit).to_string());
-            out.codecs.push(Step { name, label: label_k, parameters, places, unit_parameters });
+        };
+        out.codecs.push(text);
+        // the row's unit parameters, by their codec's position among those it does not skip
+        let mut unit = Map::new();
+        for u in a.unit_parameters.iter().filter(|u| u.chain == position && !skipped(u.codec as usize)) {
+            let Some(codec) = chain.get(u.codec as usize) else { continue };
+            let value = match map.params.get(&format!("p.{}.{}", codec.name, u.name)) {
+                Some(Column::UInt64(v)) => v[k].map(J::from),
+                Some(Column::Int64(v)) => v[k].map(J::from),
+                Some(Column::Float64(v)) => v[k].map(J::from),
+                None => None,
+            };
+            let at = u.codec as usize - (0..u.codec as usize).filter(|&j| skipped(j)).count();
+            if let J::Object(m) = unit.entry(at.to_string()).or_insert_with(|| J::Object(Map::new())) {
+                m.insert(u.name.clone(), value.unwrap_or(J::Null));
+            }
         }
-        out.codecs_end.push(out.codecs.len() as u64);
-        within(&out)?;
+        let unit = (!unit.is_empty()).then(|| J::Object(unit).to_string());
+        spent = spent.saturating_add(unit.as_ref().map_or(0, |t| t.len() as u64));
+        out.unit_parameters.push(unit);
         out.stored_type.push(f.stored_type);
         out.item_bits.push(a.item_bits);
         out.pad_from.push(a.pad_from.map(u64::from));
@@ -580,6 +576,8 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
             }
             (None, Some(e)) => {
                 let (parts, within) = r.element_parts(e, map.member[k], map.range[k])?;
+                // a recipe's parts past the first (the map's own ranges are its)
+                spent = spent.saturating_add(32 * parts.len().saturating_sub(1) as u64);
                 (parts, match within {
                     Within::Decoded(d) => Some(d),
                     Within::Object(_) => None,
@@ -589,9 +587,11 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
         };
         let nbytes = parts.iter().try_fold(0u64, |n, p| n.checked_add(part_length(&r.blobs, p)));
         out.nbytes.push(nbytes.ok_or_else(|| Error::rejected(format!("the manifest: a unit of {} past 2^64 bytes", named())))?);
+        if spent > limit {
+            return Err(Error::budget(format!("the manifest: more than {limit} bytes beyond the chunk map's (codecs, unit parameters and parts)")));
+        }
         out.parts.extend(parts);
         out.parts_end.push(out.parts.len() as u64);
-        within(&out)?;
         out.decoded_from.push(decoded);
     }
     out.texts = r.texts;
@@ -617,16 +617,6 @@ pub mod arrow {
 
     fn list(t: DataType, nullable: bool) -> DataType {
         DataType::LargeList(Arc::new(Field::new("item", t, nullable)))
-    }
-
-    fn codec_fields() -> Fields {
-        Fields::from(vec![
-            Field::new("name", DataType::Utf8View, false),
-            Field::new("label", DataType::Utf8View, false),
-            Field::new("parameters", DataType::Utf8View, false),
-            Field::new("places", DataType::Utf8View, true),
-            Field::new("unit_parameters", DataType::Utf8View, true),
-        ])
     }
 
     fn part_fields() -> Fields {
@@ -658,7 +648,8 @@ pub mod arrow {
             Field::new("origin", list(DataType::UInt64, false), false),
             Field::new("shape", list(DataType::UInt64, false), false),
             Field::new("unit_shape", list(DataType::UInt64, false), false),
-            Field::new("codecs", list(DataType::Struct(codec_fields()), false), false),
+            Field::new("codecs", DataType::Utf8View, false),
+            Field::new("unit_parameters", DataType::Utf8View, true),
             Field::new("stored_type", DataType::Utf8View, true),
             Field::new("item_bits", DataType::UInt64, true),
             Field::new("pad_from", DataType::UInt64, true),
@@ -752,21 +743,10 @@ pub mod arrow {
         let texts = viewed(m.texts.values.iter().map(|t| t.as_bytes()))?;
         let blobs = viewed(m.blobs.values.iter().map(Vec::as_slice))?;
         let text = |ids: &mut dyn Iterator<Item = Option<u32>>| column::<StringViewType>(&texts, ids);
-        let mut unit = StringViewBuilder::with_capacity(m.codecs.len());
-        for c in &m.codecs {
-            unit.append_option(c.unit_parameters.as_deref());
+        let mut unit = StringViewBuilder::with_capacity(m.unit_parameters.len());
+        for u in &m.unit_parameters {
+            unit.append_option(u.as_deref());
         }
-        let codecs = StructArray::try_new(
-            codec_fields(),
-            vec![
-                text(&mut m.codecs.iter().map(|c| Some(c.name)))?,
-                text(&mut m.codecs.iter().map(|c| Some(c.label)))?,
-                text(&mut m.codecs.iter().map(|c| Some(c.parameters)))?,
-                text(&mut m.codecs.iter().map(|c| c.places))?,
-                Arc::new(unit.finish()),
-            ],
-            None,
-        )?;
         let (mut start, mut length) = (Vec::with_capacity(m.parts.len()), Vec::with_capacity(m.parts.len()));
         for p in &m.parts {
             start.push(match *p {
@@ -815,11 +795,12 @@ pub mod arrow {
             u64_list(&field(3), &m.axes_end, &m.origin)?,
             u64_list(&field(4), &m.axes_end, &m.shape)?,
             u64_list(&field(5), &m.axes_end, &m.unit_shape)?,
-            Arc::new(LargeListArray::try_new(item(6), offsets(&m.codecs_end)?, Arc::new(codecs), None)?),
+            text(&mut m.codecs.iter().map(|&k| Some(k)))?,
+            Arc::new(unit.finish()),
             text(&mut m.stored_type.iter().copied())?,
             Arc::new(UInt64Array::from(m.item_bits.clone())),
             Arc::new(UInt64Array::from(m.pad_from.clone())),
-            Arc::new(LargeListArray::try_new(item(10), offsets(&m.parts_end)?, Arc::new(parts), None)?),
+            Arc::new(LargeListArray::try_new(item(11), offsets(&m.parts_end)?, Arc::new(parts), None)?),
             Arc::new(decoded),
             Arc::new(UInt64Array::from(m.nbytes.clone())),
         ];
