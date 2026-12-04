@@ -20,18 +20,20 @@ import h5py
 import netCDF4
 import numpy as np
 import paths
+import pyarrow as pa
 import pydicom
 import pydicom.encaps
 import pytest
 import scipy.io
 import zarr
 import zarr.storage
+from test_stored_arrays import numpy_dtype
 
 import refkv.zarr
 from refkv.build import Array, Parsed, Ref, Value, Written, read, seal, stored_array, zarr_codecs
 from refkv.formats.npy.routines import npy_array_type
 from refkv.ir import Kind, Unit
-from refkv.ir.stored import Codec, Each, ElementPlace, ExtentPlace, Source, StoredArray
+from refkv.ir.stored import Codec, Each, ElementPlace, ExtentPlace, Source, StoredArray, StoredType
 from refkv.ir.stored import Value as ParamValue
 from refkv.layouts import dump
 from refkv.routines.coding import NoCodec
@@ -977,7 +979,7 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
     bytes of the element's size (the description names no data type) and with the description's
     fill value, reads back, byte for byte, what zarr-python reads of the store's own array in the
     type the store holds, chunks it leaves out included. The description's fill value is the bytes
-    of zarr-python's. refkv's own output is never made."""
+    of zarr-python's, and its stored type is that type, byte order included. refkv's own output is never made."""
     async def no_output(_self):
         raise AssertionError("refkv's own output was built")
 
@@ -989,7 +991,7 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
         fmt = 2 if paths.fixture_key(path).startswith("zarr2/") else 3
         with read(path) as parsed:
             stored = parsed.ir.stored_arrays()
-            built: dict[str, tuple[Array, bytes | None]] = {}
+            built: dict[str, tuple[Array, bytes | None, StoredType | None]] = {}
             for k, a in enumerate(stored.arrays):
                 chain = stored.chains[a.chains[0]] if a.chains else ()
                 seen["sharded"] += any(c.parameters.get("id") == ParamValue("sharding_indexed") for c in chain)
@@ -1007,17 +1009,23 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
                 n = a.item_bits // 8
                 raw = {"name": "raw_bytes", "configuration": {"length_bytes": n}}
                 array = stored_array(parsed, k, raw, fill_value=base64.b64encode(given or bytes(n)).decode())
-                built[zarr_node(path, a)] = (array, given)
+                built[zarr_node(path, a)] = (array, given, a.stored_type)
                 seen["missing"] += len(parsed.ir.units(k)) < grid_units(a)
                 seen["compressed"] += bool(chain)
                 seen["fortran" if fmt == 2 else "transposed"] += a.axes is not None
+            # each chunk's row of the manifest carries its array's stored type, as the description gives it
+            types = [a["stored_type"] for a in json.loads(parsed.ir.stored_arrays_json())["arrays"]]
+            by_path = {a.path: k for k, a in enumerate(stored.arrays)}  # Zarr: one array to a document
+            for row in pa.table(parsed.manifest()).select(["path", "stored_type"]).to_pylist():
+                row_type = None if row["stored_type"] is None else json.loads(row["stored_type"])
+                assert row_type == types[by_path[row["path"]]], f"{path.name}: {row['path']}"
             out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": {}})})
-            for node, (array, _) in built.items():
+            for node, (array, _, _) in built.items():
                 out |= array.entries(to=node)
             ours = refkv.zarr.store(seal(out, [parsed]))
         theirs: Any = (zarr.storage.ZipStore(path, mode="r") if path.suffix == ".zip"
                        else zarr.storage.LocalStore(path, read_only=True))
-        for node, (_, given) in built.items():
+        for node, (_, given, typed) in built.items():
             at = f"{path.name}: /{node}"
             if has_empty_object(path, node):
                 # which zarr-python decodes as a chunk of no bytes, and the description holds no
@@ -1034,6 +1042,8 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             values = np.asarray(original[...])
             held = stored_type(original.metadata.to_dict())
             assert held is not None, at
+            assert typed is not None, at
+            assert numpy_dtype(typed) == held, at  # a structure's members too, not only its size
             got = zarr.open_array(ours, path=node, mode="r", zarr_format=3)
             assert got.shape == original.shape, at
             want = np.ascontiguousarray(values.astype(held)).tobytes()
