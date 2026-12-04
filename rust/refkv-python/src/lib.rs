@@ -311,6 +311,20 @@ impl PyIr {
     fn stored_arrays(&self) -> String {
         self.ir.stored.document(&self.ir).to_string()
     }
+    /// The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+    /// position `array` as, from its stored type alone (`refkv_core::project::data_type::of`): a
+    /// JSON object of `data_type`, `fill_value` (the type's zero), `endian` (`"little"`, `"big"`
+    /// or null) and `trailing` (the length of a trailing axis of bytes, or null). None where the
+    /// array has no stored type; ValueError where the convention presents none of it, or for a
+    /// position the IR does not describe (OverflowError for one no `u32` holds).
+    fn presented_type(&self, array: u32) -> PyResult<Option<String>> {
+        let arrays = &self.ir.stored.arrays;
+        let a = arrays.get(array as usize).ok_or_else(|| PyValueError::new_err(format!("no stored array {array}: the IR describes {}", arrays.len())))?;
+        let Some(t) = &a.stored_type else { return Ok(None) };
+        let d = refkv_core::project::data_type::of(t).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let endian = d.little.map(|l| if l { "little" } else { "big" });
+        Ok(Some(serde_json::json!({"data_type": d.zarr, "fill_value": d.fill, "endian": endian, "trailing": d.trailing}).to_string()))
+    }
     /// The rows of the chunk map (spec/stored-array.md §4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>) of the
     /// stored array at position `array` among the descriptions, in the map's order, each
@@ -644,6 +658,11 @@ impl PyRun {
         self.get()?.defer_projection();
         Ok(())
     }
+    /// Asks for the stored arrays described in full, before the run is done (`Run::describe`):
+    /// the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
+    }
     /// Asks for the built-in projection's reads (`Run::begin_projection`).
     fn begin_projection(&mut self) -> PyResult<()> {
         self.get()?.begin_projection().map_err(refused)
@@ -784,6 +803,11 @@ impl PyStoreRun {
     /// (`StoreRun::found_as`): its size and that key.
     fn found_as(&mut self, size: u64, key: &str) -> PyResult<()> {
         self.get()?.found_as(size, key).map_err(refused)
+    }
+    /// Asks for the stored arrays described in full, before the first poll
+    /// (`StoreRun::describe`): the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the

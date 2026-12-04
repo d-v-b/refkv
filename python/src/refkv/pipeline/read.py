@@ -795,7 +795,8 @@ async def read_options_async(location: str | os.PathLike[str], options: Options)
     location = os.fspath(location)
     resolver = Resolver(options.registry)
     # the built-in output, if asked for, is only built from: `seal` holds what is written to the limits
-    parse = await stage.parse_async(location, dataclasses.replace(options, registry=resolver), written=False)
+    parse = await stage.parse_async(location, dataclasses.replace(options, registry=resolver, described=True),
+                                    written=False)
     if parse.formed is not None:
         raise NoIrError(f"{location}: its run keeps no IR, so refkv.build cannot read it")
     # a `file:` URL, read as its path
