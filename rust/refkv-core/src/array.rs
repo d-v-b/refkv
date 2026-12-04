@@ -2498,7 +2498,7 @@ mod tests {
         let e = ir.value(0, "a%2Fb~", 1, "bytes[8]", 0, (0, 8), None).unwrap();
         crate::ir::check::finish(&mut ir).unwrap();
         let a = StoredArray { element: e, index: None, declarations: vec![], shape: None, axes: None, item_bits: None, pad_from: None, grid: None, chains: vec![], unit_parameters: vec![], stored_type: None };
-        ir.describe(vec![a], vec![], ChunkMap::default()).unwrap();
+        ir.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap();
         let t = arrays(&ir).unwrap();
         assert_eq!((t.text(t.path[0]), t.text(t.name[0]), t.shape_given[0]), ("a%2Fb~1", "a/b", false));
     }
