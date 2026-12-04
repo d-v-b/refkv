@@ -3,8 +3,10 @@
 refkv reads, a row for each unit of the chunk map, with its array's facts, its chain's codecs less
 those it skips, and parts that are the bytes `Parsed.unit` gives, whose origins and shapes tile the
 array; each deflated NPZ member's rows decoded to the array NumPy reads; a value many rows share
-held once; and one test for each refusal of `object_source`."""
+held once; and one test for each refusal: the manifest's budget, and `object_source`'s."""
 
+import bz2
+import gzip
 import json
 import math
 import zipfile
@@ -17,7 +19,7 @@ import pytest
 
 from refkv.build import Parsed, Part, Ref, Shared, read
 from refkv.errors import Rejected
-from refkv.ir.stored import Source, Stored, StoredArray, Value
+from refkv.ir.stored import Each, Source, Stored, StoredArray, Value
 
 pa = pytest.importorskip("pyarrow")
 
@@ -67,6 +69,21 @@ def codecs(stored: Stored, a: StoredArray, chain: int | None, skips: int | None)
     return out
 
 
+def decoded(p: Parsed, d: dict) -> bytes:
+    """What a row's `decoded_from` stream decodes to."""
+    raw = p.bytes((p.object_source(d["object"]), d["start"], d["length"]))[d["skip"] or 0:]
+    match d["transform"]:
+        case "deflate":
+            return zlib.decompressobj(-15).decompress(raw)
+        case "gunzip":
+            return gzip.decompress(raw)
+        case "bunzip2":
+            return bz2.decompress(raw)
+        case "nd2-lv-zlib":
+            return zlib.decompress(raw)
+    raise AssertionError(f"no fixture's unit is in a {d['transform']} stream")
+
+
 def check(p: Parsed) -> int:
     """The manifest's rows against the chunk map's units: the count of rows checked."""
     table = pa.table(p.manifest())
@@ -83,7 +100,10 @@ def check(p: Parsed) -> int:
         assert (row["item_bits"], row["pad_from"]) == (a.item_bits, a.pad_from)
         assert (row["stored_type"] is None) == (a.stored_type is None)
         assert len(row["origin"]) == len(row["shape"]) == len(row["unit_shape"]) == len(a.shape)
-        assert all(0 < n <= m for n, m in zip(row["shape"], row["unit_shape"], strict=True))
+        assert a.grid is not None
+        assert all(n > 0 for n in row["shape"])
+        assert row["unit_shape"] == [ax.length if a.grid.edge == "full" and isinstance(ax, Each) else n
+                                     for ax, n in zip(a.grid.axes, row["shape"], strict=True)]
         assert all(o + n <= m for o, n, m in zip(row["origin"], row["shape"], a.shape, strict=True))
         if math.prod(a.shape) <= TILED:
             c = cover.setdefault(id(a), np.zeros(a.shape, np.uint8))
@@ -92,8 +112,11 @@ def check(p: Parsed) -> int:
                 set(json.loads(c["unit_parameters"] or "{}"))) for c in row["codecs"]]
         assert got == codecs(stored, a, u.chain, u.skips), (row["path"], row["coords"])
         assert row["nbytes"] == sum(x["length"] for x in row["parts"])
-        if row["decoded_from"] is not None:
+        if (d := row["decoded_from"]) is not None:
             assert all(x["object"] is None and x["data"] is None for x in row["parts"])
+            stream = decoded(p, d)
+            assert d["size"] is None or len(stream) == d["size"]
+            assert all(x["start"] + x["length"] <= len(stream) for x in row["parts"])
             continue
         want = b"".join(held(p, r) for r in p.unit(u).parts)
         got_bytes = b"".join(x["data"] if x["data"] is not None else
@@ -155,6 +178,21 @@ def test_a_value_many_rows_share_is_held_once(tmp_path):
     assert all(blob in v.as_py() for v in parameters)
     data = {b.address: b.size for b in parameters.buffers()[2:] if b is not None}
     assert sum(data.values()) < 2 * len(blob)
+
+
+def test_manifest_refuses_more_entries_than_its_budget(tmp_path):
+    # 2500 units each of a chain of 2000 codecs: 5 million entries, past 2^22 and four for each of the
+    # input's bytes
+    filters, chunks = 2000, 2500
+    (tmp_path / ".zgroup").write_text(json.dumps({"zarr_format": 2}))
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / ".zarray").write_text(json.dumps({
+        "zarr_format": 2, "shape": [chunks], "chunks": [1], "dtype": "|u1", "compressor": None,
+        "filters": [{"id": "unlisted", "k": k} for k in range(filters)], "fill_value": 0, "order": "C"}))
+    for k in range(chunks):
+        (tmp_path / "a" / str(k)).write_bytes(b"\x01")
+    with read(tmp_path) as p, pytest.raises(Rejected, match="budget"):
+        p.manifest()
 
 
 def test_object_source_refuses_a_key_the_run_did_not_list():

@@ -418,19 +418,21 @@ axes, grid and fill value. It crosses the Python binding as one Arrow record bat
 | `origin` | `LargeList<UInt64>` | no | the array index of the unit's first element, in storage order |
 | `shape` | `LargeList<UInt64>` | no | the unit's elements within the array along each axis: at an axis's end, those before it |
 | `unit_shape` | `LargeList<UInt64>` | no | the decoded unit's shape: `shape`, but along an `Each(n)` axis of a `full` grid, `n` ([§2.3](#23-the-grid)) |
-| `codecs` | `LargeList<Struct<name: Utf8View, label: Utf8View, parameters: Utf8View, places: Utf8View, unit_parameters: Utf8View>>` | no | the unit's chain, in encoding order, less the codecs its row skips ([§3.1](#31-chains)), each as below |
+| `codecs` | `LargeList<Struct<name: Utf8View, label: Utf8View, parameters: Utf8View, places: Utf8View, unit_parameters: Utf8View>>` | no | the unit's chain, in encoding order (decoding runs it last to first), less the codecs its row skips ([§3.1](#31-chains)), each as below |
 | `stored_type` | `Utf8View` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
 | `item_bits` | `UInt64` | yes | the array's `item_bits` ([§2](#2-the-description)) |
 | `pad_from` | `UInt64` | yes | the array's `pad_from` ([§2](#2-the-description)) |
-| `parts` | `LargeList<Struct<object: Utf8View, start: UInt64, length: UInt64, data: BinaryView>>` | no | the unit's bytes, in order: each a range, of `length` bytes from `start`, of the object `object` (null: the parsed source of a file IR, or, in a row with `decoded_from`, what the stream decodes to), or, where the bytes are held in the IR (a recipe's shared bytes, such as a JPEG's tables), `data`, with `object` and `start` null |
+| `parts` | `LargeList<Struct<object: Utf8View, start: UInt64, length: UInt64, data: BinaryView>>` | no | the unit's bytes, in order: each a range, of `length` bytes from `start`, of the object `object` (null: the parsed source of a file IR, or, in a row with `decoded_from`, what the stream decodes to), or, where the bytes are held in the IR (a recipe's shared bytes), `data`, with `object` and `start` null |
 | `decoded_from` | `Struct<object: Utf8View, start: UInt64, length: UInt64, transform: Utf8View, skip: UInt64, size: UInt64>` | yes | for a unit in a derived space, the stream its bytes are decoded from, as below |
 | `nbytes` | `UInt64` | no | the length of the unit's bytes: its parts' lengths summed |
 
 The schema's metadata gives `refkv.manifest`, the schema's version, `0`. No column's or field's name
 is a reserved word of SQL as DuckDB reads it (`array` and `offset` are), so a query names each
 unquoted. Text and bytes are views ([§4.1](#41-the-arrow-schema) uses offsets): a value many rows
-share, such as an array's path or a codec's parameters, is held once and viewed by each row, so the
-batch grows with the map's rows and the input's own size, not with their product.
+share, such as an array's path or a codec's parameters, is held once and viewed by each row. A
+manifest of more list entries (axis values, codecs and parts, over all its rows) than 2^22 and four
+for each byte of the input, the bound of the projection's references, is refused, a budget error,
+so that its size is bounded by the input's however its rows and their chains multiply.
 
 A codec of `codecs` gives:
 
@@ -476,10 +478,10 @@ then ranges of what the stream decodes to, counted from its first byte. The tran
 | `nd2-lv-zlib` | an ND2 compressed LV record: a zlib stream (RFC 1950) after a 12-byte header, its `skip` |
 | `xml-variant` | an ND2 XML variant chunk, as UTF-8 text |
 
-A unit in a derived space whose derived element is itself in a derived space has no row, nor does
-a unit that is itself a derived element or an alias with no extent of its own: the manifest refuses
-such an IR (none of refkv's parsers makes one), as it refuses a recipe whose parts reach past 2^64
-bytes or that has more runs than a reference payload holds.
+The manifest refuses, as a whole, an IR with a unit in a derived space whose derived element is
+itself in a derived space, a unit that is itself a derived element, or one that is an alias with no
+extent of its own (none of refkv's parsers makes one), and one with a recipe whose parts reach past
+2^64 bytes or with a `rows` part of more runs than a reference payload holds.
 
 `origin` and `shape` follow from the grid: along an `Each(n)` axis of length `L`, unit `c` starts
 at `c·n` and holds `min(n, L − c·n)` elements; along a `List` axis, each unit starts where the

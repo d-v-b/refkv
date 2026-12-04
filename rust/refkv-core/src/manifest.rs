@@ -451,9 +451,18 @@ fn facts(ir: &Ir, texts: &mut Held<String>, a: &StoredArray) -> Res<ArrayFacts> 
 /// as `Step` gives them.
 type Chained = (u32, u32, u32, Option<u32>);
 
+/// The most list entries (axis values, codecs and parts, over every row) a manifest of an IR may
+/// hold: as many as the projection's references (`project::refs`), 2^22 and four for each byte of
+/// the input, so that the manifest is bounded by the input's size, however its rows and their
+/// chains or recipes multiply.
+pub fn entries_limit(ir: &Ir) -> u64 {
+    (1u64 << 22).saturating_add(ir.size.saturating_mul(4))
+}
+
 /// The manifest of an IR's chunk map. An internal error for a row the checks would refuse, a unit
 /// in a derived space within a derived space, or an alias with no extent of its own; Rejected for a
-/// recipe past 2^64 bytes or with more runs than a reference payload holds.
+/// recipe past 2^64 bytes or with more runs than a reference payload holds; a budget error past
+/// `entries_limit`.
 pub fn manifest(ir: &Ir) -> Res<Manifest> {
     let stored = &ir.stored;
     let map = &stored.map;
@@ -464,6 +473,27 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
     // each range object's key
     let mut range_objects: HashMap<u32, u32> = HashMap::new();
     let mut out = Manifest::default();
+    let limit = entries_limit(ir);
+    let within = |out: &Manifest| -> Res<()> {
+        let n = (out.coords.len() + out.codecs.len() + out.parts.len()) as u64;
+        if n > limit {
+            return Err(Error::budget(format!("the manifest: more than {limit} entries (axis values, codecs and parts)")));
+        }
+        Ok(())
+    };
+    // the entries every row holds at least, counted before any is made: its axes, its chain's codecs
+    // less those it skips, and a part
+    let mut least = 0u64;
+    for k in 0..map.len() {
+        let a = stored.arrays.get(map.array[k] as usize);
+        let chain = a.and_then(|a| a.chains.get(map.chain[k].unwrap_or(0) as usize)).and_then(|&c| stored.chains.get(c as usize));
+        let codecs = chain.map_or(0, |c| c.len() as u64);
+        let skipped = u64::from((map.skips[k].unwrap_or(0) & if codecs >= 64 { u64::MAX } else { (1u64 << codecs) - 1 }).count_ones());
+        least = least.saturating_add(map.coords_of(k).len() as u64 + codecs - skipped + 1);
+    }
+    if least > limit {
+        return Err(Error::budget(format!("the manifest: more than {limit} entries (axis values, codecs and parts)")));
+    }
     for k in 0..map.len() {
         let ai = map.array[k] as usize;
         let a = stored.arrays.get(ai).ok_or_else(|| Error::internal(format!("the manifest: a row of no array {ai}")))?;
@@ -483,6 +513,7 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
             out.unit_shape.push(unit);
         }
         out.axes_end.push(out.coords.len() as u64);
+        within(&out)?;
         // the chain, less the codecs the row skips, each with its parameters and the row's unit parameters
         let position = map.chain[k].unwrap_or(0);
         let chain_id = *a.chains.get(position as usize).ok_or_else(|| Error::internal(format!("the manifest: a row of {} names chain {position}", named())))?;
@@ -522,6 +553,7 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
             out.codecs.push(Step { name, label: label_k, parameters, places, unit_parameters });
         }
         out.codecs_end.push(out.codecs.len() as u64);
+        within(&out)?;
         out.stored_type.push(f.stored_type);
         out.item_bits.push(a.item_bits);
         out.pad_from.push(a.pad_from.map(u64::from));
@@ -559,6 +591,7 @@ pub fn manifest(ir: &Ir) -> Res<Manifest> {
         out.nbytes.push(nbytes.ok_or_else(|| Error::rejected(format!("the manifest: a unit of {} past 2^64 bytes", named())))?);
         out.parts.extend(parts);
         out.parts_end.push(out.parts.len() as u64);
+        within(&out)?;
         out.decoded_from.push(decoded);
     }
     out.texts = r.texts;
@@ -608,9 +641,9 @@ pub mod arrow {
     fn decoded_fields() -> Fields {
         Fields::from(vec![
             Field::new("object", DataType::Utf8View, true),
-            Field::new("start", DataType::UInt64, false),
-            Field::new("length", DataType::UInt64, false),
-            Field::new("transform", DataType::Utf8View, false),
+            Field::new("start", DataType::UInt64, true),
+            Field::new("length", DataType::UInt64, true),
+            Field::new("transform", DataType::Utf8View, true),
             Field::new("skip", DataType::UInt64, true),
             Field::new("size", DataType::UInt64, true),
         ])
@@ -680,8 +713,9 @@ pub mod arrow {
                 views.push(view(v, 0, 0));
                 continue;
             }
-            if v.len() >= u32::MAX as usize {
-                return Err(ArrowError::ComputeError("a manifest value of 2^32 bytes or more".into()));
+            // a view's length is a 32-bit signed integer in the C data interface
+            if v.len() > i32::MAX as usize {
+                return Err(ArrowError::ComputeError("a manifest value of 2^31 bytes or more".into()));
             }
             if !current.is_empty() && current.len() + v.len() > BLOCK {
                 buffers.push(Buffer::from_vec(std::mem::take(&mut current)));
@@ -757,17 +791,11 @@ pub mod arrow {
             ],
             None,
         )?;
-        // under a null stream, its non-null fields hold 0 and the empty text
+        // under a null stream, every field is null
         let d = |f: &dyn Fn(&Decoded) -> Option<u64>| -> ArrayRef {
-            Arc::new(UInt64Array::from(m.decoded_from.iter().map(|x| x.as_ref().map_or(Some(0), f)).collect::<Vec<_>>()))
+            Arc::new(UInt64Array::from(m.decoded_from.iter().map(|x| x.as_ref().and_then(f)).collect::<Vec<_>>()))
         };
-        let transform: ArrayRef = {
-            let mut b = StringViewBuilder::with_capacity(m.decoded_from.len());
-            for x in &m.decoded_from {
-                b.append_value(x.map_or("", |x| m.text(x.transform)));
-            }
-            Arc::new(b.finish())
-        };
+        let transform = text(&mut m.decoded_from.iter().map(|x| x.map(|x| x.transform)))?;
         let decoded = StructArray::try_new(
             decoded_fields(),
             vec![
