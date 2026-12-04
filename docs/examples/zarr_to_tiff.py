@@ -229,8 +229,8 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
         raise ValueError(f"{where}: chunks the store leaves out, whose tile, decoded, would be more than "
                          f"{MAX_GET_BYTES:,} bytes, which this example does not build")
     if raw and code == 1 and stored + raw > MAX_GET_BYTES:  # before building it
-        raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes with its tile of the fill value, "
-                         "which a reader with the default policy does not take for one value")
+        raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes with its tile for the chunks "
+                         "the store leaves out, which a reader with the default policy does not take for one value")
     fill = fill_tile(a, length * width, code) if raw else b""
     order = "<" if t.order in ("little", None) else ">"
     sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1

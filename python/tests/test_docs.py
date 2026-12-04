@@ -402,7 +402,7 @@ def test_zarr_to_tiff_rejects_a_file_a_reader_does_not_take_in_one_value(tmp_pat
         with (store / f"0.{j}").open("wb") as f:
             f.truncate(4096 * 4096)
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="a TIFF file of more than 2,147,483,648 bytes"):
+    with pytest.raises(ValueError, match="2,147,483,648 bytes, which a reader with the default policy"):
         example["tiff"](str(store))
 
 
@@ -449,7 +449,7 @@ def test_zarr_to_tiff_rejects_an_uncompressed_file_over_2_gib_with_its_fill_tile
         with (tmp_path / "a.zarr" / f"0.{j}").open("wb") as f:
             f.truncate(4096 * 4096)
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="more than 2,147,483,648 bytes with its tile of the fill value"):
+    with pytest.raises(ValueError, match="bytes with its tile for the chunks the store leaves out"):
         example["tiff"](store)
 
 
