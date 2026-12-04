@@ -1,0 +1,1060 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Adding a file format" href="contributing/adding-a-format.html"><link rel="prev" title="Virtual datasets with xarray" href="virtual-datasets.html">
+        <link rel="canonical" href="https://d-v-b.github.io/refkv/docs/zarr-to-tiff.html">
+
+    <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>A Zarr array as a TIFF file - refkv</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../README.html"><div class="brand">refkv</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../README.html">
+  
+  <span class="sidebar-brand-text">refkv</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="README.html">refkv documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="build.html">Building an output from the IR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="combining-stores.html">Combining stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="python-api.html">The Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">A Zarr array as a TIFF file</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contributing/format-documents.html">Format documents</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Specification</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../spec/REVISIONS.html">Spec revision log</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/conventions.html">refkv’s Zarr conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/layout.html">Layouts written by plugins</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/provenance.html">refkv’s provenance convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/refkv.html">refkv: a reference value type for key-value stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/refkv.html#part-1-reference-values">Part 1. Reference values</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/stored-array.html">Stored arrays in the IR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/zarrify.html">Zarrifying files and stores as Zarr in refkv</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/phkv.html">phkv: the perfect-hash binding of refkv</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/phkv.html#part-3-the-perfect-hash-binding">Part 3. The perfect-hash binding</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/vzip.html">vzip: the ZIP binding of refkv</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/vzip.html#part-2-the-zip-binding">Part 2. The ZIP binding</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Formats</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../formats/czi/spec.html">CZI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/czi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/czi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/czi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/czi/docs/README.html">CZI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/czi/stored-arrays.html">CZI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/dicom/spec.html">DICOM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/dicom/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/dicom/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/dicom/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/dicom/docs/README.html">DICOM, including whole-slide images</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/dicom/stored-arrays.html">DICOM: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/envi/spec.html">ENVI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/envi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/envi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/envi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/envi/docs/README.html">ENVI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/envi/stored-arrays.html">ENVI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/fits/spec.html">FITS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/fits/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/fits/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/fits/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/fits/docs/README.html">FITS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/fits/stored-arrays.html">FITS: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/flac/spec.html">FLAC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/flac/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/flac/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/flac/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/flac/docs/README.html">FLAC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/flac/stored-arrays.html">FLAC: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/grib/spec.html">GRIB</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/grib/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/grib/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/grib/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/grib/docs/README.html">GRIB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/grib/stored-arrays.html">GRIB: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/h5j/spec.html">H5J</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/h5j/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/h5j/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/h5j/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/h5j/docs/README.html">H5J</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/h5j/stored-arrays.html">H5J: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf4/spec.html">HDF4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf4/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf4/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/hdf4/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf4/docs/README.html">HDF4 and HDF-EOS2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf4/stored-arrays.html">HDF4: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf5/spec.html">HDF5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf5/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf5/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/hdf5/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf5/docs/README.html">HDF5 and NWB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf5/stored-arrays.html">HDF5: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ims/spec.html">IMS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ims/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ims/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/ims/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ims/docs/README.html">Imaris IMS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ims/stored-arrays.html">IMS: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/lif/spec.html">LIF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/lif/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/lif/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/lif/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/lif/docs/README.html">LIF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/lif/stored-arrays.html">LIF: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp3/spec.html">MP3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mp3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp3/docs/README.html">MP3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp3/stored-arrays.html">MP3: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp4/spec.html">MP4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp4/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp4/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mp4/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp4/docs/README.html">MP4</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp4/stored-arrays.html">MP4: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc/spec.html">MRC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mrc/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mrc/docs/README.html">MRC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mrc/stored-arrays.html">MRC: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc-dataset/spec.html">MRC as a dataset</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc-dataset/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mrc-dataset/spec.html#part-2-the-convention-s-general-rules">Part 2. The convention’s general rules</a><input aria-label="Toggle navigation of Part 2. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="simple">
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/n5/spec.html">N5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/n5/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/n5/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/n5/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/n5/docs/README.html">N5</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/n5/stored-arrays.html">N5: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nd2/spec.html">ND2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nd2/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nd2/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/nd2/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nd2/docs/README.html">Nikon ND2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nd2/stored-arrays.html">ND2: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ndpi/spec.html">NDPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ndpi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ndpi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/ndpi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ndpi/docs/README.html">Hamamatsu NDPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ndpi/stored-arrays.html">NDPI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/netcdf3/spec.html">netCDF3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/netcdf3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/netcdf3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/netcdf3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/netcdf3/docs/README.html">netCDF3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/netcdf3/stored-arrays.html">netCDF3: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nifti/spec.html">NIfTI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nifti/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nifti/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/nifti/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nifti/docs/README.html">NIfTI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nifti/stored-arrays.html">NIfTI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/npy/spec.html">NumPy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/npy/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/npy/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/npy/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/npy/docs/README.html">NumPy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/npy/stored-arrays.html">NumPy: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nrrd/spec.html">NRRD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nrrd/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nrrd/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/nrrd/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nrrd/docs/README.html">NRRD</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nrrd/stored-arrays.html">NRRD: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ome-zarr/spec.html">OME-Zarr</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ome-zarr/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ome-zarr/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/ome-zarr/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ome-zarr/docs/README.html">OME-Zarr 0.4 to 0.5, in place</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ome-zarr/stored-arrays.html">OME-Zarr: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/precomputed/spec.html">Neuroglancer precomputed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/precomputed/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/precomputed/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/precomputed/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/precomputed/docs/README.html">Neuroglancer precomputed</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/precomputed/stored-arrays.html">Neuroglancer precomputed: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/qptiff/spec.html">QPTIFF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/qptiff/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/qptiff/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/qptiff/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/qptiff/docs/README.html">Akoya QPTIFF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/qptiff/stored-arrays.html">QPTIFF: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safe/spec.html">SAFE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safe/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safe/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/safe/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safe/docs/README.html">Sentinel-2 SAFE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safe/stored-arrays.html">SAFE: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safetensors/spec.html">safetensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safetensors/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safetensors/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/safetensors/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safetensors/docs/README.html">safetensors</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safetensors/stored-arrays.html">safetensors: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/tiff/spec.html">TIFF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/tiff/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/tiff/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/tiff/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/tiff/docs/README.html">TIFF, OME-TIFF and Aperio SVS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/tiff/stored-arrays.html">TIFF: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/vsi/spec.html">VSI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/vsi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/vsi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/vsi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/vsi/docs/README.html">VSI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/vsi/stored-arrays.html">VSI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr2/spec.html">Zarr v2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr2/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr2/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/zarr2/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr2/docs/README.html">Zarr v2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr2/stored-arrays.html">Zarr v2: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr3/spec.html">Zarr v3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/zarr3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr3/docs/README.html">Zarr v3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr3/stored-arrays.html">Zarr v3: stored arrays</a></li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/d-v-b/refkv/blob/main/docs/zarr-to-tiff.md?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/d-v-b/refkv/edit/main/docs/zarr-to-tiff.md" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="a-zarr-array-as-a-tiff-file">
+<h1>A Zarr array as a TIFF file<a class="headerlink" href="#a-zarr-array-as-a-tiff-file" title="Link to this heading">¶</a></h1>
+<p>refkv zarrifies files: it presents a TIFF file, say, as a Zarr array whose
+chunks are the file’s tiles. This example goes the other way. It presents a
+Zarr array as a TIFF file whose tiles are the array’s chunks, <code class="docutils literal notranslate"><span class="pre">&lt;store&gt;.tif</span></code>,
+held as the only key of <code class="docutils literal notranslate"><span class="pre">&lt;store&gt;.vzip</span></code>, a sidecar beside the store. Reading
+the key gives a byte-exact TIFF file that tifffile or libtiff opens.
+No chunk is copied or decoded. For the forward direction with a stack of
+TIFF files, see <a class="reference internal" href="tiff-stack.html"><span class="std std-doc">tiff-stack.md</span></a>.</p>
+<section id="how-it-works">
+<h2>How it works<a class="headerlink" href="#how-it-works" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>What the array is, from refkv.</strong> <code class="docutils literal notranslate"><span class="pre">refkv.build.read(store)</span></code> reads the
+store. Its description of the array
+(<a class="reference internal" href="../spec/stored-array.html#the-description"><span class="std std-ref">spec/stored-array.md §2</span></a>) gives
+the shape, the chunk grid, the codecs, the fill value and the stored type
+(<a class="reference internal" href="../spec/stored-array.html#the-stored-type"><span class="std std-ref">§2.6</span></a>): the elements’ kind,
+size and byte order. The example never reads <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>.</p></li>
+<li><p><strong>Where each chunk is, from the manifest.</strong> <code class="docutils literal notranslate"><span class="pre">pa.table(p.manifest())</span></code>
+(<a class="reference internal" href="../spec/stored-array.html#the-manifest"><span class="std std-ref">§4.3</span></a>) has a row per chunk: its
+coordinates in the grid, and its bytes as ranges of the store’s objects, by
+key. <code class="docutils literal notranslate"><span class="pre">p.object_source(key)</span></code> gives each object’s source, the URL the sidecar
+names it by.</p></li>
+<li><p><strong>New IFDs, as literal bytes.</strong> The example writes a TIFF header and one IFD
+per page: the size of the image and of its tiles, the bits and format of
+its samples, and the compression. These bytes are one <code class="docutils literal notranslate"><span class="pre">data</span></code> source of the
+sidecar.</p></li>
+<li><p><strong>Tiles, as ranges.</strong> The value of <code class="docutils literal notranslate"><span class="pre">&lt;store&gt;.tif</span></code> is a <code class="docutils literal notranslate"><span class="pre">Concat</span></code> of those
+bytes, then each tile’s bytes as ranges of the store’s objects, in TIFF’s
+order: page by page, row by row. Each IFD’s <code class="docutils literal notranslate"><span class="pre">TileOffsets</span></code> point at where its
+tiles land. A Zarr chunk at the array’s edge is stored whole, as a TIFF tile
+at the image’s edge is, so edge chunks need nothing special.</p></li>
+<li><p><strong>Shards.</strong> A sharded Zarr v3 array’s unit, in the description and the
+manifest, is a whole shard, with Zarr’s <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> codec as its
+chain. The example reads each shard’s index (16 bytes per inner chunk, at
+the shard’s end or start) to find its inner chunks, each of which becomes a
+tile. That read is a workaround: the manifest has a row per shard, not per
+inner chunk, so a reader of it must know Zarr’s sharding codec.</p></li>
+<li><p><strong>Chunks the store leaves out.</strong> A Zarr store need not write a chunk that is
+all fill value. The example writes one tile of the fill value, encoded as
+the other tiles are, into the literal bytes, and points every missing
+tile at it.</p></li>
+<li><p><strong>The byte order is the stored type’s.</strong> A Zarr v2 <code class="docutils literal notranslate"><span class="pre">&gt;u2</span></code> array gives a
+big-endian TIFF file, and so does a Zarr v3 array whose <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec is
+big-endian.</p></li>
+<li><p><strong>Relative URLs.</strong> As in <a class="reference internal" href="tiff-concat.html"><span class="std std-doc">tiff-concat.md</span></a>, the sidecar
+names the store’s objects relative to itself, so the store’s directory can
+move with it. A local store’s objects are <code class="docutils literal notranslate"><span class="pre">file:</span></code> URLs, so the base given to
+<code class="docutils literal notranslate"><span class="pre">save_vzip</span></code> is <code class="docutils literal notranslate"><span class="pre">file_uri</span></code> of the directory, not a bare path.</p></li>
+</ul>
+<p>A chunk becomes a tile only where a TIFF tile can hold its bytes as they are.
+Anything else is refused with a ValueError:</p>
+<ul class="simple">
+<li><p>an array not of two axes, nor of three with chunks one plane deep (each
+plane is then a page);</p></li>
+<li><p>an array of no elements;</p></li>
+<li><p>an array in a zipped store, whose description does not name the array’s
+path;</p></li>
+<li><p>an array stored in another order than its own (Zarr v2’s <code class="docutils literal notranslate"><span class="pre">F</span></code> order, a Zarr
+v3 <code class="docutils literal notranslate"><span class="pre">transpose</span></code> codec);</p></li>
+<li><p>elements that are not integers or floats (bool, complex, strings,
+structures);</p></li>
+<li><p>chunk sides that are not multiples of 16, which TIFF requires of a tile, or
+chunks or shards of several sizes along an axis (a rectilinear grid);</p></li>
+<li><p>codecs that TIFF has no compression for. TIFF can take chunks uncompressed,
+zlib (its compression 8) or Zstandard (50000) alone, so Blosc, gzip and any
+filter are refused, and so are the same inside a shard. Zarr’s
+<code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code> and <code class="docutils literal notranslate"><span class="pre">numcodecs.zstd</span></code> are zlib and Zstandard;</p></li>
+<li><p>a shard index other than Zarr’s default (little-endian, optionally with a
+CRC32C);</p></li>
+<li><p>a chunk the store leaves out when no fill value is given, or when its tile
+of the fill value would be more than 2 GiB decoded (even if compressed it
+would be small), which the example does not build;</p></li>
+<li><p>planes or chunks of 2³² rows or columns or more, which a TIFF tag of 32
+bits cannot give, and a shard shorter than its own index;</p></li>
+<li><p>a TIFF file that a reader with the default policy cannot read as one value
+(<a class="reference internal" href="../spec/refkv.html#reader-policy"><span class="std std-ref">§6.7</span></a>): chunks in more than 1024
+objects (reading the TIFF reads each object at least once, and such a
+reader makes at most 1024 reads for one value), or more than 2 GiB (the
+most it takes for one value). The file is therefore always a classic TIFF,
+whose offsets reach 4 GiB. Counting objects is a lower bound: the reader
+counts reads after it coalesces ranges that are close, so a shard whose
+chunks lie far apart can still take more reads than its one object.</p></li>
+</ul>
+<p>A Zarr description has one chain of codecs per array, so the case of chunks
+encoded with different codecs does not arise. The example refuses an array
+with more than one chain anyway, as any other input could have one.</p>
+<p>The same idea would present a chunked array as an HDF5 file: a superblock,
+object headers and a chunk B-tree as literal bytes, and each chunk a range.
+This example does not do that. TIFF’s IFD is a flat list of tags with an
+offset table, while HDF5’s chunk index is a B-tree whose nodes, keys and
+checksums are far more work to write by hand.</p>
+</section>
+<section id="the-example">
+<h2>The example<a class="headerlink" href="#the-example" title="Link to this heading">¶</a></h2>
+<p>Without arguments, the example first writes three stores to <code class="docutils literal notranslate"><span class="pre">./zarr_to_tiff/</span></code>:
+a Zarr v2 array of big-endian integers compressed with zlib, one of whose
+chunks the store leaves out; a Zarr v3 stack of five float planes compressed
+with Zstandard; and a sharded Zarr v3 array of big-endian integers. With a
+store, and the path of an array in it where it holds several, it presents
+that array. It then reads each TIFF back with refkv and checks tifffile’s
+reading of it against zarr-python’s reading of the array, byte for byte. The
+file is <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/docs/examples/zarr_to_tiff.py">examples/zarr_to_tiff.py</a>. uv builds refkv
+from GitHub, which needs a Rust toolchain, until a release on PyPI has the
+manifest and Zarr’s stored types:</p>
+<!-- include: examples/zarr_to_tiff.py -->
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># /// script</span>
+<span class="c1"># requires-python = "&gt;=3.12"</span>
+<span class="c1"># dependencies = ["refkv", "tifffile", "imagecodecs", "numpy", "pyarrow", "zarr"]</span>
+<span class="c1">#</span>
+<span class="c1"># [tool.uv.sources]</span>
+<span class="c1"># refkv = { git = "https://github.com/d-v-b/refkv", subdirectory = "python" }</span>
+<span class="c1"># ///</span>
+<span class="sd">"""A Zarr array as a TIFF file, saved as a vzip sidecar beside its store: zarrification reversed.</span>
+
+<span class="sd">The sidecar holds one key, `&lt;store&gt;.tif`, whose value is a reference: a TIFF header and its IFDs</span>
+<span class="sd">(literal bytes, a `data` source), then every TIFF tile as the bytes of the Zarr chunk it is, ranges</span>
+<span class="sd">of the store's objects. Reading the key gives a byte-exact TIFF file, which tifffile or any TIFF</span>
+<span class="sd">reader opens; no chunk is copied or decoded. What the array is, how its chunks are encoded and</span>
+<span class="sd">where their bytes are come from refkv's description of the store and its manifest, not from its</span>
+<span class="sd">metadata documents.</span>
+
+<span class="sd">A chunk is a tile as it is only where TIFF can hold its bytes: an array of two axes, or of three</span>
+<span class="sd">whose first is cut into chunks of one, each plane a page; chunks uncompressed, or compressed with</span>
+<span class="sd">zlib or Zstandard alone (TIFF's compressions 8 and 50000); chunk sides that are multiples of 16; and</span>
+<span class="sd">elements that are integers or floats, in the byte order the store holds them in. A sharded Zarr v3</span>
+<span class="sd">array's inner chunks are tiles, found in each shard's index. Anything else is refused with a</span>
+<span class="sd">ValueError.</span>
+
+<span class="sd">Run with `uv run docs/examples/zarr_to_tiff.py [STORE [ARRAY]]`, ARRAY the array's path in the store</span>
+<span class="sd">where it holds several. Without STORE, it first writes three stores to ./zarr_to_tiff/: a Zarr v2</span>
+<span class="sd">array compressed with zlib, one of whose chunks the store leaves out; a Zarr v3 stack of planes</span>
+<span class="sd">compressed with Zstandard; and a sharded Zarr v3 array of big-endian integers. It saves each</span>
+<span class="sd">store's sidecar beside the store, reads the TIFF back with refkv, allowing it to read the store's</span>
+<span class="sd">directory, and checks tifffile's reading of it against zarr-python's reading of the array.</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">base64</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">io</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">posixpath</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">struct</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">zlib</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">imagecodecs</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pyarrow</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pa</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">tifffile</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">zarr.codecs</span><span class="w"> </span><span class="kn">import</span> <span class="n">BytesCodec</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">refkv</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.build</span><span class="w"> </span><span class="kn">import</span> <span class="n">Parsed</span><span class="p">,</span> <span class="n">read</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.ir.stored</span><span class="w"> </span><span class="kn">import</span> <span class="n">Codec</span><span class="p">,</span> <span class="n">Each</span><span class="p">,</span> <span class="n">FloatType</span><span class="p">,</span> <span class="n">Given</span><span class="p">,</span> <span class="n">IntType</span><span class="p">,</span> <span class="n">StoredArray</span><span class="p">,</span> <span class="n">Value</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.policy</span><span class="w"> </span><span class="kn">import</span> <span class="n">MAX_GET_BYTES</span><span class="p">,</span> <span class="n">MAX_READS</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.uri</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_uri</span>
+
+<span class="c1"># TIFF's compression, by the names of the codecs of a chunk's chain</span>
+<span class="n">COMPRESSION</span> <span class="o">=</span> <span class="p">{():</span> <span class="mi">1</span><span class="p">,</span> <span class="p">(</span><span class="s2">"zlib"</span><span class="p">,):</span> <span class="mi">8</span><span class="p">,</span> <span class="p">(</span><span class="s2">"zstd"</span><span class="p">,):</span> <span class="mi">50000</span><span class="p">}</span>
+<span class="c1"># a shard's inner codecs are Zarr v3's own, kept in the sharding codec's parameters: those of them</span>
+<span class="c1"># that compress, by the name of the IR's codec of the same encoding</span>
+<span class="n">INNER</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"zstd"</span><span class="p">:</span> <span class="s2">"zstd"</span><span class="p">,</span> <span class="s2">"numcodecs.zstd"</span><span class="p">:</span> <span class="s2">"zstd"</span><span class="p">,</span> <span class="s2">"numcodecs.zlib"</span><span class="p">:</span> <span class="s2">"zlib"</span><span class="p">}</span>
+<span class="n">MISSING</span> <span class="o">=</span> <span class="mi">2</span><span class="o">**</span><span class="mi">64</span> <span class="o">-</span> <span class="mi">1</span>  <span class="c1"># a shard index's offset and length of a chunk the shard leaves out</span>
+
+<span class="nb">type</span> <span class="n">Bytes</span> <span class="o">=</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]]</span>  <span class="c1"># ranges (source, offset, length): one chunk's bytes, in order</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">label</span><span class="p">(</span><span class="n">codec</span><span class="p">:</span> <span class="n">Codec</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A codec as the manifest labels it: its name, or a `source` codec's format and id."""</span>
+    <span class="k">if</span> <span class="n">codec</span><span class="o">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s2">"source"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">codec</span><span class="o">.</span><span class="n">name</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">param</span><span class="p">(</span><span class="n">codec</span><span class="p">,</span><span class="w"> </span><span class="s1">'format'</span><span class="p">)</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">param</span><span class="p">(</span><span class="n">codec</span><span class="p">,</span><span class="w"> </span><span class="s1">'id'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">param</span><span class="p">(</span><span class="n">codec</span><span class="p">:</span> <span class="n">Codec</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A codec's parameter that is a value: Zarr gives no parameter as a place."""</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">codec</span><span class="o">.</span><span class="n">parameters</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">Value</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">p</span><span class="o">.</span><span class="n">value</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">compression</span><span class="p">(</span><span class="n">chain</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Codec</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">where</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""TIFF's compression of the chunks of an array encoded with `chain`, and the sharding codec's</span>
+<span class="sd">    parameters, where the units are shards of chunks."""</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">chain</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">COMPRESSION</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">COMPRESSION</span><span class="p">[</span><span class="n">names</span><span class="p">],</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">names</span> <span class="o">==</span> <span class="p">(</span><span class="s2">"source"</span><span class="p">,)</span> <span class="ow">and</span> <span class="n">param</span><span class="p">(</span><span class="n">chain</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="s2">"id"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"sharding_indexed"</span><span class="p">:</span>
+        <span class="n">shard</span> <span class="o">=</span> <span class="n">param</span><span class="p">(</span><span class="n">chain</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="s2">"parameters"</span><span class="p">)</span>
+        <span class="n">inner</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">shard</span><span class="p">[</span><span class="s2">"codecs"</span><span class="p">]]</span>
+        <span class="n">index</span> <span class="o">=</span> <span class="p">[(</span><span class="n">c</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span> <span class="n">c</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"configuration"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"endian"</span><span class="p">,</span> <span class="s2">"little"</span><span class="p">))</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">shard</span><span class="p">[</span><span class="s2">"index_codecs"</span><span class="p">]]</span>
+        <span class="k">if</span> <span class="n">index</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">([(</span><span class="s2">"bytes"</span><span class="p">,</span> <span class="s2">"little"</span><span class="p">)],</span> <span class="p">[(</span><span class="s2">"bytes"</span><span class="p">,</span> <span class="s2">"little"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"crc32c"</span><span class="p">,</span> <span class="s2">"little"</span><span class="p">)]):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: a shard index encoded with </span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">, which this example does not read"</span><span class="p">)</span>
+        <span class="n">rest</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">INNER</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">inner</span><span class="p">[</span><span class="mi">1</span><span class="p">:])</span>
+        <span class="k">if</span> <span class="n">inner</span><span class="p">[:</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="p">[</span><span class="s2">"bytes"</span><span class="p">]</span> <span class="ow">and</span> <span class="n">rest</span> <span class="ow">in</span> <span class="n">COMPRESSION</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">COMPRESSION</span><span class="p">[</span><span class="n">rest</span><span class="p">],</span> <span class="n">shard</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: inner chunks encoded with </span><span class="si">{</span><span class="s1">' | '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">inner</span><span class="p">)</span><span class="si">}</span><span class="s2">, which a TIFF tile cannot hold"</span><span class="p">)</span>
+    <span class="n">labels</span> <span class="o">=</span> <span class="s2">" | "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">label</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">chain</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: chunks encoded with </span><span class="si">{</span><span class="n">labels</span><span class="si">}</span><span class="s2">, which a TIFF tile cannot hold"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">array_at</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">Parsed</span><span class="p">,</span> <span class="n">node</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">StoredArray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The description of the array at `node` in the store (`""` its root), or of its only array: an</span>
+<span class="sd">    array is described at the key of its metadata document, below the array's path."""</span>
+    <span class="n">arrays</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">p</span><span class="o">.</span><span class="n">ir</span><span class="o">.</span><span class="n">stored_arrays</span><span class="p">()</span><span class="o">.</span><span class="n">arrays</span><span class="p">:</span>
+        <span class="n">path</span><span class="p">,</span> <span class="n">document</span> <span class="o">=</span> <span class="n">posixpath</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">path</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">document</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">".zarray"</span><span class="p">,</span> <span class="s2">"zarr.json"</span><span class="p">):</span>  <span class="c1"># a zipped store's entry</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"an array described at </span><span class="si">{</span><span class="n">a</span><span class="o">.</span><span class="n">path</span><span class="si">!r}</span><span class="s2">, which names none of the store's paths: "</span>
+                             <span class="s2">"this example reads a store of objects, not a zipped one"</span><span class="p">)</span>
+        <span class="n">arrays</span><span class="p">[</span><span class="n">path</span><span class="p">]</span> <span class="o">=</span> <span class="n">a</span>
+    <span class="k">if</span> <span class="n">node</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">arrays</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">next</span><span class="p">(</span><span class="nb">iter</span><span class="p">(</span><span class="n">arrays</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
+    <span class="k">if</span> <span class="n">node</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">node</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">arrays</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"name one of the store's arrays: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">arrays</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">arrays</span><span class="p">[</span><span class="n">node</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">chunks_of</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">Parsed</span><span class="p">,</span> <span class="n">a</span><span class="p">:</span> <span class="n">StoredArray</span><span class="p">,</span> <span class="n">shard</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">Bytes</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The bytes of each chunk the store holds, by its coordinates in the array's chunk grid: a</span>
+<span class="sd">    unit's parts, or, where the units are shards, each inner chunk's range of its shard, which the</span>
+<span class="sd">    shard's index gives."""</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">row</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">pa</span><span class="o">.</span><span class="n">table</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">manifest</span><span class="p">())</span><span class="o">.</span><span class="n">select</span><span class="p">([</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"coords"</span><span class="p">,</span> <span class="s2">"parts"</span><span class="p">,</span> <span class="s2">"decoded_from"</span><span class="p">])</span><span class="o">.</span><span class="n">to_pylist</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span> <span class="o">==</span> <span class="n">a</span><span class="o">.</span><span class="n">path</span><span class="p">]</span>  <span class="c1"># an array is its description's path, which Zarr gives each</span>
+    <span class="n">chunks</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">Bytes</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">row</span><span class="p">[</span><span class="s2">"decoded_from"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">part</span><span class="p">[</span><span class="s2">"data"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[</span><span class="s2">"parts"</span><span class="p">]):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">: a chunk that is not bytes of the store's objects"</span><span class="p">)</span>
+        <span class="n">parts</span> <span class="o">=</span> <span class="p">[(</span><span class="n">p</span><span class="o">.</span><span class="n">object_source</span><span class="p">(</span><span class="n">part</span><span class="p">[</span><span class="s2">"object"</span><span class="p">]),</span> <span class="n">part</span><span class="p">[</span><span class="s2">"start"</span><span class="p">],</span> <span class="n">part</span><span class="p">[</span><span class="s2">"length"</span><span class="p">])</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">row</span><span class="p">[</span><span class="s2">"parts"</span><span class="p">]]</span>
+        <span class="k">if</span> <span class="n">shard</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">chunks</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"coords"</span><span class="p">])]</span> <span class="o">=</span> <span class="n">parts</span>
+            <span class="k">continue</span>
+        <span class="p">((</span><span class="n">source</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">length</span><span class="p">),)</span> <span class="o">=</span> <span class="n">parts</span>
+        <span class="n">per</span> <span class="o">=</span> <span class="p">[</span><span class="n">s</span> <span class="o">//</span> <span class="n">c</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">unit_shape</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">shard</span><span class="p">[</span><span class="s2">"chunk_shape"</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+        <span class="n">n</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">per</span><span class="p">)</span>
+        <span class="n">size</span> <span class="o">=</span> <span class="mi">16</span> <span class="o">*</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">4</span> <span class="o">*</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">shard</span><span class="p">[</span><span class="s2">"index_codecs"</span><span class="p">])</span> <span class="o">==</span> <span class="mi">2</span><span class="p">)</span>  <span class="c1"># each chunk's offset and length, then a CRC</span>
+        <span class="k">if</span> <span class="n">length</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">: shard </span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'coords'</span><span class="p">]</span><span class="si">}</span><span class="s2"> is shorter than its index"</span><span class="p">)</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="n">start</span> <span class="o">+</span> <span class="p">(</span><span class="n">length</span> <span class="o">-</span> <span class="n">size</span> <span class="k">if</span> <span class="n">shard</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"index_location"</span><span class="p">,</span> <span class="s2">"end"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"end"</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="n">index</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">bytes</span><span class="p">((</span><span class="n">source</span><span class="p">,</span> <span class="n">at</span><span class="p">,</span> <span class="n">size</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+            <span class="n">offset</span><span class="p">,</span> <span class="n">nbytes</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">unpack_from</span><span class="p">(</span><span class="s2">"&lt;QQ"</span><span class="p">,</span> <span class="n">index</span><span class="p">,</span> <span class="mi">16</span> <span class="o">*</span> <span class="n">k</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">offset</span> <span class="o">==</span> <span class="n">nbytes</span> <span class="o">==</span> <span class="n">MISSING</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">offset</span> <span class="o">+</span> <span class="n">nbytes</span> <span class="o">&gt;</span> <span class="n">length</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">: shard </span><span class="si">{</span><span class="n">row</span><span class="p">[</span><span class="s1">'coords'</span><span class="p">]</span><span class="si">}</span><span class="s2">'s index names bytes past its end"</span><span class="p">)</span>
+            <span class="n">local</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unravel_index</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">per</span><span class="p">)</span>
+            <span class="n">coords</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">q</span> <span class="o">+</span> <span class="n">j</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"coords"</span><span class="p">],</span> <span class="n">per</span><span class="p">,</span> <span class="n">local</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+            <span class="n">chunks</span><span class="p">[</span><span class="n">coords</span><span class="p">]</span> <span class="o">=</span> <span class="p">[(</span><span class="n">source</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="n">offset</span><span class="p">,</span> <span class="n">nbytes</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="n">chunks</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">unit_shape</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="n">StoredArray</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The shape of the array's units, of a regular grid."""</span>
+    <span class="k">assert</span> <span class="n">a</span><span class="o">.</span><span class="n">grid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">axis</span><span class="o">.</span><span class="n">length</span> <span class="k">for</span> <span class="n">axis</span> <span class="ow">in</span> <span class="n">a</span><span class="o">.</span><span class="n">grid</span><span class="o">.</span><span class="n">axes</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">axis</span><span class="p">,</span> <span class="n">Each</span><span class="p">)]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">fill_tile</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="n">StoredArray</span><span class="p">,</span> <span class="n">tile</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">code</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytes</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A tile of the array's fill value, encoded as the TIFF's tiles are: for the chunks the store</span>
+<span class="sd">    leaves out, which each read as the fill value."""</span>
+    <span class="k">match</span> <span class="n">a</span><span class="o">.</span><span class="n">fill</span><span class="p">:</span>
+        <span class="k">case</span> <span class="n">Given</span><span class="p">(</span><span class="n">param</span><span class="o">=</span><span class="n">Value</span><span class="p">(</span><span class="n">value</span><span class="o">=</span><span class="nb">str</span><span class="p">()</span> <span class="k">as</span> <span class="n">element</span><span class="p">)):</span>  <span class="c1"># one element's bytes, base64</span>
+            <span class="n">raw</span> <span class="o">=</span> <span class="n">base64</span><span class="o">.</span><span class="n">b64decode</span><span class="p">(</span><span class="n">element</span><span class="p">)</span> <span class="o">*</span> <span class="n">tile</span>
+        <span class="k">case</span><span class="w"> </span><span class="k">_</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">a</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">: a chunk the store leaves out, and no fill value to read it as"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">bytes</span><span class="p">({</span><span class="mi">1</span><span class="p">:</span> <span class="n">raw</span><span class="p">,</span> <span class="mi">8</span><span class="p">:</span> <span class="n">zlib</span><span class="o">.</span><span class="n">compress</span><span class="p">(</span><span class="n">raw</span><span class="p">),</span> <span class="mi">50000</span><span class="p">:</span> <span class="n">imagecodecs</span><span class="o">.</span><span class="n">zstd_encode</span><span class="p">(</span><span class="n">raw</span><span class="p">)}[</span><span class="n">code</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">tiff</span><span class="p">(</span><span class="n">location</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">node</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"array.tif"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">refkv</span><span class="o">.</span><span class="n">ReferenceStore</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A store of one key, `name`: the array at `node` of the Zarr store at `location` (its only</span>
+<span class="sd">    array, where `node` is None) as a classic TIFF file whose tiles are the array's chunks.</span>
+
+<span class="sd">    Raises ValueError for an array a TIFF's tiles cannot hold as its chunks are: not of two axes, or</span>
+<span class="sd">    of three with a first cut into chunks of one; stored in another order than its own (Fortran's,</span>
+<span class="sd">    or after a transpose); of elements that are not integers or floats; with chunk sides that are</span>
+<span class="sd">    not multiples of 16, or chunks of several sizes along an axis; encoded with codecs TIFF has no</span>
+<span class="sd">    compression for (Blosc, filters), or with several chains; with a chunk the store leaves out and</span>
+<span class="sd">    no fill value; of no elements; of planes or chunks of 2**32 rows or columns or more; with a shard</span>
+<span class="sd">    shorter than its index; in a zipped store, whose arrays it cannot name; with a chunk the store</span>
+<span class="sd">    leaves out whose tile, decoded, would be more than 2 GiB; and for a TIFF file that a</span>
+<span class="sd">    reader with the default policy cannot read in one value: chunks in more objects than it reads,</span>
+<span class="sd">    or more bytes than it takes.</span>
+<span class="sd">    """</span>
+    <span class="k">with</span> <span class="n">read</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="k">as</span> <span class="n">p</span><span class="p">:</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">array_at</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">node</span><span class="p">)</span>
+        <span class="n">where</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="s2">"/"</span> <span class="o">+</span> <span class="n">posixpath</span><span class="o">.</span><span class="n">dirname</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">path</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">),</span> <span class="n">a</span><span class="o">.</span><span class="n">stored_type</span>
+        <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">grid</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">a</span><span class="o">.</span><span class="n">shape</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">chains</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: refkv does not model its storage, or it is encoded with several chains"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">grid</span><span class="o">.</span><span class="n">edge</span> <span class="o">!=</span> <span class="s2">"full"</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">axis</span><span class="p">,</span> <span class="n">Each</span><span class="p">)</span> <span class="k">for</span> <span class="n">axis</span> <span class="ow">in</span> <span class="n">a</span><span class="o">.</span><span class="n">grid</span><span class="o">.</span><span class="n">axes</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: chunks of several sizes along an axis"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: an array of </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="si">}</span><span class="s2"> axes, not two, or three as pages"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="mi">0</span> <span class="ow">in</span> <span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: an array of no elements, which a TIFF file cannot hold"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">a</span><span class="o">.</span><span class="n">axes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: its chunks hold it in another order than its own"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="p">(</span><span class="n">IntType</span><span class="p">,</span> <span class="n">FloatType</span><span class="p">))</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">IntType</span><span class="p">)</span> <span class="ow">and</span> <span class="n">t</span><span class="o">.</span><span class="n">bits</span> <span class="o">%</span> <span class="mi">8</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: elements of type </span><span class="si">{</span><span class="n">t</span><span class="si">}</span><span class="s2">, not integers or floats of whole bytes"</span><span class="p">)</span>
+        <span class="n">code</span><span class="p">,</span> <span class="n">shard</span> <span class="o">=</span> <span class="n">compression</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">ir</span><span class="o">.</span><span class="n">stored_arrays</span><span class="p">()</span><span class="o">.</span><span class="n">chains</span><span class="p">[</span><span class="n">a</span><span class="o">.</span><span class="n">chains</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span> <span class="n">where</span><span class="p">)</span>
+        <span class="n">shape</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">shard</span><span class="p">[</span><span class="s2">"chunk_shape"</span><span class="p">])</span> <span class="k">if</span> <span class="n">shard</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">unit_shape</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="o">&lt;</span> <span class="mi">1</span> <span class="ow">or</span> <span class="n">s</span> <span class="o">%</span> <span class="n">c</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">unit_shape</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">shape</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: inner chunks of </span><span class="si">{</span><span class="n">shape</span><span class="si">}</span><span class="s2">, which do not cut its shards of </span><span class="si">{</span><span class="n">unit_shape</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">shape</span><span class="p">)</span> <span class="o">==</span> <span class="mi">3</span> <span class="ow">and</span> <span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: chunks of </span><span class="si">{</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2"> planes; a TIFF page is one"</span><span class="p">)</span>
+        <span class="n">length</span><span class="p">,</span> <span class="n">width</span> <span class="o">=</span> <span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:]</span>
+        <span class="k">if</span> <span class="n">length</span> <span class="o">%</span> <span class="mi">16</span> <span class="ow">or</span> <span class="n">width</span> <span class="o">%</span> <span class="mi">16</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: chunks of </span><span class="si">{</span><span class="n">length</span><span class="si">}</span><span class="s2"> x </span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s2">; a TIFF tile's sides are multiples of 16"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">max</span><span class="p">(</span><span class="o">*</span><span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:],</span> <span class="n">length</span><span class="p">,</span> <span class="n">width</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="o">**</span><span class="mi">32</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: planes or chunks of 2**32 rows or columns or more, which TIFF cannot hold"</span><span class="p">)</span>
+        <span class="n">planes</span><span class="p">,</span> <span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">columns</span><span class="p">)</span> <span class="o">=</span> <span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span> <span class="o">==</span> <span class="mi">3</span> <span class="k">else</span> <span class="mi">1</span><span class="p">),</span> <span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:]</span>
+        <span class="n">across</span><span class="p">,</span> <span class="n">down</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">columns</span> <span class="o">//</span> <span class="n">width</span><span class="p">),</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">rows</span> <span class="o">//</span> <span class="n">length</span><span class="p">)</span>
+        <span class="k">if</span> <span class="mi">8</span> <span class="o">*</span> <span class="n">planes</span> <span class="o">*</span> <span class="n">across</span> <span class="o">*</span> <span class="n">down</span> <span class="o">&gt;</span> <span class="n">MAX_GET_BYTES</span><span class="p">:</span>  <span class="c1"># a bound: the header holds each tile's offset and byte count</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">planes</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">across</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">down</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> tiles, whose offsets and byte counts alone are more "</span>
+                             <span class="sa">f</span><span class="s2">"than </span><span class="si">{</span><span class="n">MAX_GET_BYTES</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes, which a reader with the default policy does not take"</span><span class="p">)</span>
+        <span class="n">chunks</span> <span class="o">=</span> <span class="n">chunks_of</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">shard</span><span class="p">)</span>
+        <span class="c1"># every page's tiles, row by row: each chunk's bytes, or None for one the store leaves out (a</span>
+        <span class="c1"># shard's inner chunks past the array's end are no tile)</span>
+        <span class="n">lead</span> <span class="o">=</span> <span class="p">[[</span><span class="n">z</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span> <span class="o">==</span> <span class="mi">3</span> <span class="k">else</span> <span class="p">[]</span> <span class="k">for</span> <span class="n">z</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">planes</span><span class="p">)]</span>
+        <span class="n">pages</span> <span class="o">=</span> <span class="p">[[</span><span class="n">chunks</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="o">*</span><span class="n">lead</span><span class="p">[</span><span class="n">z</span><span class="p">],</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">down</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">across</span><span class="p">)]</span> <span class="k">for</span> <span class="n">z</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">planes</span><span class="p">)]</span>
+        <span class="n">used</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">({</span><span class="n">s</span> <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">page</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">c</span> <span class="ow">or</span> <span class="p">()})</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">used</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_READS</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: chunks in </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">used</span><span class="p">)</span><span class="si">}</span><span class="s2"> objects; reading the TIFF reads each of them, "</span>
+                             <span class="sa">f</span><span class="s2">"and a reader with the default policy makes at most </span><span class="si">{</span><span class="n">MAX_READS</span><span class="si">}</span><span class="s2"> reads for one value"</span><span class="p">)</span>
+        <span class="n">sources</span> <span class="o">=</span> <span class="p">{</span><span class="n">s</span><span class="p">:</span> <span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">used</span><span class="p">)}</span>  <span class="c1"># each object's position in the sidecar's sources</span>
+        <span class="n">known</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">sources</span><span class="p">[</span><span class="n">s</span><span class="p">]</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">used</span><span class="p">]</span>
+
+    <span class="n">bits</span> <span class="o">=</span> <span class="n">t</span><span class="o">.</span><span class="n">bits</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">IntType</span><span class="p">)</span> <span class="k">else</span> <span class="p">{</span><span class="s2">"binary16"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"binary32"</span><span class="p">:</span> <span class="mi">32</span><span class="p">,</span> <span class="s2">"binary64"</span><span class="p">:</span> <span class="mi">64</span><span class="p">}[</span><span class="n">t</span><span class="o">.</span><span class="n">format</span><span class="p">]</span>
+    <span class="n">stored</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">n</span> <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">page</span> <span class="k">if</span> <span class="n">c</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">c</span><span class="p">)</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">length</span> <span class="o">*</span> <span class="n">width</span> <span class="o">*</span> <span class="n">bits</span> <span class="o">//</span> <span class="mi">8</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">c</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">page</span><span class="p">)</span> <span class="k">else</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">raw</span> <span class="o">&gt;</span> <span class="n">MAX_GET_BYTES</span><span class="p">:</span>  <span class="c1"># before building it</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: chunks the store leaves out, whose tile, decoded, would be more than "</span>
+                         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MAX_GET_BYTES</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes, which this example does not build"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">raw</span> <span class="ow">and</span> <span class="n">code</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">stored</span> <span class="o">+</span> <span class="n">raw</span> <span class="o">&gt;</span> <span class="n">MAX_GET_BYTES</span><span class="p">:</span>  <span class="c1"># before building it</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: a TIFF file of more than </span><span class="si">{</span><span class="n">MAX_GET_BYTES</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes with its tile for the chunks "</span>
+                         <span class="s2">"the store leaves out, which a reader with the default policy does not take for one value"</span><span class="p">)</span>
+    <span class="n">fill</span> <span class="o">=</span> <span class="n">fill_tile</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">length</span> <span class="o">*</span> <span class="n">width</span><span class="p">,</span> <span class="n">code</span><span class="p">)</span> <span class="k">if</span> <span class="n">raw</span> <span class="k">else</span> <span class="sa">b</span><span class="s2">""</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="s2">"&lt;"</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">order</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"little"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"&gt;"</span>
+    <span class="n">sample_format</span> <span class="o">=</span> <span class="mi">3</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">FloatType</span><span class="p">)</span> <span class="k">else</span> <span class="mi">2</span> <span class="k">if</span> <span class="n">t</span><span class="o">.</span><span class="n">signed</span> <span class="k">else</span> <span class="mi">1</span>
+    <span class="n">tags</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">256</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="n">columns</span><span class="p">),</span> <span class="p">(</span><span class="mi">257</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="n">rows</span><span class="p">),</span> <span class="p">(</span><span class="mi">258</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">bits</span><span class="p">),</span> <span class="p">(</span><span class="mi">259</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">code</span><span class="p">),</span> <span class="p">(</span><span class="mi">262</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">277</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+            <span class="p">(</span><span class="mi">284</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">322</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="n">width</span><span class="p">),</span> <span class="p">(</span><span class="mi">323</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="n">length</span><span class="p">),</span> <span class="p">(</span><span class="mi">339</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">sample_format</span><span class="p">)]</span>
+
+    <span class="c1"># the TIFF file's bytes: its tiles', then, once they fit a classic TIFF file's 32-bit offsets, its IFDs'</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="n">stored</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">fill</span><span class="p">)</span>
+    <span class="n">size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">header</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">tags</span><span class="p">,</span> <span class="n">pages</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">fill</span><span class="p">)))</span> <span class="k">if</span> <span class="n">total</span> <span class="o">&lt;=</span> <span class="n">MAX_GET_BYTES</span> <span class="k">else</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">total</span> <span class="o">+</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="n">MAX_GET_BYTES</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">: a TIFF file of more than </span><span class="si">{</span><span class="n">MAX_GET_BYTES</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes, which a reader with the "</span>
+                         <span class="s2">"default policy does not take for one value"</span><span class="p">)</span>
+    <span class="n">head</span> <span class="o">=</span> <span class="n">header</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="n">tags</span><span class="p">,</span> <span class="n">pages</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">fill</span><span class="p">),</span> <span class="n">fill_at</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">data_at</span><span class="o">=</span><span class="n">size</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">fill</span><span class="p">))</span> <span class="o">+</span> <span class="n">fill</span>
+    <span class="n">ranges</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1"># [source, offset, length], in the file's order</span>
+    <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">page</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">c</span> <span class="ow">or</span> <span class="p">():</span>
+                <span class="n">k</span> <span class="o">=</span> <span class="n">sources</span><span class="p">[</span><span class="n">s</span><span class="p">]</span>
+                <span class="k">if</span> <span class="n">ranges</span> <span class="ow">and</span> <span class="n">ranges</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">k</span> <span class="ow">and</span> <span class="n">ranges</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">ranges</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span> <span class="o">==</span> <span class="n">offset</span><span class="p">:</span>
+                    <span class="n">ranges</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span> <span class="o">+=</span> <span class="n">n</span>  <span class="c1"># the next bytes of the same object: one range</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">ranges</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">k</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">n</span><span class="p">])</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">refkv</span><span class="o">.</span><span class="n">Concat</span><span class="p">((</span><span class="n">refkv</span><span class="o">.</span><span class="n">Range</span><span class="p">(</span><span class="n">source</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">known</span><span class="p">),</span> <span class="n">offset</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">head</span><span class="p">)),</span>
+                          <span class="o">*</span><span class="p">(</span><span class="n">refkv</span><span class="o">.</span><span class="n">Range</span><span class="p">(</span><span class="n">source</span><span class="o">=</span><span class="n">k</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="n">o</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">o</span><span class="p">,</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">ranges</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">refkv</span><span class="o">.</span><span class="n">ReferenceStore</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">value</span><span class="p">},</span> <span class="p">[</span><span class="o">*</span><span class="n">known</span><span class="p">,</span> <span class="n">refkv</span><span class="o">.</span><span class="n">Source</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="nb">bytes</span><span class="p">(</span><span class="n">head</span><span class="p">))])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">header</span><span class="p">(</span><span class="n">order</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]],</span> <span class="n">pages</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">Bytes</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]],</span> <span class="n">fill</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span>
+           <span class="n">fill_at</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="n">data_at</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bytearray</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A classic TIFF file's header and its IFDs, one for each page, each followed by its values that</span>
+<span class="sd">    are not inline: the tiles of the pages follow from `data_at` in order, but those the store leaves</span>
+<span class="sd">    out, which are the `fill` bytes at `fill_at`. Its length does not depend on `fill_at` or</span>
+<span class="sd">    `data_at`."""</span>
+    <span class="n">head</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">((</span><span class="sa">b</span><span class="s2">"II"</span> <span class="k">if</span> <span class="n">order</span> <span class="o">==</span> <span class="s2">"&lt;"</span> <span class="k">else</span> <span class="sa">b</span><span class="s2">"MM"</span><span class="p">)</span> <span class="o">+</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">HI"</span><span class="p">,</span> <span class="mi">42</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+    <span class="n">first</span> <span class="o">=</span> <span class="mi">4</span>  <span class="c1"># where the offset of the next IFD goes: the header's, then each IFD's</span>
+    <span class="n">cursor</span> <span class="o">=</span> <span class="n">data_at</span>
+    <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">:</span>
+        <span class="n">offsets</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">page</span><span class="p">:</span>
+            <span class="n">n</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">length</span> <span class="k">for</span> <span class="o">*</span><span class="n">_</span><span class="p">,</span> <span class="n">length</span> <span class="ow">in</span> <span class="n">c</span><span class="p">)</span> <span class="k">if</span> <span class="n">c</span> <span class="k">else</span> <span class="n">fill</span>
+            <span class="n">offsets</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">cursor</span> <span class="k">if</span> <span class="n">c</span> <span class="k">else</span> <span class="n">fill_at</span><span class="p">)</span>
+            <span class="n">counts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+            <span class="n">cursor</span> <span class="o">+=</span> <span class="n">n</span> <span class="k">if</span> <span class="n">c</span> <span class="k">else</span> <span class="mi">0</span>
+        <span class="n">entries</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">([(</span><span class="n">tag</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="n">order</span> <span class="o">+</span> <span class="p">(</span><span class="s2">"H"</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="mi">3</span> <span class="k">else</span> <span class="s2">"I"</span><span class="p">),</span> <span class="n">v</span><span class="p">))</span> <span class="k">for</span> <span class="n">tag</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">tags</span><span class="p">]</span>
+                         <span class="o">+</span> <span class="p">[(</span><span class="n">tag</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">),</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}{</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span><span class="si">}</span><span class="s2">I"</span><span class="p">,</span> <span class="o">*</span><span class="n">v</span><span class="p">))</span>
+                            <span class="k">for</span> <span class="n">tag</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">((</span><span class="mi">324</span><span class="p">,</span> <span class="n">offsets</span><span class="p">),</span> <span class="p">(</span><span class="mi">325</span><span class="p">,</span> <span class="n">counts</span><span class="p">))])</span>  <span class="c1"># TileOffsets, TileByteCounts</span>
+        <span class="n">at</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">head</span><span class="p">)</span>
+        <span class="n">struct</span><span class="o">.</span><span class="n">pack_into</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">I"</span><span class="p">,</span> <span class="n">head</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">at</span><span class="p">)</span>
+        <span class="n">values_at</span> <span class="o">=</span> <span class="n">at</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">+</span> <span class="mi">12</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">entries</span><span class="p">)</span> <span class="o">+</span> <span class="mi">4</span>
+        <span class="n">ifd</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(</span><span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">H"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">entries</span><span class="p">))),</span> <span class="nb">bytearray</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">tag</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">4</span><span class="p">:</span>
+                <span class="n">field</span> <span class="o">=</span> <span class="n">v</span><span class="o">.</span><span class="n">ljust</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\0</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">field</span> <span class="o">=</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">I"</span><span class="p">,</span> <span class="n">values_at</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">rest</span><span class="p">))</span>
+                <span class="n">rest</span> <span class="o">+=</span> <span class="n">v</span> <span class="o">+</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\0</span><span class="s2">"</span> <span class="o">*</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span><span class="p">)</span>  <span class="c1"># a value starts on a word boundary</span>
+            <span class="n">ifd</span> <span class="o">+=</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">HHI"</span><span class="p">,</span> <span class="n">tag</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">count</span><span class="p">)</span> <span class="o">+</span> <span class="n">field</span>
+        <span class="n">first</span> <span class="o">=</span> <span class="n">at</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">ifd</span><span class="p">)</span>
+        <span class="n">ifd</span> <span class="o">+=</span> <span class="n">struct</span><span class="o">.</span><span class="n">pack</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">I"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>  <span class="c1"># the next IFD: none, unless another page follows</span>
+        <span class="n">head</span> <span class="o">+=</span> <span class="n">ifd</span> <span class="o">+</span> <span class="n">rest</span>
+    <span class="k">return</span> <span class="n">head</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">write_stores</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Three Zarr stores under `root`: a Zarr v2 array compressed with zlib, one of whose chunks is</span>
+<span class="sd">    all fill and so left out; a Zarr v3 stack of planes compressed with Zstandard; and a Zarr v3</span>
+<span class="sd">    array of big-endian integers in shards of uncompressed chunks, a shard past the array's end."""</span>
+    <span class="n">root</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">y</span><span class="p">,</span> <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">mgrid</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">300</span><span class="p">,</span> <span class="mi">0</span><span class="p">:</span><span class="mi">200</span><span class="p">]</span>
+    <span class="n">image</span> <span class="o">=</span> <span class="p">((</span><span class="n">x</span> <span class="o">*</span> <span class="mi">7</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="mi">3</span><span class="p">)</span> <span class="o">%</span> <span class="mi">4096</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"&gt;u2"</span><span class="p">)</span>
+    <span class="n">image</span><span class="p">[:</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">:</span><span class="mi">128</span><span class="p">]</span> <span class="o">=</span> <span class="mi">7</span>  <span class="c1"># all fill: zarr-python does not write the chunk</span>
+    <span class="n">v2</span> <span class="o">=</span> <span class="n">zarr</span><span class="o">.</span><span class="n">create_array</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"v2.zarr"</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">image</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"&gt;u2"</span><span class="p">,</span> <span class="n">zarr_format</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+                           <span class="n">compressors</span><span class="o">=</span><span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="s2">"zlib"</span><span class="p">,</span> <span class="s2">"level"</span><span class="p">:</span> <span class="mi">6</span><span class="p">},</span> <span class="n">fill_value</span><span class="o">=</span><span class="mi">7</span><span class="p">,</span> <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">v2</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">image</span>
+    <span class="n">planes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">x</span> <span class="o">/</span> <span class="mf">9.0</span> <span class="o">+</span> <span class="n">z</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">y</span> <span class="o">/</span> <span class="mf">13.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">z</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">)])</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"&lt;f4"</span><span class="p">)</span>
+    <span class="n">v3</span> <span class="o">=</span> <span class="n">zarr</span><span class="o">.</span><span class="n">create_array</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"v3.zarr"</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">planes</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">128</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"&lt;f4"</span><span class="p">,</span> <span class="n">zarr_format</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+                           <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># zarr-python's default compressor: Zstandard</span>
+    <span class="n">v3</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">planes</span>
+    <span class="n">ints</span> <span class="o">=</span> <span class="p">(</span><span class="n">image</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"&lt;i4"</span><span class="p">)</span> <span class="o">-</span> <span class="mi">2048</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"&gt;i2"</span><span class="p">)</span>
+    <span class="n">sharded</span> <span class="o">=</span> <span class="n">zarr</span><span class="o">.</span><span class="n">create_array</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"sharded.zarr"</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">ints</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">shards</span><span class="o">=</span><span class="p">(</span><span class="mi">128</span><span class="p">,</span> <span class="mi">96</span><span class="p">),</span> <span class="n">chunks</span><span class="o">=</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="mi">48</span><span class="p">),</span>
+                                <span class="n">dtype</span><span class="o">=</span><span class="s2">"&gt;i2"</span><span class="p">,</span> <span class="n">zarr_format</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">BytesCodec</span><span class="p">(</span><span class="n">endian</span><span class="o">=</span><span class="s2">"big"</span><span class="p">),</span> <span class="n">compressors</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                                <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">sharded</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">ints</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"v2.zarr"</span><span class="p">,</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"v3.zarr"</span><span class="p">,</span> <span class="n">root</span> <span class="o">/</span> <span class="s2">"sharded.zarr"</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">node</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">stem</span> <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">node</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'/'</span><span class="p">,</span><span class="w"> </span><span class="s1">'_'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">node</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="n">sidecar</span> <span class="o">=</span> <span class="n">store</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.vzip"</span>
+    <span class="n">built</span> <span class="o">=</span> <span class="n">tiff</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">node</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.tif"</span><span class="p">)</span>
+    <span class="c1"># a local store's objects are named by `file:` URLs: written relative to the sidecar, so that the</span>
+    <span class="c1"># directory can move with it</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">built</span><span class="o">.</span><span class="n">save_vzip</span><span class="p">(</span><span class="n">sidecar</span><span class="p">,</span> <span class="n">relative_to</span><span class="o">=</span><span class="n">file_uri</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">parent</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">))</span>
+
+    <span class="n">policy</span> <span class="o">=</span> <span class="n">refkv</span><span class="o">.</span><span class="n">Policy</span><span class="p">(</span><span class="n">prefixes</span><span class="o">=</span><span class="p">(</span><span class="n">store</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">as_uri</span><span class="p">()</span> <span class="o">+</span> <span class="s2">"/"</span><span class="p">,))</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">refkv</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">sidecar</span><span class="p">),</span> <span class="n">policy</span><span class="o">=</span><span class="n">policy</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.tif"</span><span class="p">)</span>
+    <span class="k">assert</span> <span class="n">data</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="k">with</span> <span class="n">tifffile</span><span class="o">.</span><span class="n">TiffFile</span><span class="p">(</span><span class="n">io</span><span class="o">.</span><span class="n">BytesIO</span><span class="p">(</span><span class="n">data</span><span class="p">))</span> <span class="k">as</span> <span class="n">tf</span><span class="p">:</span>
+        <span class="n">got</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="n">page</span><span class="o">.</span><span class="n">asarray</span><span class="p">()</span> <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">tf</span><span class="o">.</span><span class="n">pages</span><span class="p">])</span>
+        <span class="n">first</span> <span class="o">=</span> <span class="n">tf</span><span class="o">.</span><span class="n">pages</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">coding</span> <span class="o">=</span> <span class="n">tifffile</span><span class="o">.</span><span class="n">COMPRESSION</span><span class="p">(</span><span class="n">first</span><span class="o">.</span><span class="n">compression</span><span class="p">)</span><span class="o">.</span><span class="n">name</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.tif: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes, </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">tf</span><span class="o">.</span><span class="n">pages</span><span class="p">)</span><span class="si">}</span><span class="s2"> pages of </span><span class="si">{</span><span class="n">first</span><span class="o">.</span><span class="n">shape</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">got</span><span class="o">.</span><span class="n">dtype</span><span class="si">}</span><span class="s2">, "</span>
+              <span class="sa">f</span><span class="s2">"tiles of </span><span class="si">{</span><span class="n">first</span><span class="o">.</span><span class="n">chunks</span><span class="si">}</span><span class="s2">, compression </span><span class="si">{</span><span class="n">coding</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">want</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">zarr</span><span class="o">.</span><span class="n">open_array</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">path</span><span class="o">=</span><span class="n">node</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"r"</span><span class="p">)[</span><span class="o">...</span><span class="p">])</span>
+    <span class="k">assert</span> <span class="n">got</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">want</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">want</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">tobytes</span><span class="p">()</span> <span class="o">==</span> <span class="n">want</span><span class="o">.</span><span class="n">tobytes</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.tif equals the Zarr array, byte for byte"</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">main</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">2</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">write_stores</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="s2">"zarr_to_tiff"</span><span class="p">)):</span>
+            <span class="n">main</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>It prints:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>.../zarr_to_tiff/v2.vzip: 1 keys, 1 of them references to 20 sources; 928 bytes
+v2.tif: 17,923 bytes, 1 pages of (300, 200) uint16, tiles of (64, 64), compression ADOBE_DEFLATE
+v2.tif equals the Zarr array, byte for byte
+.../zarr_to_tiff/v3.vzip: 1 keys, 1 of them references to 61 sources; 2,102 bytes
+v3.tif: 1,120,044 bytes, 5 pages of (300, 200) float32, tiles of (128, 64), compression ZSTD
+v3.tif equals the Zarr array, byte for byte
+.../zarr_to_tiff/sharded.vzip: 1 keys, 1 of them references to 10 sources; 1,543 bytes
+sharded.tif: 154,158 bytes, 1 pages of (300, 200) int16, tiles of (32, 48), compression NONE
+sharded.tif equals the Zarr array, byte for byte
+</pre></div>
+</div>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="contributing/adding-a-format.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Adding a file format</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="virtual-datasets.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Virtual datasets with xarray</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; the refkv authors
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">A Zarr array as a TIFF file</a><ul>
+<li><a class="reference internal" href="#how-it-works">How it works</a></li>
+<li><a class="reference internal" href="#the-example">The example</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    </body>
+</html>
