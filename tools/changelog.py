@@ -16,8 +16,8 @@ The merge base, not REF, so that a branch behind REF is not charged with REF's o
 document that moved since is compared with its text at its old path, and a change file that moved
 is not one added, so that a move hides no change. One
 file per change, so that two PRs that change one document add two files rather than edit one
-paragraph: no document directly in spec/ holds a change of its own (`Changed` and a digit in its
-prose, outside code), and a directory spec/changes/<name>/ makes spec/<name>.md a hub, whose
+paragraph: no document directly in spec/ holds a change of its own (`Changed` and a date anywhere
+in its text), and a directory spec/changes/<name>/ makes spec/<name>.md a hub, whose
 document links it.
 """
 
@@ -35,11 +35,9 @@ import paths
 ROOT = paths.ROOT
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
-# a change in a document's prose, however wrapped, indented or dated; a fence's line (CommonMark:
-# up to three spaces, then three or more of one character); and a code span, which may quote a change
-CHANGED_TEXT = re.compile(r"\bChanged \d")
-FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
-CODE_SPAN = re.compile(r"(`+)(?:(?!\1).)+?\1")
+# a change in a document, however wrapped, indented, marked up or dated, quoted or not: `Changed`,
+# then a date (a document quotes the form as `Changed <date>`)
+CHANGED_TEXT = re.compile(r"\bChanged\b[\s*_:,]*(?:on\s+)?\d")
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
 HISTORY = "Changes before 2026-10-22 are recorded in"
 POINTER = "Changes: "
@@ -100,48 +98,35 @@ def hubs() -> dict[str, str]:
     return {d.name: f"{paths.rel(paths.SPEC)}/{d.name}.md" for d in sorted(there.iterdir()) if d.is_dir()}
 
 
-def changes_dir(name: str, hub: bool = False) -> str:
+def changes_dir(name: str, *, hub: bool) -> str:
     """The directory of a document's change files, from the root: a hub's, or a format's."""
     return f"{paths.rel(paths.CHANGES)}/{name}" if hub else paths.template("changes", name)
 
 
-def prose(text: str) -> str:
-    """A document's text but its fenced code blocks (one left open runs to the end) and code spans."""
-    out, fence = [], None
-    for line in text.split("\n"):
-        m = FENCE_LINE.fullmatch(line)
-        if fence is None:
-            if m is not None and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-                fence = m.group(1)
-            else:
-                out.append(line)
-        elif m is not None and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip():
-            fence = None
-    return CODE_SPAN.sub("", "\n".join(out))
-
-
 def inline(text: str) -> bool:
-    """Whether a document holds a change of its own: `Changed` and a digit in its prose."""
-    return CHANGED_TEXT.search(prose(text)) is not None
+    """Whether a document holds a change of its own: `Changed` and a date anywhere in its text. Its
+    code is not spared: telling code from prose is a Markdown parser's work, and each case a simpler
+    one misses would hide a change."""
+    return CHANGED_TEXT.search(text) is not None
 
 
 def pointer(name: str) -> str:
     """The pointer a format's document has after its version line: labeled `changes/<name>/`
     wherever the directory is, so that a move of the document or of its changes rewrites the link
     alone."""
-    there = posixpath.relpath(changes_dir(name), posixpath.dirname(paths.template("spec", name)))
+    there = posixpath.relpath(changes_dir(name, hub=False), posixpath.dirname(paths.template("spec", name)))
     return f"{POINTER}[changes/{name}/]({there}/), one file per change."
 
 
-def changes(name: str, hub: bool = False) -> dict[str, str]:
+def changes(name: str, *, hub: bool) -> dict[str, str]:
     """A document's change files: each one's name and text."""
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name, hub)).glob("*.md"))}
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name, hub=hub)).glob("*.md"))}
 
 
-def change_problems(name: str, files: dict[str, str], hub: bool = False) -> list[str]:
+def change_problems(name: str, files: dict[str, str], *, hub: bool) -> list[str]:
     out = []
     for file, text in files.items():
-        where = f"{changes_dir(name, hub)}/{file}"
+        where = f"{changes_dir(name, hub=hub)}/{file}"
         m = FILE.fullmatch(file)
         if m is None:
             out.append(f"{where}: not named `<date>-<slug>.md`")
@@ -162,9 +147,10 @@ def problems_of(name: str, text: str, files: dict[str, str], version: str = "Con
     log = changelog(text, version)
     if log is None:
         return [f"{name}.md: no version line"]
-    out = change_problems(name, files)
+    out = change_problems(name, files, hub=False)
     if any(e.startswith("Changed ") for e in log.entries):
-        out.append(f"{name}.md: a change is in the document: move it to {changes_dir(name)}/<date>-<slug>.md")
+        there = changes_dir(name, hub=False)
+        out.append(f"{name}.md: a change is in the document: move it to {there}/<date>-<slug>.md")
     if pointer(name) not in log.entries:
         out.append(f"{name}.md: no `{pointer(name)}` after the version line")
     last = log.entries[-1] if log.entries else ""
@@ -274,9 +260,10 @@ def unrecorded(base: Since, name: str, text: str, label: str | None = None) -> s
     old = at(base.ref, was)
     if old is None or outside(old) == outside(text):
         return None
-    there = pointed(old, name, was) or changes_dir(name)
-    if all(f"{there}/{f}" in base.files for f in changes(name)):  # no change file the base lacked
-        return f"{name}.md: its text changed since {label or base.ref}, and no file was added to {changes_dir(name)}/"
+    there = pointed(old, name, was) or changes_dir(name, hub=False)
+    if all(f"{there}/{f}" in base.files for f in changes(name, hub=False)):  # no change file the base lacked
+        to = changes_dir(name, hub=False)
+        return f"{name}.md: its text changed since {label or base.ref}, and no file was added to {to}/"
     return None
 
 
@@ -286,7 +273,7 @@ def check(base: str | None) -> list[str]:
     documents = paths.each("spec", ROOT)
     for name, path in documents.items():
         text = path.read_text(encoding="utf-8")
-        out += problems_of(name, text, changes(name))
+        out += problems_of(name, text, changes(name, hub=False))
         if left is not None and (why := unrecorded(left, name, text, f"the merge base of {base} and HEAD")):
             out.append(why)
     for name, path in hubs().items():

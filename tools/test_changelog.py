@@ -139,7 +139,6 @@ def branch_behind_main(tmp_path, monkeypatch):
     run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,  # noqa: E731
                                     check=True, capture_output=True)
     run("init", "-q", "-b", "main")
-    (tmp_path / paths.rel(paths.CHANGES)).mkdir(parents=True)
     path.write_text(doc(POINTER, ADDED), encoding="utf-8")
     (changes / "2026-10-31-x.md").write_text("Changed 2026-10-31: x.\n", encoding="utf-8")
     run("add", ".")
@@ -192,10 +191,9 @@ def spec(tmp_path, monkeypatch, documents: dict[str, str], hubs: dict[str, dict[
 
 def test_the_documents_in_spec_that_are_well_formed(tmp_path, monkeypatch):
     """A hub's changes are its directory's files, which its document links; a document in spec/ may
-    quote a change in a fenced code block or a code span, and need not be a hub."""
-    quoted = ("# Q\n\n```\nChanged 2026-10-31: quoted.\n```\n\n~~~ text\nChanged 2026-10-31: quoted.\n~~~\n\n"
-              "````\n```\nChanged 2026-10-31: quoted.\n```\n````\n\n"
-              "A line `Changed <date>: ...`, and `Changed 2026-10-31: x.`, in prose.\n")
+    quote a change's form with `<date>`, use the word in prose, and need not be a hub."""
+    quoted = ("# Q\n\n```\nChanged <date>: quoted.\n```\n\nA line `Changed <date>, with no change to any\n"
+              "output: ...`, wrapped. Changed files are listed.\n")
     documents = {"h": f"# H\n\n{LINK}Added 2026-10-30.\n", "q": quoted, "plain": "# P\n"}
     files = {"2026-10-31-x.md": "Changed 2026-10-31: x ([§1](../../h.md#1-one)).\n"}
     spec(tmp_path, monkeypatch, documents, {"h": files})
@@ -209,12 +207,17 @@ def test_the_documents_in_spec_that_are_well_formed(tmp_path, monkeypatch):
     [
         f"# H\n\n{LINK}Added 2026-10-30.\nChanged 2026-10-31: after the `Added` line.\n",
         f"# H\n\n{LINK}Added 2026-10-30. Changed 2026-10-31: on the `Added` line, rewrapped.\n",
+        f"# H\n\n{LINK}Added 2026-10-30. A long line. Changed\n2026-10-31: its date on the next line.\n",
         "# H\n\nIntro.\n\nChanged 2026-10-31, with no change to any output: alone.\n",
         "# H\n\n  Changed 2026-10-31: indented.\n",
         "# H\n\n- Changed 2026-10-31: a list's item.\n",
+        "# H\n\n**Changed** 2026-10-31: in bold.\n",
+        "# H\n\nChanged on 2026-10-31: a malformed form.\n",
+        "# H\n\nChanged: 2026-10-31: a malformed form.\n",
         "# H\n\nChanged 2026-10-1: a malformed date.\n",
-        "# H\n\n```\nx\n   ```\nChanged 2026-10-31: after a fence closed indented.\n```\ny\n```\n",
-        "# H\n\n````\nx\n````\nChanged 2026-10-31: after a fence of four.\n```\ny\n```\n",
+        "# H\n\n- example:\n- ```json\n  {}\n  ```\n\nChanged 2026-10-31: after a fence in a list.\n",
+        "# H\n\nSome (`a code\nspan`). Changed 2026-10-31: after a span wrapped, `N` rose.\n",
+        "# H\n\n```\nChanged 2026-10-31: quoted with a date.\n```\n",
     ],
 )
 def test_a_document_in_spec_with_a_change_of_its_own(tmp_path, monkeypatch, text):
