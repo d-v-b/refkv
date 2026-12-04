@@ -769,7 +769,8 @@ def hdf5_links(path: Path) -> Path:
     on which it fails or loops: soft links that reach nothing (by their path, by two links naming
     each other, by a chain of 17), an external link, a soft and a hard link to a group that holds
     them, a link into a group that holds a link to the group above it, and those the layout leaves
-    out: a link to an object refkv does not present, and a root link named `refkv_source`."""
+    out: a link to an object refkv does not present, a root link named `refkv_source`, and two
+    links refkv records under one name (`é`, and the byte 0xE9, which is not UTF-8)."""
     with h5py.File(path, "w") as f:
         a = f.create_dataset("a", data=np.arange(4.0), chunks=(2,))
         g = f.create_group("g")
@@ -795,6 +796,8 @@ def hdf5_links(path: Path) -> Path:
         f["into"] = h5py.SoftLink("/k/sub")
         f["unpresented"] = f.create_group("__hidden").create_dataset("d", data=np.arange(2))
         f["refkv_source"] = h5py.SoftLink("/a")
+        f["é"] = h5py.SoftLink("/a")
+        f[b"\xe9"] = h5py.SoftLink("/g/b")
     return path
 
 
@@ -847,6 +850,19 @@ def test_a_nonfinite_option_not_token_or_text_is_a_usage_error():
 def test_a_format_virtualizarr_does_not_parse_is_rejected():
     with pytest.raises(LayoutRejected):
         zarrify(str(paths.fixture("tiff/strips_uint8.tif")), layout=Layout(NAME))
+
+
+@pytest.mark.parametrize("name", ["hdf5/hdf5_netcdf4.h5", "hdf5/hdf5_strings.h5", "deep"])
+def test_a_file_without_links_is_presented_whatever_the_floor(tmp_path, monkeypatch, name):
+    """The budget is what presenting the file's own nodes spends, so that a file with no links is
+    presented with no floor at all: one of netCDF-4 variables, and one 60 groups deep."""
+    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 0)
+    path = paths.fixture(name) if name != "deep" else tmp_path / "deep.h5"
+    if name == "deep":
+        with h5py.File(path, "w") as f:
+            f.create_group("/".join("g" * 60)).create_dataset("d", data=np.arange(4.0), chunks=(1,))
+    with read(str(path)) as parsed:
+        assert VirtualiZarr().write([parsed], {"nonfinite": "token"})
 
 
 def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):

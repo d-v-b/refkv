@@ -40,7 +40,7 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
 - a node a link presents has its target's dimension names, where `HDFParser` names a copy's
   dimension scales by their path from the copy's group;
 - an input whose links would present or walk more than `COPIES` times what its own nodes and links
-  are (keys, values and steps, `_Budget`), and more than `FLOOR`, is `Rejected`, as is one whose
+  do (keys, values and steps, `_Budget`), and more than `FLOOR`, is `Rejected`, as is one whose
   links would present a node deeper than `DEPTH` groups (and than its own nodes): `HDFParser`
   presents every copy, however many;
 
@@ -153,15 +153,19 @@ def _size(value: object) -> int:
 
 
 class _Budget:
-    """What the layout may spend presenting an input: `COPIES` times the cost of what the HDF5
-    convention presents of it (each entry's full key, its value and `STEP`, and each link's path),
-    or `FLOOR` where more. Each step of the walk and of a link's resolution, and each entry
-    written, is spent before it is taken."""
+    """What the layout may spend presenting an input: `COPIES` times what the walk of the nodes the
+    HDF5 convention presents spends, links not followed, and what parsing its links' paths does,
+    or `FLOOR` where more (None for no limit: `spent` then counts). Each step of the walk and of
+    a link's resolution, and each entry written, is spent before it is taken."""
 
-    def __init__(self, own: int) -> None:
-        self.left = max(COPIES * own, FLOOR)
+    def __init__(self, own: int | None) -> None:
+        self.left = None if own is None else max(COPIES * own, FLOOR)
+        self.spent = 0
 
     def spend(self, cost: int) -> None:
+        self.spent += cost
+        if self.left is None:
+            return
         self.left -= cost
         if self.left < 0:
             raise Rejected(f"refkv.virtualizarr presents and walks at most {COPIES} times what an HDF5 file's own "
@@ -246,20 +250,22 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
     chunk the convention copies written as bytes: each node at its own path and at each path its
     links reach it by, walked depth first (`virtualizarr/parsers/hdf/hdf.py`,
     `_construct_manifest_group`). `Rejected` deeper than `DEPTH` (or the file's own nodes) or past
-    the `_Budget`."""
+    the `_Budget`, of what the walk of the nodes alone spends: so a file with no links is not."""
     nodes = pr.nodes()
     entries = {path: _node(pr, path, token) for path in nodes}
     links = _links(pr)
-    budget = _Budget(sum(len(path) + len(k) + 1 + _size(v) + STEP for path in nodes for k, v in entries[path].items())
-                     + sum(STEP + len(target) for named in links.values() for target in named.values()))
     parent: dict[str, str] = {}
-    members: dict[str, dict[str, str]] = {path: {} for path in links}  # each group's, by name: its node's path
+    children: dict[str, dict[str, str]] = {path: {} for path in links}  # each group's, by name: its path
     for path in nodes:
         if path:
             above, _, name = path.rpartition("/")
             parent[path] = above
-            members[above][name] = path
-    children = {group: dict(named) for group, named in members.items()}
+            children[above][name] = path
+    deepest = max([DEPTH, *(path.count("/") + 1 for path in nodes if path)])
+    alone = _Budget(None)
+    _walk(entries, children, parent, deepest, alone, None)
+    budget = _Budget(alone.spent + sum(STEP + len(target) for named in links.values() for target in named.values()))
+    members = {group: dict(named) for group, named in children.items()}
     resolver = _Resolver(children, links, budget)
     for group, named in links.items():
         for name in named:
@@ -267,9 +273,17 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
                 target = resolver.link(group, name)
                 if target is not None:
                     members[group][name] = target
-    deepest = max([DEPTH, *(path.count("/") + 1 for path in nodes if path)])
-
     out = Written()
+    _walk(entries, members, parent, deepest, budget, out)
+    return out
+
+
+def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str]], parent: Mapping[str, str],
+          deepest: int, budget: _Budget, out: Written | None) -> None:
+    """Each node's `entries` into `out` (None to spend alone) at each path the walk of each
+    group's `members` from the root reaches it by, depth first, a member that holds (or is) a
+    group the walk is in not followed; each step spent from `budget`. `Rejected` for a node
+    deeper than `deepest` groups."""
     held: dict[str, int] = {}  # each group that holds (or is) a group the walk is in, how many times
     # ("enter", node, its key's prefix, depth) and ("leave", group); a prefix is made on entering
     stack: list[tuple[str, str, str, int]] = [("enter", "", "", 0)]
@@ -279,12 +293,16 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
             for g in _above(node, parent, budget):
                 held[g] -= 1
             continue
-        group = pr.node_type(node) == "group"
+        group = node in members
         if group and held.get(node):
             continue  # it holds a group the walk is in: it would present that group again below itself
+        if depth > deepest:
+            raise Rejected(f"refkv.virtualizarr presents an HDF5 node at most {deepest} groups deep, which a link "
+                           "exceeds")
         for k, v in entries[node].items():
             budget.spend(len(prefix) + len(k) + _size(v) + STEP)
-            out[f"{prefix}{k}"] = v
+            if out is not None:
+                out[f"{prefix}{k}"] = v
         if not group:
             continue
         for g in _above(node, parent, budget):
@@ -292,11 +310,7 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
         stack.append(("leave", node, "", depth))
         for name, target in members[node].items():
             budget.spend(STEP + len(prefix) + len(name) + 1)
-            if depth >= deepest:
-                raise Rejected(f"refkv.virtualizarr presents an HDF5 node at most {deepest} groups deep, which a "
-                               "link exceeds")
             stack.append(("enter", target, f"{prefix}{name}/", depth + 1))
-    return out
 
 
 def _node(pr: Hdf5Hierarchy, path: str, token: bool) -> Written:
