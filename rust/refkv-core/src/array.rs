@@ -826,6 +826,11 @@ pub struct Stored {
 }
 
 impl Place {
+    /// An element's bytes, all of them, outside any run's member.
+    pub fn whole(element: u32) -> Place {
+        Place::Element { element, member: None, range: None }
+    }
+
     fn renumber(&mut self, at: &dyn Fn(u32) -> u32, key: &str) {
         match self {
             Place::Element { element, .. } => *element = at(*element),
@@ -870,6 +875,17 @@ impl Param {
 }
 
 impl Codec {
+    /// The codec `name` with `parameters`, each a `Param` or an `Option<Param>`: a parameter given
+    /// as None is left out (with none at all, [`Codec::named`]).
+    pub fn new<'a, P: Into<Option<Param>>>(name: &str, parameters: impl IntoIterator<Item = (&'a str, P)>) -> Codec {
+        Codec { name: name.into(), parameters: parameters.into_iter().filter_map(|(k, v)| Some((k.to_string(), v.into()?))).collect() }
+    }
+
+    /// The codec `name`, with no parameters.
+    pub fn named(name: &str) -> Codec {
+        Codec { name: name.into(), parameters: BTreeMap::new() }
+    }
+
     pub fn to_json(&self) -> J {
         let p: Map<String, J> = self.parameters.iter().map(|(k, v)| (k.clone(), v.to_json())).collect();
         json!({"name": self.name, "parameters": p})
@@ -880,7 +896,25 @@ fn chain_json(c: &Chain) -> J {
     J::Array(c.iter().map(Codec::to_json).collect())
 }
 
+impl AxisUnits {
+    /// An axis of length `n` in one unit: no units where it has none.
+    pub fn whole(n: u64) -> AxisUnits {
+        if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }
+    }
+}
+
 impl Grid {
+    /// A dense grid of one unit, the whole array of `shape` ([`AxisUnits::whole`] on each axis).
+    pub fn whole(shape: &[u64]) -> Grid {
+        Grid::dense(shape.iter().map(|&n| AxisUnits::whole(n)).collect(), Edge::Short)
+    }
+
+    /// A sparse grid of one unit, the whole array of `shape`: where the source leaves the unit out,
+    /// it holds `fill`, where given.
+    pub fn whole_sparse(shape: &[u64], fill: Option<Fill>) -> Grid {
+        Grid::sparse(shape.iter().map(|&n| AxisUnits::whole(n)).collect(), Edge::Short, fill)
+    }
+
     /// A dense grid: the source stores every unit.
     pub fn dense(axes: Vec<AxisUnits>, edge: Edge) -> Grid {
         Grid { axes, edge, sparse: None }
@@ -976,6 +1010,21 @@ impl Stored {
             v.extend(c.parameters.values_mut().filter_map(Param::places));
         }
         v
+    }
+
+    /// The position of `chain` in the chain table, added at its end where the table has no chain
+    /// of the same JSON text: a parser's chains are numbered in the order it first names them.
+    /// A table it numbers is built through it alone: a chain pushed or changed beside it may be
+    /// numbered otherwise.
+    pub fn chain(&mut self, chain: Chain) -> u32 {
+        self.index_chains();
+        let text = chain_json(&chain).to_string();
+        let next = self.chains.len() as u32;
+        let k = *self.chain_index.0.entry(text).or_insert(next);
+        if k == next {
+            self.chains.push(chain);
+        }
+        k
     }
 
     /// The chain index, made again where it does not hold the chain table's chains (it is
@@ -2169,6 +2218,57 @@ mod tests {
         }
         map.sort();
         Stored { arrays: vec![base, scalar, ungridded, empty], chains, map, ..Stored::default() }
+    }
+
+    /// A codec keeps the parameters given, a None left out, each a `Param` or an `Option<Param>`;
+    /// `named` gives one with none.
+    #[test]
+    fn a_codec_holds_the_parameters_given() {
+        let one = || Param::Value(json!(1));
+        let given = Codec::new("c", [("a", Some(one())), ("b", None)]);
+        assert_eq!(given, Codec::new("c", [("a", one())]));
+        assert_eq!(given.parameters.keys().collect::<Vec<_>>(), ["a"]);
+        assert_eq!(Codec::new("c", [("b", None::<Param>)]), Codec::named("c"));
+        assert_eq!(Codec::named("z"), Codec { name: "z".into(), parameters: BTreeMap::new() });
+    }
+
+    /// A whole place is all of an element's bytes, outside any member.
+    #[test]
+    fn a_whole_place_is_an_element_s_bytes() {
+        assert_eq!(Place::whole(7), Place::Element { element: 7, member: None, range: None });
+    }
+
+    /// A whole grid is one unit over each axis, none over an axis of no elements, dense or sparse
+    /// with or without a fill.
+    #[test]
+    fn a_whole_grid_is_one_unit() {
+        let axes = || vec![AxisUnits::Each(3), AxisUnits::List(Vec::new())];
+        assert_eq!(Grid::whole(&[3, 0]), Grid::dense(axes(), Edge::Short));
+        assert_eq!(Grid::whole(&[]), Grid::dense(Vec::new(), Edge::Short));
+        assert_eq!(Grid::whole_sparse(&[3, 0], None), Grid::sparse(axes(), Edge::Short, None));
+        let fill = Some(Fill::FormatDefault);
+        assert_eq!(Grid::whole_sparse(&[3, 0], fill.clone()), Grid::sparse(axes(), Edge::Short, fill));
+    }
+
+    /// Each chain is in the table once, numbered as first named, after the chains the table holds.
+    #[test]
+    fn a_chain_is_numbered_as_first_named() {
+        let given = Codec::new("c", [("a", Param::Value(json!(1)))]);
+        let mut s = Stored { chains: vec![vec![Codec::named("x")]], ..Stored::default() };
+        let numbers: Vec<u32> = [vec![Codec::named("y")], vec![Codec::named("x")], vec![], vec![Codec::named("y")], vec![given.clone()]]
+            .into_iter().map(|c| s.chain(c)).collect();
+        assert_eq!(numbers, [1, 0, 2, 1, 3]);
+        assert_eq!(s.chains, vec![vec![Codec::named("x")], vec![Codec::named("y")], vec![], vec![given]]);
+    }
+
+    /// A child by name is one with no name index.
+    #[test]
+    fn a_child_is_found_by_its_name() {
+        let ir = file_ir();
+        let name = |i: Option<u32>| i.map(|i| ir.names.get(ir.name[i as usize]).to_string());
+        assert_eq!(name(ir.child(0, "data")), Some("data".into()));
+        let chunks = ir.child(0, "chunks").unwrap();
+        assert_eq!((ir.child(chunks, "c"), ir.child(0, "absent")), (None, None));
     }
 
     fn with(stored: Stored) -> Ir {

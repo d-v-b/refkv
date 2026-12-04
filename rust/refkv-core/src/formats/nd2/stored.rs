@@ -7,10 +7,9 @@
 
 use crate::error::Error;
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, Stored, StoredArray};
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res, NO_INDEX, STRUCT};
-use std::collections::BTreeMap;
 
 /// How `ImageAttributesLV!` says a frame is stored.
 pub(super) struct Frame {
@@ -104,9 +103,8 @@ fn weight(frame: &Frame, frames: u64, rank: usize) -> Option<u64> {
 /// The descriptions of the file's frames, their chains and their rows. `key` is the `ImageAttributesLV!` chunk's
 /// struct, `declarations` the elements that declare the samples, and `count` the frames the
 /// loops count.
-pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declarations: &[u32]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let named = |i: u32, name: &str| ir.children(i).iter().copied().find(|&c| ir.nidx[c as usize] == NO_INDEX && ir.names.get(ir.name[c as usize]) == name);
-    let frames = named(0, "frames").ok_or_else(|| Error::internal("an ND2 IR without frames"))?;
+pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declarations: &[u32]) -> Res<Stored> {
+    let frames = ir.child(0, "frames").ok_or_else(|| Error::internal("an ND2 IR without frames"))?;
     // the frame chunks the map names, as the finished IR holds them: a frame the loops count has
     // `pixels`, any other `data`, or nothing where its data is not in the file
     let mut placed: Vec<(u64, u32, Option<u64>)> = Vec::new();
@@ -117,8 +115,8 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
         }
         // a run's members are the frames after its first, alike but for their place
         let run = ir.run(c);
-        let (pixels, data) = (named(c, "pixels"), named(c, "data"));
-        let declared = named(c, "header").and_then(|h| ir.value_bytes(h)).filter(|h| h.len() == 16).map(|h| u64::le_at(h, 8));
+        let (pixels, data) = (ir.child(c, "pixels"), ir.child(c, "data"));
+        let declared = ir.child(c, "header").and_then(|h| ir.value_bytes(h)).filter(|h| h.len() == 16).map(|h| u64::le_at(h, 8));
         for j in 0..run.map_or(1, |r| r.0) {
             let Some(f) = ir.nidx[c as usize].checked_add(j) else { break };
             let member = run.map(|_| j);
@@ -129,12 +127,11 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
         }
     }
     beyond.sort_by_key(|b| b.0);
-    let place = |element: u32| Place::Element { element, member: None, range: None };
     let within = frame.shape();
     let array = |element: u32, index: Option<u64>, shape: Vec<u64>| StoredArray {
         element,
         index,
-        declarations: declarations.iter().map(|&e| place(e)).collect(),
+        declarations: declarations.iter().map(|&e| Place::whole(e)).collect(),
         shape: Some(shape),
         axes: None,
         item_bits: Some(frame.bits),
@@ -145,10 +142,8 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
         stored_type: None,
     };
     // one chain for every frame: none, or the zlib stream a compressed frame is
-    let chain: Chain = if frame.compressed { vec![Codec { name: "zlib".into(), parameters: BTreeMap::new() }] } else { Vec::new() };
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut map = ChunkMap::default();
+    let chain: Chain = if frame.compressed { vec![Codec::named("zlib")] } else { Vec::new() };
+    let mut stored = Stored::default();
     // what remains of the chunk map's limit, as describe fits the arrays to it, in this order: an
     // array whose rows would pass it has no grid, and its rows, which may be a row of the image
     // each for frames that share their bytes, are never made
@@ -165,15 +160,14 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
     if fits(placed.len() as u64, 1 + within.len()) {
         // a frame the chunk map does not name is a unit the source does not hold
         a.grid = Some(frame.grid(&[1], true));
-        a.chains = vec![0];
-        chains.push(chain.clone());
+        a.chains = vec![stored.chain(chain.clone())];
         for &(f, px, member) in &placed {
             let len = ir.len[px as usize];
             let first = frame.first(len, 0).ok_or_else(|| Error::internal(format!("frame {f}'s pixels do not hold its rows")))?;
-            frame.rows(&mut map, 0, &[f], (px, member, len), first)?;
+            frame.rows(&mut stored.map, 0, &[f], (px, member, len), first)?;
         }
     }
-    arrays.push(a);
+    stored.arrays.push(a);
     // each frame chunk past them: an array of one frame, where its chunk holds one as the
     // attributes say (the timestamp's 8 bytes, then the rows or the stream, within the data
     // length its header gives and within the file)
@@ -185,16 +179,13 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
             Some(((e, member, len), frame.first(len, 8).filter(|_| whole)?))
         });
         if let Some((element, first)) = held.filter(|_| fits(1, within.len())) {
-            if chains.is_empty() {
-                chains.push(chain.clone());
-            }
             a.grid = Some(frame.grid(&[], false));
-            a.chains = vec![0];
-            frame.rows(&mut map, arrays.len() as u32, &[], element, first)?;
+            a.chains = vec![stored.chain(chain.clone())];
+            frame.rows(&mut stored.map, stored.arrays.len() as u32, &[], element, first)?;
         }
-        arrays.push(a);
+        stored.arrays.push(a);
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]

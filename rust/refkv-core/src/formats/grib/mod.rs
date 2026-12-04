@@ -465,7 +465,7 @@ impl Grib {
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
         // the bitmaps and the fields, described from the finished IR (`stored.rs`)
-        let (arrays, chains, map) = stored::described(&reached)?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         self.ir = Some(ir);
         let messages = self.messages.values().map(|m| (m.start, m.length)).collect();

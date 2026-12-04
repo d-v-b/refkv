@@ -8,12 +8,12 @@
 
 use super::tiff::{Emitted, Ifd};
 use super::{coord_size, ets, EtsFile, Vsi};
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Fill, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::{Ir, Res};
 use crate::formats::tiff::stored::{tiled, Descriptions, Fields, Image};
 use crate::formats::tiff::{type_size, Tiff};
 use serde_json::json;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 /// The `format` of a `source` codec of a slide's arrays.
 const FORMAT: &str = "vsi";
@@ -64,21 +64,17 @@ impl Fields for Read<'_> {
     }
 }
 
-fn codec(name: &str) -> Codec {
-    Codec { name: name.into(), parameters: BTreeMap::new() }
-}
-
 /// The chain of a tile file's tiles, by its header's compression and pixel type: the encoding's
 /// codec where the list has one for samples of the pixel type's size, else `source`.
 fn chain_of_tiles(e: &ets::Ets) -> Chain {
     match e.compression {
         ets::RAW => Vec::new(),
         // a JPEG stream (ISO/IEC 10918-1), the lossless process's too, of samples of 8 or 16 bits
-        ets::JPEG | ets::LOSSLESS_JPEG if matches!(e.bytes, 1 | 2) => vec![codec("jpeg")],
-        ets::JPEG2000 if matches!(e.bytes, 1 | 2) => vec![codec("jpeg2k")],
+        ets::JPEG | ets::LOSSLESS_JPEG if matches!(e.bytes, 1 | 2) => vec![Codec::named("jpeg")],
+        ets::JPEG2000 if matches!(e.bytes, 1 | 2) => vec![Codec::named("jpeg2k")],
         _ => {
             let parameters = [("format", json!(FORMAT)), ("id", json!(e.compression))];
-            vec![Codec { name: "source".into(), parameters: parameters.into_iter().map(|(k, v)| (k.to_string(), Param::Value(v))).collect() }]
+            vec![Codec::new("source", parameters.map(|(k, v)| (k, Param::Value(v))))]
         }
     }
 }
@@ -131,7 +127,7 @@ impl Vsi {
             let mut a = StoredArray {
                 element: header,
                 index: Some(l as u64),
-                declarations: vec![Place::Element { element: header, member: None, range: None }],
+                declarations: vec![Place::whole(header)],
                 shape: None,
                 axes: None,
                 item_bits: Some(8 * e.bytes),
@@ -160,10 +156,10 @@ impl Vsi {
                 // a tile at the right or bottom edge is a whole tile; the directory may leave a
                 // tile out, which is then the background
                 a.grid = Some(Grid::sparse(units, Edge::Full, fill.clone()));
-                a.chains = vec![out.chain(chain.clone())];
+                a.chains = vec![out.stored.chain(chain.clone())];
             }
-            arrays.push((out.arrays.len() as u32, size.map(|(h, w)| (h.div_ceil(th), w.div_ceil(tw)))));
-            out.arrays.push(a);
+            arrays.push((out.stored.arrays.len() as u32, size.map(|(h, w)| (h.div_ceil(th), w.div_ceil(tw)))));
+            out.stored.arrays.push(a);
         }
         for (t, &element) in file.tiles.iter().zip(tiles) {
             let (array, Some((rows, columns))) = arrays[level_of(t)] else { continue };
@@ -178,7 +174,7 @@ impl Vsi {
             if samples > 1 {
                 coords.push(0);
             }
-            out.map.push(Row { array, coords, element: Some(element), ..Row::default() })?;
+            out.stored.map.push(Row { array, coords, element: Some(element), ..Row::default() })?;
         }
         Ok(())
     }
@@ -187,7 +183,7 @@ impl Vsi {
     /// `ir`: `header` is the `.vsi` file's `header` element, `made` what `emit_region` made of
     /// each IFD of the chain that lies in a TIFF region, by its index, and `tiles_of` each tile
     /// file's `ets` element with its tiles' elements.
-    pub(super) fn described(&self, ir: &Ir, header: u32, made: &HashMap<usize, Emitted>, tiles_of: &[(u32, Vec<u32>)]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+    pub(super) fn described(&self, ir: &Ir, header: u32, made: &HashMap<usize, Emitted>, tiles_of: &[(u32, Vec<u32>)]) -> Res<Stored> {
         let mut out = Descriptions::default();
         let chain: HashMap<usize, &Ifd> = self.ifds.iter().filter(|f| !f.exif).map(|f| (f.index, f)).collect();
         let mut ks: Vec<usize> = made.keys().copied().collect();
@@ -207,6 +203,6 @@ impl Vsi {
         for (file, (ets, tiles)) in self.files.iter().zip(tiles_of) {
             self.levels(&mut out, file, *ets, tiles)?;
         }
-        Ok((out.arrays, out.chains, out.map))
+        Ok(out.stored)
     }
 }

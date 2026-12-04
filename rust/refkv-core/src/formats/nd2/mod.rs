@@ -955,7 +955,7 @@ impl Nd2 {
         let key = self.declaring[0].0.ok_or_else(|| Error::internal("no ImageAttributesLV! chunk in the IR"))?;
         // the chunks that say what a sample is: the attributes, and the picture's planes
         let declarations: Vec<u32> = [self.declaring[0].1, self.declaring[2].1].into_iter().flatten().collect();
-        let (arrays, chains, map) = stored::described(&self.ir, &frame, read.frames as u64, key, &declarations)?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&self.ir, &frame, read.frames as u64, key, &declarations)?;
         self.ir.describe(arrays, chains, map)?;
         // the description (formats/nd2/spec.md §7.5
         // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>), with

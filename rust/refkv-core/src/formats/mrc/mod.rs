@@ -275,7 +275,7 @@ impl Mrc {
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
         if let Some(reached) = &self.reached {
-            let (arrays, chains, map) = stored::described(reached)?;
+            let crate::array::Stored { arrays, chains, map, .. } = stored::described(reached)?;
             parsed.ir.describe(arrays, chains, map)?;
         }
         Ok(parsed)

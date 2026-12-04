@@ -1477,7 +1477,7 @@ impl Czi {
                 (encoding, unit)
             });
             let place = |&d: &u32| match own(d) {
-                true => Place::Element { element: d, member: None, range: None },
+                true => Place::whole(d),
                 false => Place::Extent { object: None, offset: span(d).0, length: span(d).1 },
             };
             out.push(stored::Reached { element, declarations: sub.copy_els.iter().map(place).collect(), pixels, data });
@@ -1491,7 +1491,7 @@ impl Czi {
         if !self.walked {
             return Ok(());
         }
-        let (arrays, chains, map) = stored::described(&self.reached(ir))?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&self.reached(ir))?;
         ir.describe(arrays, chains, map)
     }
 

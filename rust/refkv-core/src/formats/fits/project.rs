@@ -11,7 +11,7 @@ use crate::error::Error;
 use super::{contiguous, key, Copied};
 use crate::infra::fed::Word;
 use crate::formats::fits::description::{Compression, Description, Descriptor, Hdu, Kind, Stream};
-use crate::formats::fits::{card, parse_cards, row_struct, tile_cut, Card, RowStruct, Value};
+use crate::formats::fits::{card, image_type, parse_cards, row_type, tile_cut, Card, RowType, Value};
 use crate::formats::fits::codec::{prefix, TileRecord};
 use crate::ir::Ir;
 use crate::infra::json::json_size;
@@ -19,7 +19,9 @@ use crate::infra::number::int_json;
 use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, item_size, Chunk, Chunking, Out, Part};
 use crate::rules;
 use std::collections::HashMap;
+use crate::project::data_type;
 use crate::project::refs::Refs;
+use crate::stored_type::{Logical, StoredType};
 use serde_json::{json, Map, Value as J};
 
 /// An array of an HDU with its chunks: its path, data type, shape and dimension names, the
@@ -127,11 +129,93 @@ fn string_or_number(cards: &[Card], keyword: &str) -> J {
 }
 
 /// The Zarr data type of the values of `bitpix` (§3.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>), the profile's
-/// table of BITPIX.
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>): their stored
+/// type's, as the convention presents it.
 fn data_type(bitpix: i64) -> String {
-    let table = rules::of(PROFILE).table("data_types");
-    table[bitpix.to_string()]["dtype"].as_str().unwrap_or("uint8").to_string()
+    let zarr = image_type(bitpix).and_then(|t| data_type::of(&t).ok()).map(|d| d.zarr);
+    zarr.as_ref().and_then(J::as_str).unwrap_or("uint8").to_string()
+}
+
+/// A binary table's rows as a struct (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): its Zarr
+/// data type and fill value, whether a field has a byte order, and each column's field name (None:
+/// a column of no field).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowStruct {
+    pub data_type: J,
+    pub fill_value: J,
+    pub ordered: bool,
+    pub fields: Vec<Option<String>>,
+}
+
+/// The leaf fields a stored type is presented with: a struct's, its members'; an array's, its
+/// values'; any other one.
+fn leaves(t: &StoredType) -> u64 {
+    match t {
+        StoredType::Struct { members, .. } => members.iter().fold(0u64, |a, m| a.saturating_add(leaves(&m.of))),
+        StoredType::Array { shape, of } => shape.iter().fold(leaves(of), |a, &n| a.saturating_mul(n)),
+        _ => 1,
+    }
+}
+
+/// A column's field, from its stored type ([`row_type`]): its Zarr data type and fill value. A
+/// number is the convention's data type (`data_type::of`), its zero `0`, `0.0` for a float and
+/// `[0.0, 0.0]` for a complex number; a string `null_terminated_bytes` of its width, its zero
+/// `""`; an enumeration (a logical) its integer's; a struct (a descriptor) the struct of its
+/// members; and an array of one value that value's
+/// field, of more a nested struct of the fields `0`, `1`, ..., since a field of Zarr's `struct` has
+/// no shape. None for a type a column does not have.
+fn field(t: &StoredType) -> Option<(J, J)> {
+    let zarr = || data_type::of(t).ok().map(|d| d.zarr);
+    match t {
+        StoredType::Int { .. } => Some((zarr()?, json!(0))),
+        StoredType::Float { .. } => Some((zarr()?, json!(0.0))),
+        StoredType::Logical { logical: Logical::Complex, .. } => Some((zarr()?, json!([0.0, 0.0]))),
+        StoredType::Logical { logical: Logical::Enum { .. }, storage } => field(storage),
+        StoredType::Logical { logical: Logical::String { .. }, storage } => match **storage {
+            StoredType::Bytes { size } => Some((json!({"name": "null_terminated_bytes", "configuration": {"length_bytes": size}}), json!(""))),
+            _ => None,
+        },
+        StoredType::Struct { members, .. } => {
+            let (mut fields, mut fills) = (Vec::new(), Map::new());
+            for m in members {
+                let (ty, fill) = field(&m.of)?;
+                fields.push(json!({"name": m.name, "data_type": ty}));
+                fills.insert(m.name.clone(), fill);
+            }
+            Some((json!({"name": "struct", "configuration": {"fields": fields}}), J::Object(fills)))
+        }
+        StoredType::Array { shape, of } if shape.len() == 1 => {
+            let (one, fill) = field(of)?;
+            if shape[0] == 1 {
+                return Some((one, fill));
+            }
+            let fields: Vec<J> = (0..shape[0]).map(|k| json!({"name": k.to_string(), "data_type": one})).collect();
+            let fills: Map<String, J> = (0..shape[0]).map(|k| (k.to_string(), fill.clone())).collect();
+            Some((json!({"name": "struct", "configuration": {"fields": fields}}), J::Object(fills)))
+        }
+        _ => None,
+    }
+}
+
+/// A binary table's rows as a struct, or why they stay bytes (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>), from the
+/// row's stored type, or why it has none: `fields` where its leaf fields number more than
+/// `max_fields`, then `row_size` where a row is more than `max_row` bytes.
+fn presented_row(row: Result<RowType, &'static str>, max_fields: u64, max_row: u64) -> Result<RowStruct, &'static str> {
+    let RowType { of, fields } = row?;
+    let StoredType::Struct { size, members } = &of else { return Err("form") };
+    if leaves(&of) > max_fields {
+        return Err("fields");
+    }
+    if *size > max_row {
+        return Err("row_size");
+    }
+    let (data_type, fill_value) = field(&of).ok_or("form")?;
+    // a value of more than one byte, a descriptor's among them, has a byte order; an `A`
+    // column's value is its characters
+    let ordered = members.iter().any(|m| m.of.order().is_some());
+    Ok(RowStruct { data_type, fill_value, ordered, fields })
 }
 
 /// A binary table's rows as a struct, or why they stay bytes (§4.1
@@ -147,7 +231,7 @@ fn row_of(h: &Hdu, cards: &[Card]) -> Option<Result<RowStruct, &'static str>> {
     }
     let t = h.table.as_ref()?;
     let r = rules::of(PROFILE);
-    Some(row_struct(cards, &t.tform, t.row_bytes, r.limit("max_row_fields") as u64, r.limit("max_row_bytes") as u64))
+    Some(presented_row(row_type(cards, &t.tform, t.row_bytes), r.limit("max_row_fields") as u64, r.limit("max_row_bytes") as u64))
 }
 
 /// The elements of the tile-compressed images' heaps (`hdus/<i>/heap/<j>`), by their HDU's node
@@ -620,6 +704,71 @@ mod tests {
     /// 80-byte cards from `KEYWORD= value` texts.
     fn records(cards: &[&str]) -> Vec<u8> {
         cards.iter().flat_map(|c| format!("{c:<80}").into_bytes()).collect()
+    }
+
+    fn presented(cards: &[Card], forms: &[&str], row_bytes: u64) -> Result<RowStruct, &'static str> {
+        let forms: Vec<String> = forms.iter().map(|s| s.to_string()).collect();
+        presented_row(row_type(cards, &forms, row_bytes), 4096, 1 << 20)
+    }
+
+    #[test]
+    fn a_table_s_columns_are_a_struct_s_fields() {
+        let raw = records(&["TTYPE1  = 'flag    '", "TTYPE2  = 'bands   '", "TTYPE4  = 'name    '", "TTYPE5  = 'var     '"]);
+        let cards = parse_cards(&raw, 4);
+        let row = presented(&cards, &["L", "2E", "0J", "3A", "PI(3)", "9X"], 1 + 8 + 3 + 8 + 2).unwrap();
+        let two = json!({"name": "struct", "configuration": {"fields": [
+            {"name": "0", "data_type": "float32"}, {"name": "1", "data_type": "float32"}]}});
+        let text = json!({"name": "null_terminated_bytes", "configuration": {"length_bytes": 3}});
+        let descriptor = json!({"name": "struct", "configuration": {"fields": [
+            {"name": "n", "data_type": "int32"}, {"name": "o", "data_type": "int32"}]}});
+        let bits = json!({"name": "struct", "configuration": {"fields": [
+            {"name": "0", "data_type": "uint8"}, {"name": "1", "data_type": "uint8"}]}});
+        assert_eq!(row.data_type, json!({"name": "struct", "configuration": {"fields": [
+            {"name": "flag", "data_type": "uint8"}, {"name": "bands", "data_type": two},
+            {"name": "name", "data_type": text}, {"name": "var", "data_type": descriptor},
+            {"name": "col6", "data_type": bits}]}}));
+        assert_eq!(row.fill_value, json!({"flag": 0, "bands": {"0": 0.0, "1": 0.0}, "name": "", "var": {"n": 0, "o": 0}, "col6": {"0": 0, "1": 0}}));
+        assert!(row.ordered);
+        assert_eq!(json!(row.fields), json!(["flag", "bands", null, "name", "var", "col6"]));
+        // one-byte fields alone have no byte order; a column of up to 8 bits is one byte
+        let bytes = presented(&[], &["2B", "3A", "8X", "L"], 7).unwrap();
+        assert!(!bytes.ordered);
+        assert_eq!(bytes.data_type["configuration"]["fields"][2], json!({"name": "col3", "data_type": "uint8"}));
+        // the other numbers
+        let numbers = presented(&[], &["I", "K", "D", "C", "M", "QJ"], 2 + 8 + 8 + 8 + 16 + 16).unwrap();
+        let types: Vec<J> = numbers.data_type["configuration"]["fields"].as_array().unwrap().iter().map(|f| f["data_type"].clone()).collect();
+        let q = json!({"name": "struct", "configuration": {"fields": [{"name": "n", "data_type": "int64"}, {"name": "o", "data_type": "int64"}]}});
+        assert_eq!(types, vec![json!("int16"), json!("int64"), json!("float64"), json!("complex64"), json!("complex128"), q]);
+        assert_eq!(numbers.fill_value["col4"], json!([0.0, 0.0]));
+    }
+
+    /// The row type's reason is the rows' (its cases are `row_type`'s tests).
+    #[test]
+    fn a_table_with_two_columns_of_one_name_stays_bytes() {
+        let raw = records(&["TTYPE1  = 'a       '", "TTYPE2  = 'a       '"]);
+        assert_eq!(presented(&parse_cards(&raw, 2), &["J", "J"], 8), Err("names"));
+    }
+
+    #[test]
+    fn a_table_of_too_many_fields_stays_bytes() {
+        assert_eq!(presented(&[], &["4097E"], 4 * 4097), Err("fields"));
+        // a descriptor is two fields
+        assert_eq!(presented(&[], &["4095B", "PJ"], 4095 + 8), Err("fields"));
+    }
+
+    #[test]
+    fn a_table_of_too_long_a_row_stays_bytes() {
+        assert_eq!(presented(&[], &["2000000A"], 2000000), Err("row_size"));
+    }
+
+    /// An image's data type is its BITPIX's (§3.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>).
+    #[test]
+    fn an_image_s_data_type_is_its_bitpix_s() {
+        let cases = [(8, "uint8"), (16, "int16"), (32, "int32"), (64, "int64"), (-32, "float32"), (-64, "float64")];
+        for (bitpix, want) in cases {
+            assert_eq!(data_type(bitpix), want, "{bitpix}");
+        }
     }
 
     /// A table's `null` member is TNULLn as the card holds it: an ASCII table's string, a
