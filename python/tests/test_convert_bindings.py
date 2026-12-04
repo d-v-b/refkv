@@ -8,6 +8,7 @@ import refkv
 from refkv.errors import ArchiveError, PayloadError, ResolutionError
 from refkv.pb import Concat, Range, Source
 from refkv.policy import Policy
+from refkv.uri import file_uri, path_reference
 
 FILES = Policy(schemes=frozenset({"file"}))  # since #266, local sources are read, and saved, only when allowed
 
@@ -104,6 +105,27 @@ def test_relative_to_writes_urls_under_it_relative(tmp_path):
     out = refkv.open(tmp_path / "out" / "a.phkv", binding="phkv", policy=FILES)
     out.list()
     assert [s.url for s in out.sources] == ["blob.bin"]
+
+
+@pytest.mark.parametrize("spelling", [path_reference, file_uri], ids=["path", "file-url"])
+def test_relative_to_takes_local_sources_under_it_in_either_spelling(tmp_path, spelling):
+    """A local file is named by its path (`path_reference`) or by its `file:` URL (a store's objects);
+    `relative_to`, in either spelling, takes both off those under it, and leaves other URLs as they are."""
+    here, there = tmp_path / "here", tmp_path / "there"
+    here.mkdir()
+    there.mkdir()
+    for name in ("a.bin", "b.bin", "c:d.bin"):
+        (here / name).write_bytes(DATA)
+    (there / "e.bin").write_bytes(DATA)
+    urls = [path_reference(str(here / "a.bin")), file_uri(here / "b.bin"), file_uri(here / "c:d.bin"),
+            path_reference(str(there / "e.bin")), "https://example.org/data/f.bin"]
+    store = refkv.ReferenceStore({f"k{n}": Range(source=n, length=3) for n in range(4)}, [Source(url=u) for u in urls])
+    policy = Policy(schemes=frozenset({"file", "https"}))
+    store.save_vzip(here / "s.vzip", relative_to=spelling(str(here)) + "/", policy=policy)
+    out = refkv.open(here / "s.vzip", policy=FILES)
+    out.list()
+    assert [s.url for s in out.sources] == ["a.bin", "b.bin", "./c:d.bin", urls[3], urls[4]]
+    assert [out.get(f"k{n}") for n in range(4)] == [DATA[:3]] * 4
 
 
 def test_a_key_source_naming_a_hidden_key_is_kept(tmp_path):

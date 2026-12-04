@@ -150,6 +150,20 @@ def _rewrite(rewrite_urls: Mapping[str, str] | Callable[[str], str | None] | Non
     return f
 
 
+def _under(base: str, url: str, prefix: str) -> str:
+    """`url` relative to `prefix` where, both resolved against `base`, it lies under it, else as it
+    is: so that a local file named by its path (`/data/a.nii`) and one named by its `file:` URL
+    are both under `/data/` and `file:///data/`, whichever spelling the prefix is given in."""
+    try:
+        resolved, under = resolve_reference(base, url), resolve_reference(base, prefix)
+    except ValueError:  # not a URI reference: the policy check says so
+        return url
+    if not resolved.startswith(under) or resolved == under:
+        return url
+    rest = resolved[len(under):]
+    return "./" + rest if ":" in rest.split("/", 1)[0] else rest  # a first segment that is no scheme
+
+
 class ReferenceStore(ReferenceReader):
     """An in-memory reference store: each key maps to bytes or to a reference value,
     resolved through one source table.
@@ -446,8 +460,7 @@ class ReferenceStore(ReferenceReader):
         base = file_uri(path)
         sources = self._sources
         if relative_to:
-            sources = [dataclasses.replace(s, url=s.url.removeprefix(relative_to))
-                       if s.url is not None and s.url.startswith(relative_to) else s
+            sources = [dataclasses.replace(s, url=_under(base, s.url, relative_to)) if s.url is not None else s
                        for s in sources]
         check = policy or Policy()
         refused = []
@@ -540,7 +553,10 @@ class ReferenceStore(ReferenceReader):
           writers should); False leaves those bodies empty, a smaller archive.
         - `relative_to`: a URL prefix, such as the URL of the directory the
           archive will be served from. Source URLs under it are written relative
-          to the archive, so the archive and its sources can move together.
+          to the archive, so the archive and its sources can move together. Both
+          are compared resolved against the archive's URL, so a local directory's
+          prefix takes its files whether they are named by their paths or by
+          `file:` URLs, and whichever of the two it is given as.
         - `policy`: the reader policy the sources are checked against before
           anything is written (default `Policy()`, the default reader's). A
           source it refuses raises ResolutionError (a ValueError), and nothing
