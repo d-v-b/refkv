@@ -23,6 +23,8 @@ unless the codec's entry gives their type; `jpeg`'s and `jpegls`' entries no lon
 samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 ([§4.3](#43-the-manifest)).
+Changed 2026-12-04, with no change to any output: §6 gives what a file grafted into a file (an
+H5J channel's MP4 file) does to the ids, descriptions and rows ([§6](#6-in-the-ir)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -592,7 +594,7 @@ chains it leaves unnamed; sorts the rows; and checks them ([§5](#5-checks)). Ea
 format's projection reads them where its parser builds them, with the format's description and the plan refkv's convention
 makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed input.
 
-**Only two things change ids afterwards.**
+**Only three things change ids afterwards.**
 
 - **A graft** carries a file IR's descriptions and rows into the store it joins, in order:
   - it fits the file's arrays, in the file's order, to the store's chunk map limit as it stands
@@ -614,6 +616,28 @@ makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed 
   `element`, every place's element and the `element` column take their new ids; `array` takes the
   description's new position, after the store's; parameter columns of one name join; and the
   parsed source's null key, in every place and in `ranges`, becomes the file's key in the store.
+- **A file graft** joins a described file IR to a file IR not yet finished, the file's root taking
+  the place of one of its structs, as a file held in a range of its bytes is (an H5J channel's MP4
+  file, [formats/h5j/stored-arrays.md](../formats/h5j/stored-arrays.md)). The graft gives the
+  file's other elements ids after the parent's, their extents moved on by the file's offset in the
+  parent's bytes; the parent's parser joins the file's descriptions and rows to its own at its
+  describe, before the steps of **Built at finish**, which then take them as its own:
+  - `element`, every place's element and the `element` column take the graft's ids (the file's
+    root's id becomes the struct's); a range of the parsed source, in a place and in `ranges`, moves
+    on by the file's offset and stays the parsed source's (its key stays null); a range of another
+    object is unchanged;
+  - the file's chains follow the parser's own in the chain table, in the file's order, their places
+    renumbered so, and each of its descriptions' positions in the table moves on by the number of
+    the parser's chains. Unlike a store graft's, they are not looked up by value: a chain equal to
+    one of the parser's stays an entry of its own;
+  - the file's descriptions follow the parser's, and its rows' `array` moves on by the number of the
+    parser's descriptions; a row's `chain`, `member`, `range`, `skips` and parameter values are
+    unchanged. Describe then sorts them all by `(element, index)` and fits them to the parent's
+    limits, so an array that kept its rows in its file may fall back in the parent;
+  - a file marked `undescribed` has no descriptions, chains or rows, so it adds none, and leaves no
+    mark on the parent: a file IR's mark is of its whole source, and the parent's own description
+    of the file's bytes holds them (an H5J channel's HDF5 dataset, whose one row is the struct the
+    file took the place of).
 - **An unfold** of a run (a store's own `check::finish` may unfold one) gives its members after the first new ids: each row's and place's element in
   member j's subtree moves to member j's copy, and `member` is cleared on every element that was
   in the run.
