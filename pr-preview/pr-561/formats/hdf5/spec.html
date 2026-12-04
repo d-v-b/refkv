@@ -734,7 +734,9 @@ where it is written as text (<a class="reference internal" href="#source-metadat
 <code class="docutils literal notranslate"><span class="pre">Name</span></code>).</p>
 <p>An object with a symbol table or link info message is a group; one with a data layout message
 is a dataset (<a class="reference internal" href="#datasets">§3</a>); a named datatype (a committed datatype’s object) is not
-presented (reason <code class="docutils literal notranslate"><span class="pre">named_datatype</span></code>), nor is any other object (reason <code class="docutils literal notranslate"><span class="pre">object</span></code>).</p>
+presented (reason <code class="docutils literal notranslate"><span class="pre">named_datatype</span></code>), nor is any other object (reason <code class="docutils literal notranslate"><span class="pre">object</span></code>). The root object is
+the exception: the hierarchy’s root is the root group, so a file whose root object is not a group is
+rejected (<a class="reference internal" href="#checks">§8.3</a>).</p>
 </section>
 <section id="links">
 <span id="23-links"></span><h3>2.3 Links<a class="headerlink" href="#links" title="Link to this heading">¶</a></h3>
@@ -1358,6 +1360,9 @@ reject; then the storage of strings, references and records; then the collection
 structure the walk reaches, the message prefixed with the object’s canonical path (<code class="docutils literal notranslate"><span class="pre">/units/spike_times:</span> <span class="pre">chunk</span> <span class="pre">[3]</span> <span class="pre">lies</span> <span class="pre">outside</span> <span class="pre">the</span> <span class="pre">file</span></code>): its header, a group’s links, its attributes, a dataset’s messages and
 chunk index, and the storage of a presented dataset of strings, references or records. Besides:</p>
 <ul class="simple">
+<li><p><strong>The root:</strong> the superblock’s root object MUST be a group (<a class="reference internal" href="../ims/spec.html#groups-and-links"><span class="std std-ref">ims.md §7.3</span></a>).
+One of any other kind, a dataset or a named datatype among them, rejects the input
+(<code class="docutils literal notranslate"><span class="pre">/:</span> <span class="pre">object</span> <span class="pre">at</span> <span class="pre">n</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">group</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code> its address).</p></li>
 <li><p><strong>Strings:</strong> each element of a presented string dataset of length at least 1, with a
 collection address other than 0 and undefined, names a collection that was read
 (<code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">element</span> <span class="pre">k</span> <span class="pre">names</span> <span class="pre">no</span> <span class="pre">global</span> <span class="pre">heap</span> <span class="pre">collection</span></code>), an object it holds (<code class="docutils literal notranslate"><span class="pre">…</span> <span class="pre">names</span> <span class="pre">no</span> <span class="pre">object</span> <span class="pre">of</span> <span class="pre">its</span> <span class="pre">collection</span></code>), whose data is the element’s length (<code class="docutils literal notranslate"><span class="pre">…</span> <span class="pre">is</span> <span class="pre">n</span> <span class="pre">bytes</span> <span class="pre">long,</span> <span class="pre">its</span> <span class="pre">heap</span> <span class="pre">object</span> <span class="pre">m</span></code>).</p></li>
