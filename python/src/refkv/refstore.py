@@ -50,6 +50,7 @@ from collections.abc import AsyncIterator, Callable, Generator, Iterable, Mappin
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, TypedDict, Unpack, override
+from urllib.parse import quote
 
 from refkv._files import replacing
 from refkv._rules import late
@@ -60,7 +61,7 @@ from refkv.errors import ResolutionError
 from refkv.pb import Concat, Range, Reference, Source, parts
 from refkv.policy import Policy, _scheme
 from refkv.reader import DEFAULT_CONCURRENCY, Kind, ReferenceReader, Registry, Request, Stats, _abs_range
-from refkv.uri import file_path, file_uri, is_uri_reference, path_reference
+from refkv.uri import _PATH_SAFE, file_path, file_uri, is_uri_reference
 from refkv.uri import resolve as resolve_reference
 from refkv.vzip.names import INDEX_KEY, RESERVED_PREFIX, SOURCES_KEY
 
@@ -168,7 +169,7 @@ def _directory(base: str, prefix: str) -> str:
 
 def _local_rest(resolved: str, under: str) -> str | None:
     """Where `resolved` and `under` are local `file:` URLs: `resolved`'s path below `under`'s, as a
-    path reference (`refkv.uri.path_reference`); `""` where it is not below. So spellings of one
+    relative reference of its segments, each percent-encoded; `""` where it is not below. So spellings of one
     path compare equal (`Path.as_uri` percent-encodes `(` and `,`, which `file_uri` keeps). None
     for a URL that is not a local file's."""
     if not (resolved.startswith("file:") and under.startswith("file:")):
@@ -181,7 +182,8 @@ def _local_rest(resolved: str, under: str) -> str | None:
     # compared as the system compares paths (Windows: any case, either slash), the rest kept as written
     if not os.path.normcase(path).startswith(os.path.normcase(directory)) or len(path) == len(directory):
         return ""
-    return path_reference(path[len(directory):])
+    segments = re.split("|".join(map(re.escape, filter(None, (os.sep, os.altsep)))), path[len(directory):])
+    return "/".join(quote(segment.encode("utf-8"), safe=_PATH_SAFE) for segment in segments)
 
 
 def _under(base: str, url: str, under: str) -> str:

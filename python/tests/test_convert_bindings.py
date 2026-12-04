@@ -1,6 +1,7 @@
 """Converting a saved store from one binding to the other: `refkv.vzip_to_phkv`,
 `refkv.phkv_to_vzip` and `ReferenceStore.from_store`."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -117,10 +118,10 @@ def test_relative_to_takes_local_sources_under_it_in_any_spelling(tmp_path, spel
     here, there = tmp_path / "here (1)", tmp_path / "there"  # `(`, which `Path.as_uri` percent-encodes
     here.mkdir()
     there.mkdir()
-    for name in ("a.bin", "b.bin", "c:d.bin"):
+    for name in ("a.bin", "b.bin", "c d.bin"):
         (here / name).write_bytes(DATA)
     (there / "e.bin").write_bytes(DATA)
-    urls = [path_reference(str(here / "a.bin")), (here / "b.bin").as_uri(), file_uri(here / "c:d.bin"),
+    urls = [path_reference(str(here / "a.bin")), (here / "b.bin").as_uri(), file_uri(here / "c d.bin"),
             path_reference(str(there / "e.bin")), path_reference(str(here)) + "//a.bin", "../there/e.bin",
             "https://example.org/data/f.bin"]
     store = refkv.ReferenceStore({f"k{n}": Range(source=n, length=3) for n in range(6)}, [Source(url=u) for u in urls])
@@ -129,8 +130,20 @@ def test_relative_to_takes_local_sources_under_it_in_any_spelling(tmp_path, spel
     out = refkv.open(here / "s.vzip", policy=FILES)
     out.list()
     # a remainder that would read otherwise gets `./`; a reference relative to the archive is kept
-    assert [s.url for s in out.sources] == ["a.bin", "b.bin", "./c:d.bin", urls[3], ".//a.bin", urls[5], urls[6]]
+    assert [s.url for s in out.sources] == ["a.bin", "b.bin", "c%20d.bin", urls[3], ".//a.bin", urls[5], urls[6]]
     assert [out.get(f"k{n}") for n in range(6)] == [DATA[:3]] * 6
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a Windows file name holds no `:`")
+def test_relative_to_writes_a_first_segment_with_a_colon_after_a_dot_segment(tmp_path):
+    """`c:d.bin` alone would read as a URL of the scheme `c`."""
+    (tmp_path / "c:d.bin").write_bytes(DATA)
+    store = refkv.ReferenceStore({"k": Range(source=0, length=3)}, [Source(url=file_uri(tmp_path / "c:d.bin"))])
+    store.save_vzip(tmp_path / "s.vzip", relative_to=file_uri(tmp_path) + "/", policy=FILES)
+    out = refkv.open(tmp_path / "s.vzip", policy=FILES)
+    out.list()
+    assert [s.url for s in out.sources] == ["./c:d.bin"]
+    assert out.get("k") == DATA[:3]
 
 
 def test_relative_to_refuses_a_prefix_that_does_not_end_in_a_slash(tmp_path):
