@@ -522,7 +522,10 @@ the profile zarrifies (<a class="reference internal" href="spec.html#channels"><
 tracks described as MP4’s (<a class="reference internal" href="../mp4/stored-arrays.html"><span class="std std-doc">mp4/stored-arrays.md</span></a>), keyed by each track’s <code class="docutils literal notranslate"><span class="pre">trak</span></code> box in that struct, every element and
 range renumbered to the H5J file’s IR and bytes: a track of 4:0:0 pictures is one array, the luma
 plane, in an <code class="docutils literal notranslate"><span class="pre">hevc</span></code> chain. A channel the profile records keeps its dataset’s description alone:
-its bytes, as an MP4 file, are not described.</p>
+its bytes, as an MP4 file, are not described. So does a channel whose MP4 file kept no
+descriptions at its own descriptions’ limit (marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code>, <a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>):
+the H5J file takes no mark of it, since its dataset’s description holds its bytes (within the H5J
+file’s own limits).</p>
 </section>
 
         </article>
