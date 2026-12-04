@@ -41,7 +41,7 @@ pub extern "C" fn vz_out() -> *const u8 {
     OUT.with(|o| o.borrow().as_ptr())
 }
 
-/// A coding routine or a host rule by name (`routines::call`, rust/refkv-core/src/host): the routine
+/// A coding routine or a host rule by name (`host::routine`, rust/refkv-core/src/host): the routine
 /// named by the UTF-8 `name` (`nn` bytes) of the parameters at `params` (JSON, `np` bytes), both
 /// from `vz_alloc` and consumed. Its result's JSON is at `vz_out()`: the length, positive; or minus
 /// the length of `{"kind": k, "message": m}`, `k` being `rejected` (the input is rejected),
@@ -52,7 +52,8 @@ pub extern "C" fn vz_out() -> *const u8 {
 /// `name`, `nn`, `params` and `np` from `vz_alloc`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vz_call(name: *mut u8, nn: usize, params: *mut u8, np: usize) -> i64 {
-    use crate::routines::{call, Refused};
+    use crate::host::routine as call;
+    use crate::project::routines::Refused;
     let name = String::from_utf8(unsafe { Vec::from_raw_parts(name, nn, nn) }).unwrap_or_default();
     let params = unsafe { Vec::from_raw_parts(params, np, np) };
     let fail = |kind: &str, message: String| -(set_out(serde_json::json!({"kind": kind, "message": message}).to_string().into_bytes()) as i64);
@@ -85,8 +86,8 @@ pub unsafe extern "C" fn vz_fits_tiles_decode(chunk: *const u8, n: usize, config
     let decoded = std::str::from_utf8(config)
         .map_err(|e| Error::Internal(e.to_string()))
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s).map_err(|e| Error::Internal(e.to_string())))
-        .and_then(|v| crate::formats::fits::codec::Config::from_json(&v))
-        .and_then(|cfg| crate::formats::fits::codec::decode(chunk, &cfg, &shape));
+        .and_then(|v| crate::project::fits::codec::Config::from_json(&v))
+        .and_then(|cfg| crate::project::fits::codec::decode(chunk, &cfg, &shape));
     match decoded {
         Ok(b) => set_out(b) as i64,
         Err(e) => err_out(e),

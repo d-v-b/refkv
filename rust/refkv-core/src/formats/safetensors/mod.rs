@@ -374,7 +374,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(store::SafetensorsStore::new(ir, objects, keys)?))
 }
@@ -382,7 +382,7 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::out::to_text;
+    use crate::infra::json::to_text;
 
     /// A header's numbers as serde_json reads them without arbitrary_precision, but for an
     /// integer literal, which keeps every digit: a float, in an entry's other members too.

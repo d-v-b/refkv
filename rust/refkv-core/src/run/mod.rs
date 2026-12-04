@@ -4,8 +4,6 @@
 
 pub mod plan;
 pub mod seal;
-pub mod shard;
-pub mod source;
 pub mod store;
 
 use crate::error::{Error, Res};
@@ -19,40 +17,9 @@ use crate::parsed::{AnyDescription, ParseStats, Parsed};
 use serde_json::Value as J;
 use std::sync::Arc;
 
-/// The bytes a file's signatures test, and of what a gzipped file inflates to (spec/zarrify.md §1.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>).
-pub const SNIFF: usize = 552;
-/// The bytes its late signatures test: up to a superblock after a 64 KiB user block.
-pub const SNIFF_LATE: usize = 65_600;
-
-// `Format`: one variant per file profile of the registry (formats/<name>/profile.json; build.rs)
-include!(concat!(env!("OUT_DIR"), "/formats.rs"));
-
-impl Format {
-    /// The format of a profile's name, if a file profile's.
-    pub fn from_name(s: &str) -> Option<Format> {
-        Format::ALL.iter().copied().find(|f| f.name() == s)
-    }
-
-    /// The format a file's first bytes give, if one of these: the first, in the registry's
-    /// `sniff` order, whose profile's `detect` takes the first `SNIFF` of them, else the first
-    /// whose `detect_late` takes them all, else, of a gzip member, the first whose `detect_gzipped`
-    /// takes what they inflate to (spec/zarrify.md §1.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). A host passes
-    /// `SNIFF` bytes, and `SNIFF_LATE` if that gives no format.
-    pub fn sniff(head: &[u8]) -> Option<Format> {
-        let early = &head[..head.len().min(SNIFF)];
-        Format::SNIFFED
-            .iter()
-            .copied()
-            .find(|f| f.file().detect(early))
-            .or_else(|| Format::SNIFFED.iter().copied().find(|f| f.file().detect_late(head)))
-            .or_else(|| {
-                let inflated = crate::infra::gz::start(head, SNIFF as u64)?;
-                Format::SNIFFED.iter().copied().find(|f| f.file().detect_gzipped(&inflated))
-            })
-    }
-}
+// The formats of files, and their signatures' lengths, are the input side's (`crate::formats`);
+// hosts name them here.
+pub use crate::formats::{Format, SNIFF, SNIFF_LATE};
 
 /// A run's description, shared with the hosts that hold it while the run is used elsewhere.
 pub type Shared = Arc<dyn AnyDescription>;
@@ -364,7 +331,7 @@ pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts:
     let Options { layouts, checksums, written, chunking } = *options;
     let input = crate::layouts::Input { origin: Origin::File(format), ir, description };
     let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied, chunking }, layouts)?;
-    crate::run::shard::apply_all(&mut out, !checksums)?;
+    crate::project::shard::apply_all(&mut out, !checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         for &k in format.convention().summary_counts() {
             m.insert(k.name().into(), counts.get(k).map_or(J::Null, J::from));
@@ -373,7 +340,7 @@ pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts:
         m.insert("planner".into(), stats);
         m.insert("elements".into(), ir.len().into());
     }
-    crate::run::source::write(&mut out, ir, &description.unlisted(), format.name())?;
+    crate::project::source::write(&mut out, ir, &description.unlisted(), format.name())?;
     crate::run::seal::out(&mut out, Some(ir.size), &Default::default(), checksums && written)?;
     Ok(out)
 }

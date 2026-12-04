@@ -16,7 +16,7 @@ use crate::error::Error;
 use super::{along, image_axes, key, translation};
 use crate::formats::vsi::description::Description;
 use crate::project::vsi::plan::{Channel, Image, Plan, Source};
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declared_group, image_ome, transpose_codec, Out, Part, BGRA, RGBA};
 use crate::project::refs::Refs;

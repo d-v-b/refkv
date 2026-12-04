@@ -11,12 +11,16 @@
 //! and each band's source metadata, the objects kept whole, and the counts. The projection checks
 //! only the archive's own limits (reference payloads, output keys).
 
+/// The attributes this convention writes from the product's metadata (`attributes.rs`, beside
+/// the parser's modules).
+pub mod attributes;
+
 use crate::error::Error;
 
 use crate::formats::safe::description::{Description, Form};
 use crate::out::{array_json, convention, declare_array, group_doc, payload_size, root_property, transpose_codec, Out, Part, CONVENTION_KEY, MAX_PAYLOAD};
 use crate::formats::safe::jp2;
-use crate::formats::safe::product::{band_metadata, multiscales_cmo, root_metadata, wkt2};
+use self::attributes::{band_metadata, multiscales_cmo, root_metadata, wkt2};
 use crate::project::geo::{proj_cmo, spatial_cmo};
 use std::collections::HashSet;
 use serde_json::{json, Map, Value as J};

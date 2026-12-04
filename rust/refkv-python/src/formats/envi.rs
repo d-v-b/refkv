@@ -22,7 +22,7 @@ impl PyEnvi {
     fn image(&self) -> PyResult<(String, String, Vec<(Vec<u64>, u64, u64)>, String, String)> {
         let img = self.description.get().and_then(refkv_core::project::envi::image).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let chunks = img.chunks.iter().map(|(coords, (offset, length))| (coords.to_vec(), *offset, *length)).collect();
-        Ok((refkv_core::out::to_text(&img.own), refkv_core::out::to_text(&img.array), chunks, img.header_key, img.data_key))
+        Ok((refkv_core::infra::json::to_text(&img.own), refkv_core::infra::json::to_text(&img.array), chunks, img.header_key, img.data_key))
     }
 }
 

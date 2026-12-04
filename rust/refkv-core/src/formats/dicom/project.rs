@@ -20,7 +20,7 @@ use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
 use crate::infra::json::{js_string_size, json_size};
 use crate::out::{array_json, bytes_codec, image_ome, item_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
 use crate::project::refs::Refs;
-use crate::run::source::FILE;
+use crate::project::source::FILE;
 use serde_json::{json, Map, Value as J};
 
 /// The channels of an image of YCbCr samples as stored, its labels and colors.

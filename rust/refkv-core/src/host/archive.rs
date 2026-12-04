@@ -1,27 +1,16 @@
 //! The archive an output is written as: its source table, its references numbered by it, and its
 //! bytes entries, each marked late (read when the archive opens) or not, in the order written; the
 //! page size of its index; and the ranges whose bytes a written archive carries checksums of. Every
-//! host writes an output this way, so that the same output is the same archive from each.
+//! host writes an output this way, so that the same output is the same archive from each. Which
+//! entries are late, the hierarchy's metadata documents, is the output's (`out::late`).
 
 use super::{urls::object_url, Fail};
-use crate::out::{Out, Part};
+use crate::out::{late, Out, Part};
 use std::collections::HashMap;
 
 /// The page size of a zarrified archive's page index (spec/bindings/vzip.md §12
 /// <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#12-page-index-optional>).
 pub const PAGE_SIZE: u64 = 1 << 16;
-
-/// Whether the bytes entry `key` of an output whose lazy prefixes are `lazy` is late: read when the
-/// archive opens (a pinned entry, spec/bindings/vzip.md §14.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#142-recommended-layout-informative>),
-/// and written uncompressed. Those are the hierarchy's metadata documents: a key that is `zarr.json`
-/// or ends in `/zarr.json`, the key of a node's metadata in Zarr v3
-/// (<https://zarr-specs.readthedocs.io/en/latest/v3/core/index.html#metadata-keys>), and not under a
-/// lazy prefix (the source metadata node's, and those of nodes a profile has one of per tile, which
-/// are read only when asked for, like chunks).
-pub fn late(key: &str, lazy: &[String]) -> bool {
-    (key == "zarr.json" || key.ends_with("/zarr.json")) && !lazy.iter().any(|p| key.starts_with(p.as_str()))
-}
 
 /// A source of the archive's table.
 #[derive(Debug, Clone, PartialEq)]
@@ -157,20 +146,6 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn lazy() -> Vec<String> {
-        vec!["refkv_source/".into()]
-    }
-
-    #[test]
-    fn late_documents() {
-        assert!(late("zarr.json", &lazy()));
-        assert!(late("a/b/zarr.json", &lazy()));
-        assert!(!late("foozarr.json", &lazy()));
-        assert!(!late("a/foozarr.json", &lazy()));
-        assert!(!late("refkv_source/zarr.json", &lazy()));
-        assert!(!late("a/zarr.json/c", &lazy()));
-    }
 
     #[test]
     fn layouts() {

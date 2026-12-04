@@ -108,6 +108,8 @@ impl<'a> Refs<'a> {
                     }
                 }
                 RecipePart::Rows { offset: o, stride: s, length: n, count: c } => {
+                    // the manifest refuses the same parts (`manifest::MAX_RUNS`)
+                    const _: () = assert!(crate::manifest::MAX_RUNS == MAX_PAYLOAD);
                     if c > MAX_PAYLOAD as u64 {
                         return Err(Error::rejected(format!("form {form}: a rows part of {c} runs, more than a reference payload holds")));
                     }
