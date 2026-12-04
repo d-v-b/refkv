@@ -132,6 +132,15 @@ def test_the_empty_chain_has_no_codecs():
     assert zarr_codecs([]) == []
 
 
+def test_zarr_codecs_leave_out_the_value_codecs_a_chain_begins_with():
+    """The Zarr codecs of a chain that begins with a value codec are its other codecs': the chunks decode
+    to the elements the source stores."""
+    scale = Codec("scale_offset", {"intercept": ParamValue(32768),
+                                   "output": ParamValue({"kind": "int", "bits": 16, "signed": False, "order": "big"})})
+    assert zarr_codecs([scale]) == []
+    assert zarr_codecs([scale, Codec("gzip", {})]) == [{"name": "numcodecs.gzip", "configuration": {}}]
+
+
 def test_npy_array_type_refuses_a_descr_the_profile_does_not_present():
     with pytest.raises(NoCodec):
         npy_array_type("{'descr': '|O', 'fortran_order': False, 'shape': (2,), }")

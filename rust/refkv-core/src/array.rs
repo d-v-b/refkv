@@ -12,6 +12,7 @@
 use crate::error::Error;
 
 use crate::ir::*;
+use crate::stored_type::{FloatFormat, Order, StoredType};
 use serde_json::{Map, Value as J, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -178,6 +179,75 @@ pub struct CodecEntry {
     pub parameters: &'static [ParamEntry],
 }
 
+/// The value codecs: those that map each element to an element, rather than taking bytes toward
+/// the elements. A chain begins with them, before its decoding codecs (spec/stored-array.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#31-chains>).
+pub const VALUE_CODECS: &[&str] = &["scale_offset"];
+
+/// A chain's decoding codecs: those after the value codecs it begins with.
+pub fn decoding(chain: &[Codec]) -> &[Codec] {
+    &chain[value_codecs(chain).len()..]
+}
+
+/// The value codecs a chain begins with.
+pub fn value_codecs(chain: &[Codec]) -> &[Codec] {
+    let k = chain.iter().take_while(|c| VALUE_CODECS.contains(&c.name.as_str())).count();
+    &chain[..k]
+}
+
+/// The type a value codec's `output` parameter gives: an `int` or a `float` of the IR's model,
+/// written as spec/stored-array.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type> writes a
+/// stored type; None for any other value, or for none.
+pub fn value_output(c: &Codec) -> Option<StoredType> {
+    let Some(Param::Value(J::Object(o))) = c.parameters.get("output") else { return None };
+    let order = |o: &Map<String, J>| match o.get("order")? {
+        J::Null => Some(None),
+        J::String(s) if s == "little" => Some(Some(Order::Little)),
+        J::String(s) if s == "big" => Some(Some(Order::Big)),
+        _ => None,
+    };
+    let keys = |want: &[&str]| o.len() == want.len() && want.iter().all(|k| o.contains_key(*k));
+    let t = match o.get("kind")?.as_str()? {
+        "int" if keys(&["kind", "bits", "signed", "order"]) => StoredType::Int { bits: o["bits"].as_u64()?, signed: o["signed"].as_bool()?, order: order(o)? },
+        "float" if keys(&["kind", "format", "order"]) => {
+            let format = [FloatFormat::Binary16, FloatFormat::Binary32, FloatFormat::Binary64].into_iter().find(|f| Some(f.name()) == o["format"].as_str())?;
+            StoredType::Float { format, order: order(o)?? }
+        }
+        _ => return None,
+    };
+    t.problem().is_none().then_some(t)
+}
+
+/// Whether `b` is a decimal as a value codec's parameter place holds one (spec/stored-array.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>, `scale_offset`):
+/// an optional sign; digits, with a point among or after them, or a point and digits; then an
+/// optional exponent, `E`, `e`, `D` or `d`, an optional sign and digits; ASCII, with no space.
+pub fn is_decimal(b: &[u8]) -> bool {
+    let digits = |b: &[u8], k: usize| k + b[k..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let mut k = usize::from(matches!(b.first(), Some(b'+' | b'-')));
+    let int_end = digits(b, k);
+    let mut mantissa = int_end > k;
+    k = int_end;
+    if b.get(k) == Some(&b'.') {
+        let frac_end = digits(b, k + 1);
+        mantissa |= frac_end > k + 1;
+        k = frac_end;
+    }
+    if !mantissa {
+        return false;
+    }
+    if matches!(b.get(k), Some(b'E' | b'e' | b'D' | b'd')) {
+        k += 1 + usize::from(matches!(b.get(k + 1), Some(b'+' | b'-')));
+        let end = digits(b, k);
+        if end == k {
+            return false;
+        }
+        k = end;
+    }
+    k == b.len()
+}
+
 /// A parameter no unit gives as a column.
 const fn fixed(name: &'static str) -> ParamEntry {
     ParamEntry { name, column: None }
@@ -197,6 +267,14 @@ pub const CODECS: &[CodecEntry] = &[
     CodecEntry { name: "skip", parameters: &[fixed("length")] },
     CodecEntry { name: "shuffle", parameters: &[fixed("element_size")] },
     CodecEntry { name: "lsb_first", parameters: &[fixed("bits")] },
+    CodecEntry {
+        name: "scale_offset",
+        parameters: &[
+            ParamEntry { name: "slope", column: Some(ColumnType::Float64) },
+            ParamEntry { name: "intercept", column: Some(ColumnType::Float64) },
+            fixed("output"),
+        ],
+    },
     CodecEntry { name: "h5_fletcher32", parameters: &[] },
     CodecEntry { name: "h5_lz4", parameters: &[] },
     CodecEntry { name: "h5_szip", parameters: &[fixed("options"), fixed("pixels_per_block"), fixed("bits_per_pixel"), fixed("pixels_per_scanline")] },
@@ -1655,10 +1733,28 @@ impl StoredArray {
                 return Err(Error::rejected(format!("its axes {axes:?} are storage order, which no axes say")));
             }
         }
+        // a value codec maps the elements decoding leaves, numbers of the stored type, and every
+        // chain of the array ends in the same elements (spec/stored-array.md §3.1
+        // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#31-chains>)
+        let outputs: Vec<Vec<Option<StoredType>>> = self.chains.iter().map(|&c| value_codecs(&chains[c as usize]).iter().map(value_output).collect()).collect();
+        if outputs.iter().any(|o| *o != outputs[0]) {
+            return Err(Error::rejected("its chains begin with value codecs of different outputs"));
+        }
+        if outputs.first().is_some_and(|o| !o.is_empty()) && !matches!(self.stored_type, Some(StoredType::Int { .. } | StoredType::Float { .. })) {
+            return Err(Error::rejected("its chains begin with a value codec, and its stored type is no integer or float"));
+        }
+        // an integer output is exact, which a column of Float64 is not for every integer
+        let column_into_int = self.unit_parameters.iter().any(|u| {
+            let codec = self.chains.get(u.chain as usize).and_then(|&c| chains.get(c as usize)).and_then(|c| c.get(u.codec as usize));
+            codec.is_some_and(|c| VALUE_CODECS.contains(&c.name.as_str()) && matches!(value_output(c), Some(StoredType::Int { .. })))
+        });
+        if column_into_int {
+            return Err(Error::rejected("a unit parameter is a column of a value codec that makes integers"));
+        }
         let given = matches!(self.fill(), Some(Fill::Given(_)));
         // elements that `source` makes are of the size the source's encoding gives them, which
-        // the IR need not know: every chain of the array then begins with it
-        let sourced = self.chains.iter().all(|&c| chains[c as usize].first().is_some_and(|k| k.name == "source"));
+        // the IR need not know: every chain of the array then begins with it, after its value codecs
+        let sourced = self.chains.iter().all(|&c| decoding(&chains[c as usize]).first().is_some_and(|k| k.name == "source"));
         match self.item_bits {
             None if self.grid.is_some() && !sourced => return Err(Error::rejected("it has a grid and no item_bits, and a chain that does not begin with `source`")),
             None if given => return Err(Error::rejected("its fill is given and it has no item_bits")),
@@ -1723,6 +1819,42 @@ fn check_chains(ctx: &Ctx, chains: &[Chain]) -> Res<()> {
     for (k, c) in chains.iter().enumerate() {
         if let Some(j) = seen.insert(chain_json(c).to_string(), k) {
             return Err(Error::internal(format!("chains {j} and {k} of the chain table are one")));
+        }
+        let values = value_codecs(c).len();
+        if let Some(late) = c[values..].iter().find(|x| VALUE_CODECS.contains(&x.name.as_str())) {
+            return Err(Error::internal(format!("chain {k} has the value codec {} after a decoding codec", late.name)));
+        }
+        if values > 1 {
+            return Err(Error::internal(format!("chain {k} begins with {values} value codecs, not one")));
+        }
+        for codec in &c[..values] {
+            let Some(out) = value_output(codec) else {
+                return Err(Error::internal(format!("chain {k}'s codec {} has no output of an int or a float", codec.name)));
+            };
+            let number = |name: &str| match codec.parameters.get(name) {
+                Some(Param::Value(v)) => Some(v.as_f64().filter(|x| x.is_finite())),
+                _ => None,
+            };
+            for name in ["slope", "intercept"] {
+                if number(name) == Some(None) {
+                    return Err(Error::internal(format!("chain {k}'s codec {}'s {name} is a value that is no finite number", codec.name)));
+                }
+            }
+            // to an integer, exactly: stored + intercept
+            if matches!(out, StoredType::Int { .. }) {
+                let integer = |v: &J| v.as_i64().is_some() || v.as_u64().is_some();
+                let slope_one = match codec.parameters.get("slope") {
+                    Some(Param::Value(v)) => v.as_i64() == Some(1),
+                    _ => true,
+                };
+                let whole = match codec.parameters.get("intercept") {
+                    Some(Param::Value(v)) => integer(v),
+                    _ => true,
+                };
+                if !slope_one || !whole {
+                    return Err(Error::internal(format!("chain {k}'s codec {} makes integers, and its slope is not 1 or its intercept no integer", codec.name)));
+                }
+            }
         }
         for codec in c {
             let Some(entry) = ctx.entry(&codec.name) else {
@@ -2118,6 +2250,10 @@ mod tests {
         CodecEntry { name: "quantize", parameters: &[ParamEntry { name: "scale", column: Some(ColumnType::Float64) }, ParamEntry { name: "seed", column: Some(ColumnType::UInt64) }, ParamEntry { name: "method", column: None }] },
         CodecEntry { name: "squash", parameters: &[ParamEntry { name: "level", column: None }] },
         CodecEntry { name: "acme.zfp", parameters: &[ParamEntry { name: "rate", column: Some(ColumnType::Float64) }] },
+        CodecEntry {
+            name: "scale_offset",
+            parameters: &[ParamEntry { name: "slope", column: Some(ColumnType::Float64) }, ParamEntry { name: "intercept", column: Some(ColumnType::Float64) }, ParamEntry { name: "output", column: None }],
+        },
     ];
 
     fn codec(name: &str, params: &[(&str, Param)]) -> Codec {
@@ -3179,6 +3315,127 @@ mod tests {
     #[test]
     fn refuses_axes_in_storage_order() {
         assert!(refusal(|s| s.arrays[0].axes = Some(vec![0, 1])).contains("are storage order, which no axes say"));
+    }
+
+    /// A `scale_offset` codec to `output`, with `params`.
+    fn scale(output: J, params: &[(&str, Param)]) -> Codec {
+        let mut c = codec("scale_offset", params);
+        c.parameters.insert("output".into(), Param::Value(output));
+        c
+    }
+
+    fn int_out(bits: u64, signed: bool, order: Option<&str>) -> J {
+        json!({"kind": "int", "bits": bits, "signed": signed, "order": order})
+    }
+
+    /// The `valid` change that gives the empty array of 8-bit elements the chains `chains`, added
+    /// to the table, and the stored type `of`.
+    fn scaled(chains: Vec<Chain>, of: Option<StoredType>) -> impl FnOnce(&mut Stored) {
+        move |s| {
+            s.arrays[3].chains = (0..chains.len()).map(|k| (s.chains.len() + k) as u32).collect();
+            s.chains.extend(chains);
+            s.arrays[3].stored_type = of;
+        }
+    }
+
+    const BYTE: Option<StoredType> = Some(StoredType::Int { bits: 8, signed: false, order: None });
+
+    /// A value codec's output is an `int` or a `float` written as a stored type; a place's decimal is
+    /// FITS's form of a number; a chain is its value codecs, then its decoding codecs; and
+    /// descriptions whose chains begin with a value codec, to an integer by values or to a float by
+    /// a place, before a decoding codec, pass.
+    #[test]
+    fn value_codecs_split_chains_and_pass_the_checks() {
+        let out = |o: J| value_output(&scale(o, &[]));
+        assert_eq!(out(int_out(16, false, Some("big"))), Some(StoredType::Int { bits: 16, signed: false, order: Some(Order::Big) }));
+        assert_eq!(out(int_out(8, true, None)), Some(StoredType::Int { bits: 8, signed: true, order: None }));
+        assert_eq!(out(json!({"kind": "float", "format": "binary64", "order": "little"})), Some(StoredType::Float { format: FloatFormat::Binary64, order: Order::Little }));
+        let others = [
+            int_out(16, false, None),
+            int_out(8, true, Some("big")),
+            json!({"kind": "float", "format": "binary64", "order": null}),
+            json!({"kind": "float", "format": "binary80", "order": "big"}),
+            json!({"kind": "int", "bits": 8, "signed": true, "order": null, "logical": 1}),
+            json!({"kind": "bytes", "size": 2}),
+            json!("int"),
+        ];
+        for other in others {
+            assert_eq!(out(other.clone()), None, "{other}");
+        }
+        assert_eq!(value_output(&codec("scale_offset", &[])), None);
+        for good in ["1", "-1500", "+0.5", "1.", ".5", "4.57E-02", "1D3", "2e+10"] {
+            assert!(is_decimal(good.as_bytes()), "{good}");
+        }
+        for bad in ["", "+", ".", "-.", "1E", "1E+", "E5", "1 ", " 1", "1.2.3", "0x10", "(1, 2)", "'1'", "1/"] {
+            assert!(!is_decimal(bad.as_bytes()), "{bad}");
+        }
+        let (s, d) = (scale(int_out(8, true, None), &[]), codec("squash", &[]));
+        let chain = vec![s, d.clone()];
+        assert_eq!((value_codecs(&chain), decoding(&chain)), (&chain[..1], &chain[1..]));
+        assert_eq!((value_codecs(&chain[1..]), decoding(&chain[1..])), (&[][..], &[d][..]));
+        let to_int = scale(int_out(8, true, None), &[("slope", Param::Value(json!(1))), ("intercept", Param::Value(json!(-128)))]);
+        let mut v = valid();
+        scaled(vec![vec![to_int.clone()], vec![to_int, codec("squash", &[("level", Param::Value(json!(1)))])]], BYTE)(&mut v);
+        check_with(&with(v), TEST_CODECS).unwrap();
+        let slope = Param::Source(Place::Element { element: 1, member: None, range: Some((0, 3)) });
+        let to_float = scale(json!({"kind": "float", "format": "binary32", "order": "big"}), &[("slope", slope), ("intercept", Param::Value(json!(0.5)))]);
+        let mut v = valid();
+        scaled(vec![vec![to_float, codec("squash", &[])]], Some(StoredType::Int { bits: 8, signed: true, order: None }))(&mut v);
+        check_with(&with(v), TEST_CODECS).unwrap();
+    }
+
+    #[test]
+    fn refuses_a_value_codec_after_a_decoding_codec() {
+        let chain = vec![codec("squash", &[]), scale(int_out(8, true, None), &[])];
+        assert!(refusal(scaled(vec![chain], BYTE)).contains("has the value codec scale_offset after a decoding codec"));
+    }
+
+    #[test]
+    fn refuses_two_value_codecs_in_a_chain() {
+        let s = scale(int_out(8, true, None), &[]);
+        assert!(refusal(scaled(vec![vec![s.clone(), s]], BYTE)).contains("begins with 2 value codecs, not one"));
+    }
+
+    #[test]
+    fn refuses_a_value_codec_without_an_int_or_float_output() {
+        assert!(refusal(scaled(vec![vec![scale(json!({"kind": "bytes", "size": 1}), &[])]], BYTE)).contains("has no output of an int or a float"));
+    }
+
+    #[test]
+    fn refuses_a_slope_or_intercept_value_that_is_no_finite_number() {
+        for name in ["slope", "intercept"] {
+            let s = scale(json!({"kind": "float", "format": "binary64", "order": "big"}), &[(name, Param::Value(json!("2")))]);
+            assert!(refusal(scaled(vec![vec![s]], BYTE)).contains(&format!("{name} is a value that is no finite number")), "{name}");
+        }
+    }
+
+    #[test]
+    fn refuses_an_integer_output_of_a_slope_other_than_1_or_an_intercept_no_integer() {
+        for (name, v) in [("slope", json!(2)), ("intercept", json!(0.5))] {
+            let s = scale(int_out(8, true, None), &[(name, Param::Value(v))]);
+            assert!(refusal(scaled(vec![vec![s]], BYTE)).contains("makes integers, and its slope is not 1 or its intercept no integer"), "{name}");
+        }
+    }
+
+    #[test]
+    fn refuses_chains_that_begin_with_value_codecs_of_different_outputs() {
+        assert!(refusal(scaled(vec![vec![scale(int_out(8, true, None), &[])], vec![]], BYTE)).contains("value codecs of different outputs"));
+    }
+
+    #[test]
+    fn refuses_a_value_codec_over_elements_of_no_number_type() {
+        let s = || scale(int_out(8, true, None), &[]);
+        assert!(refusal(scaled(vec![vec![s()]], None)).contains("its stored type is no integer or float"));
+        assert!(refusal(scaled(vec![vec![s()]], Some(StoredType::Bytes { size: 1 }))).contains("its stored type is no integer or float"));
+    }
+
+    #[test]
+    fn refuses_a_column_of_a_value_codec_that_makes_integers() {
+        let refused = refusal(|s| {
+            scaled(vec![vec![scale(int_out(8, true, None), &[])]], BYTE)(s);
+            s.arrays[3].unit_parameters = vec![UnitParameter { chain: 0, codec: 0, name: "intercept".into() }];
+        });
+        assert!(refused.contains("a unit parameter is a column of a value codec that makes integers"), "{refused}");
     }
 
     #[test]

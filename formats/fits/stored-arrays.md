@@ -19,15 +19,16 @@ decoded file's.
   column, which gives each tile's scale, zero or blank value, has a second, the table's rows (the
   `table` element), each tile's values in its row, at the places the header's `TFORMn` give the
   columns. A parameter given as a place of a card is the card's 80 bytes, a range of the header's
-  element, and is the card's value (FITS Standard 4.0 section 4.2), an integer or a string.
+  element, and is the card's value (FITS Standard 4.0 section 4.2), an integer or a string; but
+  a parameter of `scale_offset`, whose place is the value's own bytes (below).
 - **An image.** `shape` is `NAXISn` to `NAXIS1`, the slowest first, and for two or more axes
   `axes` is their reverse, since the header lists `NAXIS1` first. `item_bits` is |`BITPIX`|. It
-  is one unit in an empty chain: each axis `Each` of its length, or an empty `List` for an axis
+  is one unit in one chain, empty or the value codec `scale_offset` alone (below): each axis `Each` of its length, or an empty `List` for an axis
   of length 0, under `short`. Its row is the HDU's `data` element, or, where the HDU's data is
   longer than the image (an `IMAGE` extension whose `PCOUNT` is not 0, or whose `GCOUNT` is not
   1), the range of that element that holds the image, its first bytes, as astropy reads it; an
-  image of no elements has no row. The elements are as stored, big-endian: `BSCALE` and `BZERO`
-  are the profile's.
+  image of no elements has no row. The elements are as stored, big-endian; `BSCALE` and `BZERO`
+  are the chain's value codec (below).
 - **A table's rows** are an array of shape [`NAXIS2`], a row an element: `item_bits` is 8 ×
   `NAXIS1`. It is one unit, the `rows` element, in an empty chain, gridded as an image, with no
   row where the rows have no bytes. What a row's bytes are (its columns' fields, an ASCII
@@ -112,6 +113,22 @@ decoded file's.
   - **Its table's rows and heap** are described as a binary table's: the rows one unit, the
     `table` element; the heap one unit, the range of the HDU's element (`hdus/<i>`) that holds
     it, since its bytes are in the elements of its tiles' chunks.
+- **`scale_offset`** ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)). An
+  image, and a tile-compressed image that is not quantized and whose first chain is not `source`,
+  whose `BSCALE` or `BZERO` makes its values other than those it stores (FITS Standard 4.0
+  section 4.4.2.5: `BZERO` + `BSCALE` × the stored value), has the value codec `scale_offset`
+  first in each of its chains: its `slope` the place of `BSCALE`'s value and its `intercept` of
+  `BZERO`'s, each absent where the header has no such card. The place is the value's own bytes in
+  the card, from its first character to the space or `/` after its last. Its `output` is the
+  integers of the other signedness where the cards are the standard's convention for them
+  (section 5.2.5), with `BSCALE` absent or the integer 1: an integer `BZERO` of 2^(n−1) on an
+  image of 16, 32 or 64 bits, an unsigned `int` of those bits, big-endian; or of −128 on one of 8
+  bits, a signed 8-bit `int`. It is a big-endian `binary64` `float` otherwise. Where the cards are
+  1 and 0, or either is no number or not a decimal the entry reads (a complex value, a string, a
+  `HIERARCH` card), the chain has none, and the values are the profile's to scale. A `BLANK` card
+  is the profile's: the value codec maps a blank pixel as any other. astropy computes the floats
+  of an image of 8 or 16 bits in `binary32`, which may differ from the codec's, rounded to
+  `binary32`, in their last bit.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
   given where `item_bits` is and a reader can decode the elements, every number big-endian, as
   FITS stores them (FITS Standard 4.0, sections 5.2 and 5.3):

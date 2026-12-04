@@ -8,11 +8,13 @@ import ast
 import contextlib
 import io
 import json
+import re
 import struct
 import warnings
 import zipfile
 from collections.abc import Generator
 from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +62,7 @@ from refkv.ir.stored import (
     UnitParameter,
     Value,
     read,
+    read_type,
 )
 
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
@@ -721,7 +724,9 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
         images: Astropy = stack.enter_context(fits.open(path, **unscaled))
         for a, key in keyed:
             at = f"{path.name}: {key}[{a.index}]"
-            first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
+            # the first decoding codec of each chain, after its value codecs
+            decoding = (tuple(k for k in stored.chains[n] if k.name != "scale_offset") for n in a.chains)
+            first = [c[0].name for c in decoding if c]
             if a.grid is None or "source" in first[:1]:
                 assert a.stored_type is None, at
                 continue
@@ -809,6 +814,95 @@ def test_fits_stored_types_of_files_no_fixture_holds_are_astropys(tmp_path):
     logical = EnumType((EnumMember("true", ord("T")), EnumMember("false", ord("F"))), IntType(8, False, None))
     assert row.members[3].type == logical
     assert row.members[2].type == ArrayType((2, 2), logical)
+
+
+def decimal(b: bytes) -> Fraction:
+    """The number a value codec's parameter place holds, as the `scale_offset` entry reads it
+    (spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>):
+    a decimal in ASCII, spaces around it, its exponent marked E or D, exactly."""
+    text = b.decode("ascii").strip(" ")
+    assert re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?", text), b
+    return Fraction(re.sub("[Dd]", "e", text))
+
+
+def ref_bytes(parsed: Any, value: Any) -> bytes:
+    """The bytes of a unit's value or of a place: each range's, in order."""
+    parts = value.parts if hasattr(value, "parts") else (value,)
+    return b"".join(parsed.bytes((p.source, p.offset, p.length)) for p in parts)
+
+
+def through_values(parsed: Any, chain: tuple[Codec, ...], values: np.ndarray) -> np.ndarray:
+    """`values`, the elements of a unit as its decoding codecs leave them, taken through the value
+    codecs that start `chain`, from the last to the first, as their entries say: `scale_offset`'s
+    `stored × slope + intercept`, to an `int` output exactly (its slope 1, its intercept an
+    integer), to a `float` output computed in binary64 and rounded to its format."""
+    for codec in reversed(chain):
+        if codec.name != "scale_offset":
+            continue
+
+        def number(name: str, default: int, codec: Codec = codec) -> Fraction:
+            p = codec.parameters.get(name)
+            if p is None:
+                return Fraction(default)
+            if isinstance(p, Value):
+                return Fraction(p.value)  # type: ignore[arg-type]
+            assert isinstance(p, Source)
+            return decimal(ref_bytes(parsed, parsed.place(p.place)))
+
+        slope, intercept = number("slope", 1), number("intercept", 0)
+        output = codec.parameters["output"]
+        assert isinstance(output, Value)
+        out = read_type(output.value)
+        dtype = numpy_dtype(out)
+        if isinstance(out, IntType):
+            assert slope == 1, codec
+            assert intercept.denominator == 1, codec
+            values = np.array([int(v) + int(intercept) for v in values.ravel()], dtype).reshape(values.shape)
+        else:
+            values = (values.astype("f8") * float(slope) + float(intercept)).astype(dtype)
+    return values
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
+def test_fits_images_values_are_astropys(path):
+    """The goal of the value codec `scale_offset` for FITS: from the IR alone, an image's elements,
+    read by its stored type and taken through its chain's value codecs, are the values astropy
+    gives it, scaled by `BSCALE` and `BZERO`: an integer of the other signedness where they are
+    the standard's convention for unsigned integers (`BSCALE` 1 and `BZERO` 2^(n-1)) or for signed
+    bytes (`BZERO` -128), and otherwise the same numbers, to astropy's precision where it computes
+    them as 4-byte floats. A tile-compressed image's tiles, which take decoding codecs first, are
+    formats/fits/tests/test_fits_stored.py's."""
+    with build_read(path) as parsed, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        stored = parsed.ir.stored_arrays()
+        # a tile-compressed image is a table here, its tiles test_fits_stored.py's
+        with fits.open(path, disable_image_compression=True) as hdus:
+            for k, a in enumerate(stored.arrays):
+                key = parsed.ir.path(a.element) or ""
+                at = f"{path.name}: {key}"
+                chain = stored.chains[a.chains[0]] if a.chains else ()
+                # an image's pixels, which a file in gzip or bzip2 holds in what its stream decodes to
+                if key.startswith("stream/") or a.index != 0 or a.stored_type is None:
+                    continue
+                hdu = hdus[int(key.split("/")[1])]
+                # astropy gives an image with a BLANK card floats, its undefined pixels NaN: no value
+                # codec of this change's
+                if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU)) or "BLANK" in hdu.header:
+                    continue
+                assert all(c.name == "scale_offset" for c in chain), at
+                want = hdu.data
+                units = list(parsed.ir.units(k))
+                if want is None or not units:
+                    continue
+                [unit] = units
+                stored_values = np.frombuffer(ref_bytes(parsed, parsed.unit(unit)), numpy_dtype(a.stored_type))
+                got = through_values(parsed, chain, stored_values.reshape(a.shape)).reshape(want.shape)
+                if want.dtype.kind == "f" and want.dtype.itemsize == 4 and got.dtype.itemsize == 8:
+                    np.testing.assert_array_max_ulp(got.astype("f4"), want, maxulp=1)
+                else:
+                    assert (got.dtype.kind, got.dtype.itemsize) == (want.dtype.kind, want.dtype.itemsize), at
+                    np.testing.assert_array_equal(got, want, err_msg=at)
 
 
 def tiled(tmp_path: Path, name: str, data: np.ndarray, kind: str, **cards: object) -> StoredArray:
