@@ -491,19 +491,19 @@ says what to write in each, in order.
 
 - Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
   formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the
-  headers of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4, the URL of a
-  store's object), `src/parse/` (what a parser is, of a file or a store, and the names of sources
-  beside the input), `src/formats/mod.rs` (the generated `Format` and `StoreFormat`, which name each
-  format's parser, and sniffing), `src/run/` (a run: the parser driven by the read planner, store
-  runs, seal), `src/project/` (the projections' shared helpers, and the passes and routines of
-  refkv's Zarr output: its shards, its `refkv_source` node, the coding routines), `src/layouts/`
-  (the layouts, and `Format::convention`, which names each format's convention in its projection),
-  and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the archive's
-  layout, and `host::routine`, the hosts' one entry point to them and to the coding routines); and,
-  as single files of `src/`, `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's
-  output, and which of its entries are its metadata documents), `rules.rs` and `expr.rs` (the source
-  model schema's checker and its expressions), `error.rs` (the core's error) and `wasm.rs` (the
-  wasm32 hosts' C-ABI), under `lib.rs`.
+  headers of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4, a CRC-32C,
+  the URL of a store's object), `src/parse/` (what a parser is, of a file or a store, and the names
+  of sources beside the input), `src/formats/mod.rs` (the generated `Format` and `StoreFormat`,
+  which name each format's parser, and sniffing), `src/run/` (a run: the parser driven by the read
+  planner, store runs, seal), `src/project/` (the projections' shared helpers, and the passes and
+  routines of refkv's Zarr output: its shards, its `refkv_source` node, the coding routines),
+  `src/layouts/` (the layouts, and `Format::convention`, which names each format's convention in its
+  projection), and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the
+  archive's layout, and `host::routine`, the hosts' one entry point to them and to the coding
+  routines); and, as single files of `src/`, `array.rs` (stored arrays and the chunk map), `out.rs`
+  (a projection's output, and which of its entries are its metadata documents), `rules.rs` and
+  `expr.rs` (the source model schema's checker and its expressions), `error.rs` (the core's error)
+  and `wasm.rs` (the wasm32 hosts' C-ABI), under `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`

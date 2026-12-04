@@ -223,6 +223,16 @@ impl StoreRun {
         self.scope.as_ref().is_none_or(|w| w.iter().any(|e| e == key || (e.ends_with('/') && key.starts_with(e.as_str()))))
     }
 
+    /// The caller wants the store's stored arrays described in full, before the first poll
+    /// (`StoreParser::describe_in_full`): the parser may read what only that description needs.
+    pub fn describe(&mut self) -> Res<()> {
+        if self.stats.batches > 0 || self.done {
+            return Err(Error::internal("the stored arrays asked for after the first poll"));
+        }
+        self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?.describe_in_full();
+        Ok(())
+    }
+
     /// The keys the listing ignores (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which are
     /// not objects of the IR, given before the first poll: `keys`, the relative keys of the
