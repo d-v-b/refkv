@@ -24,8 +24,9 @@ samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 ([§4.3](#43-the-manifest)).
 Changed 2026-12-04: [§6](#6-in-the-ir) gives what a file grafted into a file (an H5J channel's
-MP4 file) does to its ids, descriptions and rows; its chains are found in the table by value,
-where they were appended, so that two equal ones failed the parse.
+MP4 file) does to its ids, descriptions and rows; its chains are found in the table by value.
+Before, they were appended, so that two equal ones failed the parse unless a fallback dropped
+one.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
