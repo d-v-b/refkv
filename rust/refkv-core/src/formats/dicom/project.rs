@@ -14,7 +14,7 @@ use crate::error::Error;
 
 use super::key;
 use crate::formats::dicom::description::{Description, Palette, Structure};
-use crate::project::dicom::plan::{parts_of, Plan};
+use crate::project::dicom::plan::{data_type_of, parts_of, Plan};
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
 use crate::infra::json::{js_string_size, json_size};
@@ -39,8 +39,8 @@ fn numpy_dtype(data_type: &str) -> String {
 /// lookup table's entries, in the file.
 fn palette(refs: &mut Refs, p: &Palette, endian: &str) -> crate::error::Res<()> {
     let (entries, cell) = (p.entries, p.cell);
-    let data_type = if cell == 1 { "uint8" } else { "uint16" };
-    refs.out.json("palette/zarr.json", &array_json(&[3, entries], data_type, json!([1, entries]), json!([bytes_codec(cell, endian)]), &["c", "i"]));
+    let data_type = data_type_of(8 * cell, false);
+    refs.out.json("palette/zarr.json", &array_json(&[3, entries], &data_type, json!([1, entries]), json!([bytes_codec(cell, endian)]), &["c", "i"]));
     for (k, &table) in p.tables.iter().enumerate() {
         let (start, length) = (table, entries * cell);
         refs.chunk(format!("palette/c/{k}/0"), vec![Part::Src(start, length)])?;

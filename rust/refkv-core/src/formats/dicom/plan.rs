@@ -11,6 +11,9 @@
 //! convention, not to the IR.
 
 use crate::formats::dicom::description::{frame_ranges, Attributes, Description, Structure};
+use crate::formats::dicom::sample_type;
+use crate::project::data_type;
+use crate::stored_type::Order;
 use crate::out::{payload_size, Part};
 use crate::rules::{self, flag, num};
 use serde::Serialize;
@@ -147,6 +150,19 @@ pub struct Plan {
     pub adobe: Option<u8>,
 }
 
+/// The data type of samples of `bits` bits, Bits Allocated, signed where `signed`: their stored
+/// type's (`dicom::sample_type`, whose byte order the data type does not name), but `bool` for 1
+/// bit, the convention's own choice, which `packbits` unpacks (formats/dicom/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>).
+pub fn data_type_of(bits: u64, signed: bool) -> String {
+    if bits == 1 {
+        return "bool".into();
+    }
+    let zarr = sample_type(bits, signed, Order::Little).and_then(|t| data_type::of(&t).ok()).map(|d| d.zarr);
+    // a size the profile's rules refuse: its own name, rather than another size's
+    zarr.as_ref().and_then(serde_json::Value::as_str).map_or_else(|| format!("{}int{bits}", if signed { "" } else { "u" }), str::to_string)
+}
+
 /// refkv's plan of the image the description `d` describes.
 pub fn plan(d: &Description) -> Plan {
     let a = &d.attributes;
@@ -211,8 +227,7 @@ pub fn plan(d: &Description) -> Plan {
     let frames_per_chunk = if count == 1 { n } else { 1 };
     let shape: Vec<u64> = axes.iter().map(|x| match *x { "c" => 3, "y" => height, "x" => width, _ => n }).collect();
     let chunk: Vec<u64> = axes.iter().map(|x| match *x { "c" => if planar { 1 } else { 3 }, "y" => rows, "x" => columns, _ => frames_per_chunk }).collect();
-    let signed = a.pixel_representation == Some(1);
-    let data_type = if bits_allocated == 1 { "bool".to_string() } else { format!("{}int{}", if signed { "" } else { "u" }, bits_allocated) };
+    let data_type = data_type_of(bits_allocated, a.pixel_representation == Some(1));
     let (layout, bounds) = match structure {
         _ if native => (Layout::Native, Vec::new()),
         Structure::Encapsulated { extended_offset_table: Some(_), bounds, .. } => (Layout::Eot, bounds.clone()),
@@ -232,6 +247,20 @@ pub fn plan(d: &Description) -> Plan {
 mod tests {
     use super::*;
     use crate::formats::dicom::description::{Elements, Eot, PixelData};
+
+    /// Samples take their stored type's data type, but 1-bit ones are the convention's `bool`.
+    #[test]
+    fn samples_take_their_stored_types_data_type() {
+        let names = [(1, false), (8, false), (8, true), (16, false), (16, true), (32, false), (32, true)].map(|(b, s)| data_type_of(b, s));
+        assert_eq!(names, ["bool", "uint8", "int8", "uint16", "int16", "uint32", "int32"]);
+    }
+
+    /// A size the rules refuse keeps its own name rather than reading as another size's type: one
+    /// no Zarr data type has fails where it is written, and one Zarr has names what the file declares.
+    #[test]
+    fn samples_of_a_size_the_rules_refuse_keep_their_own_name() {
+        assert_eq!([data_type_of(12, false), data_type_of(64, true)], ["uint12", "int64"]);
+    }
 
     /// An image of one JPEG frame of three samples, in `fragments` fragments.
     fn jpeg(fragments: u64, attributes: Attributes) -> Description {
