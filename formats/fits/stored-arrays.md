@@ -31,7 +31,8 @@ decoded file's.
 - **A table's rows** are an array of shape [`NAXIS2`], a row an element: `item_bits` is 8 ×
   `NAXIS1`. It is one unit, the `rows` element, in an empty chain, gridded as an image, with no
   row where the rows have no bytes. What a row's bytes are (its columns' fields, an ASCII
-  table's text) is its stored type, from the header's `TFORMn` and `TBCOLn` (below). Rows of no bytes
+  table's text) is its stored type, from the header's `TFORMn`, `TTYPEn`, `TDIMn` and `TBCOLn`
+  (below). Rows of no bytes
   (`NAXIS1` of 0) have no `item_bits` and no grid; nor have a binary table's rows where its
   `TFORMn` are not all forms the profile reads
   ([fits.md §4.1](spec.md#41-rows-as-a-struct)) or their fields' bytes are not
@@ -122,17 +123,22 @@ decoded file's.
     member's, since a `bool` is false only where 0; `B` an unsigned 8-bit `int`; `I`, `J` and `K`
     a signed `int` of 16, 32 and 64 bits; `E` and `D` a `float`; `C` and `M` a `complex` over two
     `float`s; `A` a `string` of `ascii`, `null_terminated` (FITS Standard 4.0, section 7.3.3.1),
-    over `bytes` of `r`, its trailing spaces, which astropy and cfitsio drop, kept as the string's;
+    over `bytes` of `r`, its trailing spaces, which astropy and cfitsio drop, kept as the string's
+    (an ASCII table's text, below, ends at its spaces; the IR has no end that is a zero or the
+    spaces before it), and the convention of substrings (`rAw`) not read;
     `X` an `array` of the `ceil(r / 8)` bytes that hold its bits, each an unsigned 8-bit `int`, the
     bits as stored; `P` and `Q` a `struct` of the descriptor's count `n` and offset `o`, each a
     signed `int` of 32 or 64 bits. Any other letter's `r` values are an `array` of `r` where `r` is
-    above 1, and a column of `r = 0` has no member. A column's `TDIMn` (section 7.3.2) shapes its
-    field, its axes the slowest first: a column of numbers whose `TDIMn` holds its `r` values, an
-    `array` of that shape; a column of characters, the first axis each string's width, an `array`
-    of the others' shape of such strings, or `bytes` of `r` where its `TDIMn` gives no shape that
-    holds it, since where its strings start is not known. Any other `TDIMn`, and that of a column
-    of bits or of a descriptor, is not read. Where two columns have one name, the rows are `bytes`
-    of `NAXIS1`;
+    above 1, and a column of `r = 0` has no member. A column's `TDIMn` (section 7.3.2) of at most
+    999 axes shapes its field, its axes the slowest first: a column of numbers, logicals or
+    complex numbers whose `TDIMn` holds exactly its `r` values, an `array` of that shape (one
+    value too, where `TDIMn` has more than one axis); a column of characters, the first axis each
+    string's width, an `array` of the others' shape of such strings, or the one string where there
+    are no others. A column of characters whose `TDIMn` does not hold exactly its `r` characters
+    is `bytes` of `r`: the standard lets the axes hold fewer, the bytes after them undefined, which
+    no field's type holds. Any other `TDIMn`, and that of a column of bits or of a descriptor, is
+    not read. Where two columns have one name, the rows are `bytes` of `NAXIS1`. A string is
+    declared `ascii`, as the standard has it, whatever bytes a file holds;
   - an ASCII table's rows, a `struct` of each column's text, a `string` of `ascii`,
     `space_padded`, over `bytes` of its `TFORMn`'s width (`Aw`, `Iw`, `Fw.d`, `Ew.d` or `Dw.d`),
     at its `TBCOLn`; a number's leading spaces are the string's, and the characters between

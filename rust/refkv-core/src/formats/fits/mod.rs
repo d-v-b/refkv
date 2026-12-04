@@ -499,21 +499,26 @@ pub fn row_type(cards: &[Card], forms: &[String], row_bytes: u64) -> Result<RowT
     Ok(RowType { of: StoredType::Struct { size: row_bytes, members }, fields: names })
 }
 
-/// A column's `TDIMn`, `(d1,d2,...)`, its axes fastest first; None where the card is absent or
-/// gives no axes of at least 1.
-fn dims(cards: &[Card], n: usize) -> Option<Vec<u64>> {
-    let Some(Value::Str(s)) = card(cards, &format!("TDIM{n}")).map(|c| &c.value) else { return None };
-    let inner = s.trim().strip_prefix('(')?.strip_suffix(')')?;
-    inner.split(',').map(|d| d.trim().parse::<u64>().ok().filter(|&d| d >= 1)).collect()
+/// A column's `TDIMn`: None where the card is absent; else its axes, `(d1,d2,...)`, fastest first,
+/// or None where it gives no axes of at least 1, or more than 999 (FITS Standard 4.0, section
+/// 7.3.2: an array of up to 999 axes).
+fn dims(cards: &[Card], n: usize) -> Option<Option<Vec<u64>>> {
+    let value = &card(cards, &format!("TDIM{n}"))?.value;
+    let Value::Str(s) = value else { return Some(None) };
+    let inner = s.trim().strip_prefix('(').and_then(|t| t.strip_suffix(')'));
+    let axes = inner.filter(|t| t.split(',').count() <= 999).and_then(|t| t.split(',').map(|d| d.trim().parse::<u64>().ok().filter(|&d| d >= 1)).collect());
+    Some(axes)
 }
 
 /// A binary table's row as [`row_type`] gives it, with the shape each column's `TDIMn` gives its
 /// field (FITS Standard 4.0, section 7.3.2), its axes the slowest first: a column of numbers whose
-/// `TDIMn`'s axes hold its `r` values, an `array` of that shape; a column of characters (`rA`),
-/// its first axis each string's width, an `array` of the others' shape of `string`s of that width.
-/// A column of characters whose `TDIMn` is present but gives no such shape is `bytes`, since where
-/// its strings start is not known; any other `TDIMn` is not read, nor is that of a column of bits
-/// (`X`) or of a descriptor (`P`, `Q`).
+/// `TDIMn`'s axes hold exactly its `r` values (logicals and complex numbers among them), an `array`
+/// of that shape, one value too where `TDIMn` has more than one axis; a column of characters
+/// (`rA`), its first axis each string's width, an `array` of the others' shape of `string`s of that
+/// width where there are others, else the one string. A column of characters whose `TDIMn` is
+/// present but does not hold exactly its `r` characters (the standard lets the axes hold fewer, the
+/// bytes after them undefined, which no field's type holds) is `bytes`; any other `TDIMn` is not
+/// read, nor is that of a column of bits (`X`) or of a descriptor (`P`, `Q`).
 pub fn shaped_row(cards: &[Card], forms: &[String], row: RowType) -> StoredType {
     let StoredType::Struct { size, mut members } = row.of else { return row.of };
     let columns = row.fields.iter().enumerate().filter_map(|(k, name)| name.as_ref().map(|_| k));
@@ -521,7 +526,7 @@ pub fn shaped_row(cards: &[Card], forms: &[String], row: RowType) -> StoredType 
         let letter = forms[k].trim_start_matches(|c: char| c.is_ascii_digit()).bytes().next();
         let Some(axes) = (match letter {
             Some(b'X' | b'P' | b'Q') | None => None,
-            _ => card(cards, &format!("TDIM{}", k + 1)).map(|_| dims(cards, k + 1)),
+            _ => dims(cards, k + 1),
         }) else {
             continue;
         };
@@ -541,6 +546,9 @@ pub fn shaped_row(cards: &[Card], forms: &[String], row: RowType) -> StoredType 
             }
             (StoredType::Array { shape, of }, Some(a)) if shape.len() == 1 && product == Some(shape[0]) => {
                 StoredType::Array { shape: slowest_first(a), of: of.clone() }
+            }
+            (one @ (StoredType::Int { .. } | StoredType::Float { .. } | StoredType::Logical { .. }), Some(a)) if product == Some(1) && a.len() > 1 => {
+                StoredType::Array { shape: slowest_first(a), of: Box::new(one.clone()) }
             }
             _ => continue,
         };
@@ -1623,6 +1631,10 @@ mod tests {
     #[test]
     fn an_ascii_float_of_no_decimals_has_no_row_type() {
         assert_eq!(ascii_row_type(&one_column(), &forms(&["F6"]), 6), None);
+    }
+
+    #[test]
+    fn an_ascii_float_of_decimals_of_no_digits_has_no_row_type() {
         assert_eq!(ascii_row_type(&one_column(), &forms(&["F6.x"]), 6), None);
     }
 
@@ -1663,13 +1675,15 @@ mod tests {
             "TDIM2   = '(2,3)'",
             "TDIM3   = '(4)'",
             "TDIM4   = '(4)'",
-            "TDIM5   = '(4,2)'",
+            "TDIM5   = '(2,1)'",
             "TDIM6   = '(2,2)'",
             "TDIM7   = '(1)'",
             "TDIM8   = '(5,2)'",
+            "TDIM9   = '(1,1)'",
+            "TDIM10  = '(1)'",
         ]);
-        let f = forms(&["20A", "6E", "4A", "6B", "16X", "3J", "PJ", "10L"]);
-        let row = row_type(&cards, &f, 20 + 24 + 4 + 6 + 2 + 12 + 8 + 10).unwrap();
+        let f = forms(&["20A", "6E", "4A", "6B", "16X", "3J", "PJ", "10L", "C", "D"]);
+        let row = row_type(&cards, &f, 20 + 24 + 4 + 6 + 2 + 12 + 8 + 10 + 8 + 8).unwrap();
         let StoredType::Struct { members, .. } = shaped_row(&cards, &f, row) else { panic!("not a struct") };
         let shaped = |shape: Vec<u64>, of: StoredType| StoredType::Array { shape, of: Box::new(of) };
         let float = StoredType::Float { format: FloatFormat::Binary32, order: Order::Big };
@@ -1682,6 +1696,33 @@ mod tests {
         assert_eq!(types[5], array(3, int(32, true)));
         assert!(matches!(types[6], StoredType::Struct { .. }));
         assert_eq!(types[7], shaped(vec![2, 5], logical()));
+        let complex = StoredType::Logical { logical: Logical::Complex, storage: Box::new(array(2, float.clone())) };
+        assert_eq!(types[8], shaped(vec![1, 1], complex));
+        assert_eq!(types[9], StoredType::Float { format: FloatFormat::Binary64, order: Order::Big });
+    }
+
+    #[test]
+    fn a_tdim_of_more_than_999_axes_is_not_read() {
+        let axes = vec!["1"; 1000].join(",");
+        let raw: Vec<u8> = [format!("TDIM1   = '(2,{axes})'"), "TDIM2   = '(5,2)'".into()].iter().flat_map(|c| {
+            // a card holds 68 characters of a string; CONTINUE cards hold the rest
+            let mut text = c.clone();
+            let mut out = Vec::new();
+            while text.len() > 70 {
+                let (head, tail) = text.split_at(69);
+                out.extend(rec(&format!("{head}&'")));
+                text = format!("CONTINUE  '{tail}");
+            }
+            out.extend(rec(&text));
+            out
+        }).collect();
+        let n = raw.len() / CARD;
+        let cards = parse_cards(&raw, n);
+        assert!(matches!(&card(&cards, "TDIM1").unwrap().value, Value::Str(s) if s.len() > 2000));
+        let f = forms(&["2E", "10A"]);
+        let StoredType::Struct { members, .. } = shaped_row(&cards, &f, row_type(&cards, &f, 18).unwrap()) else { panic!("not a struct") };
+        assert_eq!(members[0].of, array(2, StoredType::Float { format: FloatFormat::Binary32, order: Order::Big }));
+        assert_eq!(members[1].of, array(2, text(End::NullTerminated, 5)));
     }
 
     #[test]

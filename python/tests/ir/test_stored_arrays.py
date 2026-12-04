@@ -772,14 +772,16 @@ NO_ARRAY_COMPARED = {"fits_bintable_same_name.fits", "fits_bintable_unnamed.fits
 
 def test_fits_stored_types_of_files_no_fixture_holds_are_astropys(tmp_path):
     """The FITS goal test on files no fixture holds: a binary table whose TDIMn shape a column of
-    numbers, of characters (each string the first axis's width) and of logicals, and an ASCII table
-    of every column form; and a logical's stored type is an enumeration of `T` and `F`."""
+    numbers, of characters (each string the first axis's width), of logicals and of one number,
+    and an ASCII table of every column form; and a logical's stored type is an enumeration of `T`
+    and `F`."""
     strings = np.array([[b"ab", b"cdefg", b"", b"x"]] * 2, dtype="S5")
     columns = [
         fits.Column(name="strs", format="20A", dim="(5,4)", array=strings),
         fits.Column(name="mat", format="6E", dim="(2,3)", array=np.arange(12, dtype=">f4").reshape(2, 3, 2)),
         fits.Column(name="flags", format="4L", dim="(2,2)", array=np.array([[[True, False], [False, True]]] * 2)),
         fits.Column(name="one", format="L", array=np.array([True, False])),
+        fits.Column(name="cell", format="1E", dim="(1,1)", array=np.ones((2, 1, 1), dtype=">f4")),
     ]
     binary = tmp_path / "tdim.fits"
     fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(columns)]).writeto(binary)

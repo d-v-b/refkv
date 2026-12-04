@@ -51,7 +51,20 @@ from astropy.io.fits.hdu.compressed._tiled_compression import (
 )
 from described import Described, described
 
-from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Source, Sparse, StoredArray, Value
+from refkv.ir.stored import (
+    Codec,
+    Each,
+    ElementPlace,
+    FloatType,
+    Grid,
+    IntType,
+    Listed,
+    Source,
+    Sparse,
+    StoredArray,
+    StoredType,
+    Value,
+)
 
 FILES = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
 BLOCK, CARD = 2880, 80
@@ -184,9 +197,9 @@ def declared(names: list[str]) -> int:
     return 1 + any(n in names for n in ("ZSCALE", "ZZERO", "ZBLANK"))
 
 
-def tile_integers(table: Astropy, n: int, o: int, shape: tuple[int, ...]) -> bytes:
+def tile_integers(table: Astropy, n: int, o: int, shape: tuple[int, ...]) -> np.ndarray:
     """The integers astropy decodes of a quantized image's tile in COMPRESSED_DATA, `n` bytes at
-    `o` in the heap, before it dequantizes them: its own steps, as big-endian 4-byte integers."""
+    `o` in the heap, before it dequantizes them: its own steps."""
     header = table.header
     kind = header["ZCMPTYPE"]
     settings = _update_tile_settings(_header_to_settings(header), kind, shape)
@@ -194,8 +207,7 @@ def tile_integers(table: Astropy, n: int, o: int, shape: tuple[int, ...]) -> byt
     if kind == "GZIP_2":
         settings["itemsize"] = np.asarray(_decompress_tile(cdata, algorithm="GZIP_1")).size // math.prod(shape)
     tile = _decompress_tile(cdata, algorithm=kind, **settings)
-    ints = _finalize_array(tile, bitpix=header["ZBITPIX"], tile_shape=shape, algorithm=kind, lossless=False)
-    return np.asarray(ints).astype(">i4").tobytes()
+    return np.asarray(_finalize_array(tile, bitpix=header["ZBITPIX"], tile_shape=shape, algorithm=kind, lossless=False))
 
 
 def tile_scaling(d: Described, a: StoredArray, table: Astropy, r: int) -> tuple[str, tuple[float, float], int | None,
@@ -325,17 +337,32 @@ def with_default_tiles(data: bytes, start: int) -> bytes | None:
     return data[:end] + added + data[end + len(added):]
 
 
-def tile_values(image: Astropy | None, at: tuple[slice, ...]) -> bytes | None:
-    """The values astropy decompresses of one tile, unscaled, as big-endian bytes; None where it
-    reads none."""
+def tile_values(image: Astropy | None, at: tuple[slice, ...]) -> np.ndarray | None:
+    """The values astropy decompresses of one tile, unscaled; None where it reads none."""
     if image is None:
         return None
     try:
         with quiet():
-            values = np.asarray(image.section[at])
+            return np.asarray(image.section[at])
     except Exception:  # noqa: BLE001  (whatever astropy raises of a tile it does not read)
         return None
-    return values.astype(values.dtype.newbyteorder(">")).tobytes()
+
+
+def element_dtype(t: StoredType | None) -> np.dtype:
+    """The NumPy dtype of a tile-compressed image's stored type, a number."""
+    order = {"big": ">", "little": "<", None: "|"}
+    match t:
+        case IntType(bits, signed, o):
+            return np.dtype(f"{order[o]}{'i' if signed else 'u'}{bits // 8}")
+        case FloatType(f, o):
+            return np.dtype(f"{order[o]}f{ {'binary32': 4, 'binary64': 8}[f]}")
+    raise AssertionError(f"a tile-compressed image's stored type {t}")
+
+
+def same(mine: bytes, of: np.dtype, theirs: np.ndarray) -> bool:
+    """Whether the bytes `mine`, elements of `of`, are the values `theirs`: of one kind and size, and
+    equal bit for bit."""
+    return of.newbyteorder(">") == theirs.dtype.newbyteorder(">") and mine == theirs.astype(of).tobytes()
 
 
 def check_tiled(d: Described, data: bytes, k: int, table: Astropy, image: Astropy | None, seen: Counter) -> list[str]:
@@ -417,16 +444,19 @@ def check_tiled(d: Described, data: bytes, k: int, table: Astropy, image: Astrop
         if len(mine) != pixels * bits // 8:
             seen["tiles of another width than their elements'"] += 1
             continue
-        theirs = tile_values(image, at)
+        # the tile's elements are of the description's stored type
+        of = element_dtype(a.stored_type)
+        values = tile_values(image, at)
+        theirs = None if values is None else values.astype(values.dtype.newbyteorder(">")).tobytes()
         if quantized:
             # the integers are astropy's, before it dequantizes them; and dequantized as the
             # declarations say, they are its values
-            if mine != tile_integers(table, n, o, tuple(s.stop - s.start for s in at)):
-                said.append(f"tile {coords} decodes to other integers than astropy's")
+            if not same(mine, of, tile_integers(table, n, o, tuple(s.stop - s.start for s in at))):
+                said.append(f"tile {coords} decodes to other integers than astropy's, as {of}")
                 continue
             seen["quantized tiles' integers decoded"] += 1
             method, linear, seed, zblank = tile_scaling(d, a, table, r)
-            ints = np.frombuffer(mine, ">i4")
+            ints = np.frombuffer(mine, of)
             mine = dequantized(ints, floats, method, linear, seed, zblank, fused=False)
             if theirs is not None and mine != theirs:
                 # astropy's build may fuse a dither's multiply and add: each pixel is then the one
@@ -435,10 +465,10 @@ def check_tiled(d: Described, data: bytes, k: int, table: Astropy, image: Astrop
                 once = np.frombuffer(fused, f"V{floats // 8}")
                 each, read = np.frombuffer(mine, once.dtype), np.frombuffer(theirs, once.dtype)
                 mine = np.where(read == once, once, each).tobytes()
-        if theirs is None:
+        if values is None or theirs is None:
             seen["tiles astropy does not read"] += 1
-        elif mine != theirs:
-            said.append(f"tile {coords} decodes to other values than astropy reads")
+        elif mine != theirs if quantized else not same(mine, of, values):
+            said.append(f"tile {coords} decodes to other values than astropy reads, as {of}")
         else:
             seen["tiles decoded"] += 1
             values = np.frombuffer(mine, f">f{floats // 8}" if header["ZBITPIX"] < 0 else "u1")
