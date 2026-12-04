@@ -67,6 +67,10 @@ class Ir:
     def path(self, i: int) -> str:
         return self._core.path(i)
 
+    def key(self, i: int) -> str:
+        """The key of an object or directory of a store's IR as the store lists it (`path` escapes names)."""
+        return self._core.key(i)
+
     def type(self, i: int) -> str:
         return self._core.type(i)
 

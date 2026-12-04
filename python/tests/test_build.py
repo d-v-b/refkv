@@ -1086,6 +1086,7 @@ def test_source_of_finds_an_object_by_its_key(tmp_path, name):
         units = [u for k, a in enumerate(stored.arrays) if a.grid is not None for u in p.ir.units(k)]
         assert units
         for u in units:
+            assert u.element is not None
             assert p.key_of(p.source_of(u.element)) == name
             assert all(part.source == 0 for part in p.unit(u).parts if isinstance(part, Ref))
 
