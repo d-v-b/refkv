@@ -23,6 +23,13 @@ default:
 test *args: ir-build
     uv run pytest -q {{args}}
 
+# DuckDB and polars, which refkv's environments do not install, come unpinned, as in the example's
+# own script metadata. `uv run --with` layers them on .venv for `python`, not for .venv's `pytest`
+# script, under which the tests would skip and pass: keep `python -m pytest`.
+# Test the example of docs/manifest-audit.md with DuckDB and polars (`just test` skips its tests)
+manifest-audit-test: ir-build
+    uv run --no-sync --with duckdb --with polars python -m pytest -q python/tests/test_docs.py -k manifest_audit
+
 # Fetch the Bio-Formats jar the VSI tests compare with (formats/vsi/tests/bioformats_fetch.py; network,
 # unless the user's cache holds it): the tests fetch it themselves where this was not run
 bioformats-fetch:

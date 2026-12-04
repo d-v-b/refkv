@@ -83,9 +83,8 @@ jobs:
       # of `just ir-test`; the ir job runs its Rust half)
       - run: just test
       # the example of docs/manifest-audit.md, with the DuckDB and polars its own script metadata
-      # names, which refkv's environments do not install (the step above skips its tests); `python -m`,
-      # as `pytest`'s script is .venv's, whose Python does not see the packages `--with` adds
-      - run: uv run --no-sync --with duckdb --with polars python -m pytest -q python/tests/test_docs.py -k manifest_audit
+      # names, which refkv's environments do not install (the step above skips its tests)
+      - run: just manifest-audit-test
 
   # The Python tests on free-threaded CPython 3.14t, where refkv._core leaves the GIL disabled
   # (python/tests/check_base_install.py checks that). The test environment, but for the
