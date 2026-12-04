@@ -144,6 +144,11 @@ class Ir:
         """The chunk map (spec/stored-array.md §4
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>): an object
         of the Arrow PyCapsule interface, one record batch."""
+    def manifest(self) -> ChunkMap:
+        """The manifest (spec/stored-array.md §4.3
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
+        map resolved into the sources' terms, an object of the Arrow PyCapsule interface, one record
+        batch."""
     def runs_count(self) -> int: ...
     def budget(self) -> dict[str, tuple[int, int]]: ...
     @staticmethod

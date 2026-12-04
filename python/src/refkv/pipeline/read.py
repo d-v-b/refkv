@@ -368,7 +368,8 @@ class Parsed:
         element whose bytes reach past its source's size; and for a key that names no object the run
         listed."""
         if unit.ranges is not None:
-            return Value(tuple(Ref(self, self._key_source(key), offset, length) for key, offset, length in unit.ranges))
+            return Value(tuple(Ref(self, self.object_source(key), offset, length)
+                               for key, offset, length in unit.ranges))
         if unit.element is None:
             raise ValueError(f"the unit at {unit.coords} names neither an element nor ranges")
         i = self._element(unit.element)
@@ -416,9 +417,10 @@ class Parsed:
         """Each object the run listed, by key: its index in `sources`."""
         return {key: k for k, key in enumerate(self._objects)}
 
-    def _key_source(self, key: str | None) -> int:
-        """The index in `sources` of the object a unit's range names by its key: the parsed source for
-        none."""
+    def object_source(self, key: str | None) -> int:
+        """The index in `sources` of the object a range names by its key, as the manifest's `parts`
+        and `decoded_from` and a unit's ranges name it: the parsed source for none. ValueError for a
+        key the run did not list."""
         if key is None:
             return 0
         if (k := self._object_index.get(key)) is None:
@@ -451,6 +453,17 @@ class Parsed:
             raise ValueError(f"{self._ir.path(i)!r} is not data or a value: it holds no bytes of its own")
         start, length = self._ir.extent(i)
         return Ref(self, self.source_of(i), start, length)
+
+    def manifest(self) -> _core.ChunkMap:
+        """What the input stores, chunk by chunk, in its sources' terms (spec/stored-array.md §4.3
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): a row for
+        each unit of each stored array, with the array's path, the unit's coordinates, origin and
+        shape, the codecs that decode it, with their parameters, the array's stored type, and its
+        bytes, as ranges of objects by key (`object_source` gives a key's index in `sources`) and bytes
+        the IR holds, or, for a unit in a compressed stream (a deflated archive member), the stream
+        and its transform. An object of the Arrow PyCapsule interface, which pyarrow
+        (`pa.table(p.manifest())`), polars (`pl.from_arrow`) or DuckDB read without a copy."""
+        return self._ir.manifest()
 
     def encoded(self, i: int) -> Ref:
         """The bytes of its source that a derived element `i` is derived from: a deflated archive
