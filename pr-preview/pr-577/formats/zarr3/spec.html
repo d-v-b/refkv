@@ -926,9 +926,11 @@ too, and reads as the fill value, and, in a listed store, <code class="docutils 
 can leave, rather than read the fill value; <code class="docutils literal notranslate"><span class="pre">empty</span></code> records that the object was there.)</p>
 <p><strong>Sharded arrays.</strong> An array whose codecs hold <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> has shards as its chunks: the
 chunk grid’s chunks are the shards, and each shard object is a chunk object, referenced whole,
-with the codec and its index passing through. The inner chunks are not referenced one by one,
-which would need every shard’s index read: the profile reads no chunk
-(<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>). A reader that reads part of a shard
+with the codec and its index passing through. The output does not reference the inner chunks one
+by one, so it is the same whatever a shard holds. The profile reads each shard’s index
+(<a class="reference internal" href="#reading">§7.2</a>) only when the run is asked for its stored arrays in full, for the array’s
+stored description, whose units are then the inner chunks (<a class="reference internal" href="stored-arrays.html"><span class="std std-doc">stored-arrays.md</span></a>; <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>).
+A reader that reads part of a shard
 (its index, then an inner chunk) asks the reference store for ranges of the shard’s entry, which
 it reads as ranges of the shard’s object, so partial reads stay exact. A shard of a sharded
 array is the same reference as any chunk; VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">ZarrParser</span></code> references shards whole
@@ -1239,7 +1241,11 @@ candidate’s <code class="docutils literal notranslate"><span class="pre">zarr.
 the root down. So a document that cannot be read is a failure even when another document read in
 the same round would reject the input. The <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> of a candidate below an array is read
 with the others, since which candidates are arrays is known only once they are read; it is then an
-other object. No other object is read.</p>
+other object. Then, where the run is asked for its stored arrays in full
+(<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>, <strong>In full</strong>), in a second round,
+the index of each shard of an array whose units may be its inner chunks
+(<a class="reference internal" href="stored-arrays.html"><span class="std std-doc">stored-arrays.md</span></a>) is read: a range of its object, once each. No other object
+is read.</p>
 </section>
 <section id="chunks-and-other-objects">
 <span id="73-chunks-and-other-objects"></span><h3>7.3 Chunks and other objects<a class="headerlink" href="#chunks-and-other-objects" title="Link to this heading">¶</a></h3>
@@ -1300,7 +1306,9 @@ VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">Zi
 </ul>
 <p>The profile reads, in rounds: the file’s last <code class="docutils literal notranslate"><span class="pre">min(size,</span> <span class="pre">65557)</span></code> bytes; the ZIP64 locator and
 record, when there are; the central directory; every object’s local header; then the candidates’
-documents. It reads no chunk. Each local header is a
+documents; then, asked for its stored arrays in full, the index of each stored shard of an
+array whose units may be its inner chunks (<a class="reference internal" href="stored-arrays.html"><span class="std std-doc">stored-arrays.md</span></a>), a range of its
+data. It reads no other part of a chunk. Each local header is a
 read of 30 bytes, which the read planner merges where they are close; a zip file of many large
 chunks costs a request per chunk here. (VirtualiZarr presumes that a local header’s lengths are
 the central directory’s, and reads none when the entries are then contiguous; this profile reads
