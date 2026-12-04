@@ -107,15 +107,19 @@ def main(locations: list[str]) -> None:
     # index): its chunks by their chain of codecs (in encoding order: decoding runs it last to first;
     # a format may code chunks of one array differently) and the stream they are in, and the chunks'
     # bytes where they lie (for a chunk in a stream, in what the stream decodes to)
-    print(duckdb.sql("""
-        select input, path, array_index,
-               coalesce(nullif(array_to_string(json_extract_string(codecs, '$[*].label'), ' | '), ''), 'none')
-                   as chain,
-               decoded_from.transform as in_stream,
-               count(*) as chunks,
-               sum(nbytes)::ubigint as chunk_bytes
-        from chunks group by all order by all
-    """))
+    # (each distinct codecs text is parsed once, as many chunks share it)
+    summary = duckdb.sql("""
+        with chains as (
+            select codecs,
+                   coalesce(nullif(array_to_string(json_extract_string(codecs, '$[*].label'), ' | '), ''), 'none')
+                       as chain
+            from (select distinct codecs from chunks))
+        select input, path, array_index, chain, decoded_from.transform as in_stream,
+               count(*) as chunks, sum(nbytes)::ubigint as chunk_bytes
+        from chunks join chains using (codecs) group by all order by all
+    """)
+    assert summary is not None  # a query, not a statement, gives a relation
+    summary.show(max_width=250, max_col_width=200)
 
     # what a reader of every chunk fetches from each object, against the object's size
     objects = pl.concat(a[1] for a in audits).select("input", "url", "size", "ranges", "covered")

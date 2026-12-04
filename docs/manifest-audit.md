@@ -11,7 +11,7 @@ fetches. This example audits a few inputs with DuckDB and polars, reading no chu
 ## The manifest
 
 `p.manifest()` returns an object that pyarrow (`pa.table`), polars (`pl.DataFrame`) and DuckDB
-read. Its columns, as the example uses them:
+read. Its columns:
 
 - **`path`, `array_index`**: the array: where in the input it is described (the header of an `.npy`
   file, a member's header in an `.npz` archive, a Zarr array's `.zarray`), and, where that
@@ -31,12 +31,19 @@ read. Its columns, as the example uses them:
 - **`parts`**: the chunk's bytes, in order: each a range (`object`, `start`, `length`) of an object
   named by its key, or bytes the manifest holds itself (`data`). A key is none for the input file
   itself; `p.object_source(key)` gives its index in `p.sources`, whose `url` and `size` are the
-  object's (the `url` of a local file as it was given, relative or not).
+  object's. The `url` is a URI reference, its path percent-encoded: for a local file input, its path
+  as it was given, relative or absolute (on Windows, an absolute path is a `file:` URL); for an
+  object of a local store, an absolute `file:` URL.
 - **`decoded_from`**: for a chunk in a stream that is decoded first (a deflated `.npz` member, a
   gzipped FITS file), the stream: its `object`, `start` and `length`, how many of its first bytes
   to `skip`, its `transform`, and the `size` it decodes to, where known. The chunk's `parts` are
   then ranges of what the stream decodes to.
 - **`nbytes`**: the chunk's bytes, its parts' lengths summed.
+- **`unit_parameters`**: parameters a codec takes for each chunk on its own, as a JSON object by
+  the codec's position in `codecs`, or null.
+
+The manifest has a row for each chunk only: an array with no chunks, such as a dataset never
+written, has no row, and an input with none does not appear in the tables.
 
 ## The example
 
@@ -161,15 +168,19 @@ def main(locations: list[str]) -> None:
     # index): its chunks by their chain of codecs (in encoding order: decoding runs it last to first;
     # a format may code chunks of one array differently) and the stream they are in, and the chunks'
     # bytes where they lie (for a chunk in a stream, in what the stream decodes to)
-    print(duckdb.sql("""
-        select input, path, array_index,
-               coalesce(nullif(array_to_string(json_extract_string(codecs, '$[*].label'), ' | '), ''), 'none')
-                   as chain,
-               decoded_from.transform as in_stream,
-               count(*) as chunks,
-               sum(nbytes)::ubigint as chunk_bytes
-        from chunks group by all order by all
-    """))
+    # (each distinct codecs text is parsed once, as many chunks share it)
+    summary = duckdb.sql("""
+        with chains as (
+            select codecs,
+                   coalesce(nullif(array_to_string(json_extract_string(codecs, '$[*].label'), ' | '), ''), 'none')
+                       as chain
+            from (select distinct codecs from chunks))
+        select input, path, array_index, chain, decoded_from.transform as in_stream,
+               count(*) as chunks, sum(nbytes)::ubigint as chunk_bytes
+        from chunks join chains using (codecs) group by all order by all
+    """)
+    assert summary is not None  # a query, not a statement, gives a relation
+    summary.show(max_width=250, max_col_width=200)
 
     # what a reader of every chunk fetches from each object, against the object's size
     objects = pl.concat(a[1] for a in audits).select("input", "url", "size", "ranges", "covered")
