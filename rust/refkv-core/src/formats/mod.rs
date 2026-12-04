@@ -77,7 +77,8 @@ pub const NOT_CHOSEN: &str = "not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer pre
 zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors";
 
 impl StoreFormat {
-    /// The convention the mirror declares.
+    /// The profile's name, which a store run reports as its profile until its parser chooses a
+    /// refinement.
     pub fn profile(self) -> &'static str {
         self.name()
     }
@@ -190,5 +191,20 @@ pub trait AnyStore: Sync {
 impl<P: Store> AnyStore for P {
     fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>> {
         Store::parser(self, ir, objects, keys)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rejection_names_every_key_that_chooses() {
+        for (_, by) in StoreFormat::CHOSEN {
+            match by {
+                ChosenBy::RootKeys(names) => assert!(names.iter().all(|n| NOT_CHOSEN.contains(n))),
+                ChosenBy::Suffix(s) => assert!(NOT_CHOSEN.contains(&format!("ends in {s}"))),
+            }
+        }
     }
 }

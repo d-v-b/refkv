@@ -7,15 +7,17 @@
 //!   from its directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
 //! - `projections.rs`, included by src/project/mod.rs: `pub mod <m>` for every profile with a
 //!   projection module, src/formats/<m>/project.rs, which every profile that a run reads has;
-//! - `formats.rs`, included by src/run/mod.rs: `Format`, one variant per file profile (kind `file` or
-//!   `both`), each with its module's `Profile`, the format (`crate::formats::File`), and its
-//!   projection's `Convention`, refkv's convention of it (`crate::layouts::Convention`), and the
+//! - `formats.rs`, included by src/formats/mod.rs: `Format`, one variant per file profile (kind
+//!   `file` or `both`), each with its module's `Profile`, the format (`crate::formats::File`), and the
 //!   order in which a file's first bytes are tested (the registry's `sniff`, ties by name);
-//! - `store_formats.rs`, included by src/run/store.rs: `StoreFormat`, one variant per profile with a
-//!   `store_run`, each with its module's `Store`, the format (`crate::formats::Store`), and its
-//!   projection's `StoreConvention`, refkv's convention of it (`crate::layouts::Convention`), and
+//! - `store_formats.rs`, included by src/formats/mod.rs: `StoreFormat`, one variant per profile with
+//!   a `store_run`, each with its module's `Store`, the format (`crate::formats::Store`), and
 //!   `StoreFormat::CHOSEN`, the keys that choose a store's format (the registry's
 //!   `store_run.root_keys`), in their precedence order, which the hosts' `choose_profile` reads;
+//! - `conventions.rs`, included by src/layouts/mod.rs: `Format::convention` and
+//!   `StoreFormat::convention`, each format's projection's `Convention` or `StoreConvention`, refkv's
+//!   convention of it (`crate::layouts::Convention`), with the checks that each reads the
+//!   description its parser gives;
 //! - `layouts.rs`, included by src/layouts/mod.rs: `pub mod <m>` for each layout of the registry
 //!   (kind `layout`), from src/formats/<m>/mod.rs, and `BESIDE`, each one's `Layout`
 //!   (`crate::layouts::Beside`), by name;

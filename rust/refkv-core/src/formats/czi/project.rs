@@ -268,7 +268,7 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
     Ok(out)
 }
 
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
+/// The projection of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_project(ir: &Ir, description: &SetDescription, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
     project_set(ir, &crate::project::czi::plan::plan_set(description)?, url)
 }

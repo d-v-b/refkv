@@ -333,16 +333,6 @@ mod tests {
     }
 
     #[test]
-    fn the_rejection_names_every_key_that_chooses() {
-        for (_, by) in crate::run::store::StoreFormat::CHOSEN {
-            match by {
-                crate::run::store::ChosenBy::RootKeys(names) => assert!(names.iter().all(|n| crate::run::store::NOT_CHOSEN.contains(n))),
-                crate::run::store::ChosenBy::Suffix(s) => assert!(crate::run::store::NOT_CHOSEN.contains(&format!("ends in {s}"))),
-            }
-        }
-    }
-
-    #[test]
     fn gives_a_rejection_as_one() {
         assert!(matches!(call("check_store_url", &json!({"url": "ftp://h/"})), Some(Err(Fail::Rejected(_)))));
     }

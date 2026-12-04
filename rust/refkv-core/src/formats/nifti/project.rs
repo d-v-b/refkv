@@ -293,7 +293,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     Ok(out)
 }
 
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store): the output of a
+/// The projection of the profile's store run (`StoreFormat`; crate::formats): the output of a
 /// header-and-image pair (§7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), its
 /// store URL `url`: the single file's, of the image file's voxels, with the header file's URL as its
