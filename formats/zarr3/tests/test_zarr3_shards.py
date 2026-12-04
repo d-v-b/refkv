@@ -128,12 +128,13 @@ FALLBACKS: dict[str, tuple[dict[str, Any], Any]] = {
 @pytest.mark.parametrize("case", FALLBACKS)
 def test_a_sharded_arrays_units_are_its_shards_where_its_inner_chunks_do_not_read(tmp_path, case):
     options, damage = FALLBACKS[case]
+    codecs: dict[str, Any] = {"compressors": None, **options}
     path = tmp_path / "s"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         a = zarr.create_array(zarr.storage.LocalStore(path), shape=(4, 4), chunks=(4, 2), dtype="uint8", fill_value=0,
                               serializer=ShardingCodec(chunk_shape=(2, 2), codecs=[BytesCodec()]),
-                              **{"compressors": None, **options})
+                              **codecs)
         a[...] = np.arange(1, 17, dtype="uint8").reshape(4, 4)
     if damage is not None:
         damage(path)
