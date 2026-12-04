@@ -32,6 +32,7 @@ use crate::infra::text::{is_decimal, latin1};
 use description::{Attributes, Description, Elements, Eot, Nested, PixelData, Span, Structure};
 use elements::*;
 use json::{dictionary_vr, is_integer, is_text, numeric, Pixel, Translator, EOT_TAGS, MAX_TEXT, PADDING};
+use crate::stored_type::{Order, StoredType};
 use serde_json::{json, Value as J};
 use std::collections::{HashMap, HashSet};
 
@@ -275,6 +276,18 @@ pub struct Palette {
     pub tables: [u64; 3],
     /// the red, green and blue tables' elements
     pub els: [El; 3],
+}
+
+/// The stored type of a sample of `bits` bits, Bits Allocated (formats/dicom/stored-arrays.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/stored-arrays.md>): an integer, signed
+/// where Pixel Representation is 1, in the byte order `order` where it has more than 8 bits. None
+/// for a size the profile does not read.
+pub fn sample_type(bits: u64, signed: bool, order: Order) -> Option<StoredType> {
+    match bits {
+        1 | 8 => Some(StoredType::Int { bits, signed, order: None }),
+        16 | 32 => Some(StoredType::Int { bits, signed, order: Some(order) }),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1731,6 +1744,22 @@ impl crate::formats::File for Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sample is an integer of Bits Allocated, signed as Pixel Representation says, with a byte
+    /// order of more than 8 bits.
+    #[test]
+    fn a_sample_is_an_integer_of_bits_allocated() {
+        let int = |bits, signed, order| Some(StoredType::Int { bits, signed, order });
+        assert_eq!(sample_type(1, false, Order::Big), int(1, false, None));
+        assert_eq!(sample_type(8, true, Order::Big), int(8, true, None));
+        assert_eq!(sample_type(16, false, Order::Big), int(16, false, Some(Order::Big)));
+        assert_eq!(sample_type(32, true, Order::Little), int(32, true, Some(Order::Little)));
+    }
+
+    #[test]
+    fn a_sample_of_a_size_the_profile_does_not_read_has_no_type() {
+        assert_eq!([0, 12, 24, 64].map(|bits| sample_type(bits, false, Order::Little)), [None, None, None, None]);
+    }
 
     /// A stream in three ranges reads the same within a range, across them and to its end.
     #[test]

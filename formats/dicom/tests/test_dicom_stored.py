@@ -47,7 +47,7 @@ from pydicom.uid import (
     SecondaryCaptureImageStorage,
 )
 
-from refkv.ir.stored import Each, ElementPlace, StoredArray, Value
+from refkv.ir.stored import Each, ElementPlace, IntType, StoredArray, StoredType, Value
 
 FILES = sorted(p for p in paths.of("dicom").fixtures.glob("*.dcm") if "reject" not in p.name)
 PIXEL_DATA, FRAMES, TRANSFER_SYNTAX = 0x7FE00010, 0x00280008, 0x00020010
@@ -267,23 +267,48 @@ def rle_planes(b: bytes, planes: int, plane: int, size: int) -> np.ndarray:
     return out
 
 
-def decoded(d: Described, a: StoredArray, row: dict, big: bool, within: tuple[int, ...]) -> np.ndarray | None:
-    """A row's unit decoded through the array's chain, as unsigned samples of the array's size in
-    the unit's shape, a frame's axes being `within`; None for `source`, which names no decoding."""
-    assert a.item_bits is not None
+def element_dtype(t: StoredType | None) -> np.dtype:
+    """The NumPy dtype of an element of the stored type `t`, an integer of whole bytes, made from
+    the type alone."""
+    assert isinstance(t, IntType), t
+    assert t.bits % 8 == 0, t
+    order = {"little": "<", "big": ">", None: "|"}[t.order]
+    return np.dtype(f"{order}{'i' if t.signed else 'u'}{t.bits // 8}")
+
+
+def sample_type(im: Image, names: tuple[str, ...]) -> IntType | None:
+    """The stored type of a Pixel Data's samples, by pydicom's reading of its attributes, in a
+    chain of `names`: an integer of Bits Allocated, signed where Pixel Representation is 1, in the
+    transfer syntax's byte order where native and in a codec's, little-endian, otherwise; None for
+    `source`, which names no decoding, and where Pixel Representation is neither 0 nor 1."""
+    representation = im.number("PixelRepresentation")
+    if names == ("source",) or representation not in (0, 1) or im.bits is None:
+        return None
+    order = None if im.bits <= 8 else "big" if im.native and im.syntax == BIG else "little"
+    return IntType(im.bits, representation == 1, order)
+
+
+def decoded(d: Described, a: StoredArray, row: dict, within: tuple[int, ...]) -> np.ndarray | None:
+    """A row's unit decoded through the array's chain, as elements of its stored type in the
+    unit's shape, a frame's axes being `within`; None for `source`, which names no decoding."""
     shape = unit_shape(a)
     (chain,) = (d.stored.chains[c] for c in a.chains)
+    if a.stored_type is None:
+        return None
     b = b"".join(d.objects[None][o:o + n] for o, n in file_parts(d, row))
     names = [c.name for c in chain]
     if names == ["lsb_first"]:
         # each byte's least significant bit first; the bits past the unit's are padding
+        assert a.stored_type == IntType(1, False, None), a.stored_type
         return np.unpackbits(np.frombuffer(b, dtype="u1"), bitorder="little")[:math.prod(shape)].reshape(shape)
-    size = a.item_bits // 8
+    dtype = element_dtype(a.stored_type)
+    size = dtype.itemsize
     if names == []:
-        return np.frombuffer(b[:math.prod(shape) * size], dtype=f"{'>' if big else '<'}u{size}").reshape(shape)
+        return np.frombuffer(b[:math.prod(shape) * size], dtype=dtype).reshape(shape)
     if names == ["dicom_rle"]:
         planes = within[0] if len(within) == 3 else 1
-        return rle_planes(b, planes, math.prod(within) // planes, size).reshape(shape)
+        # the codec's samples, little-endian, as the stored type's integers
+        return rle_planes(b, planes, math.prod(within) // planes, size).view(dtype).reshape(shape)
     if names == ["jpeg"]:
         # the frame's samples as the stream codes them: libjpeg is told the stream's color space
         # is the one it is to give, so it converts nothing
@@ -294,13 +319,13 @@ def decoded(d: Described, a: StoredArray, row: dict, big: bool, within: tuple[in
     elif names == ["jpeg2k"]:
         made = imagecodecs.jpeg2k_decode(b)
     else:
-        assert names == ["source"], names
-        return None
+        raise AssertionError(names)
     assert made.size == math.prod(shape), f"a frame of {made.shape}, not its unit's {shape}"
-    return made.astype(f"<u{size}").reshape(shape)
+    # a decoder's samples, as the stored type's integers of the same bits
+    return made.astype(f"<u{size}").view(dtype).reshape(shape)
 
 
-def stored_frames(im: Image, a: StoredArray) -> np.ndarray | None:
+def stored_frames(im: Image) -> np.ndarray | None:
     """The stored values pydicom reads of the Pixel Data, a frame after another, each in the
     description's layout (pydicom gives a pixel's samples together, whichever way they are
     stored); None where pydicom has no decoder of the transfer syntax."""
@@ -315,11 +340,8 @@ def stored_frames(im: Image, a: StoredArray) -> np.ndarray | None:
     theirs = theirs.reshape((im.count, rows, columns) if s == 1 else (im.count, rows, columns, s))
     if im.planes:
         theirs = theirs.transpose(0, 3, 1, 2)
-    assert a.item_bits is not None
-    # as unsigned samples: a signed sample's bits, unchanged
-    if a.item_bits == 1:
-        return theirs.astype("u1")
-    return np.ascontiguousarray(theirs.astype(theirs.dtype.newbyteorder("<"))).view(f"<u{a.item_bits // 8}")
+    # pydicom's values, of pydicom's dtype: the stored type's decoding must give the same numbers
+    return theirs
 
 
 def check_declarations(d: Described, a: StoredArray, im: Image, said: list[str]) -> None:
@@ -367,9 +389,10 @@ def check_rows(d: Described, k: int, im: Image, units: list[list[Span]], theirs:
         seen["units of several ranges"] += row["element"] is None
         seen["units that are a run's member"] += row["member"] is not None
         seen["units that are a range of an element"] += row["range"] is not None
-        mine = decoded(d, a, row, im.syntax == BIG, im.within or ())
+        mine = decoded(d, a, row, im.within or ())
         if mine is None:
-            seen["units of source, not decoded"] += 1
+            source = any(c.name == "source" for c in d.stored.chains[a.chains[0]])
+            seen["units of source, not decoded" if source else "units of no stored type, not decoded"] += 1
             continue
         if theirs is None:
             seen["units decoded that pydicom has no decoder for"] += 1
@@ -383,7 +406,7 @@ def check_rows(d: Described, k: int, im: Image, units: list[list[Span]], theirs:
             continue
         frames = shape[0] if declared else 1
         region = theirs[u * frames:(u + 1) * frames].reshape(shape)
-        if mine.tobytes() != region.astype(mine.dtype).tobytes():
+        if not np.array_equal(mine, region):
             said.append(f"unit {u} decodes to other values than pydicom reads")
         seen["units decoded to pydicom's values"] += 1
 
@@ -402,8 +425,8 @@ def check_described(d: Described, k: int, im: Image, top: bool, seen: Counter) -
     reason = no_grid(im, top)
     if reason is not None or a.grid is None:
         seen[f"no grid: {reason}"] += 1
-        if reason is None or a.grid is not None or a.chains or d.rows.get(k):
-            said.append(f"a grid, chains or rows for {reason}" if reason else "no grid")
+        if reason is None or a.grid is not None or a.chains or d.rows.get(k) or a.stored_type is not None:
+            said.append(f"a grid, chains, rows or a stored type for {reason}" if reason else "no grid")
         return said
     assert im.shape is not None
     if im.native:
@@ -432,14 +455,20 @@ def check_described(d: Described, k: int, im: Image, top: bool, seen: Counter) -
     want = given.get(names, [{}] * len(chain))
     if values != want or any(len(c.parameters) != len(v) for c, v in zip(chain, values, strict=True)):
         said.append(f"codec parameters {[c.parameters for c in chain]}, not {want}")
+    if a.stored_type != sample_type(im, names):
+        said.append(f"stored type {a.stored_type}, by pydicom's attributes {sample_type(im, names)}")
+        return said
     seen[f"chain {' '.join(names) or 'empty'}"] += 1
+    if isinstance(a.stored_type, IntType):
+        seen["signed samples"] += a.stored_type.signed
+        seen["big-endian samples"] += a.stored_type.order == "big"
     seen["a frames' axis"] += len(im.shape) > len(within)
     seen["a frames' axis of one frame"] += len(im.shape) > len(within) and im.count == 1
     seen["samples a plane each"] += im.planes
     seen["samples of a pixel together"] += im.samples != 1 and not im.planes
     seen["frames one unit together"] += together > 1
     seen["lossless JPEG in the list's jpeg"] += im.syntax in LOSSLESS and names == ("jpeg",)
-    check_rows(d, k, im, units, stored_frames(im, a) if top or readable(im) else None, seen, said)
+    check_rows(d, k, im, units, stored_frames(im) if top or readable(im) else None, seen, said)
     return said
 
 
@@ -501,8 +530,12 @@ def check_palette(d: Described, ks: list[int], ds: Dataset, places: list[Held], 
         if big and size == 1 and ds[0x00281201 + c].VR == "OW":
             # 16-bit words, which Explicit VR Big Endian swaps: the entries are not in order
             seen["no grid: a table's bytes in big-endian words"] += 1
-            if a.grid is not None or a.chains or rows:
-                said.append(f"table {c}: a grid, chains or rows for bytes in big-endian words")
+            if a.grid is not None or a.chains or rows or a.stored_type is not None:
+                said.append(f"table {c}: a grid, chains, rows or a stored type for bytes in big-endian words")
+            continue
+        entry = IntType(8 * size, False, None if size == 1 else "big" if big else "little")
+        if a.stored_type != entry:
+            said.append(f"table {c}: stored type {a.stored_type}, not {entry}")
             continue
         chains = [d.stored.chains[i] for i in a.chains]
         if a.grid is None or (a.grid.axes, a.grid.edge, chains) != ((Each(entries),), "short", [()]):
@@ -514,7 +547,7 @@ def check_palette(d: Described, ks: list[int], ds: Dataset, places: list[Held], 
         if rows[0]["range"] is None:
             said.append(f"table {c}: its element whole, which holds its header too")
         order = ">" if big else "<"
-        mine = np.frombuffer(d.unit(rows[0]), dtype=f"{order}u{size}")
+        mine = np.frombuffer(d.unit(rows[0]), dtype=element_dtype(a.stored_type))
         if mine.tolist() != np.frombuffer(table, dtype=f"{order}u{size}")[:entries].tolist():
             said.append(f"table {c}: other entries than pydicom's")
         seen["lookup tables"] += 1
@@ -653,6 +686,8 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
         "chain jpeg2k": 4,
         "chain dicom_rle": 8,
         "chain source": 5,
+        "signed samples": 6,
+        "big-endian samples": 2,
         "lossless JPEG in the list's jpeg": 4,
         "no grid: JPEG 2000 chroma of half the width": 1,
         "a frames' axis": 42,
@@ -797,6 +832,7 @@ def test_arrays_no_fixture_holds_are_described_as_pydicom_reads_them(tmp_path):
         "chain empty": 25,
         "chain lsb_first": 2,
         "chain jpeg": 1,
+        "big-endian samples": 1,
         "a frames' axis": 8,
         "a frames' axis of one frame": 1,
         "samples a plane each": 1,
@@ -837,7 +873,7 @@ def test_jpeg2k_frames_of_half_width_chroma_have_no_grid():
     path = paths.of("dicom").fixtures / "dicom_j2k_ybr_422.dcm"
     d = described(path)
     (a,) = d.stored.arrays
-    assert (a.shape, a.item_bits, a.grid, a.chains, d.rows) == ((2, 240, 240, 3), 8, None, (), {})
+    assert (a.shape, a.item_bits, a.grid, a.chains, d.rows, a.stored_type) == ((2, 240, 240, 3), 8, None, (), {}, None)
     ds = pydicom.dcmread(path)
     assert ds.PhotometricInterpretation == "YBR_FULL_422"
     frame = b"".join(next(generate_fragmented_frames(ds.PixelData, number_of_frames=2)))
@@ -875,7 +911,7 @@ def test_htj2k_frames_are_in_a_source_chain():
     (chain,) = (d.stored.chains[c] for c in a.chains)
     assert [(c.name, c.parameters) for c in chain] == [
         ("source", {"format": Value("dicom"), "id": Value("1.2.840.10008.1.2.4.201")})]
-    assert (a.shape, a.item_bits, len(d.rows[0])) == ((2, 12, 10), 16, 2)
+    assert (a.shape, a.item_bits, len(d.rows[0]), a.stored_type) == ((2, 12, 10), 16, 2, None)
     # the frames are HTJ2K streams, which imagecodecs' HTJ2K decoder reads at the unit's shape
     assert [imagecodecs.htj2k_decode(d.unit(r)).shape for r in d.rows[0]] == [(12, 10), (12, 10)]
 
@@ -964,3 +1000,18 @@ def test_lookup_tables_of_bytes_in_big_endian_words_have_no_grid(tmp_path):
                      for vr in ("OW", "OB"))
     assert saw([words])["no grid: a table's bytes in big-endian words"] == 3
     assert saw([octets])["lookup tables"] == 3
+
+
+def test_an_items_samples_are_typed_by_its_pixel_representation(tmp_path):
+    """An item's samples are signed where its own Pixel Representation is 1, and have no stored
+    type, though they have a grid, where it is absent or neither 0 nor 1."""
+    signed, absent, other = filled(image(2, 2, bits=16)), filled(image(2, 2)), filled(image(2, 2))
+    signed.PixelRepresentation = 1
+    del absent.PixelRepresentation
+    other.PixelRepresentation = 2
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate((signed, absent, other))]
+    seen = saw(files)
+    assert (seen["signed samples"], seen["units of no stored type, not decoded"]) == (1, 2)
+    types = [described(p).stored.arrays[0].stored_type for p in files]
+    assert types == [IntType(16, True, "little"), None, None]
+
