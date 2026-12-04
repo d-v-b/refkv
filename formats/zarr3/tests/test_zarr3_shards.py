@@ -17,6 +17,7 @@ import zarr.storage
 from zarr.codecs import BytesCodec, GzipCodec, ShardingCodec, TransposeCodec, ZstdCodec
 
 import refkv.zarr
+import refkv.zarrify
 from refkv.build import Written, read, seal, stored_array
 from refkv.ir.stored import Each
 from refkv.ir.stored import Value as ParamValue
@@ -144,3 +145,22 @@ def test_a_sharded_arrays_units_are_its_shards_where_its_inner_chunks_do_not_rea
         assert source_ids(parsed, 0)[0] == ParamValue("sharding_indexed")
         assert len(parsed.ir.units(0)) == shards == 2
         assert all(u.ranges is not None and u.ranges[0][1] == 0 for u in parsed.ir.units(0))
+
+
+@pytest.mark.parametrize("zipped", [False, True], ids=["listed", "zipped"])
+def test_zarrify_reads_no_shard_index(tmp_path, zipped):
+    """`zarrify` asks for no stored arrays in full: its output does not depend on a shard's bytes,
+    so it reads none, where `read` reads each shard's index."""
+    path = tmp_path / ("s.zip" if zipped else "s")
+    write(path, zipped, **CASES["regular"])
+    info: Any = refkv.zarrify.zarrify(str(path)).info
+    with read(path) as parsed:
+        (a,) = parsed.ir.stored_arrays().arrays
+        assert a.grid is not None
+        assert a.grid.axes == (Each(2), Each(2))
+    if zipped:
+        # the tail, the central directory, the local headers and the documents: no round of indexes
+        assert info["planner"]["batches"] == 4
+    else:
+        # the root's zarr.json alone, where `read` also reads the two shards' indexes
+        assert info["reads"]["objects"] == 1

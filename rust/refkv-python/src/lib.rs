@@ -635,6 +635,11 @@ impl PyRun {
         self.get()?.defer_projection();
         Ok(())
     }
+    /// Asks for the stored arrays described in full, before the first poll (`Run::describe`):
+    /// the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
+    }
     /// Asks for the built-in projection's reads (`Run::begin_projection`).
     fn begin_projection(&mut self) -> PyResult<()> {
         self.get()?.begin_projection().map_err(refused)
@@ -780,6 +785,11 @@ impl PyStoreRun {
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
     /// projection records as its convention says, and `folders`, its empty `d/` keys
     /// (`Store.folders`), which a SAFE directory's parser reads as directories.
+    /// Asks for the stored arrays described in full, before the first poll
+    /// (`StoreRun::describe`): the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
+    }
     #[pyo3(signature = (keys, folders=Vec::new()))]
     fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> PyResult<()> {
         self.get()?.ignore(keys, folders).map_err(refused)

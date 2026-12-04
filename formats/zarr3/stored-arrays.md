@@ -40,16 +40,18 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   where it has one: `crc32c`, `vlen-utf8`, and `sharding_indexed`, whose units are its shards
   where they are not its inner chunks (below). An array of no `item_bits` has a grid only where
   its chain begins with `source`.
-- **Inner chunks.** An array whose one codec is `sharding_indexed` (no transpose before it, no
-  codec after it), of a configuration read below, has as its units its inner chunks, where every
-  shard's index reads. Its grid's axes are each `Each` of the codec's `chunk_shape`; its storage
+- **Inner chunks.** Where the run is asked for its stored arrays in full
+  ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir), **In full**), an array whose one
+  codec is `sharding_indexed` (no transpose before it, no codec after it), of a configuration read
+  below, has as its units its inner chunks, where every shard's index reads. Otherwise its units
+  are its shards. Its grid's axes are each `Each` of the codec's `chunk_shape`; its storage
   order is the one the inner codecs' leading transposes give, as the document's give it above; its
   chain is the inner codecs after those transposes, as above; and its fill value is as above. A
   unit is an inner chunk a shard holds within the array: listed, its row's `ranges` that range of
   the shard's object; zipped, its row's `range` of the shard entry's `data` element.
   - **The configurations read**: every axis of the grid `Each` of a size its `chunk_shape`
     divides; `index_codecs` `bytes` with an `endian`, then perhaps `crc32c` (of no configuration
-    or an empty one); `index_location` absent, `end` or `start`; an index of at most 2^26 bytes;
+    or an empty one); `index_location` absent, `end` or `start`; an index of at most 2^24 bytes;
     and inner `codecs` a nonempty list of codecs each named, whose chain begins with `source`
     where the array has no `item_bits`. zarr-python reads a transpose before `sharding_indexed`
     differently from how it writes one, so the units of such an array stay its shards.
@@ -63,8 +65,8 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
     not read.
   - **The units stay the shards** for an array with a shard whose index does not read, or,
     zipped, that the zip file compresses (which then has no grid, below), and for one whose
-    shards' indexes would take the store's past 2^26 bytes together, the arrays counted in path
-    order.
+    shards' indexes would take the store's past 2^24 bytes together (about a million inner
+    chunks), the arrays counted in path order.
 - **The fill value.** The grid is sparse: a store may leave a chunk out. Its fill is `given`, a
   value, the bytes of the document's `fill_value` for a core data type: a boolean; an integer in
   the type's range; a float as a number (rounded to the type, never past its largest), `NaN`,

@@ -278,6 +278,9 @@ pub struct Zarr3Store {
     got: HashMap<usize, Vec<u8>>,
     /// the recorded ignored keys (`StoreParser::ignored`)
     ignored: Vec<String>,
+    /// whether the caller wants the stored arrays described in full (`StoreParser::describe_in_full`),
+    /// which reads the shards' indexes
+    described: bool,
     /// whether the shards' indexes were asked for, and those read, by object and offset
     indexed: bool,
     indexes: HashMap<(usize, u64), Vec<u8>>,
@@ -308,7 +311,7 @@ impl Zarr3Store {
                 None => docs.push((p.clone(), k)),
             }
         }
-        Ok(Zarr3Store { ir, objects, keys: keys.to_vec(), cands, docs, unread: unread_, asked: false, got: HashMap::new(), ignored: Vec::new(), indexed: false, indexes: HashMap::new() })
+        Ok(Zarr3Store { ir, objects, keys: keys.to_vec(), cands, docs, unread: unread_, asked: false, got: HashMap::new(), ignored: Vec::new(), described: false, indexed: false, indexes: HashMap::new() })
     }
 }
 
@@ -319,7 +322,7 @@ impl StoreParser for Zarr3Store {
             // every candidate's document, which the listing names, in one batch
             return Ok(StoreStep::Read(self.docs.iter().map(|&(_, k)| (k, 0, self.keys[k].1)).collect()));
         }
-        if !self.indexed {
+        if self.described && !self.indexed {
             self.indexed = true;
             // then the index of each shard of an array whose units may be its inner chunks, in one batch
             let layouts = layouts(&self.cands, &self.documents()?);
@@ -344,13 +347,17 @@ impl StoreParser for Zarr3Store {
         self.ignored = keys.to_vec();
     }
 
+    fn describe_in_full(&mut self) {
+        self.described = true;
+    }
+
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         let docs = self.documents()?;
         let held = held(&self.cands, &docs);
         let documents: Vec<String> = held.keys().map(|p| doc_key(p)).collect();
         let candidates = candidates_described(&self.cands, &docs)?;
         let mut layouts = layouts(&self.cands, &docs);
-        let Zarr3Store { mut ir, objects, keys, docs: read, ignored, indexes, .. } = *self;
+        let Zarr3Store { mut ir, objects, keys, docs: read, ignored, indexes, described, .. } = *self;
         // the recorded ignored keys, when there are any
         let ignored = (!ignored.is_empty()).then_some(ignored);
         let description = Description {
@@ -371,12 +378,15 @@ impl StoreParser for Zarr3Store {
             let (p, c) = unit_of(&layouts, key)?;
             Some((p.to_string(), c, Row { ranges: Some(vec![(Some(key.clone()), 0, *n)]), ..Row::default() }))
         }).collect();
-        // a sharded array's inner chunks, each a range of its shard, where every shard's index reads
-        let (reads, shards) = shard_reads(&layouts, keys.iter().map(|(k, n)| (k.as_str(), *n, true)));
-        let at: HashMap<&str, usize> = keys.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
-        let index = |r: &ShardAt| at.get(r.key.as_str()).and_then(|i| indexes.get(&(*i, r.at))).map(Vec::as_slice);
-        let row = |r: &ShardAt, o: u64, n: u64| Row { ranges: Some(vec![(Some(r.key.clone()), o, n)]), ..Row::default() };
-        inner_units(&mut layouts, shards, &reads, index, row, &mut units);
+        // described in full, a sharded array's inner chunks, each a range of its shard, where every
+        // shard's index reads
+        if described {
+            let (reads, shards) = shard_reads(&layouts, keys.iter().map(|(k, n)| (k.as_str(), *n, true)));
+            let at: HashMap<&str, usize> = keys.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
+            let index = |r: &ShardAt| at.get(r.key.as_str()).and_then(|i| indexes.get(&(*i, r.at))).map(Vec::as_slice);
+            let row = |r: &ShardAt, o: u64, n: u64| Row { ranges: Some(vec![(Some(r.key.clone()), o, n)]), ..Row::default() };
+            inner_units(&mut layouts, shards, &reads, index, row, &mut units);
+        }
         describe(&mut ir, &layouts, &element, &element, units)?;
         Ok((ir, Box::new(description)))
     }
@@ -422,6 +432,9 @@ pub struct Zarr3Zip {
     docs: HashMap<String, crate::error::Res<Vec<u8>>>,
     /// the entries of the candidates' documents read, and whether each is deflated
     reading: Vec<(String, usize, bool)>,
+    /// whether the caller wants the stored arrays described in full (`Parser::describe_in_full`), which
+    /// reads the shards' indexes
+    described: bool,
 }
 
 /// Whether a relative key is one spec/zarrify.md §1.4
@@ -435,7 +448,7 @@ impl Zarr3Zip {
         Zarr3Zip {
             size, phase: Phase::Tail, begun: false, end: zip::End::default(), entries: Vec::new(), raw: HashMap::new(),
             asked: Vec::new(), asking: HashSet::new(), got: HashMap::new(), objects: BTreeMap::new(), ignored: Vec::new(), superseded: 0,
-            cands: Vec::new(), docs: HashMap::new(), reading: Vec::new(),
+            cands: Vec::new(), docs: HashMap::new(), reading: Vec::new(), described: false,
         }
     }
 
@@ -611,6 +624,10 @@ impl Zarr3Zip {
     /// Asks for the index of each shard of an array whose units may be its inner chunks, stored
     /// (method 0): the end or start of its entry's data.
     fn indexes_step(&mut self) {
+        if !self.described {
+            self.phase = Phase::Done;
+            return;
+        }
         let layouts = layouts(&self.cands, &self.docs);
         let objects = self.objects.iter().map(|(k, &i)| (k.as_str(), self.entries[i].us, self.entries[i].method == 0));
         let (reads, _) = shard_reads(&layouts, objects);
@@ -698,16 +715,18 @@ impl Zarr3Zip {
             }
         }
         units.retain(|(p, _, _)| !deflated.contains(p));
-        // a sharded array's inner chunks, each a range of its shard's data, where every shard's
-        // index reads
-        let objects = self.objects.iter().map(|(k, &i)| (k.as_str(), self.entries[i].us, self.entries[i].method == 0));
-        let (reads, shards) = shard_reads(&layouts, objects);
-        let index = |r: &ShardAt| {
-            let e = &self.entries[*self.objects.get(&r.key)?];
-            self.got.get(&(e.ds.checked_add(r.at)?, r.len)).map(Vec::as_slice)
-        };
-        let row = |r: &ShardAt, o: u64, n: u64| Row { element: entries.get(r.key.as_str()).and_then(|x| x.1), range: Some((o, n)), ..Row::default() };
-        inner_units(&mut layouts, shards, &reads, index, row, &mut units);
+        // described in full, a sharded array's inner chunks, each a range of its shard's data,
+        // where every shard's index reads
+        if self.described {
+            let objects = self.objects.iter().map(|(k, &i)| (k.as_str(), self.entries[i].us, self.entries[i].method == 0));
+            let (reads, shards) = shard_reads(&layouts, objects);
+            let index = |r: &ShardAt| {
+                let e = &self.entries[*self.objects.get(&r.key)?];
+                self.got.get(&(e.ds.checked_add(r.at)?, r.len)).map(Vec::as_slice)
+            };
+            let row = |r: &ShardAt, o: u64, n: u64| Row { element: entries.get(r.key.as_str()).and_then(|x| x.1), range: Some((o, n)), ..Row::default() };
+            inner_units(&mut layouts, shards, &reads, index, row, &mut units);
+        }
         let element: HashMap<String, u32> = layouts.keys().filter_map(|p| Some((p.clone(), entries.get(doc_key(p).as_str())?.0))).collect();
         let document: HashMap<String, u32> = layouts.keys().filter_map(|p| Some((p.clone(), entries.get(doc_key(p).as_str())?.1?))).collect();
         describe(&mut ir, &layouts, &element, &document, units)?;
@@ -753,7 +772,24 @@ impl Zarr3Zip {
     }
 }
 
-crate::parser!(Zarr3Zip, Description);
+impl crate::Parser for Zarr3Zip {
+    type Description = Description;
+    fn new(size: u64) -> Self {
+        Zarr3Zip::new(size)
+    }
+    fn step(&mut self) -> Res<Step> {
+        Zarr3Zip::step(self)
+    }
+    fn feed(&mut self, offset: u64, data: Vec<u8>) {
+        Zarr3Zip::feed(self, offset, data)
+    }
+    fn finish(self) -> Res<crate::parsed::Parsed<Description>> {
+        Zarr3Zip::finish(self)
+    }
+    fn describe_in_full(&mut self) {
+        self.described = true;
+    }
+}
 
 /// Whether a file's first bytes are the zip form's signature (formats/zarr3/spec.md
 /// §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#71-choosing-the-profile>):

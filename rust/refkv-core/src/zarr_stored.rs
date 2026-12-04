@@ -94,8 +94,9 @@ pub struct Layout {
     pub inner: Option<Inner>,
 }
 
-/// The most bytes of shard indexes a store's parse reads, together, and so of one shard's.
-pub const MAX_SHARD_INDEXES: u64 = 1 << 26;
+/// The most bytes of shard indexes a store's parse reads, together, and so of one shard's: about a
+/// million inner chunks, each of which the chunk map holds a row of.
+pub const MAX_SHARD_INDEXES: u64 = 1 << 24;
 
 /// A `sharding_indexed` codec's index, as the parser reads it (formats/zarr3/stored-arrays.md):
 /// one entry per inner chunk of the shard, in C order over the document's axes, each the chunk's
