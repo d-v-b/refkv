@@ -33,8 +33,8 @@ read. Its columns:
   itself; `p.object_source(key)` gives its index in `p.sources`, whose `url` and `size` are the
   object's. Unless `read` is given a `url` naming the input (and a store's objects under it), the
   `url` is a URI reference, its path percent-encoded: for a local file input, its path as given,
-  relative or absolute, written as a reference (on Windows, an absolute path is a `file:` URL); for
-  an object of a local store, an absolute `file:` URL.
+  relative or absolute, written as a reference (on Windows, an absolute path is a `file:` URL), and
+  so too for a file read beside it; for an object of a local store, an absolute `file:` URL.
 - **`decoded_from`**: for a chunk in a stream that is decoded first (a deflated `.npz` member, a
   gzipped FITS file), the stream: its `object`, `start` and `length`, how many of its first bytes
   to `skip`, its `transform`, and the `size` it decodes to, where known. The chunk's `parts` are
@@ -168,8 +168,8 @@ def main(locations: list[str]) -> None:
     # how each array is stored (an array is its path and, where the path describes several, its
     # index): its chunks by their chain of codecs (in encoding order: decoding runs it last to first;
     # a format may code chunks of one array differently) and the stream they are in, and the chunks'
-    # bytes where they lie (for a chunk in a stream, in what the stream decodes to)
-    # (each distinct codecs text is parsed once, as many chunks share it)
+    # bytes where they lie (for a chunk in a stream, in what the stream decodes to); each distinct
+    # codecs text is parsed once, as many chunks share it
     summary = duckdb.sql("""
         with chains as (
             select codecs,
@@ -181,11 +181,11 @@ def main(locations: list[str]) -> None:
         from chunks join chains using (codecs) group by all order by all
     """)
     assert summary is not None  # a query, not a statement, gives a relation
-    summary.show(max_width=250, max_col_width=200, max_rows=10_000)
 
     # what a reader of every chunk fetches from each object, against the object's size
     objects = pl.concat(a[1] for a in audits).select("input", "url", "size", "ranges", "covered")
-    with pl.Config(fmt_str_lengths=200, tbl_width_chars=250, tbl_rows=-1):
+    with pl.Config(fmt_str_lengths=200, tbl_width_chars=250, tbl_rows=-1):  # every row, values whole
+        print(summary.pl())
         print(objects)
     print(f"{chunks.num_rows} chunks, {objects.get_column('ranges').sum()} ranges from {objects.height} objects")
 
