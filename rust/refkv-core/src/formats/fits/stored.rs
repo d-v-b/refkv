@@ -11,7 +11,7 @@
 use crate::error::Error;
 
 use super::description::{Descriptor, Hdu, Kind, Table};
-use super::{ascii_row_type, card, column_type, image_type, parse_card, parse_cards, row_type, str_of, tile_at, Card, Value, CARD};
+use super::{ascii_row_type, card, column_type, image_type, parse_card, parse_cards, row_type, shaped_row, str_of, tile_at, Card, Value, CARD};
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res};
@@ -308,7 +308,7 @@ pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Cha
             let raw = ir.value_bytes(key).ok_or_else(|| Error::internal("a header is not held"))?;
             let cards = parse_cards(raw, h.cards.min(raw.len() / CARD));
             let ascii = h.hdu_type == "table";
-            let row = if ascii { ascii_row_type(&cards, &t.tform, t.row_bytes) } else { row_type(&cards, &t.tform, t.row_bytes).ok().map(|r| r.of) };
+            let row = if ascii { ascii_row_type(&cards, &t.tform, t.row_bytes) } else { row_type(&cards, &t.tform, t.row_bytes).ok().map(|r| shaped_row(&cards, &t.tform, r)) };
             b.rows(key, 0, t, h.elements.rows, ascii || fields_fill_rows(t), row.unwrap_or(StoredType::Bytes { size: t.row_bytes }))?;
             b.whole(key, 1, vec![heap], Some(8), Some(HEAP), h.elements.heap.filter(|_| heap > 0).map(|e| (e, None)))?;
             continue;
@@ -320,7 +320,7 @@ pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Cha
         let fields = fields_fill_rows(t);
         let cards = parse_cards(raw, records);
         b.tiled(ir, h, key, (&cards, raw, records), fields)?;
-        let row = row_type(&cards, &t.tform, t.row_bytes).map_or(StoredType::Bytes { size: t.row_bytes }, |r| r.of);
+        let row = row_type(&cards, &t.tform, t.row_bytes).map_or(StoredType::Bytes { size: t.row_bytes }, |r| shaped_row(&cards, &t.tform, r));
         b.rows(key, 1, t, h.elements.table, fields, row)?;
         let node = ir.parent[key as usize];
         let at = h.data_offset + t.bytes() + t.gap;

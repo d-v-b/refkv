@@ -703,26 +703,18 @@ def astropy_dtype(hdus: Astropy, tables: Astropy, i: int) -> np.dtype | None:
     return data.dtype
 
 
-@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
-@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
-def test_fits_stored_types_are_astropys(path):
-    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
-    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
-    astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
-    binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
-    standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
-    astropy decompresses, or a quantized image's 4-byte integers, which it decodes before it
-    dequantizes them, big-endian as the codecs' entries make them; a heap's, bytes. An array a
-    reader cannot decode has none."""
+def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
+    """Each array of the FITS file at `path` against astropy ([`test_fits_stored_types_are_astropys`]
+    says how): the arrays compared, and those astropy reads no data of, by key and index."""
     with build_read(path) as parsed:
         stored = parsed.ir.stored_arrays()
         keyed = [(a, parsed.ir.path(a.element) or "") for a in stored.arrays]
     unscaled = {"do_not_scale_image_data": True}
+    typed, skipped = 0, set()
     with (contextlib.ExitStack() as stack, warnings.catch_warnings()):
         warnings.simplefilter("ignore")
         tables: Astropy = stack.enter_context(fits.open(path, disable_image_compression=True, **unscaled))
         images: Astropy = stack.enter_context(fits.open(path, **unscaled))
-        typed = 0
         for a, key in keyed:
             at = f"{path.name}: {key}[{a.index}]"
             first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
@@ -738,15 +730,110 @@ def test_fits_stored_types_are_astropys(path):
                 continue
             want = astropy_dtype(images if tiled and a.index == 0 else tables, tables, i)
             if want is None:
+                skipped.add((key, a.index))
                 continue
             assert got == want, at
             typed += 1
-    assert typed > 0 or path.name in NO_ARRAYS_ASTROPY_READS
+    return typed, skipped
 
 
-# the fixtures of which astropy reads no array the IR types: their one table's two columns of one
-# name (the IR's rows are bytes) or columns of no TTYPEn (the IR names them `col<n>`), which
-# astropy refuses; and rows that are not their fields' bytes, which the IR gives no grid
-NO_ARRAYS_ASTROPY_READS = {
-    "fits_bintable_same_name.fits", "fits_bintable_unnamed.fits", "fits_bintable_short_form.fits",
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
+def test_fits_stored_types_are_astropys(path):
+    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
+    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
+    astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
+    binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
+    standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
+    astropy decompresses, or a quantized image's 4-byte integers, which it decodes before it
+    dequantizes them, big-endian as the codecs' entries make them (astropy decompresses to the
+    machine's order; formats/fits/tests/test_fits_stored.py decodes each tile through its chain,
+    big-endian, against astropy's values); a heap's, bytes. An array a reader cannot decode has
+    none. The arrays astropy does not read are listed, and so are the fixtures of which it reads
+    none."""
+    typed, skipped = against_astropy(path)
+    assert skipped == ASTROPY_DOES_NOT_READ.get(path.name, set())
+    assert typed > 0 or path.name in NO_ARRAY_COMPARED
+
+
+# the arrays the IR types of which astropy reads no data, by fixture: a table's two columns of one
+# name (the IR's rows are bytes) or columns of no TTYPEn (the IR names them `col<n>`), which astropy
+# refuses; and tile-compressed images astropy does not open, a tile's row missing or no ZTILEn
+ASTROPY_DOES_NOT_READ = {
+    "fits_bintable_same_name.fits": {("hdus/1/header", 0)},
+    "fits_bintable_unnamed.fits": {("hdus/1/header", 0)},
+    "fits_comp_hand_absent_tile.fits": {("hdus/1/header", 0)},
+    "fits_comp_hand_no_ztile.fits": {("hdus/1/header", 0)},
 }
+# the fixtures of which no array is compared: those above whose one array astropy does not read,
+# and rows that are not their fields' bytes, which the IR gives no grid
+NO_ARRAY_COMPARED = {"fits_bintable_same_name.fits", "fits_bintable_unnamed.fits", "fits_bintable_short_form.fits"}
+
+
+def test_fits_stored_types_of_files_no_fixture_holds_are_astropys(tmp_path):
+    """The FITS goal test on files no fixture holds: a binary table whose TDIMn shape a column of
+    numbers, of characters (each string the first axis's width) and of logicals, and an ASCII table
+    of every column form; and a logical's stored type is an enumeration of `T` and `F`."""
+    strings = np.array([[b"ab", b"cdefg", b"", b"x"]] * 2, dtype="S5")
+    columns = [
+        fits.Column(name="strs", format="20A", dim="(5,4)", array=strings),
+        fits.Column(name="mat", format="6E", dim="(2,3)", array=np.arange(12, dtype=">f4").reshape(2, 3, 2)),
+        fits.Column(name="flags", format="4L", dim="(2,2)", array=np.array([[[True, False], [False, True]]] * 2)),
+        fits.Column(name="one", format="L", array=np.array([True, False])),
+    ]
+    binary = tmp_path / "tdim.fits"
+    fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(columns)]).writeto(binary)
+    ascii_columns = [
+        fits.Column(name="i", format="I6", array=np.array([1, 2])),
+        fits.Column(name="f", format="F8.3", array=np.array([1.5, 2.5])),
+        fits.Column(name="e", format="E12.4", array=np.array([1e5, 2e-5])),
+        fits.Column(name="d", format="D14.6", array=np.array([1e10, 2e-10])),
+        fits.Column(name="a", format="A5", array=np.array([b"ab", b"cdefg"])),
+    ]
+    text = tmp_path / "ascii.fits"
+    fits.HDUList([fits.PrimaryHDU(), fits.TableHDU.from_columns(ascii_columns)]).writeto(text)
+    for path in (binary, text):
+        typed, skipped = against_astropy(path)
+        assert (typed, skipped) == (1, set()), path.name
+    with build_read(binary) as parsed:
+        row = parsed.ir.stored_arrays().arrays[0].stored_type
+    assert isinstance(row, StructType)
+    logical = EnumType((EnumMember("true", ord("T")), EnumMember("false", ord("F"))), IntType(8, False, None))
+    assert row.members[3].type == logical
+    assert row.members[2].type == ArrayType((2, 2), logical)
+
+
+def tiled(tmp_path: Path, name: str, data: np.ndarray, kind: str, **cards: object) -> StoredArray:
+    """The description of a tile-compressed image of `data` in `kind`, written by astropy, with the
+    `cards` set in its table's header."""
+    path = tmp_path / name
+    image = fits.CompImageHDU(data, compression_type=kind, quantize_level=0.0 if data.dtype.kind == "f" else 16.0)
+    fits.HDUList([fits.PrimaryHDU(), image]).writeto(path)
+    with fits.open(path, mode="update", disable_image_compression=True) as f:
+        table: Astropy = f[1]
+        for k, v in cards.items():
+            table.header[k] = v
+    with build_read(path) as parsed:
+        return next(a for a in parsed.ir.stored_arrays().arrays if a.index == 0 and a.shape == data.shape)
+
+
+def test_a_tile_compressed_image_s_own_codec_gives_no_stored_type(tmp_path):
+    """A RICE_1 image whose BYTEPIX is not its elements' bytes has the codec `source` as its first
+    chain, which gives no byte order: the image has no stored type."""
+    data = (np.arange(64, dtype=np.int16) * 7).reshape(8, 8)
+    plain = tiled(tmp_path, "rice.fits", data, "RICE_1")
+    assert plain.stored_type == IntType(16, True, "big")
+    d = tiled(tmp_path, "bytepix.fits", data, "RICE_1", ZVAL2=4)
+    assert d.grid is not None
+    assert d.stored_type is None
+
+
+def test_an_image_readers_do_not_agree_on_has_no_stored_type(tmp_path):
+    """A float image that is not quantized, whose header has a ZSCALE card, is one readers do not
+    agree on: it has no grid, and no stored type."""
+    data = np.linspace(0, 1, 64, dtype=np.float32).reshape(8, 8)
+    plain = tiled(tmp_path, "gzip.fits", data, "GZIP_1")
+    assert plain.stored_type == FloatType("binary32", "big")
+    d = tiled(tmp_path, "zscale.fits", data, "GZIP_1", ZSCALE=2.0)
+    assert d.grid is None
+    assert d.stored_type is None

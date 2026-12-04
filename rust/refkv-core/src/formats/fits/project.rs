@@ -161,7 +161,8 @@ fn leaves(t: &StoredType) -> u64 {
 /// A column's field, from its stored type ([`row_type`]): its Zarr data type and fill value. A
 /// number is the convention's data type (`data_type::of`), its zero `0`, `0.0` for a float and
 /// `[0.0, 0.0]` for a complex number; a string `null_terminated_bytes` of its width, its zero
-/// `""`; a struct (a descriptor) the struct of its members; and an array of one value that value's
+/// `""`; an enumeration (a logical) its integer's; a struct (a descriptor) the struct of its
+/// members; and an array of one value that value's
 /// field, of more a nested struct of the fields `0`, `1`, ..., since a field of Zarr's `struct` has
 /// no shape. None for a type a column does not have.
 fn field(t: &StoredType) -> Option<(J, J)> {
@@ -170,6 +171,7 @@ fn field(t: &StoredType) -> Option<(J, J)> {
         StoredType::Int { .. } => Some((zarr()?, json!(0))),
         StoredType::Float { .. } => Some((zarr()?, json!(0.0))),
         StoredType::Logical { logical: Logical::Complex, .. } => Some((zarr()?, json!([0.0, 0.0]))),
+        StoredType::Logical { logical: Logical::Enum { .. }, storage } => field(storage),
         StoredType::Logical { logical: Logical::String { .. }, storage } => match **storage {
             StoredType::Bytes { size } => Some((json!({"name": "null_terminated_bytes", "configuration": {"length_bytes": size}}), json!(""))),
             _ => None,
@@ -740,25 +742,11 @@ mod tests {
         assert_eq!(numbers.fill_value["col4"], json!([0.0, 0.0]));
     }
 
-    #[test]
-    fn a_table_with_an_unknown_form_stays_bytes() {
-        assert_eq!(presented(&[], &["3Z"], 3), Err("form"));
-    }
-
+    /// The row type's reason is the rows' (its cases are `row_type`'s tests).
     #[test]
     fn a_table_with_two_columns_of_one_name_stays_bytes() {
         let raw = records(&["TTYPE1  = 'a       '", "TTYPE2  = 'a       '"]);
         assert_eq!(presented(&parse_cards(&raw, 2), &["J", "J"], 8), Err("names"));
-    }
-
-    #[test]
-    fn a_table_without_a_field_stays_bytes() {
-        assert_eq!(presented(&[], &["0J"], 0), Err("empty"));
-    }
-
-    #[test]
-    fn a_table_whose_fields_do_not_tile_its_row_stays_bytes() {
-        assert_eq!(presented(&[], &["J"], 8), Err("width"));
     }
 
     #[test]
@@ -773,12 +761,13 @@ mod tests {
         assert_eq!(presented(&[], &["2000000A"], 2000000), Err("row_size"));
     }
 
-    /// An image's data type is its BITPIX's, as the profile's table of BITPIX gives it.
+    /// An image's data type is its BITPIX's (§3.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>).
     #[test]
     fn an_image_s_data_type_is_its_bitpix_s() {
-        let table = rules::of(PROFILE).table("data_types");
-        for bitpix in [8, 16, 32, 64, -32, -64] {
-            assert_eq!(json!(data_type(bitpix)), table[bitpix.to_string()]["dtype"], "{bitpix}");
+        let cases = [(8, "uint8"), (16, "int16"), (32, "int32"), (64, "int64"), (-32, "float32"), (-64, "float64")];
+        for (bitpix, want) in cases {
+            assert_eq!(data_type(bitpix), want, "{bitpix}");
         }
     }
 
