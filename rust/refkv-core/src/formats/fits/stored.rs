@@ -100,7 +100,8 @@ fn number_place<'a>(header: u32, raw: &'a [u8], count: usize, keyword: &str) -> 
 /// physical values other than those it stores (FITS Standard 4.0 section 4.4.2.5: `BZERO +
 /// BSCALE × stored`), each given as the place of its number, and absent where the header has no
 /// such card. To the integers of the other signedness where the numbers are the standard's
-/// convention for them (section 5.2.5), exactly, as astropy reads them: `BSCALE` absent or 1, and
+/// convention for them (section 5.2.5), exactly (as astropy reads them, but for a card binary64
+/// does not hold, which astropy rounds to it first): `BSCALE` absent or 1, and
 /// `BZERO` 2^(n-1) on an image of 16, 32 or 64 bits, or -128 on one of 8; to binary64 otherwise,
 /// big-endian as FITS stores its numbers. None where the numbers are exactly 1 and 0, or a card
 /// is no number or one the entry does not read.

@@ -1953,7 +1953,7 @@ fn check_chains(ctx: &Ctx, chains: &[Chain]) -> Res<()> {
                 let slope_one = integer_parameter(ctx.ir, codec, "slope").is_none_or(|s| s == Some(1));
                 let whole = integer_parameter(ctx.ir, codec, "intercept").is_none_or(|i| i.is_some());
                 if !slope_one || !whole {
-                    return Err(Error::internal(format!("chain {k}'s codec {} makes integers, and its slope is not 1 or its intercept no integer", codec.name)));
+                    return Err(Error::internal(format!("chain {k}'s codec {} makes integers, and its slope is not 1 or its intercept no integer of at most 128 bits", codec.name)));
                 }
             }
         }
@@ -3582,7 +3582,7 @@ mod tests {
     fn refuses_an_integer_output_of_a_slope_other_than_1_or_an_intercept_no_integer() {
         for (name, v) in [("slope", json!(2)), ("intercept", json!(0.5))] {
             let s = scale(int_out(8, true, None), &[(name, Param::Value(v))]);
-            assert!(refusal(scaled(vec![vec![s]], SIGNED_BYTE)).contains("makes integers, and its slope is not 1 or its intercept no integer"), "{name}");
+            assert!(refusal(scaled(vec![vec![s]], SIGNED_BYTE)).contains("makes integers, and its slope is not 1 or its intercept no integer of at most 128 bits"), "{name}");
         }
     }
 
