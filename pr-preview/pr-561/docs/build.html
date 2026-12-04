@@ -197,6 +197,7 @@
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -529,7 +530,8 @@ it, and its bytes as ranges of objects by key. <code class="docutils literal not
 one row per stored array, units or none, with its shape, axes, grid, fill value (the format’s
 default, bytes, or a range of an object or of a stream it decodes), element size, stored type, and its object’s key and name in the source’s terms; it
 joins to the manifest on (<code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">array_index</span></code>). pyarrow (<code class="docutils literal notranslate"><span class="pre">pa.table</span></code>), polars (<code class="docutils literal notranslate"><span class="pre">pl.DataFrame</span></code>, not
-<code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read both.</p>
+<code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read both; <a class="reference internal" href="manifest-audit.html"><span class="std std-doc">manifest-audit.md</span></a> audits inputs with the
+manifest.</p>
 <section id="reading-an-input">
 <h2>Reading an input<a class="headerlink" href="#reading-an-input" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">refkv.build.read(location)</span></code> reads a file or a store as <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> does, with the same sniffing,

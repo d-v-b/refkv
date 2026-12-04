@@ -16,7 +16,8 @@ it, and its bytes as ranges of objects by key. `p.object_source(key)` gives a ke
 one row per stored array, units or none, with its shape, axes, grid, fill value (the format's
 default, bytes, or a range of an object or of a stream it decodes), element size, stored type, and its object's key and name in the source's terms; it
 joins to the manifest on (`path`, `array_index`). pyarrow (`pa.table`), polars (`pl.DataFrame`, not
-`pl.from_arrow`) and DuckDB read both.
+`pl.from_arrow`) and DuckDB read both; [manifest-audit.md](manifest-audit.md) audits inputs with the
+manifest.
 
 ## Reading an input
 

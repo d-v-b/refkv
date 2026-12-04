@@ -197,6 +197,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -2422,13 +2423,29 @@ PS3.5 <a class="reference external" href="https://dicom.nema.org/medical/dicom/c
 The input is rejected if a stream has fewer than 8 bytes, or its number of segments is not
 <code class="docutils literal notranslate"><span class="pre">S</span> <span class="pre">×</span> <span class="pre">Bits</span> <span class="pre">Allocated</span> <span class="pre">/</span> <span class="pre">8</span></code>, or its first offset is not 64. A frame decodes to its samples in planar
 order, so the array has no <code class="docutils literal notranslate"><span class="pre">transpose</span></code>.</p>
+<p><strong>JPEG 2000 and HTJ2K.</strong> For <code class="docutils literal notranslate"><span class="pre">jpeg2k</span></code> and <code class="docutils literal notranslate"><span class="pre">htj2k</span></code>, each frame’s SIZ, as far as <code class="docutils literal notranslate"><span class="pre">S</span></code> components, is
+read, for every frame at once: its first <code class="docutils literal notranslate"><span class="pre">42</span> <span class="pre">+</span> <span class="pre">3S</span></code> bytes. A frame whose bytes start with a JP2 file’s
+signature box (<code class="docutils literal notranslate"><span class="pre">00</span> <span class="pre">00</span> <span class="pre">00</span> <span class="pre">0C</span> <span class="pre">6A</span> <span class="pre">50</span> <span class="pre">20</span> <span class="pre">20</span> <span class="pre">0D</span> <span class="pre">0A</span> <span class="pre">87</span> <span class="pre">0A</span></code>, ISO/IEC 15444-1 Annex I) is not checked so
+(but <code class="docutils literal notranslate"><span class="pre">YBR_FULL_422</span></code>’s first frame, below): the standard does not allow a JP2 file here, but GDCM has
+written them, and a JP2 file’s header boxes, which can change what a decoder gives, are not read. The input is rejected if any other frame does
+not start a codestream (<code class="docutils literal notranslate"><span class="pre">FF</span> <span class="pre">4F</span> <span class="pre">FF</span> <span class="pre">51</span></code>), or is shorter; or if:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Csiz</span></code> is not <code class="docutils literal notranslate"><span class="pre">S</span></code>;</p></li>
+<li><p>the components’ signs (the high bit of each <code class="docutils literal notranslate"><span class="pre">Ssiz</span></code>) differ;</p></li>
+<li><p>a component’s precision (<code class="docutils literal notranslate"><span class="pre">Ssiz</span> <span class="pre">&amp;</span> <span class="pre">0x7F</span></code>, plus 1) is more than Bits Allocated;</p></li>
+<li><p>a component is signed with Pixel Representation 0;</p></li>
+<li><p>with Pixel Representation 1, the components are unsigned and one’s precision is not Bits
+Allocated, as for lossless JPEG.</p></li>
+</ul>
+<p>A decoder gives a signed codestream’s samples sign-extended to Bits Allocated and an unsigned one’s
+zero-extended, so these are the frames whose decoded samples are the integers the attributes declare.</p>
 <p><strong>JPEG 2000 of <code class="docutils literal notranslate"><span class="pre">YBR_FULL_422</span></code>.</strong> Such frames are not in the standard’s list for this transfer
-syntax, and IDC’s slides have them. The first frame’s first 51 bytes are read. The input is rejected
-unless they start a codestream (<code class="docutils literal notranslate"><span class="pre">FF</span> <span class="pre">4F</span> <span class="pre">FF</span> <span class="pre">51</span></code>) whose SIZ gives three components, the first with
-<code class="docutils literal notranslate"><span class="pre">XRsiz</span></code> and <code class="docutils literal notranslate"><span class="pre">YRsiz</span></code> of 1 and the others with <code class="docutils literal notranslate"><span class="pre">XRsiz</span></code> 2 and <code class="docutils literal notranslate"><span class="pre">YRsiz</span></code> 1. OpenJPEG, which imagecodecs
-calls, takes that pattern for sYCC, upsamples the chroma and converts to RGB, and the Neuroglancer
-fork’s decoder follows the same rule; a stream labeled so without that pattern would decode
-to its samples as stored. Later frames are not read.</p>
+syntax, and IDC’s slides have them. Before the checks above, the first frame’s first 51 bytes are
+read. The input is rejected unless they start a codestream (<code class="docutils literal notranslate"><span class="pre">FF</span> <span class="pre">4F</span> <span class="pre">FF</span> <span class="pre">51</span></code>) whose SIZ gives three
+components, the first with <code class="docutils literal notranslate"><span class="pre">XRsiz</span></code> and <code class="docutils literal notranslate"><span class="pre">YRsiz</span></code> of 1 and the others with <code class="docutils literal notranslate"><span class="pre">XRsiz</span></code> 2 and <code class="docutils literal notranslate"><span class="pre">YRsiz</span></code> 1.
+OpenJPEG, which imagecodecs calls, takes that pattern for sYCC, upsamples the chroma and converts to
+RGB, and the Neuroglancer fork’s decoder follows the same rule; a stream labeled so without that
+pattern would decode to its samples as stored. Later frames’ subsampling is not checked.</p>
 </section>
 <section id="chunk-references">
 <span id="76-chunk-references"></span><h3>7.6 Chunk references<a class="headerlink" href="#chunk-references" title="Link to this heading">¶</a></h3>
