@@ -495,11 +495,12 @@ says what to write in each, in order.
   parser is, of a file or a store, and the names of sources beside the input), `src/run/` (a run: the
   parser driven by the read planner, store runs, seal), `src/project/` (the projections' shared
   helpers, and the passes and routines of refkv's Zarr output: its shards, its `refkv_source` node,
-  the coding routines), and `src/host/` (the hosts' rules that do no I/O: input names, URLs,
-  listings, the archive's layout); and, as single files of `src/`, `array.rs` (stored arrays and the
-  chunk map), `out.rs` (a projection's output), `rules.rs` and `expr.rs` (the source model schema's
-  checker and its expressions), `error.rs` (the core's error) and `wasm.rs` (the wasm32 hosts'
-  C-ABI), under `lib.rs`.
+  the coding routines and `routines::call`, the hosts' one entry point to them and to the host
+  rules), and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the
+  archive's layout); and, as single files of `src/`, `array.rs` (stored arrays and the chunk map),
+  `out.rs` (a projection's output), `rules.rs` and `expr.rs` (the source model schema's checker and
+  its expressions), `error.rs` (the core's error) and `wasm.rs` (the wasm32 hosts' C-ABI), under
+  `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
@@ -528,13 +529,13 @@ asks for apart is the format's own convention's (`Convention::gives_ome_image`).
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
 such as `src/formats/zarr_stored.rs` (the stored arrays of Zarr v2 and v3 inputs) and
 `src/project/`'s `store`, `tiled`, `window`, `audio` and `contiguous`. `src/project/` also holds
-the hierarchies `hdf5_nodes`, `zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. `src/infra/` holds most of what
-parsers share. A format's module takes a helper from the core's shared modules, not from another
-format. It imports another for what that format is: a refinement its container, VSI the TIFF parser
-(it embeds TIFFs), H5J the MP4 parser (its channels are MP4 files), the MRC dataset layout
-MRC (it lays out an MRC file). Exceptions remain, such as `npy::header`, NumPy's type strings, which
-the Zarr formats' shared code reads, and the formats' constants and functions `out.rs` and
-`routines.rs` use, which step 10b of #459 rewrites.
+the hierarchies `hdf5_nodes`, `zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone.
+`src/infra/` holds most of what parsers share. A format's module takes a helper from the core's
+shared modules, not from another format. It imports another for what that format is: a refinement
+its container, VSI the TIFF parser (it embeds TIFFs), H5J the MP4 parser (its channels are MP4
+files), the MRC dataset layout MRC (it lays out an MRC file). Exceptions remain, such as
+`npy::header`, NumPy's type strings, which the Zarr formats' shared code reads, and the formats'
+constants and functions the coding routines (`src/project/routines.rs`) use.
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, not kept by hand. Generated lists include:

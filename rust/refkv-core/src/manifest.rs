@@ -23,8 +23,9 @@ use std::hash::Hash;
 /// The manifest's schema version, in its Arrow schema's metadata under `refkv.manifest`.
 pub const MANIFEST_VERSION: &str = "0";
 
-/// The most runs a recipe part of rows may have where they don't meet: as many as a reference
-/// payload holds (`out::MAX_PAYLOAD`, which asserts that the two are equal).
+/// The most runs a recipe part of rows may have where they don't meet: the limit refkv's output
+/// puts on such a part (`project::refs`, which asserts that the two are equal), kept here by its
+/// own name so that the manifest needs no output module.
 pub const MAX_RUNS: usize = 65519;
 
 /// Values held once: each distinct value at most once, named by its index. A caller adds a value
