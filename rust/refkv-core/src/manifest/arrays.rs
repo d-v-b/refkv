@@ -18,8 +18,8 @@ use std::collections::HashMap;
 /// The arrays table's schema version, in its Arrow schema's metadata under `refkv.arrays`.
 pub const ARRAYS_VERSION: &str = "0";
 
-/// The bytes a row is charged for itself, beyond its texts, bytes and lists: what its fixed-size
-/// columns cost, held and exported.
+/// What a row is charged for itself, beyond its texts, bytes and lists: its fixed-size columns, of
+/// which holding and exporting a row costs a small multiple.
 pub const ROW: u64 = 128;
 
 /// An array's fill value, resolved: the source's format's default, bytes the description gives as a
@@ -142,10 +142,10 @@ pub fn arrays(ir: &Ir) -> Res<Arrays> {
     arrays_within(ir, budget(ir))
 }
 
-/// The arrays table of an IR's descriptions, of at most `limit` bytes made: `ROW` for each row,
-/// each text each time it is made, held once or not (an element's path, key and name once for the
-/// element, a stored type once for each row), each fill value's bytes each time they are decoded,
-/// and eight for each value of its lists. A row is charged at its end, so the table overshoots its
+/// The arrays table of an IR's descriptions, charged at most `limit`: `ROW` for each row, each text
+/// each time it is made, held once or not (an element's path and name once for the element, a
+/// stored type once for each row; an object's key and a fill place's texts once for each distinct
+/// text), each fill value's bytes each time they are decoded, and eight for each value of its lists. A row is charged at its end, so the table overshoots its
 /// limit by one row at most before the refusal.
 pub(crate) fn arrays_within(ir: &Ir, limit: u64) -> Res<Arrays> {
     let stored = &ir.stored;

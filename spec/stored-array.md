@@ -538,11 +538,13 @@ the source's own names: it is not a key, since two arrays may have one name (an 
 numbers its structures names them so (an HDF5 object header is `objects/<n>`, not the link that
 names it; a TIFF's directory `ifds/<n>`; a zip entry `entries/<n>`, not its file name). Text and
 bytes are views, as the manifest's are: a stored type or key several arrays share is held once. An
-arrays table makes at most 2^26 bytes and sixteen for each byte of the input, counting 128 bytes for
-each row, each text each time it is made (an element's path, name and object key once for the
-element, however many arrays it declares; a stored type once for each row), each fill value's bytes,
-and eight for each value of its lists. One past that is refused, a budget error, so that however
-many arrays the descriptions hold, the table is bounded by the input.
+arrays table is charged at most 2^26 and sixteen for each byte of the input: 128 for each row, each
+text each time it is made (an element's path and name once for the element, however many arrays it
+declares; a stored type once for each row; an object's key, and a fill place's key and transform,
+once for each distinct text), each fill value's bytes, and eight for each value of its lists. One
+past that is refused, a budget error, so that however many arrays the descriptions hold, the table
+is bounded by the input: its memory, held and exported, is a constant multiple of its charge, not
+the charge itself.
 
 ## 5. Checks
 

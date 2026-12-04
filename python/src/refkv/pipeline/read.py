@@ -486,8 +486,8 @@ class Parsed:
         in the source's terms beside its `path`. It joins to `manifest()` on (`path`,
         `array_index`), whose nulls are equal. An object of the Arrow PyCapsule interface, which
         pyarrow (`pa.table(p.arrays())`), polars (`pl.DataFrame(p.arrays())`) and DuckDB read.
-        `Rejected` as `ir.arrays()` raises it: past its budget, more than 2^26 bytes and sixteen for
-        each byte of the input, a row counted as 128 bytes and its texts, fill bytes and lists."""
+        `Rejected` as `ir.arrays()` raises it: past its budget, a charge of more than 2^26 and sixteen
+        for each byte of the input, 128 for each row and its texts', fill bytes' and lists' sizes."""
         return self._ir.arrays()
 
     def encoded(self, i: int) -> Ref:

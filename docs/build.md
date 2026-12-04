@@ -13,8 +13,8 @@ rows in the sources' terms ([spec/stored-array.md §4.3](../spec/stored-array.md
 one Arrow row per unit, with its array's path, coordinates, origin and shape, the codecs that decode
 it, and its bytes as ranges of objects by key. `p.object_source(key)` gives a key's index in
 `p.sources`. `p.arrays()` ([§4.4](../spec/stored-array.md#44-the-arrays-table)) is its companion:
-one row per stored array, units or none, with its shape, axes, grid, fill value (bytes, or a range
-of an object), element size, stored type, and its object's key and name in the source's terms; it
+one row per stored array, units or none, with its shape, axes, grid, fill value (the format's
+default, bytes, or a range of an object or of a stream it decodes), element size, stored type, and its object's key and name in the source's terms; it
 joins to the manifest on (`path`, `array_index`). pyarrow (`pa.table`), polars (`pl.DataFrame`, not
 `pl.from_arrow`) and DuckDB read both.
 

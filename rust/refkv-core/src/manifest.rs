@@ -707,7 +707,7 @@ pub mod arrow {
             }
             // a view's length is a 32-bit signed integer in the C data interface
             if v.len() > i32::MAX as usize {
-                return Err(ArrowError::ComputeError("a manifest value of 2^31 bytes or more".into()));
+                return Err(ArrowError::ComputeError("a manifest or arrays table value of 2^31 bytes or more".into()));
             }
             if !current.is_empty() && current.len() + v.len() > BLOCK {
                 buffers.push(Buffer::from_vec(std::mem::take(&mut current)));

@@ -108,6 +108,7 @@ def check(p: Parsed) -> int:
         if row["object"] is not None:
             p.object_source(row["object"])
     keys = {(r["path"], r["array_index"]) for r in rows}
+    assert len(keys) == len(rows)
     assert stored_types.keys() <= keys
     return len(rows)
 
