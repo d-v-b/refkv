@@ -10,20 +10,17 @@
 refkv reads each input and gives its manifest: an Arrow table with one row per chunk of every
 array the input stores, with the chunk's place in its array, the codecs that decode it, and its
 bytes as ranges of objects named by key (none: the input file itself). The manifests of all the
-inputs are one table, which DuckDB and polars query as it is. refkv makes no output.
+inputs are one table, which DuckDB and polars query as it is. refkv makes no output, and no chunk
+is read or decoded.
 
-Run with `uv run docs/examples/manifest_audit.py [PATH ...]`. Without PATHs, it first writes
-three inputs to ./manifest_audit/: a NumPy .npy file, a compressed .npz archive (each member
-deflated, so its chunk is a range of what the member decodes to) and a Zarr v2 store with
-zlib-compressed chunks. It prints how each array is stored and what reading every chunk fetches
-from each object, then reads every chunk as its row says, decodes those whose codecs it has, and
-lists any that do not decode, or decode to a size not their chunk's.
+Run with `uv run docs/examples/manifest_audit.py [INPUT ...]`, each INPUT a local path or a URL
+refkv reads. Without INPUTs, it first writes three inputs to ./manifest_audit/: a NumPy .npy file,
+a compressed .npz archive (each member deflated, so its chunk is a range of what the member
+decodes to) and a Zarr v2 store with zlib-compressed chunks. It prints how each array is stored,
+then what a reader of every chunk fetches from each object, against the object's size.
 """
 
-import bz2
-import gzip
 import json
-import math
 import sys
 import zlib
 from pathlib import Path
@@ -33,15 +30,12 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 
-from refkv.build import Parsed, read
+from refkv.build import read
 
-# the codecs, and the transforms of the streams a chunk is decoded from, this example decodes
-DECODERS = {"zlib": zlib.decompress, "gzip": gzip.decompress}
-TRANSFORMS = {"deflate": lambda raw: zlib.decompressobj(-15).decompress(raw), "gunzip": gzip.decompress,
-              "bunzip2": bz2.decompress}
+RANGE = {"object": pl.String, "start": pl.UInt64, "length": pl.UInt64}
 
 
-def write_inputs(root: Path) -> list[Path]:
+def write_inputs(root: Path) -> list[str]:
     """Three small inputs under `root`: an .npy file, a compressed .npz archive and a Zarr v2 store."""
     root.mkdir(exist_ok=True)
     np.save(root / "image.npy", np.arange(10_000, dtype="<f8").reshape(100, 100))
@@ -59,107 +53,76 @@ def write_inputs(root: Path) -> list[Path]:
             part = values[64 * i:64 * (i + 1), 64 * j:64 * (j + 1)]
             chunk[:part.shape[0], :part.shape[1]] = part
             (store / "t" / f"{i}.{j}").write_bytes(zlib.compress(chunk.tobytes()))
-    return [root / "image.npy", root / "pair.npz", store]
+    return [str(root / "image.npy"), str(root / "pair.npz"), str(store)]
 
 
 def fetches(chunks: pl.DataFrame) -> pl.DataFrame:
-    """What reading every chunk fetches, as (object, start, length): a range for each part the
-    manifest does not hold itself, and each stream a chunk is decoded from, once (that chunk's
-    parts are ranges of what the stream decodes to, not of an object)."""
-    ranges = (chunks.filter(pl.col("decoded_from").is_null()).explode("parts").unnest("parts")
-              .filter(pl.col("data").is_null()).select("object", "start", "length"))
-    streams = (chunks.filter(pl.col("decoded_from").is_not_null()).unnest("decoded_from")
-               .select("object", "start", "length").unique())
-    return pl.concat([ranges, streams])
+    """What a reader of every chunk fetches, as distinct (object, start, length) ranges: each part of
+    a chunk the manifest does not hold itself (`data`), each place a codec reads a parameter from (a
+    JPEG's tables, say), and, for a chunk or place in a stream that is decoded first, the stream
+    instead, whose decoded bytes the chunk's parts, or the place, are ranges of."""
+    parts = (chunks.filter(pl.col("decoded_from").is_null()).explode("parts").unnest("parts")
+             .filter(pl.col("data").is_null()).select(*RANGE))
+    streams = chunks.filter(pl.col("decoded_from").is_not_null()).unnest("decoded_from").select(*RANGE)
+    # a chain's codecs are one text many chunks share: read each text once, not once for each chunk
+    places = [place.get("decoded_from") or place for text in chunks.get_column("codecs").unique()
+              for codec in json.loads(text) for place in codec["places"].values()]
+    in_codecs = pl.DataFrame([{k: place[k] for k in RANGE} for place in places], schema=RANGE)
+    return pl.concat([parts, streams, in_codecs]).unique()
 
 
-def stored(p: Parsed, row: dict) -> bytes | None:
-    """A chunk's stored bytes, read as its manifest row says; None in a stream this example cannot decode."""
-
-    def bytes_of(key: str | None, start: int, length: int) -> bytes:
-        return p.bytes((p.object_source(key), start, length))
-
-    if (stream := row["decoded_from"]) is not None:
-        if (transform := TRANSFORMS.get(stream["transform"])) is None:
-            return None
-        decoded = transform(bytes_of(stream["object"], stream["start"], stream["length"])[stream["skip"] or 0:])
-        return b"".join(decoded[x["start"]:x["start"] + x["length"]] for x in row["parts"])
-    # a part is a range of an object, or bytes the manifest holds itself (`data`, such as a JPEG's tables)
-    return b"".join(x["data"] if x["data"] is not None else bytes_of(x["object"], x["start"], x["length"])
-                    for x in row["parts"])
+def covered(ranges: pl.DataFrame) -> pl.DataFrame:
+    """The bytes of each object that ranges cover, each counted once: arrays may overlap (a FITS
+    table's heap, say, is an array of its own and holds its image's tiles), and so may their ranges."""
+    spans = ranges.with_columns(end=pl.col("start") + pl.col("length")).sort("object", "start")
+    # a span starts where a range begins past the end of every range before it in its object
+    starts = pl.col("start") > pl.col("end").cum_max().shift(1).over("object")
+    spans = spans.with_columns(span=starts.fill_null(value=True).cum_sum())
+    spans = spans.group_by("object", "span").agg(pl.col("start").min(), pl.col("end").max())
+    return spans.group_by("object").agg(covered=(pl.col("end") - pl.col("start")).sum())
 
 
-def decode(row: dict, data: bytes | None) -> bytes | None:
-    """A chunk's stored bytes decoded by its codecs, in order; None for a codec this example lacks."""
-    if data is None:
-        return None
-    for codec in json.loads(row["codecs"]):
-        if codec["name"] not in DECODERS:
-            return None
-        data = DECODERS[codec["name"]](data)
-    return data
-
-
-def size(row: dict) -> int | None:
-    """A decoded chunk's size: its whole chunk's elements, of `item_bits` bits each, packed
-    unbroken from axis `pad_from` on, each run over that axis and those after it ending on a byte;
-    None where the manifest gives no element size."""
-    if (bits := row["item_bits"]) is None:
-        return None
-    axis = row["pad_from"] or 0
-    return math.prod(row["unit_shape"][:axis]) * -(-math.prod(row["unit_shape"][axis:]) * bits // 8)
-
-
-def audit(path: Path) -> tuple[pa.Table, pl.DataFrame, list[str]]:
-    """The input at `path`'s manifest and fetches, each with a column `file` naming it, the
-    fetches with the URL of their object; and its chunks that do not decode, or decode to a size
-    not their chunk's."""
-    with read(path) as p:
+def audit(location: str) -> tuple[pa.Table, pl.DataFrame]:
+    """The manifest of the input at `location`, and what a reader of every chunk fetches from each of
+    its objects (its key, URL and size; how many ranges, and the bytes they cover), each with a column
+    `input`."""
+    with read(location) as p:
         chunks = pa.table(p.manifest())
-        reads = fetches(pl.from_arrow(chunks))
-        keys = reads.get_column("object").unique().to_list()
-        urls = pl.DataFrame({"object": keys, "url": [p.sources[p.object_source(key)].url for key in keys]},
-                            schema={"object": pl.String, "url": pl.String})
-        reads = reads.join(urls, on="object", nulls_equal=True)
-        wrong = []
-        for row in chunks.to_pylist():
-            at = f"{path} {row['path']} chunk {row['coords']}"
-            try:
-                data = decode(row, stored(p, row))
-            except (zlib.error, OSError, EOFError) as e:  # what zlib, gzip and bz2 raise for bytes not theirs
-                wrong.append(f"{at} does not decode: {e}")
-                continue
-            if data is not None and (want := size(row)) is not None and len(data) != want:
-                wrong.append(f"{at} decodes to {len(data)} bytes, not {want}")
-    name = pa.array([str(path)] * chunks.num_rows, pa.string())
-    return chunks.append_column("file", name), reads.with_columns(file=pl.lit(str(path))), wrong
+        ranges = fetches(pl.DataFrame(chunks))
+        keys = ranges.get_column("object").unique().to_list()
+        sources = [p.sources[p.object_source(key)] for key in keys]
+        objects = pl.DataFrame({"object": keys, "url": [s.url for s in sources], "size": [s.size for s in sources]},
+                               schema={"object": pl.String, "url": pl.String, "size": pl.UInt64})
+    by_object = (ranges.group_by("object").agg(ranges=pl.len()).join(covered(ranges), on="object", nulls_equal=True)
+                 .join(objects, on="object", nulls_equal=True).sort("url"))
+    named = pa.array([location] * chunks.num_rows, pa.string())
+    return chunks.append_column("input", named), by_object.with_columns(input=pl.lit(location))
 
 
-def main(paths: list[Path]) -> None:
-    audits = [audit(path) for path in paths]
+def main(locations: list[str]) -> None:
+    audits = [audit(location) for location in locations]
     chunks = pa.concat_tables(a[0] for a in audits)
 
-    # how each array is stored: its chunks by their codecs (a format may code chunks of one array
-    # differently) and the stream they are in, and their stored bytes against the array's
+    # how each array is stored (an array is its path and, where the path describes several, its
+    # index): its chunks by their chain of codecs (in encoding order: decoding runs it last to first;
+    # a format may code chunks of one array differently) and the stream they are in, and the chunks'
+    # bytes where they lie (for a chunk in a stream, in what the stream decodes to)
     print(duckdb.sql("""
-        select file, path,
-               coalesce(nullif(array_to_string(json_extract_string(codecs, '$[*].name'), ' | '), ''), 'none')
+        select input, path, array_index,
+               coalesce(nullif(array_to_string(json_extract_string(codecs, '$[*].label'), ' | '), ''), 'none')
                    as chain,
                decoded_from.transform as in_stream,
                count(*) as chunks,
-               sum(nbytes)::ubigint as stored_bytes,
-               sum(list_product(shape)::ubigint * item_bits // 8)::ubigint as array_bytes
+               sum(nbytes)::ubigint as chunk_bytes
         from chunks group by all order by all
     """))
 
-    # what reading every chunk fetches from each object
-    reads = pl.concat(a[1] for a in audits)
-    print(reads.group_by("file", "url", maintain_order=True).agg(reads=pl.len(), bytes=pl.col("length").sum()))
-
-    wrong = [w for a in audits for w in a[2]]
-    print(*wrong, sep="\n")
-    print(f"{chunks.num_rows} chunks read as the manifest says, {len(wrong)} not decoding to their chunk's size")
+    # what a reader of every chunk fetches from each object, against the object's size
+    objects = pl.concat(a[1] for a in audits).select("input", "url", "size", "ranges", "covered")
+    with pl.Config(fmt_str_lengths=200, tbl_width_chars=250, tbl_rows=-1):
+        print(objects)
+    print(f"{chunks.num_rows} chunks, {objects.get_column('ranges').sum()} ranges from {objects.height} objects")
 
 
 if __name__ == "__main__":
-    main([Path(arg) for arg in sys.argv[1:]] or write_inputs(Path("manifest_audit")))
+    main(sys.argv[1:] or write_inputs(Path("manifest_audit")))

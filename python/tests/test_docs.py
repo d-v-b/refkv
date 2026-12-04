@@ -1,10 +1,10 @@
 """The documentation's examples: each one a file that runs, quoted verbatim by its page."""
 
 import io
+import json
 import re
 import runpy
 import struct
-import zlib
 from typing import Any
 
 import numpy as np
@@ -103,45 +103,53 @@ def manifest_audit() -> dict[str, Any]:
     return runpy.run_path(str(DOCS / "examples" / "manifest_audit.py"))
 
 
-def test_manifest_audit_example_runs(manifest_audit, tmp_path, monkeypatch, capsys):
-    """examples/manifest_audit.py writes its three inputs, audits them, and reads every chunk."""
+@pytest.mark.usefixtures("manifest_audit")
+def test_manifest_audit_example_runs(tmp_path, monkeypatch, capsys):
+    """examples/manifest_audit.py writes its three inputs and audits them."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["manifest_audit.py"])
     runpy.run_path(str(DOCS / "examples" / "manifest_audit.py"), run_name="__main__")
-    assert "7 chunks read as the manifest says, 0 not decoding to their chunk's size" in capsys.readouterr().out
+    assert "7 chunks, 7 ranges from 6 objects" in capsys.readouterr().out
 
 
-def test_manifest_audit_reads_every_chunk(manifest_audit, tmp_path):
-    """The audit of each input the example writes: its chunks, each read and decoded to its size,
-    and its fetches, with their object's URL: the .npy file's one range, the .npz archive's two
-    deflated streams, and one range of each of the Zarr store's four chunk objects."""
+def test_manifest_audit_finds_what_every_chunk_fetches(manifest_audit, tmp_path):
+    """What a reader of every chunk fetches from each object, with its URL and size: from the
+    inputs the example writes, the .npy file's one range, the .npz archive's two deflated streams,
+    and the whole of each of the Zarr store's four chunk objects; a codec's place, fetched once
+    however many chunks name it (a TIFF's JPEG tables); and ranges that overlap, each byte of them
+    covered once (a compressed FITS image's tiles, which its table's heap, an array too, holds)."""
     npy, npz, store = manifest_audit["write_inputs"](tmp_path / "in")
     found = {}
-    for path in (npy, npz, store):
-        chunks, reads, wrong = manifest_audit["audit"](path)
-        assert wrong == []
-        assert set(chunks.column("file").to_pylist()) == set(reads.get_column("file").to_list()) == {str(path)}
-        found[path.name] = (chunks.num_rows, sorted(reads.select("object", "url", "length").rows(), key=str))
-    assert found["image.npy"] == (1, [(None, path_reference(str(npy)), 80_000)])
-    assert found["pair.npz"][0] == 2
-    assert [(key, url) for key, url, _ in found["pair.npz"][1]] == [(None, path_reference(str(npz)))] * 2
-    assert found["tiles.zarr"][0] == 4
-    keys = ["t/0.0", "t/0.1", "t/1.0", "t/1.1"]
-    assert [key for key, _, _ in found["tiles.zarr"][1]] == keys
-    assert all(url.startswith("file:") and url.endswith(key) for key, url, _ in found["tiles.zarr"][1])
+    for location in (npy, npz, store):
+        chunks, objects = manifest_audit["audit"](location)
+        assert set(chunks.column("input").to_pylist()) == set(objects.get_column("input").to_list()) == {location}
+        found[location] = (chunks.num_rows, objects.select("url", "size", "ranges", "covered").rows())
+    assert found[npy] == (1, [(path_reference(npy), 80_128, 1, 80_000)])
+    assert found[npz][0] == 2
+    [(url, _, ranges, _)] = found[npz][1]
+    assert (url, ranges) == (path_reference(npz), 2)
+    count, objects = found[store]
+    assert count == 4
+    assert [url.rsplit("/", 2)[1:] for url, _, _, _ in objects] == [["t", k] for k in ("0.0", "0.1", "1.0", "1.1")]
+    assert all(url.startswith("file:") and size == covered and ranges == 1 for url, size, ranges, covered in objects)
 
+    tiff = str(paths.of("tiff").fixtures / "jpeg_aperio_rgb.tif")
+    chunks, objects = manifest_audit["audit"](tiff)
+    [tables] = {tuple(codec["places"]["tables"].values()) for text in chunks.column("codecs").to_pylist()
+                for codec in json.loads(text) if "tables" in codec["places"]}
+    fetched = manifest_audit["fetches"](manifest_audit["pl"].DataFrame(chunks)).rows()
+    assert tables in fetched
+    assert len(fetched) == objects.get_column("ranges").item() == chunks.num_rows + 1
 
-def test_manifest_audit_lists_a_chunk_that_does_not_decode(manifest_audit, tmp_path):
-    store = manifest_audit["write_inputs"](tmp_path / "in")[2]
-    (store / "t" / "0.1").write_bytes(b"not zlib")
-    [wrong] = manifest_audit["audit"](store)[2]
-    assert wrong.startswith(f"{store} t/.zarray chunk [0, 1] does not decode: ")
-
-
-def test_manifest_audit_lists_a_chunk_of_another_size(manifest_audit, tmp_path):
-    store = manifest_audit["write_inputs"](tmp_path / "in")[2]
-    (store / "t" / "1.1").write_bytes(zlib.compress(bytes(10)))
-    assert manifest_audit["audit"](store)[2] == [f"{store} t/.zarray chunk [1, 1] decodes to 10 bytes, not 8192"]
+    fits = str(paths.of("fits").fixtures / "fits_comp_chunk_rows.fits")
+    chunks, objects = manifest_audit["audit"](fits)
+    ranges = sorted(manifest_audit["fetches"](manifest_audit["pl"].DataFrame(chunks)).select("start", "length").rows())
+    union, end = 0, 0
+    for start, length in ranges:
+        union += max(0, start + length - max(start, end))
+        end = max(end, start + length)
+    assert union < sum(length for _, length in ranges)
+    assert objects.get_column("covered").to_list() == [union]
 
 
 def _pages(files):

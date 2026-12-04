@@ -62,7 +62,7 @@ The Python package `refkv` stores a [VirtualiZarr](https://virtualizarr.readthed
 
 [python-api.md](python-api.md) lists every public name of the Python package, by module, each with a link to where it is documented.
 
-[manifest-audit.md](manifest-audit.md) audits inputs with DuckDB and polars, from no output at all: each input's manifest, one row per chunk with its place, its codecs and its bytes as ranges of the input's objects, then every chunk read as its row says ([examples/manifest_audit.py](examples/manifest_audit.py)).
+[manifest-audit.md](manifest-audit.md) audits inputs with DuckDB and polars, from no output at all: each input's manifest, one row per chunk with its place, its codecs and its bytes as ranges of the input's objects, and what a reader of every chunk fetches from each object ([examples/manifest_audit.py](examples/manifest_audit.py)).
 
 [build.md](build.md) builds an output from refkv's IR with `refkv.build`: an input read as `zarrify` reads it, values that name the bytes they read, and `seal`, which checks the output against the sources refkv opened.
 
