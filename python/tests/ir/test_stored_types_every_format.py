@@ -16,15 +16,17 @@ stands: the spec gives no type to a description with no grid ([§6](
 https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir)) and lets a chain
 that begins with `source` have one, and `lerc`'s entry gives its own. The inputs of the formats
 already typed that differ are listed in `KNOWN`, by array, each with what is to settle; only
-whether such an array has a type is excused, and its type, where it has one, is still the
-reader's.
+whether such an array has a type is excused, the way its reason says, and its type, where it has
+one, is still the reader's.
 
 Every array the rule types has its reader's view, or is listed in `LEFT_OUT` with why its reader
 has none. Every profile of the registry is in one of three lists: `READERS`, whose arrays are
 checked so; `NO_READER`, which have no reader here yet, so that only a type the rule does not
-allow is found (a reader is what tells an array of objects from one whose type is lost), xfails;
-and `UNTYPED`, whose arrays have no stored type yet, an xfail where an input breaks the rule and a
-failure where it keeps it with types, as a strict xfail is. An excused array, an array left out or
+allow is found (a reader is what tells an array of objects from one whose type is lost), xfails,
+those of no stored arrays failing once they have some; and `UNTYPED`, whose arrays have no stored
+type yet, a failure where an input has a type the rule does not allow, else an xfail where it
+lacks one the rule wants, and a failure where it keeps the rule with types, as a strict xfail
+is. An excused array, an array left out or
 an input of a format no longer pending fails until its entry is removed, so this test is the list
 of what is left."""
 
@@ -124,7 +126,11 @@ def fits_(path: Path, parsed: Parsed) -> Expected:
                 out[i] = np.dtype("V1")
                 continue
             want = astropy_dtype(images if tiled and a.index == 0 else tables, tables, hdu)
-            table = a.index == (1 if tiled else 0) and isinstance(tables[hdu], (fits.BinTableHDU, fits.TableHDU))
+            table = (
+                want is not None
+                and a.index == (1 if tiled else 0)
+                and isinstance(tables[hdu], (fits.BinTableHDU, fits.TableHDU))
+            )
             row = tables[hdu].header.get("NAXIS1") if table else None
             if want is None:
                 out[i] = LeftOut("astropy reads no data of it")
@@ -175,9 +181,9 @@ def endian(codecs: list) -> str | None:
 
 
 def v3_order(want: np.dtype, codecs: list) -> np.dtype | None:
-    """A Zarr v3 array's dtype `want` in its `bytes` codec's order; none for elements of more than
-    a byte whose order it does not say, which the format requires it to."""
-    if want.itemsize == 1:
+    """A Zarr v3 array's dtype `want` in its `bytes` codec's order; none for elements of a type with
+    a byte order that the codec does not say, which the format requires it to. Bytes have none."""
+    if want.itemsize == 1 or (want.kind in "SV" and want.names is None and want.subdtype is None):
         return want
     order = endian(codecs)
     return None if order is None else want.newbyteorder("<" if order == "little" else ">")
@@ -268,11 +274,12 @@ UNTYPED = {
     "h5j": "its MP4 tracks have no stored type yet",
 }
 # the formats whose types no reader here compares yet
+NO_ARRAYS = "no stored arrays yet"
 NO_READER = {
     # typed by the HDF5 code, but nothing names an IMS array's dataset for h5py yet: the arrays
     # table (d-v-b/refkv#561) gives each array its name in the source's terms
     "ims": "nothing names an IMS array's dataset yet",
-    **dict.fromkeys(("mp3", "n5", "precomputed", "mrc-dataset"), "no stored arrays yet"),
+    **dict.fromkeys(("mp3", "n5", "precomputed", "mrc-dataset"), NO_ARRAYS),
 }
 # the arrays of a format of `READERS` whose having a type differs from the rule today, by input and
 # array, with what is to settle
@@ -282,6 +289,8 @@ ZARR_SOURCE = (
     "stated in spec/stored-array.md section 3.2, and this rule is to follow it"
 )
 ZARR_UNKNOWN = "a codec of no known output, given as `source`: the Zarr parser keeps the dtype, and the rule gives none"
+# the way each reason's arrays break the rule: a type the rule does not allow, or none where it wants one
+WAY = {NO_GRID: "missing", ZARR_SOURCE: "forbidden", ZARR_UNKNOWN: "forbidden"}
 KNOWN: dict[str, dict[str, str]] = {
     "dicom/dicom_j2k_ybr_422.dcm": {"dataset/7FE00010[None]": NO_GRID},
     "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]": NO_GRID},
@@ -360,8 +369,12 @@ def test_stored_types_are_the_readers(key):
     with parsed:
         said, left_out = check(path, parsed)
         profile = parsed.profile
-        typed_arrays = any(a.stored_type is not None for a in parsed.ir.stored_arrays().arrays)
+        stored_arrays = parsed.ir.stored_arrays().arrays
+        typed_arrays = any(a.stored_type is not None for a in stored_arrays)
     if profile in UNTYPED:
+        assert key not in KNOWN, f"{profile} has no reader: remove {key} from KNOWN"
+        assert key not in LEFT_OUT, f"{profile} has no reader: remove {key} from LEFT_OUT"
+        assert not [m for _, kind, m in said if kind == "forbidden"], "\n".join(m for *_, m in said)
         if said:
             pytest.xfail(f"{profile}: {UNTYPED[profile]}")
         if typed_arrays:
@@ -369,12 +382,12 @@ def test_stored_types_are_the_readers(key):
         return  # nothing in it to type
     known = KNOWN.get(key, {})
     assert not known or profile in READERS, f"{profile} has no reader, and KNOWN excuses arrays of {key}"
-    assert not [m for at, kind, m in said if not (kind == "presence" and at in known)], "\n".join(m for *_, m in said)
-    assert not set(known) - {at for at, kind, _ in said if kind == "presence"}, (
-        "KNOWN excuses arrays that keep the rule"
-    )
+    excused = {(at, WAY[reason]) for at, reason in known.items()}
+    assert not [m for at, kind, m in said if (at, kind) not in excused], "\n".join(m for *_, m in said)
+    assert not excused - {(at, kind) for at, kind, _ in said}, "KNOWN excuses arrays that do not break the rule so"
     assert set(left_out) == LEFT_OUT.get(key, set()), f"left out: {left_out}"
     if profile in NO_READER:
+        assert not (NO_READER[profile] == NO_ARRAYS and stored_arrays), f"{profile} has stored arrays now"
         pytest.xfail(f"{profile}: {NO_READER[profile]}")
     if known:
         pytest.xfail("; ".join(sorted(set(known.values()))))
@@ -403,7 +416,7 @@ def check(path: Path, parsed: Parsed) -> tuple[list[tuple[str, str, str]], dict[
         if has_type != (a.stored_type is not None) and (parsed.profile not in NO_READER or not has_type):
             rule = f"{'one' if has_type else 'none'}"
             rule = f"{'no' if has_type else 'a'} stored type ({a.stored_type}), the rule says {rule}"
-            said.append((at, "presence", f"{at}: {rule}"))
+            said.append((at, "missing" if has_type else "forbidden", f"{at}: {rule}"))
         if a.stored_type is not None and view is not None and element_dtype(a.stored_type) != view:
             said.append((at, "dtype", f"{at}: {element_dtype(a.stored_type)}, the reader's {view}"))
     return said, left_out
