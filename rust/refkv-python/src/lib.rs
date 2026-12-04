@@ -345,6 +345,15 @@ impl PyIr {
         let batch = refkv_core::manifest::arrow::batch(&m).map_err(|e| Failed::new_err(e.to_string()))?;
         Ok(PyChunkMap { batch })
     }
+    /// The arrays table (spec/stored-array.md §4.4
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>): a row
+    /// for each stored array, units or none, an object of the Arrow PyCapsule interface, one record
+    /// batch.
+    fn arrays(&self) -> PyResult<PyChunkMap> {
+        let t = refkv_core::manifest::arrays::arrays(&self.ir).map_err(refused)?;
+        let batch = refkv_core::manifest::arrays::arrow::batch(&t).map_err(|e| Failed::new_err(e.to_string()))?;
+        Ok(PyChunkMap { batch })
+    }
     fn runs_count(&self) -> usize {
         self.ir.runs.len()
     }

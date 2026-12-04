@@ -2330,6 +2330,60 @@ mod tests {
         assert!(matches!(crate::manifest::manifest_within(&ir, two + 2 * one - 1), Err(Error::Budget(_))));
     }
 
+    /// The arrays table (spec/stored-array.md §4.4
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>) gives
+    /// each description's facts, units or none: its shape, axes, grid and fill value resolved (bytes
+    /// given as a value, a run member's range as a range of the source, the format's default, none
+    /// for no grid); in a store, its object's key and its name below it; and a name the IR made
+    /// from a source's text as that text.
+    #[test]
+    fn the_arrays_table_gives_each_arrays_facts() {
+        use crate::manifest::arrays::{FillAt, GridAt, arrays};
+        let t = arrays(&with(valid())).unwrap();
+        let texts = |ks: &[u32]| ks.iter().map(|&k| t.text(k).to_string()).collect::<Vec<_>>();
+        assert_eq!(texts(&t.path), ["header", "data", "data", "chunks"]);
+        assert_eq!((t.array_index.clone(), t.object.clone()), (vec![None, Some(0), Some(1), None], vec![None; 4]));
+        assert_eq!(texts(&t.name), ["header", "data", "data", "chunks"]);
+        assert_eq!((t.shape_given.clone(), t.shape_end.clone(), t.shape_values.clone()), (vec![true; 4], vec![2, 2, 3, 6], vec![25, 12, 3, 0, 7, 0]));
+        assert_eq!((t.axes_given.clone(), t.axes_values.clone()), (vec![true, false, false, false], vec![1, 0]));
+        assert_eq!((t.item_bits.clone(), t.pad_from.clone()), (vec![Some(12), Some(64), None, Some(8)], vec![Some(1), None, None, None]));
+        let (full, short) = (GridAt { edge: Edge::Full, sparse: true }, GridAt { edge: Edge::Short, sparse: true });
+        assert_eq!(t.grid, [Some(full), Some(short), None, Some(short)]);
+        assert_eq!((t.units_end.clone(), t.units_length.clone()), (vec![2, 2, 2, 5], vec![None, Some(8), Some(16), None, None]));
+        assert_eq!((t.runs_end.clone(), t.runs.clone()), (vec![2, 2, 2, 4, 4], vec![(5, 1), (10, 2), (3, 1), (4, 1)]));
+        assert_eq!(t.fill[1..], [Some(FillAt::Place { object: None, start: 20, length: 8, decoded: None }), None, Some(FillAt::FormatDefault)]);
+        let Some(FillAt::Value(k)) = t.fill[0] else { panic!("{:?}", t.fill[0]) };
+        assert_eq!(t.blobs.values[k as usize], [0, 0]);
+        // in a store, the object's key and the name below it
+        let mut store = Ir::new_store();
+        let objs = store.listing(&[("a/f.bin".into(), 100)]).unwrap();
+        store.graft(&with(valid()), objs[0]).unwrap();
+        let t = arrays(&store).unwrap();
+        assert_eq!((t.object.iter().map(|o| o.map(|k| t.text(k))).collect::<Vec<_>>(), t.text(t.name[0])), (vec![Some("a/f.bin"); 4], "header"));
+        assert_ne!(t.text(t.path[0]), "header");
+        // a name made from a source's text: the text, though its path escapes it
+        let mut ir = Ir::new(100);
+        let e = ir.value(0, "a%2Fb~", 1, "bytes[8]", 0, (0, 8), None).unwrap();
+        crate::ir::check::finish(&mut ir).unwrap();
+        let a = StoredArray { element: e, index: None, declarations: vec![], shape: None, axes: None, item_bits: None, pad_from: None, grid: None, chains: vec![], unit_parameters: vec![], stored_type: None };
+        ir.describe(vec![a], vec![], ChunkMap::default()).unwrap();
+        let t = arrays(&ir).unwrap();
+        assert_eq!((t.text(t.path[0]), t.text(t.name[0]), t.shape_given[0]), ("a%2Fb~1", "a/b", false));
+    }
+
+    /// The arrays table refuses, a budget error, to make more bytes than its limit: its texts, its
+    /// fill values' bytes and eight for each value of its lists.
+    #[test]
+    fn the_arrays_table_refuses_more_than_its_budget() {
+        use crate::manifest::arrays::{arrays, arrays_within};
+        let ir = with(valid());
+        let t = arrays(&ir).unwrap();
+        let lists = t.shape_values.len() + t.axes_values.len() + t.units_length.len() + t.runs_end.len() + 2 * t.runs.len();
+        let made = t.texts.bytes + t.blobs.bytes + 8 * lists as u64;
+        assert!(arrays_within(&ir, made).is_ok());
+        assert!(matches!(arrays_within(&ir, made - 1), Err(Error::Budget(_))));
+    }
+
     /// An array of 2000 listed runs keyed by `element`, of chains `chains`, with a declaration, its
     /// sparse grid holding no unit and no fill: its fallen-back description costs 3 entries, and
     /// its full one 2000 and a chain's more.

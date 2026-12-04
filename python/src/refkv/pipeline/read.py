@@ -474,6 +474,21 @@ class Parsed:
         bytes or of more runs than a reference payload holds."""
         return self._ir.manifest()
 
+    def arrays(self) -> _core.ChunkMap:
+        """Each array the input stores, units or none (spec/stored-array.md §4.4
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>): a row
+        for each, with what assembling it takes that `manifest()`'s rows do not carry: its shape
+        (null where the source declares no extent), its axes in the source's order, its grid (each
+        axis's unit length or runs, its edge, and whether units may be left out), its fill value (the
+        format's default, bytes, or a range of an object to read, as `object_source` and `bytes`
+        do), its element size and stored type, and the key of the object that holds it and its name
+        in the source's terms beside its `path`. It joins to `manifest()` on (`path`,
+        `array_index`), whose nulls are equal. An object of the Arrow PyCapsule interface, which
+        pyarrow (`pa.table(p.arrays())`), polars (`pl.DataFrame(p.arrays())`) and DuckDB read.
+        `Rejected` as `ir.arrays()` raises it: past its budget, more than 2^26 bytes and sixteen for
+        each byte of the input."""
+        return self._ir.arrays()
+
     def encoded(self, i: int) -> Ref:
         """The bytes of its source that a derived element `i` is derived from: a deflated archive
         member's stream, a compressed record. They are not the bytes the elements in its space

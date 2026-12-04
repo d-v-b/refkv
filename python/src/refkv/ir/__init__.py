@@ -150,6 +150,20 @@ class Ir:
         except _core.Rejected as e:
             raise Rejected(str(e)) from None
 
+    def arrays(self) -> _core.ChunkMap:
+        """The arrays table (spec/stored-array.md §4.4
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>): the
+        manifest's companion, a row for each stored array, units or none, with its shape, its axes in
+        the source's order, its grid, its fill value resolved (a value, or a place as a range of an
+        object), its element size, its stored type, and the key of its object and its name in the
+        source's terms beside its path; it joins to the manifest on (`path`, `array_index`). An
+        object of the Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB
+        read. `Rejected` (refkv.errors) past its budget."""
+        try:
+            return self._core.arrays()
+        except _core.Rejected as e:
+            raise Rejected(str(e)) from None
+
     def at(self, path: str) -> int | None:
         """The index of the element at `path`, or None."""
         if self._paths is None:
