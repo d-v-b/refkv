@@ -22,9 +22,11 @@ configuration.
 Where `HDFParser`'s presentation is a defect rather than a contract, the layout keeps refkv's:
 
 - a soft link that reaches no node presents nothing, where `HDFParser` fails on the file: one
-  whose path names nothing, or that follows more than 16 soft links (as HDF5 follows at most 16 in
-  a path); and a link to a group that holds it, or that holds the group the link is reached
-  through, is not followed, where `HDFParser` follows it until Python's recursion limit;
+  whose path names nothing, or that follows more than 16 links (as HDF5 follows at most 16 soft
+  links in a path; the convention records a second hard link as it does a soft one, so one along
+  the path counts too); and a link to a group that holds a group the walk is in (so that following
+  it would present that group again below itself) is not followed, where `HDFParser` follows it
+  until Python's recursion limit;
 - an external link presents what the HDF5 convention presents for it (nothing for a file, and its
   target for a store, §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>,
   whose own links are not followed), where `HDFParser` presents its target with chunk references
@@ -32,8 +34,15 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
 - a link to an object the HDF5 convention does not present (one whose own path is not a node
   name, as under a group named `__g`, §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>)
   presents nothing, nor does a link that would take the name of a group's member, or the root's
-  `refkv_source`; a link whose name is not valid UTF-8, on which `HDFParser` fails, is presented
-  by the name the HDF5 convention records for it (§11's `Name`);
+  `refkv_source`, or the name of another link of the group as the convention records it; a link
+  whose name is not valid UTF-8, on which `HDFParser` fails, is presented by the name the HDF5
+  convention records for it (§11's `Name`);
+- a node a link presents has its target's dimension names, where `HDFParser` names a copy's
+  dimension scales by their path from the copy's group;
+- an input whose links would present or walk more than `COPIES` times what its own nodes and links
+  are (keys, values and steps, `_Budget`), and more than `FLOOR`, is `Rejected`, as is one whose
+  links would present a node deeper than `DEPTH` groups (and than its own nodes): `HDFParser`
+  presents every copy, however many;
 
 - the names netCDF-4 gives an axis without a dimension scale (a dimension scale of its group of
   the same size, else `phony_dim_<n>`, numbered across the file by size), where `HDFParser` names
@@ -80,11 +89,11 @@ DEPTH = 64
 """The most groups a path the layout presents a node at may pass through, links followed, where
 the file's own nodes are not deeper: deeper is `Rejected`."""
 COPIES = 8
-"""How many times the entries (and their keys' bytes) of the nodes the HDF5 convention presents the
-layout writes and walks at most, with the nodes links present, beyond `FLOOR` and `FLOOR_BYTES`:
-more is `Rejected`."""
-FLOOR = 1 << 20
-FLOOR_BYTES = 1 << 26
+"""How many times the cost of what the HDF5 convention presents of an input (`_Budget`) the layout
+spends at most, links followed, where that is more than `FLOOR`: more is `Rejected`."""
+FLOOR = 1 << 26
+STEP = 32  # the cost of a step of the walk or of a link's resolution, and of an entry beyond its key and value
+REFERENCE = 64  # the cost of an entry's value that is not bytes (a reference to the source's)
 
 
 def _one(value: object, kind: object) -> object:
@@ -138,119 +147,155 @@ def _bytes_fill(fill: object, length: int) -> str:
     return base64.standard_b64encode(bytes([byte] * length).rstrip(b"\0")).decode()
 
 
+def _size(value: object) -> int:
+    """The cost of an entry's value: its bytes, or `REFERENCE`."""
+    return len(value) if isinstance(value, (bytes, bytearray, memoryview)) else REFERENCE
+
+
+class _Budget:
+    """What the layout may spend presenting an input: `COPIES` times the cost of what the HDF5
+    convention presents of it (each entry's full key, its value and `STEP`, and each link's path),
+    or `FLOOR` where more. Each step of the walk and of a link's resolution, and each entry
+    written, is spent before it is taken."""
+
+    def __init__(self, own: int) -> None:
+        self.left = max(COPIES * own, FLOOR)
+
+    def spend(self, cost: int) -> None:
+        self.left -= cost
+        if self.left < 0:
+            raise Rejected(f"refkv.virtualizarr presents and walks at most {COPIES} times what an HDF5 file's own "
+                           "nodes and links are, which its links exceed")
+
+
 def _links(pr: Hdf5Hierarchy) -> dict[str, dict[str, str]]:
-    """Each group's links, by its path: each link's path, by its name."""
+    """Each group's links, by its path: each link's path, by its name, a name the convention
+    records for two links (as it records a name that is not UTF-8 by its ISO 8859-1 reading) left
+    out."""
     out: dict[str, dict[str, str]] = {}
     for path in pr.nodes():
-        if pr.node_type(path) == "group":
-            listed = pr.attributes(path).get(LINKS) or []
-            out[path] = {link["name"]: link["path"] for link in listed
-                         if isinstance(link, dict) and isinstance(link.get("name"), str)
-                         and isinstance(link.get("path"), str)}
+        if pr.node_type(path) != "group":
+            continue
+        named: dict[str, str] = {}
+        twice: set[str] = set()
+        for link in pr.attributes(path).get(LINKS) or []:
+            if isinstance(link, dict) and isinstance(link.get("name"), str) and isinstance(link.get("path"), str):
+                twice.update([link["name"]] if link["name"] in named else [])
+                named[link["name"]] = link["path"]
+        out[path] = {name: target for name, target in named.items() if name not in twice}
     return out
 
 
 class _Resolver:
-    """Where HDF5 reaches a node by a soft link's path, as the HDF5 convention presents nodes and
-    records links (`_LINKS`), following at most `HOPS` links in one path."""
+    """Where HDF5 reaches a node by a soft link's path, as the HDF5 convention presents nodes
+    (`children`, each group's by name) and records links (`links`), following at most `HOPS` links
+    in one path, each step spent from `budget`."""
 
-    def __init__(self, pr: Hdf5Hierarchy, links: Mapping[str, Mapping[str, str]]) -> None:
-        self.pr, self.links = pr, links
+    def __init__(self, children: Mapping[str, Mapping[str, str]], links: Mapping[str, Mapping[str, str]],
+                 budget: _Budget) -> None:
+        self.children, self.links, self.budget = children, links, budget
+        self.parts: dict[tuple[str, str], tuple[bool, list[str]]] = {}
 
     def link(self, group: str, name: str) -> str | None:
         """The path the HDF5 convention presents the target of the link `name` of `group` at, or
         None for a link that reaches no node within `HOPS` links."""
-        return self._path(group, self.links[group][name], [HOPS - 1])
+        return self._follow(group, name, [HOPS])
 
-    def _path(self, group: str, path: str, hops: list[int]) -> str | None:
-        """The node HDF5 reaches by `path` from `group`, against the root if absolute, else against
-        the group, each link along the way followed while `hops` (shared by the whole path) lasts.
-        A second hard link is followed as a soft link is, and counted, as the convention records
-        both alike."""
-        at = "" if path.startswith("/") else group
-        for name in path.split("/"):
-            if name in ("", "."):
-                continue
-            child = f"{at}/{name}" if at else name
-            if self.pr.node_type(child) is not None:
+    def _split(self, group: str, name: str) -> tuple[bool, list[str]]:
+        """Whether the link's path is absolute, and its names but `.` and empty ones: once."""
+        key = (group, name)
+        if key not in self.parts:
+            path = self.links[group][name]
+            self.budget.spend(STEP + len(path))
+            self.parts[key] = (path.startswith("/"), [n for n in path.split("/") if n not in ("", ".")])
+        return self.parts[key]
+
+    def _follow(self, group: str, name: str, hops: list[int]) -> str | None:
+        hops[0] -= 1
+        if hops[0] < 0:
+            return None
+        absolute, names = self._split(group, name)
+        at = "" if absolute else group
+        for part in names:
+            self.budget.spend(STEP)
+            child = self.children.get(at, {}).get(part)
+            if child is not None:
                 at = child
                 continue
-            link = self.links.get(at, {}).get(name)
-            hops[0] -= 1
-            if link is None or hops[0] < 0:
+            if part not in self.links.get(at, {}):
                 return None
-            target = self._path(at, link, hops)
+            target = self._follow(at, part, hops)
             if target is None:
                 return None
             at = target
         return at
 
 
-class _Budget:
-    """What the layout may write and walk of an input: `COPIES` times its own nodes' entries and
-    their keys' bytes, or `FLOOR` and `FLOOR_BYTES` where more."""
-
-    def __init__(self, entries: Mapping[str, Written]) -> None:
-        own = [(len(e), sum(map(len, e))) for e in entries.values()]
-        self.entries = max(COPIES * sum(n for n, _ in own), FLOOR)
-        self.bytes = max(COPIES * sum(b for _, b in own), FLOOR_BYTES)
-
-    def spend(self, entries: int, key_bytes: int) -> None:
-        self.entries -= entries
-        self.bytes -= key_bytes
-        if self.entries < 0 or self.bytes < 0:
-            raise Rejected(f"refkv.virtualizarr presents and walks at most {COPIES} times the entries of an HDF5 "
-                           "file's own nodes, and the bytes of their keys, which its links exceed")
-
-
-def _members(pr: Hdf5Hierarchy) -> dict[str, dict[str, str]]:
-    """Each group's members as HDFParser walks them (`virtualizarr/parsers/hdf/hdf.py`,
-    `_construct_manifest_group`), by the group's path: the path the HDF5 convention presents each
-    at, by its name, its children first, then each link that reaches a node and takes no name
-    taken (nor the root's `refkv_source`)."""
-    links = _links(pr)
-    resolver = _Resolver(pr, links)
-    members: dict[str, dict[str, str]] = {path: {} for path in links}
-    for path in pr.nodes():
-        if path:
-            parent, _, name = path.rpartition("/")
-            members[parent][name] = path
-    for group, named in links.items():
-        for name in named:
-            if name in members[group] or not _node_name(name) or (not group and name == SOURCE_NODE):
-                continue
-            target = resolver.link(group, name)
-            if target is not None:
-                members[group][name] = target
-    return members
+def _above(group: str, parent: Mapping[str, str], budget: _Budget) -> list[str]:
+    """The group at `group` and each group that holds it, up to the root, each spent from
+    `budget`."""
+    out = [group]
+    while out[-1]:
+        budget.spend(STEP)
+        out.append(parent[out[-1]])
+    return out
 
 
 def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
     """An HDF5 input as `HDFParser` presents it, from the HDF5 convention's hierarchy, an edge
     chunk the convention copies written as bytes: each node at its own path and at each path its
-    links reach it by, walked depth first, a link to a group the walk is in not followed.
-    `Rejected` deeper than `DEPTH` (or the file's own nodes) or past the `_Budget`."""
-    entries = {path: _node(pr, path, token) for path in pr.nodes()}
-    budget = _Budget(entries)
-    members = _members(pr)
-    deepest = max([DEPTH, *(path.count("/") + 1 for path in entries if path)])
+    links reach it by, walked depth first (`virtualizarr/parsers/hdf/hdf.py`,
+    `_construct_manifest_group`). `Rejected` deeper than `DEPTH` (or the file's own nodes) or past
+    the `_Budget`."""
+    nodes = pr.nodes()
+    entries = {path: _node(pr, path, token) for path in nodes}
+    links = _links(pr)
+    budget = _Budget(sum(len(path) + len(k) + 1 + _size(v) + STEP for path in nodes for k, v in entries[path].items())
+                     + sum(STEP + len(target) for named in links.values() for target in named.values()))
+    parent: dict[str, str] = {}
+    members: dict[str, dict[str, str]] = {path: {} for path in links}  # each group's, by name: its node's path
+    for path in nodes:
+        if path:
+            above, _, name = path.rpartition("/")
+            parent[path] = above
+            members[above][name] = path
+    children = {group: dict(named) for group, named in members.items()}
+    resolver = _Resolver(children, links, budget)
+    for group, named in links.items():
+        for name in named:
+            if name not in members[group] and _node_name(name) and (group or name != SOURCE_NODE):
+                target = resolver.link(group, name)
+                if target is not None:
+                    members[group][name] = target
+    deepest = max([DEPTH, *(path.count("/") + 1 for path in nodes if path)])
+
     out = Written()
-    stack: list[tuple[str, str, frozenset[str], int]] = [("", "", frozenset({""}), 0)]
+    held: dict[str, int] = {}  # each group that holds (or is) a group the walk is in, how many times
+    # ("enter", node, its key's prefix, depth) and ("leave", group); a prefix is made on entering
+    stack: list[tuple[str, str, str, int]] = [("enter", "", "", 0)]
     while stack:
-        at, node, within, depth = stack.pop()
-        prefix = f"{at}/" if at else ""
+        action, node, prefix, depth = stack.pop()
+        if action == "leave":
+            for g in _above(node, parent, budget):
+                held[g] -= 1
+            continue
+        group = pr.node_type(node) == "group"
+        if group and held.get(node):
+            continue  # it holds a group the walk is in: it would present that group again below itself
         for k, v in entries[node].items():
-            budget.spend(1, len(prefix) + len(k))
+            budget.spend(len(prefix) + len(k) + _size(v) + STEP)
             out[f"{prefix}{k}"] = v
-        for name, target in members.get(node, {}).items():
-            budget.spend(1, 0)
-            if target in within:
-                continue
+        if not group:
+            continue
+        for g in _above(node, parent, budget):
+            held[g] = held.get(g, 0) + 1
+        stack.append(("leave", node, "", depth))
+        for name, target in members[node].items():
+            budget.spend(STEP + len(prefix) + len(name) + 1)
             if depth >= deepest:
                 raise Rejected(f"refkv.virtualizarr presents an HDF5 node at most {deepest} groups deep, which a "
                                "link exceeds")
-            group = pr.node_type(target) == "group"
-            stack.append((f"{prefix}{name}", target, within | {target} if group else within, depth + 1))
+            stack.append(("enter", target, f"{prefix}{name}/", depth + 1))
     return out
 
 

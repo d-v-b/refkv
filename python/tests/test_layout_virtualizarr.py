@@ -767,8 +767,9 @@ def hdf5_links(path: Path) -> Path:
     dataset, a relative soft link, a second hard link and a soft link to a group, a soft link
     through the latter, paths with `.` and a trailing `/`, and a chain of 16 soft links), and those
     on which it fails or loops: soft links that reach nothing (by their path, by two links naming
-    each other, by a chain of 17), an external link, and a soft and a hard link to a group that
-    holds them."""
+    each other, by a chain of 17), an external link, a soft and a hard link to a group that holds
+    them, a link into a group that holds a link to the group above it, and those the layout leaves
+    out: a link to an object refkv does not present, and a root link named `refkv_source`."""
     with h5py.File(path, "w") as f:
         a = f.create_dataset("a", data=np.arange(4.0), chunks=(2,))
         g = f.create_group("g")
@@ -789,6 +790,11 @@ def hdf5_links(path: Path) -> Path:
         h["two"] = h5py.SoftLink("one")
         for i in range(17):  # chain0 follows 17 soft links to /a, chain1 16
             h[f"chain{i}"] = h5py.SoftLink(f"chain{i + 1}" if i < 16 else "/a")
+        k = f.create_group("k")
+        k.create_group("sub")["up"] = h5py.SoftLink("/k")
+        f["into"] = h5py.SoftLink("/k/sub")
+        f["unpresented"] = f.create_group("__hidden").create_dataset("d", data=np.arange(2))
+        f["refkv_source"] = h5py.SoftLink("/a")
     return path
 
 
@@ -817,7 +823,10 @@ def test_a_link_presents_its_target_as_hdfparser_follows_it(tmp_path):
               **{f"{at}/{name}": f"g/{name}"
                  for at in ("again", "elsewhere") for name in ("b", "hard", "soft", "relative")}}
     assert sorted(arrays) == sorted({"a", "g/b", *copies})
-    assert sorted(k for k, _ in root.groups()) == ["again", "elsewhere", "g", "h"]
+    assert sorted(k for k, _ in root.groups()) == ["again", "elsewhere", "g", "h", "into", "k"]
+    assert [k for k, _ in root["k"].groups()] == ["sub"]
+    assert [k for k, _ in root["k/sub"].groups()] == []
+    assert [k for k, _ in root["into"].groups()] == []
     assert [k for k in ("g", "h") if "_LINKS" in dict(root[k].attrs)] == []
     for copy, target in copies.items():
         assert np.asarray(arrays[copy][...]).tobytes() == np.asarray(arrays[target][...]).tobytes(), copy
@@ -841,16 +850,16 @@ def test_a_format_virtualizarr_does_not_parse_is_rejected():
 
 
 def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):
-    """Links that would present and walk more than `COPIES` times the file's own entries, where
-    that is more than the floor (made small here)."""
-    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 64)
+    """Links that would present and walk more than `COPIES` times what the file's own nodes and
+    links are, where that is more than the floor (made small here)."""
+    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 1024)
     path = tmp_path / "copies.h5"
     with h5py.File(path, "w") as f:
         g = f.create_group("g")
         g.create_dataset("a", data=np.arange(4.0))
         for i in range(40):
             f[f"copy{i}"] = g
-    with pytest.raises(LayoutRejected, match="times the entries"):
+    with pytest.raises(LayoutRejected, match="times what"):
         zarrify(str(path), layout=Layout(NAME))
 
 
