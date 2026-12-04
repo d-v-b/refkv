@@ -71,7 +71,10 @@ class Options:
     - `store`: the input is a store, though its location does not say so (`zarrify_store`, a
       store class).
     - `chunking`: how refkv's convention cuts the source (default: the convention's).
-    - `max_bytes`: the most `refkv.build.Parsed.bytes` reads from sources."""
+    - `max_bytes`: the most `refkv.build.Parsed.bytes` reads from sources.
+    - `described`: the run describes the input's stored arrays in full, reading what only that
+      description needs (`refkv._core.Run.describe`): set by the stages that make a
+      `refkv.build.Parsed`, not an option of theirs."""
 
     url: str | None = None
     profile: str | None = None
@@ -86,6 +89,7 @@ class Options:
     store: bool = False
     chunking: Chunking | None = None
     max_bytes: int = MAX_BYTES
+    described: bool = False
 
 
 class ZarrifyOptions(TypedDict, total=False):

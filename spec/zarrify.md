@@ -399,7 +399,10 @@ reads its band files in ranges (their boxes, main headers and tile-part
 headers), with HTTP range requests, and a response that is not of the
 requested length is a failure ([safe.md §8.2](../formats/safe/spec.md#82-objects-and-reading)).
 The safetensors profile's store form is another: it reads each shard's header in ranges, in
-the same way ([safetensors.md §9.3](../formats/safetensors/spec.md#93-reading-and-checks)).
+the same way ([safetensors.md §9.3](../formats/safetensors/spec.md#93-reading-and-checks)). So is
+the Zarr v3 profile, asked for its stored arrays in full (never by `zarrify` alone): it reads the
+index of each shard of a sharded array in a range, for the array's stored description, on which
+the output does not depend ([zarr3.md §7.2](../formats/zarr3/spec.md#72-reading)).
 
 **Object URLs.** The **base** of the store is `U`, but for a Hub store
 ([§1.5](#15-listing-a-store)), whose base is the URL it gives its files at the

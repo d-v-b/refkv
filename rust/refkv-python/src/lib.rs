@@ -649,6 +649,11 @@ impl PyRun {
         self.get()?.defer_projection();
         Ok(())
     }
+    /// Asks for the stored arrays described in full, before the run is done (`Run::describe`):
+    /// the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
+    }
     /// Asks for the built-in projection's reads (`Run::begin_projection`).
     fn begin_projection(&mut self) -> PyResult<()> {
         self.get()?.begin_projection().map_err(refused)
@@ -789,6 +794,11 @@ impl PyStoreRun {
     /// (`StoreRun::found_as`): its size and that key.
     fn found_as(&mut self, size: u64, key: &str) -> PyResult<()> {
         self.get()?.found_as(size, key).map_err(refused)
+    }
+    /// Asks for the stored arrays described in full, before the first poll
+    /// (`StoreRun::describe`): the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
