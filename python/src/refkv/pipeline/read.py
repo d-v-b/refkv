@@ -31,6 +31,7 @@ from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
 from refkv.ir import Ir, Kind, Unit
 from refkv.ir.output import Output, reading_own_files
+from refkv.ir.stored import ElementPlace, Place
 from refkv.pipeline import parse as stage
 from refkv.pipeline.options import Options, ReadOptions, keywords
 from refkv.policy import Policy
@@ -353,7 +354,7 @@ class Parsed:
         form that skips filters, as `reference` does), each part a `Ref` of the source that holds it
         or a `Shared`:
 
-        - its `ranges`, each of the object its key names (the parsed source for none);
+        - its `ranges`, each of the object its key names (the parsed source for none, in a file's IR);
         - else its element's extent, in the member of a run the row's `member` names (the run's
           stride further for each member before it), read by the element's recipe: an element of
           any kind with no recipe, a struct among them, by its extent, and an alias by its own
@@ -364,11 +365,12 @@ class Parsed:
         `ir.space(unit.element)` names is derived from bytes of a source, which `encoded` gives and
         the transform its form names decodes; for a unit whose element is itself derived; for a
         member of an element in no run, or past its run's count; for a range not within the element's
-        extent; for an alias with no extent of its own (one that names its target alone); for an
-        element whose bytes reach past its source's size; and for a key that names no object the run
-        listed."""
+        extent; for an element in a run's subtree without a member; for an alias with no extent of its
+        own (one that names its target alone); for bytes not within their source's size; and for a key
+        that names no object the run listed, or for a null key in a store's IR."""
         if unit.ranges is not None:
-            return Value(tuple(Ref(self, self.object_source(key), offset, length)
+            what = f"the unit at {unit.coords}"
+            return Value(tuple(self._held(self.object_source(key), offset, length, what)
                                for key, offset, length in unit.ranges))
         if unit.element is None:
             raise ValueError(f"the unit at {unit.coords} names neither an element nor ranges")
@@ -382,35 +384,79 @@ class Parsed:
         if self._ir.kind(i) == DERIVED:
             raise ValueError(f"the unit at {unit.coords} is {path!r}, derived: its bytes are what the transform its "
                              "form names decodes `encoded` to, which no range of a source holds")
+        source, start, length = self._element_range(i, unit.member, unit.range, f"the unit at {unit.coords}")
+        if unit.range is not None:
+            return Value((Ref(self, source, start, length),))
+        # an alias's own form, else its target's
+        text = self._ir.form(i) or (self._ir.form(self._target(i)) if self._ir.kind(i) == ALIAS else None)
+        return self._recipe(path, source, start, length, None if text is None else json.loads(text))
+
+    def place(self, place: Place) -> Ref:
+        """The bytes at a place of a stored array's description (spec/stored-array.md §2.2
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#22-places-and-parameters>): a
+        declaration, or a codec parameter's or a given fill value's `Source`. Of an `ElementPlace`, its
+        element's extent (an alias's own), in the member of a run its `member` names (the run's stride
+        further for each member before it), or its `range` of that; of an `ExtentPlace`, that range of
+        the object its key names (the parsed source for none, in a file's IR). No recipe applies: a derived element's
+        are the bytes it is derived from (`encoded`'s).
+
+        ValueError for an element in a derived space, whose bytes are what the element
+        `ir.space(element)` names decodes to; for a member of an element in no run, or past its run's
+        count; for no member of an element in a run's subtree; for a range not within the element's extent; for an
+        alias with no extent of its own; for bytes not within their source's size; and for a key that
+        names no object the run listed, or for a null key in a store's IR."""
+        if not isinstance(place, ElementPlace):
+            return self._held(self.object_source(place.object), place.offset, place.length, f"the place {place}")
+        i = self._element(place.element)
+        what = f"the place {place}"
+        if (space := self._ir.space(i)) != 0:
+            raise ValueError(f"{what} lies in what {self._ir.path(space)!r} decodes to, which no range of a source "
+                             "holds")
+        return Ref(self, *self._element_range(i, place.member, place.range, what))
+
+    def key_of(self, source: int) -> str | None:
+        """The key of source `source` (its position in `sources`) in the store the run listed; None for
+        a file's one source. KeyError for a source `sources` does not have."""
+        if type(source) is not int or not 0 <= source < len(self.sources):
+            raise KeyError(f"no source {source!r} among the input's")
+        return self._objects[source] if self._objects else None
+
+    def _element_range(self, i: int, member: int | None, at: tuple[int, int] | None,
+                       what: str) -> tuple[int, int, int]:
+        """(source, start, length) of element `i`'s bytes in its source, `what` (a unit, a place)
+        named in a refusal: its extent, in member `member` of the run that holds it (the run's stride
+        further for each member before it), or the range `at`, an (offset, length) of that. An alias
+        has its own extent, which design/IR.md §1
+        <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements> does not hold within its
+        target's, in its target's source. ValueError for an alias with no extent of its own, a member
+        of no run or past its run's count, no member of an element in a run's subtree, bytes past the
+        source's size, and a range not within the extent."""
+        path = self._ir.path(i)
         start, length = self._ir.extent(i)
-        text = self._ir.form(i)
-        if self._ir.kind(i) == ALIAS:
-            # by its own extent, which design/IR.md §1
-            # <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements> does not hold within
-            # its target's, in its target's source, and its own form, else its target's; `Ir::alias`
-            # gives no extent, and the aliases `finish` makes of overlapping leaves are in space 0 with them
-            t = self._target(i)
-            if length == 0:
-                raise ValueError(f"the unit at {unit.coords} is {path!r}, an alias of {self._ir.path(t)!r} with no "
-                                 "extent of its own")
-            text = text or self._ir.form(t)
-        if unit.member is not None:
+        if self._ir.kind(i) == ALIAS and length == 0:
+            # `Ir::alias` gives no extent; the aliases `finish` makes of overlapping leaves have one,
+            # in space 0 with their targets
+            raise ValueError(f"{what} is {path!r}, an alias of {self._ir.path(self._target(i))!r} with no extent "
+                             "of its own")
+        if member is not None:
             count, stride = self._run_of(i)
-            if not 0 <= unit.member < count:
-                raise ValueError(f"the unit at {unit.coords} is in member {unit.member} of a run of {count}")
-            start += unit.member * stride
+            if not 0 <= member < count:
+                raise ValueError(f"{what} is in member {member} of a run of {count}")
+            start += member * stride
+        elif (root := self._run_root(i)) is not None:
+            # as the checks refuse it of a place and of a row (spec/stored-array.md §5.1
+            # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>, §5.2
+            # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#52-the-chunk-map>)
+            raise ValueError(f"{what} is {path!r}, in the run {self._ir.path(root)!r}, without its member")
         source = self.source_of(i)
         # the IR's check bounds every extent but an alias's
-        if (size := self.sources[source].size) is not None and start + length > size:
-            raise ValueError(f"the unit at {unit.coords} is {path!r}, at [{start}, {start + length}), which is not "
-                             f"within the {size} bytes of its source")
-        if unit.range is not None:
-            offset, n = unit.range
+        self._held(source, start, length, f"{what} ({path!r})")
+        if at is not None:
+            offset, n = at
             if offset < 0 or n < 0 or offset + n > length:
-                raise ValueError(f"the unit at {unit.coords} is the range {unit.range} of {path!r}, which is not "
-                                 f"within its {length} bytes")
-            return Value((Ref(self, source, start + offset, n),))
-        return self._recipe(path, source, start, length, None if text is None else json.loads(text))
+                raise ValueError(f"{what} is the range {at} of {path!r}, which is not within its {length} bytes")
+            start, length = start + offset, n
+        return source, start, length
 
     @functools.cached_property
     def _object_index(self) -> dict[str, int]:
@@ -418,27 +464,44 @@ class Parsed:
         return {key: k for k, key in enumerate(self._objects)}
 
     def object_source(self, key: str | None) -> int:
-        """The index in `sources` of the object a range names by its key, as a unit's ranges, the
-        manifest's `decoded_from` and its `parts` name it: none is a file's one source. A part of a
-        manifest row with `decoded_from` is a range of what that stream decodes to, not of a
-        source, whatever its key. ValueError for a key the run did not list, and for none in a store,
-        whose every range names its object."""
+        """The index in `sources` of the object a range names by its key, as a unit's ranges, a place,
+        the manifest's `decoded_from` and its `parts` name it: none is a file's one source, which a
+        store's IR does not have (the checks refuse a null key there, as this does). A part of a
+        manifest row with `decoded_from` is a range of what that stream decodes to, not of a source,
+        whatever its key. ValueError for a key the run did not list, and for none in a store."""
         if key is None:
             if self._objects:
-                raise ValueError("a range of a store names no object")
+                raise ValueError("a range names the parsed source (a null key) in a store's IR, which has none")
             return 0
         if (k := self._object_index.get(key)) is None:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
         return k
 
-    def _run_of(self, i: int) -> tuple[int, int]:
-        """The member count and stride of the run whose subtree holds element `i`."""
+    def _run_root(self, i: int) -> int | None:
+        """The root of the run whose subtree holds element `i`, or None."""
         at = i
         while at >= 0:
-            if (run := self._ir.run(at)) is not None:
-                return run
+            if self._ir.run(at) is not None:
+                return at
             at = self._ir.parent(at)
-        raise ValueError(f"{self._ir.path(i)!r} is in no run, so no member of one holds it")
+        return None
+
+    def _run_of(self, i: int) -> tuple[int, int]:
+        """The member count and stride of the run whose subtree holds element `i`."""
+        if (root := self._run_root(i)) is None:
+            raise ValueError(f"{self._ir.path(i)!r} is in no run, so no member of one holds it")
+        return cast("tuple[int, int]", self._ir.run(root))
+
+    def _held(self, source: int, start: int, length: int, what: str) -> Ref:
+        """The range `start`, `length` of source `source`, which `what` reads: ValueError for one not
+        within the source's size, where it is known."""
+        size = self.sources[source].size
+        if start < 0 or length < 0:
+            raise ValueError(f"{what} reads [{start}, {start + length}), a range of negative offset or length")
+        if size is not None and start + length > size:
+            raise ValueError(f"{what} reads [{start}, {start + length}), which is not within the {size} bytes of "
+                             "its source")
+        return Ref(self, source, start, length)
 
     def span(self, i: int, member: int | None = None) -> Ref:
         """The bytes element `i` (or its data member `member`, as for `reference`) takes in its
