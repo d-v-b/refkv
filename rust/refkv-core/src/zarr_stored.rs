@@ -93,6 +93,105 @@ pub struct Layout {
     pub stored_type: Option<StoredType>,
     /// None where the IR does not model the array's storage
     pub storage: Option<Storage>,
+    /// where the array's one codec is `sharding_indexed`, of a configuration whose inner chunks
+    /// the IR may describe as the units: those, which its shards' indexes place
+    pub inner: Option<Inner>,
+}
+
+/// The most bytes of shard indexes a store's parse reads, together, and so of one shard's: about a
+/// million inner chunks, each of which the chunk map holds a row of.
+pub const MAX_SHARD_INDEXES: u64 = 1 << 24;
+
+/// A `sharding_indexed` codec's index, as the parser reads it (formats/zarr3/stored-arrays.md):
+/// one entry per inner chunk of the shard, in C order over the document's axes, each the chunk's
+/// offset and length in the shard, 8 bytes each in the index's byte order; both `2^64 − 1` for a
+/// chunk the shard does not hold; then, with `crc32c`, the CRC-32C of the entries.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shard {
+    /// the inner chunks along each of the document's axes of one shard
+    pub per: Vec<u64>,
+    /// the inner chunks along each of the document's axes of the array
+    pub counts: Vec<u64>,
+    pub little: bool,
+    pub crc: bool,
+    /// whether the index is at the shard's start (else at its end)
+    pub start: bool,
+}
+
+/// The description of a sharded array whose units are its inner chunks.
+#[derive(Clone, Debug)]
+pub struct Inner {
+    pub shard: Shard,
+    /// the inner chunks' storage order, by the inner codecs' leading transposes
+    pub order: Option<Vec<u32>>,
+    pub storage: Storage,
+}
+
+impl Shard {
+    /// The bytes of one shard's index.
+    pub fn index_len(&self) -> u64 {
+        16 * self.per.iter().product::<u64>() + if self.crc { 4 } else { 0 }
+    }
+
+    /// Where the index of a shard of `size` bytes starts, or None where the shard is shorter.
+    pub fn index_at(&self, size: u64) -> Option<u64> {
+        let n = self.index_len();
+        (size >= n).then(|| if self.start { 0 } else { size - n })
+    }
+
+    /// The inner chunks a shard holds: each one's indexes in the array, in the document's order of
+    /// the axes, with its offset and length in the shard; from the shard's indexes `shard` (the
+    /// document's order), its index's bytes `index` and its size. An entry of a chunk past the
+    /// array's end is not read. None where the index does not read: not its length, a checksum
+    /// that fails, an entry of one `2^64 − 1` but not both, or a chunk not within the shard's
+    /// bytes besides the index. A chunk of no bytes, within them, is not one the shard holds.
+    pub fn units(&self, shard: &[u64], index: &[u8], size: u64) -> Option<Vec<(Vec<u64>, u64, u64)>> {
+        let n = self.index_len();
+        if index.len() as u64 != n {
+            return None;
+        }
+        let entries = &index[..index.len() - if self.crc { 4 } else { 0 }];
+        if self.crc {
+            let want = u32::from_le_bytes(index[entries.len()..].try_into().ok()?);
+            if crate::run::shard::crc32c(entries) != want {
+                return None;
+            }
+        }
+        let (lo, hi) = if self.start { (n, size) } else { (0, size.checked_sub(n)?) };
+        let word = |b: &[u8]| {
+            let b: [u8; 8] = b.try_into().unwrap_or_default();
+            if self.little { u64::from_le_bytes(b) } else { u64::from_be_bytes(b) }
+        };
+        let mut out = Vec::new();
+        let mut local = vec![0u64; self.per.len()];
+        for e in entries.chunks_exact(16) {
+            let (offset, length) = (word(&e[..8]), word(&e[8..]));
+            let at: Vec<u64> = shard.iter().zip(&self.per).zip(&local).map(|((&s, &p), &l)| s * p + l).collect();
+            // the next chunk's indexes in the shard, in C order
+            for (l, &p) in local.iter_mut().zip(&self.per).rev() {
+                *l += 1;
+                if *l < p {
+                    break;
+                }
+                *l = 0;
+            }
+            if at.iter().zip(&self.counts).any(|(a, c)| a >= c) {
+                continue;
+            }
+            match (offset, length) {
+                (u64::MAX, u64::MAX) => continue,
+                (u64::MAX, _) | (_, u64::MAX) => return None,
+                _ => {}
+            }
+            if offset < lo || offset.checked_add(length)? > hi {
+                return None;
+            }
+            if length > 0 {
+                out.push((at, offset, length));
+            }
+        }
+        Some(out)
+    }
 }
 
 impl Layout {
@@ -223,7 +322,7 @@ pub fn zarr2(z: &Jv) -> Option<Layout> {
         }
         _ => None,
     };
-    Some(Layout { shape, order: order.flatten(), item_bits, stored_type, storage })
+    Some(Layout { shape, order: order.flatten(), item_bits, stored_type, storage, inner: None })
 }
 
 /// A Zarr v2 array's chain: its filters' codecs, in order, then its compressor's; None where
@@ -312,26 +411,8 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     let codecs: Vec<(String, Option<&Jv>)> = d.get("codecs").and_then(Jv::items).unwrap_or(&[]).iter().filter_map(named).collect();
     let all_named = d.get("codecs").and_then(Jv::items).is_some_and(|c| !c.is_empty() && c.len() == codecs.len());
     // the leading transpose codecs, which give the storage order
-    let mut order: Vec<u32> = (0..n as u32).collect();
-    let mut k = 0;
-    while let Some((name, conf)) = codecs.get(k) {
-        let Some(t) = (name == "transpose").then(|| conf.and_then(|c| permutation(c.get("order"), n))).flatten() else { break };
-        order = t.iter().map(|&j| order[j as usize]).collect();
-        k += 1;
-    }
-    let mut chain = Vec::new();
-    for (name, conf) in &codecs[k..] {
-        if name == "bytes" {
-            continue; // the elements as they are, in the byte order the document declares
-        }
-        let numcodecs = name.strip_prefix("numcodecs.").and_then(|id| numcodec(id, conf.unwrap_or(&Jv::Null)));
-        chain.push(match name.as_str() {
-            "gzip" => Codec::named("gzip"),
-            "zstd" => Codec::named("zstd"),
-            "blosc" => Codec::named("blosc"),
-            _ => numcodecs.unwrap_or_else(|| source("zarr3", name, *conf)),
-        });
-    }
+    let (order, k) = transposes(&codecs, n);
+    let chain = zarr3_chain(&codecs[k..]);
     let (grid, gconf, _) = named_parts(d.get("chunk_grid"));
     let axes = grid.as_deref().and_then(|g| grid_axes(g, gconf, &shape));
     let keys = chunk_keys(d.get("chunk_key_encoding"));
@@ -347,8 +428,102 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
         }
         _ => None,
     };
+    // a sharded array's inner chunks: its one codec `sharding_indexed`, with no transpose before it
+    let inner = match (&storage, &codecs[..]) {
+        (Some(s), [(name, conf)]) if name == "sharding_indexed" => sharding(*conf, &shape, s, item_bits.is_some()),
+        _ => None,
+    };
     let order = (order.iter().enumerate().any(|(i, &a)| a as usize != i)).then_some(order);
-    Some(Layout { shape, order, item_bits, stored_type, storage })
+    Some(Layout { shape, order, item_bits, stored_type, storage, inner })
+}
+
+/// The IR's chain of a Zarr v3 array's codecs after its leading transposes: an entry for each
+/// codec but `bytes`, which lays the elements out as they are, in the byte order it declares.
+fn zarr3_chain(codecs: &[(String, Option<&Jv>)]) -> Chain {
+    codecs.iter().filter(|(name, _)| name != "bytes").map(|(name, conf)| {
+        let numcodecs = name.strip_prefix("numcodecs.").and_then(|id| numcodec(id, conf.unwrap_or(&Jv::Null)));
+        match name.as_str() {
+            "gzip" => Codec::named("gzip"),
+            "zstd" => Codec::named("zstd"),
+            "blosc" => Codec::named("blosc"),
+            _ => numcodecs.unwrap_or_else(|| source("zarr3", name, *conf)),
+        }
+    }).collect()
+}
+
+/// The leading transpose codecs' storage order of `n` axes (storage axis j is the document's axis
+/// `order[j]`), and how many codecs they are.
+fn transposes(codecs: &[(String, Option<&Jv>)], n: usize) -> (Vec<u32>, usize) {
+    let mut order: Vec<u32> = (0..n as u32).collect();
+    let mut k = 0;
+    while let Some((name, conf)) = codecs.get(k) {
+        let Some(t) = (name == "transpose").then(|| conf.and_then(|c| permutation(c.get("order"), n))).flatten() else { break };
+        order = t.iter().map(|&j| order[j as usize]).collect();
+        k += 1;
+    }
+    (order, k)
+}
+
+/// The inner chunks of a sharded array of `shape`, whose shards `outer` describes as units, of
+/// the `sharding_indexed` codec's configuration `conf` (formats/zarr3/stored-arrays.md): where
+/// every axis of the grid is `Each` of a size its inner chunks' divide; whose `index_codecs` are
+/// `bytes` of an `endian`, then perhaps `crc32c`; whose `index_location` is `start` or `end`;
+/// whose index is at most [`MAX_SHARD_INDEXES`] bytes; and whose inner codecs are a nonempty list of
+/// codecs each named, whose chain begins with `source` where the elements have no size.
+fn sharding(conf: Option<&Jv>, shape: &[u64], outer: &Storage, sized: bool) -> Option<Inner> {
+    let conf = conf?;
+    let n = shape.len();
+    let chunk = ints(conf.get("chunk_shape"), 1).filter(|c| c.len() == n)?;
+    let mut per = Vec::with_capacity(n);
+    for (a, &c) in outer.axes.iter().zip(&chunk) {
+        let AxisUnits::Each(s) = a else { return None };
+        (*s % c == 0).then_some(())?;
+        per.push(s / c);
+    }
+    let index: Vec<(String, Option<&Jv>)> = conf.get("index_codecs")?.items()?.iter().map(named).collect::<Option<_>>()?;
+    let (little, crc) = match &index[..] {
+        [(b, bc)] if b == "bytes" => (endian(&[(b.clone(), *bc)])??, false),
+        [(b, bc), (c, cc)] if b == "bytes" && c == "crc32c" && cc.is_none_or(|o| matches!(o, Jv::Obj(m) if m.is_empty())) => (endian(&[(b.clone(), *bc)])??, true),
+        _ => return None,
+    };
+    let start = match conf.get("index_location") {
+        None => false,
+        Some(l) => match l.as_str()? {
+            "start" => true,
+            "end" => false,
+            _ => return None,
+        },
+    };
+    let items = conf.get("codecs")?.items()?;
+    let codecs: Vec<(String, Option<&Jv>)> = items.iter().map(named).collect::<Option<_>>()?;
+    if codecs.is_empty() {
+        return None;
+    }
+    let (order, k) = transposes(&codecs, n);
+    let chain = zarr3_chain(&codecs[k..]);
+    if !sized && chain.first().is_none_or(|c| c.name != "source") {
+        return None;
+    }
+    let counts = shape.iter().zip(&chunk).map(|(&s, &c)| s.div_ceil(c)).collect();
+    let entries = per.iter().try_fold(1u64, |a, &p| a.checked_mul(p))?;
+    if entries.checked_mul(16)?.checked_add(if crc { 4 } else { 0 })? > MAX_SHARD_INDEXES {
+        return None;
+    }
+    let shard = Shard { per, counts, little, crc, start };
+    // the keys stay the shards': they name the objects, which hold the inner chunks
+    let storage = Storage { axes: chunk.iter().map(|&c| AxisUnits::Each(c)).collect(), fill: outer.fill.clone(), chain, keys: outer.keys.clone() };
+    let order = (order.iter().enumerate().any(|(i, &a)| a as usize != i)).then_some(order);
+    Some(Inner { shard, order, storage })
+}
+
+impl Layout {
+    /// The layout of a sharded array whose units are its inner chunks, where `inner` gives them.
+    pub fn of_inner_chunks(&mut self) {
+        if let Some(i) = self.inner.take() {
+            self.order = i.order;
+            self.storage = Some(i.storage);
+        }
+    }
 }
 
 /// An extension point's name and configuration: an object `{"name": …, "configuration": …}`,
@@ -742,5 +917,110 @@ mod tests {
         assert_eq!(axes("[[2, [4, 2]]]", &[8]), None);
         assert_eq!(axes("[[2, 2]]", &[0]), Some(vec![AxisUnits::List(vec![])]));
         assert_eq!(axes("[[2, 1]]", &[5]), None);
+    }
+
+    /// A shard's index: each entry (offset, length) in the byte order `little`, then, with
+    /// `crc`, its checksum.
+    fn index(entries: &[(u64, u64)], little: bool, crc: bool) -> Vec<u8> {
+        let mut b: Vec<u8> = entries.iter().flat_map(|&(o, n)| [o, n]).flat_map(|x| if little { x.to_le_bytes() } else { x.to_be_bytes() }).collect();
+        if crc {
+            let c = crate::run::shard::crc32c(&b);
+            b.extend(c.to_le_bytes());
+        }
+        b
+    }
+
+    const E: (u64, u64) = (u64::MAX, u64::MAX);
+
+    fn shard(per: &[u64], counts: &[u64], little: bool, crc: bool, start: bool) -> Shard {
+        Shard { per: per.to_vec(), counts: counts.to_vec(), little, crc, start }
+    }
+
+    #[test]
+    fn a_shards_index_gives_its_inner_chunks() {
+        // a 2 × 2 shard at (1, 0) of an array of 3 × 2 inner chunks: its second row is past the
+        // array's end; an empty chunk and one of no bytes are not held
+        for (little, crc, start) in [(true, true, false), (false, false, true), (true, false, false), (false, true, true)] {
+            let s = shard(&[2, 2], &[3, 2], little, crc, start);
+            let n = s.index_len();
+            let base = if start { n } else { 0 };
+            let entries = [(base + 5, 3), E, (7, 9), (base, 5)];
+            let size = base + 8 + if start { 0 } else { n };
+            let want = vec![(vec![2, 0], base + 5, 3)];
+            assert_eq!(s.units(&[1, 0], &index(&entries, little, crc), size), Some(want));
+            assert_eq!(s.index_at(size), Some(if start { 0 } else { 8 }));
+            let first = shard(&[2, 2], &[3, 2], little, crc, start);
+            let held = [(base + 5, 3), E, (base, 0), (base, 5)];
+            assert_eq!(first.units(&[0, 0], &index(&held, little, crc), size),
+                       Some(vec![(vec![0, 0], base + 5, 3), (vec![1, 1], base, 5)]));
+        }
+        assert_eq!(shard(&[2], &[2], true, true, false).index_at(35), None);
+    }
+
+    #[test]
+    fn a_shards_index_of_another_length_does_not_read() {
+        let s = shard(&[2], &[2], true, false, false);
+        assert_eq!(s.units(&[0], &index(&[E], true, false), 64), None);
+    }
+
+    #[test]
+    fn a_shards_index_whose_checksum_fails_does_not_read() {
+        let s = shard(&[2], &[2], true, true, false);
+        let mut b = index(&[E, E], true, true);
+        b[0] ^= 1;
+        assert_eq!(s.units(&[0], &b, 64), None);
+    }
+
+    #[test]
+    fn a_shards_index_with_half_an_empty_entry_does_not_read() {
+        let s = shard(&[1], &[1], true, false, false);
+        assert_eq!(s.units(&[0], &index(&[(u64::MAX, 4)], true, false), 64), None);
+        assert_eq!(s.units(&[0], &index(&[(0, u64::MAX)], true, false), 64), None);
+        assert_eq!(s.units(&[0], &index(&[(u64::MAX, 0)], true, false), 64), None);
+    }
+
+    #[test]
+    fn a_shards_index_with_a_chunk_past_its_bytes_does_not_read() {
+        // the index is the shard's last 16 bytes, or, at its start, its first
+        let end = shard(&[1], &[1], true, false, false);
+        assert_eq!(end.units(&[0], &index(&[(10, 40)], true, false), 64), None);
+        assert_eq!(end.units(&[0], &index(&[(u64::MAX - 1, 2)], true, false), 64), None);
+        assert_eq!(end.units(&[0], &index(&[(1_000_000_000, 0)], true, false), 64), None);
+        let start = shard(&[1], &[1], true, false, true);
+        assert_eq!(start.units(&[0], &index(&[(8, 8)], true, false), 64), None);
+    }
+
+    #[test]
+    fn a_sharding_codec_gives_inner_chunks_of_the_configurations_it_reads() {
+        let layout = |codecs: &str, grid: &str| {
+            let d = format!(r#"{{"shape": [8, 6], "data_type": "uint16", "fill_value": 0,
+                "chunk_grid": {grid}, "chunk_key_encoding": {{"name": "default"}}, "codecs": {codecs}}}"#);
+            zarr3(&crate::infra::json::parse(d.as_bytes()).unwrap().value).unwrap()
+        };
+        let regular = r#"{"name": "regular", "configuration": {"chunk_shape": [4, 6]}}"#;
+        let sharding = |conf: &str| format!(r#"[{{"name": "sharding_indexed", "configuration": {{"chunk_shape": [2, 3],
+            "codecs": [{{"name": "transpose", "configuration": {{"order": [1, 0]}}}}, "bytes", {{"name": "zstd"}}]{conf}}}}}]"#);
+        let little = r#", "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "crc32c"}]"#;
+        let l = layout(&sharding(little), regular);
+        let i = l.inner.unwrap();
+        assert_eq!(i.shard, Shard { per: vec![2, 2], counts: vec![4, 2], little: true, crc: true, start: false });
+        assert_eq!((i.order, i.storage.chain), (Some(vec![1, 0]), vec![Codec::named("zstd")]));
+        assert_eq!(i.storage.axes, vec![AxisUnits::Each(2), AxisUnits::Each(3)]);
+        let big = r#", "index_codecs": [{"name": "bytes", "configuration": {"endian": "big"}}], "index_location": "start""#;
+        let i = layout(&sharding(big), regular).inner.unwrap();
+        assert_eq!((i.shard.little, i.shard.crc, i.shard.start), (false, false, true));
+        // none: an index of other codecs, of no byte order, at another place; a shard its inner
+        // chunks do not divide; a transpose before the codec, or a codec after it
+        for conf in [r#", "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "zstd"}]"#,
+                     r#", "index_codecs": ["bytes"]"#,
+                     r#", "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}], "index_location": "middle""#] {
+            assert!(layout(&sharding(conf), regular).inner.is_none(), "{conf}");
+        }
+        assert!(layout(&sharding(little), r#"{"name": "regular", "configuration": {"chunk_shape": [4, 4]}}"#).inner.is_none());
+        let s = sharding(little);
+        let transposed = format!(r#"[{{"name": "transpose", "configuration": {{"order": [1, 0]}}}}, {}"#, &s[1..]);
+        assert!(layout(&transposed, regular).inner.is_none());
+        let compressed = format!(r#"{}, {{"name": "zstd"}}]"#, &s[..s.len() - 1]);
+        assert!(layout(&compressed, regular).inner.is_none());
     }
 }
