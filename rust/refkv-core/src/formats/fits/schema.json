@@ -16,29 +16,23 @@
   },
   "tables": {
     "data_types": {
-      "about": "BITPIX: Zarr data type, bytes per value (FITS Standard 4.0, section 4.4.1.1)",
+      "about": "BITPIX: bytes per value (FITS Standard 4.0, section 4.4.1.1)",
       "8": {
-        "dtype": "uint8",
         "bytes": 1
       },
       "16": {
-        "dtype": "int16",
         "bytes": 2
       },
       "32": {
-        "dtype": "int32",
         "bytes": 4
       },
       "64": {
-        "dtype": "int64",
         "bytes": 8
       },
       "-32": {
-        "dtype": "float32",
         "bytes": 4
       },
       "-64": {
-        "dtype": "float64",
         "bytes": 8
       }
     },
