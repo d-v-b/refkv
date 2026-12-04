@@ -76,9 +76,10 @@ class Gap:
 
 
 ASPECTS = ("arrays", "shape", "data type", "fill value", "dimension names", "attributes",
-           "byte ranges", "values", "root attributes")
+           "byte ranges", "values", "root attributes", "groups")
 """What is compared. `arrays` is the arrays each store holds, `root attributes` the root
-group's attributes, and the rest each array both stores hold."""
+group's attributes, `groups` the groups below the root each holds and the attributes of each, and
+the rest each array both stores hold."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,9 @@ class Case:
     ours: Callable[[], Any] | None = None
     """refkv's parser with the options that are the case's, where they are named otherwise; None for
     `RefkvParser(group=group)`."""
+    absent: tuple[str, ...] = ()
+    """Arrays the case's options leave out, which VirtualiZarr's store must not hold: that the
+    options take effect."""
 
 
 def by(parser: Callable[..., Any], **options: Any) -> Callable[[Path], Any]:
@@ -271,9 +275,12 @@ def tiff(d: Path) -> Path:
 def references(d: Path) -> dict[str, Any]:
     """kerchunk's references to the netCDF4 fixture, written beside them."""
     source = netcdf4(d)
-    refs = SingleHdf5ToZarr(str(source), url=source.as_uri()).translate()
+    # no chunk inlined: every reference names the file, by its path, which is made its URL
+    refs = SingleHdf5ToZarr(str(source), inline_threshold=0).translate()
     assert isinstance(refs, dict)
-    return refs
+    named = json.dumps(refs)
+    assert f'"{source}"' in named
+    return json.loads(named.replace(f'"{source}"', f'"{source.as_uri()}"'))
 
 
 def kerchunk_json(d: Path) -> Path:
@@ -285,7 +292,10 @@ def kerchunk_json(d: Path) -> Path:
 def kerchunk_relative(d: Path) -> Path:
     """kerchunk's references with the file named relative to a root (KerchunkJSONParser's
     `fs_root`)."""
-    refs = json.loads(json.dumps(references(d)).replace((d / "nc4.nc").as_uri(), "nc4.nc"))
+    named = json.dumps(references(d))
+    uri = f'"{(d / "nc4.nc").as_uri()}"'
+    assert uri in named
+    refs = json.loads(named.replace(uri, '"nc4.nc"'))
     p = d / "relative.json"
     p.write_text(json.dumps(refs))
     return p
@@ -306,8 +316,9 @@ def icechunk_repository(d: Path) -> Path:
     config = icechunk.RepositoryConfig.default()
     config.set_virtual_chunk_container(icechunk.VirtualChunkContainer(prefix, icechunk.local_filesystem_store(str(d))))
     p = d / "repo"
+    access: dict[str, Any] = {prefix: icechunk.credentials.LocalFileSystemAccess}
     repo = icechunk.Repository.create(icechunk.local_filesystem_storage(str(p)), config,
-                                      authorize_virtual_chunk_access={prefix: None})
+                                      authorize_virtual_chunk_access=access)
     session = repo.writable_session("main")
     store.to_virtual_dataset().vz.to_icechunk(session.store)
     session.commit("parity")
@@ -334,60 +345,170 @@ def dmrpp(d: Path) -> Path:
     return p
 
 
+def hdf5_unnamed(d: Path) -> Path:
+    """Two datasets of unnamed dimensions, the second in a group."""
+    p = d / "unnamed.h5"
+    with h5py.File(p, "w") as f:
+        f.create_dataset("a", data=np.arange(4.0))
+        f.create_group("g").create_dataset("b", data=np.arange(2.0))
+    return p
+
+
+def fits_extensions(d: Path) -> Path:
+    p = d / "ext.fits"
+    fits.HDUList([fits.PrimaryHDU(np.arange(12, dtype="i4").reshape(3, 4)),
+                  fits.ImageHDU(np.arange(6, dtype="f4").reshape(2, 3), name="SCI")]).writeto(p)
+    return p
+
+
+def zarr_v3_group(d: Path) -> Path:
+    p = d / "grouped.zarr"
+    dataset().to_zarr(p, group="g", zarr_format=3, consolidated=False)
+    return p
+
+
+def zipped_zarr_v3_group(d: Path) -> Path:
+    p = d / "grouped.zarr.zip"
+    store = zarr.storage.ZipStore(p, mode="w")
+    dataset().to_zarr(store, group="g", zarr_format=3, consolidated=False)
+    store.close()
+    return p
+
+
+def tiff_pages(d: Path) -> Path:
+    """A TIFF file of two images of different shapes."""
+    p = d / "pages.tif"
+    with tifffile.TiffWriter(p) as w:
+        w.write(np.arange(64 * 48, dtype="<u2").reshape(64, 48), tile=(32, 16))
+        w.write(np.arange(32 * 32, dtype="u1").reshape(32, 32), tile=(16, 16))
+    return p
+
+
+def grib_fields(d: Path) -> Path:
+    """GRIB messages of three fields, of two levels and two variables: three files of refkv's
+    corpus, one after another, as GRIB files are messages one after another."""
+    p = d / "fields.grib2"
+    fixtures = paths.of("grib").fixtures
+    p.write_bytes(b"".join((fixtures / n).read_bytes()
+                           for n in ("grib_fields_3to7.grib2", "grib_cfs_wind.grib2", "grib_ecmwf_2t.grib2")))
+    return p
+
+
+def icechunk_history(d: Path) -> Path:
+    """The Icechunk repository with a second commit on `main` that changes the root's attributes;
+    its first snapshot tagged `first`, on the branch `other`, and its id in the file `snapshot`."""
+    p = icechunk_repository(d)
+    access: dict[str, Any] = {d.as_uri() + "/": icechunk.credentials.LocalFileSystemAccess}
+    repo = icechunk.Repository.open(icechunk.local_filesystem_storage(str(p)), authorize_virtual_chunk_access=access)
+    first = repo.lookup_branch("main")
+    repo.create_tag("first", first)
+    repo.create_branch("other", first)
+    session = repo.writable_session("main")
+    zarr.open_group(session.store, mode="r+").attrs["title"] = "second"
+    session.commit("second")
+    (d / "snapshot").write_text(first)
+    return p
+
+
 CASES = {
     "netCDF4 chunked and gzip": Case(netcdf4, by(HDFParser)),
     "netCDF4 packed with fill": Case(netcdf4_packed, by(HDFParser)),
     "netCDF4 vlen strings": Case(netcdf4_strings, by(HDFParser)),
     "netCDF4 in a group": Case(netcdf4_group, by(HDFParser, group="g"), group="g"),
     "HDF5 without dimension scales": Case(hdf5_plain, by(HDFParser)),
+    "HDF5 unnamed dimensions": Case(hdf5_unnamed, by(HDFParser)),
     "HDF5 compound dataset": Case(hdf5_compound, by(HDFParser)),
     "HDF5 links": Case(hdf5_links, by(HDFParser)),
     "HDF5 links and references": Case(functools.partial(hdf5_links, references=True),
                                       by(HDFParser, links_and_references=True)),
     "HDF5 external storage": Case(hdf5_external, by(HDFParser)),
     "HDF5 drop_variables": Case(netcdf4, by(HDFParser, drop_variables=["p"]),
-                                ours=lambda: RefkvParser(skip_variables=["p"])),
+                                ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
     "netCDF3": Case(netcdf3, by(NetCDF3Parser)),
+    "netCDF3 skip_variables": Case(netcdf3, by(NetCDF3Parser, skip_variables=["lat"]),
+                                   ours=lambda: RefkvParser(skip_variables=["lat"]), absent=("lat",)),
     "FITS image": Case(fits_image, by(FITSParser)),
+    "FITS extensions": Case(fits_extensions, by(FITSParser)),
+    "FITS skip_variables": Case(fits_extensions, by(FITSParser, skip_variables=["SCI"]),
+                                ours=lambda: RefkvParser(skip_variables=["SCI"]), absent=("SCI",)),
     "Zarr v2 directory": Case(zarr_v2, by(ZarrParser)),
     "Zarr v3 directory": Case(zarr_v3, by(ZarrParser)),
+    "Zarr v3 skip_variables": Case(zarr_v3, by(ZarrParser, skip_variables=["p"]),
+                                   ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
+    "Zarr v3 group": Case(zarr_v3_group, by(ZarrParser, group="g"), group="g"),
     "zipped Zarr v3": Case(zipped_zarr_v3, by(ZippedZarrParser)),
+    "zipped Zarr v3 skip_variables": Case(zipped_zarr_v3, by(ZippedZarrParser, skip_variables=["p"]),
+                                          ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
+    "zipped Zarr v3 group": Case(zipped_zarr_v3_group, by(ZippedZarrParser, group="g"), group="g"),
     "ENVI": Case(envi, by(ENVIParser)),
     "ENVI of bands": Case(envi_bands, by(ENVIParser)),
     "ENVI as one chunk": Case(envi_bands, by(ENVIParser, split_chunks_along_outer_axis=False)),
     "ENVI header elsewhere": Case(envi_header_elsewhere, lambda p: ENVIParser(
         header_url=(p.parent / "headers" / "elsewhere.hdr").as_uri())),
     "HDF4": Case(hdf4, by(HDF4Parser)),
+    "HDF4 skip_variables": Case(hdf4, by(HDF4Parser, skip_variables=["mask"]),
+                                ours=lambda: RefkvParser(skip_variables=["mask"]), absent=("mask",)),
     "TIFF": Case(tiff, by(VirtualTIFF)),
-    "GRIB": Case(copied("grib/grib_ecmwf_2t.grib2"), by(GribberishParser)),
+    "TIFF of two images": Case(tiff_pages, by(VirtualTIFF)),
+    "TIFF ifd": Case(tiff_pages, by(VirtualTIFF, ifd=1)),
+    "TIFF nested": Case(tiff_pages, by(VirtualTIFF, ifd_layout="nested")),
+    "GRIB": Case(grib_fields, by(GribberishParser)),
+    "GRIB only_variables": Case(grib_fields, by(GribberishParser, only_variables=["ugrd"])),
+    "GRIB drop_variables": Case(grib_fields, by(GribberishParser, drop_variables=["ugrd"]),
+                                ours=lambda: RefkvParser(skip_variables=["ugrd"])),
+    "GRIB collapse_groups": Case(grib_fields, by(GribberishParser, collapse_groups=True)),
+    "GRIB adjust_longitude_range": Case(grib_fields, by(GribberishParser, adjust_longitude_range=True)),
+    "GRIB north_up": Case(grib_fields, by(GribberishParser, north_up=True)),
     "kerchunk JSON": Case(kerchunk_json, by(KerchunkJSONParser)),
     "kerchunk JSON under fs_root": Case(kerchunk_relative, lambda p: KerchunkJSONParser(fs_root=p.parent.as_uri())),
+    "kerchunk JSON skip_variables": Case(kerchunk_json, by(KerchunkJSONParser, skip_variables=["p"]),
+                                         ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
     "kerchunk Parquet": Case(kerchunk_parquet, by(KerchunkParquetParser)),
+    "kerchunk Parquet skip_variables": Case(kerchunk_parquet, by(KerchunkParquetParser, skip_variables=["p"]),
+                                            ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
     "Icechunk": Case(icechunk_repository, by(IcechunkParser)),
+    "Icechunk skip_variables": Case(icechunk_repository, by(IcechunkParser, skip_variables=["p"]),
+                                    ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
+    "Icechunk tag": Case(icechunk_history, by(IcechunkParser, tag="first")),
+    "Icechunk branch": Case(icechunk_history, by(IcechunkParser, branch="other")),
+    "Icechunk snapshot_id": Case(icechunk_history,
+                                 lambda p: IcechunkParser(snapshot_id=(p.parent / "snapshot").read_text())),
     "DMR++": Case(dmrpp, by(DMRPPParser)),
 }
 
 ALL = "*"
 KNOWN_GAPS: dict[tuple[str, str], Gap] = {
+    **{(c, "groups"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset as an "
+                          "array of its own; refkv records the links in the group's _LINKS attribute")
+       for c in ("HDF5 links", "HDF5 links and references")},
     ("HDF5 links", "arrays"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset "
-                                  "as an array of its own, which refkv leaves out"),
+                                  "as an array of its own; refkv records the links in the group's _LINKS attribute"),
+    **{(c, "dimension names"): Gap("Inputs not compared yet: refkv numbers unnamed HDF5 dimensions across the file, "
+                                   "HDFParser within each dataset")
+       for c in ("HDF5 unnamed dimensions", "HDF5 links and references")},
     **{("HDF5 links and references", a): Gap("Options: HDFParser(links_and_references=True) writes object references "
                                              "under the ref convention, where refkv writes its own")
-       for a in ("dimension names", "attributes", "byte ranges", "values", "root attributes")},
+       for a in ("attributes", "byte ranges", "values", "root attributes")},
     **{("HDF5 external storage", a): Gap("VirtualiZarr defect: HDFParser reads a dataset in external storage as its "
                                          "fill value; refkv references the external file")
        for a in ("byte ranges", "values")},
     ("ENVI as one chunk", "byte ranges"): Gap("Options: ENVIParser(split_chunks_along_outer_axis=False)"),
     ("ENVI header elsewhere", ALL): Gap("Options: ENVIParser(header_url=...)", Rejected),
-    **{("HDF4", a): Gap("Parsers: HDF4, which refkv presents as its own output")
+    **{(c, a): Gap("Parsers: HDF4, which refkv presents as its own output")
+       for c in ("HDF4", "HDF4 skip_variables")
        for a in ("fill value", "dimension names", "attributes", "root attributes")},
     **{("TIFF", a): Gap("Parsers: TIFF, which refkv presents as its own output")
        for a in ("attributes", "root attributes")},
-    ("GRIB", ALL): Gap("Parsers: GRIB, which refkv presents as its own output"),
-    ("kerchunk JSON", ALL): Gap("Parsers: kerchunk JSON, which refkv does not read", Rejected),
-    ("kerchunk JSON under fs_root", ALL): Gap("Parsers: kerchunk JSON, which refkv does not read", Rejected),
-    ("kerchunk Parquet", ALL): Gap("Parsers: kerchunk Parquet, which refkv does not read", Rejected),
-    ("Icechunk", ALL): Gap("Parsers: Icechunk, which refkv does not read", Rejected),
+    **{("TIFF of two images", a): Gap("Parsers: TIFF, which refkv presents as its own output, its first image alone")
+       for a in ("arrays", "attributes", "root attributes")},
+    **{("TIFF ifd", a): Gap("Parsers: TIFF, and VirtualTIFF(ifd=...)") for a in ASPECTS if a != "groups"},
+    ("TIFF nested", ALL): Gap("Parsers: TIFF, and VirtualTIFF(ifd_layout='nested')"),
+    **{(c, ALL): Gap("Parsers: GRIB, which refkv presents as its own output")
+       for c in CASES if c.startswith("GRIB")},
+    **{(c, ALL): Gap("Parsers: kerchunk JSON and Parquet, which refkv does not read", Rejected)
+       for c in CASES if c.startswith("kerchunk")},
+    **{(c, ALL): Gap("Parsers: Icechunk, which refkv does not read", Rejected)
+       for c in CASES if c.startswith("Icechunk")},
     ("DMR++", ALL): Gap("Parsers: DMR++, which refkv does not read", Rejected),
 }
 """The differences #271 tracks, by (case, aspect), `*` for every aspect of a case: the heading of
@@ -433,12 +554,21 @@ def parsed(tmp_path_factory: pytest.TempPathFactory, registry: ObjectStoreRegist
     return parse
 
 
-def manifest_ranges(manifest: Any) -> dict[str, tuple[int, int]]:
-    return {k: (v["offset"], v["length"]) for k, v in manifest.dict().items()}
+def manifest_ranges(manifest: Any) -> dict[str, tuple[str, int, int]]:
+    return {k: (v["path"], v["offset"], v["length"]) for k, v in manifest.dict().items()}
 
 
 def read(store: ManifestStore, name: str) -> np.ndarray:
     return np.asarray(zarr.open_array(store, path=name, mode="r", zarr_format=3)[...])
+
+
+def groups(group: ManifestGroup, at: str = "") -> dict[str, dict[str, Any]]:
+    """The attributes of every group below `group`, by its path from `group`."""
+    out: dict[str, dict[str, Any]] = {}
+    for name, child in group.groups.items():
+        out[f"{at}{name}"] = dict(child.metadata.attributes)
+        out |= groups(child, f"{at}{name}/")
+    return out
 
 
 def arrays(group: ManifestGroup, at: str = "") -> dict[str, Any]:
@@ -454,6 +584,9 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
     if aspect == "arrays":
         return [] if set(a) == set(b) else [(f"VirtualiZarr's only {sorted(set(a) - set(b))}, "
                                              f"refkv's only {sorted(set(b) - set(a))}")]
+    if aspect == "groups":
+        x, y = groups(theirs._group), groups(ours._group)
+        return [] if x == y else [f"VirtualiZarr's {x!r}, refkv's {y!r}"]
     if aspect == "root attributes":
         x = theirs._group.metadata.attributes
         y = ours._group.metadata.attributes
@@ -500,6 +633,15 @@ def test_parity(parsed: Callable[[str], Any], case: str, aspect: str) -> None:
     if isinstance(ours, Exception):
         raise ours
     assert differences(theirs, ours, aspect) == []
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if CASES[c].absent])
+def test_a_cases_options_take_effect(parsed: Callable[[str], Any], case: str) -> None:
+    """VirtualiZarr's store holds none of the arrays the case's options leave out, so that the
+    case compares the options, not two stores that ignore them."""
+    theirs, _ = parsed(case)
+    assert not isinstance(theirs, Exception), theirs
+    assert set(CASES[case].absent).isdisjoint(arrays(theirs._group))
 
 
 @pytest.mark.parametrize("header", ["e.hdr", "e.img.hdr"])
