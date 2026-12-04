@@ -20,6 +20,12 @@ its own arrays, each in that object ([stored-array.md §6](../../spec/stored-arr
 - **`item_bits`** is eight times the size of an element of `dtype` as NumPy lays it out, read as a
   NumPy header's `descr` is (as [npy/stored-arrays.md](../npy/stored-arrays.md) says), a structure's fields given as lists: absent
   for `|O`, an object array's, and for any type of no size NumPy knows.
+- **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
+  `dtype`'s, as a NumPy header's `descr` is typed ([npy/stored-arrays.md](../npy/stored-arrays.md)), wherever
+  `item_bits` is given: Zarr v2's `dtype` is the type of the elements its filters decode to, so a
+  chain of filters does not change it. It is absent wherever a header's would be, such as for a
+  type of the machine's byte order (`|` or none on a type of more than one byte), a long double, or
+  a datetime or timedelta of no unit.
 - **The grid** is the document's `chunks`, each axis `Each` of its chunk length, under `full`: Zarr
   v2 stores a chunk past an axis's end whole. A unit is a chunk object of the array that is not
   empty, its row `ranges`, the whole object by its key: the key below the array's path, its
