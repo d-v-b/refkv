@@ -429,7 +429,7 @@ def test_zarr_to_tiff_rejects_a_fill_tile_of_more_than_2_gib(tmp_path):
     document = json.loads((tmp_path / "a.zarr" / ".zarray").read_text())
     (tmp_path / "a.zarr" / ".zarray").write_text(json.dumps({**document, "compressor": {"id": "zlib", "level": 1}}))
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="whose tile of the fill value would be more than 2,147,483,648 bytes"):
+    with pytest.raises(ValueError, match="whose tile, decoded, would be more than 2,147,483,648 bytes"):
         example["tiff"](store)
 
 
@@ -437,8 +437,20 @@ def test_zarr_to_tiff_rejects_more_tiles_than_a_reader_takes_offsets_of(tmp_path
     """(2**14 + 1)**2 tiles of 16 x 16, none held: their offsets and byte counts alone are more than 2 GiB."""
     side = 16 * (2**14 + 1)
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="a TIFF file of more than 2,147,483,648 bytes"):
+    with pytest.raises(ValueError, match="tiles, whose offsets and byte counts alone are more than 2,147,483,648"):
         example["tiff"](_zarr2_document(tmp_path, [side, side], [16, 16]))
+
+
+def test_zarr_to_tiff_rejects_an_uncompressed_file_over_2_gib_with_its_fill_tile(tmp_path):
+    """128 uncompressed chunks of 16 MiB, which hold no bytes on disk, are 2 GiB; the tile of the fill value
+    for the 129th, which the store leaves out, would take the file past it."""
+    store = _zarr2_document(tmp_path, [4096, 4096 * 129], [4096, 4096])
+    for j in range(128):
+        with (tmp_path / "a.zarr" / f"0.{j}").open("wb") as f:
+            f.truncate(4096 * 4096)
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match="more than 2,147,483,648 bytes with its tile of the fill value"):
+        example["tiff"](store)
 
 
 def test_zarr_to_tiff_rejects_a_shard_shorter_than_its_index(tmp_path):

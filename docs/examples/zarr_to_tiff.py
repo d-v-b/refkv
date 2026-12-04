@@ -175,7 +175,7 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
     compression for (Blosc, filters), or with several chains; with a chunk the store leaves out and
     no fill value; of no elements; of planes or chunks of 2**32 rows or columns or more; with a shard
     shorter than its index; in a zipped store, whose arrays it cannot name; with a chunk the store
-    leaves out whose tile of the fill value would be more than 2 GiB; and for a TIFF file that a
+    leaves out whose tile, decoded, would be more than 2 GiB; and for a TIFF file that a
     reader with the default policy cannot read in one value: chunks in more objects than it reads,
     or more bytes than it takes.
     """
@@ -207,9 +207,9 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
             raise ValueError(f"{where}: planes or chunks of 2**32 rows or columns or more, which TIFF cannot hold")
         planes, (rows, columns) = (a.shape[0] if len(a.shape) == 3 else 1), a.shape[-2:]
         across, down = -(-columns // width), -(-rows // length)
-        if 8 * planes * across * down > MAX_GET_BYTES:  # each tile's offset and byte count, before listing them
-            raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
-                             "default policy does not take for one value")
+        if 8 * planes * across * down > MAX_GET_BYTES:  # a bound: the header holds each tile's offset and byte count
+            raise ValueError(f"{where}: {planes * across * down:,} tiles, whose offsets and byte counts alone are more "
+                             f"than {MAX_GET_BYTES:,} bytes, which a reader with the default policy does not take")
         chunks = chunks_of(p, a, shard)
         # every page's tiles, row by row: each chunk's bytes, or None for one the store leaves out (a
         # shard's inner chunks past the array's end are no tile)
@@ -226,11 +226,11 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
     stored = sum(n for page in pages for c in page if c for _, _, n in c)
     raw = length * width * bits // 8 if any(c is None for page in pages for c in page) else 0
     if raw > MAX_GET_BYTES:  # before building it
-        raise ValueError(f"{where}: chunks the store leaves out, whose tile of the fill value would be more than "
+        raise ValueError(f"{where}: chunks the store leaves out, whose tile, decoded, would be more than "
                          f"{MAX_GET_BYTES:,} bytes, which this example does not build")
-    if stored + raw * (code == 1) > MAX_GET_BYTES:
-        raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
-                         "default policy does not take for one value")
+    if raw and code == 1 and stored + raw > MAX_GET_BYTES:  # before building it
+        raise ValueError(f"{where}: a TIFF file of more than {MAX_GET_BYTES:,} bytes with its tile of the fill value, "
+                         "which a reader with the default policy does not take for one value")
     fill = fill_tile(a, length * width, code) if raw else b""
     order = "<" if t.order in ("little", None) else ">"
     sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1
