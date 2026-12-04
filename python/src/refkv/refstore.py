@@ -131,6 +131,7 @@ def bulk() -> Generator[None]:
 
 # An absolute URL's scheme and authority (RFC 3986 §3)
 _ORIGIN = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*")
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")  # an absolute URI's start (RFC 3986 §3.1)
 
 
 def _rewrite(rewrite_urls: Mapping[str, str] | Callable[[str], str | None] | None) -> Callable[[str], str]:
@@ -150,18 +151,37 @@ def _rewrite(rewrite_urls: Mapping[str, str] | Callable[[str], str | None] | Non
     return f
 
 
-def _under(base: str, url: str, prefix: str) -> str:
-    """`url` relative to `prefix` where, both resolved against `base`, it lies under it, else as it
-    is: so that a local file named by its path (`/data/a.nii`) and one named by its `file:` URL
-    are both under `/data/` and `file:///data/`, whichever spelling the prefix is given in."""
+def _directory(base: str, prefix: str) -> str:
+    """`relative_to` resolved against the archive's URL `base`: a directory's URL, ending in `/`, so
+    that a local directory given by its path reference (`/data/`) and by its `file:` URL
+    (`file:///data/`) are one. ValueError for a prefix that is no URI reference, or names no
+    directory."""
     try:
-        resolved, under = resolve_reference(base, url), resolve_reference(base, prefix)
+        under = resolve_reference(base, prefix)
+    except ValueError as e:
+        raise ValueError(f"relative_to {prefix!r} is not a URI reference: {e}") from None
+    if not under.endswith("/"):
+        raise ValueError(f"relative_to {prefix!r} is not a directory's URL: it does not end in '/'")
+    return under
+
+
+def _under(base: str, url: str, under: str) -> str:
+    """`url` relative to the directory `under` (`_directory`), where it is an absolute URL or a
+    path-absolute reference that, resolved against `base`, lies below it; else `url` as it is (a
+    reference already relative to the archive among them). So a local file is taken off whether it
+    is named by its path (`/data/a.nii`) or by its `file:` URL."""
+    if not (_SCHEME.match(url) or (url.startswith("/") and not url.startswith("//"))):
+        return url
+    try:
+        resolved = resolve_reference(base, url)
     except ValueError:  # not a URI reference: the policy check says so
         return url
     if not resolved.startswith(under) or resolved == under:
         return url
     rest = resolved[len(under):]
-    return "./" + rest if ":" in rest.split("/", 1)[0] else rest  # a first segment that is no scheme
+    # `./` keeps a reference that would read otherwise: as path-absolute or a network path (`/`),
+    # as the archive's own query or fragment (`?`, `#`), or as a scheme (a first segment with `:`)
+    return "./" + rest if rest.startswith(("/", "?", "#")) or ":" in rest.split("/", 1)[0] else rest
 
 
 class ReferenceStore(ReferenceReader):
@@ -460,7 +480,8 @@ class ReferenceStore(ReferenceReader):
         base = file_uri(path)
         sources = self._sources
         if relative_to:
-            sources = [dataclasses.replace(s, url=_under(base, s.url, relative_to)) if s.url is not None else s
+            under = _directory(base, relative_to)
+            sources = [dataclasses.replace(s, url=_under(base, s.url, under)) if s.url is not None else s
                        for s in sources]
         check = policy or Policy()
         refused = []
@@ -552,11 +573,14 @@ class ReferenceStore(ReferenceReader):
           <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#113-reference-entries> says
           writers should); False leaves those bodies empty, a smaller archive.
         - `relative_to`: a URL prefix, such as the URL of the directory the
-          archive will be served from. Source URLs under it are written relative
-          to the archive, so the archive and its sources can move together. Both
-          are compared resolved against the archive's URL, so a local directory's
-          prefix takes its files whether they are named by their paths or by
-          `file:` URLs, and whichever of the two it is given as.
+          archive will be served from, ending in `/`. Absolute source URLs and
+          path-absolute references under it are written relative to it, so the
+          archive, saved there, and its sources can move together; a reference
+          already relative is left as it is. The prefix and the URLs are compared
+          resolved against the archive's URL, so a local directory, given by its
+          path reference (`refkv.uri.path_reference`) or its `file:` URL, takes its
+          files whether they are named by their paths or by `file:` URLs.
+          ValueError for a prefix that is no URI reference or does not end in `/`.
         - `policy`: the reader policy the sources are checked against before
           anything is written (default `Policy()`, the default reader's). A
           source it refuses raises ResolutionError (a ValueError), and nothing
