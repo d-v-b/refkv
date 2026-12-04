@@ -962,7 +962,8 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             want = np.ascontiguousarray(values.astype(held)).tobytes()
             assert np.ascontiguousarray(got[...]).tobytes() == want, at
             # a sharded array, its units its inner chunks
-            seen["sharded"] += any(c["name"] == "sharding_indexed" for c in original.metadata.to_dict().get("codecs", ()))
+            codecs = original.metadata.to_dict().get("codecs", ())
+            seen["sharded"] += any(c["name"] == "sharding_indexed" for c in codecs)
             if given is not None:
                 assert np.asarray(original.metadata.fill_value).astype(held).tobytes() == given, at
             seen["fill"] += given is not None

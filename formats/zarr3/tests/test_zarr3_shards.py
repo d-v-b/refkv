@@ -22,18 +22,23 @@ from refkv.ir.stored import Each
 from refkv.ir.stored import Value as ParamValue
 from refkv.layouts import dump
 
-# shape, shard shape, inner chunk shape, data type, inner codecs, and the sharding codec's other options
+
+def case(shape, shards, chunks, dtype, inner, **options) -> dict[str, Any]:
+    """A sharded array: its shape, shard shape, inner chunk shape, data type and inner codecs, and
+    the sharding codec's other options (or `sparse`, for values that leave inner chunks empty)."""
+    return {"shape": shape, "shards": shards, "chunks": chunks, "dtype": dtype, "inner": inner, **options}
+
+
 CASES: dict[str, dict[str, Any]] = {
-    "regular": dict(shape=(8, 4), shards=(4, 4), chunks=(2, 2), dtype="uint16", inner=[BytesCodec(), ZstdCodec()]),
-    "edge shards": dict(shape=(7, 5), shards=(4, 4), chunks=(2, 2), dtype="uint16", inner=[BytesCodec()]),
-    "index at the start, big-endian, no checksum": dict(
-        shape=(6, 6), shards=(6, 3), chunks=(2, 3), dtype="int32", inner=[BytesCodec(endian="big")],
+    "regular": case((8, 4), (4, 4), (2, 2), "uint16", [BytesCodec(), ZstdCodec()]),
+    "edge shards": case((7, 5), (4, 4), (2, 2), "uint16", [BytesCodec()]),
+    "index at the start, big-endian, no checksum": case(
+        (6, 6), (6, 3), (2, 3), "int32", [BytesCodec(endian="big")],
         index_codecs=[BytesCodec(endian="big")], index_location="start"),
-    "inner transpose": dict(shape=(6, 4), shards=(6, 4), chunks=(3, 2), dtype="int32",
-                            inner=[TransposeCodec(order=(1, 0)), BytesCodec()]),
-    "3 axes, empty inner chunks": dict(shape=(4, 6, 5), shards=(2, 6, 4), chunks=(1, 3, 2), dtype="float32",
-                                       inner=[BytesCodec(), GzipCodec()], sparse=True),
-    "one inner chunk a shard": dict(shape=(5,), shards=(2,), chunks=(2,), dtype="uint8", inner=[BytesCodec()]),
+    "inner transpose": case((6, 4), (6, 4), (3, 2), "int32", [TransposeCodec(order=(1, 0)), BytesCodec()]),
+    "3 axes, empty inner chunks": case((4, 6, 5), (2, 6, 4), (1, 3, 2), "float32", [BytesCodec(), GzipCodec()],
+                                       sparse=True),
+    "one inner chunk a shard": case((5,), (2,), (2,), "uint8", [BytesCodec()]),
 }
 
 
@@ -85,7 +90,8 @@ def test_a_sharded_arrays_units_are_its_inner_chunks(tmp_path, case, zipped):
         assert ParamValue("sharding_indexed") not in source_ids(parsed, 0)
         assert a.axes == order
         storage = [c["chunks"][i] for i in order] if order else list(c["chunks"])
-        assert a.grid is not None and a.grid.axes == tuple(Each(n) for n in storage)
+        assert a.grid is not None
+        assert a.grid.axes == tuple(Each(n) for n in storage)
         assert len(parsed.ir.units(0)) == filled_chunks(v, c["chunks"])
         n = np.dtype(c["dtype"]).itemsize
         raw = {"name": "raw_bytes", "configuration": {"length_bytes": n}}
@@ -112,8 +118,8 @@ def truncate(path: Path) -> None:
 
 
 FALLBACKS: dict[str, tuple[dict[str, Any], Any]] = {
-    "a codec over the whole shard": (dict(compressors=[ZstdCodec()]), None),
-    "a transpose before the sharding codec": (dict(filters=[TransposeCodec(order=(1, 0))]), None),
+    "a codec over the whole shard": ({"compressors": [ZstdCodec()]}, None),
+    "a transpose before the sharding codec": ({"filters": [TransposeCodec(order=(1, 0))]}, None),
     "a shard whose index fails its checksum": ({}, corrupt_index),
     "a shard shorter than its index": ({}, truncate),
 }
@@ -133,7 +139,7 @@ def test_a_sharded_arrays_units_are_its_shards_where_its_inner_chunks_do_not_rea
         damage(path)
     shards = sum(1 for f in (path / "c").rglob("*") if f.is_file() and f.stat().st_size)
     with read(path) as parsed:
-        (stored,) = parsed.ir.stored_arrays().arrays
+        assert len(parsed.ir.stored_arrays().arrays) == 1
         assert source_ids(parsed, 0)[0] == ParamValue("sharding_indexed")
         assert len(parsed.ir.units(0)) == shards == 2
         assert all(u.ranges is not None and u.ranges[0][1] == 0 for u in parsed.ir.units(0))
