@@ -2293,8 +2293,8 @@ impl Tiff {
             None => return Err(Error::internal("the parse is not done")),
         };
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
-        if let Some(crate::array::Stored { arrays, chains, map, .. }) = described {
-            parsed.ir.describe(arrays, chains, map)?;
+        if let Some(stored) = described {
+            parsed.ir.describe(stored)?;
         }
         Ok(parsed)
     }

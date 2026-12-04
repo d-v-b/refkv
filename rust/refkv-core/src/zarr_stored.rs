@@ -13,7 +13,7 @@
 //! Nothing here decides an output: no data type is named, no fill value written, and a document
 //! the Zarr profiles refuse is described as far as it reads.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Run, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Fill, Grid, Param, Place, Row, Run, Stored, StoredArray};
 use crate::infra::json::Jv;
 use crate::infra::text::base64;
 use crate::formats::npy::header::{self, Lit};
@@ -96,7 +96,7 @@ impl Layout {
     /// unit `units` gives, its indexes in the document's order and where its bytes are (a row's
     /// `element` or `ranges`, the rest of which this sets). A description whose storage it does
     /// not model has no rows.
-    pub fn describe(&self, element: u32, declarations: Vec<Place>, units: &[(Vec<u64>, Row)], into: &mut Described) -> crate::error::Res<()> {
+    pub fn describe(&self, element: u32, declarations: Vec<Place>, units: &[(Vec<u64>, Row)], into: &mut Stored) -> crate::error::Res<()> {
         let permute = |v: &[u64]| -> Vec<u64> {
             match &self.order {
                 Some(o) => o.iter().map(|&a| v[a as usize]).collect(),
@@ -124,7 +124,7 @@ impl Layout {
             };
             let fill = s.fill.as_ref().map(|b| Fill::Given(Param::Value(J::String(base64(b)))));
             a.grid = Some(Grid::sparse(axes, Edge::Full, fill));
-            a.chains = vec![into.chain(&s.chain)];
+            a.chains = vec![equal_chain(into, &s.chain)];
             for (coords, at) in units {
                 into.map.push(Row { array: k, coords: permute(coords), ..at.clone() })?;
             }
@@ -134,23 +134,16 @@ impl Layout {
     }
 }
 
-/// The descriptions a store's parser adds to its IR, with their chain table and chunk map.
-#[derive(Default)]
-pub struct Described {
-    pub arrays: Vec<StoredArray>,
-    pub chains: Vec<Chain>,
-    pub map: ChunkMap,
-}
-
-impl Described {
-    /// The position of `chain` in the table, added where it is new.
-    fn chain(&mut self, chain: &Chain) -> u32 {
-        match self.chains.iter().position(|c| c == chain) {
-            Some(k) => k as u32,
-            None => {
-                self.chains.push(chain.clone());
-                (self.chains.len() - 1) as u32
-            }
+/// The position of `chain` in `into`'s chain table, added where it is new: by equality. A store's
+/// codec configurations are its documents' JSON as written, and with serde_json's
+/// `preserve_order` equality ignores a nested object's key order, while [`Stored::chain`]'s JSON
+/// text does not: chains equal but for that are one here (the first array's order shown).
+fn equal_chain(into: &mut Stored, chain: &Chain) -> u32 {
+    match into.chains.iter().position(|c| c == chain) {
+        Some(k) => k as u32,
+        None => {
+            into.chains.push(chain.clone());
+            (into.chains.len() - 1) as u32
         }
     }
 }
