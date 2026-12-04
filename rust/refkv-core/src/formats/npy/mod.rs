@@ -33,7 +33,8 @@ use crate::rules::{self, Rules, flag, int, num, text};
 use crate::parse::sans::{self, Asked};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use description::{Description, Own, PresentedArray};
-use header::{Dtype, Header};
+use crate::stored_type::StoredType;
+use header::Header;
 use serde_json::{Value as J, json};
 use std::collections::HashSet;
 
@@ -75,7 +76,7 @@ struct Array {
     n: u64,
     raw: Option<Vec<u8>>,
     header: Option<Header>,
-    dtype: Option<Dtype>,
+    dtype: Option<StoredType>,
     /// the data's offset and length, when presented
     data: Option<(u64, u64)>,
     reason: Option<&'static str>,
@@ -179,7 +180,7 @@ fn read(rules: &Rules, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate:
         return Ok(Read::Done(a));
     }
     let t = t.unwrap();
-    let total = h.shape.iter().fold(Some(t.item as u128), |acc, &s| acc.and_then(|x| x.checked_mul(s as u128)));
+    let total = h.shape.iter().fold(Some(header::bytes(&t) as u128), |acc, &s| acc.and_then(|x| x.checked_mul(s as u128)));
     let offset = a.at + a.n;
     let r = rules.check("data_size", rules::env([
         ("total", total.and_then(|b| i128::try_from(b).ok()).map_or(num(f64::INFINITY), int)),
@@ -229,6 +230,7 @@ impl Array {
                 shape: h.shape.clone(),
                 fortran_order: h.fortran_order,
                 item: header::item_size(&h.descr),
+                stored_type: header::stored_type(&h.descr),
                 presented: self.reason.is_none() && self.data.is_some() && self.dtype.is_some(),
             }),
             _ => None,
@@ -290,6 +292,8 @@ struct Reached {
     shape: Vec<u64>,
     fortran_order: bool,
     item: Option<u64>,
+    /// the IR's type of an element of its `descr`, where it has one
+    stored_type: Option<StoredType>,
     presented: bool,
 }
 
@@ -328,6 +332,7 @@ fn described(reached: &[Reached]) -> crate::error::Res<(Vec<StoredArray>, Vec<Ch
             chains: if presented { vec![0] } else { Vec::new() },
             grid,
             unit_parameters: Vec::new(),
+            stored_type: a.stored_type.clone().filter(|_| item_bits.is_some()),
         });
     }
     let chains = if arrays.iter().any(|a| a.grid.is_some()) { vec![Vec::new()] } else { Vec::new() };

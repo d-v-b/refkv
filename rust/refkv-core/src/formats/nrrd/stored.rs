@@ -55,6 +55,7 @@ pub(super) fn described(a: &Reached) -> Res<(Vec<StoredArray>, Vec<Chain>, Chunk
         grid: Some(Grid { axes: a.sizes.iter().rev().map(|&n| AxisUnits::Each(n)).collect(), edge: Edge::Short, sparse: None }),
         chains: vec![0],
         unit_parameters: Vec::new(),
+        stored_type: None,
     };
     let mut map = ChunkMap::default();
     map.push(Row { array: 0, coords: vec![0; rank], element: Some(a.data), ..Row::default() })?;

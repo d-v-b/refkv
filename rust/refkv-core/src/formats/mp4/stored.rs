@@ -151,6 +151,7 @@ pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, C
                 grid: None,
                 chains: Vec::new(),
                 unit_parameters: Vec::new(),
+                stored_type: None,
             });
         }
         for (index, (within, bits, chain, column)) in planes.into_iter().enumerate() {
@@ -169,6 +170,7 @@ pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, C
                 grid: Some(Grid { axes, edge: Edge::Short, sparse: None }),
                 chains: vec![chain_of(chain)],
                 unit_parameters,
+                stored_type: None,
             });
             for (j, &e) in m.samples.iter().enumerate() {
                 let j = j as u64;

@@ -184,6 +184,7 @@ impl Image {
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         }
     }
 }
