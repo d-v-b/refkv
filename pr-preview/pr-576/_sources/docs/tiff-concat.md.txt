@@ -30,8 +30,8 @@ the same stack as one Zarr array, see [tiff-stack.md](tiff-stack.md).
 
 What the new file cannot hold is refused with a ValueError: a BigTIFF file,
 files of different byte orders, a page without strips or tiles, an old-style
-JPEG page (its `JPEGInterchangeFormat` offset is not rewritten), and a stack of
-4 GiB or more. So is a stack of more than 1024 files: reading `stack.tif`
+JPEG page (its `JPEGInterchangeFormat` offset is not rewritten), a tag whose
+value its file cuts short, and a stack of 4 GiB or more. So is a stack of more than 1024 files: reading `stack.tif`
 reads each file at least once, and a reader with the default policy makes at
 most 1024 reads for one value
 ([§6.7](../spec/refkv.md#67-reader-policy)). Tags that point at other
@@ -149,8 +149,8 @@ def concat(paths: list[Path]) -> refkv.ReferenceStore:
     """A store of one key, `stack.tif`: the pages of `paths`, in order, as one classic TIFF.
 
     Raises ValueError for a BigTIFF input, inputs of different byte orders, a page without
-    strips or tiles, an old-style JPEG page, a stack of 4 GiB or more, or more files than a
-    reader with the default policy reads for one value.
+    strips or tiles, an old-style JPEG page, a tag whose value its file cuts short, a stack of
+    4 GiB or more, or more files than a reader with the default policy reads for one value.
     """
     if len(paths) > MAX_READS:
         raise ValueError(f"{len(paths)} files: reading the stack reads each of them, and a reader "

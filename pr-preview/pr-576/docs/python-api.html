@@ -797,6 +797,16 @@ that module: what is one name per format or per profile is found by discovery, n
 <li><p><code class="docutils literal notranslate"><span class="pre">is_url</span></code>: whether a location is a URL, not a local path (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/uri.py">uri.py</a>).</p></li>
 </ul>
 </section>
+<section id="refkv-formats-tiff-write">
+<span id="refkvformatstiffwrite"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.formats.tiff.write</span></code><a class="headerlink" href="#refkv-formats-tiff-write" title="Link to this heading">¶</a></h2>
+<p>The start of a TIFF file, written: its header and IFDs, which a reference follows with strips and
+tiles from other files (<a class="reference internal" href="tiff-concat.html#how-it-works"><span class="std std-ref">tiff-concat.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">head</span></code>: a classic TIFF’s or BigTIFF’s header and IFDs, each IFD followed by its values that do not fit in an entry (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/formats/tiff/write.py">write.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">entry</span></code>: one IFD entry, its values packed in the file’s byte order (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/formats/tiff/write.py">write.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Entry</span></code>: an IFD entry as <code class="docutils literal notranslate"><span class="pre">head</span></code> takes it: tag, field type, count and the values’ bytes (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/formats/tiff/write.py">write.py</a>).</p></li>
+</ul>
+</section>
 <section id="entry-points">
 <h2>Entry points<a class="headerlink" href="#entry-points" title="Link to this heading">¶</a></h2>
 <p>The groups the distribution <code class="docutils literal notranslate"><span class="pre">refkv</span></code> declares entry points in (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/pyproject.toml">python/pyproject.toml</a>).
@@ -885,6 +895,7 @@ that module: what is one name per format or per profile is found by discovery, n
 <li><a class="reference internal" href="#refkv-phkv"><code class="docutils literal notranslate"><span class="pre">refkv.phkv</span></code></a></li>
 <li><a class="reference internal" href="#refkv-compose"><code class="docutils literal notranslate"><span class="pre">refkv.compose</span></code></a></li>
 <li><a class="reference internal" href="#refkv-uri"><code class="docutils literal notranslate"><span class="pre">refkv.uri</span></code></a></li>
+<li><a class="reference internal" href="#refkv-formats-tiff-write"><code class="docutils literal notranslate"><span class="pre">refkv.formats.tiff.write</span></code></a></li>
 <li><a class="reference internal" href="#entry-points">Entry points</a></li>
 </ul>
 </li>

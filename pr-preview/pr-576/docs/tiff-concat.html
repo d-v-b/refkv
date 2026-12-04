@@ -544,8 +544,8 @@ whoever opens it names the new directory in <code class="docutils literal notran
 </ul>
 <p>What the new file cannot hold is refused with a ValueError: a BigTIFF file,
 files of different byte orders, a page without strips or tiles, an old-style
-JPEG page (its <code class="docutils literal notranslate"><span class="pre">JPEGInterchangeFormat</span></code> offset is not rewritten), and a stack of
-4 GiB or more. So is a stack of more than 1024 files: reading <code class="docutils literal notranslate"><span class="pre">stack.tif</span></code>
+JPEG page (its <code class="docutils literal notranslate"><span class="pre">JPEGInterchangeFormat</span></code> offset is not rewritten), a tag whose
+value its file cuts short, and a stack of 4 GiB or more. So is a stack of more than 1024 files: reading <code class="docutils literal notranslate"><span class="pre">stack.tif</span></code>
 reads each file at least once, and a reader with the default policy makes at
 most 1024 reads for one value
 (<a class="reference internal" href="../spec/refkv.html#reader-policy"><span class="std std-ref">§6.7</span></a>). Tags that point at other
@@ -661,8 +661,8 @@ refkv 0.2.0 does not:</p>
 <span class="w">    </span><span class="sd">"""A store of one key, `stack.tif`: the pages of `paths`, in order, as one classic TIFF.</span>
 
 <span class="sd">    Raises ValueError for a BigTIFF input, inputs of different byte orders, a page without</span>
-<span class="sd">    strips or tiles, an old-style JPEG page, a stack of 4 GiB or more, or more files than a</span>
-<span class="sd">    reader with the default policy reads for one value.</span>
+<span class="sd">    strips or tiles, an old-style JPEG page, a tag whose value its file cuts short, a stack of</span>
+<span class="sd">    4 GiB or more, or more files than a reader with the default policy reads for one value.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_READS</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span><span class="si">}</span><span class="s2"> files: reading the stack reads each of them, and a reader "</span>
