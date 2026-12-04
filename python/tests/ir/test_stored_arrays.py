@@ -747,10 +747,12 @@ def test_fits_stored_types_are_astropys(path):
     standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
     astropy decompresses, or a quantized image's 4-byte integers, which it decodes before it
     dequantizes them, big-endian as the codecs' entries make them (astropy decompresses to the
-    machine's order; formats/fits/tests/test_fits_stored.py decodes each tile through its chain,
-    big-endian, against astropy's values); a heap's, bytes. An array a reader cannot decode has
-    none. The arrays astropy does not read are listed, and so are the fixtures of which it reads
-    none."""
+    machine's order; formats/fits/tests/test_fits_stored.py decodes each tile through its chain by
+    the description's stored type, against astropy's values); a heap's, bytes. An array a reader
+    cannot decode has none. The arrays astropy does not read are listed, and so are the fixtures of
+    which it reads none. No fixture has a TDIMn the IR reads otherwise than astropy, which shapes a
+    column of numbers whose TDIMn holds fewer than its values, and one value by a TDIMn of one axis,
+    where the IR keeps the flat values and the one value."""
     typed, skipped = against_astropy(path)
     assert skipped == ASTROPY_DOES_NOT_READ.get(path.name, set())
     assert typed > 0 or path.name in NO_ARRAY_COMPARED

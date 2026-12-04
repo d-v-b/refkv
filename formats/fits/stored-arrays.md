@@ -134,10 +134,12 @@ decoded file's.
     complex numbers whose `TDIMn` holds exactly its `r` values, an `array` of that shape (one
     value too, where `TDIMn` has more than one axis); a column of characters, the first axis each
     string's width, an `array` of the others' shape of such strings, or the one string where there
-    are no others. A column of characters whose `TDIMn` does not hold exactly its `r` characters
-    is `bytes` of `r`: the standard lets the axes hold fewer, the bytes after them undefined, which
-    no field's type holds. Any other `TDIMn`, and that of a column of bits or of a descriptor, is
-    not read. Where two columns have one name, the rows are `bytes` of `NAXIS1`. A string is
+    are no others. A column of characters whose `TDIMn` does not hold exactly its `r` characters,
+    or is unreadable or of more than 999 axes, is `bytes` of `r`: the standard lets the axes hold
+    fewer, the bytes after them undefined, which no string's type holds, and where its strings
+    start is then not known. A column of numbers keeps its `r` values, the undefined ones among
+    them, where its `TDIMn` holds fewer or is unreadable; the `TDIMn` of a column of bits or of a
+    descriptor is not read. Where two columns have one name, the rows are `bytes` of `NAXIS1`. A string is
     declared `ascii`, as the standard has it, whatever bytes a file holds;
   - an ASCII table's rows, a `struct` of each column's text, a `string` of `ascii`,
     `space_padded`, over `bytes` of its `TFORMn`'s width (`Aw`, `Iw`, `Fw.d`, `Ew.d` or `Dw.d`),
