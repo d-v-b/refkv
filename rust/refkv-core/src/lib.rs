@@ -13,6 +13,7 @@ pub mod host;
 pub mod infra;
 pub mod ir;
 pub mod layouts;
+pub mod manifest;
 pub mod out;
 pub mod parse;
 pub mod parsed;

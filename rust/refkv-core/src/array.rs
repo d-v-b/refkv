@@ -2409,6 +2409,27 @@ mod tests {
         assert_eq!(ir.describe(vec![a], vec![], ChunkMap::default()).unwrap_err(), Error::internal("the IR's arrays described twice"));
     }
 
+    /// The manifest (spec/stored-array.md §4.3
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>) refuses, a
+    /// budget error, to make more bytes beyond the chunk map's than its limit, a text of `codecs`
+    /// charged each time it is made: four rows of a chain of two like codecs, skipping none, the
+    /// first, the second and none, make the whole chain's text once and the one codec's twice (the
+    /// second time a text it holds already).
+    #[test]
+    fn the_manifest_refuses_more_than_its_budget() {
+        let mut ir = file_ir();
+        let mut map = ChunkMap::default();
+        let a = light(4, 0, 0, &mut map);
+        map.skips = vec![None, Some(1), Some(2), None];
+        let source = codec("source", &[("format", Param::Value(json!("hdf5")))]);
+        ir.describe(vec![a], vec![vec![source.clone(), source]], map).unwrap();
+        let m = crate::manifest::manifest(&ir).unwrap();
+        let (two, one) = (m.text(m.codecs[0]).len() as u64, m.text(m.codecs[1]).len() as u64);
+        assert_eq!((m.codecs[1], m.texts.values.iter().filter(|t| t.starts_with('[')).count()), (m.codecs[2], 2));
+        assert!(crate::manifest::manifest_within(&ir, two + 2 * one).is_ok());
+        assert!(matches!(crate::manifest::manifest_within(&ir, two + 2 * one - 1), Err(Error::Budget(_))));
+    }
+
     /// An array of 2000 listed runs keyed by `element`, of chains `chains`, with a declaration, its
     /// sparse grid holding no unit and no fill: its fallen-back description costs 3 entries, and
     /// its full one 2000 and a chain's more.

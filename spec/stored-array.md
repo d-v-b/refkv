@@ -18,6 +18,8 @@ Changed 2026-12-03: a description gives what its elements are, in the IR's own t
 ([§2.6](#26-the-stored-type)); an output's data types stay its projection's.
 Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
 zero or by spaces, and booleans over a signed byte ([§2.6](#26-the-stored-type)).
+Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
+([§4.3](#43-the-manifest)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -401,6 +403,99 @@ version, `0`.
 - A parameter column is set exactly on the rows whose array lists it in `unit_parameters` for the
   row's chain and that do not skip its codec; null elsewhere.
 - A rank-0 array has at most one row.
+
+### 4.3 The manifest
+
+The **manifest** is the chunk map resolved into the terms of the sources. Each row says what its
+unit is, where its bytes are and what decodes them, with no element, run member, chain position or
+skip mask to look up. It has a row for each row of the chunk map, in the map's order, and so says
+nothing of an array with no units, whose description ([§2](#2-the-description)) gives its shape,
+axes, grid and fill value. It crosses the Python binding as one Arrow record batch, as the map does
+([§4.1](#41-the-arrow-schema)), of this schema:
+
+| Column | Arrow type | Null | Contents |
+| --- | --- | --- | --- |
+| `path` | `Utf8View` | no | the array's path, its element's, as the description names it ([§2.1](#21-keys)) |
+| `array_index` | `UInt64` | yes | the array's `index` among those its element declares ([§2.5](#25-the-json-form)), where it has one |
+| `coords` | `LargeList<UInt64>` | no | the unit's coordinates in the array's grid, as the map's |
+| `origin` | `LargeList<UInt64>` | no | the array index of the unit's first element, in storage order |
+| `shape` | `LargeList<UInt64>` | no | the unit's elements within the array along each axis: at an axis's end, those before it |
+| `unit_shape` | `LargeList<UInt64>` | no | the decoded unit's shape: `shape`, but along an `Each(n)` axis of a `full` grid, `n` ([§2.3](#23-the-grid)) |
+| `codecs` | `Utf8View` | no | the unit's chain, in encoding order (decoding runs it last to first), less the codecs its row skips ([§3.1](#31-chains)): a JSON array, each codec as below |
+| `unit_parameters` | `Utf8View` | yes | the row's unit parameters ([§3.1](#31-chains)), as a JSON object by the position of their codec in `codecs` (`"0"` its first), each an object of the codec's unit parameters, each its value (null where the map's column has none); null where the row has none |
+| `stored_type` | `Utf8View` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
+| `item_bits` | `UInt64` | yes | the array's `item_bits` ([§2](#2-the-description)) |
+| `pad_from` | `UInt64` | yes | the array's `pad_from` ([§2](#2-the-description)) |
+| `parts` | `LargeList<Struct<object: Utf8View, start: UInt64, length: UInt64, data: BinaryView>>` | no | the unit's bytes, in order: each a range, of `length` bytes from `start`, of the object `object` (null: the parsed source of a file IR, or, in a row with `decoded_from`, what the stream decodes to), or, where the bytes are held in the IR (a recipe's shared bytes), `data`, with `object` and `start` null |
+| `decoded_from` | `Struct<object: Utf8View, start: UInt64, length: UInt64, transform: Utf8View, skip: UInt64, size: UInt64>` | yes | for a unit in a derived space, the stream its bytes are decoded from, as below |
+| `nbytes` | `UInt64` | no | the length of the unit's bytes: its parts' lengths summed |
+
+The schema's metadata gives `refkv.manifest`, the schema's version, `0`. No column's or field's name
+is a reserved word of SQL as DuckDB reads it (`array` and `offset` are), so a query names each
+unquoted. Text and bytes are views ([§4.1](#41-the-arrow-schema) uses offsets): a value many rows
+share, such as an array's path or the `codecs` of a chain and the codecs it skips, is held once and
+viewed by each row, so a row costs the same however long its chain. Beyond what each row holds as
+the chunk map does (its array, coordinates and first part, the objects' keys and the IR's shared
+bytes), a manifest makes at most 2^26 bytes and sixteen for each byte of the input: its `codecs`
+texts, each counted every time it is made (once for each chain and codecs skipped that a row first
+has, whether or not another row's text is the same), its rows' `unit_parameters`, and 32 for each
+part of a recipe past a row's first. One past that is refused, a budget error, so that however its
+rows, the codecs they skip and their recipes multiply, it is bounded by the chunk map and the input.
+A reader that copies each row's `codecs` out of the shared buffer (into Python strings, say) pays
+for each row's copy: group or keep rows by `codecs` before reading it out.
+
+A codec of `codecs` is a JSON object of:
+
+- `name`, its name ([§3.2](#32-the-list)), and `label`, the same but for a `source` codec, whose
+  label is `<format>:<id>`, followed by ` (<name>)` where it has a name;
+- `parameters`, an object of the parameters that are values, each as its value;
+- `places`, an object of the parameters that are places ([§2.2](#22-places-and-parameters)), each
+  as the range of its bytes, `{"object": …, "start": …, "length": …}`, resolved as a unit's bytes
+  are (below) with no recipe, and, for a place in a derived space, with `object` null and
+  `decoded_from` the stream, an object of `decoded_from`'s fields; empty where none is a place. A
+  value and a place are therefore never confused, as [§2.2](#22-places-and-parameters) requires.
+
+A codec sees its parameters, its places and its unit parameters, with the unit's `unit_shape`,
+`item_bits` and `pad_from`, as [§3.1](#31-chains) says.
+
+A row's bytes are its unit's ([§4.2](#42-rows)), resolved as follows:
+
+- the map's `ranges` are the parts, each of its object, `offset` as `start`;
+- an element's bytes are its extent, an alias's its own (which [design/IR.md §1](../design/IR.md#1-elements)
+  does not hold within its target's), its run member j's the run's stride j times further; its
+  object is the nearest object above it, or above an alias's target, in a store IR;
+- with `range`, the part is that range of them;
+- otherwise they are read by the element's recipe (an alias's own form, else its target's): each
+  `src` and `rows` part a range relative to the element's first byte, runs that meet as one
+  range, each `shared` part its bytes as `data`; an element with no recipe or an empty one, a
+  struct among them, is its extent, one part.
+
+A unit in a derived space is in what another element's bytes decode to. Its `decoded_from` gives
+that element's bytes: `start` and `length` in the object `object` (null: the parsed source of a
+file IR), of which the first `skip` (null: none) precede the stream; the `transform` that decodes
+the stream; and `size` (null: not known), the length of what it decodes to. The row's `parts` are
+then ranges of what the stream decodes to, counted from its first byte. The transforms are:
+
+| `transform` | The stream |
+| --- | --- |
+| `deflate` | a raw deflate stream (RFC 1951), such as a deflated zip entry |
+| `gunzip` | gzip members (RFC 1952), one after another, decoded as one file |
+| `bunzip2` | bzip2 streams, one after another, decoded as one file |
+| `gzip` | a CZI compressed attachment |
+| `nd2-lv-zlib` | an ND2 compressed LV record: a zlib stream (RFC 1950) after a 12-byte header, its `skip` |
+| `xml-variant` | an ND2 XML variant chunk, as UTF-8 text |
+
+The manifest refuses, as a whole, an IR with a unit in a derived space whose derived element is
+itself in a derived space, a unit that is itself a derived element, or one that is an alias with no
+extent of its own (none of refkv's parsers makes one), and one with a recipe whose parts reach past
+2^64 bytes or with a `rows` part of more runs than a reference payload holds, and one past its
+budget (above).
+
+`origin` and `shape` follow from the grid: along an `Each(n)` axis of length `L`, unit `c` starts
+at `c·n` and holds `min(n, L − c·n)` elements; along a `List` axis, each unit starts where the
+lengths before it end and holds its own length. The rows of a dense grid's units therefore tile
+the array; a sparse grid's leave out the units the source does not hold
+([§2.4](#24-sparse-grids-and-the-fill-value)).
 
 ## 5. Checks
 

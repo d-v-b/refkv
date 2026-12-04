@@ -370,7 +370,7 @@ class Parsed:
         that names no object the run listed, or for a null key in a store's IR."""
         if unit.ranges is not None:
             what = f"the unit at {unit.coords}"
-            return Value(tuple(self._held(self._key_source(key), offset, length, what)
+            return Value(tuple(self._held(self.object_source(key), offset, length, what)
                                for key, offset, length in unit.ranges))
         if unit.element is None:
             raise ValueError(f"the unit at {unit.coords} names neither an element nor ranges")
@@ -406,7 +406,7 @@ class Parsed:
         alias with no extent of its own; for bytes not within their source's size; and for a key that
         names no object the run listed, or for a null key in a store's IR."""
         if not isinstance(place, ElementPlace):
-            return self._held(self._key_source(place.object), place.offset, place.length, f"the place {place}")
+            return self._held(self.object_source(place.object), place.offset, place.length, f"the place {place}")
         i = self._element(place.element)
         what = f"the place {place}"
         if (space := self._ir.space(i)) != 0:
@@ -463,9 +463,12 @@ class Parsed:
         """Each object the run listed, by key: its index in `sources`."""
         return {key: k for k, key in enumerate(self._objects)}
 
-    def _key_source(self, key: str | None) -> int:
-        """The index in `sources` of the object a unit's range names by its key: the parsed source for
-        none, which a store's IR does not have (the checks refuse a null key there, as this does)."""
+    def object_source(self, key: str | None) -> int:
+        """The index in `sources` of the object a range names by its key, as a unit's ranges, a place,
+        the manifest's `decoded_from` and its `parts` name it: none is a file's one source, which a
+        store's IR does not have (the checks refuse a null key there, as this does). A part of a
+        manifest row with `decoded_from` is a range of what that stream decodes to, not of a source,
+        whatever its key. ValueError for a key the run did not list, and for none in a store."""
         if key is None:
             if self._objects:
                 raise ValueError("a range names the parsed source (a null key) in a store's IR, which has none")
@@ -517,6 +520,22 @@ class Parsed:
             raise ValueError(f"{self._ir.path(i)!r} is not data or a value: it holds no bytes of its own")
         start, length = self._ir.extent(i)
         return Ref(self, self.source_of(i), start, length)
+
+    def manifest(self) -> _core.ChunkMap:
+        """What the input stores, chunk by chunk, in its sources' terms (spec/stored-array.md §4.3
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): a row for
+        each unit of each stored array, with the array's path, the unit's coordinates, origin and
+        shape, the codecs that decode it, with their parameters, the array's stored type and element
+        size, and its bytes, as ranges of objects by key (`object_source` gives a key's index in
+        `sources`) and bytes the IR holds, or, for a unit in a compressed stream (a deflated archive
+        member), ranges of what the stream decodes to, with the stream and its transform. An array
+        with no units has no rows: `ir.stored_arrays()` describes every array. An object of the Arrow
+        PyCapsule interface, which pyarrow (`pa.table(p.manifest())`, without a copy), polars
+        (`pl.DataFrame(p.manifest())`; `pl.from_arrow` makes it one struct Series) and DuckDB read.
+        `Rejected` as `ir.manifest()` raises it: past the manifest's budget, more bytes beyond the
+        chunk map's than 2^26 and sixteen for each byte of the input, and for a recipe past 2^64
+        bytes or of more runs than a reference payload holds."""
+        return self._ir.manifest()
 
     def encoded(self, i: int) -> Ref:
         """The bytes of its source that a derived element `i` is derived from: a deflated archive
