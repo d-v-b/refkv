@@ -18,6 +18,10 @@ use std::collections::HashMap;
 /// The arrays table's schema version, in its Arrow schema's metadata under `refkv.arrays`.
 pub const ARRAYS_VERSION: &str = "0";
 
+/// The bytes a row is charged for itself, beyond its texts, bytes and lists: what its fixed-size
+/// columns cost, held and exported.
+pub const ROW: u64 = 128;
+
 /// An array's fill value, resolved: the source's format's default, bytes the description gives as a
 /// value (a blob), or the range of the bytes that hold it, of an object (its key's text; None: the
 /// parsed source of a file IR) or, with `decoded`, of what a stream decodes to.
@@ -132,27 +136,43 @@ fn place(r: &mut Resolver, p: &Place) -> Res<FillAt> {
 }
 
 /// The arrays table of an IR's descriptions. An internal error for a description the checks would
-/// refuse (a fill value that is not base64); a budget error past `budget`
-/// (super::budget).
+/// refuse (a fill value that is not base64), or a fill's place the manifest could not resolve (in a
+/// derived space within a derived space); a budget error past `budget` (super::budget).
 pub fn arrays(ir: &Ir) -> Res<Arrays> {
     arrays_within(ir, budget(ir))
 }
 
-/// The arrays table of an IR's descriptions, of at most `limit` bytes: its texts (paths, names,
-/// keys, stored types), its fill values' bytes, and eight for each value of its lists.
+/// The arrays table of an IR's descriptions, of at most `limit` bytes made: `ROW` for each row,
+/// each text each time it is made, held once or not (an element's path, key and name once for the
+/// element, a stored type once for each row), each fill value's bytes each time they are decoded,
+/// and eight for each value of its lists. A row is charged at its end, so the table overshoots its
+/// limit by one row at most before the refusal.
 pub(crate) fn arrays_within(ir: &Ir, limit: u64) -> Res<Arrays> {
     let stored = &ir.stored;
     let mut r = Resolver { ir, texts: Held::default(), blobs: Held::default(), objects: HashMap::new(), streams: HashMap::new(), shared: HashMap::new() };
     let mut out = Arrays::default();
+    // each element's path, object and name, made once however many arrays it declares
+    let mut elements: HashMap<u32, (u32, Option<u32>, u32)> = HashMap::new();
+    let mut spent = 0u64;
     for (ai, a) in stored.arrays.iter().enumerate() {
         let known = (a.element as usize) < ir.len();
-        let path = if known { ir.path(a.element) } else { String::new() };
-        let what = || if known { format!("{path:?}") } else { format!("array {ai}") };
-        out.path.push(r.texts.add(path.clone())?);
+        let (path, object, name) = match elements.get(&a.element) {
+            Some(&e) => e,
+            None => {
+                let path = if known { ir.path(a.element) } else { String::new() };
+                let keys = r.texts.bytes;
+                let (object, name) = if known { named(&mut r, a.element)? } else { (None, String::new()) };
+                // a key is charged as the held texts grow: the walk makes it once for each object
+                spent = spent.saturating_add((path.len() + name.len()) as u64).saturating_add(r.texts.bytes - keys);
+                let e = (r.texts.add(path)?, object, r.texts.add(name)?);
+                elements.insert(a.element, e);
+                e
+            }
+        };
+        out.path.push(path);
         out.array_index.push(a.index);
-        let (object, name) = if known { named(&mut r, a.element)? } else { (None, String::new()) };
         out.object.push(object);
-        out.name.push(r.texts.add(name)?);
+        out.name.push(name);
         out.shape_given.push(a.shape.is_some());
         out.shape_values.extend(a.shape.iter().flatten());
         out.shape_end.push(out.shape_values.len() as u64);
@@ -161,7 +181,9 @@ pub(crate) fn arrays_within(ir: &Ir, limit: u64) -> Res<Arrays> {
         out.axes_end.push(out.axes_values.len() as u64);
         out.item_bits.push(a.item_bits);
         out.pad_from.push(a.pad_from.map(u64::from));
-        out.stored_type.push(a.stored_type.as_ref().map(|t| r.texts.add(t.to_json().to_string())).transpose()?);
+        let stored_type = a.stored_type.as_ref().map(|t| t.to_json().to_string());
+        spent = spent.saturating_add(stored_type.as_ref().map_or(0, |t| t.len() as u64));
+        out.stored_type.push(stored_type.map(|t| r.texts.add(t)).transpose()?);
         out.grid.push(a.grid.as_ref().map(|g| GridAt { edge: g.edge, sparse: g.sparse.is_some() }));
         for units in a.grid.iter().flat_map(|g| &g.axes) {
             match units {
@@ -181,15 +203,26 @@ pub(crate) fn arrays_within(ir: &Ir, limit: u64) -> Res<Arrays> {
             None => None,
             Some(Fill::FormatDefault) => Some(FillAt::FormatDefault),
             Some(Fill::Given(Param::Value(v))) => {
-                let bytes = v.as_str().and_then(from_base64).ok_or_else(|| Error::internal(format!("the arrays table: the fill value of {} is not a base64 string", what())))?;
+                let bytes = v.as_str().and_then(from_base64).ok_or_else(|| {
+                    let what = if known { format!("{:?}", ir.path(a.element)) } else { format!("array {ai}") };
+                    Error::internal(format!("the arrays table: the fill value of {what} is not a base64 string"))
+                })?;
+                spent = spent.saturating_add(bytes.len() as u64);
                 Some(FillAt::Value(r.blobs.add(bytes)?))
             }
-            Some(Fill::Given(Param::Source(p))) => Some(place(&mut r, p)?),
+            Some(Fill::Given(Param::Source(p))) => {
+                let keys = r.texts.bytes;
+                let at = place(&mut r, p)?;
+                spent = spent.saturating_add(r.texts.bytes - keys);
+                Some(at)
+            }
         });
-        let lists = out.shape_values.len() + out.axes_values.len() + out.units_length.len() + out.runs_end.len() + 2 * out.runs.len();
-        let spent = r.texts.bytes.saturating_add(r.blobs.bytes).saturating_add(8 * lists as u64);
+        let lists = a.shape.as_ref().map_or(0, Vec::len)
+            + a.axes.as_ref().map_or(0, Vec::len)
+            + a.grid.as_ref().map_or(0, |g| 2 * g.axes.len() + g.axes.iter().map(|u| if let AxisUnits::List(runs) = u { 2 * runs.len() } else { 0 }).sum::<usize>());
+        spent = spent.saturating_add(ROW).saturating_add(8 * lists as u64);
         if spent > limit {
-            return Err(Error::budget(format!("the arrays table: more than {limit} bytes (texts, fill values and lists)")));
+            return Err(Error::budget(format!("the arrays table: more than {limit} bytes (rows, texts, fill values and lists)")));
         }
     }
     out.texts = r.texts;

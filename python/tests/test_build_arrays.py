@@ -14,6 +14,7 @@ from test_build_manifest import LARGEST, RESERVED, fixtures, names
 
 from refkv.build import Parsed, read
 from refkv.errors import Rejected
+from refkv.ir import Kind
 from refkv.ir.stored import Each, ElementPlace, ExtentPlace, Given, Source, StoredArray, Value
 
 pa = pytest.importorskip("pyarrow")
@@ -53,6 +54,21 @@ def row_fill(p: Parsed, fill: dict | None) -> bytes | str | None:
     return p.bytes((p.object_source(at["object"]), at["start"], at["length"]))
 
 
+def name(p: Parsed, e: int) -> tuple[bool, str]:
+    """Whether an element is in an object of a store, and its path below the nearest object at or
+    above it, each name the IR made from a source's text (ending in `~`, its index after it) as that
+    text."""
+    parts = []
+    while e != 0 and p.ir.kind(e) != Kind.OBJECT:
+        full, stem = p.ir.name(e), p.ir.name(e).rstrip("0123456789")
+        if stem.endswith("~") and stem != full:
+            stem = stem[:-1].replace("%2F", "/").replace("%7E", "~").replace("%25", "%")
+            full = stem
+        parts.append(full)
+        e = p.ir.parent(e)
+    return e != 0, "/".join(reversed(parts))
+
+
 def row_units(a: StoredArray) -> list[dict] | None:
     """A description's grid's axes as a row's `grid.units` gives them."""
     if a.grid is None:
@@ -87,12 +103,10 @@ def check(p: Parsed) -> int:
         else:
             assert row["grid"] == {"units": row_units(a), "edge": a.grid.edge, "sparse": a.grid.sparse is not None}
         assert row_fill(p, row["fill"]) == fill_bytes(p, a), a.path
-        # the name: in a store, below an object, whose key `object_source` knows; the path's
-        # names where the IR made none from a source's text
+        in_object, below = name(p, a.element)
+        assert (row["object"] is not None, row["name"]) == (in_object, below), a.path
         if row["object"] is not None:
             p.object_source(row["object"])
-        elif "~" not in (a.path or ""):
-            assert row["name"] == a.path
     keys = {(r["path"], r["array_index"]) for r in rows}
     assert stored_types.keys() <= keys
     return len(rows)

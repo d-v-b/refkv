@@ -2360,7 +2360,8 @@ mod tests {
         store.graft(&with(valid()), objs[0]).unwrap();
         let t = arrays(&store).unwrap();
         assert_eq!((t.object.iter().map(|o| o.map(|k| t.text(k))).collect::<Vec<_>>(), t.text(t.name[0])), (vec![Some("a/f.bin"); 4], "header"));
-        assert_ne!(t.text(t.path[0]), "header");
+        assert_eq!(t.text(t.path[0]), store.path(store.stored.arrays[0].element));
+        assert!(t.text(t.path[0]).ends_with("/header"));
         // a name made from a source's text: the text, though its path escapes it
         let mut ir = Ir::new(100);
         let e = ir.value(0, "a%2Fb~", 1, "bytes[8]", 0, (0, 8), None).unwrap();
@@ -2371,15 +2372,15 @@ mod tests {
         assert_eq!((t.text(t.path[0]), t.text(t.name[0]), t.shape_given[0]), ("a%2Fb~1", "a/b", false));
     }
 
-    /// The arrays table refuses, a budget error, to make more bytes than its limit: its texts, its
-    /// fill values' bytes and eight for each value of its lists.
+    /// The arrays table refuses, a budget error, to make more bytes than its limit: `ROW` a row,
+    /// an element's path and name once however many arrays it declares (`data` declares two), its
+    /// fill values' bytes, and eight for each value of its lists.
     #[test]
     fn the_arrays_table_refuses_more_than_its_budget() {
-        use crate::manifest::arrays::{arrays, arrays_within};
+        use crate::manifest::arrays::{ROW, arrays_within};
         let ir = with(valid());
-        let t = arrays(&ir).unwrap();
-        let lists = t.shape_values.len() + t.axes_values.len() + t.units_length.len() + t.runs_end.len() + 2 * t.runs.len();
-        let made = t.texts.bytes + t.blobs.bytes + 8 * lists as u64;
+        // paths and names: header, data and chunks, twice each; the fill's 2 bytes; 26 list values
+        let made = 4 * ROW + 2 * (6 + 4 + 6) + 2 + 8 * 26;
         assert!(arrays_within(&ir, made).is_ok());
         assert!(matches!(arrays_within(&ir, made - 1), Err(Error::Budget(_))));
     }

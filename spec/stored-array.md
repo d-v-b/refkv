@@ -508,7 +508,7 @@ batch, as the manifest does, of this schema:
 | --- | --- | --- | --- |
 | `path` | `Utf8View` | no | the array's path, as the manifest's `path` |
 | `array_index` | `UInt64` | yes | the array's `index`, as the manifest's `array_index` |
-| `object` | `Utf8View` | yes | in a store IR, the key of the object that holds the array's element, as the manifest's parts name objects; null in a file IR |
+| `object` | `Utf8View` | yes | in a store IR, the key of the nearest object above the array's element, or the element itself where it is one, as the manifest's parts name objects; null in a file IR, and for an element in no object |
 | `name` | `Utf8View` | no | the element's path below that object (below the root, in a file IR), each full name the IR made from a text of the source, which ends in `~` and has a name index ([design/IR.md §1](../design/IR.md#1-elements)), given as that text: `""` where the object itself declares the array |
 | `shape` | `LargeList<UInt64>` | yes | the array's `shape`, in storage order; null where the source declares no extent |
 | `axes` | `LargeList<UInt64>` | yes | the array's `axes` ([§2](#2-the-description)): storage axis i's position in the source's list; null where the two orders are one |
@@ -516,7 +516,7 @@ batch, as the manifest does, of this schema:
 | `pad_from` | `UInt64` | yes | the array's `pad_from` |
 | `stored_type` | `Utf8View` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
 | `grid` | `Struct<units: LargeList<Struct<length: UInt64, runs: LargeList<Struct<length: UInt64, count: UInt64>>>>, edge: Utf8View, sparse: Boolean>` | yes | the array's grid ([§2.3](#23-the-grid)), null where it has none: an axis's `units` are `length` for `Each(length)`, or, for a `List` axis, `runs`, each `count` units of `length` (a single unit's `count` 1), the other null; `edge` is `full` or `short`; `sparse` whether the source may leave a unit out ([§2.4](#24-sparse-grids-and-the-fill-value)) |
-| `fill` | `Struct<format_default: Boolean, value: BinaryView, place: Struct<object: Utf8View, start: UInt64, length: UInt64, decoded_from: Struct<…>>>` | yes | a sparse grid's fill value, null where the grid is dense or the source gives none, as below |
+| `fill` | `Struct<format_default: Boolean, value: BinaryView, place: Struct<object: Utf8View, start: UInt64, length: UInt64, decoded_from: Struct<…>>>` | yes | a sparse grid's fill value, as below; null where the grid is dense, and where its `fill` is absent ([§2.4](#24-sparse-grids-and-the-fill-value): the source defines none, or one the IR cannot express, which the description's declarations tell apart) |
 
 A fill is one of three, and so a value is never confused with a place:
 
@@ -536,10 +536,13 @@ is a reserved word of SQL as DuckDB reads it. `name` is for a reader to show and
 the source's own names: it is not a key, since two arrays may have one name (an MP4 file's two
 `trak` boxes), a name may hold `/` (a text the source gives), and a format whose source model
 numbers its structures names them so (an HDF5 object header is `objects/<n>`, not the link that
-names it). Text and bytes are views, as the manifest's are: a stored type or key several arrays
-share is held once. An arrays table makes at most 2^26 bytes and sixteen for each byte of the
-input: its texts, its fill values' bytes, and eight for each value of its lists. One past that is
-refused, a budget error.
+names it; a TIFF's directory `ifds/<n>`; a zip entry `entries/<n>`, not its file name). Text and
+bytes are views, as the manifest's are: a stored type or key several arrays share is held once. An
+arrays table makes at most 2^26 bytes and sixteen for each byte of the input, counting 128 bytes for
+each row, each text each time it is made (an element's path, name and object key once for the
+element, however many arrays it declares; a stored type once for each row), each fill value's bytes,
+and eight for each value of its lists. One past that is refused, a budget error, so that however
+many arrays the descriptions hold, the table is bounded by the input.
 
 ## 5. Checks
 

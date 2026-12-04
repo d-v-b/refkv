@@ -481,12 +481,13 @@ class Parsed:
         (null where the source declares no extent), its axes in the source's order, its grid (each
         axis's unit length or runs, its edge, and whether units may be left out), its fill value (the
         format's default, bytes, or a range of an object to read, as `object_source` and `bytes`
-        do), its element size and stored type, and the key of the object that holds it and its name
+        do, or, where its `decoded_from` is set, a range of what that stream decodes to, as a
+        manifest row's parts), its element size and stored type, and the key of the object that holds it and its name
         in the source's terms beside its `path`. It joins to `manifest()` on (`path`,
         `array_index`), whose nulls are equal. An object of the Arrow PyCapsule interface, which
         pyarrow (`pa.table(p.arrays())`), polars (`pl.DataFrame(p.arrays())`) and DuckDB read.
         `Rejected` as `ir.arrays()` raises it: past its budget, more than 2^26 bytes and sixteen for
-        each byte of the input."""
+        each byte of the input, a row counted as 128 bytes and its texts, fill bytes and lists."""
         return self._ir.arrays()
 
     def encoded(self, i: int) -> Ref:
