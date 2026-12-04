@@ -60,7 +60,7 @@ from refkv.errors import ResolutionError
 from refkv.pb import Concat, Range, Reference, Source, parts
 from refkv.policy import Policy, _scheme
 from refkv.reader import DEFAULT_CONCURRENCY, Kind, ReferenceReader, Registry, Request, Stats, _abs_range
-from refkv.uri import file_uri, is_uri_reference
+from refkv.uri import file_path, file_uri, is_uri_reference, path_reference
 from refkv.uri import resolve as resolve_reference
 from refkv.vzip.names import INDEX_KEY, RESERVED_PREFIX, SOURCES_KEY
 
@@ -160,9 +160,28 @@ def _directory(base: str, prefix: str) -> str:
         under = resolve_reference(base, prefix)
     except ValueError as e:
         raise ValueError(f"relative_to {prefix!r} is not a URI reference: {e}") from None
-    if not under.endswith("/"):
-        raise ValueError(f"relative_to {prefix!r} is not a directory's URL: it does not end in '/'")
+    if not under.endswith("/") or "?" in under or "#" in under:
+        raise ValueError(f"relative_to {prefix!r} is not a directory's URL: it does not end in '/', or has a "
+                         "query or fragment")
     return under
+
+
+def _local_rest(resolved: str, under: str) -> str | None:
+    """Where `resolved` and `under` are local `file:` URLs: `resolved`'s path below `under`'s, as a
+    path reference (`refkv.uri.path_reference`); `""` where it is not below. So spellings of one
+    path compare equal (`Path.as_uri` percent-encodes `(` and `,`, which `file_uri` keeps). None
+    for a URL that is not a local file's."""
+    if not (resolved.startswith("file:") and under.startswith("file:")):
+        return None
+    try:
+        path, directory = file_path(resolved), file_path(under)
+    except ValueError:  # a host the reader does not take: compared as written
+        return None
+    directory = directory if directory.endswith(os.sep) else directory + os.sep
+    # compared as the system compares paths (Windows: any case, either slash), the rest kept as written
+    if not os.path.normcase(path).startswith(os.path.normcase(directory)) or len(path) == len(directory):
+        return ""
+    return path_reference(path[len(directory):])
 
 
 def _under(base: str, url: str, under: str) -> str:
@@ -176,9 +195,13 @@ def _under(base: str, url: str, under: str) -> str:
         resolved = resolve_reference(base, url)
     except ValueError:  # not a URI reference: the policy check says so
         return url
-    if not resolved.startswith(under) or resolved == under:
+    rest = _local_rest(resolved, under)
+    if rest == "":
         return url
-    rest = resolved[len(under):]
+    if rest is None:
+        if not resolved.startswith(under) or resolved == under:
+            return url
+        rest = resolved[len(under):]
     # `./` keeps a reference that would read otherwise: as path-absolute or a network path (`/`),
     # as the archive's own query or fragment (`?`, `#`), or as a scheme (a first segment with `:`)
     return "./" + rest if rest.startswith(("/", "?", "#")) or ":" in rest.split("/", 1)[0] else rest
@@ -573,14 +596,16 @@ class ReferenceStore(ReferenceReader):
           <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#113-reference-entries> says
           writers should); False leaves those bodies empty, a smaller archive.
         - `relative_to`: a URL prefix, such as the URL of the directory the
-          archive will be served from, ending in `/`. Absolute source URLs and
-          path-absolute references under it are written relative to it, so the
-          archive, saved there, and its sources can move together; a reference
-          already relative is left as it is. The prefix and the URLs are compared
+          archive will be served from, ending in `/`, with no query or fragment.
+          Absolute source URLs and path-absolute references under it are written
+          relative to it: they resolve to their sources from an archive at the
+          prefix (which need not be where it is saved), so the archive and its
+          sources can move together. A reference already relative is left as it is. The prefix and the URLs are compared
           resolved against the archive's URL, so a local directory, given by its
           path reference (`refkv.uri.path_reference`) or its `file:` URL, takes its
-          files whether they are named by their paths or by `file:` URLs.
-          ValueError for a prefix that is no URI reference or does not end in `/`.
+          files whether they are named by their paths or by `file:` URLs, compared
+          as paths. ValueError for a prefix that is no URI reference or names no
+          directory.
         - `policy`: the reader policy the sources are checked against before
           anything is written (default `Policy()`, the default reader's). A
           source it refuses raises ResolutionError (a ValueError), and nothing
