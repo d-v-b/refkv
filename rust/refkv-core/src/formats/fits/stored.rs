@@ -11,10 +11,11 @@
 use crate::error::Error;
 
 use super::description::{Descriptor, Hdu, Kind, Table};
-use super::{card, field_of, parse_card, parse_cards, str_of, tile_at, Card, Value, CARD};
+use super::{ascii_row_type, card, column_type, image_type, parse_card, parse_cards, row_type, str_of, tile_at, Card, Value, CARD};
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res};
+use crate::stored_type::{Order, StoredType};
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
 
@@ -25,6 +26,15 @@ struct Built {
     chains: Vec<Chain>,
     chain_index: BTreeMap<String, u32>,
     map: ChunkMap,
+}
+
+/// A heap's stored type: bytes, which the rows' descriptors give the types of.
+const HEAP: StoredType = StoredType::Bytes { size: 1 };
+
+/// `of`, where it is a type of no problem whose bits are `bits` (spec/stored-array.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>).
+fn typed(of: Option<StoredType>, bits: Option<u64>) -> Option<StoredType> {
+    of.filter(|t| bits.is_some() && t.bits() == bits && t.problem().is_none())
 }
 
 fn whole_place(element: u32) -> Place {
@@ -41,8 +51,11 @@ fn codec<const N: usize>(name: &str, parameters: [(&str, Option<Param>); N]) -> 
 fn fields_fill_rows(t: &Table) -> bool {
     let mut bytes = 0u64;
     for form in &t.tform {
-        match field_of(form) {
-            Ok(Some(f)) => bytes = bytes.saturating_add(f.bytes.saturating_mul(f.count)),
+        match column_type(form) {
+            Ok(Some(t)) => match t.bytes() {
+                Some(b) => bytes = bytes.saturating_add(b),
+                None => return false,
+            },
             Ok(None) => {}
             Err(_) => return false,
         }
@@ -72,10 +85,10 @@ impl Built {
     }
 
     /// An array the source stores as it is, in one unit: array `index` of the header `key`, of
-    /// `shape`, its elements of `bits` bits (None: of no bytes, which no grid holds), its bytes
-    /// `unit`, an element and the range of it that is the array's where that is not all of it
-    /// (None: an array of no bytes).
-    fn whole(&mut self, key: u32, index: u64, shape: Vec<u64>, bits: Option<u64>, unit: Option<(u32, Option<(u64, u64)>)>) -> Res<()> {
+    /// `shape`, its elements of `bits` bits (None: of no bytes, which no grid holds) and of the
+    /// stored type `of` where it has those bits, its bytes `unit`, an element and the range of it
+    /// that is the array's where that is not all of it (None: an array of no bytes).
+    fn whole(&mut self, key: u32, index: u64, shape: Vec<u64>, bits: Option<u64>, of: Option<StoredType>, unit: Option<(u32, Option<(u64, u64)>)>) -> Res<()> {
         let array = self.arrays.len() as u32;
         let rank = shape.len();
         // the source lists its axes fastest first, NAXIS1 to NAXISn
@@ -98,7 +111,7 @@ impl Built {
             grid,
             chains,
             unit_parameters: Vec::new(),
-            stored_type: None,
+            stored_type: typed(of, bits),
         });
         if let (Some((element, range)), true) = (unit, described) {
             self.map.push(Row { array, coords: vec![0; rank], element: Some(element), range, ..Row::default() })?;
@@ -107,11 +120,11 @@ impl Built {
     }
 
     /// A table's rows, array `index` of the header `key`: a record a row, in the element `rows`;
-    /// `fields`, whether a row's bytes are its columns' fields.
-    fn rows(&mut self, key: u32, index: u64, t: &Table, rows: Option<u32>, fields: bool) -> Res<()> {
+    /// `fields`, whether a row's bytes are its columns' fields; `of`, a row's stored type.
+    fn rows(&mut self, key: u32, index: u64, t: &Table, rows: Option<u32>, fields: bool, of: StoredType) -> Res<()> {
         let (n1, n2) = (t.row_bytes, t.rows);
         let unit = rows.filter(|_| n1 > 0 && n2 > 0).map(|e| (e, None));
-        self.whole(key, index, vec![n2], (n1 > 0 && fields).then_some(8 * n1), unit)
+        self.whole(key, index, vec![n2], (n1 > 0 && fields).then_some(8 * n1), Some(of), unit)
     }
 
     /// The pixels of the tile-compressed image of the HDU `h`, array 0 of its header `key`, whose
@@ -175,6 +188,10 @@ impl Built {
             unit_parameters: Vec::new(),
             stored_type: None,
         };
+        // its elements as the codecs that store them make them: the pixels of ZBITPIX, or a
+        // quantized image's 4-byte integers, big-endian as FITS stores them; none where the source's
+        // own codec makes them (below)
+        let elements = if quantized { Some(StoredType::Int { bits: 32, signed: true, order: Some(Order::Big) }) } else { image_type(zbitpix) };
         if !modeled {
             self.arrays.push(described);
             return Ok(());
@@ -207,6 +224,9 @@ impl Built {
             "NOCOMPRESS" => Some(Vec::new()),
             _ => None,
         };
+        if compressor.is_some() {
+            described.stored_type = typed(elements, described.item_bits);
+        }
         let first = compressor.unwrap_or_else(|| {
             let id = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
             vec![codec("source", [("format", Some(Param::Value(json!("fits")))), ("id", Some(Param::Value(json!(id))))])]
@@ -275,7 +295,7 @@ pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Cha
             let bits = h.bitpix.unsigned_abs();
             let bytes = shape.iter().fold((bits / 8) as u128, |a, &n| a.saturating_mul(n as u128));
             let unit = h.elements.data.filter(|&e| bytes > 0 && bytes <= ir.len[e as usize] as u128).map(|e| (e, (bytes as u64 != ir.len[e as usize]).then_some((0, bytes as u64))));
-            b.whole(key, 0, shape, Some(bits), unit)?;
+            b.whole(key, 0, shape, Some(bits), image_type(h.bitpix), unit)?;
             continue;
         };
         let heap = t.heap;
@@ -285,8 +305,12 @@ pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Cha
             }
             // a table: its rows, then its heap. An ASCII table's row is NAXIS1 characters, which
             // its fields need not fill
-            b.rows(key, 0, t, h.elements.rows, h.hdu_type == "table" || fields_fill_rows(t))?;
-            b.whole(key, 1, vec![heap], Some(8), h.elements.heap.filter(|_| heap > 0).map(|e| (e, None)))?;
+            let raw = ir.value_bytes(key).ok_or_else(|| Error::internal("a header is not held"))?;
+            let cards = parse_cards(raw, h.cards.min(raw.len() / CARD));
+            let ascii = h.hdu_type == "table";
+            let row = if ascii { ascii_row_type(&cards, &t.tform, t.row_bytes) } else { row_type(&cards, &t.tform, t.row_bytes).ok().map(|r| r.of) };
+            b.rows(key, 0, t, h.elements.rows, ascii || fields_fill_rows(t), row.unwrap_or(StoredType::Bytes { size: t.row_bytes }))?;
+            b.whole(key, 1, vec![heap], Some(8), Some(HEAP), h.elements.heap.filter(|_| heap > 0).map(|e| (e, None)))?;
             continue;
         }
         // a tile-compressed image: its pixels, then its table's rows and heap. The heap is in
@@ -294,12 +318,14 @@ pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Cha
         let raw = ir.value_bytes(key).ok_or_else(|| Error::internal("a header is not held"))?;
         let records = h.cards.min(raw.len() / CARD);
         let fields = fields_fill_rows(t);
-        b.tiled(ir, h, key, (&parse_cards(raw, records), raw, records), fields)?;
-        b.rows(key, 1, t, h.elements.table, fields)?;
+        let cards = parse_cards(raw, records);
+        b.tiled(ir, h, key, (&cards, raw, records), fields)?;
+        let row = row_type(&cards, &t.tform, t.row_bytes).map_or(StoredType::Bytes { size: t.row_bytes }, |r| r.of);
+        b.rows(key, 1, t, h.elements.table, fields, row)?;
         let node = ir.parent[key as usize];
         let at = h.data_offset + t.bytes() + t.gap;
         let within = at.checked_sub(ir.start[node as usize]).filter(|_| heap > 0).map(|o| (node, Some((o, heap))));
-        b.whole(key, 2, vec![heap], Some(8), within)?;
+        b.whole(key, 2, vec![heap], Some(8), Some(HEAP), within)?;
     }
     Ok((b.arrays, b.chains, b.map))
 }

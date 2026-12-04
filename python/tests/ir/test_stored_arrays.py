@@ -9,16 +9,19 @@ import contextlib
 import io
 import json
 import struct
+import warnings
 import zipfile
 from collections.abc import Generator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import h5py
 import jsonschema
 import numpy as np
 import paths
 import pytest
+from astropy.io import fits
 from outputs import file_run
 
 from refkv._narrow import mapping, sequence
@@ -59,6 +62,7 @@ from refkv.ir.stored import (
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
 HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
+FITS = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
 # NumPy warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 PYTHON2 = "ignore:Reading `.npy` or `.npz` file required additional header parsing"
 
@@ -649,3 +653,100 @@ def test_refuses_a_fill_outside_a_sparse_grid():
 def test_refuses_a_range_that_is_not_a_pair():
     place = {"element": 1, "member": None, "range": [0, 4, 8]}
     refused(ValueError, "expected two integers, got 3", document(declarations=[place]))
+
+
+type Astropy = Any
+"""an object of astropy's, which is unannotated: an HDU, a list of them"""
+
+
+def astropy_rows(hdu: Astropy) -> np.dtype:
+    """astropy's dtype of a table's rows as the file stores them, but for the two kinds of column the
+    IR types by the standard's declaration: a logical (`L`), the byte `T`, `F` or 0, which astropy
+    reads as a signed byte, is an unsigned one, since no logical type of the IR's is a byte of
+    those values; and a variable-length array's descriptor (`P`, `Q`), which astropy reads as an
+    array of two integers, is a struct of its count `n` and its offset `o`."""
+    raw = np.ndarray.view(hdu.data, np.ndarray).dtype
+    if isinstance(hdu, fits.TableHDU):
+        return raw
+    names = raw.names
+    fields: Any = raw.fields
+    assert names is not None
+    formats, offsets = [], []
+    for name in names:
+        of, offset = fields[name][:2]
+        letter = hdu.columns[name].format.lstrip("0123456789")[:1]
+        if letter == "L":
+            of = np.dtype(("u1", of.shape)) if of.shape else np.dtype("u1")
+        elif letter in "PQ":
+            of = np.dtype([("n", of.base), ("o", of.base)])
+        formats.append(of)
+        offsets.append(offset)
+    return np.dtype({"names": list(names), "formats": formats, "offsets": offsets, "itemsize": raw.itemsize})
+
+
+def astropy_dtype(hdus: Astropy, tables: Astropy, i: int) -> np.dtype | None:
+    """astropy's dtype of the array of HDU `i` of `hdus`, the values unscaled: an image's as
+    stored; a tile-compressed image's, the pixels it decompresses, or a quantized image's 4-byte
+    integers, big-endian; a table's rows' ([`astropy_rows`]). `tables` are the HDUs with their
+    images compressed. None where astropy reads no data of it."""
+    try:
+        hdu, table = hdus[i], tables[i]
+        data = hdu.data
+        rows = astropy_rows(hdu) if data is not None and isinstance(hdu, (fits.BinTableHDU, fits.TableHDU)) else None
+    except Exception:  # noqa: BLE001  (whatever astropy raises of an HDU or columns it does not read)
+        return None
+    if data is None or rows is not None:
+        return rows
+    if isinstance(hdu, fits.CompImageHDU):
+        quantized = table.header["ZBITPIX"] < 0 and {"ZSCALE", "ZZERO"} <= set(table.columns.names)
+        return np.dtype(">i4") if quantized else data.dtype.newbyteorder(">")
+    return data.dtype
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
+def test_fits_stored_types_are_astropys(path):
+    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
+    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
+    astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
+    binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
+    standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
+    astropy decompresses, or a quantized image's 4-byte integers, which it decodes before it
+    dequantizes them, big-endian as the codecs' entries make them; a heap's, bytes. An array a
+    reader cannot decode has none."""
+    with build_read(path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        keyed = [(a, parsed.ir.path(a.element) or "") for a in stored.arrays]
+    unscaled = {"do_not_scale_image_data": True}
+    with (contextlib.ExitStack() as stack, warnings.catch_warnings()):
+        warnings.simplefilter("ignore")
+        tables: Astropy = stack.enter_context(fits.open(path, disable_image_compression=True, **unscaled))
+        images: Astropy = stack.enter_context(fits.open(path, **unscaled))
+        typed = 0
+        for a, key in keyed:
+            at = f"{path.name}: {key}[{a.index}]"
+            first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
+            if a.grid is None or "source" in first[:1]:
+                assert a.stored_type is None, at
+                continue
+            assert a.stored_type is not None, at
+            got = numpy_dtype(a.stored_type)
+            i = int(key.removeprefix("stream/").split("/")[1])
+            tiled = i < len(tables) and tables[i].header.get("ZIMAGE", False) is True
+            if a.index == (2 if tiled else 1):
+                assert got == np.dtype("V1"), at
+                continue
+            want = astropy_dtype(images if tiled and a.index == 0 else tables, tables, i)
+            if want is None:
+                continue
+            assert got == want, at
+            typed += 1
+    assert typed > 0 or path.name in NO_ARRAYS_ASTROPY_READS
+
+
+# the fixtures of which astropy reads no array the IR types: their one table's two columns of one
+# name (the IR's rows are bytes) or columns of no TTYPEn (the IR names them `col<n>`), which
+# astropy refuses; and rows that are not their fields' bytes, which the IR gives no grid
+NO_ARRAYS_ASTROPY_READS = {
+    "fits_bintable_same_name.fits", "fits_bintable_unnamed.fits", "fits_bintable_short_form.fits",
+}

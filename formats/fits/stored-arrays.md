@@ -31,7 +31,7 @@ decoded file's.
 - **A table's rows** are an array of shape [`NAXIS2`], a row an element: `item_bits` is 8 ×
   `NAXIS1`. It is one unit, the `rows` element, in an empty chain, gridded as an image, with no
   row where the rows have no bytes. What a row's bytes are (its columns' fields, an ASCII
-  table's text) is the profile's, from the header's `TFORMn` and `TBCOLn`. Rows of no bytes
+  table's text) is its stored type, from the header's `TFORMn` and `TBCOLn` (below). Rows of no bytes
   (`NAXIS1` of 0) have no `item_bits` and no grid; nor have a binary table's rows where its
   `TFORMn` are not all forms the profile reads
   ([fits.md §4.1](spec.md#41-rows-as-a-struct)) or their fields' bytes are not
@@ -111,6 +111,32 @@ decoded file's.
   - **Its table's rows and heap** are described as a binary table's: the rows one unit, the
     `table` element; the heap one unit, the range of the HDU's element (`hdus/<i>`) that holds
     it, since its bytes are in the elements of its tiles' chunks.
+- **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
+  given where `item_bits` is and a reader can decode the elements, every number big-endian, as
+  FITS stores them (FITS Standard 4.0, section 5.2):
+  - an image's, its `BITPIX`'s: 8, an unsigned 8-bit `int`; 16, 32 and 64, a signed `int`; −32
+    and −64, a `float` of `binary32` and `binary64`;
+  - a binary table's rows, a `struct` of its columns' fields, each at the bytes the columns before
+    it take and named as [fits.md §4.1](spec.md#41-rows-as-a-struct) names it: `L` and `B` an
+    unsigned 8-bit `int`; `I`, `J` and `K` a signed `int` of 16, 32 and 64 bits; `E` and `D` a
+    `float`; `C` and `M` a `complex` over two `float`s; `A` a `string` of `ascii`,
+    `null_terminated`, over `bytes` of `r`; `X` an `array` of the `ceil(r / 8)` bytes that hold
+    its bits, each an unsigned 8-bit `int`, the bits as stored; `P` and `Q` a `struct` of the
+    descriptor's count `n` and offset `o`, each a signed `int` of 32 or 64 bits. Any other
+    letter's `r` values are an `array` of `r` where `r` is above 1, and a column of `r = 0` has no
+    member. A logical is the byte `T`, `F` or 0, which no logical type of the IR's holds, so it
+    is a plain byte. `TDIMn` gives no shape. Where two columns have one name, the rows are
+    `bytes` of `NAXIS1`;
+  - an ASCII table's rows, a `struct` of each column's text, a `string` of `ascii`,
+    `space_padded`, over `bytes` of its `TFORMn`'s width (`Aw`, `Iw`, `Fw.d`, `Ew.d` or `Dw.d`),
+    at its `TBCOLn`; the characters between columns are padding. Where a column has no such
+    `TBCOLn` or `TFORMn`, passes the row, overlaps another or has another's name, or the table
+    has no column, the rows are `bytes` of `NAXIS1`;
+  - a heap's, `bytes` of 1, which the rows' descriptors give the types of;
+  - a tile-compressed image's, its pixels' type by `ZBITPIX`, as an image's, or a quantized
+    image's integers, a signed 32-bit `int`: what `fits_rice`, `gzip` and no codec make, each
+    big-endian. An image whose first chain is `source` has none, since that codec's entry gives
+    no byte order, and nor has one with no grid.
 - **The grid** is dense, but a tile-compressed image's, which is sparse, a table row whose
   descriptors are both empty leaving its tile out: FITS has no fill value. `BLANK`, the stored
   value of a pixel with none, is a declaration.

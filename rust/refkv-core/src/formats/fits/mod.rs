@@ -24,7 +24,8 @@ use crate::rules::{self, Rules, flag, num, text};
 use crate::parse::sans;
 use crate::infra::text::latin1;
 use crate::ir::transform::Transform;
-use serde_json::{json, Value as J};
+use crate::stored_type::{Encoding, End, FloatFormat, Logical, Member, Order, StoredType};
+use serde_json::json;
 use std::io::{Cursor, Read};
 
 pub mod description;
@@ -370,125 +371,169 @@ pub fn tile_at(shape: &[u64], tile: &[u64], r: u64) -> (Vec<u64>, Vec<u64>) {
     (coords, extent)
 }
 
-// ---- a binary table's rows as a struct
+// ---- the stored types of an HDU's values
 
-/// A column's field (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>).
-struct Field {
-    /// the data type and fill value of one value
-    one: J,
-    fill: J,
-    /// the bytes of one value, and the values
-    bytes: u64,
-    count: u64,
-    /// the leaf fields of the data type
-    leaves: u64,
+/// The stored type of an image's values of `bitpix` (spec/stored-array.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>), big-endian
+/// as FITS stores every number (FITS Standard 4.0, section 5.2): 8, an unsigned byte; 16, 32 and
+/// 64, signed integers; -32 and -64, IEEE binary32 and binary64. None for any other.
+pub fn image_type(bitpix: i64) -> Option<StoredType> {
+    let big = Some(Order::Big);
+    Some(match bitpix {
+        8 => StoredType::Int { bits: 8, signed: false, order: None },
+        16 | 32 | 64 => StoredType::Int { bits: bitpix as u64, signed: true, order: big },
+        -32 => StoredType::Float { format: FloatFormat::Binary32, order: Order::Big },
+        -64 => StoredType::Float { format: FloatFormat::Binary64, order: Order::Big },
+        _ => return None,
+    })
 }
 
-impl Field {
-    /// The field's data type and fill value: `count` values are a nested struct of the fields
-    /// `0`, `1`, ..., since a field of Zarr's `struct` has no shape.
-    fn written(&self) -> (J, J) {
-        if self.count == 1 {
-            return (self.one.clone(), self.fill.clone());
-        }
-        let fields: Vec<J> = (0..self.count).map(|k| json!({"name": k.to_string(), "data_type": self.one})).collect();
-        let fills: serde_json::Map<String, J> = (0..self.count).map(|k| (k.to_string(), self.fill.clone())).collect();
-        (json!({"name": "struct", "configuration": {"fields": fields}}), J::Object(fills))
-    }
-}
-
-/// A column's field, from its `TFORMn`, `rTa`; None when it has none (`r` is 0).
-fn field_of(form: &str) -> Result<Option<Field>, &'static str> {
+/// The stored type of a binary table column's field, from its `TFORMn`, `rTa` (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): `r`
+/// values of the letter's type, an `array` of them where `r` is above 1; `r` characters, a
+/// `string`; and `r` bits, an `array` of the bytes that hold them, as stored. None where it has
+/// no bytes (`r` is 0).
+pub fn column_type(form: &str) -> Result<Option<StoredType>, &'static str> {
     let digits = form.bytes().take_while(u8::is_ascii_digit).count();
     let repeat: u64 = if digits == 0 { 1 } else { form[..digits].parse().map_err(|_| "form")? };
     let letter = *form.as_bytes().get(digits).ok_or("form")?;
-    let values = |one: &str, fill: J, bytes: u64, count: u64| Field { one: json!(one), fill, bytes, count, leaves: count };
-    let field = match letter {
-        b'L' | b'B' => values("uint8", json!(0), 1, repeat),
-        b'X' => values("uint8", json!(0), 1, repeat.div_ceil(8)),
-        b'I' => values("int16", json!(0), 2, repeat),
-        b'J' => values("int32", json!(0), 4, repeat),
-        b'K' => values("int64", json!(0), 8, repeat),
-        b'E' => values("float32", json!(0.0), 4, repeat),
-        b'D' => values("float64", json!(0.0), 8, repeat),
-        b'C' => values("complex64", json!([0.0, 0.0]), 8, repeat),
-        b'M' => values("complex128", json!([0.0, 0.0]), 16, repeat),
-        b'A' => Field {
-            one: json!({"name": "null_terminated_bytes", "configuration": {"length_bytes": repeat}}),
-            fill: json!(""),
-            bytes: repeat,
-            count: repeat.min(1),
-            leaves: 1,
-        },
+    let big = Some(Order::Big);
+    let int = |bits: u64| StoredType::Int { bits, signed: bits > 8, order: (bits > 8).then_some(Order::Big) };
+    let float = |format| StoredType::Float { format, order: Order::Big };
+    let complex = |format| StoredType::Logical {
+        logical: Logical::Complex,
+        storage: Box::new(StoredType::Array { shape: vec![2], of: Box::new(float(format)) }),
+    };
+    let one = match letter {
+        // a logical is the byte `T`, `F` or 0, which no logical type of the IR's holds
+        b'L' | b'B' => int(8),
+        b'I' => int(16),
+        b'J' => int(32),
+        b'K' => int(64),
+        b'E' => float(FloatFormat::Binary32),
+        b'D' => float(FloatFormat::Binary64),
+        b'C' => complex(FloatFormat::Binary32),
+        b'M' => complex(FloatFormat::Binary64),
+        b'X' => {
+            let bytes = repeat.div_ceil(8);
+            return Ok((bytes > 0).then(|| StoredType::Array { shape: vec![bytes], of: Box::new(int(8)) }));
+        }
+        b'A' => {
+            let text = Logical::String { encoding: Some(Encoding::Ascii), end: End::NullTerminated };
+            return Ok((repeat > 0).then(|| StoredType::Logical { logical: text, storage: Box::new(StoredType::Bytes { size: repeat }) }));
+        }
         b'P' | b'Q' if repeat <= 1 => {
-            let (ty, bytes) = if letter == b'P' { ("int32", 8) } else { ("int64", 16) };
-            let fields = json!([{"name": "n", "data_type": ty}, {"name": "o", "data_type": ty}]);
-            Field { one: json!({"name": "struct", "configuration": {"fields": fields}}), fill: json!({"n": 0, "o": 0}), bytes, count: repeat, leaves: 2 }
+            let (bits, size) = if letter == b'P' { (32, 8) } else { (64, 16) };
+            let of = StoredType::Int { bits, signed: true, order: big };
+            let members = vec![
+                Member { name: "n".into(), offset: 0, of: of.clone() },
+                Member { name: "o".into(), offset: size / 2, of },
+            ];
+            StoredType::Struct { size, members }
         }
         _ => return Err("form"),
     };
-    Ok((field.count > 0).then_some(field))
+    Ok(match repeat {
+        0 => None,
+        1 => Some(one),
+        r => Some(StoredType::Array { shape: vec![r], of: Box::new(one) }),
+    })
 }
 
-/// A binary table's rows as a struct (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): its Zarr
-/// data type and fill value, whether a field has a byte order, and each column's field name (None:
-/// a column of no field).
+/// A binary table's row as a struct: its stored type, and each column's member name (None: a
+/// column of no field).
 #[derive(Clone, Debug, PartialEq)]
-pub struct RowStruct {
-    pub data_type: J,
-    pub fill_value: J,
-    pub ordered: bool,
+pub struct RowType {
+    pub of: StoredType,
     pub fields: Vec<Option<String>>,
 }
 
-/// A binary table's rows as a struct, or why they stay bytes (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): the first
-/// reason that holds, every column's form before any name.
-pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: u64, max_row: u64) -> Result<RowStruct, &'static str> {
-    let columns = forms.iter().map(|form| field_of(form)).collect::<Result<Vec<_>, _>>()?;
+/// A column's name: `TTYPEn`, its spaces trimmed, or `col<n>` where that card is absent or blank.
+fn column_name(cards: &[Card], n: usize) -> String {
+    match card(cards, &format!("TTYPE{n}")).map(|c| &c.value) {
+        Some(Value::Str(s)) if !s.trim().is_empty() => s.trim().to_string(),
+        _ => format!("col{n}"),
+    }
+}
+
+/// A binary table's row as a `struct` of its columns' fields, each at the bytes the columns before
+/// it take, or why it is not one (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): the
+/// first reason that holds, every column's form before any name: `form`, `names`, `empty` or
+/// `width`.
+pub fn row_type(cards: &[Card], forms: &[String], row_bytes: u64) -> Result<RowType, &'static str> {
+    let columns = forms.iter().map(|form| column_type(form)).collect::<Result<Vec<_>, _>>()?;
     let mut names: Vec<Option<String>> = Vec::with_capacity(forms.len());
     let mut taken = std::collections::HashSet::new();
-    for (k, field) in columns.iter().enumerate() {
-        if field.is_none() {
+    for (k, column) in columns.iter().enumerate() {
+        if column.is_none() {
             names.push(None);
             continue;
         }
-        let name = match card(cards, &format!("TTYPE{}", k + 1)).map(|c| &c.value) {
-            Some(Value::Str(s)) if !s.trim().is_empty() => s.trim().to_string(),
-            _ => format!("col{}", k + 1),
-        };
+        let name = column_name(cards, k + 1);
         if !taken.insert(name.clone()) {
             return Err("names");
         }
         names.push(Some(name));
     }
-    let present = || columns.iter().flatten();
     if taken.is_empty() || row_bytes == 0 {
         return Err("empty");
     }
-    if present().fold(0u64, |a, f| a.saturating_add(f.bytes.saturating_mul(f.count))) != row_bytes {
+    let mut members = Vec::new();
+    let mut at = 0u64;
+    for (column, name) in columns.into_iter().zip(&names) {
+        let (Some(of), Some(name)) = (column, name) else { continue };
+        let bytes = of.bytes().ok_or("width")?;
+        members.push(Member { name: name.clone(), offset: at, of });
+        at = at.saturating_add(bytes);
+    }
+    if at != row_bytes {
         return Err("width");
     }
-    if present().fold(0u64, |a, f| a.saturating_add(f.leaves)) > max_fields {
-        return Err("fields");
+    Ok(RowType { of: StoredType::Struct { size: row_bytes, members }, fields: names })
+}
+
+/// An ASCII table's row as a `struct` of its columns' text, each a `string` of ASCII of its
+/// `TFORMn`'s width at its `TBCOLn` (FITS Standard 4.0, section 7.2), its spaces after the text not
+/// the text's; None where a column's `TBCOLn` or `TFORMn` (`Aw`, `Iw`, `Fw.d`, `Ew.d` or `Dw.d`)
+/// does not give one, the row is not `row_bytes` long enough for it, two columns overlap or have
+/// one name, or the table has no column.
+pub fn ascii_row_type(cards: &[Card], forms: &[String], row_bytes: u64) -> Option<StoredType> {
+    let mut members = Vec::with_capacity(forms.len());
+    let mut taken = std::collections::HashSet::new();
+    for (k, form) in forms.iter().enumerate() {
+        let n = k + 1;
+        let start = match card(cards, &format!("TBCOL{n}")).map(|c| &c.value) {
+            Some(Value::Int(c)) if *c >= 1 => u64::try_from(*c - 1).ok()?,
+            _ => return None,
+        };
+        let form = form.trim();
+        let letter = form.chars().next()?;
+        let rest = &form[1..];
+        let (width, decimals) = rest.split_once('.').map_or((rest, None), |(w, d)| (w, Some(d)));
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        let fits = match letter {
+            'A' | 'I' => decimals.is_none(),
+            'F' | 'E' | 'D' => decimals.is_some_and(digits),
+            _ => false,
+        };
+        if !fits || !digits(width) {
+            return None;
+        }
+        let width: u64 = width.parse().ok().filter(|&w| w > 0)?;
+        if start.checked_add(width)? > row_bytes || !taken.insert(column_name(cards, n)) {
+            return None;
+        }
+        let text = Logical::String { encoding: Some(Encoding::Ascii), end: End::SpacePadded };
+        let of = StoredType::Logical { logical: text, storage: Box::new(StoredType::Bytes { size: width }) };
+        members.push(Member { name: column_name(cards, n), offset: start, of });
     }
-    if row_bytes > max_row {
-        return Err("row_size");
+    let mut spans: Vec<(u64, u64)> = members.iter().map(|m| (m.offset, m.offset + m.of.bytes().unwrap_or(0))).collect();
+    spans.sort_unstable();
+    if members.is_empty() || spans.windows(2).any(|w| w[1].0 < w[0].1) {
+        return None;
     }
-    let (mut fields, mut fills) = (Vec::new(), serde_json::Map::new());
-    let mut ordered = false;
-    for (field, name) in columns.iter().zip(&names) {
-        let (Some(field), Some(name)) = (field, name.as_deref()) else { continue };
-        let (ty, fill) = field.written();
-        fields.push(json!({"name": name, "data_type": ty}));
-        fills.insert(name.to_string(), fill);
-        // a value of more than one byte, a descriptor's among them, has a byte order; an `A`
-        // column's value is its characters
-        ordered |= field.bytes > 1 && !field.one["name"].as_str().is_some_and(|n| n == "null_terminated_bytes");
-    }
-    Ok(RowStruct { data_type: json!({"name": "struct", "configuration": {"fields": fields}}), fill_value: J::Object(fills), ordered, fields: names })
+    Some(StoredType::Struct { size: row_bytes, members })
 }
 
 // ---- the parser
@@ -1317,70 +1362,160 @@ mod tests {
         assert_eq!(cards[1].keyword, "CONTINUE");
     }
 
+    fn int(bits: u64, signed: bool) -> StoredType {
+        StoredType::Int { bits, signed, order: (bits > 8).then_some(Order::Big) }
+    }
+
+    fn member(name: &str, offset: u64, of: StoredType) -> Member {
+        Member { name: name.into(), offset, of }
+    }
+
+    fn array(n: u64, of: StoredType) -> StoredType {
+        StoredType::Array { shape: vec![n], of: Box::new(of) }
+    }
+
+    fn text(end: End, size: u64) -> StoredType {
+        StoredType::Logical { logical: Logical::String { encoding: Some(Encoding::Ascii), end }, storage: Box::new(StoredType::Bytes { size }) }
+    }
+
+    /// Each BITPIX's stored type, big-endian, and none for another.
     #[test]
-    fn a_table_s_columns_are_a_struct_s_fields() {
+    fn an_image_s_values_have_the_type_of_their_bitpix() {
+        let float = |format| StoredType::Float { format, order: Order::Big };
+        let cases = [
+            (8, Some(int(8, false))),
+            (16, Some(int(16, true))),
+            (32, Some(int(32, true))),
+            (64, Some(int(64, true))),
+            (-32, Some(float(FloatFormat::Binary32))),
+            (-64, Some(float(FloatFormat::Binary64))),
+            (24, None),
+        ];
+        for (bitpix, want) in cases {
+            assert_eq!(image_type(bitpix), want, "{bitpix}");
+        }
+    }
+
+    /// Every letter's stored type, of one value, of several, and of none.
+    #[test]
+    fn a_column_s_field_has_the_type_of_its_form() {
+        let float = |format| StoredType::Float { format, order: Order::Big };
+        let complex = |format| StoredType::Logical { logical: Logical::Complex, storage: Box::new(array(2, float(format))) };
+        let descriptor = |bits, size| StoredType::Struct { size, members: vec![member("n", 0, int(bits, true)), member("o", size / 2, int(bits, true))] };
+        let cases = [
+            ("L", Some(int(8, false))),
+            ("3L", Some(array(3, int(8, false)))),
+            ("B", Some(int(8, false))),
+            ("1I", Some(int(16, true))),
+            ("J", Some(int(32, true))),
+            ("2K", Some(array(2, int(64, true)))),
+            ("E", Some(float(FloatFormat::Binary32))),
+            ("4D", Some(array(4, float(FloatFormat::Binary64)))),
+            ("C", Some(complex(FloatFormat::Binary32))),
+            ("M", Some(complex(FloatFormat::Binary64))),
+            ("X", Some(array(1, int(8, false)))),
+            ("9X", Some(array(2, int(8, false)))),
+            ("5A", Some(text(End::NullTerminated, 5))),
+            ("PE(3)", Some(descriptor(32, 8))),
+            ("1QJ(2)", Some(descriptor(64, 16))),
+            ("0J", None),
+            ("0X", None),
+            ("0A", None),
+            ("0PE", None),
+        ];
+        for (form, want) in cases {
+            assert_eq!(column_type(form), Ok(want), "{form}");
+        }
+    }
+
+    #[test]
+    fn a_table_s_columns_are_a_struct_s_members() {
         let mut raw = rec("TTYPE1  = 'flag    '");
         raw.extend(rec("TTYPE2  = 'bands   '"));
         raw.extend(rec("TTYPE4  = 'name    '"));
         raw.extend(rec("TTYPE5  = 'var     '"));
         let cards = parse_cards(&raw, 4);
         let forms = ["L", "2E", "0J", "3A", "PI(3)", "9X"].map(String::from);
-        let row = row_struct(&cards, &forms, 1 + 8 + 3 + 8 + 2, 4096, 1 << 20).unwrap();
-        let two = json!({"name": "struct", "configuration": {"fields": [
-            {"name": "0", "data_type": "float32"}, {"name": "1", "data_type": "float32"}]}});
-        let text = json!({"name": "null_terminated_bytes", "configuration": {"length_bytes": 3}});
-        let descriptor = json!({"name": "struct", "configuration": {"fields": [
-            {"name": "n", "data_type": "int32"}, {"name": "o", "data_type": "int32"}]}});
-        let bits = json!({"name": "struct", "configuration": {"fields": [
-            {"name": "0", "data_type": "uint8"}, {"name": "1", "data_type": "uint8"}]}});
-        assert_eq!(row.data_type, json!({"name": "struct", "configuration": {"fields": [
-            {"name": "flag", "data_type": "uint8"}, {"name": "bands", "data_type": two},
-            {"name": "name", "data_type": text}, {"name": "var", "data_type": descriptor},
-            {"name": "col6", "data_type": bits}]}}));
-        assert_eq!(row.fill_value, json!({"flag": 0, "bands": {"0": 0.0, "1": 0.0}, "name": "", "var": {"n": 0, "o": 0}, "col6": {"0": 0, "1": 0}}));
-        assert!(row.ordered);
+        let row = row_type(&cards, &forms, 1 + 8 + 3 + 8 + 2).unwrap();
+        let descriptor = StoredType::Struct { size: 8, members: vec![member("n", 0, int(32, true)), member("o", 4, int(32, true))] };
+        let members = vec![
+            member("flag", 0, int(8, false)),
+            member("bands", 1, array(2, StoredType::Float { format: FloatFormat::Binary32, order: Order::Big })),
+            member("name", 9, text(End::NullTerminated, 3)),
+            member("var", 12, descriptor),
+            member("col6", 20, array(2, int(8, false))),
+        ];
+        assert_eq!(row.of, StoredType::Struct { size: 22, members });
+        assert_eq!(row.of.problem(), None);
         // the zero-width column has no field
         assert_eq!(json!(row.fields), json!(["flag", "bands", null, "name", "var", "col6"]));
-        // one-byte fields alone have no byte order
-        assert!(!row_struct(&[], &["2B".into(), "3A".into()], 5, 4096, 1 << 20).unwrap().ordered);
     }
 
     #[test]
-    fn a_table_with_an_unknown_form_stays_bytes() {
-        assert_eq!(row_struct(&[], &["3Z".into()], 3, 4096, 1 << 20), Err("form"));
+    fn a_table_with_an_unknown_form_has_no_row_type() {
+        assert_eq!(row_type(&[], &["3Z".into()], 3), Err("form"));
     }
 
     #[test]
-    fn a_table_with_a_descriptor_of_repeat_2_stays_bytes() {
-        assert_eq!(row_struct(&[], &["2PE(3)".into()], 16, 4096, 1 << 20), Err("form"));
+    fn a_table_with_a_descriptor_of_repeat_2_has_no_row_type() {
+        assert_eq!(row_type(&[], &["2PE(3)".into()], 16), Err("form"));
     }
 
     #[test]
-    fn a_table_with_two_columns_of_one_name_stays_bytes() {
+    fn a_table_with_two_columns_of_one_name_has_no_row_type() {
         let mut raw = rec("TTYPE1  = 'a       '");
         raw.extend(rec("TTYPE2  = 'a       '"));
-        assert_eq!(row_struct(&parse_cards(&raw, 2), &["J".into(), "J".into()], 8, 4096, 1 << 20), Err("names"));
+        assert_eq!(row_type(&parse_cards(&raw, 2), &["J".into(), "J".into()], 8), Err("names"));
     }
 
     #[test]
-    fn a_table_without_a_field_stays_bytes() {
-        assert_eq!(row_struct(&[], &[], 0, 4096, 1 << 20), Err("empty"));
-        assert_eq!(row_struct(&[], &["0J".into()], 0, 4096, 1 << 20), Err("empty"));
+    fn a_table_without_a_field_has_no_row_type() {
+        assert_eq!(row_type(&[], &[], 0), Err("empty"));
+        assert_eq!(row_type(&[], &["0J".into()], 0), Err("empty"));
     }
 
     #[test]
-    fn a_table_whose_fields_do_not_tile_its_row_stays_bytes() {
-        assert_eq!(row_struct(&[], &["J".into()], 8, 4096, 1 << 20), Err("width"));
+    fn a_table_whose_fields_do_not_tile_its_row_has_no_row_type() {
+        assert_eq!(row_type(&[], &["J".into()], 8), Err("width"));
     }
 
+    /// An ASCII table's row: each column's text at its TBCOLn, of its TFORMn's width, the gaps
+    /// between them no member's.
     #[test]
-    fn a_table_of_too_many_fields_stays_bytes() {
-        assert_eq!(row_struct(&[], &["4097E".into()], 4 * 4097, 4096, 1 << 20), Err("fields"));
+    fn an_ascii_table_s_columns_are_a_struct_of_text() {
+        let raw: Vec<u8> = ["TTYPE1  = 'a_i     '", "TBCOL1  =                    1", "TBCOL2  =                    9", "TBCOL3  =                   20"]
+            .iter()
+            .flat_map(|c| rec(c))
+            .collect();
+        let cards = parse_cards(&raw, 4);
+        let forms = ["I6", "F8.3", "A5"].map(String::from);
+        let want = StoredType::Struct {
+            size: 25,
+            members: vec![member("a_i", 0, text(End::SpacePadded, 6)), member("col2", 8, text(End::SpacePadded, 8)), member("col3", 19, text(End::SpacePadded, 5))],
+        };
+        assert_eq!(ascii_row_type(&cards, &forms, 25), Some(want));
     }
 
+    /// An ASCII table's row has no struct where a column's TBCOLn or TFORMn gives none, the row is
+    /// too short for a column, two columns overlap or have one name, or it has no column.
     #[test]
-    fn a_table_of_too_long_a_row_stays_bytes() {
-        assert_eq!(row_struct(&[], &["2000000A".into()], 2000000, 4096, 1 << 20), Err("row_size"));
+    fn an_ascii_table_without_columns_it_can_place_has_no_row_type() {
+        let cards = |texts: &[&str]| parse_cards(&texts.iter().flat_map(|c| rec(c)).collect::<Vec<u8>>(), texts.len());
+        let one = cards(&["TBCOL1  =                    1"]);
+        let two = cards(&["TBCOL1  =                    1", "TBCOL2  =                    3"]);
+        let named = cards(&["TBCOL1  =                    1", "TBCOL2  =                    3", "TTYPE1  = 'a'", "TTYPE2  = 'a'"]);
+        let forms = |f: &[&str]| f.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        assert_eq!(ascii_row_type(&cards(&[]), &forms(&["I6"]), 6), None, "no TBCOL");
+        assert_eq!(ascii_row_type(&cards(&["TBCOL1  =                    0"]), &forms(&["I6"]), 6), None, "TBCOL 0");
+        assert_eq!(ascii_row_type(&one, &forms(&["L6"]), 6), None, "a letter of no text");
+        assert_eq!(ascii_row_type(&one, &forms(&["I"]), 6), None, "no width");
+        assert_eq!(ascii_row_type(&one, &forms(&["I0"]), 6), None, "a width of 0");
+        assert_eq!(ascii_row_type(&one, &forms(&["F6"]), 6), None, "a float of no decimals");
+        assert_eq!(ascii_row_type(&one, &forms(&["A6.2"]), 6), None, "text of decimals");
+        assert_eq!(ascii_row_type(&one, &forms(&["I7"]), 6), None, "past the row");
+        assert_eq!(ascii_row_type(&two, &forms(&["I3", "I2"]), 6), None, "overlapping");
+        assert_eq!(ascii_row_type(&named, &forms(&["I2", "I2"]), 6), None, "one name");
+        assert_eq!(ascii_row_type(&one, &[], 6), None, "no column");
     }
 
     #[test]
