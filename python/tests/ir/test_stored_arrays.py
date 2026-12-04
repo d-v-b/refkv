@@ -24,10 +24,12 @@ import numpy as np
 import paths
 import pydicom
 import pytest
+import zarr
 from astropy.io import fits
 from outputs import file_run
 from pydicom.pixels.utils import pixel_dtype
 from pydicom.uid import ExplicitVRBigEndian
+from zarr.codecs import BytesCodec
 
 from refkv._narrow import mapping, sequence
 from refkv.build import read as build_read
@@ -1019,6 +1021,106 @@ def test_an_image_readers_do_not_agree_on_has_no_stored_type(tmp_path):
     d = tiled(tmp_path, "zscale.fits", data, "GZIP_1", ZSCALE=2.0)
     assert d.grid is None
     assert d.stored_type is None
+
+
+# (zarr_format, dtype, the bytes codec's endian, sharded): every core type of Zarr v3 in both orders,
+# sharded and not, and every kind of NumPy dtype a Zarr v2 array declares
+ZARR_TYPES = [
+    *((2, t, None, False) for t in ("|b1", "|i1", ">u2", "<i4", ">u8", ">f2", "<f4", ">f8", "<c8", ">c16", "|S5",
+                                     ">U3", "|V4", "<M8[s]", ">m8[10ms]", [("a", ">u2"), ("b", "|u1")])),
+    *((3, t, e, s) for t in ("bool", "int8", "uint8", "int16", "uint32", "int64", "uint64", "float16", "float32",
+                             "float64", "complex64", "complex128")
+      for e in ("little", "big") for s in (False, True)),
+]
+
+
+@pytest.mark.parametrize(("zarr_format", "dtype", "endian", "sharded"), ZARR_TYPES)
+def test_zarr_stored_types_are_zarr_pythons(tmp_path, zarr_format, dtype, endian, sharded):
+    """The goal of the stored type for Zarr: from the IR alone, an array zarr-python writes has
+    zarr-python's dtype, in the byte order the store lays its elements out in: a Zarr v2 array's
+    `dtype`'s, a Zarr v3 array's the `bytes` codec's `endian`, a sharded array's its inner `bytes`
+    codec's (zarr-python's own v3 dtype is in the machine's order)."""
+    kwargs: dict[str, Any] = {"shards": (4,)} if sharded else {}
+    if zarr_format == 3:
+        kwargs["serializer"] = BytesCodec(endian=endian)
+    z = zarr.create_array(tmp_path / "a.zarr", shape=(8,), chunks=(2,), zarr_format=zarr_format,
+                          dtype=np.dtype(dtype) if zarr_format == 2 else dtype,
+                          fill_value=None if zarr_format == 2 else 0, **kwargs)
+    want = z.metadata.dtype.to_native_dtype()
+    if zarr_format == 3 and want.itemsize > 1:
+        want = want.newbyteorder("<" if endian == "little" else ">")
+    with build_read(tmp_path / "a.zarr") as parsed:
+        (d,) = parsed.ir.stored_arrays().arrays
+    assert d.stored_type is not None
+    assert numpy_dtype(d.stored_type) == want
+
+
+def zarr_stored_type(tmp_path: Path, document: dict) -> StoredType | None:
+    """The stored type of the one array of a store whose root is an array of `document`: a Zarr v3
+    `zarr.json` where it has a `node_type`, else a Zarr v2 `.zarray`. The array has `item_bits` (but
+    an object array's), without which it never has a stored type."""
+    v3 = "node_type" in document
+    tmp_path.mkdir(exist_ok=True)
+    (tmp_path / ("zarr.json" if v3 else ".zarray")).write_text(json.dumps(document))
+    with build_read(tmp_path) as parsed:
+        (d,) = parsed.ir.stored_arrays().arrays
+    assert d.item_bits is not None or document.get("dtype") == "|O"
+    return d.stored_type
+
+
+def zarr2_document(dtype: object, **changes: object) -> dict:
+    return {"zarr_format": 2, "shape": [4], "chunks": [2], "dtype": dtype, "compressor": None, "fill_value": None,
+            "order": "C", "filters": None, **changes}
+
+
+def zarr3_document(data_type: str, codecs: list) -> dict:
+    return {"zarr_format": 3, "node_type": "array", "shape": [4], "data_type": data_type, "fill_value": 0,
+            "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [2]}},
+            "chunk_key_encoding": {"name": "default"}, "codecs": codecs}
+
+
+def test_a_zarr2_object_array_has_no_stored_type(tmp_path):
+    filters = [{"id": "vlen-utf8"}]
+    assert zarr_stored_type(tmp_path, zarr2_document("|O", filters=filters)) is None
+
+
+def test_a_zarr2_type_of_the_machine_s_byte_order_has_no_stored_type(tmp_path):
+    assert zarr_stored_type(tmp_path, zarr2_document("|u2")) is None
+
+
+def test_a_zarr2_long_double_has_no_stored_type(tmp_path):
+    assert zarr_stored_type(tmp_path, zarr2_document("<f16")) is None
+
+
+def test_a_zarr2_datetime_of_no_unit_has_no_stored_type(tmp_path):
+    assert zarr_stored_type(tmp_path, zarr2_document("<M8")) is None
+
+
+def test_a_zarr3_number_whose_bytes_codec_declares_no_order_has_no_stored_type(tmp_path):
+    """The `bytes` codec of a type of more than one byte without `endian`; of one byte, the type is
+    known."""
+    assert zarr_stored_type(tmp_path, zarr3_document("uint8", [{"name": "bytes"}])) == IntType(8, False, None)
+    assert zarr_stored_type(tmp_path, zarr3_document("uint16", [{"name": "bytes"}])) is None
+
+
+def test_a_zarr3_number_another_codec_lays_out_has_no_stored_type(tmp_path):
+    """A codec other than `bytes` lays the elements out, in an order of its own."""
+    codecs = [{"name": "someone.packer"}]
+    assert zarr_stored_type(tmp_path, zarr3_document("float32", codecs)) is None
+
+
+
+def test_a_zarr3_number_after_a_codec_that_does_not_read_has_no_stored_type(tmp_path):
+    """A codec whose configuration is not an object, among the document's codecs or a shard's inner
+    ones, could be one that changes the elements before `bytes` lays them out: no element, even of
+    one byte, has a stored type."""
+    codecs = [{"name": "someone.reorder", "configuration": 5}, {"name": "bytes", "configuration": {"endian": "big"}}]
+    assert zarr_stored_type(tmp_path / "top", zarr3_document("int16", codecs)) is None
+    sharding = {"chunk_shape": [1], "codecs": codecs, "index_codecs": [{"name": "bytes", "configuration": {}}]}
+    sharded = [{"name": "sharding_indexed", "configuration": sharding}]
+    assert zarr_stored_type(tmp_path / "inner", zarr3_document("int16", sharded)) is None
+    sharding["codecs"] = [{"name": "someone.reorder", "configuration": 5}, {"name": "bytes"}]
+    assert zarr_stored_type(tmp_path / "byte", zarr3_document("uint8", sharded)) is None
 
 
 def read_dtype(t: StoredType) -> np.dtype:

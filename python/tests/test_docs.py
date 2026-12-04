@@ -15,6 +15,7 @@ import zarr
 
 import refkv
 import refkv.zarr
+from refkv.formats.tiff.write import entry, head
 from refkv.uri import path_reference
 from refkv.zarrify import zarrify
 
@@ -161,12 +162,37 @@ def _pages(files):
     return pages
 
 
+def _descriptions(tf):
+    """Each page's ImageDescription values, in the order of its entries."""
+    return [[t.value for t in page.tags if t.code == 270] for page in tf.pages]
+
+
+def test_tiff_concat_keeps_a_page_of_no_strips(tmp_path):
+    """A page whose StripOffsets and StripByteCounts have no values, which tifffile reads as an
+    empty plane, is copied as one: the stack reads back as the inputs do."""
+    example = runpy.run_path(str(DOCS / "examples" / "tiff_concat.py"))
+    shape = [entry(256, 3, [4], "<"), entry(258, 3, [8], "<"), entry(259, 3, [1], "<"), entry(262, 3, [1], "<")]
+    (tmp_path / "a.tif").write_bytes(head([[*shape, entry(257, 3, [0], "<"), entry(273, 4, [], "<"),
+                                            entry(279, 4, [], "<")]], "<"))
+    tifffile.imwrite(tmp_path / "b.tif", np.arange(16, dtype=np.uint8).reshape(4, 4))
+    files = [tmp_path / "a.tif", tmp_path / "b.tif"]
+    example["concat"](files).save_vzip(tmp_path / "stack.vzip")
+    policy = refkv.Policy(prefixes=(tmp_path.as_uri() + "/",))
+    data = refkv.open(str(tmp_path / "stack.vzip"), policy=policy).get("stack.tif")
+    assert data is not None
+    with tifffile.TiffFile(io.BytesIO(data)) as tf:
+        assert [page.shape for page in tf.pages] == [(0, 4), (4, 4)]
+        got = [page.asarray() for page in tf.pages]
+    for g, e in zip(got, _pages(files), strict=True):
+        np.testing.assert_array_equal(g, e)
+
+
 @pytest.mark.parametrize("byteorder", ["<", ">"])
 def test_tiff_concat_keeps_every_page(tmp_path, byteorder):
     """The stack's pages are the inputs' pages, in order, whatever their coding: strips of
     several rows, tiles, zlib, a predictor, RGB, floats, several pages in one file (written
     together, so their strips are contiguous, or appended, so they are not), and tags whose
-    values are not inline."""
+    values are not inline. A page's repeated ImageDescription keeps its entries' order."""
     example = runpy.run_path(str(DOCS / "examples" / "tiff_concat.py"))
     rng = np.random.default_rng(0)
     plane = rng.integers(0, 4000, (64, 96), dtype=np.uint16)
@@ -193,8 +219,15 @@ def test_tiff_concat_keeps_every_page(tmp_path, byteorder):
     with tifffile.TiffFile(io.BytesIO(data)) as tf:
         assert tf.byteorder == byteorder
         got = [page.asarray() for page in tf.pages]
+        descriptions = _descriptions(tf)
     expected = _pages(files)
     assert len(got) == len(expected) == 10
+    wanted = []
+    for path in files:
+        with tifffile.TiffFile(path) as tf:
+            wanted += _descriptions(tf)
+    assert descriptions == wanted
+    assert any(len(d) == 2 for d in wanted)  # tifffile writes the description it is given, then its own
     for g, e in zip(got, expected, strict=True):
         np.testing.assert_array_equal(g, e)
 
