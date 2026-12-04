@@ -33,13 +33,14 @@ is Samples per Pixel (0028,0002).
   dimensions by tag, and lists them in no order.
 - **`item_bits`** is Bits Allocated.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
-  given where a reader can decode the samples, whether or not the chunk map has room for the
-  array's rows: not for `source` (HTJ2K), nor for JPEG 2000 frames of `YBR_FULL_422`, which have
-  no grid. A sample is an `int` of Bits Allocated bits, signed where Pixel Representation
+  given with the grid, where a reader can decode the samples: not for `source` (HTJ2K), and not
+  where there is no grid (JPEG 2000 frames of `YBR_FULL_422`, or no room in the chunk map,
+  [stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)). A sample is an `int` of Bits Allocated bits, signed where Pixel Representation
   (0028,0103) is 1; of more than 8 bits, in the transfer syntax's byte order where it is native,
   and little-endian where a codec makes it, as the codec's entry says
   ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)). A sample of Bits Allocated 1
-  is an unsigned `int` of 1 bit, which `lsb_first` leaves packed most significant bit first.
+  is an unsigned `int` of 1 bit, which `lsb_first` leaves packed most significant bit first; one
+  whose Pixel Representation is 1, which the profile refuses at the top level, has none.
   Bits Stored and High Bit are declarations, and the type does not apply them: a sample of fewer
   bits stored than allocated is the whole integer, its bits above High Bit as the file holds
   them, and a signed one's sign is that integer's, not extended from High Bit.
@@ -81,8 +82,8 @@ is Samples per Pixel (0028,0002).
   in an empty chain, `Each` of its entries under `short`: the range of the table's element that
   holds the entries, after its header, the bytes of the value past them left out. Entries of one
   byte in a table of VR OW under Explicit VR Big Endian, whose 16-bit words that syntax swaps,
-  have no grid. A table's `stored_type`, where it has a grid or no room for its row, is an
-  unsigned `int` of `item_bits` bits (PS3.3
+  have no grid. A table's `stored_type`, where it has a grid, is an unsigned `int` of
+  `item_bits` bits (PS3.3
   [C.7.6.3.1.6](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.3.html#sect_C.7.6.3.1.6)),
   of 16 bits in the transfer syntax's byte order. The tables beside a segmented one are not
   arrays: they are among the Pixel Data's declarations.
@@ -104,6 +105,5 @@ is Samples per Pixel (0028,0002).
   syntax's, nor, under Explicit VR Big Endian, for Bits Allocated 1 or 8, whose bytes a VR of OW
   swaps. A value of undefined length, a fragment sequence the parser does not read as frames, has
   no grid. Its `stored_type` is the top-level one's, read of its item's attributes, where it has
-  the grid of native frames, or would but for the chunk map's room, and its Pixel Representation
-  is 0 or 1; none otherwise.
+  the grid of native frames and its Pixel Representation is 0 or 1; none otherwise.
 - **The grid** is dense: DICOM has no fill value, and Pixel Padding Value is a declaration.

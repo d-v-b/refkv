@@ -280,9 +280,10 @@ def sample_type(im: Image, names: tuple[str, ...]) -> IntType | None:
     """The stored type of a Pixel Data's samples, by pydicom's reading of its attributes, in a
     chain of `names`: an integer of Bits Allocated, signed where Pixel Representation is 1, in the
     transfer syntax's byte order where native and in a codec's, little-endian, otherwise; None for
-    `source`, which names no decoding, and where Pixel Representation is neither 0 nor 1."""
+    `source`, which names no decoding, where Pixel Representation is neither 0 nor 1, and for a
+    signed sample of 1 bit, which the profile does not read."""
     representation = im.number("PixelRepresentation")
-    if names == ("source",) or representation not in (0, 1) or im.bits is None:
+    if names == ("source",) or representation not in (0, 1) or im.bits is None or (im.bits, representation) == (1, 1):
         return None
     order = None if im.bits <= 8 else "big" if im.native and im.syntax == BIG else "little"
     return IntType(im.bits, representation == 1, order)
@@ -1002,16 +1003,43 @@ def test_lookup_tables_of_bytes_in_big_endian_words_have_no_grid(tmp_path):
     assert saw([octets])["lookup tables"] == 3
 
 
-def test_an_items_samples_are_typed_by_its_pixel_representation(tmp_path):
-    """An item's samples are signed where its own Pixel Representation is 1, and have no stored
-    type, though they have a grid, where it is absent or neither 0 nor 1."""
-    signed, absent, other = filled(image(2, 2, bits=16)), filled(image(2, 2)), filled(image(2, 2))
-    signed.PixelRepresentation = 1
-    del absent.PixelRepresentation
-    other.PixelRepresentation = 2
-    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate((signed, absent, other))]
-    seen = saw(files)
-    assert (seen["signed samples"], seen["units of no stored type, not decoded"]) == (1, 2)
-    types = [described(p).stored.arrays[0].stored_type for p in files]
-    assert types == [IntType(16, True, "little"), None, None]
+def icon_type(path: Path, icon: Dataset) -> tuple[StoredType | None, dict[str, int]]:
+    """The stored type of `icon`'s Pixel Data, in a file written at `path`, and what the comparison
+    with pydicom saw of the file."""
+    path = with_icons(path, icon)
+    (a,) = (a for a in described(path).stored.arrays if a.path == "dataset/00880200")
+    assert a.grid is not None
+    return a.stored_type, saw([path])
+
+
+def test_an_items_samples_are_typed_by_its_own_attributes(tmp_path):
+    """An item's samples are an integer of its Bits Allocated, signed where its own Pixel
+    Representation is 1, in the transfer syntax's byte order."""
+    icons = [filled(image(2, 2, bits=b)) for b in (16, 32, 8, 1)]
+    icons[0].PixelRepresentation = icons[2].PixelRepresentation = 1
+    types = [icon_type(tmp_path / f"{k}.dcm", icon)[0] for k, icon in enumerate(icons)]
+    assert types == [IntType(16, True, "little"), IntType(32, False, "little"), IntType(8, True, None),
+                     IntType(1, False, None)]
+
+
+def test_an_item_of_no_pixel_representation_has_no_stored_type(tmp_path):
+    icon = filled(image(2, 2))
+    del icon.PixelRepresentation
+    of, seen = icon_type(tmp_path / "absent.dcm", icon)
+    assert (of, seen["units of no stored type, not decoded"]) == (None, 1)
+
+
+def test_an_item_of_another_pixel_representation_has_no_stored_type(tmp_path):
+    icon = filled(image(2, 2))
+    icon.PixelRepresentation = 2
+    of, seen = icon_type(tmp_path / "other.dcm", icon)
+    assert (of, seen["units of no stored type, not decoded"]) == (None, 1)
+
+
+def test_an_items_signed_samples_of_1_bit_have_no_stored_type(tmp_path):
+    """The profile refuses signed 1-bit samples at the top level, and gives an item's no type."""
+    icon = filled(image(4, 4, bits=1))
+    icon.PixelRepresentation = 1
+    of, seen = icon_type(tmp_path / "signed1.dcm", icon)
+    assert (of, seen["units of no stored type, not decoded"]) == (None, 1)
 

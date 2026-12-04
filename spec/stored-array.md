@@ -18,6 +18,8 @@ Changed 2026-12-03: a description gives what its elements are, in the IR's own t
 ([§2.6](#26-the-stored-type)); an output's data types stay its projection's.
 Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
 zero or by spaces, and booleans over a signed byte ([§2.6](#26-the-stored-type)).
+Changed 2026-12-04: a codec's entry gives its elements' bits and byte order, and the source's
+declaration whether an integer is signed ([§2.6](#26-the-stored-type)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
@@ -190,7 +192,9 @@ Integers are written exactly, at any size.
 A description's `stored_type` is what each of its elements is as decoding leaves it: as the
 source stores it where the chain is empty or its codecs make no elements, and as the codec that
 makes them leaves them otherwise, in the byte order that codec's entry gives
-([§3.2](#32-the-list)). It is
+([§3.2](#32-the-list)): an entry gives its elements' bits, and the source's declaration whether
+an integer of them is signed (a lossless JPEG stream's unsigned samples are a signed integer's
+bits where the source says so). It is
 the IR's own model, which names no output's data types: a **primitive** type, how an element's
 bytes lie, and, over it, where the source says more, a **logical** type, what those bytes mean,
 as Arrow lays a logical type over a physical one. A projection maps it to its output's data type.

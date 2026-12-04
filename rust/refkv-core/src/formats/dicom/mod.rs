@@ -281,11 +281,14 @@ pub struct Palette {
 /// The stored type of a sample of `bits` bits, Bits Allocated (formats/dicom/stored-arrays.md
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/stored-arrays.md>): an integer, signed
 /// where Pixel Representation is 1, in the byte order `order` where it has more than 8 bits. None
-/// for a size the profile does not read.
+/// for a size the profile does not read, and for a signed sample of 1 bit, which it does not read
+/// either: of Bits Allocated 1, Pixel Representation must be 0 (formats/dicom/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>).
 pub fn sample_type(bits: u64, signed: bool, order: Order) -> Option<StoredType> {
-    match bits {
-        1 | 8 => Some(StoredType::Int { bits, signed, order: None }),
-        16 | 32 => Some(StoredType::Int { bits, signed, order: Some(order) }),
+    match (bits, signed) {
+        (1, true) => None,
+        (1 | 8, _) => Some(StoredType::Int { bits, signed, order: None }),
+        (16 | 32, _) => Some(StoredType::Int { bits, signed, order: Some(order) }),
         _ => None,
     }
 }
@@ -1759,6 +1762,11 @@ mod tests {
     #[test]
     fn a_sample_of_a_size_the_profile_does_not_read_has_no_type() {
         assert_eq!([0, 12, 24, 64].map(|bits| sample_type(bits, false, Order::Little)), [None, None, None, None]);
+    }
+
+    #[test]
+    fn a_signed_sample_of_1_bit_has_no_type() {
+        assert_eq!(sample_type(1, true, Order::Little), None);
     }
 
     /// A stream in three ranges reads the same within a range, across them and to its end.
