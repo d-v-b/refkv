@@ -161,7 +161,8 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] 
     of it, whose chain has no Zarr codecs yet, or whose units lie in a derived space (a deflated
     `.npz` member's data, which only its stream, decoded, holds: `Parsed.unit`); and, where
     `data_type` is None, for an array of no stored type, or of one the convention presents no data
-    type of, and, with no `fill_value`, for a fill the source gives of another type."""
+    type of, and, with no `fill_value`, for a nonzero fill the source gives of another type or
+    one that is not one element's bytes."""
     stored = parsed.ir.stored_arrays()
     if not 0 <= array < len(stored.arrays):
         raise ValueError(f"no stored array {array}: the IR describes {len(stored.arrays)}")
