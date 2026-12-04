@@ -133,6 +133,11 @@ class Ir:
         an object described in place at virtual offsets; empty for a file IR."""
     def digest(self) -> int:
         """A digest of every row (for comparing builds)."""
+    def presented_type(self, array: int) -> str | None:
+        """The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+        position `array` as, from its stored type alone: a JSON object of `data_type`, `fill_value`,
+        `endian` and `trailing`. None where the array has no stored type; ValueError where the
+        convention presents none of it."""
     def stored_arrays(self) -> str:
         """The arrays the source stores (spec/stored-array.md §2.5
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON

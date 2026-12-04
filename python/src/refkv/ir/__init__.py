@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import json
+from typing import Any
 
 from refkv import _core
 from refkv.errors import Rejected
@@ -134,6 +136,16 @@ class Ir:
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>), one
         document, which spec/stored-array.json is the schema of: what `stored_arrays` reads."""
         return self._core.stored_arrays()
+
+    def presented_type(self, array: int) -> dict[str, Any] | None:
+        """The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+        position `array` of `stored_arrays().arrays` as, from its stored type alone: `data_type`,
+        `fill_value` (the type's zero), `endian` (`"little"`, `"big"` or None, as the `bytes` codec
+        takes it) and `trailing` (the length of a trailing axis of bytes the type is presented
+        with, or None). None where the array has no stored type; ValueError where the convention
+        presents none of it (a structure with a member of bytes, say)."""
+        presented = self._core.presented_type(array)
+        return None if presented is None else json.loads(presented)
 
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of

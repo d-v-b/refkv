@@ -24,6 +24,16 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
 - **`item_bits`** is the bits of a data type of Zarr v3's core: 8 for `bool`, `int8` and `uint8`;
   16, 32 and 64 for the integers and floats of those sizes; 64 and 128 for `complex64` and
   `complex128`; `N` for `r<N>`. Any other data type (an extension's, such as `string`) gives none.
+- **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
+  the core data type's, wherever `item_bits` is given: `bool` a `bool` over an unsigned byte; an
+  integer an `int`; a float a `float`; a complex number a `complex` over an `array` of two floats;
+  `r<N>` N / 8 `bytes`. An element of more than one byte, a number's, takes the order of the codec
+  that lays the elements out, as the fill value does (below): the `bytes` codec after the leading
+  transposes, or the first of a leading `sharding_indexed` codec's inner codecs, after their
+  transposes. Such a number has none where that codec is `bytes` without `endian` of `little` or
+  `big`, or another codec, whose order is its own. No element has one where a codec of `codecs`, or
+  of a leading `sharding_indexed` codec's inner codecs, is not one named: it could be one that
+  changes the elements before they are laid out.
 - **The grid** is the document's `chunk_grid`, under `full`: `regular`, each axis `Each` of its
   `chunk_shape`; `rectilinear` of the `inline` kind, an axis given as one size `Each` of it, and an
   axis given as a list the chunks it needs to cover the axis (each run cut there), `Each` where

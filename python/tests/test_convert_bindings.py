@@ -1,6 +1,9 @@
 """Converting a saved store from one binding to the other: `refkv.vzip_to_phkv`,
 `refkv.phkv_to_vzip` and `ReferenceStore.from_store`."""
 
+import os
+from pathlib import Path
+
 import pytest
 from test_phkv import DATA, N, _everything, _mapping
 
@@ -8,6 +11,7 @@ import refkv
 from refkv.errors import ArchiveError, PayloadError, ResolutionError
 from refkv.pb import Concat, Range, Source
 from refkv.policy import Policy
+from refkv.uri import file_uri, path_reference
 
 FILES = Policy(schemes=frozenset({"file"}))  # since #266, local sources are read, and saved, only when allowed
 
@@ -104,6 +108,63 @@ def test_relative_to_writes_urls_under_it_relative(tmp_path):
     out = refkv.open(tmp_path / "out" / "a.phkv", binding="phkv", policy=FILES)
     out.list()
     assert [s.url for s in out.sources] == ["blob.bin"]
+
+
+@pytest.mark.parametrize("spelling", [path_reference, file_uri, lambda p: Path(p).as_uri()],
+                         ids=["path", "file-url", "as-uri"])
+def test_relative_to_takes_local_sources_under_it_in_any_spelling(tmp_path, spelling):
+    """A local file is named by its path (`path_reference`) or by its `file:` URL (a store's objects);
+    `relative_to`, in either spelling, takes both off those under it, and leaves other URLs as they are."""
+    here, there = tmp_path / "here (1)", tmp_path / "there"  # `(`, which `Path.as_uri` percent-encodes
+    here.mkdir()
+    there.mkdir()
+    for name in ("a.bin", "b.bin", "c d.bin"):
+        (here / name).write_bytes(DATA)
+    (there / "e.bin").write_bytes(DATA)
+    urls = [path_reference(str(here / "a.bin")), (here / "b.bin").as_uri(), file_uri(here / "c d.bin"),
+            path_reference(str(there / "e.bin")), path_reference(str(here)) + "//a.bin", "../there/e.bin",
+            "https://example.org/data/f.bin"]
+    store = refkv.ReferenceStore({f"k{n}": Range(source=n, length=3) for n in range(6)}, [Source(url=u) for u in urls])
+    policy = Policy(schemes=frozenset({"file", "https"}))
+    store.save_vzip(here / "s.vzip", relative_to=spelling(str(here)) + "/", policy=policy)
+    out = refkv.open(here / "s.vzip", policy=FILES)
+    out.list()
+    # a remainder that would read otherwise gets `./`; a reference relative to the archive is kept
+    assert [s.url for s in out.sources] == ["a.bin", "b.bin", "c%20d.bin", urls[3], ".//a.bin", urls[5], urls[6]]
+    assert [out.get(f"k{n}") for n in range(6)] == [DATA[:3]] * 6
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a Windows file name holds no `:`")
+def test_relative_to_writes_a_first_segment_with_a_colon_after_a_dot_segment(tmp_path):
+    """`c:d.bin` alone would read as a URL of the scheme `c`."""
+    (tmp_path / "c:d.bin").write_bytes(DATA)
+    store = refkv.ReferenceStore({"k": Range(source=0, length=3)}, [Source(url=file_uri(tmp_path / "c:d.bin"))])
+    store.save_vzip(tmp_path / "s.vzip", relative_to=file_uri(tmp_path) + "/", policy=FILES)
+    out = refkv.open(tmp_path / "s.vzip", policy=FILES)
+    out.list()
+    assert [s.url for s in out.sources] == ["./c:d.bin"]
+    assert out.get("k") == DATA[:3]
+
+
+def test_relative_to_refuses_a_prefix_that_does_not_end_in_a_slash(tmp_path):
+    """Without a final `/`, a prefix would take part of a name (`/data` off `/data2/a`)."""
+    store = refkv.ReferenceStore({"k": Range(source=0, length=3)}, [Source(url="https://example.org/data/a")])
+    with pytest.raises(ValueError, match="is not a directory's URL: it does not end in '/', or"):
+        store.save_vzip(tmp_path / "s.vzip", relative_to="https://example.org/data")
+
+
+def test_relative_to_refuses_a_prefix_with_a_query_or_fragment(tmp_path):
+    """`https://example.org/data/#/` ends in `/`, but `x` read from it would be `https://example.org/data/x`."""
+    store = refkv.ReferenceStore({"k": Range(source=0, length=3)}, [Source(url="https://example.org/data/#/x")])
+    with pytest.raises(ValueError, match="has a query or fragment"):
+        store.save_vzip(tmp_path / "s.vzip", relative_to="https://example.org/data/#/")
+
+
+@pytest.mark.parametrize("prefix", ["http://[::1/", "file:///a/%zz/"])
+def test_relative_to_refuses_a_prefix_that_is_no_uri_reference(tmp_path, prefix):
+    store = refkv.ReferenceStore({"k": Range(source=0, length=3)}, [Source(url="https://example.org/data/a")])
+    with pytest.raises(ValueError, match="is not a URI reference"):
+        store.save_vzip(tmp_path / "s.vzip", relative_to=prefix)
 
 
 def test_a_key_source_naming_a_hidden_key_is_kept(tmp_path):
