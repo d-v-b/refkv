@@ -242,9 +242,10 @@ def _zarr_tiff(path, array, **options):
     with read(str(path)) as parsed:
         (a,) = parsed.ir.stored_arrays().arrays
         _, shard = example["compression"](parsed.ir.stored_arrays().chains[a.chains[0]], "")
-        held = len(example["chunks_of"](parsed, a, shard))
-    chunks = options["chunks"]
-    left_out = math.prod(-(-n // c) for n, c in zip(array.shape, chunks, strict=True)) - held
+        held = example["chunks_of"](parsed, a, shard)
+    grid = [-(-n // c) for n, c in zip(array.shape, options["chunks"], strict=True)]
+    # a shard's inner chunks past the array's end are no tile, whether zarr-python writes them or not
+    left_out = math.prod(grid) - sum(all(c < g for c, g in zip(k, grid, strict=True)) for k in held)
     policy = refkv.Policy(prefixes=(path.parent.as_uri() + "/",))
     data = refkv.open(str(path.with_suffix(".vzip")), policy=policy).get("a.tif")
     assert data is not None
@@ -403,3 +404,37 @@ def test_zarr_to_tiff_rejects_a_file_a_reader_does_not_take_in_one_value(tmp_pat
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
     with pytest.raises(ValueError, match="a TIFF file of more than 2,147,483,648 bytes"):
         example["tiff"](str(store))
+
+
+def _zarr2_document(tmp_path, shape, chunks):
+    """A Zarr v2 store of an array of `shape` and `chunks` of uint8, which holds no chunk."""
+    store = tmp_path / "a.zarr"
+    store.mkdir()
+    document = {"zarr_format": 2, "shape": shape, "chunks": chunks, "dtype": "|u1", "compressor": None,
+                "fill_value": 0, "order": "C", "filters": None}
+    (store / ".zarray").write_text(json.dumps(document))
+    return str(store)
+
+
+def test_zarr_to_tiff_rejects_a_plane_of_2_to_the_32_columns(tmp_path):
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match=r"planes or chunks of 2\*\*32 rows or columns or more"):
+        example["tiff"](_zarr2_document(tmp_path, [16, 2**32], [16, 2**20]))
+
+
+def test_zarr_to_tiff_rejects_tiles_a_reader_does_not_take_in_one_value(tmp_path):
+    """A tile of 4 GiB, of the fill value: refused before the example builds it."""
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match="tiles of more than 2,147,483,648 bytes"):
+        example["tiff"](_zarr2_document(tmp_path, [2**16, 2**16], [2**16, 2**16]))
+
+
+def test_zarr_to_tiff_rejects_a_shard_shorter_than_its_index(tmp_path):
+    path = tmp_path / "a.zarr"
+    z = zarr.create_array(path, shape=(32, 32), chunks=(16, 16), shards=(32, 32), dtype="u1", compressors=None)
+    z[...] = 1
+    with (path / "c" / "0" / "0").open("r+b") as f:
+        f.truncate(5)
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match="shorter than its index"):
+        example["tiff"](str(path))

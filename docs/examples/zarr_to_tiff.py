@@ -131,6 +131,8 @@ def chunks_of(p: Parsed, a: StoredArray, shard: dict[str, Any] | None) -> dict[t
         per = [s // c for s, c in zip(unit_shape(a), shard["chunk_shape"], strict=True)]
         n = math.prod(per)
         size = 16 * n + 4 * (len(shard["index_codecs"]) == 2)  # each chunk's offset and length, then a CRC
+        if length < size:
+            raise ValueError(f"{a.path}: shard {row['coords']} is shorter than its index")
         at = start + (length - size if shard.get("index_location", "end") == "end" else 0)
         index = p.bytes((source, at, size))
         for k in range(n):
@@ -171,9 +173,10 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
     or after a transpose); of elements that are not integers or floats; with chunk sides that are
     not multiples of 16, or chunks of several sizes along an axis; encoded with codecs TIFF has no
     compression for (Blosc, filters), or with several chains; with a chunk the store leaves out and
-    no fill value; of no elements; in a zipped store, whose arrays it cannot name; and for a TIFF
-    file that a reader with the default policy cannot read in one value: chunks in more objects
-    than it reads, or more bytes than it takes.
+    no fill value; of no elements; of planes or chunks of 2**32 rows or columns or more; with a shard
+    shorter than its index; in a zipped store, whose arrays it cannot name; and for a TIFF file that
+    a reader with the default policy cannot read in one value: chunks in more objects than it reads,
+    or more bytes than it takes, or tiles of more.
     """
     with read(location) as p:
         a = array_at(p, node)
@@ -199,6 +202,12 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
         length, width = shape[-2:]
         if length % 16 or width % 16:
             raise ValueError(f"{where}: chunks of {length} x {width}; a TIFF tile's sides are multiples of 16")
+        if max(*a.shape[-2:], length, width) >= 2**32:
+            raise ValueError(f"{where}: planes or chunks of 2**32 rows or columns or more, which TIFF cannot hold")
+        bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
+        if length * width * bits // 8 > MAX_GET_BYTES:  # before building a tile of the fill value
+            raise ValueError(f"{where}: tiles of more than {MAX_GET_BYTES:,} bytes, which a reader with the "
+                             "default policy does not take for one value")
         chunks = chunks_of(p, a, shard)
         planes, (rows, columns) = (a.shape[0] if len(a.shape) == 3 else 1), a.shape[-2:]
         across, down = -(-columns // width), -(-rows // length)
@@ -216,7 +225,6 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
     fill = fill_tile(a, length * width, code) if any(c is None for page in pages for c in page) else b""
     order = "<" if t.order in ("little", None) else ">"
     sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1
-    bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
     tags = [(256, 4, columns), (257, 4, rows), (258, 3, bits), (259, 3, code), (262, 3, 1), (277, 3, 1),
             (284, 3, 1), (322, 4, width), (323, 4, length), (339, 3, sample_format)]
 
