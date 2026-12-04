@@ -23,7 +23,8 @@ Changed 2026-12-04: whether the integers a codec makes are signed is the source'
 unless the codec's entry gives their type; `jpeg`'s and `jpegls`' entries no longer call their
 samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
-([§4.3](#43-the-manifest)).
+([§4.3](#43-the-manifest)), and the arrays table gives each array's own facts beside it
+([§4.4](#44-the-arrays-table)).
 Changed 2026-12-04: a chain may begin with a value codec, `scale_offset`, which maps each element
 to the value the source declares; the stored type stays that of the elements before it
 ([§2](#2-the-description), [§2.6](#26-the-stored-type), [§3.1](#31-chains), [§3.2](#32-the-list),
@@ -437,8 +438,8 @@ version, `0`.
 The **manifest** is the chunk map resolved into the terms of the sources. Each row says what its
 unit is, where its bytes are and what decodes them, with no element, run member, chain position or
 skip mask to look up. It has a row for each row of the chunk map, in the map's order, and so says
-nothing of an array with no units, whose description ([§2](#2-the-description)) gives its shape,
-axes, grid and fill value. It crosses the Python binding as one Arrow record batch, as the map does
+nothing of an array with no units; the arrays table ([§4.4](#44-the-arrays-table)) gives each
+array's shape, axes, grid and fill value. It crosses the Python binding as one Arrow record batch, as the map does
 ([§4.1](#41-the-arrow-schema)), of this schema:
 
 | Column | Arrow type | Null | Contents |
@@ -524,6 +525,57 @@ at `c·n` and holds `min(n, L − c·n)` elements; along a `List` axis, each uni
 lengths before it end and holds its own length. The rows of a dense grid's units therefore tile
 the array; a sparse grid's leave out the units the source does not hold
 ([§2.4](#24-sparse-grids-and-the-fill-value)).
+
+### 4.4 The arrays table
+
+The **arrays table** is the manifest's companion: a row for each description
+([§2](#2-the-description)), in the descriptions' order, whether or not the array has units, with
+what assembling the array takes that the manifest's rows do not carry. A reader joins it to the
+manifest on (`path`, `array_index`), whose nulls are equal (DuckDB's `is not distinct from`), and
+needs no element, place or parameter to look up. It crosses the Python binding as one Arrow record
+batch, as the manifest does, of this schema:
+
+| Column | Arrow type | Null | Contents |
+| --- | --- | --- | --- |
+| `path` | `Utf8View` | no | the array's path, as the manifest's `path` |
+| `array_index` | `UInt64` | yes | the array's `index`, as the manifest's `array_index` |
+| `object` | `Utf8View` | yes | in a store IR, the key of the nearest object above the array's element, or the element itself where it is one, as the manifest's parts name objects; null in a file IR, and for an element in no object |
+| `name` | `Utf8View` | no | the element's path below that object (below the root, in a file IR), each full name the IR made from a text of the source, which ends in `~` and has a name index ([design/IR.md §1](../design/IR.md#1-elements)), given as that text: `""` where the object itself declares the array |
+| `shape` | `LargeList<UInt64>` | yes | the array's `shape`, in storage order; null where the source declares no extent |
+| `axes` | `LargeList<UInt64>` | yes | the array's `axes` ([§2](#2-the-description)): storage axis i's position in the source's list; null where the two orders are one |
+| `item_bits` | `UInt64` | yes | the array's `item_bits` |
+| `pad_from` | `UInt64` | yes | the array's `pad_from` |
+| `stored_type` | `Utf8View` | yes | the array's stored type ([§2.6](#26-the-stored-type)), as JSON text |
+| `grid` | `Struct<units: LargeList<Struct<length: UInt64, runs: LargeList<Struct<length: UInt64, count: UInt64>>>>, edge: Utf8View, sparse: Boolean>` | yes | the array's grid ([§2.3](#23-the-grid)), null where it has none: an axis's `units` are `length` for `Each(length)`, or, for a `List` axis, `runs`, each `count` units of `length` (a single unit's `count` 1), the other null; `edge` is `full` or `short`; `sparse` whether the source may leave a unit out ([§2.4](#24-sparse-grids-and-the-fill-value)) |
+| `fill` | `Struct<format_default: Boolean, value: BinaryView, place: Struct<object: Utf8View, start: UInt64, length: UInt64, decoded_from: Struct<…>>>` | yes | a sparse grid's fill value, as below; null where the grid is dense, and where its `fill` is absent ([§2.4](#24-sparse-grids-and-the-fill-value): the source defines none, or one the IR cannot express, which the description's declarations tell apart) |
+
+A fill is one of three, and so a value is never confused with a place:
+
+- `format_default` true: the source says its format's default, which the format's file of
+  [§7](#7-the-formats) defines (HDF5's is zeros; HDF4's is netCDF's default of the number type);
+- `value`, the element's bytes, ceil(`item_bits` / 8) of them, where the description gives them
+  as a value (decoded from its base64);
+- `place`, the range of the bytes that hold them, resolved as the manifest resolves a codec's
+  place ([§4.3](#43-the-manifest)): `length` bytes from `start` of the object `object` (null: the
+  parsed source of a file IR), or, for a place in a derived space, of what the stream
+  `decoded_from` (the manifest's `decoded_from` fields) decodes to, with `object` null.
+
+The fields of the other two are null, and `format_default` false.
+
+The schema's metadata gives `refkv.arrays`, the schema's version, `0`. No column's or field's name
+is a reserved word of SQL as DuckDB reads it. `name` is for a reader to show and to match against
+the source's own names: it is not a key, since two arrays may have one name (an MP4 file's two
+`trak` boxes), a name may hold `/` (a text the source gives), and a format whose source model
+numbers its structures names them so (an HDF5 object header is `objects/<n>`, not the link that
+names it; a TIFF's directory `ifds/<n>`; a zip entry `entries/<n>`, not its file name). Text and
+bytes are views, as the manifest's are: a stored type or key several arrays share is held once. An
+arrays table is charged at most 2^26 and sixteen for each byte of the input: 128 for each row, each
+text each time it is made (an element's path and name once for the element, however many arrays it
+declares; a stored type once for each row; an object's key, and a fill place's key and transform,
+once for each distinct text), each fill value's bytes, and eight for each value of its lists. One
+past that is refused, a budget error, so that however many arrays the descriptions hold, the table
+is bounded by the input: its memory, held and exported, is a constant multiple of its charge, not
+the charge itself.
 
 ## 5. Checks
 

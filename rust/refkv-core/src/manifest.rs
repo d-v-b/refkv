@@ -20,6 +20,8 @@ use serde_json::{Map, Value as J, json};
 use std::collections::HashMap;
 use std::hash::Hash;
 
+pub mod arrays;
+
 /// The manifest's schema version, in its Arrow schema's metadata under `refkv.manifest`.
 pub const MANIFEST_VERSION: &str = "0";
 
@@ -618,7 +620,7 @@ pub mod arrow {
     use std::collections::HashMap;
     use std::sync::Arc;
 
-    fn list(t: DataType, nullable: bool) -> DataType {
+    pub(crate) fn list(t: DataType, nullable: bool) -> DataType {
         DataType::LargeList(Arc::new(Field::new("item", t, nullable)))
     }
 
@@ -631,7 +633,7 @@ pub mod arrow {
         ])
     }
 
-    fn decoded_fields() -> Fields {
+    pub(crate) fn decoded_fields() -> Fields {
         Fields::from(vec![
             Field::new("object", DataType::Utf8View, true),
             Field::new("start", DataType::UInt64, true),
@@ -663,7 +665,7 @@ pub mod arrow {
         Schema::new_with_metadata(fields, HashMap::from([("refkv.manifest".to_string(), MANIFEST_VERSION.to_string())]))
     }
 
-    fn offsets(ends: &[u64]) -> Result<arrow_buffer::OffsetBuffer<i64>, ArrowError> {
+    pub(crate) fn offsets(ends: &[u64]) -> Result<arrow_buffer::OffsetBuffer<i64>, ArrowError> {
         let mut v = Vec::with_capacity(ends.len() + 1);
         v.push(0i64);
         for &e in ends {
@@ -679,7 +681,7 @@ pub mod arrow {
 
     /// Values in buffers, each once: the buffers, and each value's view (inline where it is 12 bytes
     /// or fewer, as the view layout has it).
-    struct Viewed {
+    pub(crate) struct Viewed {
         buffers: Arc<[Buffer]>,
         views: Vec<u128>,
     }
@@ -700,7 +702,7 @@ pub mod arrow {
         u128::from_le_bytes(b)
     }
 
-    fn viewed<'a>(values: impl Iterator<Item = &'a [u8]>) -> Result<Viewed, ArrowError> {
+    pub(crate) fn viewed<'a>(values: impl Iterator<Item = &'a [u8]>) -> Result<Viewed, ArrowError> {
         let (mut buffers, mut current, mut views) = (Vec::new(), Vec::<u8>::new(), Vec::new());
         for v in values {
             if v.len() <= 12 {
@@ -709,7 +711,7 @@ pub mod arrow {
             }
             // a view's length is a 32-bit signed integer in the C data interface
             if v.len() > i32::MAX as usize {
-                return Err(ArrowError::ComputeError("a manifest value of 2^31 bytes or more".into()));
+                return Err(ArrowError::ComputeError("a manifest or arrays table value of 2^31 bytes or more".into()));
             }
             if !current.is_empty() && current.len() + v.len() > BLOCK {
                 buffers.push(Buffer::from_vec(std::mem::take(&mut current)));
@@ -724,7 +726,7 @@ pub mod arrow {
     }
 
     /// A column of held values by index (None: null), viewing the one copy of each.
-    fn column<T: ByteViewType>(held: &Viewed, ids: impl Iterator<Item = Option<u32>>) -> Result<ArrayRef, ArrowError> {
+    pub(crate) fn column<T: ByteViewType>(held: &Viewed, ids: impl Iterator<Item = Option<u32>>) -> Result<ArrayRef, ArrowError> {
         let (mut views, mut valid) = (Vec::new(), Vec::new());
         for id in ids {
             views.push(id.map_or(0, |k| held.views[k as usize]));
@@ -732,6 +734,27 @@ pub mod arrow {
         }
         let nulls = valid.iter().any(|v| !v).then(|| NullBuffer::from(valid));
         Ok(Arc::new(GenericByteViewArray::<T>::try_new(ScalarBuffer::from(views), held.buffers.clone(), nulls)?))
+    }
+
+    /// Streams as a struct column of `decoded_from`'s fields, their texts views of `texts`; under a
+    /// null stream, every field is null.
+    pub(crate) fn decoded_struct(texts: &Viewed, streams: &[Option<Decoded>]) -> Result<ArrayRef, ArrowError> {
+        use arrow_array::types::StringViewType;
+        let d = |f: &dyn Fn(&Decoded) -> Option<u64>| -> ArrayRef {
+            Arc::new(UInt64Array::from(streams.iter().map(|x| x.as_ref().and_then(f)).collect::<Vec<_>>()))
+        };
+        Ok(Arc::new(StructArray::try_new(
+            decoded_fields(),
+            vec![
+                column::<StringViewType>(texts, streams.iter().map(|x| x.and_then(|x| x.object)))?,
+                d(&|x| Some(x.start)),
+                d(&|x| Some(x.length)),
+                column::<StringViewType>(texts, streams.iter().map(|x| x.map(|x| x.transform)))?,
+                d(&|x| x.skip),
+                d(&|x| x.size),
+            ],
+            Some(NullBuffer::from(streams.iter().map(Option::is_some).collect::<Vec<bool>>())),
+        )?))
     }
 
     /// The manifest as one record batch.
@@ -774,23 +797,7 @@ pub mod arrow {
             ],
             None,
         )?;
-        // under a null stream, every field is null
-        let d = |f: &dyn Fn(&Decoded) -> Option<u64>| -> ArrayRef {
-            Arc::new(UInt64Array::from(m.decoded_from.iter().map(|x| x.as_ref().and_then(f)).collect::<Vec<_>>()))
-        };
-        let transform = text(&mut m.decoded_from.iter().map(|x| x.map(|x| x.transform)))?;
-        let decoded = StructArray::try_new(
-            decoded_fields(),
-            vec![
-                text(&mut m.decoded_from.iter().map(|x| x.and_then(|x| x.object)))?,
-                d(&|x| Some(x.start)),
-                d(&|x| Some(x.length)),
-                transform,
-                d(&|x| x.skip),
-                d(&|x| x.size),
-            ],
-            Some(NullBuffer::from(m.decoded_from.iter().map(Option::is_some).collect::<Vec<bool>>())),
-        )?;
+        let decoded = decoded_struct(&texts, &m.decoded_from)?;
         let columns: Vec<ArrayRef> = vec![
             text(&mut m.path.iter().map(|&k| Some(k)))?,
             Arc::new(UInt64Array::from(m.array_index.clone())),
@@ -804,7 +811,7 @@ pub mod arrow {
             Arc::new(UInt64Array::from(m.item_bits.clone())),
             Arc::new(UInt64Array::from(m.pad_from.clone())),
             Arc::new(LargeListArray::try_new(item(11), offsets(&m.parts_end)?, Arc::new(parts), None)?),
-            Arc::new(decoded),
+            decoded,
             Arc::new(UInt64Array::from(m.nbytes.clone())),
         ];
         RecordBatch::try_new(schema, columns)
