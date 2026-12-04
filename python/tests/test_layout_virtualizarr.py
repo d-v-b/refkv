@@ -761,6 +761,51 @@ def test_a_data_ignore_value_not_of_the_data_type_is_its_text(tmp_path):
     assert doc["attributes"] == {"data_ignore_value": "n/a"}
 
 
+
+def hdf5_links(path: Path) -> Path:
+    """An HDF5 file of the links HDFParser follows (a second hard link and a soft link to a
+    dataset, a relative soft link, a second hard link and a soft link to a group, and a soft link
+    through the latter), and those on which it fails or loops: a soft link that reaches nothing, an
+    external link, and a soft and a hard link to a group that holds them."""
+    with h5py.File(path, "w") as f:
+        a = f.create_dataset("a", data=np.arange(4.0), chunks=(2,))
+        g = f.create_group("g")
+        g["hard"] = a
+        g["soft"] = h5py.SoftLink("/a")
+        g.create_dataset("b", data=np.arange(3, dtype="i2"))
+        g["relative"] = h5py.SoftLink("b")
+        f["again"] = g
+        f["elsewhere"] = h5py.SoftLink("/g")
+        h = f.create_group("h")
+        h["through"] = h5py.SoftLink("/elsewhere/b")
+        h["dangling"] = h5py.SoftLink("/nowhere")
+        h["external"] = h5py.ExternalLink("other.h5", "/x")
+        h["up"] = h5py.SoftLink("/")
+        h["self"] = h
+    return path
+
+
+def test_a_link_presents_its_target_as_hdfparser_follows_it(tmp_path):
+    """Each link HDFParser follows presents its target at the link's path, a group with all below
+    it, and reads as the target; a soft link that reaches nothing, an external link, and a link to
+    a group that holds it present nothing. `check` finds only what the module's docstring
+    names."""
+    path = hdf5_links(tmp_path / "links.h5")
+    with read(str(path)) as parsed:
+        out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
+        assert [p for p in check(out, [parsed]) if p.code not in ALLOWED] == []
+    root = zarr.open_group(refkv.zarr.store(zarrify(str(path), layout=Layout(NAME))), mode="r")
+    arrays = _arrays(root)
+    copies = {"g/hard": "a", "g/soft": "a", "g/relative": "g/b", "h/through": "g/b",
+              **{f"{at}/{name}": f"g/{name}"
+                 for at in ("again", "elsewhere") for name in ("b", "hard", "soft", "relative")}}
+    assert sorted(arrays) == sorted({"a", "g/b", *copies})
+    assert sorted(k for k, _ in root.groups()) == ["again", "elsewhere", "g", "h"]
+    assert [k for k in ("g", "h") if "_LINKS" in dict(root[k].attrs)] == []
+    for copy, target in copies.items():
+        assert np.asarray(arrays[copy][...]).tobytes() == np.asarray(arrays[target][...]).tobytes(), copy
+
+
 # ---- refusals
 
 def test_an_unknown_option_is_a_usage_error():
@@ -776,6 +821,18 @@ def test_a_nonfinite_option_not_token_or_text_is_a_usage_error():
 def test_a_format_virtualizarr_does_not_parse_is_rejected():
     with pytest.raises(LayoutRejected):
         zarrify(str(paths.fixture("tiff/strips_uint8.tif")), layout=Layout(NAME))
+
+
+def test_links_presenting_too_many_copies_are_rejected(tmp_path):
+    """Links that would present more than `COPIES` times the entries of the file's own nodes."""
+    path = tmp_path / "copies.h5"
+    with h5py.File(path, "w") as f:
+        g = f.create_group("g")
+        g.create_dataset("a", data=np.arange(4.0))
+        for i in range(40):
+            f[f"copy{i}"] = g
+    with pytest.raises(LayoutRejected, match="times the entries"):
+        zarrify(str(path), layout=Layout(NAME))
 
 
 def test_an_image_with_bscale_zero_is_rejected(tmp_path):
