@@ -358,7 +358,8 @@ def icechunk_repository(d: Path, group: str | None = None) -> Path:
 
 def dmrpp(d: Path) -> Path:
     """A DMR++ document of an HDF5 file of two chunked datasets at its root and one in each of two
-    groups, its chunks as HDF5 places them."""
+    groups, its chunks as HDF5 places them; each dataset's dimensions are its own, as a DAP4
+    dimension's name is unique in its group."""
     source = d / "groups.h5"
     placed = (("", "r", (4, 4)), ("", "s", (2, 4)), ("g", "a", (4, 4)), ("h", "b", (2, 4)))
     with h5py.File(source, "w") as f:
@@ -373,8 +374,8 @@ def dmrpp(d: Path) -> Path:
             listed = "".join(f'<dmrpp:chunk offset="{c.byte_offset}" nBytes="{c.size}" '
                              f'chunkPositionInArray="[{c.chunk_offset[0]},{c.chunk_offset[1]}]"/>' for c in chunks)
             at = f"/{group}/" if group else "/"
-            variable = (f'<Dimension name="y" size="{rows}"/><Dimension name="x" size="{columns}"/>'
-                        f'<Float64 name="{name}"><Dim name="{at}y"/><Dim name="{at}x"/>'
+            variable = (f'<Dimension name="{name}_y" size="{rows}"/><Dimension name="{name}_x" size="{columns}"/>'
+                        f'<Float64 name="{name}"><Dim name="{at}{name}_y"/><Dim name="{at}{name}_x"/>'
                         '<dmrpp:chunks fillValue="0" byteOrder="LE">'
                         f'<dmrpp:chunkDimensionSizes>2 2</dmrpp:chunkDimensionSizes>{listed}</dmrpp:chunks></Float64>')
             parts.append(f'<Group name="{group}">{variable}</Group>' if group else variable)
@@ -443,7 +444,10 @@ def grib_heights(d: Path) -> Path:
     p = grib_fields(d)
     message = bytearray((paths.of("grib").fixtures / "grib_ecmwf_2t.grib2").read_bytes())
     product = 126  # section 4, the product definition, of template 4.0
-    assert (message[product + 4], message[product + 7:product + 11], message[product + 22]) == (4, bytes(4), 103)
+    # discipline 0 (meteorological); section 4 of template 0, parameter 0.0.0 (temperature), at a
+    # height above ground (surface type 103) of scale factor 0
+    assert (message[6], message[product + 4], message[product + 7:product + 11],
+            message[product + 22:product + 24]) == (0, 4, bytes(4), bytes([103, 0]))
     message[product + 10] = 6  # parameter 0.0.6, dew point temperature
     message[product + 24:product + 28] = (10).to_bytes(4, "big")  # first fixed surface's value, m
     p.write_bytes(p.read_bytes() + message)
@@ -570,6 +574,16 @@ def unless(case: str) -> str:
     names = CASES[case].untranslated
     return f"; and its options {', '.join(names)}, which RefkvParser does not take" if names else ""
 
+
+NEEDED = {
+    ("HDF5 links and references", "links_and_references"): NotImplementedError,
+    ("ENVI header elsewhere", "header_url"): FileNotFoundError,
+    ("kerchunk JSON fs_root", "fs_root"): ValueError,
+    ("kerchunk Parquet fs_root", "fs_root"): ValueError,
+}
+"""The options of a case without which VirtualiZarr's parser fails on its fixture, and what it
+raises: the object references it cannot read without `links_and_references`, the header it does
+not find beside the data file, the relative file names it cannot resolve without `fs_root`."""
 
 ALL = "*"
 KNOWN_GAPS: dict[tuple[str, str], Gap] = {
@@ -705,7 +719,7 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
             cx, cy = (codecs(m) for m in (a[name], b[name]))
             if cx != cy:
                 out.append(f"{name}: VirtualiZarr's {cx!r}, refkv's {cy!r}")
-        return out if set(a) & set(b) or not (a or b) else ["no array in common"]
+        return out if set(a) & set(b) else ["no array in common"]
     if aspect == "groups":
         x, y = groups(theirs._group), groups(ours._group)
         return [] if x == y else [f"VirtualiZarr's {x!r}, refkv's {y!r}"]
@@ -714,7 +728,7 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
         y = ours._group.metadata.attributes
         return [] if x == y else [f"VirtualiZarr's {x!r}, refkv's {y!r}"]
     common = sorted(set(a) & set(b))
-    if not common and (a or b):
+    if not common:
         return ["no array in common"]
     out = []
     for name in common:
@@ -762,12 +776,15 @@ def test_parity(parsed: Callable[[str], Any], case: str, aspect: str) -> None:
 def test_each_option_of_a_case_changes_virtualizarr_s_output(parsed: Callable[[str], Any], case: str,
                                                               option: str) -> None:
     """VirtualiZarr's parser presents the case's fixture otherwise with each of the case's options
-    than with the others alone, or fails without it, so that the case compares each option, not
-    stores that ignore it."""
+    than with the others alone, or fails without it as `NEEDED` says, so that the case compares
+    each option, not stores that ignore it."""
     theirs, _, without = parsed(case)
     assert not isinstance(theirs, Exception), theirs
-    if isinstance(without[option], Exception):
+    needed = NEEDED.get((case, option))
+    if needed is not None:
+        assert isinstance(without[option], needed), without[option]
         return
+    assert not isinstance(without[option], Exception), without[option]
     assert any(differences(without[option], theirs, aspect) for aspect in ASPECTS)
 
 
