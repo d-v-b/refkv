@@ -89,8 +89,8 @@ DEPTH = 64
 """The most groups a path the layout presents a node at may pass through, links followed, where
 the file's own nodes are not deeper: deeper is `Rejected`."""
 COPIES = 8
-"""How many times what presenting an input's own nodes spends (`_Budget`) the layout spends at
-most, links followed, where that is more than `FLOOR`: more is `Rejected`."""
+"""How many times what presenting an input's own nodes and resolving its links spends (`_Budget`)
+the layout spends at most, links followed, where that is more than `FLOOR`: more is `Rejected`."""
 FLOOR = 1 << 26
 STEP = 32  # the cost of a step of the walk or of a link's resolution, and of an entry beyond its key and value
 REFERENCE = 64  # the cost of an entry's value that is not bytes (a reference to the source's)
@@ -237,8 +237,8 @@ class _Resolver:
 
 def _above(group: str, parent: Mapping[str, str], budget: _Budget) -> list[str]:
     """The group at `group` and each group that holds it, up to the root, each spent from
-    `budget` as one: no more than its key's `/`s, so that a file of deep groups does not raise
-    the budget past what its keys and values are."""
+    `budget` as one. In the walk of the file's own nodes that is no more than its key's `/`s, so
+    that a file of deep groups does not raise the budget past what its keys and values are."""
     out = [group]
     while out[-1]:
         budget.spend(1)
