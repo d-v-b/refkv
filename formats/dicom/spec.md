@@ -1233,9 +1233,9 @@ order, so the array has no `transpose`.
 
 **JPEG 2000 and HTJ2K.** For `jpeg2k` and `htj2k`, each frame's SIZ, as far as `S` components, is
 read, for every frame at once: its first `42 + 3S` bytes. A frame whose bytes start with a JP2 file's
-signature box (`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`, ISO/IEC 15444-1 Annex I) is not checked: the
-standard does not allow a JP2 file here, but GDCM has written them, and a JP2 file's header boxes,
-which can change what a decoder gives, are not read. The input is rejected if any other frame does
+signature box (`00 00 00 0C 6A 50 20 20 0D 0A 87 0A`, ISO/IEC 15444-1 Annex I) is not checked so
+(but `YBR_FULL_422`'s first frame, below): the standard does not allow a JP2 file here, but GDCM has
+written them, and a JP2 file's header boxes, which can change what a decoder gives, are not read. The input is rejected if any other frame does
 not start a codestream (`FF 4F FF 51`), or is shorter; or if:
 
 - `Csiz` is not `S`;
@@ -1249,7 +1249,7 @@ A decoder gives a signed codestream's samples sign-extended to Bits Allocated an
 zero-extended, so these are the frames whose decoded samples are the integers the attributes declare.
 
 **JPEG 2000 of `YBR_FULL_422`.** Such frames are not in the standard's list for this transfer
-syntax, and IDC's slides have them. Besides the checks above, the first frame's first 51 bytes are
+syntax, and IDC's slides have them. Before the checks above, the first frame's first 51 bytes are
 read. The input is rejected unless they start a codestream (`FF 4F FF 51`) whose SIZ gives three
 components, the first with `XRsiz` and `YRsiz` of 1 and the others with `XRsiz` 2 and `YRsiz` 1.
 OpenJPEG, which imagecodecs calls, takes that pattern for sYCC, upsamples the chroma and converts to
