@@ -558,7 +558,50 @@ def rejects():
     data = (OUT / "hdf5_filters.h5").read_bytes()
     key = data.find(struct.pack("<Q", chunk))
     patched("hdf5_filters.h5", "hdf5_reject_chunk_outside.h5", [(key, struct.pack("<Q", len(data) + 4096))])
+    rejected_roots()
     deep()
+
+
+def message_at(b: bytes, header: int, kind: int) -> int:
+    """The offset of the type field of the first message of type `kind` in the first block of the
+    object header at `header`, of version 1 or 2."""
+    if b[header:header + 4] == b"OHDR":
+        flags = b[header + 5]
+        at = header + 6 + (16 if flags & 0x20 else 0) + (4 if flags & 0x10 else 0)
+        width = 1 << (flags & 3)
+        at, end = at + width, at + width + int.from_bytes(b[at:at + width], "little")
+        head, size = (6 if flags & 4 else 4), 1
+    else:
+        at, end = header + 16, header + 16 + struct.unpack_from("<I", b, header + 8)[0]
+        head, size = 8, 2
+    while at + head <= end:
+        if int.from_bytes(b[at:at + size], "little") == kind:
+            return at
+        at += head + struct.unpack_from("<H", b, at + size)[0]
+    raise ValueError(f"no message of type {kind} in the header at {header}")
+
+
+def rejected_roots():
+    """Files whose superblock's root object is not a group: a dataset and a named datatype, at the
+    root's address in place of the root group; and a root whose symbol table message (a header of
+    version 1, which has no checksum) or link info message (version 2) is a NIL message. h5py opens
+    each, and can list the root of none."""
+    with open_file("_root.h5") as f:
+        f.create_dataset("dataset", data=ramp((4,), "<i2"))
+        f["datatype"] = np.dtype("<i4")
+    b = (OUT / "_root.h5").read_bytes()
+    with h5py.File(OUT / "_root.h5", "r") as f:
+        for member in ("dataset", "datatype"):
+            address = h5py.h5o.get_info(f[member].id).addr  # pyrefly: ignore
+            patched("_root.h5", f"hdf5_reject_root_{member}.h5", [(64, struct.pack("<Q", address))])
+    root = struct.unpack_from("<Q", b, 64)[0]
+    patched("_root.h5", "hdf5_reject_root_no_symbol_table.h5", [(message_at(b, root, 0x11), b"\x00")])
+    with open_file("_root.h5", libver="latest") as f:
+        f.create_dataset("dataset", data=ramp((4,), "<i2"))
+    b = (OUT / "_root.h5").read_bytes()
+    root = struct.unpack_from("<Q", b, 36)[0]
+    patched("_root.h5", "hdf5_reject_root_no_link_info.h5", [(message_at(b, root, 0x02), b"\x00")])
+    (OUT / "_root.h5").unlink()
 
 
 def main():

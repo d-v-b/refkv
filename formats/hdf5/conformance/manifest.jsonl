@@ -18,6 +18,10 @@
 {"checksums": "plain", "input": "hdf5/hdf5_reject_base_after_block.h5", "plain": {"error": "Rejected", "message": "not a file of any supported format"}}
 {"checksums": "plain", "input": "hdf5/hdf5_reject_chunk_outside.h5", "plain": {"error": "Rejected", "message": "/plain: chunk [0, 0] lies outside the file"}}
 {"checksums": "plain", "input": "hdf5/hdf5_reject_offsets_4.h5", "plain": {"error": "Rejected", "message": "HDF5 offsets and lengths of 4 and 8 bytes are not supported"}}
+{"checksums": "plain", "input": "hdf5/hdf5_reject_root_dataset.h5", "plain": {"error": "Rejected", "message": "/: object at 800 is not a group"}}
+{"checksums": "plain", "input": "hdf5/hdf5_reject_root_datatype.h5", "plain": {"error": "Rejected", "message": "/: object at 1400 is not a group"}}
+{"checksums": "plain", "input": "hdf5/hdf5_reject_root_no_link_info.h5", "plain": {"error": "Rejected", "message": "/: object at 48 is not a group"}}
+{"checksums": "plain", "input": "hdf5/hdf5_reject_root_no_symbol_table.h5", "plain": {"error": "Rejected", "message": "/: object at 96 is not a group"}}
 {"checksums": "plain", "input": "hdf5/hdf5_reject_superblock_version.h5", "plain": {"error": "Rejected", "message": "unsupported HDF5 superblock version 9"}}
 {"checksums": "plain", "input": "hdf5/hdf5_reject_too_deep.h5", "plain": {"error": "Rejected", "message": "budget: objects more than 64 links deep"}}
 {"checksums": "plain", "input": "hdf5/hdf5_reject_truncated.h5", "plain": {"error": "Rejected", "message": "/: read of 144 bytes at 9944, outside the 4616-byte file"}}
