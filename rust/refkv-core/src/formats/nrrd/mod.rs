@@ -796,8 +796,8 @@ impl Nrrd {
             skip: line_of("byte skip").filter(|_| f.encoding == "gzip" && f.byte_skip > 0),
             data,
         };
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         self.ir = Some(ir);
         let finite = |v: &[f64]| v.iter().map(|x| Some(*x).filter(|x| x.is_finite())).collect::<Vec<_>>();
         let texts = |v: &[Vec<u8>]| v.iter().map(|u| shown(u)).collect::<Vec<_>>();

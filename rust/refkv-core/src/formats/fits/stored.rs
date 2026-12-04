@@ -12,21 +12,17 @@ use crate::error::Error;
 
 use super::description::{Descriptor, Hdu, Kind, Table};
 use super::{ascii_row_type, card, column_type, image_type, parse_card, parse_cards, row_type, shaped_row, str_of, tile_at, Card, Value, CARD};
-use crate::array::{decimal_integer, decimal_value, AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{decimal_integer, decimal_value, AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::stored_type::FloatFormat;
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res};
 use crate::stored_type::{Order, StoredType};
-use serde_json::{json, Value as J};
-use std::collections::BTreeMap;
+use serde_json::json;
 
 /// The descriptions, their chains and their rows, as they are built.
 #[derive(Default)]
 struct Built {
-    arrays: Vec<StoredArray>,
-    chains: Vec<Chain>,
-    chain_index: BTreeMap<String, u32>,
-    map: ChunkMap,
+    stored: Stored,
 }
 
 /// A heap's stored type: bytes, which the rows' descriptors give the types of.
@@ -36,14 +32,6 @@ const HEAP: StoredType = StoredType::Bytes { size: 1 };
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>).
 fn typed(of: Option<StoredType>, bits: Option<u64>) -> Option<StoredType> {
     of.filter(|t| bits.is_some() && t.bits() == bits && t.problem().is_none())
-}
-
-fn whole_place(element: u32) -> Place {
-    Place::Element { element, member: None, range: None }
-}
-
-fn codec<const N: usize>(name: &str, parameters: [(&str, Option<Param>); N]) -> Codec {
-    Codec { name: name.into(), parameters: parameters.into_iter().filter_map(|(k, v)| Some((k.to_string(), v?))).collect() }
 }
 
 /// Whether a row of the binary table whose description is `t` is its columns' fields: every TFORMn one
@@ -126,19 +114,10 @@ fn scaling(header: u32, (cards, raw, count): (&[Card], &[u8], usize), bitpix: i6
         _ => StoredType::Float { format: FloatFormat::Binary64, order: Order::Big },
     };
     let (slope, zero) = (slope.map(|n| n.0), zero.map(|n| n.0));
-    Some(codec("scale_offset", [("slope", slope), ("intercept", zero), ("output", Some(Param::Value(output.to_json())))]))
+    Some(Codec::new("scale_offset", [("slope", slope), ("intercept", zero), ("output", Some(Param::Value(output.to_json())))]))
 }
 
 impl Built {
-    /// The position of `chain` in the chain table.
-    fn chain(&mut self, chain: Chain) -> u32 {
-        let key = J::Array(chain.iter().map(Codec::to_json).collect()).to_string();
-        *self.chain_index.entry(key).or_insert_with(|| {
-            self.chains.push(chain);
-            (self.chains.len() - 1) as u32
-        })
-    }
-
     /// An array the source stores as it is, in one unit: array `index` of the header `key`, of
     /// `shape`, its elements of `bits` bits (None: of no bytes, which no grid holds) and of the
     /// stored type `of` where it has those bits, its bytes `unit`, an element and the range of it
@@ -146,23 +125,19 @@ impl Built {
     /// value codec its chain begins with, where it has a stored type.
     #[allow(clippy::too_many_arguments)]
     fn whole(&mut self, key: u32, index: u64, shape: Vec<u64>, bits: Option<u64>, of: Option<StoredType>, unit: Option<(u32, Option<(u64, u64)>)>, values: Option<Codec>) -> Res<()> {
-        let array = self.arrays.len() as u32;
+        let array = self.stored.arrays.len() as u32;
         let rank = shape.len();
         // the source lists its axes fastest first, NAXIS1 to NAXISn
         let axes = (rank >= 2).then(|| (0..rank as u32).rev().collect());
-        let grid = bits.map(|_| Grid {
-            axes: shape.iter().map(|&n| if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }).collect(),
-            edge: Edge::Short,
-            sparse: None,
-        });
+        let grid = bits.map(|_| Grid::whole(&shape));
         let stored_type = typed(of, bits);
         let chain = values.filter(|_| stored_type.is_some()).into_iter().collect();
-        let chains = if grid.is_some() { vec![self.chain(chain)] } else { Vec::new() };
+        let chains = if grid.is_some() { vec![self.stored.chain(chain)] } else { Vec::new() };
         let described = grid.is_some();
-        self.arrays.push(StoredArray {
+        self.stored.arrays.push(StoredArray {
             element: key,
             index: Some(index),
-            declarations: vec![whole_place(key)],
+            declarations: vec![Place::whole(key)],
             shape: Some(shape),
             axes,
             item_bits: bits,
@@ -173,7 +148,7 @@ impl Built {
             stored_type,
         });
         if let (Some((element, range)), true) = (unit, described) {
-            self.map.push(Row { array, coords: vec![0; rank], element: Some(element), range, ..Row::default() })?;
+            self.stored.map.push(Row { array, coords: vec![0; rank], element: Some(element), range, ..Row::default() })?;
         }
         Ok(())
     }
@@ -229,11 +204,11 @@ impl Built {
             !scaled && !(float && (has("ZSCALE") || has("ZZERO") || has("ZBLANK") || has("BLANK"))) && blank_column.is_none()
         };
         let modeled = agreed && fields;
-        let array = self.arrays.len() as u32;
+        let array = self.stored.arrays.len() as u32;
         // the header, and the table's rows where they give each tile's scale, zero or blank value
-        let mut declarations = vec![whole_place(key)];
+        let mut declarations = vec![Place::whole(key)];
         let per_tile = cols.zscale.is_some() || cols.zzero.is_some() || cols.zblank.is_some();
-        declarations.extend(h.elements.table.filter(|_| per_tile).map(whole_place));
+        declarations.extend(h.elements.table.filter(|_| per_tile).map(Place::whole));
         let mut described = StoredArray {
             element: key,
             index: Some(0),
@@ -252,7 +227,7 @@ impl Built {
         // own codec makes them (below)
         let elements = if quantized { Some(StoredType::Int { bits: 32, signed: true, order: Some(Order::Big) }) } else { image_type(zbitpix) };
         if !modeled {
-            self.arrays.push(described);
+            self.stored.arrays.push(described);
             return Ok(());
         }
         // the ZVALn cards the parser read BLOCKSIZE and BYTEPIX from: the last of each name
@@ -266,19 +241,19 @@ impl Built {
             }
         }
         let bytepix = u64::try_from(c.parameters.bytepix).unwrap_or(0);
-        let gzip = || codec("gzip", []);
+        let gzip = || Codec::named("gzip");
         // the steps that store the elements (a quantized image's integers); None where the list's
         // entry cannot state what the stream decodes to for this image: Rice of integers of
         // another width than the elements'
         let compressor: Option<Chain> = match c.codec.as_str() {
             "RICE_1" => {
                 let fits = if quantized { bytepix == 4 } else { !float && bytepix == item };
-                fits.then(|| vec![codec("fits_rice", [("block_size", block), ("byte_pix", bytes)])])
+                fits.then(|| vec![Codec::new("fits_rice", [("block_size", block), ("byte_pix", bytes)])])
             }
             "GZIP_1" => Some(vec![gzip()]),
             "GZIP_2" => {
                 let width = if quantized { 4 } else { item };
-                Some(vec![codec("shuffle", [("element_size", Some(Param::Value(json!(width))))]), gzip()])
+                Some(vec![Codec::new("shuffle", [("element_size", Some(Param::Value(json!(width))))]), gzip()])
             }
             "NOCOMPRESS" => Some(Vec::new()),
             _ => None,
@@ -292,19 +267,19 @@ impl Built {
         let values: Chain = values.filter(|_| described.stored_type.is_some()).into_iter().collect();
         let first = compressor.map(|c| [values.clone(), c].concat()).unwrap_or_else(|| {
             let id = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
-            vec![codec("source", [("format", Some(Param::Value(json!("fits")))), ("id", Some(Param::Value(json!(id))))])]
+            vec![Codec::new("source", [("format", Some(Param::Value(json!("fits")))), ("id", Some(Param::Value(json!(id))))])]
         });
         // a tile in GZIP_COMPRESSED_DATA is a gzip stream of its elements, whatever the image's
         // compression; a quantized image has none (above)
         let fallback = [values, vec![gzip()]].concat();
         let second = cols.gzip.is_some() && first != fallback && !quantized;
-        described.chains = vec![self.chain(first)];
+        described.chains = vec![self.stored.chain(first)];
         if second {
-            described.chains.push(self.chain(fallback));
+            described.chains.push(self.stored.chain(fallback));
         }
         // a table row with both descriptors empty holds no tile: FITS has no fill value
         described.grid = Some(Grid::sparse(tile.iter().map(|&n| AxisUnits::Each(n.max(1))).collect(), Edge::Short, None));
-        self.arrays.push(described);
+        self.stored.arrays.push(described);
         // the tiles, from the table's rows, each in its chunk of the heap
         let Some(table) = table() else {
             return if rows == 0 { Ok(()) } else { Err(Error::internal(format!("HDU {}'s tile table is not held", h.index))) };
@@ -336,14 +311,14 @@ impl Built {
             // recipe of an element of one tile is the identity
             let range = (n != length).then_some((at, n));
             let chain = (gzipped && second).then_some(1);
-            self.map.push(Row { array, coords: tile_at(shape, tile, r).0, element: Some(e), range, chain, ..Row::default() })?;
+            self.stored.map.push(Row { array, coords: tile_at(shape, tile, r).0, element: Some(e), range, chain, ..Row::default() })?;
         }
         Ok(())
     }
 }
 
 /// The descriptions of the arrays of the HDUs whose descriptions are `hdus`, their chains and their rows.
-pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<Stored> {
     let mut b = Built::default();
     for h in hdus {
         // an HDU of no axes holds no array; the others' are keyed by their header
@@ -393,5 +368,5 @@ pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Cha
         let within = at.checked_sub(ir.start[node as usize]).filter(|_| heap > 0).map(|o| (node, Some((o, heap))));
         b.whole(key, 2, vec![heap], Some(8), Some(HEAP), within, None)?;
     }
-    Ok((b.arrays, b.chains, b.map))
+    Ok(b.stored)
 }

@@ -1491,8 +1491,8 @@ impl Czi {
         if !self.walked {
             return Ok(());
         }
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&self.reached(ir))?;
-        ir.describe(arrays, chains, map)
+        let stored = stored::described(&self.reached(ir))?;
+        ir.describe(stored)
     }
 
     /// The IR, finished (aliases and gaps) with its subblocks described (`czi/stored.rs`), and the

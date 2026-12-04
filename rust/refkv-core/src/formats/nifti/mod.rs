@@ -394,8 +394,8 @@ impl Nifti {
             *found = extensions(&ir, 0);
         }
         if let Some(voxels) = &self.stored {
-            let crate::array::Stored { arrays, chains, map, .. } = stored::described(voxels)?;
-            ir.describe(arrays, chains, map)?;
+            let stored = stored::described(voxels)?;
+            ir.describe(stored)?;
         }
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }

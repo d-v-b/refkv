@@ -136,8 +136,8 @@ impl SafetensorsStore {
             }
         }
         crate::ir::check::finish(&mut ir)?;
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         self.ir = Some(ir);
         Ok(StoreDescription { shards, documents, ignored: self.ignored.clone() })
     }
