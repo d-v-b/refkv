@@ -698,6 +698,8 @@ pub(crate) fn descr(v: &Jv) -> Lit {
         match v {
             Jv::Str(s) => Lit::Str(s.text.clone()),
             Jv::Arr(a) => Lit::Tuple(a.iter().map(part).collect()),
+            // a subarray's shape, as a header's tuple of integers
+            Jv::Int(d) => d.parse().map_or_else(|_| Lit::Str(d.clone()), Lit::Int),
             other => Lit::Str(other.text()),
         }
     }
