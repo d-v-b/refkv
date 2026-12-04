@@ -20,10 +20,13 @@ import h5py
 import jsonschema
 import numpy as np
 import paths
+import pydicom
 import pytest
 import zarr
 from astropy.io import fits
 from outputs import file_run
+from pydicom.pixels.utils import pixel_dtype
+from pydicom.uid import ExplicitVRBigEndian
 from zarr.codecs import BytesCodec
 
 from refkv._narrow import mapping, sequence
@@ -65,6 +68,7 @@ SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
 HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 FITS = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
+DICOM = sorted(p for p in paths.of("dicom").fixtures.glob("*.dcm") if "reject" not in p.name)
 # NumPy warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 PYTHON2 = "ignore:Reading `.npy` or `.npz` file required additional header parsing"
 
@@ -943,3 +947,86 @@ def test_a_zarr3_number_after_a_codec_that_does_not_read_has_no_stored_type(tmp_
     assert zarr_stored_type(tmp_path / "inner", zarr3_document("int16", sharded)) is None
     sharding["codecs"] = [{"name": "someone.reorder", "configuration": 5}, {"name": "bytes"}]
     assert zarr_stored_type(tmp_path / "byte", zarr3_document("uint8", sharded)) is None
+
+
+def read_dtype(t: StoredType) -> np.dtype:
+    """NumPy's dtype of an element of the stored type `t` once a reader has it: an unsigned integer
+    of fewer than 8 bits, which a reader unpacks, `uint8`; any other, [`numpy_dtype`]'s."""
+    if isinstance(t, IntType) and t.bits < 8 and not t.signed:
+        return np.dtype("u1")
+    return numpy_dtype(t)
+
+
+def against_pydicom(path: Path) -> tuple[int, set[str]]:
+    """Each array of the DICOM file at `path` against pydicom ([`test_dicom_stored_types_are_pydicoms`]
+    says how): the arrays compared, and the keys of those not compared here."""
+    with build_read(path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        keyed = [(a, parsed.ir.path(a.element) or "") for a in stored.arrays]
+    ds = pydicom.dcmread(path)
+    order = ">" if ds.file_meta.TransferSyntaxUID == ExplicitVRBigEndian else "<"
+    typed, skipped = 0, set()
+    for a, key in keyed:
+        at = f"{path.name}: {key}[{a.index}]"
+        first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
+        tables = [f"dataset/{0x00281201 + c:08X}" for c in range(3)]
+        if key != "dataset/7FE00010" and key not in tables:
+            # a Pixel Data in an item, keyed by its sequence: test_dicom_stored.py finds the item
+            # pydicom reads and compares its type
+            assert a.index is not None, at
+            skipped.add(key)
+            continue
+        if a.grid is None or "source" in first[:1]:
+            assert a.stored_type is None, at
+            continue
+        assert a.stored_type is not None, at
+        if key == "dataset/7FE00010":
+            want = pixel_dtype(ds)
+        else:
+            # a lookup table: pydicom reads its entries as integers of the bytes its value has for
+            # each, in the transfer syntax's byte order
+            c = tables.index(key)
+            entries = int(ds[0x00281101 + c].value[0]) or 65536
+            size = len(ds[0x00281201 + c].value) / entries
+            if size not in (1, 2):
+                skipped.add(key)
+                continue
+            want = np.dtype(f"{order if size == 2 else '|'}u{size:.0f}")
+        assert read_dtype(a.stored_type) == want, at
+        typed += 1
+    return typed, skipped
+
+
+@pytest.mark.parametrize("path", DICOM, ids=[p.name for p in DICOM])
+def test_dicom_stored_types_are_pydicoms(path):
+    """The goal of the stored type for DICOM: from the IR alone, every array a reader can decode (it
+    has a grid, and its chain is not the source's own codec) has a stored type, and that type is
+    pydicom's dtype of the array, the values unscaled: the Pixel Data's samples, by Bits Allocated
+    and Pixel Representation (`pydicom.pixels.utils.pixel_dtype`), 1-bit samples unpacked, in the
+    transfer syntax's byte order, which is little-endian for every encapsulated one, as the codecs'
+    entries make their samples; a lookup table's entries, as `apply_color_lut` sizes them. An
+    array a reader cannot decode has none: HTJ2K frames, and JPEG 2000 frames of chroma of half the
+    width. pydicom refuses a lookup table whose value is not one or two bytes an entry; the IR
+    reads its first entries. formats/dicom/tests/test_dicom_stored.py decodes each unit by its
+    stored type, against pydicom's values, and compares the types of the Pixel Data of items, which
+    no fixture gives a grid."""
+    typed, skipped = against_pydicom(path)
+    assert skipped == NOT_COMPARED_HERE.get(path.name, set())
+    assert (typed == 0) == (path.name in NO_DICOM_ARRAY_COMPARED)
+
+
+# the arrays not compared here, by fixture: the lookup tables pydicom refuses, and the Pixel Data of
+# items, which test_dicom_stored.py compares
+NOT_COMPARED_HERE = {
+    "dicom_reconstruction.dcm": {"dataset/00880200"},
+}
+# the fixtures of which no array is compared: those whose frames a reader cannot decode, HTJ2K's
+# and JPEG 2000 chroma of half the width
+NO_DICOM_ARRAY_COMPARED = {
+    "dicom_htj2k_mono16_bot.dcm",
+    "dicom_htj2k_rgb_ict.dcm",
+    "dicom_htj2k_rgb_no_transform.dcm",
+    "dicom_htj2k_rgb_rct.dcm",
+    "dicom_htj2k_signed16.dcm",
+    "dicom_j2k_ybr_422.dcm",
+}

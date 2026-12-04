@@ -219,6 +219,9 @@ def encapsulated(fragments: list[bytes], bot: list[int] | None = None) -> bytes:
 
 
 J2K = b"1.2.840.10008.1.2.4.90"
+# a JPEG 2000 codestream's SOC and SIZ, of one unsigned component of 8 bits, which the profile reads
+# of each frame
+SIZ = b"\xff\x4f\xff\x51\x00\x29" + bytes(34) + b"\x00\x01\x07\x01\x01\x00"
 # 1. n identical items of a sequence nothing reads: one run in the IR
 n = 2000 if small else 200000
 items = b"".join(item(el(0x0008, 0x0100, b"SH", b"CODE")) for _ in range(n))
@@ -235,18 +238,18 @@ write("dicom_deep_defined.dcm", dcm(body + image(1, 1) + el(0x7FE0, 0x10, b"OB",
 # 4. a fragment chain without an offset table: n frames of 70,000 bytes (each fragment's header is
 #    past the last one's window); and the same with a Basic Offset Table, which predicts them
 n = 20 if small else 200
-frame = b"\xff\x4f" + bytes(69998)
+frame = SIZ + bytes(70000 - len(SIZ))
 write("dicom_chain_nobot.dcm", dcm(image(1, 1, n) + encapsulated([frame] * n), J2K))
 write("dicom_chain_bot.dcm", dcm(image(1, 1, n) + encapsulated([frame] * n, [k * 70008 for k in range(n)]), J2K))
 # 5. one frame of many fragments: past the reference payload (65519 bytes), rejected
 n = 1000 if small else 20000
-write("dicom_fragments_many.dcm", dcm(image(1, 1) + encapsulated([b"\xff\x4f\0\0"] * n), J2K))
-# 6. an Extended Offset Table of n frames of 4 bytes
+write("dicom_fragments_many.dcm", dcm(image(1, 1) + encapsulated([SIZ] + [b"\0\0\0\0"] * (n - 1)), J2K))
+# 6. an Extended Offset Table of n frames of a SIZ each
 n = 500 if small else 100000
-offsets = [k * 12 for k in range(n)]
+offsets = [k * (8 + len(SIZ)) for k in range(n)]
 write("dicom_eot_many.dcm", dcm(image(1, 1, n) + el(0x7FE0, 1, b"OV", struct.pack(f"<{n}Q", *offsets))
-                                + el(0x7FE0, 2, b"OV", struct.pack(f"<{n}Q", *[4] * n))
-                                + encapsulated([b"\xff\x4f\0\0"] * n), J2K))
+                                + el(0x7FE0, 2, b"OV", struct.pack(f"<{n}Q", *[len(SIZ)] * n))
+                                + encapsulated([SIZ] * n), J2K))
 # 7. a large private value before Pixel Data: not read
 n = (2 << 20) if small else (64 << 20)
 write("dicom_big_private.dcm", dcm(el(0x0009, 0x0010, b"LO", b"VZIP") + el(0x0009, 0x1000, b"OB", bytes(n))

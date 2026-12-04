@@ -11,9 +11,10 @@ use crate::error::Error;
 
 use super::elements::{tag_key, El};
 use super::json::is_integer;
-use super::{first_string, frame_ranges, Image, Layout};
+use super::{first_string, frame_ranges, sample_type, Image, Layout};
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
 use crate::ir::{Ir, Res, DATA, NONE, NO_INDEX, STRUCT, VALUE};
+use crate::stored_type::{Order, StoredType};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, HashMap};
 
@@ -281,11 +282,15 @@ impl Build<'_> {
         units.checked_mul(1 + rank as u64).and_then(|w| w.checked_add(items)).is_some_and(|w| w <= self.room)
     }
 
-    fn cut(&mut self, array: u32, grid: Grid, chain: Chain) {
+    /// Gives the array its grid, its one chain and its elements' stored type: a description
+    /// with no grid has none (spec/stored-array.md §6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>).
+    fn cut(&mut self, array: u32, grid: Grid, chain: Chain, of: Option<StoredType>) {
         let chain = self.chain(chain);
         let a = &mut self.arrays[array as usize];
         a.grid = Some(grid);
         a.chains = vec![chain];
+        a.stored_type = of;
     }
 }
 
@@ -324,6 +329,11 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
     let rank = frames.shape().len();
     let array = b.array(pixel, None, b.declarations(dataset, None), Some(frames.shape()), Some(img.bits_allocated));
     let Some(chain) = chain_of(img) else { return Ok(()) };
+    // native samples in the transfer syntax's byte order; a codec's, little-endian (its entry in
+    // spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>);
+    // none of `source`, which names no decoding
+    let order = if native { order(img.enc.little) } else { Order::Little };
+    let of = sample_type(img.bits_allocated, img.signed, order).filter(|_| !chain.iter().any(|c| c.name == "source"));
     // native frames: the units the parser cut them into; else a frame a unit, its fragments' data
     let ranges = if native { Vec::new() } else { frame_ranges(img, lay) };
     let units = if native { lay.stored } else { ranges.len() as u64 };
@@ -331,7 +341,7 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
     if !b.fits(units, rank, items) {
         return Ok(());
     }
-    b.cut(array, frames.grid(if lay.stored == 1 { img.n } else { 1 }), chain);
+    b.cut(array, frames.grid(if lay.stored == 1 { img.n } else { 1 }), chain, of);
     let held = Held::new(ir, pixel, if native { "frames/" } else { "fragments/" });
     let fragments = lay.items.get(1..).unwrap_or(&[]);
     for u in 0..units {
@@ -371,13 +381,22 @@ fn palette(b: &mut Build, img: &Image, dataset: u32) -> Res<Option<Vec<u32>>> {
         let array = b.array(*e, None, places, Some(vec![p.entries]), Some(8 * p.cell));
         // entries of one byte in 16-bit words, which Explicit VR Big Endian swaps
         let swapped = p.cell == 1 && !img.enc.little && el.vr_is("OW");
-        if swapped || !b.fits(1, 1, 0) {
+        if swapped {
             continue;
         }
-        b.cut(array, Grid { axes: vec![AxisUnits::Each(p.entries)], edge: Edge::Short, sparse: None }, Vec::new());
+        if !b.fits(1, 1, 0) {
+            continue;
+        }
+        // an entry is unsigned (PS3.3 C.7.6.3.1.6), in the transfer syntax's byte order
+        let of = sample_type(8 * p.cell, false, order(img.enc.little));
+        b.cut(array, Grid { axes: vec![AxisUnits::Each(p.entries)], edge: Edge::Short, sparse: None }, Vec::new(), of);
         b.map.push(row(array, vec![0], named(ir, &b.roots, Some((*e, None)), (el.value, p.entries * p.cell))))?;
     }
     Ok(Some(tables.into_iter().map(|t| t.1).collect()))
+}
+
+fn order(little: bool) -> Order {
+    if little { Order::Little } else { Order::Big }
 }
 
 /// Whether element `i` is an item of a sequence.
@@ -458,10 +477,17 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
         let sized = matches!(bits, 8 | 16 | 32) || (bits == 1 && frames.samples == 1);
         let ordered = h.little == img.enc.little && (h.little || bits >= 16);
         let Some((together, bytes, units)) = cut(&frames, bits, ir.len[e as usize] - h.length).filter(|_| colors && sized && ordered) else { continue };
+        // its samples, signed where its own Pixel Representation is 1, in its byte order
+        let signed = match unsigned(ir, ds, 0x0028_0103) {
+            Some(0) => Some(false),
+            Some(1) => Some(true),
+            _ => None,
+        };
         if !b.fits(units, frames.shape().len(), 0) {
             continue;
         }
-        b.cut(array, frames.grid(together), native_chain(bits));
+        let of = signed.and_then(|s| sample_type(bits, s, order(h.little)));
+        b.cut(array, frames.grid(together), native_chain(bits), of);
         for u in 0..units {
             let range = Some((h.length + u * bytes, bytes));
             b.map.push(Row { array, coords: frames.coords(u), element: Some(e), member, range, ..Row::default() })?;
