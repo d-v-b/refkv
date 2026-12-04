@@ -226,7 +226,7 @@ def test_the_documents_in_spec_that_are_well_formed(tmp_path, monkeypatch):
         "# H\n\nChanged — 2026-10-31: after a dash.\n",
         "# H\n\nChanged since 2026-10-31: after a word.\n",
         "# H\n\nChanged in 2026/10/31: after `in`, its date with slashes.\n",
-        "# H\n\nChanged at\n    2026.10.31: after `at` and a long gap, its date with dots.\n",
+        "# H\n\nChanged at\n                    2026.10.31: after `at` and a long gap, its date with dots.\n",
         "# H\n\n| Changed                    | 2026‐10‐31 | a table's row, its date with typographic dashes.\n",
         "# H\n\n- example:\n- ```json\n  {}\n  ```\n\nChanged 2026-10-31: after a fence in a list.\n",
         "# H\n\nSome (`a code\nspan`). Changed 2026-10-31: after a span wrapped, `N` rose.\n",
