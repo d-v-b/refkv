@@ -26,7 +26,7 @@ allow is found (a reader is what tells an array of objects from one whose type i
 those of no stored arrays failing once they have some; and `UNTYPED`, whose arrays have no stored
 type yet, a failure where an input has a type the rule does not allow, else an xfail where it
 lacks one the rule wants, and a failure where it keeps the rule with types, as a strict xfail
-is. An excused array, an array left out or
+is (with no reader, an array of objects counts as one the rule wants typed). An excused array, an array left out or
 an input of a format no longer pending fails until its entry is removed, so this test is the list
 of what is left."""
 
@@ -181,8 +181,9 @@ def endian(codecs: list) -> str | None:
 
 
 def v3_order(want: np.dtype, codecs: list) -> np.dtype | None:
-    """A Zarr v3 array's dtype `want` in its `bytes` codec's order; none for elements of a type with
-    a byte order that the codec does not say, which the format requires it to. Bytes have none."""
+    """A Zarr v3 array's dtype `want` in its `bytes` codec's order; none for elements of more than a
+    byte, but bytes, whose order the codec does not say (zarr-python assumes little-endian, or, for
+    a struct of single bytes, needs none; no fixture holds either)."""
     if want.itemsize == 1 or (want.kind in "SV" and want.names is None and want.subdtype is None):
         return want
     order = endian(codecs)
