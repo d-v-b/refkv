@@ -514,16 +514,16 @@
           <section id="lif-stored-arrays">
 <h1>LIF: stored arrays<a class="headerlink" href="#lif-stored-arrays" title="Link to this heading">¶</a></h1>
 <p>What the LIF parser describes as stored arrays (<a class="reference internal" href="../../spec/stored-array.html"><span class="std std-doc">stored-array.md</span></a>), part of <a class="reference internal" href="spec.html"><span class="std std-doc">the LIF profile</span></a>.</p>
-<p>Every image of a LIF, LOF or LIFEXT file
-(<a class="reference internal" href="spec.html#images"><span class="std std-ref">lif.md §2.3</span></a>) is a stored array, keyed by the element that
-holds the XML that declares it, a kind of element that may declare several arrays: <code class="docutils literal notranslate"><span class="pre">header/xml</span></code>,
-or, of a LOF, <code class="docutils literal notranslate"><span class="pre">description/xml</span></code>, with the image’s index among that XML’s images, in document
-order. The facts give the key: each image’s <code class="docutils literal notranslate"><span class="pre">declared_by</span></code> is that element’s id and the index, a
-pair. Below, a dimension’s <code class="docutils literal notranslate"><span class="pre">N</span></code> and <code class="docutils literal notranslate"><span class="pre">s</span></code> are its <code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code> and <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span></code> is the bytes
-of a sample, and <code class="docutils literal notranslate"><span class="pre">o</span></code> the channels’ <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> in ascending order
-(<a class="reference internal" href="spec.html#channels"><span class="std std-ref">lif.md §3.2</span></a>): the sample of channel <code class="docutils literal notranslate"><span class="pre">c</span></code> at the index <code class="docutils literal notranslate"><span class="pre">i</span></code> of
-each dimension lies <code class="docutils literal notranslate"><span class="pre">o_c</span> <span class="pre">+</span> <span class="pre">Σ</span> <span class="pre">i</span> <span class="pre">×</span> <span class="pre">s</span></code> bytes into the image’s bytes, which start with the data of its
-memory block.</p>
+<p>Every image of a LIF, LOF or LIFEXT file (<a class="reference internal" href="spec.html#images"><span class="std std-ref">lif.md §2.3</span></a>) that the plan accepts is
+a stored array, keyed by the element that holds the XML that declares it, a kind of element that may
+declare several arrays: <code class="docutils literal notranslate"><span class="pre">header/xml</span></code>, or, of a LOF, <code class="docutils literal notranslate"><span class="pre">description/xml</span></code>, with the array’s index among
+that XML’s, in document order. An image the plan rejects may have no stored array (<a class="reference internal" href="spec.html#the-description"><span class="std std-ref">the profile
+§9</span></a>), and is then not counted. The facts give the key: each image’s
+<code class="docutils literal notranslate"><span class="pre">declared_by</span></code> is that element’s id and the index, a pair, or null of an image with no stored array.
+Below, a dimension’s <code class="docutils literal notranslate"><span class="pre">N</span></code> and <code class="docutils literal notranslate"><span class="pre">s</span></code> are its <code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code> and <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span></code> is the bytes of a
+sample, and <code class="docutils literal notranslate"><span class="pre">o</span></code> the channels’ <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> in ascending order (<a class="reference internal" href="spec.html#channels"><span class="std std-ref">lif.md §3.2</span></a>):
+the sample of channel <code class="docutils literal notranslate"><span class="pre">c</span></code> at the index <code class="docutils literal notranslate"><span class="pre">i</span></code> of each dimension lies <code class="docutils literal notranslate"><span class="pre">o_c</span> <span class="pre">+</span> <span class="pre">Σ</span> <span class="pre">i</span> <span class="pre">×</span> <span class="pre">s</span></code> bytes into the
+image’s bytes, which start with the data of its memory block.</p>
 <ul class="simple">
 <li><p><strong>A LAS X project</strong> (<a class="reference internal" href="spec.html#las-x-documents"><span class="std std-ref">lif.md §8</span></a>) is a store whose
 LOFs’ IRs are grafted, each with its descriptions (<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>): an image is its LOF’s,
@@ -551,8 +551,8 @@ elements are the channels in ascending order of <code class="docutils literal no
 (liffile 2026.10.14 orders two dimensions of one <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> the other way; only dimensions of
 one element can be so in an image with a grid.)</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">e</span></code>: the channels’ <code class="docutils literal notranslate"><span class="pre">Resolution</span></code>, rounded up to 8, 16, 32 or 64
-(<a class="reference internal" href="spec.html#data-types"><span class="std std-ref">lif.md §3.1</span></a>). The parser refuses an image whose
-channels differ.</p></li>
+(<a class="reference internal" href="spec.html#data-types"><span class="std std-ref">lif.md §3.1</span></a>). Of an image whose channels differ, which the plan
+rejects, it is the first channel’s.</p></li>
 <li><p><strong>The grid.</strong> From the fastest axis on, the span of the axes so far is the bytes from their
 first sample to the end of their last: <code class="docutils literal notranslate"><span class="pre">e</span></code> before any, and with each axis the place of its last
 element more. An axis of more than one element packs when it steps by exactly the span of the
@@ -575,8 +575,9 @@ bytes overlaps it), or lie in an order that no order of the axes gives (channels
 apart, with a dimension’s steps between them). The profile presents such an image plane by
 plane all the same. And no grid for an image whose units’ rows alone would pass the file’s
 chunk map limit (<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>), which are not built. Either image has its <code class="docutils literal notranslate"><span class="pre">shape</span></code>, <code class="docutils literal notranslate"><span class="pre">axes</span></code>
-and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. What the parser refuses (bit-packed samples, channels of two types, channels
-neither planar nor interleaved, rows that overlap) has no IR.</p></li>
+and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. The plan, not the parser, rejects bit-packed samples, channels of two types,
+channels neither planar nor interleaved, and rows that overlap: such an image may have a stored
+array, read off its byte increments alone.</p></li>
 <li><p><strong>The grid</strong> is dense: LIF has no fill value.</p></li>
 </ul>
 </section>

@@ -572,6 +572,12 @@ frames that are not there (two files joined) decodes as the reader’s
 decoder has it. <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/mp3/spec.md §7</span></a>
 lists them.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the stream’s parameters (version, sample rate, channels, frames, bitrate), the info
+frame’s counts and LAME fields, and the ID3v1 tag’s fields. The format’s document says it in full
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">mp3 §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp3/docs/example.py">example.py</a> zarrifies a public file and plots it with matplotlib. Its
@@ -752,6 +758,7 @@ and on the public file of
 <li><a class="reference internal" href="#">MP3</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>
 <li><a class="reference internal" href="#in-the-browser">In the browser</a></li>

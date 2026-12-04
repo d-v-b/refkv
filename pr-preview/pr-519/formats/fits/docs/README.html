@@ -588,6 +588,13 @@ a field of its table’s rows, not an array of its own.
 <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/fits/spec.md §8</span></a>
 lists them.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps a row per HDU (its type, name, <code class="docutils literal notranslate"><span class="pre">BITPIX</span></code>, axes, offsets and any tile compression) and
+the primary header’s cards. Each HDU’s node keeps its own header’s cards, as keyword, value and
+comment (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">fits §5</span></a>, where a budget applies), an image’s scaling and
+unit, and a table’s columns.</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/fits/docs/example.py">example.py</a> zarrifies a public file and plots it with matplotlib. Its
@@ -763,6 +770,7 @@ those files and on the public files of
 <li><a class="reference internal" href="#">FITS</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>
 <li><a class="reference internal" href="#performance">Performance</a></li>

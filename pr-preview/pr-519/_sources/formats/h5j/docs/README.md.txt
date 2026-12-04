@@ -47,6 +47,12 @@ one monochrome video track in a contiguous dataset of bytes. The HEVC streams
 are lossy against the microscope's data: the arrays are the decoded stream,
 which is all any H5J reader gives.
 
+## Source metadata
+
+The root keeps the file's attributes and `/Channels`'s, and each channel with its path or the reason
+it is not presented; each channel's image keeps its dataset's attributes, where its MP4 file is, and
+its track's codec, profile, level, size and sync samples ([h5j §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a FlyLight brain stack from Janelia's S3

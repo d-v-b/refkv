@@ -560,6 +560,14 @@ not UTF-8, or <code class="docutils literal notranslate"><span class="pre">refkv
 backend cannot decode (on a <code class="docutils literal notranslate"><span class="pre">char</span></code> variable, a NaN on an integer variable).
 <a class="reference internal" href="../spec.html"><span class="std std-doc">formats/netcdf3/spec.md</span></a> gives each reason.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the format and version, the header’s record count and the one the arrays use, the
+record size, every dimension, each global attribute’s type and count, and the variables it does not
+present, with the reason. Each variable’s array keeps its position, type, <code class="docutils literal notranslate"><span class="pre">begin</span></code> and <code class="docutils literal notranslate"><span class="pre">vsize</span></code>,
+whether it is a record variable, and its attributes’ types
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">netcdf3 §6</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/docs/example.py">example.py</a> zarrifies xarray’s <code class="docutils literal notranslate"><span class="pre">air_temperature.nc</span></code> tutorial file
@@ -711,6 +719,7 @@ file with its count written out.</p>
 <li><a class="reference internal" href="#">netCDF3</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>

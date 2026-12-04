@@ -2076,7 +2076,7 @@ and <code class="docutils literal notranslate"><span class="pre">data</span></co
 <td><p>the first memory block of the ID its <code class="docutils literal notranslate"><span class="pre">MemoryBlockID</span></code> names (of a LOF, the file’s one block), an index into <code class="docutils literal notranslate"><span class="pre">blocks</span></code>; null when the file holds none</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">declared_by</span></code></p></td>
-<td><p>the key of its stored array (<a class="reference internal" href="../../spec/stored-array.html#keys"><span class="std std-ref">spec/stored-array.md §2.1</span></a>): the IR element of the XML that declares it, and its index among the images; null of an image that has none (below), which the plan rejects</p></td>
+<td><p>the key of its stored array (<a class="reference internal" href="../../spec/stored-array.html#keys"><span class="std std-ref">spec/stored-array.md §2.1</span></a>): the IR element of the XML that declares it, and its index among the arrays that XML declares, which is the image’s index where every image has one; null of an image that has none (below), which the plan rejects</p></td>
 </tr>
 </tbody>
 </table>
@@ -2119,8 +2119,10 @@ plan’s.</p>
 <p>What the parser still decides:</p>
 <ul class="simple">
 <li><p>The IR’s data of a memory block is the first image’s that names it, and that image’s stored
-array is made where its dimensions and channels are integers; the plan rejects an image whose are
-not, or which shares its block.</p></li>
+array is made where it has at least one dimension and one channel, and their <code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code>
+(at least 1), <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> and <code class="docutils literal notranslate"><span class="pre">Resolution</span></code> (1 to 64) are integers. Any other image has none, and
+the plan rejects it: one whose attributes are not so, one that names no memory block of the file,
+and one that shares its block with an earlier image.</p></li>
 </ul>
 </section>
 </section>

@@ -579,6 +579,12 @@ image’s whole XML description, the scan profile included) is read from the
 file itself.</p></li>
 </ul>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>As for <a class="reference internal" href="../../tiff/docs/README.html#source-metadata"><span class="std std-ref">TIFF</span></a>, the whole file is referenced, and the root
+keeps the byte order and BigTIFF flag; the channel names and colors the layout reads are also in
+<code class="docutils literal notranslate"><span class="pre">omero</span></code> (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">qptiff §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/qptiff/docs/example.py">example.py</a> zarrifies a public file and plots it with matplotlib. Its
@@ -699,8 +705,9 @@ the same pages; their structure is what the fixtures reproduce.</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../spec.html"><span class="std std-doc">formats/qptiff/spec.md</span></a>, which builds on
 <a class="reference internal" href="../../tiff/spec.html#part-2-the-profile"><span class="std std-ref">formats/tiff/spec.md</span></a></p></li>
-<li><p>Rust core (Python and the browser): <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/tiff/mod.rs">rust/refkv-core/src/formats/tiff/mod.rs</a> (its QPTIFF
-variant), <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/qptiff/project.rs">rust/refkv-core/src/formats/qptiff/project.rs</a>,
+<li><p>Rust core (Python and the browser): <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/tiff/mod.rs">rust/refkv-core/src/formats/tiff/mod.rs</a> (the TIFF
+parser, which QPTIFF refines),
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/qptiff/mod.rs">rust/refkv-core/src/formats/qptiff/mod.rs</a> (its refinement), <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/qptiff/project.rs">rust/refkv-core/src/formats/qptiff/project.rs</a>,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/qptiff/schema.json">rust/refkv-core/src/formats/qptiff/schema.json</a></p></li>
 <li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/qptiff/fixtures">formats/qptiff/fixtures/</a>, written by
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/qptiff/generators/write_fixtures.py">formats/qptiff/generators/write_fixtures.py</a></p></li>
@@ -766,6 +773,7 @@ variant), <a class="reference external" href="https://github.com/d-v-b/refkv/blo
 <li><a class="reference internal" href="#">Akoya QPTIFF</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>

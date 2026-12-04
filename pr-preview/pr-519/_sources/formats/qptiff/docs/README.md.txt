@@ -67,6 +67,12 @@ level, `0` the full resolution.
   image's whole XML description, the scan profile included) is read from the
   file itself.
 
+## Source metadata
+
+As for [TIFF](../../tiff/docs/README.md#source-metadata), the whole file is referenced, and the root
+keeps the byte order and BigTIFF flag; the channel names and colors the layout reads are also in
+`omero` ([qptiff §5](../spec.md#5-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public file and plots it with matplotlib. Its
@@ -196,8 +202,9 @@ the same pages; their structure is what the fixtures reproduce.
 
 - Convention and profile: [formats/qptiff/spec.md](../../../formats/qptiff/spec.md), which builds on
   [formats/tiff/spec.md](../../../formats/tiff/spec.md#part-2-the-profile)
-- Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (its QPTIFF
-  variant), [rust/refkv-core/src/formats/qptiff/project.rs](../../../rust/refkv-core/src/formats/qptiff/project.rs),
+- Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (the TIFF
+  parser, which QPTIFF refines),
+  [rust/refkv-core/src/formats/qptiff/mod.rs](../../../rust/refkv-core/src/formats/qptiff/mod.rs) (its refinement), [rust/refkv-core/src/formats/qptiff/project.rs](../../../rust/refkv-core/src/formats/qptiff/project.rs),
   [rust/refkv-core/src/formats/qptiff/schema.json](../../../rust/refkv-core/src/formats/qptiff/schema.json)
 - Fixtures: [formats/qptiff/fixtures/](../fixtures/), written by
   [formats/qptiff/generators/write_fixtures.py](../generators/write_fixtures.py)

@@ -564,6 +564,15 @@ which the store keeps, says which shard holds each.
 <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/safetensors/spec.md §7</span></a>
 lists what the layout does not express.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps the header’s length, its <code class="docutils literal notranslate"><span class="pre">__metadata__</span></code> members, and every tensor (its name, <code class="docutils literal notranslate"><span class="pre">dtype</span></code>,
+shape, <code class="docutils literal notranslate"><span class="pre">data_offsets</span></code> and any other member of its entry), with its path or the reason it is not
+presented. A store of shards is one group (<a class="reference internal" href="../spec.html#the-store-form"><span class="std std-ref">safetensors §9</span></a>): each
+presented shard’s group keeps that metadata, and the root keeps every shard’s key with its path or
+reason, each index’s agreement with the headers, and each configuration as written. The format’s
+document says it in full (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">safetensors §5</span></a>).</p>
+</section>
 <section id="reading-the-data-types">
 <h2>Reading the data types<a class="headerlink" href="#reading-the-data-types" title="Link to this heading">¶</a></h2>
 <p>zarr-python has no <code class="docutils literal notranslate"><span class="pre">bfloat16</span></code>, <code class="docutils literal notranslate"><span class="pre">float8</span></code>, <code class="docutils literal notranslate"><span class="pre">float6</span></code> or <code class="docutils literal notranslate"><span class="pre">float4</span></code> types and no <code class="docutils literal notranslate"><span class="pre">packbits</span></code> codec.
@@ -692,6 +701,7 @@ and the store form, <a class="reference external" href="https://github.com/d-v-b
 <li><a class="reference internal" href="#">safetensors</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#reading-the-data-types">Reading the data types</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#how-it-s-verified">How it’s verified</a></li>

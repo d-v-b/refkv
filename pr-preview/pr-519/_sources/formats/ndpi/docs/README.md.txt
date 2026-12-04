@@ -70,12 +70,17 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
   green and blue, each with the window 0 to 255. A single channel is labeled
   with the slide's fluorescence filter (`TxRed`), with its type's whole range
   as its window.
-- **Metadata:** the archive references the whole file at `refkv_source/file`,
-  so every IFD, tag, high word, strip and tile the layout does not present is
-  read from the file itself. The root holds a
-  fluorescence slide's filter, emission wavelength and exposure time
-  (`Fluorescence`, `Wavelength`, `ExposureTime`), and nothing for a
-  brightfield one of a single focal plane.
+
+## Source metadata
+
+The archive references the whole file at `refkv_source/file`, so every IFD, tag, high word, strip
+and tile the layout does not present is read from the file itself. The root holds a fluorescence
+slide's filter, emission wavelength and exposure time (`Fluorescence`, `Wavelength`,
+`ExposureTime`); when a level has several focal planes, the focal offsets of the planes kept
+(`FocalOffsets`); and each image of positive magnification that is in no level, with the reason
+(`LeftOut`; never the macro image or the slide map). With none of these, as for most brightfield
+slides, the root has no `refkv_zarrified.ndpi`. The format's document says it in full
+([ndpi §5](../spec.md#5-source-metadata)).
 
 ## Try it
 
@@ -232,8 +237,10 @@ them the 6.9 GB Hamamatsu-1.ndpi.
 
 - Profile: [formats/ndpi/spec.md](../../../formats/ndpi/spec.md#part-2-the-profile), which builds on
   [formats/tiff/spec.md](../../../formats/tiff/spec.md#part-2-the-profile)
-- Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (its NDPI
-  variant), [rust/refkv-core/src/formats/ndpi/mod.rs](../../../rust/refkv-core/src/formats/ndpi/mod.rs),
+- Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (the TIFF
+  parser, which NDPI refines), [rust/refkv-core/src/formats/ndpi/mod.rs](../../../rust/refkv-core/src/formats/ndpi/mod.rs),
+  [rust/refkv-core/src/formats/ndpi/plan.rs](../../../rust/refkv-core/src/formats/ndpi/plan.rs),
+  [rust/refkv-core/src/formats/ndpi/plan/grid.rs](../../../rust/refkv-core/src/formats/ndpi/plan/grid.rs),
   [rust/refkv-core/src/formats/ndpi/project.rs](../../../rust/refkv-core/src/formats/ndpi/project.rs)
 - Frozen reference (revision 25): [conformance/zarrify/reference/](../../../conformance/zarrify/reference/)
 - Fixtures: [formats/ndpi/fixtures/](../fixtures/)

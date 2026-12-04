@@ -1838,7 +1838,7 @@ length, the <code class="docutils literal notranslate"><span class="pre">L</span
 <ul class="simple">
 <li><p>its items have more than 1024 distinct paths <code class="docutils literal notranslate"><span class="pre">p</span></code> with a gathered value
 (not counting group lengths that are layout);</p></li>
-<li><p>or the size of its <code class="docutils literal notranslate"><span class="pre">Structures</span></code> is more than 65536 bytes;</p></li>
+<li><p>or the size of its <code class="docutils literal notranslate"><span class="pre">Structures</span></code>, as the output would hold them, is more than 65536 bytes;</p></li>
 <li><p>or the sum of its paths’ costs is more than <code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">×</span> <span class="pre">L</span></code>.</p></li>
 </ul>
 <p>So the gathered JSON stays bounded. (The file has the sequence’s items either
@@ -2528,7 +2528,10 @@ terms, for a projection to read with the IR and its stored arrays
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/description.json">dicom/description.json</a>. It holds none of an output’s decisions: the axes,
 shape, chunks and data type (<a class="reference internal" href="#the-image">§3</a>, <a class="reference internal" href="#output">§4</a>), the frames’ axis, the scales and
 units, the omero window, a whole-slide image’s arrangement and the root’s source metadata
-(<a class="reference internal" href="#source-metadata">§5</a>) are the projection’s.</p>
+(<a class="reference internal" href="#source-metadata">§5</a>) are the projection’s. So are two rejections, which the parser leaves to
+an output of the convention: an omero window (<a class="reference internal" href="#output">§4</a>) that is not finite
+(<a class="reference internal" href="../../spec/zarrify.html#arithmetic"><span class="std std-ref">§1.3</span></a>), and a chunk whose reference payload is past its limit
+(<a class="reference internal" href="#frames">§7.5</a>). An input that only these reject has an IR and a description.</p>
 <p>It is a JSON object with these members:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -2557,7 +2560,7 @@ units, the omero window, a whole-slide image’s arrangement and the root’s so
 <td><p>the top-level Pixel Data: <code class="docutils literal notranslate"><span class="pre">vr</span></code> (null in implicit VR), <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">length</span></code>, its value’s (4294967295 when undefined), <code class="docutils literal notranslate"><span class="pre">end</span></code>, where it ends, <code class="docutils literal notranslate"><span class="pre">encapsulated</span></code>, and its <code class="docutils literal notranslate"><span class="pre">structure</span></code> (below)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dicom_json</span></code></p></td>
-<td><p>the file in the DICOM JSON Model (PS3.18 §F.2), as <a class="reference internal" href="#the-root">§5.1</a> translates it: <code class="docutils literal notranslate"><span class="pre">preamble</span></code>, the preamble in base64 where it is not all zeros, else null; and <code class="docutils literal notranslate"><span class="pre">meta</span></code> and <code class="docutils literal notranslate"><span class="pre">dataset</span></code>, the File Meta Information’s and the dataset’s attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code>, as the root does (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>, <strong>Bulk data URIs</strong>)</p></td>
+<td><p>the file in the DICOM JSON Model (PS3.18 §F.2), as <a class="reference internal" href="#the-root">§5.1</a> translates it: <code class="docutils literal notranslate"><span class="pre">preamble</span></code>, the preamble in base64 where it is not all zeros, else null; and <code class="docutils literal notranslate"><span class="pre">meta</span></code> and <code class="docutils literal notranslate"><span class="pre">dataset</span></code>, the File Meta Information’s and the dataset’s attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code>, as a URI reference relative to the file itself, <code class="docutils literal notranslate"><span class="pre">?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>; the projection puts <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> before it (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>, <strong>Bulk data URIs</strong>). The size of a gathered sequence’s <code class="docutils literal notranslate"><span class="pre">Structures</span></code> (<strong>Bounds</strong>) counts each URI with it</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trailing</span></code></p></td>
 <td><p>the bytes after the last element that parses (<a class="reference internal" href="#the-root">§5.1</a>): <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; null for none</p></td>
@@ -2593,9 +2596,11 @@ description, through its plan of the image, and the root’s source metadata
 (<a class="reference internal" href="#the-root">§5.1</a>) from <code class="docutils literal notranslate"><span class="pre">dicom_json</span></code>, <code class="docutils literal notranslate"><span class="pre">pixel_data</span></code> and <code class="docutils literal notranslate"><span class="pre">trailing</span></code>: it leaves out the Per-Frame
 Functional Groups Sequence and the members that would make the root large, and adds the members
 that name the pixel data’s extra bytes and the trailing bytes, and those that say it has
-unreferenced bytes or fragments. The parser still makes one decision of the
+unreferenced bytes or fragments. The parser still makes two decisions of the
 output: the elements of the frames that its IR names
-(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/source-model.md#elements">formats/dicom/source-model.md</a>).</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/source-model.md#elements">formats/dicom/source-model.md</a>), and whether a sequence is gathered,
+whose bound counts the path an output puts before each URI (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>,
+<strong>Bounds</strong>).</p>
 </section>
 </section>
 <section id="the-store-form">

@@ -1572,9 +1572,10 @@ bytes long.</p></li>
 whose format writes paths on Windows says so, and its names then have each <code class="docutils literal notranslate"><span class="pre">\</span></code> replaced by
 <code class="docutils literal notranslate"><span class="pre">/</span></code>. So LIF’s <code class="docutils literal notranslate"><span class="pre">..%5Cseries010.lof</span></code> is <code class="docutils literal notranslate"><span class="pre">../series010.lof</span></code>. No other rewriting takes place, and
 case is kept (but see <strong>Case</strong>, below).</p></li>
-<li><p>It MUST NOT start with <code class="docutils literal notranslate"><span class="pre">/</span></code>, hold a <code class="docutils literal notranslate"><span class="pre">\</span></code> or a <code class="docutils literal notranslate"><span class="pre">:</span></code> (a Windows path, a drive, a URL’s scheme), or
-have an empty segment (the parts between <code class="docutils literal notranslate"><span class="pre">/</span></code>). So it can name no other host and no absolute
-path.</p></li>
+<li><p>It MUST NOT start with <code class="docutils literal notranslate"><span class="pre">/</span></code>, hold a <code class="docutils literal notranslate"><span class="pre">\</span></code>, a <code class="docutils literal notranslate"><span class="pre">:</span></code> (a Windows path, a drive, a URL’s scheme) or a
+NUL (which no local file’s name can hold, nor the bytes a <code class="docutils literal notranslate"><span class="pre">file:</span></code> URI’s path decodes to,
+<a class="reference internal" href="refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>), or have an empty segment (the parts between <code class="docutils literal notranslate"><span class="pre">/</span></code>).
+So it can name no other host and no absolute path, and no host is asked for a name with a NUL.</p></li>
 <li><p>It is relative to the directory of the file that holds it. Starting from that directory’s
 segments below the store URL (none, for the named file), a segment <code class="docutils literal notranslate"><span class="pre">.</span></code> is dropped, and any
 other is appended. A segment <code class="docutils literal notranslate"><span class="pre">..</span></code> removes the last one, and the name is rejected when none is

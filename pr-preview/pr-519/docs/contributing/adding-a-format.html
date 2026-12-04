@@ -624,7 +624,8 @@ what users see. The layout itself still comes from the bytes, not from the
 looser reader.</p></li>
 </ul>
 <p><strong>Expect writers to deviate from the standard.</strong> Decide whether to follow the
-de facto readers, and record the decision with a dated change note:</p>
+de facto readers, and record the decision: in a new document itself, and for a document that
+exists, with a dated change note:</p>
 <ul class="simple">
 <li><p>ISO 14496-12 makes a version 0 <code class="docutils literal notranslate"><span class="pre">ctts</span></code> offset unsigned. Apple writes −3003
 there, and QuickTime and ffmpeg read it as signed. Reading it unsigned
@@ -696,7 +697,9 @@ recording kept only its audio;</p></li>
 same;</p></li>
 <li><p>signed <code class="docutils literal notranslate"><span class="pre">ctts</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/pull/153">#153</a>).</p></li>
 </ul>
-<p>HDF5 lists unpresented objects with a reason instead of rejecting the file.</p>
+<p>HDF5 lists unpresented objects with a reason instead of rejecting the file.
+Before rejecting a variant as out of the plan’s scope, look for public files that have it. If the
+layout would hold them unchanged, widen the scope.</p>
 <p><strong>The signature.</strong> See <a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">zarrify §1.2</span></a>, “Choosing
 the profile”.</p>
 <ul class="simple">
@@ -707,9 +710,14 @@ tested only when no other matches, as for an HDF5 file after a user block.</p></
 it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
 one the same way, as Zarr v2 chooses OME-Zarr (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>).
 The profile is then a refinement of that profile’s container: the container’s module
-defines in <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code> the hooks its parser asks each refinement, by the trait <code class="docutils literal notranslate"><span class="pre">Refine</span></code>, and
+defines in <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code> the hooks it asks each refinement, by the trait <code class="docutils literal notranslate"><span class="pre">Refine</span></code>, and
 the refinement’s module implements it as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>. The core’s build script lists each
-container’s refinements from the registry, so the container’s parser names none of them.</p></li>
+container’s refinements from the registry, so the container’s module imports none of
+them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>. Where a refinement adds to
+the container’s convention, as OME-Zarr adds its layer to Zarr v2’s, those hooks are the
+container’s <code class="docutils literal notranslate"><span class="pre">layer.rs</span></code>, declared by its <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>, and the refinement’s <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>
+implements them as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>: the refinement’s <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code> keeps only what its parser
+needs.</p></li>
 <li><p>A new parent profile can change a child’s outputs: HDF5 had to revise IMS.</p></li>
 </ul>
 <p><strong>Chunks: the source’s own units.</strong> See
@@ -823,7 +831,8 @@ the registry of kind <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/mod.rs</span></code>, declaring a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Layout</span></code> that implements <code class="docutils literal notranslate"><span class="pre">layouts::Beside</span></code>: the
 group it writes under the root (<code class="docutils literal notranslate"><span class="pre">node</span></code>), the formats it is of (<code class="docutils literal notranslate"><span class="pre">of</span></code>), and <code class="docutils literal notranslate"><span class="pre">admit</span></code>, <code class="docutils literal notranslate"><span class="pre">reads</span></code> and
 <code class="docutils literal notranslate"><span class="pre">write_into</span></code>, which writes it into refkv’s convention’s hierarchy of the parse
-(<code class="docutils literal notranslate"><span class="pre">src/formats/mrc_dataset/mod.rs</span></code>). <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> registers it.</p>
+(<code class="docutils literal notranslate"><span class="pre">src/formats/mrc_dataset/mod.rs</span></code>). <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> registers it, and mounts the module as
+<code class="docutils literal notranslate"><span class="pre">crate::layouts::&lt;m&gt;</span></code>, since it is output code.</p>
 <p><strong>Virtual shards: consider them whenever units are small and many.</strong> See
 <a class="reference internal" href="../../spec/zarrify.html#virtual-shards"><span class="std std-ref">zarrify §2.1</span></a> and
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md#2-chunks-from-the-sources-own-units">TECHNIQUES §2</a>. A projection writes its
@@ -871,6 +880,9 @@ Each later change to the document is a new file,
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/changes/&lt;date&gt;-&lt;slug&gt;.md</span></code>, holding one paragraph: <code class="docutils literal notranslate"><span class="pre">Changed</span> <span class="pre">&lt;date&gt;:</span> <span class="pre">…</span></code>, or
 <code class="docutils literal notranslate"><span class="pre">Changed</span> <span class="pre">&lt;date&gt;,</span> <span class="pre">with</span> <span class="pre">no</span> <span class="pre">change</span> <span class="pre">to</span> <span class="pre">any</span> <span class="pre">output:</span> <span class="pre">…</span></code>. A file per change keeps two PRs on one
 document from editing one paragraph (<a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">zarrify, Profiles</span></a>).
+A new document has no change yet, so leave <code class="docutils literal notranslate"><span class="pre">changes/</span></code> out: git keeps no empty directory, and the
+checks and the documentation site accept the header line’s link to it (GitHub has no page for it
+until the first change).
 Version 0 until release. A draft names what it covers and links its plan.</p></li>
 <li><p><strong>Part 1, the convention:</strong></p>
 <ul>
@@ -882,7 +894,8 @@ writes from the registry (<code class="docutils literal notranslate"><span class
 <li><p>the source’s fields (a table of field, offset, type and meaning);</p></li>
 <li><p>data types;</p></li>
 <li><p>the arrays;</p></li>
-<li><p>source metadata;</p></li>
+<li><p>source metadata, in a section <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">&lt;n&gt;.</span> <span class="pre">Source</span> <span class="pre">metadata</span></code>, which <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> requires, since
+the documentation site links to it;</p></li>
 <li><p>an annotated example;</p></li>
 <li><p>“What the layout does not express” (informative). On MRC, writing this
 section surfaced cell angles, symmetry and per-section tilt records, and
@@ -895,6 +908,10 @@ led to a second layout, <code class="docutils literal notranslate"><span class="
 <li><p>reading (its rounds and window sizes);</p></li>
 <li><p>the checks, “in this order”, each with its message;</p></li>
 <li><p>chunks and the source table;</p></li>
+<li><p>the description, what the parser returns beside the IR, in a numbered section such as
+<code class="docutils literal notranslate"><span class="pre">###</span> <span class="pre">8.5</span> <span class="pre">The</span> <span class="pre">description</span></code>, which <code class="docutils literal notranslate"><span class="pre">python/tests/test_description_documented.py</span></code> requires. Its
+JSON Schema, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/description.json</span></code>, is optional; the one of a profile with a store run
+admits the member <code class="docutils literal notranslate"><span class="pre">ignored</span></code>;</p></li>
 <li><p>the summary line both implementations print.</p></li>
 </ul>
 </li>
@@ -936,14 +953,16 @@ what each holds).</p></li>
 home #459 gives a format’s files; every reader (the core’s <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>, the spec tools, the browser
 code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
 time (<code class="docutils literal notranslate"><span class="pre">python/tools/registry.py</span></code>).
-Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/pipeline/profile_classes.py</span></code> (and
-<code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
+Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/pipeline/profile_classes.py</span></code> and
+<code class="docutils literal notranslate"><span class="pre">tools/paths.json</span></code> (and <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
 and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>), and the documents’ generated tables
 (<code class="docutils literal notranslate"><span class="pre">tools/tables.py</span></code>): a codec added to the core’s list, <code class="docutils literal notranslate"><span class="pre">array::CODECS</span></code>, gets its row of
-<a class="reference internal" href="../../spec/stored-array.html#the-list"><span class="std std-ref">stored-array §3.2</span></a>, whose prose cells you then write.</p>
-<p>Commit them. The profile tables of <code class="docutils literal notranslate"><span class="pre">spec/zarrify.md</span></code>, <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code> and
-<code class="docutils literal notranslate"><span class="pre">docs/zarrify/README.md</span></code>, the stored arrays of every format and the index of
-descriptions are not committed: the documentation site renders them from the
+<a class="reference internal" href="../../spec/stored-array.html#the-list"><span class="std std-ref">stored-array §3.2</span></a>, whose prose cells you then write.
+Once the format has tests, it also adds their directory to the root <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s pyrefly
+search path.</p>
+<p>Commit what it wrote. The profile tables of <code class="docutils literal notranslate"><span class="pre">spec/zarrify.md</span></code>, <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code> and
+<code class="docutils literal notranslate"><span class="pre">docs/zarrify/README.md</span></code>, the list of each format’s source metadata, the stored arrays of every
+format and the index of descriptions are not committed: the documentation site renders them from the
 registry and your format’s own files when it is built (<code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">docs</span></code>,
 <code class="docutils literal notranslate"><span class="pre">tools/blocks.py</span></code>).</p>
 <p>This registry exists because adding a format used to touch about fifteen
@@ -963,11 +982,6 @@ registry. Add a directory <code class="docutils literal notranslate"><span class
 <li><p>a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Profile</span></code>, the format, implementing <code class="docutils literal notranslate"><span class="pre">formats::File</span></code> (<code class="docutils literal notranslate"><span class="pre">src/formats/mod.rs</span></code>), what
 refkv reads: the parser’s <code class="docutils literal notranslate"><span class="pre">Description</span></code> of the source, <code class="docutils literal notranslate"><span class="pre">detect</span></code> and <code class="docutils literal notranslate"><span class="pre">parser</span></code>, and optionally
 <code class="docutils literal notranslate"><span class="pre">whole</span></code>;</p></li>
-<li><p>a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Convention</span></code>, refkv’s convention of it, implementing <code class="docutils literal notranslate"><span class="pre">layouts::Convention</span></code>
-(<code class="docutils literal notranslate"><span class="pre">src/layouts/mod.rs</span></code>), what refkv writes: the same <code class="docutils literal notranslate"><span class="pre">Description</span></code>, refkv’s <code class="docutils literal notranslate"><span class="pre">Plan</span></code> of the
-source, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and <code class="docutils literal notranslate"><span class="pre">write</span></code> (from the IR, the description and the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>), and
-optionally <code class="docutils literal notranslate"><span class="pre">admit</span></code> (a source the convention refuses before the run is done), <code class="docutils literal notranslate"><span class="pre">reads</span></code> and
-<code class="docutils literal notranslate"><span class="pre">summary_counts</span></code>;</p></li>
 <li><p>a sans-IO parser with <code class="docutils literal notranslate"><span class="pre">new(size)</span></code>, <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">feed</span></code> and <code class="docutils literal notranslate"><span class="pre">finish</span></code>, which gives a
 <code class="docutils literal notranslate"><span class="pre">parsed::Parsed</span></code> (the IR, the description and the parser’s <code class="docutils literal notranslate"><span class="pre">ParseStats</span></code>);</p></li>
 </ul>
@@ -978,7 +992,16 @@ the plan and projection read, and whose JSON is what a host or a plugin sees
 projection read; a value the output only copies as source metadata may stay a
 <code class="docutils literal notranslate"><span class="pre">serde_json::Value</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">project.rs</span></code>, the projection to the Zarr layout (which <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> mounts as
-<code class="docutils literal notranslate"><span class="pre">crate::project::&lt;m&gt;</span></code>, beside the projections’ shared helpers in <code class="docutils literal notranslate"><span class="pre">src/project/</span></code>);</p></li>
+<code class="docutils literal notranslate"><span class="pre">crate::project::&lt;m&gt;</span></code>, beside the projections’ shared helpers in <code class="docutils literal notranslate"><span class="pre">src/project/</span></code>), with a
+<code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Convention</span></code>, refkv’s convention of the format, implementing <code class="docutils literal notranslate"><span class="pre">layouts::Convention</span></code>
+(<code class="docutils literal notranslate"><span class="pre">src/layouts/mod.rs</span></code>), what refkv writes: the same <code class="docutils literal notranslate"><span class="pre">Description</span></code>, refkv’s <code class="docutils literal notranslate"><span class="pre">Plan</span></code> of the
+source, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and <code class="docutils literal notranslate"><span class="pre">write</span></code> (from the IR, the description and the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>), and
+optionally <code class="docutils literal notranslate"><span class="pre">admit</span></code> (a source the convention refuses before the run is done), <code class="docutils literal notranslate"><span class="pre">reads</span></code> and
+<code class="docutils literal notranslate"><span class="pre">summary_counts</span></code>. The parser’s modules use none of it;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">plan.rs</span></code>, refkv’s plan of a source, where the format has one apart from <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>: its file
+is beside the parser’s, but <code class="docutils literal notranslate"><span class="pre">project.rs</span></code> declares it (<code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">mod</span> <span class="pre">plan;</span></code>), so that it is
+<code class="docutils literal notranslate"><span class="pre">crate::project::&lt;m&gt;::plan</span></code>, on the output side, and reaches the parser’s items by
+<code class="docutils literal notranslate"><span class="pre">crate::formats::&lt;m&gt;::</span></code>. <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code> does not declare it;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">stored.rs</span></code>, which builds the stored-array descriptions, their codec
 chains and the chunk map from what the parser reached. The parser’s <code class="docutils literal notranslate"><span class="pre">finish</span></code>
 passes them to <code class="docutils literal notranslate"><span class="pre">Ir::describe</span></code> once its IR is finished
@@ -986,10 +1009,24 @@ passes them to <code class="docutils literal notranslate"><span class="pre">Ir::
 is a small model;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">schema.json</span></code>, the source model’s JSON Schema, and its prose in
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/source-model.md</span></code> (the format’s document, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/spec.md</span></code>, has no
-section on the IR);
-And beside the directory, <code class="docutils literal notranslate"><span class="pre">tests/&lt;m&gt;.rs</span></code>, which includes the reject tests that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates
-from the reject table (<a class="reference internal" href="#fixtures-tests-and-verification">§6</a>).</p></li>
+section on the IR).</p></li>
 </ul>
+<p>One file of the format’s own goes outside its homes: <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/tests/&lt;m&gt;.rs</span></code>, which includes
+the reject tests that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates from the reject table
+(<a class="reference internal" href="#fixtures-tests-and-verification">§6</a>). Some formats have a second, the module of the Python
+bindings that gives their class (what <code class="docutils literal notranslate"><span class="pre">Run.view()</span></code> or <code class="docutils literal notranslate"><span class="pre">StoreRun.view()</span></code> gives),
+<code class="docutils literal notranslate"><span class="pre">rust/refkv-python/src/formats/&lt;m&gt;.rs</span></code>, which is optional.</p>
+<p><strong>A model of a whole parser.</strong> MRC’s (<code class="docutils literal notranslate"><span class="pre">src/formats/mrc/</span></code>) is small: it reads a file in one round (a
+gzipped one takes more). <code class="docutils literal notranslate"><span class="pre">crate::parser!(Mrc,</span> <span class="pre">Description)</span></code> implements <code class="docutils literal notranslate"><span class="pre">crate::Parser</span></code> by the type’s
+own <code class="docutils literal notranslate"><span class="pre">new</span></code>, <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">feed</span></code> and <code class="docutils literal notranslate"><span class="pre">finish</span></code>. A plain file’s <code class="docutils literal notranslate"><span class="pre">step</span></code> returns a <code class="docutils literal notranslate"><span class="pre">Step::Read</span></code> of <code class="docutils literal notranslate"><span class="pre">(offset,</span> <span class="pre">length)</span></code> ranges, or <code class="docutils literal notranslate"><span class="pre">Step::Done</span></code>. <code class="docutils literal notranslate"><span class="pre">feed</span></code> hands their bytes to a <code class="docutils literal notranslate"><span class="pre">Fed</span></code> (<code class="docutils literal notranslate"><span class="pre">src/infra/fed.rs</span></code>), whose
+<code class="docutils literal notranslate"><span class="pre">get</span></code> and <code class="docutils literal notranslate"><span class="pre">from</span></code> give them back. <code class="docutils literal notranslate"><span class="pre">Fed::default()</span></code> keeps the ranges apart; <code class="docutils literal notranslate"><span class="pre">Fed::new</span></code> takes an
+<code class="docutils literal notranslate"><span class="pre">Overlap</span></code>, what a feed does to the bytes held where it meets them, such as <code class="docutils literal notranslate"><span class="pre">Overlap::MergeKeep</span></code> for
+a header read in growing windows. A parser of several rounds can ask through <code class="docutils literal notranslate"><span class="pre">sans::Asked</span></code>
+(<code class="docutils literal notranslate"><span class="pre">src/parse/sans.rs</span></code>), as safetensors’s does: <code class="docutils literal notranslate"><span class="pre">ask</span></code> drops a round’s empty and repeated ranges, sorts
+the rest and counts them, and <code class="docutils literal notranslate"><span class="pre">stats</span></code> gives the counts, for which a parser without any passes
+<code class="docutils literal notranslate"><span class="pre">Default::default()</span></code>. <code class="docutils literal notranslate"><span class="pre">Form::whole(geometry,</span> <span class="pre">codec)</span></code> (<code class="docutils literal notranslate"><span class="pre">src/ir/form.rs</span></code>) is the form of a <code class="docutils literal notranslate"><span class="pre">data</span></code>
+element whose bytes are read whole. <code class="docutils literal notranslate"><span class="pre">sans::finish(done,</span> <span class="pre">ir,</span> <span class="pre">description,</span> <span class="pre">stats)</span></code> sorts and checks
+the IR and gives the <code class="docutils literal notranslate"><span class="pre">Parsed</span></code> that <code class="docutils literal notranslate"><span class="pre">finish</span></code> returns, once it has described the stored arrays.</p>
 <p><strong>Never panic.</strong> The wasm build must reject malformed input, not abort.
 Panics on fixed-offset slices and short records were fixed after review or
 after merge in DICOM, NDPI, NIfTI and MP4
@@ -1048,7 +1085,7 @@ only <code class="docutils literal notranslate"><span class="pre">refkv.zarr</sp
 <p>A file read as a store run (<a class="reference internal" href="../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">zarrify §1.8</span></a>, as NRRD’s detached
 headers, VSI’s tiles and GRIB’s index files are) follows
 <a class="reference internal" href="../../spec/zarrify.html#sources-beside-the-input"><span class="std std-ref">zarrify §1.9</span></a>, and its document gives that
-section’s sibling table. <code class="docutils literal notranslate"><span class="pre">refkv_core::run::beside::written_key</span></code> turns a written name into a key. A
+section’s sibling table. <code class="docutils literal notranslate"><span class="pre">refkv_core::parse::beside::written_key</span></code> turns a written name into a key. A
 profile whose file may name no sibling reads it <strong>on demand</strong>: its file parser returns
 <code class="docutils literal notranslate"><span class="pre">Step::Beside</span></code> on finding one, each host then starts over with a store run of the format, and a
 file that names none keeps its file run’s output.</p>
@@ -1060,18 +1097,20 @@ rejection names it and <code class="docutils literal notranslate"><span class="p
 The documentation site lists it in the table of <a class="reference internal" href="../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">zarrify §1.8</span></a>. Then
 add to <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/mod.rs</span></code>, which the <code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates names, a
 <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Store</span></code>, the format, implementing <code class="docutils literal notranslate"><span class="pre">formats::Store</span></code> (its <code class="docutils literal notranslate"><span class="pre">Description</span></code> and
-<code class="docutils literal notranslate"><span class="pre">parser(ir,</span> <span class="pre">objects,</span> <span class="pre">keys,</span> <span class="pre">chunking)</span></code>), and a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">StoreConvention</span></code>, refkv’s convention of
-it, implementing <code class="docutils literal notranslate"><span class="pre">layouts::Convention</span></code> (its <code class="docutils literal notranslate"><span class="pre">Description</span></code> and <code class="docutils literal notranslate"><span class="pre">Plan</span></code>, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and
+<code class="docutils literal notranslate"><span class="pre">parser(ir,</span> <span class="pre">objects,</span> <span class="pre">keys)</span></code>), and to <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/project.rs</span></code> a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">StoreConvention</span></code>,
+refkv’s convention of it, implementing <code class="docutils literal notranslate"><span class="pre">layouts::Convention</span></code> (its <code class="docutils literal notranslate"><span class="pre">Description</span></code> and <code class="docutils literal notranslate"><span class="pre">Plan</span></code>, <code class="docutils literal notranslate"><span class="pre">plan</span></code> and
 <code class="docutils literal notranslate"><span class="pre">write(ir,</span> <span class="pre">description,</span> <span class="pre">url,</span> <span class="pre">copied,</span> <span class="pre">chunking)</span></code>), as a file profile’s <code class="docutils literal notranslate"><span class="pre">Convention</span></code> does.</p>
-<p><code class="docutils literal notranslate"><span class="pre">chunking</span></code> is the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>, how refkv’s convention cuts the source: a parser or
-projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
-<code class="docutils literal notranslate"><span class="pre">copy_threshold</span></code> rather than a constant, as <code class="docutils literal notranslate"><span class="pre">layouts::Convention::{write,</span> <span class="pre">reads}</span></code> do with theirs. A
-store parser is told the keys the listing ignored (<code class="docutils literal notranslate"><span class="pre">StoreParser::ignored</span></code>), which its description
-carries for a projection that reads them and for the hosts; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> records them whatever
-the description carries.</p>
-<p>A parser that reads bytes for the projection apart from what it describes (edge chunks it copies,
-windows it samples) gives them through <code class="docutils literal notranslate"><span class="pre">StoreParser::copied</span></code>, by their offset and length, and its
-own counts through <code class="docutils literal notranslate"><span class="pre">StoreParser::counts</span></code>, which the summary holds; neither goes in the description.</p>
+<p><code class="docutils literal notranslate"><span class="pre">chunking</span></code> is the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>, how refkv’s convention cuts the source: a projection
+that cuts contiguous values, and so chooses the edge chunks to copy, uses its <code class="docutils literal notranslate"><span class="pre">copy_threshold</span></code>
+rather than a constant, as <code class="docutils literal notranslate"><span class="pre">layouts::Convention::{write,</span> <span class="pre">reads}</span></code> do with theirs. A parser is not
+given it. A store parser is told the keys the listing ignored
+(<code class="docutils literal notranslate"><span class="pre">StoreParser::ignored</span></code>), which its description carries for a projection that reads them and for the
+hosts; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> records them whatever the description carries.</p>
+<p>A parser reads only what its IR and description need. The bytes a projection needs beyond them
+(edge chunks it copies, windows it samples) are the ranges <code class="docutils literal notranslate"><span class="pre">layouts::Convention::reads</span></code> gives, in a
+store by virtual offset: the run reads them in one batch once the parser is done and gives them to
+<code class="docutils literal notranslate"><span class="pre">write</span></code> by those offsets and lengths. A parser’s own counts are its <code class="docutils literal notranslate"><span class="pre">StoreParser::counts</span></code>, which the
+summary holds; they don’t go in the description.</p>
 <p>A store run’s parser returns the profile’s description of the input beside the IR (its
 document’s section “The description”), which the projection reads and the hosts get
 (<code class="docutils literal notranslate"><span class="pre">StoreRun.description()</span></code>).</p>
@@ -1166,17 +1205,17 @@ fork lacks has no view there until the fork has it.</p>
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>). Its registry entry has <code class="docutils literal notranslate"><span class="pre">kind</span></code>
 <code class="docutils literal notranslate"><span class="pre">store</span></code>, or <code class="docutils literal notranslate"><span class="pre">both</span></code> when it has a file form too, and the generated classes follow:
 <code class="docutils literal notranslate"><span class="pre">&lt;Name&gt;Store</span></code>, and for <code class="docutils literal notranslate"><span class="pre">both</span></code> <code class="docutils literal notranslate"><span class="pre">&lt;Name&gt;Source</span></code> as well.</p>
-<p>In the core, and in place of
-<a class="reference internal" href="#the-rust-core">§5.2</a>’s <code class="docutils literal notranslate"><span class="pre">formats::File</span></code>, add:</p>
+<p>In the core, and for kind <code class="docutils literal notranslate"><span class="pre">store</span></code> in place of
+<a class="reference internal" href="#the-rust-core">§5.2</a>’s <code class="docutils literal notranslate"><span class="pre">formats::File</span></code> and its <code class="docutils literal notranslate"><span class="pre">Convention</span></code>, add:</p>
 <ul class="simple">
-<li><p>a type implementing <code class="docutils literal notranslate"><span class="pre">StoreParser</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/run/store.rs</span></code>: <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">feed</span></code>,
+<li><p>a type implementing <code class="docutils literal notranslate"><span class="pre">StoreParser</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/parse/store.rs</span></code>: <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">feed</span></code>,
 <code class="docutils literal notranslate"><span class="pre">finish</span></code>), built from the IR and the listing’s objects and keys;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;listed&quot;,</span> <span class="pre">&quot;root_keys&quot;:</span> <span class="pre">…}</span></code> as the entry’s <code class="docutils literal notranslate"><span class="pre">store_run</span></code>, which adds it to the
-<code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates, and <code class="docutils literal notranslate"><span class="pre">Store</span></code> and <code class="docutils literal notranslate"><span class="pre">StoreConvention</span></code> in <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/mod.rs</span></code>
+<code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates, and <code class="docutils literal notranslate"><span class="pre">Store</span></code> in <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/mod.rs</span></code>
 (<a class="reference internal" href="#the-hosts">§5.3</a>). <code class="docutils literal notranslate"><span class="pre">root_keys</span></code> says which stores are its: its <code class="docutils literal notranslate"><span class="pre">precedence</span></code> among the
 store profiles’ (lower first), and <code class="docutils literal notranslate"><span class="pre">names</span></code>, keys at the root any one of which chooses it, or
 <code class="docutils literal notranslate"><span class="pre">suffix</span></code>, which a key at any depth that ends in it chooses it by;</p></li>
-<li><p>the projection in <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/project.rs</span></code>, which <code class="docutils literal notranslate"><span class="pre">StoreConvention::write</span></code> calls.</p></li>
+<li><p>the projection in <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/project.rs</span></code>, with the <code class="docutils literal notranslate"><span class="pre">StoreConvention</span></code> whose <code class="docutils literal notranslate"><span class="pre">write</span></code> calls it.</p></li>
 </ul>
 <p>Decide what each object is in the IR
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>): <strong>held</strong>, with its bytes in the IR,
@@ -1276,11 +1315,11 @@ a fixture or two of the profile, each with the module its arrays need to decode,
 </section>
 <section id="verification-against-an-independent-reader">
 <h3>Verification against an independent reader<a class="headerlink" href="#verification-against-an-independent-reader" title="Link to this heading">¶</a></h3>
-<p>Every profile compares its output with the format’s own library, value for
-value: a test in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/</span></code> zarrifies each accepted fixture, reads the output back
-through zarr-python, and compares it with the reader, in <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code> (and so in CI). The browser
-code is held to the same output by <code class="docutils literal notranslate"><span class="pre">compare.py</span></code>, which CI’s <code class="docutils literal notranslate"><span class="pre">fixture-compare</span></code> job runs on every
-fixture. The readers so far:</p>
+<p>Every profile compares its output with an independent reader, the format’s own library where it has
+one, value for value: a test in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/</span></code> zarrifies each accepted fixture, reads the
+output back through zarr-python, and compares it with the reader, in <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code> (and so in CI). The
+browser code is held to the same output by <code class="docutils literal notranslate"><span class="pre">compare.py</span></code>, which CI’s <code class="docutils literal notranslate"><span class="pre">fixture-compare</span></code> job runs on
+every fixture. The table gives examples, and is not extended:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1349,7 +1388,8 @@ fixture. The readers so far:</p>
 </tbody>
 </table>
 </div>
-<p>Add the reader to the root <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s <code class="docutils literal notranslate"><span class="pre">dev</span></code> group, then run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code>.</p>
+<p>If such a reader is already in the root <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s <code class="docutils literal notranslate"><span class="pre">dev</span></code> group and is exact, use it.
+Otherwise add one there, then run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code>.</p>
 <ul class="simple">
 <li><p><strong>Test with the real consumer too.</strong> Pixel equality was not enough for NWB:
 pynwb’s <code class="docutils literal notranslate"><span class="pre">NWBZarrIO</span></code> failed on a NaN attribute that the arrays never showed
@@ -1378,7 +1418,7 @@ after.</p></li>
 <code class="docutils literal notranslate"><span class="pre">url|name|no-ref|ends-sha256=…</span></code> line each.</p>
 <ul class="simple">
 <li><p>Record the fingerprints with
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">tools/corpus_hash.py</span> <span class="pre">record</span></code>. 31 inputs added
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">tools/corpus_hash.py</span> <span class="pre">record</span> <span class="pre">--format</span> <span class="pre">&lt;p&gt;</span></code>. 31 inputs added
 with seven profiles had none, and the nightly’s fingerprint check failed on
 every run until <a class="reference external" href="https://github.com/d-v-b/refkv/pull/138">#138</a>.</p></li>
 <li><p>Pin URLs to a commit or version.</p></li>
@@ -1402,6 +1442,7 @@ rather than copying them.</p></li>
 <ul class="simple">
 <li><p>who it is for;</p></li>
 <li><p>what you get;</p></li>
+<li><p>source metadata: in short, what the hierarchy keeps of it, under the heading <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Source</span> <span class="pre">metadata</span></code>;</p></li>
 <li><p>try it;</p></li>
 <li><p>viewing;</p></li>
 <li><p>supported and not supported;</p></li>
@@ -1410,12 +1451,13 @@ rather than copying them.</p></li>
 </ul>
 <p>Add <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/docs/example.py</span></code>, a self-contained script (PEP 723) that the
 nightly runs; <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">examples</span></code> runs them locally.</p>
-<p>Two hand-written rows are easy to forget, since nothing checks them:</p>
-<ul class="simple">
-<li><p>the format’s bullet on source metadata in
-<a class="reference internal" href="../zarrify/README.html"><span class="std std-doc">docs/zarrify/README.md</span></a>;</p></li>
-<li><p>its row in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md">design/TECHNIQUES.md</a>.</p></li>
-</ul>
+<p>A plain file profile needs no row in a list of the documentation; a store input
+(<a class="reference internal" href="#a-store-input">§5.6</a>) and a codec new to the core’s list, <code class="docutils literal notranslate"><span class="pre">array::CODECS</span></code>
+(<a class="reference internal" href="#the-registry">§5.1</a>), do. The documentation site renders the formats of
+<a class="reference internal" href="../zarrify/README.html"><span class="std std-doc">docs/zarrify/README.md</span></a>, and where each one’s source metadata is, from the
+format’s own files. The table of
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md#7-proposal-the-conventions-source-metadata">TECHNIQUES §7</a> is not
+extended, and the formats its other tables name are examples.</p>
 <p>A demo example is <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/demo.html</span></code>, with a <code class="docutils literal notranslate"><span class="pre">&lt;!--</span> <span class="pre">credit:</span> <span class="pre">…</span> <span class="pre">--&gt;</span></code>
 line. Check these first:</p>
 <ul class="simple">
@@ -1484,6 +1526,20 @@ should need neither.</p>
 (<code class="docutils literal notranslate"><span class="pre">tools/digest.py</span></code>). A new format’s inputs have no records yet: <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-update</span></code> writes its
 manifest, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/manifest.jsonl</span></code>, which the PR commits. For a format that has
 one, the PR names each output it changes.</p>
+<p>While you work, some of these can run on your format alone:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-check</span> <span class="pre">--format</span> <span class="pre">&lt;p&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-update</span> <span class="pre">--format</span> <span class="pre">&lt;p&gt;</span></code> read and write only the
+manifests of your format’s fixture directories. They leave out another format’s fixtures that your
+parser reads, so run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-check</span></code> whole before the PR.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">tools/corpus_hash.py</span> <span class="pre">record</span> <span class="pre">--format</span> <span class="pre">&lt;p&gt;</span></code> fingerprints only your format’s corpus.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span> <span class="pre">formats/&lt;p&gt;/tests</span></code> passes its arguments to pytest.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">cli-identical</span> <span class="pre">--only</span> <span class="pre">&lt;p&gt;</span></code> converts only the inputs whose name contains <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cargo</span> <span class="pre">test</span> <span class="pre">--release</span> <span class="pre">--features</span> <span class="pre">zarrs,arrow</span> <span class="pre">--manifest-path</span> <span class="pre">rust/refkv-core/Cargo.toml</span> <span class="pre">--test</span> <span class="pre">&lt;m&gt;</span></code>
+runs <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/tests/&lt;m&gt;.rs</span></code>; <code class="docutils literal notranslate"><span class="pre">--lib</span> <span class="pre">formats::&lt;m&gt;::</span></code> in place of <code class="docutils literal notranslate"><span class="pre">--test</span> <span class="pre">&lt;m&gt;</span></code> runs the unit
+tests of the parser’s modules in <code class="docutils literal notranslate"><span class="pre">src/formats/&lt;m&gt;/</span></code>, and <code class="docutils literal notranslate"><span class="pre">--lib</span> <span class="pre">project::&lt;m&gt;::</span></code> those of
+<code class="docutils literal notranslate"><span class="pre">project.rs</span></code> and the plan.</p></li>
+</ul>
+<p>A PR runs CI’s light tier alone, which the header of <code class="docutils literal notranslate"><span class="pre">.github/workflows/ci.yml</span></code> lists.</p>
 <p>Stale builds gave agents false results more than once:</p>
 <ul class="simple">
 <li><p>The core embeds the registry at compile time, so rebuild after editing a registry

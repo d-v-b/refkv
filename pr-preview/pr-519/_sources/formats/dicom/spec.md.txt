@@ -685,7 +685,7 @@ instead its bytes, as a sequence that breaks a rule is (below: `SQ`, or
 length, the `L` bytes above), when:
 - its items have more than 1024 distinct paths `p` with a gathered value
   (not counting group lengths that are layout);
-- or the size of its `Structures` is more than 65536 bytes;
+- or the size of its `Structures`, as the output would hold them, is more than 65536 bytes;
 - or the sum of its paths' costs is more than `16 × L`.
 
 So the gathered JSON stays bounded. (The file has the sequence's items either
@@ -1310,7 +1310,10 @@ terms, for a projection to read with the IR and its stored arrays
 [dicom/description.json](description.json). It holds none of an output's decisions: the axes,
 shape, chunks and data type ([§3](#3-the-image), [§4](#4-output)), the frames' axis, the scales and
 units, the omero window, a whole-slide image's arrangement and the root's source metadata
-([§5](#5-source-metadata)) are the projection's.
+([§5](#5-source-metadata)) are the projection's. So are two rejections, which the parser leaves to
+an output of the convention: an omero window ([§4](#4-output)) that is not finite
+([§1.3](../../spec/zarrify.md#13-arithmetic)), and a chunk whose reference payload is past its limit
+([§7.5](#75-frames)). An input that only these reject has an IR and a description.
 
 It is a JSON object with these members:
 
@@ -1322,7 +1325,7 @@ It is a JSON object with these members:
 | `attributes` | the attributes the profile reads of the image ([§2.2](#22-attributes)), each null when the dataset lacks it (below) |
 | `palette` | a `PALETTE COLOR` image's lookup tables ([§4.1](#41-the-palette)), else null (a segmented palette's included): `entries`, the descriptor's count (65536 for 0); `first_mapped`; `bits`; `cell`, an entry's bytes; and `tables`, where the red, green and blue tables' values start in the file |
 | `pixel_data` | the top-level Pixel Data: `vr` (null in implicit VR), `offset` and `length`, its value's (4294967295 when undefined), `end`, where it ends, `encapsulated`, and its `structure` (below) |
-| `dicom_json` | the file in the DICOM JSON Model (PS3.18 §F.2), as [§5.1](#51-the-root) translates it: `preamble`, the preamble in base64 where it is not all zeros, else null; and `meta` and `dataset`, the File Meta Information's and the dataset's attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in `BulkDataURI`, as the root does ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
+| `dicom_json` | the file in the DICOM JSON Model (PS3.18 §F.2), as [§5.1](#51-the-root) translates it: `preamble`, the preamble in base64 where it is not all zeros, else null; and `meta` and `dataset`, the File Meta Information's and the dataset's attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in `BulkDataURI`, as a URI reference relative to the file itself, `?offset=<o>&length=<n>`; the projection puts `refkv_source/file` before it ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**). The size of a gathered sequence's `Structures` (**Bounds**) counts each URI with it |
 | `trailing` | the bytes after the last element that parses ([§5.1](#51-the-root)): `offset` and `bytes`; null for none |
 | `elements` | the ids of its IR elements ([formats/dicom/source-model.md](source-model.md#elements)) that key its stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
 
@@ -1353,9 +1356,11 @@ description, through its plan of the image, and the root's source metadata
 ([§5.1](#51-the-root)) from `dicom_json`, `pixel_data` and `trailing`: it leaves out the Per-Frame
 Functional Groups Sequence and the members that would make the root large, and adds the members
 that name the pixel data's extra bytes and the trailing bytes, and those that say it has
-unreferenced bytes or fragments. The parser still makes one decision of the
+unreferenced bytes or fragments. The parser still makes two decisions of the
 output: the elements of the frames that its IR names
-([formats/dicom/source-model.md](source-model.md#elements)).
+([formats/dicom/source-model.md](source-model.md#elements)), and whether a sequence is gathered,
+whose bound counts the path an output puts before each URI ([§5.2](#52-the-datasets-as-json),
+**Bounds**).
 
 ## 9. The store form
 

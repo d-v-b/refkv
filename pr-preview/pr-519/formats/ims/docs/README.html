@@ -550,12 +550,14 @@ default).</p></li>
 timestamps.</p></li>
 <li><p><strong>Name and omero:</strong> the image name, and each channel’s name, color and
 contrast range.</p></li>
-<li><p><strong>Metadata:</strong> the rest of the HDF5 file (every group’s attributes, which
-hold the extents, units, channels, acquisition settings and time points;
-the histograms; the thumbnail; <code class="docutils literal notranslate"><span class="pre">DataSetTimes</span></code>; the <code class="docutils literal notranslate"><span class="pre">Scene</span></code> objects), read
-from the file itself, which the archive references whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
-(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">formats/ims/spec.md §5</span></a>).</p></li>
 </ul>
+</section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The root keeps none of its own. The rest of the HDF5 file (every group’s attributes, which hold the
+extents, units, channels, acquisition settings and time points; the histograms; the thumbnail;
+<code class="docutils literal notranslate"><span class="pre">DataSetTimes</span></code>; the <code class="docutils literal notranslate"><span class="pre">Scene</span></code> objects) is read from the file itself, which the archive references whole
+at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">ims §5</span></a>).</p>
 </section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
@@ -745,6 +747,7 @@ which must be rejected (a scene file).</p>
 <li><a class="reference internal" href="#">Imaris IMS</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>

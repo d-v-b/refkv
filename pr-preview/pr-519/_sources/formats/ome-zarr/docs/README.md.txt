@@ -8,7 +8,7 @@ OME-Zarr 0.4 data to OME-Zarr 0.5.
 ## Who this is for
 
 Most published OME-Zarr is version 0.4 on Zarr v2: the IDR's OME-NGFF
-samples on EMBL-EBI's Embassy S3, BioImage Archive submissions, and the
+samples on EMBL-EBI's S3, BioImage Archive submissions, and the
 output of bioformats2raw and omero-zarr. OME-Zarr 0.5 moved to Zarr v3, and
 newer tools and viewers increasingly expect it. Migrating means rewriting
 every chunk's metadata path and, in practice, copying the data; for a public
@@ -42,6 +42,14 @@ arrays, chunks and codecs, with the `v2` chunk key encoding), with:
 - **OME-XML:** `OME/METADATA.ome.xml` of a bioformats2raw collection is kept,
   referenced in place.
 
+## Source metadata
+
+Each node keeps its own attributes (an OME group's only those that its `ome` does not give back) and
+the layout members its `zarr.json` does not reproduce, as `{"attributes": ..., "metadata": ...}`
+(with `"unversioned"` for an OME-Zarr group). The node documents the profile reads, and every other
+object that no chunk accounts for, are referenced whole under `refkv_source/objects/`. The format's
+document says it in full ([ome-zarr §8](../spec.md#8-source-metadata)).
+
 ## Try it
 
 [example.py](example.py) zarrifies a public store and plots it with matplotlib. Its
@@ -56,7 +64,7 @@ An IDR image with a label image (idr0062, 1475 objects; CC BY 4.0), from
 Note the trailing `/`:
 
 ```bash
-uv run refkv zarrify https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/ 6001240.vzip
+uv run refkv zarrify https://livingobjects.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/ 6001240.vzip
 ```
 
 ```
@@ -146,7 +154,7 @@ not migrated: the Zarr v2 profile keeps its attributes, unchanged, under
 ## Performance
 
 - **Listing:** S3 returns 1000 keys per request, sequentially. The IDR's
-  Embassy S3 is path-style (bucket `idr`).
+  S3 is path-style (bucket `idr`).
 - **The archive grows with the number of chunks:** one `url` source and one
   entry per chunk, about 140 bytes each here.
 - **Plates have many documents.** Every row, well and field is a group with
@@ -175,8 +183,9 @@ with the Python command only).
 - Profile: [formats/ome-zarr/spec.md](../../../formats/ome-zarr/spec.md#part-2-the-profile), which
   builds on [formats/zarr2/spec.md](../../../formats/zarr2/spec.md#part-2-the-profile)
 - Rust core: the Zarr v2 store format ([rust/refkv-core/src/formats/zarr2/mod.rs](../../../rust/refkv-core/src/formats/zarr2/mod.rs),
-  [formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs)) and its OME layer,
-  [rust/refkv-core/src/formats/ome_zarr/mod.rs](../../../rust/refkv-core/src/formats/ome_zarr/mod.rs), whose checks are the roles of
+  [rust/refkv-core/src/formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs)), OME-Zarr's test of a store
+  ([rust/refkv-core/src/formats/ome_zarr/mod.rs](../../../rust/refkv-core/src/formats/ome_zarr/mod.rs)) and its OME layer,
+  [rust/refkv-core/src/formats/ome_zarr/project.rs](../../../rust/refkv-core/src/formats/ome_zarr/project.rs), whose checks are the roles of
   [rust/refkv-core/src/formats/ome_zarr/schema.json](../../../rust/refkv-core/src/formats/ome_zarr/schema.json)
 - Python host: [python/src/refkv/host/runs.py](../../../python/src/refkv/host/runs.py); browser host:
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)

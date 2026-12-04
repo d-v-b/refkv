@@ -1380,7 +1380,7 @@ bytes read hold no blank line after the magic and do not reach the file’s end,
 again as are held (each read doubling them), up to 2^24 bytes in all. A detached header’s file,
 which <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> references whole, is read whole: by its first
 read when it is at most 65536 bytes, by the reads of its header when they reach its end, else in
-one request in the run’s last batch. The header
+one request in the parser’s last batch. The header
 (<a class="reference internal" href="#the-header">§2</a>) is the bytes through the blank line that ends it, or, when none does, the
 whole file. The input is rejected when:</p>
 <ul class="simple">
@@ -1440,8 +1440,9 @@ when:</p>
 <li><p>the descriptor’s words (separated by spaces and tabs) are <code class="docutils literal notranslate"><span class="pre">LIST</span></code> and any others, or are 4 or 5
 words of which the first holds <code class="docutils literal notranslate"><span class="pre">%</span></code> and the others are integers: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">data</span> <span class="pre">file</span> <span class="pre">field</span> <span class="pre">&quot;&lt;descriptor&gt;&quot;</span> <span class="pre">names</span> <span class="pre">several</span> <span class="pre">data</span> <span class="pre">files,</span> <span class="pre">which</span> <span class="pre">the</span> <span class="pre">profile</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">read</span></code>;</p></li>
 <li><p>the descriptor is not UTF-8, starts with <code class="docutils literal notranslate"><span class="pre">/</span></code>, has no segment but <code class="docutils literal notranslate"><span class="pre">.</span></code>, or has an empty segment,
-a segment <code class="docutils literal notranslate"><span class="pre">..</span></code>, or a segment that holds <code class="docutils literal notranslate"><span class="pre">\</span></code> or <code class="docutils literal notranslate"><span class="pre">:</span></code> (a Windows path, a drive, a URL’s scheme,
-which could name a file outside the directory): <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">data</span> <span class="pre">file</span> <span class="pre">&quot;&lt;descriptor&gt;&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">path</span> <span class="pre">below</span> <span class="pre">the</span> <span class="pre">header's</span> <span class="pre">directory</span></code>;</p></li>
+a segment <code class="docutils literal notranslate"><span class="pre">..</span></code>, or a segment that holds <code class="docutils literal notranslate"><span class="pre">\</span></code>, <code class="docutils literal notranslate"><span class="pre">:</span></code> (a Windows path, a drive, a URL’s scheme, which
+could name a file outside the directory) or a NUL byte (which no local file’s name can hold):
+<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">data</span> <span class="pre">file</span> <span class="pre">&quot;&lt;descriptor&gt;&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">path</span> <span class="pre">below</span> <span class="pre">the</span> <span class="pre">header's</span> <span class="pre">directory</span></code>;</p></li>
 <li><p>the key is the header file’s: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">data</span> <span class="pre">file</span> <span class="pre">&quot;&lt;descriptor&gt;&quot;</span> <span class="pre">is</span> <span class="pre">the</span> <span class="pre">header's</span> <span class="pre">own</span> <span class="pre">file</span></code>.</p></li>
 </ul>
 <p>The data file is then <strong>probed</strong>, as the VSI profile probes a tile file
@@ -1704,9 +1705,9 @@ the channels (<a class="reference internal" href="#channels">§4.4</a>), the chu
 description is keyed by <code class="docutils literal notranslate"><span class="pre">header_file</span></code> (<a class="reference internal" href="../../spec/stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>).
 The projection makes every decision of <a class="reference internal" href="#data-types-and-encodings">§3</a>, <a class="reference internal" href="#the-image">§4</a>,
 <a class="reference internal" href="#source-metadata">§5</a> and <a class="reference internal" href="#chunks">§8.5</a> from the description. The store run also reads the
-edge chunks the projection copies (<a class="reference internal" href="#the-data">§8.4</a>), which it gives the projection apart from
-the description, by their offset and length in the data’s file, with its count of <code class="docutils literal notranslate"><span class="pre">batches</span></code>, which
-the summary holds (<a class="reference internal" href="#summary">§8.6</a>).</p>
+edge chunks the projection copies (<a class="reference internal" href="#the-data">§8.4</a>), once the parser is done, and gives them to
+the projection apart from the description, with its count of <code class="docutils literal notranslate"><span class="pre">batches</span></code>, which the summary holds
+(<a class="reference internal" href="#summary">§8.6</a>).</p>
 <p>The parser still makes one decision of the output: the <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s form names the Zarr data
 type of <a class="reference internal" href="#data-types-and-encodings">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements">NRRD’s source model</a>). It checks the axes’ roles
 (<a class="reference internal" href="#the-fields">§8.2</a>), and the projection names the axes from them.</p>

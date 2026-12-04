@@ -563,6 +563,13 @@ a chunk (a README, <code class="docutils literal notranslate"><span class="pre">
 <p>A store whose <strong>root</strong> declares OME-NGFF 0.4 is migrated to OME-Zarr 0.5
 instead; see <a class="reference internal" href="../../ome-zarr/docs/README.html"><span class="std std-doc">ome-zarr</span></a>.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Each node keeps its own attributes and the layout members its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> does not reproduce, as
+<code class="docutils literal notranslate"><span class="pre">{&quot;attributes&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;metadata&quot;:</span> <span class="pre">...}</span></code>. The node documents the profile reads, and every other object
+that no chunk accounts for, are referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. The format’s
+document says it in full (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">zarr2 §4</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/docs/example.py">example.py</a> zarrifies a public store and plots it with matplotlib. Its
@@ -640,6 +647,7 @@ kept, referenced in place, under <code class="docutils literal notranslate"><spa
 <li><p>A store whose root is an array that cannot be presented, for the same reasons.</p></li>
 <li><p>A group’s own documents that are not valid.</p></li>
 <li><p>A group and an array at the same path.</p></li>
+<li><p>A node at <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> or below it, where refkv keeps the store’s source metadata.</p></li>
 <li><p>A store URL whose server has no listing operation (a plain web server).</p></li>
 </ul>
 <p>Notes:</p>
@@ -793,6 +801,7 @@ and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main
 <li><a class="reference internal" href="#">Zarr v2</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a></li>

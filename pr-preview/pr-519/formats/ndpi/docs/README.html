@@ -580,13 +580,18 @@ pixel under 25.4 µm.</p></li>
 green and blue, each with the window 0 to 255. A single channel is labeled
 with the slide’s fluorescence filter (<code class="docutils literal notranslate"><span class="pre">TxRed</span></code>), with its type’s whole range
 as its window.</p></li>
-<li><p><strong>Metadata:</strong> the archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>,
-so every IFD, tag, high word, strip and tile the layout does not present is
-read from the file itself. The root holds a
-fluorescence slide’s filter, emission wavelength and exposure time
-(<code class="docutils literal notranslate"><span class="pre">Fluorescence</span></code>, <code class="docutils literal notranslate"><span class="pre">Wavelength</span></code>, <code class="docutils literal notranslate"><span class="pre">ExposureTime</span></code>), and nothing for a
-brightfield one of a single focal plane.</p></li>
 </ul>
+</section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>The archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so every IFD, tag, high word, strip
+and tile the layout does not present is read from the file itself. The root holds a fluorescence
+slide’s filter, emission wavelength and exposure time (<code class="docutils literal notranslate"><span class="pre">Fluorescence</span></code>, <code class="docutils literal notranslate"><span class="pre">Wavelength</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ExposureTime</span></code>); when a level has several focal planes, the focal offsets of the planes kept
+(<code class="docutils literal notranslate"><span class="pre">FocalOffsets</span></code>); and each image of positive magnification that is in no level, with the reason
+(<code class="docutils literal notranslate"><span class="pre">LeftOut</span></code>; never the macro image or the slide map). With none of these, as for most brightfield
+slides, the root has no <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.ndpi</span></code>. The format’s document says it in full
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">ndpi §5</span></a>).</p>
 </section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
@@ -737,8 +742,10 @@ them the 6.9 GB Hamamatsu-1.ndpi.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/ndpi/spec.md</span></a>, which builds on
 <a class="reference internal" href="../../tiff/spec.html#part-2-the-profile"><span class="std std-ref">formats/tiff/spec.md</span></a></p></li>
-<li><p>Rust core (Python and the browser): <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/tiff/mod.rs">rust/refkv-core/src/formats/tiff/mod.rs</a> (its NDPI
-variant), <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/mod.rs">rust/refkv-core/src/formats/ndpi/mod.rs</a>,
+<li><p>Rust core (Python and the browser): <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/tiff/mod.rs">rust/refkv-core/src/formats/tiff/mod.rs</a> (the TIFF
+parser, which NDPI refines), <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/mod.rs">rust/refkv-core/src/formats/ndpi/mod.rs</a>,
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/plan.rs">rust/refkv-core/src/formats/ndpi/plan.rs</a>,
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/plan/grid.rs">rust/refkv-core/src/formats/ndpi/plan/grid.rs</a>,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/project.rs">rust/refkv-core/src/formats/ndpi/project.rs</a></p></li>
 <li><p>Frozen reference (revision 25): <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference">conformance/zarrify/reference/</a></p></li>
 <li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ndpi/fixtures">formats/ndpi/fixtures/</a></p></li>
@@ -804,6 +811,7 @@ variant), <a class="reference external" href="https://github.com/d-v-b/refkv/blo
 <li><a class="reference internal" href="#">Hamamatsu NDPI</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>

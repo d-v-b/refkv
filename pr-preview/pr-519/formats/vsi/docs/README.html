@@ -575,6 +575,14 @@ wavelengths and the full LUTs stay in the metadata.
 <a class="reference internal" href="../spec.html#what-the-layout-does-not-express"><span class="std std-ref">formats/vsi/spec.md §8</span></a>
 lists them.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Read <a class="reference internal" href="../../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">as a store</span></a>: the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and every tile
+file. The root keeps the metadata tree as JSON, the list of stacks, the IFD images it left out and
+the file’s size; each image keeps its stack’s properties (scale, origin, channels, creation time,
+magnification) and its tile file’s headers. The format’s document says it in full
+(<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">vsi §6</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/vsi/docs/example.py">example.py</a> zarrifies a public file and plots it with matplotlib. Its
@@ -811,6 +819,7 @@ outputs are equivalent on the synthetic slides and on the public slides of
 <li><a class="reference internal" href="#">VSI</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a></li>
 <li><a class="reference internal" href="#viewing">Viewing</a></li>
 <li><a class="reference internal" href="#supported-and-not-supported">Supported and not supported</a><ul>

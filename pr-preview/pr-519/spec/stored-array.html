@@ -517,22 +517,27 @@
 source stores it, at the byte level: its shape, the size of its elements in bits and how they
 pack, how the source cuts it into units and whether it may leave a unit out, the codecs that
 decode a unit to the elements’ bytes, the fill value of a unit it leaves out, where the source
-declares what its elements are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
+declares what its elements are and, in the IR’s own types, what they are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>); projections and profiles read them, together
-with the source’s own declarations, and decide everything about the output, starting with the data
+with the source’s own declarations, and decide everything about the output, starting with its data
 type. This document is not a convention: nothing it specifies is written in an output.</p>
 <p>Version: 0 (draft) · Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/stored-array.json">stored-array.json</a></p>
 <p>Added 2026-11-08. The design is design/proposals/ir-array-model.md (d-v-b/refkv#289); where the
 two differ, this document governs.
-Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).</p>
+Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).
+Changed 2026-12-03: a description gives what its elements are, in the IR’s own types
+(<a class="reference internal" href="#the-stored-type">§2.6</a>); an output’s data types stay its projection’s.
+Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
+zero or by spaces, and booleans over a signed byte (<a class="reference internal" href="#the-stored-type">§2.6</a>).</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.</p>
 <section id="stored-arrays">
 <span id="1-stored-arrays"></span><h2>1. Stored arrays<a class="headerlink" href="#stored-arrays" title="Link to this heading">¶</a></h2>
 <p>The IR describes the source; a projection decides the output. A description holds what the
 source holds, as found, and no concept tied to an output encoding: not which arrays are
-presented or how they are assembled, not output chunking, shards or padding, not data types, byte
-order names or default values, and no byte the source does not hold. Where the IR cannot or need
+presented or how they are assembled, not output chunking, shards or padding, not an output’s data
+types or default values (the IR’s own types, <a class="reference internal" href="#the-stored-type">§2.6</a>, name none), and no byte
+the source does not hold. Where the IR cannot or need
 not interpret something, it falls back to a more general representation: bytes, or where the
 source holds them (<a class="reference internal" href="#places-and-parameters">§2.2</a>); the source’s own id and parameters (the
 codec <code class="docutils literal notranslate"><span class="pre">source</span></code>, <a class="reference internal" href="#the-list">§3.2</a>); an array whose storage it does not model (a description
@@ -592,14 +597,19 @@ geometry of a unit, a data type’s name among it.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unit_parameters</span></code></p></td>
 <td><p>the codec parameters whose values differ from unit to unit, each a column of the chunk map (<a class="reference internal" href="#chains">§3.1</a>)</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></p></td>
+<td><p>what the elements are as they come out of a chain, in the IR’s own types (<a class="reference internal" href="#the-stored-type">§2.6</a>); absent where the parser does not say, where the description fell back (<a class="reference internal" href="#in-the-ir">§6</a>), and always where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is absent</p></td>
+</tr>
 </tbody>
 </table>
 </div>
-<p>A description stops at the elements’ bytes as they come out of a chain. Which data type those
-bytes are, in which byte order, how a structure’s members lie, how a string or reference is
-presented, and what the values mean (a scale, a blank, dimension names) are the profile’s: it
-reads them from the declarations, or, where a codec makes the elements, from the codec’s entry
-(<a class="reference internal" href="#the-list">§3.2</a>).</p>
+<p>A description stops at the elements as they come out of a chain. Its stored type, where it has
+one, says what they are: their primitive type, with its byte order and a structure’s members, and
+the logical type the source declares over it (<a class="reference internal" href="#the-stored-type">§2.6</a>). How they are presented
+(the output’s data type, a string’s or a reference’s form) and what the values mean beyond their
+type (a scale, a blank, dimension names) are the profile’s: it reads them from the declarations,
+or, where a codec makes the elements, from the codec’s entry (<a class="reference internal" href="#the-list">§3.2</a>); and so is
+the type itself, where the description has none.</p>
 <section id="keys">
 <span id="21-keys"></span><h3>2.1 Keys<a class="headerlink" href="#keys" title="Link to this heading">¶</a></h3>
 <p>A description is keyed by the IR element that declares the array. For a kind of element that may
@@ -621,8 +631,8 @@ leaves where it is.</p>
 <p>A <strong>place</strong> is bytes of the source:</p>
 <ul class="simple">
 <li><p>an IR element (<code class="docutils literal notranslate"><span class="pre">element</span></code>), with <code class="docutils literal notranslate"><span class="pre">member</span></code>, for an element in a run’s subtree, the position j of
-the run’s member it is in, and <code class="docutils literal notranslate"><span class="pre">range</span></code>, an (offset, length) within the element’s extent (its
-bytes in its own space); or</p></li>
+the run’s member it is in (whose extents are the element’s, j of the run’s strides further), and
+<code class="docutils literal notranslate"><span class="pre">range</span></code>, an (offset, length) within the element’s extent (its bytes in its own space); or</p></li>
 <li><p>where no element holds them, a range of an object by its key (<code class="docutils literal notranslate"><span class="pre">object</span></code>; none for the parsed
 source itself), the <code class="docutils literal notranslate"><span class="pre">offset</span></code> counted from the object’s start, and its <code class="docutils literal notranslate"><span class="pre">length</span></code>. In a store IR,
 an object is one of the store’s objects, and an external file of a file IR is named by the
@@ -701,10 +711,104 @@ does not hold, which no checked IR has); a description has no <code class="docut
 <code class="docutils literal notranslate"><span class="pre">{&quot;axes&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;edge&quot;:</span> <span class="pre">&quot;full&quot;</span> <span class="pre">|</span> <span class="pre">&quot;short&quot;,</span> <span class="pre">&quot;sparse&quot;:</span> <span class="pre">…}</span></code>, each axis <code class="docutils literal notranslate"><span class="pre">{&quot;each&quot;:</span> <span class="pre">n}</span></code> or
 <code class="docutils literal notranslate"><span class="pre">{&quot;list&quot;:</span> <span class="pre">[...]}</span></code>, each run of a list <code class="docutils literal notranslate"><span class="pre">n</span></code> or <code class="docutils literal notranslate"><span class="pre">[n,</span> <span class="pre">c]</span></code>, and <code class="docutils literal notranslate"><span class="pre">sparse</span></code> null for a dense grid, else
 <code class="docutils literal notranslate"><span class="pre">{&quot;fill&quot;:</span> <span class="pre">…}</span></code>, the fill null where the source gives none, else <code class="docutils literal notranslate"><span class="pre">&quot;format_default&quot;</span></code> or
-<code class="docutils literal notranslate"><span class="pre">{&quot;given&quot;:</span> <span class="pre">parameter}</span></code>. A unit parameter is <code class="docutils literal notranslate"><span class="pre">{&quot;chain&quot;:</span> <span class="pre">c,</span> <span class="pre">&quot;codec&quot;:</span> <span class="pre">k,</span> <span class="pre">&quot;name&quot;:</span> <span class="pre">…}</span></code>. The JSON
+<code class="docutils literal notranslate"><span class="pre">{&quot;given&quot;:</span> <span class="pre">parameter}</span></code>. A unit parameter is <code class="docutils literal notranslate"><span class="pre">{&quot;chain&quot;:</span> <span class="pre">c,</span> <span class="pre">&quot;codec&quot;:</span> <span class="pre">k,</span> <span class="pre">&quot;name&quot;:</span> <span class="pre">…}</span></code>. A stored type
+is written as <a class="reference internal" href="#the-stored-type">§2.6</a> gives it. The JSON
 Schema <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/stored-array.json">stored-array.json</a> gives the document, and, under <code class="docutils literal notranslate"><span class="pre">$defs</span></code>, the
 description (<code class="docutils literal notranslate"><span class="pre">stored_array</span></code>), which each format’s description schema refers to for its arrays.
 Integers are written exactly, at any size.</p>
+</section>
+<section id="the-stored-type">
+<span id="26-the-stored-type"></span><h3>2.6 The stored type<a class="headerlink" href="#the-stored-type" title="Link to this heading">¶</a></h3>
+<p>A description’s <code class="docutils literal notranslate"><span class="pre">stored_type</span></code> is what each of its elements is as decoding leaves it: as the
+source stores it where the chain is empty or its codecs make no elements, and as the codec that
+makes them leaves them otherwise, in the byte order that codec’s entry gives
+(<a class="reference internal" href="#the-list">§3.2</a>). It is
+the IR’s own model, which names no output’s data types: a <strong>primitive</strong> type, how an element’s
+bytes lie, and, over it, where the source says more, a <strong>logical</strong> type, what those bytes mean,
+as Arrow lays a logical type over a physical one. A projection maps it to its output’s data type.</p>
+<p>The primitive types:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">kind</span></code></p></th>
+<th class="head"><p>Members</p></th>
+<th class="head"><p>An element</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">int</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code>, at least 1; <code class="docutils literal notranslate"><span class="pre">signed</span></code>; <code class="docutils literal notranslate"><span class="pre">order</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;little&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;big&quot;</span></code> for more than 8 bits of whole bytes, else null</p></td>
+<td><p>an integer of <code class="docutils literal notranslate"><span class="pre">bits</span></code> bits, two’s complement where <code class="docutils literal notranslate"><span class="pre">signed</span></code>; one not of whole bytes packs as <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> and <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> say, its most significant bit first</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">float</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">format</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;binary16&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;binary32&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;binary64&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">order</span></code></p></td>
+<td><p>a number of that IEEE 754 format</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">size</span></code> bytes the IR gives no structure</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">struct</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">size</span></code>; <code class="docutils literal notranslate"><span class="pre">members</span></code>, each <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">…,</span> <span class="pre">&quot;offset&quot;:</span> <span class="pre">o,</span> <span class="pre">&quot;type&quot;:</span> <span class="pre">t}</span></code>, their names unique</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">size</span></code> bytes, each member of type <code class="docutils literal notranslate"><span class="pre">t</span></code> at <code class="docutils literal notranslate"><span class="pre">o</span></code> bytes from the start; the bytes no member covers are padding</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">array</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">shape</span></code>, at least one axis; <code class="docutils literal notranslate"><span class="pre">of</span></code></p></td>
+<td><p>a fixed array of elements of type <code class="docutils literal notranslate"><span class="pre">of</span></code>, its axes the slowest-varying first</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The logical types, each over its <code class="docutils literal notranslate"><span class="pre">storage</span></code>, the type it lays its meaning on:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">kind</span></code></p></th>
+<th class="head"><p>Members</p></th>
+<th class="head"><p>Over</p></th>
+<th class="head"><p>An element</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bool</span></code></p></td>
+<td><p>none</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">int</span></code> of 8 bits</p></td>
+<td><p>false where 0, else true</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">complex</span></code></p></td>
+<td><p>none</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">array</span></code> of shape <code class="docutils literal notranslate"><span class="pre">[2]</span></code> of a <code class="docutils literal notranslate"><span class="pre">float</span></code> or an <code class="docutils literal notranslate"><span class="pre">int</span></code></p></td>
+<td><p>a complex number: its real part, then its imaginary part</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">string</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code>: null (none the source declares), <code class="docutils literal notranslate"><span class="pre">&quot;ascii&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;utf8&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;utf32&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">end</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;null_padded&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;null_terminated&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;space_padded&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bytes</span></code> (<code class="docutils literal notranslate"><span class="pre">encoding</span></code> null, <code class="docutils literal notranslate"><span class="pre">&quot;ascii&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;utf8&quot;</span></code>), or an <code class="docutils literal notranslate"><span class="pre">array</span></code> of one axis of unsigned 32-bit <code class="docutils literal notranslate"><span class="pre">int</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;utf32&quot;</span></code>)</p></td>
+<td><p>a string of a fixed width: its characters, then zeros to the width (<code class="docutils literal notranslate"><span class="pre">&quot;null_padded&quot;</span></code>), a zero unless they fill it, after which the bytes are not the string’s (<code class="docutils literal notranslate"><span class="pre">&quot;null_terminated&quot;</span></code>), or spaces to the width, which are not the string’s (<code class="docutils literal notranslate"><span class="pre">&quot;space_padded&quot;</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">enum</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">members</span></code>, each <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">…,</span> <span class="pre">&quot;value&quot;:</span> <span class="pre">v}</span></code>, their names unique</p></td>
+<td><p>an <code class="docutils literal notranslate"><span class="pre">int</span></code> of at most 64 bits, each <code class="docutils literal notranslate"><span class="pre">v</span></code> of its range</p></td>
+<td><p>one of named values; a value no member names is still the integer’s</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">instant</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">unit</span></code>; <code class="docutils literal notranslate"><span class="pre">count</span></code>, at least 1</p></td>
+<td><p>a signed <code class="docutils literal notranslate"><span class="pre">int</span></code> of 64 bits</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">count</span></code> × <code class="docutils literal notranslate"><span class="pre">unit</span></code> from 1970-01-01T00:00:00 UTC, the integer’s least value none</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">duration</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">unit</span></code>; <code class="docutils literal notranslate"><span class="pre">count</span></code>, at least 1</p></td>
+<td><p>a signed <code class="docutils literal notranslate"><span class="pre">int</span></code> of 64 bits</p></td>
+<td><p>a length of <code class="docutils literal notranslate"><span class="pre">count</span></code> × <code class="docutils literal notranslate"><span class="pre">unit</span></code>, the integer’s least value none</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A unit is one of NumPy’s datetime units (<code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">M</span></code>, <code class="docutils literal notranslate"><span class="pre">W</span></code>, <code class="docutils literal notranslate"><span class="pre">D</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">m</span></code>, <code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">ms</span></code>, <code class="docutils literal notranslate"><span class="pre">us</span></code>, <code class="docutils literal notranslate"><span class="pre">ns</span></code>, <code class="docutils literal notranslate"><span class="pre">ps</span></code>,
+<code class="docutils literal notranslate"><span class="pre">fs</span></code>, <code class="docutils literal notranslate"><span class="pre">as</span></code>). A stored type is written as a JSON object of its <code class="docutils literal notranslate"><span class="pre">kind</span></code> and its members, a logical
+type’s <code class="docutils literal notranslate"><span class="pre">storage</span></code> and a member’s or an array’s type in the same form. Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>.</p>
+<p>A parser gives a stored type only where it knows the elements’: none where the source’s type is
+one the IR does not model, or whose layout depends on the machine that wrote it (a NumPy long
+double). The format’s paragraph of <a class="reference internal" href="#the-formats">§7</a> says which of its arrays have one.</p>
 </section>
 </section>
 <section id="codecs">
@@ -1129,12 +1233,12 @@ interface (<code class="docutils literal notranslate"><span class="pre">__arrow_
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">UInt32</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>the IR element holding the unit’s bytes: its recipe gives them, or, with <code class="docutils literal notranslate"><span class="pre">range</span></code>, the range of its extent (taken before any recipe)</p></td>
+<td><p>the IR element holding the unit’s bytes: its recipe gives them (an element with no recipe, a struct among them, gives its extent), or, with <code class="docutils literal notranslate"><span class="pre">range</span></code>, the range of its extent (taken before any recipe)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">member</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>where <code class="docutils literal notranslate"><span class="pre">element</span></code> is in a run’s subtree, the position j of the run’s member it is in</p></td>
+<td><p>where <code class="docutils literal notranslate"><span class="pre">element</span></code> is in a run’s subtree, the position j of the run’s member it is in, whose extents are the element’s, j of the run’s strides further (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements">design/IR.md §1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">range</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Struct&lt;offset:</span> <span class="pre">UInt64,</span> <span class="pre">length:</span> <span class="pre">UInt64&gt;</span></code></p></td>
@@ -1221,6 +1325,12 @@ list (<a class="reference internal" href="#the-list">§3.2</a>), with only its e
 and when <code class="docutils literal notranslate"><span class="pre">grid</span></code> is, unless every chain of the array begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>; it is at least 1. <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> is below the rank, given only when <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is set and
 is not a multiple of 8. A given fill value is ceil(<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> / 8) bytes: a base64 string of
 that many, or a place of that length (a range’s or an extent’s length, else its element’s).</p></li>
+<li><p><strong>The stored type.</strong> Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, which is then set. An <code class="docutils literal notranslate"><span class="pre">int</span></code> has at least one
+bit, and a byte order exactly when it has more than 8 of whole bytes; a <code class="docutils literal notranslate"><span class="pre">struct</span></code>’s members have
+unique names and end within its size; an <code class="docutils literal notranslate"><span class="pre">array</span></code> has at least one axis; a logical type is over a
+storage its row of <a class="reference internal" href="#the-stored-type">§2.6</a> allows, an <code class="docutils literal notranslate"><span class="pre">instant</span></code>’s or a <code class="docutils literal notranslate"><span class="pre">duration</span></code>’s unit
+is one of those listed there, and an <code class="docutils literal notranslate"><span class="pre">enum</span></code>’s members have unique names and values in its
+integer’s range; and every type it is made of is so too.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">unit_parameters</span></code>.</strong> None is listed twice. Each names a chain of the description, a codec of
 that chain that appears once there, a parameter the codec’s entry allows as a column, and no
 parameter the codec gives itself.</p></li>
@@ -1308,7 +1418,7 @@ in the run.</p></li>
 own, each against a limit of its own, never against the IR’s room (its records and elements). The
 descriptions’ entries are each description, each axis of its shape, each run of a listed axis (an
 <code class="docutils literal notranslate"><span class="pre">Each</span></code> axis has none), each of its places (its declarations, and its grid’s fill given at a place), each of
-its chains and each unit parameter; and of the chain table, each chain, each codec and each place
+its chains, each unit parameter and each type its stored type is made of, itself included; and of the chain table, each chain, each codec and each place
 a codec’s parameter names. The chunk map’s are each row, each of its coordinates, each of its
 <code class="docutils literal notranslate"><span class="pre">ranges</span></code> items and each unit-parameter value it sets (a row’s <code class="docutils literal notranslate"><span class="pre">range</span></code> is part of it, and is none).
 The descriptions’ limit is <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> entries for a source of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes, and the chunk
@@ -1333,8 +1443,8 @@ sorts them into; in a store, each graft’s arrays
 keep their relative order and follow those already there, so a store’s arrays are in graft order
 (not in key order: a description keyed by a file’s root is keyed, in the store, by the file’s
 object element, whose id can be below the earlier grafts’ ids). One whose rows do not fit in what
-remains of the limit keeps none of them, and falls back: its description has no grid, no chains
-and no unit parameters, and the map neither a row of it, nor a parameter column only its
+remains of the limit keeps none of them, and falls back: its description has no grid, no chains,
+no unit parameters and no stored type, and the map neither a row of it, nor a parameter column only its
 description listed, nor an object key only its rows named. Later arrays are still tried, and the
 run goes on. In a file IR, which arrays fall back follows from the source alone; in a store,
 from its files in graft order.</p>
@@ -1343,7 +1453,7 @@ what remains of it, two passes follow the map’s fit. First every array is char
 description’s cost; where that total passes the limit, the source keeps no descriptions, chains or
 rows at all and is marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> (<a class="reference internal" href="#the-json-form">§2.5</a>), which a profile reads as a
 source to take as its bytes, never as one with no arrays. Otherwise, in the same order, each array
-keeps its full description (its grid, chains and unit parameters, and the chains it is the first
+keeps its full description (its grid, chains, unit parameters and stored type, and the chains it is the first
 kept description to name) while what remains allows, and falls back as at the map’s limit
 otherwise; an array that fell back at the map’s limit stays fallen back. A fallen-back array’s rows
 and the columns and chains only it named are dropped, so a later array that names a chain it shared
@@ -1910,6 +2020,22 @@ does not read. <code class="docutils literal notranslate"><span class="pre">axes
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is eight times the datatype’s size, the bytes of one stored element (for a
 variable-length type, of its heap reference); absent where the datatype does not read or its
 size is 0, and for a dataset the parser did not read whose datatype message is shared.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
+the type of the datatype the first declaration holds, where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: an integer
+or bitfield of all its bits, an <code class="docutils literal notranslate"><span class="pre">int</span></code> (a bitfield unsigned); an IEEE float, a <code class="docutils literal notranslate"><span class="pre">float</span></code>; an
+opaque type, <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; a fixed-length string, a <code class="docutils literal notranslate"><span class="pre">string</span></code> over <code class="docutils literal notranslate"><span class="pre">bytes</span></code> of its character set
+(<code class="docutils literal notranslate"><span class="pre">ascii</span></code> or <code class="docutils literal notranslate"><span class="pre">utf8</span></code>) and padding (<code class="docutils literal notranslate"><span class="pre">null_terminated</span></code>, <code class="docutils literal notranslate"><span class="pre">null_padded</span></code> or <code class="docutils literal notranslate"><span class="pre">space_padded</span></code>); an
+enumeration of a 1-byte integer whose members are exactly <code class="docutils literal notranslate"><span class="pre">FALSE</span> <span class="pre">=</span> <span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">TRUE</span> <span class="pre">=</span> <span class="pre">1</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">bool</span></code>; another enumeration of an integer of at most 8 bytes, an <code class="docutils literal notranslate"><span class="pre">enum</span></code> of its members’ names
+(one not UTF-8 read as Latin-1) and values, or that integer where two names read alike; a
+compound, a <code class="docutils literal notranslate"><span class="pre">struct</span></code> of its members in the order the datatype lists them; an array, an
+<code class="docutils literal notranslate"><span class="pre">array</span></code>. A dataset has none where its datatype, or a part of it, is of another kind (a time, a
+reference, a variable-length type, a float not IEEE’s), is an integer or bitfield of fewer bits
+than its bytes’, or has a compound member’s name that is not UTF-8, two compound members of one
+name, a padding or character set the format reserves, or parts whose sizes disagree with the
+datatype’s. The type is the datatype’s declaration where h5py reads more into it: h5py’s
+datetimes (an opaque type it tags <code class="docutils literal notranslate"><span class="pre">NUMPY:&lt;M8…</span></code>) are <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, its booleans wider than a byte an
+<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>.</p></li>
 <li><p><strong>A chunked dataset</strong> whose chunk index and filter pipeline the parser read has the grid of its
 chunk shape, <code class="docutils literal notranslate"><span class="pre">Each</span></code> on every axis, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, and one chain: its filter pipeline’s codecs
 (<a class="reference internal" href="#the-list">stored-array.md §3.2</a>), in the pipeline’s order. A filter the list has no name for, or whose
@@ -1958,16 +2084,16 @@ member of its entry of <code class="docutils literal notranslate"><span class="p
 <section id="lif-stored-arrays">
 <h3>LIF: stored arrays<a class="headerlink" href="#lif-stored-arrays" title="Link to this heading">¶</a></h3>
 <p>What the LIF parser describes as stored arrays (<a class="reference internal" href="#"><span class="std std-doc">stored-array.md</span></a>), part of <a class="reference internal" href="../formats/lif/spec.html"><span class="std std-doc">the LIF profile</span></a>.</p>
-<p>Every image of a LIF, LOF or LIFEXT file
-(<a class="reference internal" href="../formats/lif/spec.html#images"><span class="std std-ref">lif.md §2.3</span></a>) is a stored array, keyed by the element that
-holds the XML that declares it, a kind of element that may declare several arrays: <code class="docutils literal notranslate"><span class="pre">header/xml</span></code>,
-or, of a LOF, <code class="docutils literal notranslate"><span class="pre">description/xml</span></code>, with the image’s index among that XML’s images, in document
-order. The facts give the key: each image’s <code class="docutils literal notranslate"><span class="pre">declared_by</span></code> is that element’s id and the index, a
-pair. Below, a dimension’s <code class="docutils literal notranslate"><span class="pre">N</span></code> and <code class="docutils literal notranslate"><span class="pre">s</span></code> are its <code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code> and <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span></code> is the bytes
-of a sample, and <code class="docutils literal notranslate"><span class="pre">o</span></code> the channels’ <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> in ascending order
-(<a class="reference internal" href="../formats/lif/spec.html#channels"><span class="std std-ref">lif.md §3.2</span></a>): the sample of channel <code class="docutils literal notranslate"><span class="pre">c</span></code> at the index <code class="docutils literal notranslate"><span class="pre">i</span></code> of
-each dimension lies <code class="docutils literal notranslate"><span class="pre">o_c</span> <span class="pre">+</span> <span class="pre">Σ</span> <span class="pre">i</span> <span class="pre">×</span> <span class="pre">s</span></code> bytes into the image’s bytes, which start with the data of its
-memory block.</p>
+<p>Every image of a LIF, LOF or LIFEXT file (<a class="reference internal" href="../formats/lif/spec.html#images"><span class="std std-ref">lif.md §2.3</span></a>) that the plan accepts is
+a stored array, keyed by the element that holds the XML that declares it, a kind of element that may
+declare several arrays: <code class="docutils literal notranslate"><span class="pre">header/xml</span></code>, or, of a LOF, <code class="docutils literal notranslate"><span class="pre">description/xml</span></code>, with the array’s index among
+that XML’s, in document order. An image the plan rejects may have no stored array (<a class="reference internal" href="../formats/lif/spec.html#the-description"><span class="std std-ref">the profile
+§9</span></a>), and is then not counted. The facts give the key: each image’s
+<code class="docutils literal notranslate"><span class="pre">declared_by</span></code> is that element’s id and the index, a pair, or null of an image with no stored array.
+Below, a dimension’s <code class="docutils literal notranslate"><span class="pre">N</span></code> and <code class="docutils literal notranslate"><span class="pre">s</span></code> are its <code class="docutils literal notranslate"><span class="pre">NumberOfElements</span></code> and <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span></code> is the bytes of a
+sample, and <code class="docutils literal notranslate"><span class="pre">o</span></code> the channels’ <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> in ascending order (<a class="reference internal" href="../formats/lif/spec.html#channels"><span class="std std-ref">lif.md §3.2</span></a>):
+the sample of channel <code class="docutils literal notranslate"><span class="pre">c</span></code> at the index <code class="docutils literal notranslate"><span class="pre">i</span></code> of each dimension lies <code class="docutils literal notranslate"><span class="pre">o_c</span> <span class="pre">+</span> <span class="pre">Σ</span> <span class="pre">i</span> <span class="pre">×</span> <span class="pre">s</span></code> bytes into the
+image’s bytes, which start with the data of its memory block.</p>
 <ul class="simple">
 <li><p><strong>A LAS X project</strong> (<a class="reference internal" href="../formats/lif/spec.html#las-x-documents"><span class="std std-ref">lif.md §8</span></a>) is a store whose
 LOFs’ IRs are grafted, each with its descriptions (<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>): an image is its LOF’s,
@@ -1995,8 +2121,8 @@ elements are the channels in ascending order of <code class="docutils literal no
 (liffile 2026.10.14 orders two dimensions of one <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code> the other way; only dimensions of
 one element can be so in an image with a grid.)</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">e</span></code>: the channels’ <code class="docutils literal notranslate"><span class="pre">Resolution</span></code>, rounded up to 8, 16, 32 or 64
-(<a class="reference internal" href="../formats/lif/spec.html#data-types"><span class="std std-ref">lif.md §3.1</span></a>). The parser refuses an image whose
-channels differ.</p></li>
+(<a class="reference internal" href="../formats/lif/spec.html#data-types"><span class="std std-ref">lif.md §3.1</span></a>). Of an image whose channels differ, which the plan
+rejects, it is the first channel’s.</p></li>
 <li><p><strong>The grid.</strong> From the fastest axis on, the span of the axes so far is the bytes from their
 first sample to the end of their last: <code class="docutils literal notranslate"><span class="pre">e</span></code> before any, and with each axis the place of its last
 element more. An axis of more than one element packs when it steps by exactly the span of the
@@ -2019,8 +2145,9 @@ bytes overlaps it), or lie in an order that no order of the axes gives (channels
 apart, with a dimension’s steps between them). The profile presents such an image plane by
 plane all the same. And no grid for an image whose units’ rows alone would pass the file’s
 chunk map limit (<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>), which are not built. Either image has its <code class="docutils literal notranslate"><span class="pre">shape</span></code>, <code class="docutils literal notranslate"><span class="pre">axes</span></code>
-and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. What the parser refuses (bit-packed samples, channels of two types, channels
-neither planar nor interleaved, rows that overlap) has no IR.</p></li>
+and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. The plan, not the parser, rejects bit-packed samples, channels of two types,
+channels neither planar nor interleaved, and rows that overlap: such an image may have a stored
+array, read off its byte increments alone.</p></li>
 <li><p><strong>The grid</strong> is dense: LIF has no fill value.</p></li>
 </ul>
 </section>
@@ -2309,7 +2436,9 @@ array (a <code class="docutils literal notranslate"><span class="pre">datatype</
 </section>
 <section id="numpy-stored-arrays">
 <h3>NumPy: stored arrays<a class="headerlink" href="#numpy-stored-arrays" title="Link to this heading">¶</a></h3>
-<p>What the NumPy parser describes as stored arrays (<a class="reference internal" href="#"><span class="std std-doc">stored-array.md</span></a>), part of <a class="reference internal" href="../formats/npy/spec.html"><span class="std std-doc">the NumPy profile</span></a>.</p>
+<p>What the NumPy parser describes as stored arrays (<a class="reference internal" href="#"><span class="std std-doc">stored-array.md</span></a>), part of <a class="reference internal" href="../formats/npy/spec.html"><span class="std std-doc">the NumPy profile</span></a>.
+An array is presented here when the parser’s <code class="docutils literal notranslate"><span class="pre">arrays</span></code> has it
+(<a class="reference internal" href="../formats/npy/spec.html#the-description"><span class="std std-ref">spec.md §8.6</span></a>), which includes one at <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
 <p>A <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s array, and each stored
 (method 0) or deflated (method 8) <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s whose header was read, is a stored array, keyed by
 its <code class="docutils literal notranslate"><span class="pre">header</span></code> element, with no index; that element is its one declaration (its <code class="docutils literal notranslate"><span class="pre">descr</span></code>,
@@ -2326,7 +2455,21 @@ codes, such as <code class="docutils literal notranslate"><span class="pre">&lt;
 structure (with its padding fields, fields of shape, fields whose type is a (type, shape) tuple, and
 fields of no bytes, such as <code class="docutils literal notranslate"><span class="pre">|S0</span></code>, which add none). It is absent for a <code class="docutils literal notranslate"><span class="pre">descr</span></code> of no size: an object
 array’s; one of 0 bytes; one whose size is the machine’s (<code class="docutils literal notranslate"><span class="pre">l</span></code>, <code class="docutils literal notranslate"><span class="pre">L</span></code>, <code class="docutils literal notranslate"><span class="pre">g</span></code>, <code class="docutils literal notranslate"><span class="pre">G</span></code>, <code class="docutils literal notranslate"><span class="pre">p</span></code>, <code class="docutils literal notranslate"><span class="pre">P</span></code>), which a
-header does not give; and a structure with two fields of one name, which NumPy refuses. A presented
+header does not give; and a structure with two fields of one name, which NumPy refuses. Its
+<code class="docutils literal notranslate"><span class="pre">stored_type</span></code> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is NumPy’s
+layout of its <code class="docutils literal notranslate"><span class="pre">descr</span></code>, presented or not, wherever it has <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>: <code class="docutils literal notranslate"><span class="pre">b1</span></code> and <code class="docutils literal notranslate"><span class="pre">?</span></code> a <code class="docutils literal notranslate"><span class="pre">bool</span></code>; an
+integer or float an <code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code> of the type string’s byte order; a complex type a <code class="docutils literal notranslate"><span class="pre">complex</span></code>
+over an <code class="docutils literal notranslate"><span class="pre">array</span></code> of two floats; <code class="docutils literal notranslate"><span class="pre">M8[kU]</span></code> and <code class="docutils literal notranslate"><span class="pre">m8[kU]</span></code> an <code class="docutils literal notranslate"><span class="pre">instant</span></code> and a <code class="docutils literal notranslate"><span class="pre">duration</span></code> of unit <code class="docutils literal notranslate"><span class="pre">U</span></code> (<code class="docutils literal notranslate"><span class="pre">μs</span></code> as <code class="docutils literal notranslate"><span class="pre">us</span></code>) and
+count <code class="docutils literal notranslate"><span class="pre">k</span></code>; <code class="docutils literal notranslate"><span class="pre">S&lt;n&gt;</span></code> (and <code class="docutils literal notranslate"><span class="pre">c</span></code>) a null-padded <code class="docutils literal notranslate"><span class="pre">string</span></code> of no encoding over n <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">U&lt;n&gt;</span></code> one over n
+UTF-32 code units, <code class="docutils literal notranslate"><span class="pre">V&lt;n&gt;</span></code> n <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; a subarray an <code class="docutils literal notranslate"><span class="pre">array</span></code> (one of subarrays an <code class="docutils literal notranslate"><span class="pre">array</span></code> of
+<code class="docutils literal notranslate"><span class="pre">array</span></code>s, as NumPy nests them); a structure a <code class="docutils literal notranslate"><span class="pre">struct</span></code> of its fields at their offsets, packed in
+order, a comma string’s fields named <code class="docutils literal notranslate"><span class="pre">f0</span></code>, <code class="docutils literal notranslate"><span class="pre">f1</span></code> and on, a field of an empty name (not a title’s)
+and of void bytes or a subarray its padding, as NumPy’s <code class="docutils literal notranslate"><span class="pre">descr_to_dtype</span></code> drops it, and a field’s
+title not its name. A comma string’s field with <code class="docutils literal notranslate"><span class="pre">=</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;</span></code> takes <code class="docutils literal notranslate"><span class="pre">&lt;</span></code>. It has none for a type of
+the machine’s byte order (<code class="docutils literal notranslate"><span class="pre">=</span></code>, <code class="docutils literal notranslate"><span class="pre">|</span></code> or none on a type of more than one byte), a long double (<code class="docutils literal notranslate"><span class="pre">f12</span></code>,
+<code class="docutils literal notranslate"><span class="pre">f16</span></code>, <code class="docutils literal notranslate"><span class="pre">c24</span></code>, <code class="docutils literal notranslate"><span class="pre">c32</span></code>), whose layout is the machine’s, a datetime or timedelta of no unit, a field of
+an empty name that is not padding, and <code class="docutils literal notranslate"><span class="pre">a&lt;n&gt;</span></code>, which has no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, though the profile
+presents it as <code class="docutils literal notranslate"><span class="pre">S&lt;n&gt;</span></code>. A presented
 array is one unit, its <code class="docutils literal notranslate"><span class="pre">data</span></code> element, in an empty chain: each axis is <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its length, or an
 empty <code class="docutils literal notranslate"><span class="pre">List</span></code> for an axis of length 0 (which has no unit, and no row), under <code class="docutils literal notranslate"><span class="pre">short</span></code>, dense: NumPy
 defines no fill value. An array whose data is not presented (its <code class="docutils literal notranslate"><span class="pre">descr</span></code> has no data type, or
@@ -2811,6 +2954,7 @@ array’s, or has no shape as above, or is below a described array. A group decl
 <li><a class="reference internal" href="#the-grid">2.3 The grid</a></li>
 <li><a class="reference internal" href="#sparse-grids-and-the-fill-value">2.4 Sparse grids and the fill value</a></li>
 <li><a class="reference internal" href="#the-json-form">2.5 The JSON form</a></li>
+<li><a class="reference internal" href="#the-stored-type">2.6 The stored type</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#codecs">3. Codecs</a><ul>

@@ -546,6 +546,14 @@ data file where no chunk references it whole, are referenced under <code class="
 <p>The image has scale 1 and no translation: <code class="docutils literal notranslate"><span class="pre">map</span> <span class="pre">info</span></code> and <code class="docutils literal notranslate"><span class="pre">projection</span> <span class="pre">info</span></code> are recorded, not
 applied, and the wavelengths are not made a coordinate yet.</p>
 </section>
+<section id="source-metadata">
+<h2>Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Read <a class="reference internal" href="../../../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">as a store</span></a>: the header file and the data
+file. The root keeps every field as written (wavelengths, map info, band names, a braced value with
+its line ends) and every comment, and what the layout derives from them (the data type, the
+interleave, the byte order, the compression and the data file’s key). The format’s document says it
+in full (<a class="reference internal" href="../spec.html#source-metadata"><span class="std std-ref">envi §5</span></a>).</p>
+</section>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">¶</a></h2>
 <p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/envi/docs/example.py">example.py</a> zarrifies GDAL’s small RGB test raster, stored band-interleaved by pixel,
@@ -678,6 +686,7 @@ are in the public corpus (<a class="reference external" href="https://github.com
 <li><a class="reference internal" href="#">ENVI</a><ul>
 <li><a class="reference internal" href="#who-this-is-for">Who this is for</a></li>
 <li><a class="reference internal" href="#what-you-get">What you get</a></li>
+<li><a class="reference internal" href="#source-metadata">Source metadata</a></li>
 <li><a class="reference internal" href="#try-it">Try it</a><ul>
 <li><a class="reference internal" href="#naming-the-input">Naming the input</a></li>
 </ul>

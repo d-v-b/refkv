@@ -5,6 +5,12 @@ to the file's bytes, without copying them ([overview](../../../docs/zarrify/READ
 about Zeiss CZI files; the convention and the profile are
 [formats/czi/spec.md](../../../formats/czi/spec.md).
 
+## Source metadata
+
+The hierarchy references the whole file, or each file of a set, under `refkv_source`, so whatever
+the layout does not present is read from it. The root keeps the file's header. The format's document
+says it in full ([czi §5](../spec.md#5-source-metadata)).
+
 ## Supported and not supported
 
 ### In the browser
