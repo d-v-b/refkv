@@ -576,8 +576,8 @@ def unless(case: str) -> str:
 
 
 NEEDED: dict[tuple[str, str], tuple[type[Exception], str]] = {
-    ("HDF5 links and references", "links_and_references"): (NotImplementedError, "HDF5 object dtype"),
-    ("ENVI header elsewhere", "header_url"): (FileNotFoundError, "header file"),
+    ("HDF5 links and references", "links_and_references"): (NotImplementedError, "links_and_references=True"),
+    ("ENVI header elsewhere", "header_url"): (FileNotFoundError, "Could not find an ENVI"),
     ("kerchunk JSON fs_root", "fs_root"): (ValueError, "fs_root was not specified"),
     ("kerchunk Parquet fs_root", "fs_root"): (ValueError, "fs_root was not specified"),
 }
