@@ -812,8 +812,8 @@ impl Flac {
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
         if let Some(si) = self.info {
-            let crate::array::Stored { arrays, chains, map, .. } = stored::described(self.info_value, si.channels, si.bits, &self.units)?;
-            parsed.ir.describe(arrays, chains, map)?;
+            let stored = stored::described(self.info_value, si.channels, si.bits, &self.units)?;
+            parsed.ir.describe(stored)?;
         }
         Ok(parsed)
     }

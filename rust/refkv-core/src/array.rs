@@ -807,7 +807,9 @@ fn fit(weights: &[u64], room: u64) -> (Vec<bool>, u64) {
     (keep, used)
 }
 
-/// An IR's stored arrays: the descriptions, the chain table they name and the chunk map.
+/// An IR's stored arrays: the descriptions, the chain table they name and the chunk map. A
+/// parser builds one (arrays, chains, most through [`Stored::chain`], map) and passes it to
+/// [`crate::ir::Ir::describe`], which sets the marks of arrays left undescribed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stored {
     pub arrays: Vec<StoredArray>,
@@ -2101,6 +2103,11 @@ pub mod arrow {
 mod tests {
     use super::*;
 
+    /// The stored arrays `Ir::describe` takes, of these parts.
+    fn stored_of(arrays: Vec<StoredArray>, chains: Vec<Chain>, map: ChunkMap) -> Stored {
+        Stored { arrays, chains, map, ..Stored::default() }
+    }
+
     fn src(offset: u64, length: Option<u64>) -> RecipePart {
         RecipePart::Src { offset, length }
     }
@@ -2382,14 +2389,14 @@ mod tests {
         let order: Vec<usize> = (0..s.map.len()).rev().collect();
         // the IR's list has no `quantize`: a description of the test list's codecs is refused,
         // and the IR keeps none
-        ir.describe(s.arrays, s.chains, s.map.take(&order)).unwrap_err();
+        ir.describe(stored_of(s.arrays, s.chains, s.map.take(&order))).unwrap_err();
         assert!(ir.stored.is_empty());
         let mut map = ChunkMap::default();
         map.push(Row { array: 1, coords: vec![], element: Some(4), ..Row::default() }).unwrap();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), ..Row::default() }).unwrap();
         let one = StoredArray { element: 1, index: None, shape: Some(vec![8]), grid: Some(Grid::dense(vec![AxisUnits::Each(8)], Edge::Short)), chains: vec![0], ..valid().arrays[1].clone() };
         let scalar = StoredArray { index: None, chains: vec![0], ..valid().arrays[1].clone() };
-        ir.describe(vec![one, scalar], vec![vec![]], map).unwrap();
+        ir.describe(stored_of(vec![one, scalar], vec![vec![]], map)).unwrap();
         assert_eq!(ir.stored.map.element, [Some(1), Some(4)]);
     }
 
@@ -2398,15 +2405,39 @@ mod tests {
     #[test]
     fn refuses_to_describe_an_unfinished_ir() {
         let mut ir = Ir::new(10);
-        assert_eq!(ir.describe(vec![], vec![], ChunkMap::default()).unwrap_err(), Error::internal("arrays described before the IR is finished"));
+        assert_eq!(ir.describe(stored_of(vec![], vec![], ChunkMap::default())).unwrap_err(), Error::internal("arrays described before the IR is finished"));
     }
 
     #[test]
     fn refuses_to_describe_twice() {
         let mut ir = file_ir();
         let a = StoredArray { index: None, ..valid().arrays[2].clone() };
-        ir.describe(vec![a.clone()], vec![], ChunkMap::default()).unwrap();
-        assert_eq!(ir.describe(vec![a], vec![], ChunkMap::default()).unwrap_err(), Error::internal("the IR's arrays described twice"));
+        ir.describe(stored_of(vec![a.clone()], vec![], ChunkMap::default())).unwrap();
+        assert_eq!(ir.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap_err(), Error::internal("the IR's arrays described twice"));
+    }
+
+    /// A file marked undescribed adds nothing to the parser's own arrays, which describe then keeps
+    /// unmarked.
+    #[test]
+    fn a_file_marked_undescribed_joins_nothing() {
+        let mut map = ChunkMap::default();
+        let own = light(2, 0, 0, &mut map);
+        let mut into = stored_of(vec![own], vec![vec![]], map);
+        let before = into.clone();
+        join_grafted(&mut into, &Stored { undescribed: true, ..Stored::default() }, &|e| e + 100, 7).unwrap();
+        assert_eq!(into, before);
+        let mut ir = file_ir();
+        ir.describe(into).unwrap();
+        assert_eq!((ir.stored.arrays.len(), ir.stored.map.len(), ir.stored.undescribed), (1, 4, false));
+    }
+
+    #[test]
+    fn refuses_to_describe_arrays_marked_undescribed() {
+        let marked = Error::internal("a parser's stored arrays marked undescribed");
+        let mut ir = file_ir();
+        assert_eq!(ir.describe(Stored { undescribed: true, ..Stored::default() }).unwrap_err(), marked);
+        assert_eq!(ir.describe(Stored { undescribed_keys: vec!["a".into()], ..Stored::default() }).unwrap_err(), marked);
+        assert!(ir.stored.is_empty());
     }
 
     /// The manifest (spec/stored-array.md §4.3
@@ -2422,7 +2453,7 @@ mod tests {
         let a = light(4, 0, 0, &mut map);
         map.skips = vec![None, Some(1), Some(2), None];
         let source = codec("source", &[("format", Param::Value(json!("hdf5")))]);
-        ir.describe(vec![a], vec![vec![source.clone(), source]], map).unwrap();
+        ir.describe(stored_of(vec![a], vec![vec![source.clone(), source]], map)).unwrap();
         let m = crate::manifest::manifest(&ir).unwrap();
         let (two, one) = (m.text(m.codecs[0]).len() as u64, m.text(m.codecs[1]).len() as u64);
         assert_eq!((m.codecs[1], m.texts.values.iter().filter(|t| t.starts_with('[')).count()), (m.codecs[2], 2));
@@ -2529,7 +2560,7 @@ mod tests {
             let mut ir = file_ir();
             ir.budget.as_mut().unwrap().descriptions = room;
             let (arrays, chains, map) = build();
-            ir.describe(arrays, chains, map).unwrap();
+            ir.describe(stored_of(arrays, chains, map)).unwrap();
             ir
         };
         let ir = described(10);
@@ -2561,7 +2592,7 @@ mod tests {
         crate::ir::check::finish(&mut own).unwrap();
         own.budget.as_mut().unwrap().descriptions = own.budget.as_ref().unwrap().spent_descriptions;
         let a = |index: u64| StoredArray { element: header, index: Some(index), ..valid().arrays[2].clone() };
-        own.describe(vec![a(0), a(1)], vec![], ChunkMap::default()).unwrap();
+        own.describe(stored_of(vec![a(0), a(1)], vec![], ChunkMap::default())).unwrap();
         assert_eq!(own.stored.undescribed_keys, ["y.raw"]);
         assert!(!own.stored.undescribed);
     }
@@ -2580,13 +2611,13 @@ mod tests {
         let mut first = file_ir();
         let mut map = ChunkMap::default();
         let a = light(4, 0, 0, &mut map);
-        first.describe(vec![a], vec![source.clone()], map).unwrap();
+        first.describe(stored_of(vec![a], vec![source.clone()], map)).unwrap();
         store.graft(&first, o[0]).unwrap();
         // b: a heavy array of a new chain, then a light one of the source chain
         let mut second = file_ir();
         let mut map = ChunkMap::default();
         let x = light(4, 1, 1, &mut map);
-        second.describe(vec![heavy(1, vec![0]), x], vec![vec![], source.clone()], map).unwrap();
+        second.describe(stored_of(vec![heavy(1, vec![0]), x], vec![vec![], source.clone()], map)).unwrap();
         let b = store.budget.as_mut().unwrap();
         b.descriptions = b.spent_descriptions + 3 + 2 + 1;
         store.graft(&second, o[1]).unwrap();
@@ -2600,10 +2631,10 @@ mod tests {
         marked.budget.as_mut().unwrap().descriptions = 0;
         let mut map = ChunkMap::default();
         let a = light(4, 0, 0, &mut map);
-        marked.describe(vec![a.clone()], vec![vec![]], map.clone()).unwrap();
+        marked.describe(stored_of(vec![a.clone()], vec![vec![]], map.clone())).unwrap();
         assert!(marked.stored.undescribed);
         let mut whole = file_ir();
-        whole.describe(vec![a], vec![vec![]], map).unwrap();
+        whole.describe(stored_of(vec![a], vec![vec![]], map)).unwrap();
         let before = store.digest();
         store.graft(&marked, o[2]).unwrap();
         let b = store.budget.as_mut().unwrap();
@@ -2635,7 +2666,7 @@ mod tests {
             unit_parameters: vec![],
             stored_type: None,
         };
-        ir.describe(vec![a], vec![vec![]], map).unwrap();
+        ir.describe(stored_of(vec![a], vec![vec![]], map)).unwrap();
         assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 400);
     }
 
@@ -2665,7 +2696,7 @@ mod tests {
         let mut ir = file_ir();
         ir.budget.as_mut().unwrap().rows = 12;
         let (arrays, map) = two_arrays();
-        ir.describe(arrays, vec![vec![]], map).unwrap();
+        ir.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
         let s = &ir.stored;
         assert_eq!((s.arrays[0].grid.is_some(), s.arrays[1].grid.is_none(), s.arrays[1].chains.len()), (true, true, 0));
         assert_eq!(s.map.array, [0, 0, 0, 0]);
@@ -2678,7 +2709,7 @@ mod tests {
         let mut ir = file_ir();
         ir.budget.as_mut().unwrap().rows = 4;
         let (arrays, map) = two_arrays();
-        ir.describe(arrays, vec![vec![]], map).unwrap();
+        ir.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
         assert!(ir.stored.arrays.iter().all(|a| a.grid.is_none() && a.chains.is_empty()));
         assert!(ir.stored.map.is_empty());
         assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 0);
@@ -2693,7 +2724,7 @@ mod tests {
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![], ranges: Some(vec![(None, 0, 1); 2000]), ..Row::default() }).unwrap();
         let a = StoredArray { element: 1, index: None, chains: vec![0], ..valid().arrays[1].clone() };
-        ir.describe(vec![a], vec![vec![]], map).unwrap();
+        ir.describe(stored_of(vec![a], vec![vec![]], map)).unwrap();
         assert!(ir.stored.arrays[0].grid.is_none() && ir.stored.map.is_empty());
     }
 
@@ -2708,7 +2739,7 @@ mod tests {
             arrays.truncate(1);
             arrays[0].element = element;
             map = map.take(&(0..4).collect::<Vec<usize>>());
-            f.describe(arrays, vec![vec![]], map).unwrap();
+            f.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
             f
         };
         let (one, two) = (file(1), file(2));
@@ -2762,7 +2793,7 @@ mod tests {
             map.range[k] = None;
         }
         let mut file = file_ir();
-        file.describe(arrays, vec![vec![]], map).unwrap();
+        file.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
         let s = &file.stored;
         assert_eq!(s.arrays.iter().map(|a| a.element).collect::<Vec<_>>(), [1, 2]);
         assert_eq!(s.map.array, [0, 0, 0, 0, 1, 1, 1, 1]);
@@ -2836,7 +2867,7 @@ mod tests {
         // describe: the second array's 16 entries do not fit in 12 after the first's 8
         let mut ir = file_ir();
         ir.budget.as_mut().unwrap().rows = 12;
-        ir.describe(arrays.clone(), vec![vec![], quantize.clone()], map.clone()).unwrap();
+        ir.describe(stored_of(arrays.clone(), vec![vec![], quantize.clone()], map.clone())).unwrap();
         assert!(ir.stored.arrays[1].grid.is_none());
         assert!(ir.stored.map.params.is_empty() && ir.stored.map.objects.is_empty());
         // graft: a file that kept both arrays, into a store with room for the first alone
@@ -2938,7 +2969,7 @@ mod tests {
         let mut file = file_ir();
         let (mut arrays, map) = two_arrays();
         arrays.truncate(1);
-        file.describe(arrays, vec![vec![]], map.take(&(0..4).collect::<Vec<usize>>())).unwrap();
+        file.describe(stored_of(arrays, vec![vec![]], map.take(&(0..4).collect::<Vec<usize>>()))).unwrap();
         let mut store = Ir::new_store();
         let o = store.listing(&[("f.bin".into(), 0), ("g.bin".into(), 1000)]).unwrap();
         let b = store.budget.as_ref().unwrap();
@@ -2960,11 +2991,11 @@ mod tests {
         arrays[0].chains = vec![1];
         let mut ir = file_ir();
         ir.budget.as_mut().unwrap().rows = 12;
-        ir.describe(arrays.clone(), vec![vec![], source.clone()], map.clone()).unwrap();
+        ir.describe(stored_of(arrays.clone(), vec![vec![], source.clone()], map.clone())).unwrap();
         assert_eq!(ir.stored.chains, vec![source.clone()]);
         assert_eq!((ir.stored.arrays[0].chains.clone(), ir.stored.arrays[1].chains.clone()), (vec![0], vec![]));
         let mut file = file_ir();
-        file.describe(arrays, vec![vec![], source.clone()], map).unwrap();
+        file.describe(stored_of(arrays, vec![vec![], source.clone()], map)).unwrap();
         assert_eq!(file.stored.chains.len(), 2);
         let mut store = Ir::new_store();
         let o = store.listing(&[("f.bin".into(), 100)]).unwrap();
@@ -2982,7 +3013,7 @@ mod tests {
     fn a_graft_past_the_maps_limit_falls_back() {
         let mut file = file_ir();
         let (arrays, map) = two_arrays();
-        file.describe(arrays, vec![vec![]], map).unwrap();
+        file.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
         let mut store = Ir::new_store();
         let o = store.listing(&[("f.bin".into(), 100)]).unwrap();
         let b = store.budget.as_mut().unwrap();
@@ -2999,7 +3030,7 @@ mod tests {
         // one fault: the description names an element the IR has not
         let a = StoredArray { element: 99, index: None, ..valid().arrays[2].clone() };
         let mut ir = file_ir();
-        let e = ir.describe(vec![a.clone()], vec![], ChunkMap::default()).unwrap_err();
+        let e = ir.describe(stored_of(vec![a.clone()], vec![], ChunkMap::default())).unwrap_err();
         assert_eq!(e, Error::internal("the stored array of element 99: names element 99, which the IR has not"));
         let b = ir.budget.as_ref().unwrap();
         assert_eq!((b.spent_descriptions, b.spent_rows), (0, 0));
@@ -3746,7 +3777,7 @@ mod tests {
         own.listing(&[("x.raw".into(), 100)]).unwrap();
         crate::ir::check::finish(&mut own).unwrap();
         let a = StoredArray { element: 0, index: None, ..valid().arrays[2].clone() };
-        assert_eq!(own.describe(vec![a], vec![], ChunkMap::default()).unwrap_err(), Error::internal("a store's own stored array of element 0 (\"\") lies in no object"));
+        assert_eq!(own.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap_err(), Error::internal("a store's own stored array of element 0 (\"\") lies in no object"));
     }
 
     #[test]
@@ -3803,9 +3834,14 @@ fn moved_place(p: &mut Place, at: &dyn Fn(u32) -> u32, shift: u64) {
 /// (a parser's own, not yet described), as `Ir::graft_file` grafted the IR: elements renumbered
 /// by `at`, ranges of the source moved `shift` bytes on, and chains after `into`'s (spec/stored-array.md
 /// §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
-/// channels are its MP4 files' arrays).
-pub fn join_grafted(into: &mut (Vec<StoredArray>, Vec<Chain>, ChunkMap), from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
-    let (arrays, chains, map) = into;
+/// channels are its MP4 files' arrays). The chains are pushed, not numbered through [`Stored::chain`]:
+/// `into` is not numbered through it after (a chain equal to one before would be numbered otherwise).
+/// A file marked `undescribed` has no descriptions, chains or rows (spec/stored-array.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>), so it adds none, and
+/// `into` takes no mark of it: a file IR's mark is of the whole source, and the file's bytes are
+/// `into`'s to describe (an H5J channel's, its dataset's).
+pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
+    let Stored { arrays, chains, map, .. } = into;
     let chain_base = chains.len() as u32;
     let array_base = arrays.len() as u32;
     for c in &from.chains {
