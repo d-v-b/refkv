@@ -194,6 +194,11 @@ impl PyIr {
     fn path(&self, i: i64) -> PyResult<String> {
         Ok(self.ir.path(self.idx(i)?))
     }
+    /// The key of element `i` of a store IR (an object's, or a directory's) as the store lists it:
+    /// its path with each name read back as the key segment it names, unescaped.
+    fn key(&self, i: i64) -> PyResult<String> {
+        Ok(self.ir.key(self.idx(i)?))
+    }
     #[pyo3(name = "type")]
     fn type_(&self, i: i64) -> PyResult<String> {
         Ok(self

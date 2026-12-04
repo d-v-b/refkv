@@ -284,7 +284,8 @@ class Parsed:
             if self._ir.object_bases():
                 raise ValueError(f"{self._ir.path(i)!r} is in no object of the store")
             return 0
-        key = self._ir.path(o)
+        # the run lists each object by its key, which a name in the IR may escape (`~`, say)
+        key = self._ir.key(o)
         if (k := self._object_index.get(key)) is None:
             raise ValueError(f"the object {key!r} is not among the sources the run listed")
         return k
