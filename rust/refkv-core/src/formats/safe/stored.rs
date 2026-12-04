@@ -71,7 +71,7 @@ pub(super) fn described(bands: &[Reached]) -> Res<Stored> {
             // the codec makes samples of whole bytes: one for a precision of up to 8 bits, else two
             item_bits: Some(if b.precision <= 8 { 8 } else { 16 }),
             pad_from: None,
-            grid: Some(Grid { axes: lengths.into_iter().chain(samples).map(AxisUnits::Each).collect(), edge: Edge::Short, sparse: None }),
+            grid: Some(Grid::dense(lengths.into_iter().chain(samples).map(AxisUnits::Each).collect(), Edge::Short)),
             chains: vec![array],
             unit_parameters: Vec::new(),
             stored_type: None,

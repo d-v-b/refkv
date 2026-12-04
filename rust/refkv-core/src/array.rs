@@ -807,7 +807,9 @@ fn fit(weights: &[u64], room: u64) -> (Vec<bool>, u64) {
     (keep, used)
 }
 
-/// An IR's stored arrays: the descriptions, the chain table they name and the chunk map.
+/// An IR's stored arrays: the descriptions, the chain table they name and the chunk map. A
+/// parser builds one (arrays, chains through [`Stored::chain`], map) and passes it to
+/// [`crate::ir::Ir::describe`], which sets the marks of arrays left undescribed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stored {
     pub arrays: Vec<StoredArray>,
@@ -2414,6 +2416,15 @@ mod tests {
         assert_eq!(ir.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap_err(), Error::internal("the IR's arrays described twice"));
     }
 
+    #[test]
+    fn refuses_to_describe_arrays_marked_undescribed() {
+        let marked = Error::internal("a parser's stored arrays marked undescribed");
+        let mut ir = file_ir();
+        assert_eq!(ir.describe(Stored { undescribed: true, ..Stored::default() }).unwrap_err(), marked);
+        assert_eq!(ir.describe(Stored { undescribed_keys: vec!["a".into()], ..Stored::default() }).unwrap_err(), marked);
+        assert!(ir.stored.is_empty());
+    }
+
     /// The manifest (spec/stored-array.md §4.3
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>) refuses, a
     /// budget error, to make more bytes beyond the chunk map's than its limit, a text of `codecs`
@@ -3753,7 +3764,8 @@ fn moved_place(p: &mut Place, at: &dyn Fn(u32) -> u32, shift: u64) {
 /// (a parser's own, not yet described), as `Ir::graft_file` grafted the IR: elements renumbered
 /// by `at`, ranges of the source moved `shift` bytes on, and chains after `into`'s (spec/stored-array.md
 /// §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
-/// channels are its MP4 files' arrays). The chains are pushed, not numbered through [`Stored::chain`].
+/// channels are its MP4 files' arrays). The chains are pushed, not numbered through [`Stored::chain`]:
+/// `into` is not numbered through it after (a chain equal to one before would be numbered otherwise).
 pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
     let Stored { arrays, chains, map, .. } = into;
     let chain_base = chains.len() as u32;

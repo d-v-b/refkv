@@ -134,8 +134,10 @@ impl Layout {
     }
 }
 
-/// The position of `chain` in `into`'s chain table, added where it is new: by equality, which
-/// ignores the key order of a nested JSON object, where [`Stored::chain`]'s JSON text does not.
+/// The position of `chain` in `into`'s chain table, added where it is new: by equality. A store's
+/// codec configurations are its documents' JSON as written, and with serde_json's
+/// `preserve_order` equality ignores a nested object's key order, while [`Stored::chain`]'s JSON
+/// text does not: chains equal but for that are one here (the first array's order shown).
 fn equal_chain(into: &mut Stored, chain: &Chain) -> u32 {
     match into.chains.iter().position(|c| c == chain) {
         Some(k) => k as u32,

@@ -72,7 +72,7 @@ impl Frames {
     /// `together` frames a unit, whole.
     fn grid(&self, together: u64) -> Grid {
         let axes = self.declared.map(|_| together).into_iter().chain(self.within()).map(AxisUnits::Each).collect();
-        Grid { axes, edge: Edge::Short, sparse: None }
+        Grid::dense(axes, Edge::Short)
     }
 
     fn coords(&self, unit: u64) -> Vec<u64> {
@@ -367,7 +367,7 @@ fn palette(b: &mut Build, img: &Image, dataset: u32) -> Res<Option<Vec<u32>>> {
         }
         // an entry is unsigned (PS3.3 C.7.6.3.1.6), in the transfer syntax's byte order
         let of = sample_type(8 * p.cell, false, order(img.enc.little));
-        b.cut(array, Grid { axes: vec![AxisUnits::Each(p.entries)], edge: Edge::Short, sparse: None }, Vec::new(), of);
+        b.cut(array, Grid::dense(vec![AxisUnits::Each(p.entries)], Edge::Short), Vec::new(), of);
         b.stored.map.push(row(array, vec![0], named(ir, &b.roots, Some((*e, None)), (el.value, p.entries * p.cell))))?;
     }
     Ok(Some(tables.into_iter().map(|t| t.1).collect()))
