@@ -482,7 +482,9 @@ candidate's `zarr.json` ([§2](#2-nodes)) that is neither empty nor larger than
 the root down. So a document that cannot be read is a failure even when another document read in
 the same round would reject the input. The `zarr.json` of a candidate below an array is read
 with the others, since which candidates are arrays is known only once they are read; it is then an
-other object. No other object is read.
+other object. Then, in a second round, the index of each shard of an array whose units may be its
+inner chunks ([stored-arrays.md](stored-arrays.md)) is read: a range of its object, once each. No
+other object is read.
 
 ### 7.3 Chunks and other objects
 
@@ -543,7 +545,8 @@ Then:
 
 The profile reads, in rounds: the file's last `min(size, 65557)` bytes; the ZIP64 locator and
 record, when there are; the central directory; every object's local header; then the candidates'
-documents. It reads no chunk. Each local header is a
+documents; then the index of each stored shard of an array whose units may be its inner chunks
+([stored-arrays.md](stored-arrays.md)), a range of its data. It reads no other part of a chunk. Each local header is a
 read of 30 bytes, which the read planner merges where they are close; a zip file of many large
 chunks costs a request per chunk here. (VirtualiZarr presumes that a local header's lengths are
 the central directory's, and reads none when the entries are then contiguous; this profile reads

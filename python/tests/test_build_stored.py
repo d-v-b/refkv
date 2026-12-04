@@ -916,7 +916,6 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             built: dict[str, tuple[Array, bytes | None]] = {}
             for k, a in enumerate(stored.arrays):
                 chain = stored.chains[a.chains[0]] if a.chains else ()
-                seen["sharded"] += any(c.parameters.get("id") == ParamValue("sharding_indexed") for c in chain)
                 seen["no grid"] += a.grid is None
                 seen["no item_bits"] += a.grid is not None and a.item_bits is None
                 if a.grid is None or a.item_bits is None:
@@ -962,6 +961,8 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             assert got.shape == original.shape, at
             want = np.ascontiguousarray(values.astype(held)).tobytes()
             assert np.ascontiguousarray(got[...]).tobytes() == want, at
+            # a sharded array, its units its inner chunks
+            seen["sharded"] += any(c["name"] == "sharding_indexed" for c in original.metadata.to_dict().get("codecs", ()))
             if given is not None:
                 assert np.asarray(original.metadata.fill_value).astype(held).tobytes() == given, at
             seen["fill"] += given is not None
