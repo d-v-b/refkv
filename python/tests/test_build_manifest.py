@@ -188,5 +188,6 @@ def test_object_source_refuses_a_key_the_run_did_not_list():
 
 
 def test_object_source_refuses_no_key_in_a_store():
-    with read(paths.of("zarr2").fixtures / "zarr2_codecs") as p, pytest.raises(ValueError, match="names no object"):
+    with read(paths.of("zarr2").fixtures / "zarr2_codecs") as p, \
+            pytest.raises(ValueError, match=r"a null key\) in a store's IR"):
         p.object_source(None)

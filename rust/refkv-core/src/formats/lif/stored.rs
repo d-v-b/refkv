@@ -9,8 +9,8 @@
 //! by fewer bytes than the faster ones span, the axes do not nest (the samples share bytes, or
 //! lie in an order no order of the axes gives) and the array has no grid.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArray};
-use crate::ir::{Ir, Res, DATA, NO_INDEX};
+use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, Stored, StoredArray};
+use crate::ir::{Ir, Res, DATA};
 use std::collections::HashMap;
 
 /// What an image's description needs, taken as its layout is checked.
@@ -92,16 +92,11 @@ pub(super) fn laid(dims: &[(u64, u64)], offsets: &[u64], item: u64) -> Laid {
     Laid { axes, units }
 }
 
-/// The child of `parent` named `name`, with no name index.
-fn child(ir: &Ir, parent: u32, name: &str) -> Option<u32> {
-    ir.children(parent).iter().copied().find(|&c| ir.names.get(ir.name[c as usize]) == name && ir.nidx[c as usize] == NO_INDEX)
-}
-
 /// The element that declares the file's images, in the finished IR: the XML of a LOF's XML block
 /// (`description/xml`), or the XML header (`header/xml`).
 pub(super) fn declaring(ir: &Ir) -> Option<u32> {
-    let block = child(ir, 0, "description").or_else(|| child(ir, 0, "header"))?;
-    child(ir, block, "xml")
+    let block = ir.child(0, "description").or_else(|| ir.child(0, "header"))?;
+    ir.child(block, "xml")
 }
 
 /// The data element of each memory block that is an image's, in the finished IR, by the block's
@@ -126,7 +121,7 @@ fn block_data(ir: &Ir) -> HashMap<u64, (u32, u64)> {
 /// samples stored as they are; and their rows. `limit` is the chunk map's, of the file
 /// (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>):
 /// an image whose rows alone would pass it keeps none there, so they are not built here either.
-pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u64) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u64) -> Res<Stored> {
     let blocks = block_data(ir);
     let mut arrays = Vec::with_capacity(images.len());
     let mut map = ChunkMap::default();
@@ -170,7 +165,7 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
         arrays.push(StoredArray {
             element: key,
             index: Some(a as u64),
-            declarations: vec![Place::Element { element: key, member: None, range: None }],
+            declarations: vec![Place::whole(key)],
             axes: order.iter().enumerate().any(|(i, &s)| s != i as u32).then_some(order),
             shape: Some(shape),
             item_bits: Some(im.item * 8),
@@ -181,7 +176,7 @@ pub(super) fn described(ir: &Ir, key: u32, images: &[(usize, Reached)], limit: u
             stored_type: None,
         });
     }
-    Ok((arrays, vec![Chain::new()], map))
+    Ok(Stored { arrays, chains: vec![Chain::new()], map, ..Stored::default() })
 }
 
 #[cfg(test)]

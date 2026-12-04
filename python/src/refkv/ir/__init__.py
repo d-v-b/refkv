@@ -68,6 +68,10 @@ class Ir:
     def path(self, i: int) -> str:
         return self._core.path(i)
 
+    def key(self, i: int) -> str:
+        """The key of an object or directory of a store's IR as the store lists it (`path` escapes names)."""
+        return self._core.key(i)
+
     def type(self, i: int) -> str:
         return self._core.type(i)
 
@@ -124,6 +128,12 @@ class Ir:
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>): the chain table, the
         descriptions and the `undescribed` mark."""
         return _read_stored(self._core.stored_arrays())
+
+    def stored_arrays_json(self) -> str:
+        """The arrays the source stores in their JSON form (spec/stored-array.md §2.5
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>), one
+        document, which spec/stored-array.json is the schema of: what `stored_arrays` reads."""
+        return self._core.stored_arrays()
 
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of

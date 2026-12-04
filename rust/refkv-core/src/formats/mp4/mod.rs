@@ -1192,7 +1192,7 @@ impl Mp4 {
         let described = if self.phase == Phase::Done { Some(stored::described(&self.media)?) } else { None };
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
-        if let Some((arrays, chains, map)) = described {
+        if let Some(crate::array::Stored { arrays, chains, map, .. }) = described {
             parsed.ir.describe(arrays, chains, map)?;
         }
         Ok(parsed)

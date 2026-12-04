@@ -421,11 +421,14 @@ impl Hdf5 {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
     fn strict(&mut self) -> R<()> {
         let mut acc = Acc::default();
+        let root = self.h.superblock()?.root;
         for (at, _) in self.order.clone() {
             let r = (|| -> R<()> {
                 let h = self.h.header(at)?;
                 let (group, dataset) = (h.has(super::SYMBOL_TABLE) || h.has(super::LINK_INFO), h.has(super::LAYOUT));
-                if group {
+                // the root is opened as a group whatever it is, so one that is not a group rejects the
+                // file: it is the hierarchy's root, which any other object would leave without one
+                if group || at == root {
                     self.h.links(at)?;
                 }
                 self.h.attributes(at)?;

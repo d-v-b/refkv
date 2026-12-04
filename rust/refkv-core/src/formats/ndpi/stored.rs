@@ -5,9 +5,9 @@
 //! past the layout (`tiff::refine::Refine::keep`), and read through the container's API.
 
 use super::describe::{mcu_starts, stream};
-use crate::array::{AxisUnits, Chain, Edge, Grid, Param, Place, Row};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row};
 use crate::formats::tiff::refine::Kept;
-use crate::formats::tiff::stored::{codec, Image};
+use crate::formats::tiff::stored::Image;
 use crate::formats::tiff::{Ifd, Tiff, Unit};
 use std::collections::HashMap;
 
@@ -117,7 +117,7 @@ pub(super) fn intervals_of_image(t: &Tiff, k: usize, im: &Image) -> Option<(Chai
         return None;
     }
     let place = Place::Element { element: e, member: None, range: Some((0, header)) };
-    let chain = vec![codec("jpeg_restart_interval", [("header", Some(Param::Source(place)))])];
+    let chain = vec![Codec::new("jpeg_restart_interval", [("header", Param::Source(place))])];
     let mut axes = vec![AxisUnits::Each(down), AxisUnits::Each(across)];
     if im.samples > 1 {
         axes.push(AxisUnits::Each(im.samples));

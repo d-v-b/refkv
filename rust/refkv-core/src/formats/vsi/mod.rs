@@ -483,7 +483,7 @@ impl Vsi {
         crate::ir::check::finish(&mut ir)?;
         // the arrays, described on the finished IR (`stored.rs`): the parser folds no run, and
         // names each unit by the element it made of it
-        let (arrays, chains, map) = self.described(&ir, header, &made, &tiles_of)?;
+        let crate::array::Stored { arrays, chains, map, .. } = self.described(&ir, header, &made, &tiles_of)?;
         ir.describe(arrays, chains, map)?;
         // the description of the slide (`describe`); the run's counts are apart
         // (`StoreParser::counts`)

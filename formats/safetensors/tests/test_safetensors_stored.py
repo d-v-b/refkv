@@ -35,13 +35,12 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-import jsonschema
 import numpy as np
 import paths
 import pytest
 import safetensors
-from described import SCHEMA, Described, described, object_keys
-from outputs import file_run, store_run
+from described import Described, described
+from outputs import file_run
 from test_safetensors import TYPES, expected
 
 from refkv.host.planner import open_transport
@@ -55,23 +54,8 @@ STORES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_di
 SPACE = " \t\n\r"
 
 
-@cache
-def described_store(root: Path) -> Described:
-    """The IR of the store at the directory `root`, zarrified in the profile's store form, its
-    descriptions' document checked against the schema."""
-    out, core, _ = store_run(str(root), f"https://data.test/{root.name}/", fmt="safetensors")
-    jsonschema.validate(json.loads(core.stored_arrays()), SCHEMA)
-    ir = Ir(core)
-    rows: dict[int, list[dict]] = {}
-    for r in pa.record_batch(core.chunk_map()).to_pylist():
-        rows.setdefault(r["array"], []).append(r)
-    objects: dict[str | None, bytes] = {p.relative_to(root).as_posix(): p.read_bytes()
-                                        for p in root.rglob("*") if p.is_file()}
-    return Described(ir, ir.stored_arrays(), rows, objects, out, object_keys(ir))
-
-
 def read(path: Path) -> Described:
-    return described_store(path) if path.is_dir() else described(path)
+    return described(path)
 
 
 def members(text: str, start: int) -> list[tuple[str, int, int]]:

@@ -5,20 +5,27 @@ read through the Arrow PyCapsule interface; the reader's reading of every form o
 and one test per form it refuses."""
 
 import ast
+import contextlib
 import io
 import json
 import struct
+import warnings
 import zipfile
+from collections.abc import Generator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
+import h5py
 import jsonschema
 import numpy as np
 import paths
 import pytest
+from astropy.io import fits
 from outputs import file_run
 
 from refkv._narrow import mapping, sequence
+from refkv.build import read as build_read
 from refkv.host.planner import open_transport
 from refkv.ir import Ir
 from refkv.ir.stored import (
@@ -30,6 +37,8 @@ from refkv.ir.stored import (
     DurationType,
     Each,
     ElementPlace,
+    EnumMember,
+    EnumType,
     ExtentPlace,
     FloatType,
     Given,
@@ -52,6 +61,8 @@ from refkv.ir.stored import (
 
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
+HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
+FITS = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
 # NumPy warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 PYTHON2 = "ignore:Reading `.npy` or `.npz` file required additional header parsing"
 
@@ -213,9 +224,11 @@ def numpy_dtype(t: StoredType) -> np.dtype:
             return np.dtype(f"V{size}")
         case BoolType():
             return np.dtype("?")
+        case EnumType(_, storage):
+            return numpy_dtype(storage)
         case ComplexType(ArrayType((2,), FloatType(f, o))):
             return np.dtype(f"{order(o)}c{ {'binary32': 8, 'binary64': 16}[f]}")
-        case StringType(None, "null_padded", BytesType(size)):
+        case StringType(None | "ascii" | "utf8", _, BytesType(size)):
             return np.dtype(f"S{size}")
         case StringType("utf32", "null_padded", ArrayType((n,), IntType(32, False, o))):
             return np.dtype(f"{order(o)}U{n}")
@@ -246,6 +259,109 @@ def test_npy_stored_types_are_numpys(path):
             continue
         assert d.stored_type is not None, d.path
         assert numpy_dtype(d.stored_type) == dtype, d.path
+
+
+def latin1_name(s: str) -> str:
+    """A link name the description gives as Latin-1 text, as h5py gives it: its bytes kept as
+    surrogates."""
+    return s.encode("latin-1").decode("utf-8", "surrogateescape")
+
+
+@contextlib.contextmanager
+def h5py_datasets(path: Path) -> Generator[list[tuple[StoredArray, h5py.Dataset]]]:
+    """Each description of an HDF5 file's datasets with the dataset h5py opens, its files open
+    while the context lasts: the description of the object the parser listed `k`th, by its
+    element's path `objects/<k>`, is of the object at the path the description gives it. A file
+    that names siblings is read as a store, whose description holds each file's by key, the key
+    its elements' paths start with."""
+    with build_read(path) as parsed:
+        description = parsed.description
+        stored = parsed.ir.stored_arrays()
+        paths_of = [(a, parsed.ir.path(a.element)) for a in stored.arrays]
+    assert isinstance(description, dict)
+    with contextlib.ExitStack() as stack:
+        files: dict[str | None, h5py.File] = {}
+        out = []
+        for a, at in paths_of:
+            key, k = at.rsplit("/objects/", 1) if "files" in description else (None, at.removeprefix("objects/"))
+            objects = (description if key is None else description["files"][key])["objects"]
+            name = "/".join(s if isinstance(s, str) else latin1_name(s["latin1"]) for s in objects[int(k)]["segments"])
+            if key not in files:
+                files[key] = stack.enter_context(h5py.File(path if key is None else path.parent / key, "r"))
+            out.append((a, files[key][name.encode("utf-8", "surrogateescape")]))
+        yield out
+
+
+def h5_name(b: bytes) -> str:
+    """A name the HDF5 library gives, as the IR reads it: UTF-8, else Latin-1."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("latin-1")
+
+
+def same_declarations(t: StoredType, tid: h5py.h5t.TypeID, at: str) -> None:
+    """What a NumPy dtype does not hold, checked against the HDF5 library's datatype `tid`, by its
+    class, so that a declaration the IR drops or adds shows, at any depth: an integer or a bitfield
+    is an `int`, a float a `float`, an opaque type `bytes`; an enumeration is an `enum` of its
+    members, a `bool` where it is one byte of exactly FALSE = 0 and TRUE = 1, or its integer where
+    two of its names read alike; a fixed-length string is a `string` of its character set and
+    padding."""
+    cls = tid.get_class()
+    if cls in (h5py.h5t.INTEGER, h5py.h5t.BITFIELD):
+        assert isinstance(t, IntType), at
+    elif cls == h5py.h5t.FLOAT:
+        assert isinstance(t, FloatType), at
+    elif cls == h5py.h5t.OPAQUE:
+        assert isinstance(t, BytesType), at
+    elif cls == h5py.h5t.ENUM:
+        names = [h5_name(tid.get_member_name(i)) for i in range(tid.get_nmembers())]
+        members = tuple(EnumMember(n, tid.get_member_value(i)) for i, n in enumerate(names))
+        if len(set(names)) < len(names):
+            assert isinstance(t, IntType), at
+        elif isinstance(t, BoolType):
+            assert tid.get_size() == 1, at
+            assert sorted(members, key=lambda m: m.name) == [EnumMember("FALSE", 0), EnumMember("TRUE", 1)], at
+        else:
+            assert isinstance(t, EnumType), at
+            assert t.members == members, at
+    elif cls == h5py.h5t.STRING:
+        assert isinstance(t, StringType), at
+        assert isinstance(t.storage, BytesType), at
+        assert t.encoding == ("ascii", "utf8")[tid.get_cset()], at
+        assert t.end == ("null_terminated", "null_padded", "space_padded")[tid.get_strpad()], at
+    elif cls == h5py.h5t.COMPOUND:
+        assert isinstance(t, StructType), at
+        assert len(t.members) == tid.get_nmembers(), at
+        for i, m in enumerate(t.members):
+            same_declarations(m.type, tid.get_member_type(i), f"{at}.{m.name}")
+    elif cls == h5py.h5t.ARRAY:
+        assert isinstance(t, ArrayType), at
+        same_declarations(t.of, tid.get_super(), at)
+    else:
+        raise AssertionError(f"{at}: a datatype of class {cls} with a stored type")
+
+
+@pytest.mark.parametrize("path", HDF5, ids=[p.name for p in HDF5])
+def test_hdf5_stored_types_are_h5pys(path):
+    """The goal of the stored type for HDF5: from the IR alone, every described dataset's elements
+    are h5py's dtype, read or not, with the members of its enumerations and the character set and
+    padding of its fixed-length strings the library's. The IR gives none where h5py's elements are
+    objects: variable-length strings and sequences, and references, alone or in a compound. Where
+    h5py reads more than the datatype declares, the IR keeps to the declaration, and no fixture has
+    one: an opaque type h5py tags as a datetime is bytes, an enumeration of FALSE and TRUE wider
+    than a byte an `enum`, a compound of two floats h5py reads as a complex number (its members
+    named `r` and `i`) a `struct`, and a float not IEEE's or an integer of fewer bits than its
+    bytes, which h5py converts, has none."""
+    with h5py_datasets(path) as datasets:
+        for d, ds in datasets:
+            at = f"{path.name}: {ds.name}"
+            if ds.dtype.hasobject:
+                assert d.stored_type is None, at
+                continue
+            assert d.stored_type is not None, at
+            assert numpy_dtype(d.stored_type) == ds.dtype, at
+            same_declarations(d.stored_type, ds.id.get_type(), at)
 
 
 def document(**changes: object) -> dict:
@@ -337,18 +453,24 @@ def test_reads_every_stored_type():
                       "storage": {"kind": "array", "shape": [3], "of": le}}),
         ("raw", 32, {"kind": "string", "encoding": None, "end": "null_padded", "storage": four}),
         ("dt", 36, {"kind": "duration", "unit": "ms", "count": 10, "storage": four}),
+        ("level", 40, {"kind": "enum", "members": [{"name": "LOW", "value": -1}, {"name": "HIGH", "value": 9}],
+                       "storage": u8}),
+        ("tag", 41, {"kind": "string", "encoding": "ascii", "end": "space_padded",
+                     "storage": {"kind": "bytes", "size": 3}}),
     ]
-    struct = {"kind": "struct", "size": 40, "members": [{"name": n, "offset": o, "type": t} for n, o, t in types]}
+    struct = {"kind": "struct", "size": 44, "members": [{"name": n, "offset": o, "type": t} for n, o, t in types]}
     doc = document(stored_type=struct)
     jsonschema.validate(doc, SCHEMA)
     u32, f32 = IntType(32, False, "little"), FloatType("binary32", "big")
-    assert read(json.dumps(doc)).arrays[0].stored_type == StructType(40, (
+    assert read(json.dumps(doc)).arrays[0].stored_type == StructType(44, (
         StructMember("flag", 0, BoolType(IntType(8, False, None))),
         StructMember("z", 4, ComplexType(ArrayType((2,), f32))),
         StructMember("t", 12, InstantType("s", 1, IntType(64, True, "little"))),
         StructMember("name", 20, StringType("utf32", "null_padded", ArrayType((3,), u32))),
         StructMember("raw", 32, StringType(None, "null_padded", BytesType(4))),
         StructMember("dt", 36, DurationType("ms", 10, BytesType(4))),
+        StructMember("level", 40, EnumType((EnumMember("LOW", -1), EnumMember("HIGH", 9)), IntType(8, False, None))),
+        StructMember("tag", 41, StringType("ascii", "space_padded", BytesType(3))),
     ))
 
 
@@ -382,6 +504,28 @@ def test_refuses_a_time_of_no_count():
 def test_refuses_an_unknown_float_format():
     t = {"kind": "float", "format": "binary128", "order": "big"}
     refused(ValueError, r"stored_type\.format: 'binary128' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_unknown_string_end():
+    t = {"kind": "string", "encoding": "ascii", "end": "exact", "storage": {"kind": "bytes", "size": 2}}
+    refused(ValueError, r"stored_type\.end: 'exact' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_unknown_string_encoding():
+    t = {"kind": "string", "encoding": "utf16", "end": "null_padded", "storage": {"kind": "bytes", "size": 2}}
+    refused(ValueError, r"stored_type\.encoding: 'utf16' is not one of", document(stored_type=t))
+
+
+def test_refuses_an_enumeration_name_that_is_not_a_string():
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    t = {"kind": "enum", "members": [{"name": 1, "value": 1}], "storage": u8}
+    refused(TypeError, r"stored_type\.members\[0\]\.name", document(stored_type=t))
+
+
+def test_refuses_an_enumeration_value_that_is_not_an_integer():
+    u8 = {"kind": "int", "bits": 8, "signed": False, "order": None}
+    t = {"kind": "enum", "members": [{"name": "A", "value": 1.5}], "storage": u8}
+    refused(TypeError, r"stored_type\.members\[0\]\.value", document(stored_type=t))
 
 
 def test_refuses_an_unknown_time_unit():
@@ -509,3 +653,191 @@ def test_refuses_a_fill_outside_a_sparse_grid():
 def test_refuses_a_range_that_is_not_a_pair():
     place = {"element": 1, "member": None, "range": [0, 4, 8]}
     refused(ValueError, "expected two integers, got 3", document(declarations=[place]))
+
+
+type Astropy = Any
+"""an object of astropy's, which is unannotated: an HDU, a list of them"""
+
+
+def astropy_rows(hdu: Astropy) -> np.dtype:
+    """astropy's dtype of a table's rows as the file stores them, but for the two kinds of column the
+    IR types by the standard's declaration: a logical (`L`), the byte `T`, `F` or 0, which astropy
+    reads as a signed byte, is an unsigned one, since no logical type of the IR's is a byte of
+    those values; and a variable-length array's descriptor (`P`, `Q`), which astropy reads as an
+    array of two integers, is a struct of its count `n` and its offset `o`."""
+    raw = np.ndarray.view(hdu.data, np.ndarray).dtype
+    if isinstance(hdu, fits.TableHDU):
+        return raw
+    names = raw.names
+    fields: Any = raw.fields
+    assert names is not None
+    formats, offsets = [], []
+    for name in names:
+        of, offset = fields[name][:2]
+        letter = hdu.columns[name].format.lstrip("0123456789")[:1]
+        if letter == "L":
+            of = np.dtype(("u1", of.shape)) if of.shape else np.dtype("u1")
+        elif letter in "PQ":
+            of = np.dtype([("n", of.base), ("o", of.base)])
+        formats.append(of)
+        offsets.append(offset)
+    return np.dtype({"names": list(names), "formats": formats, "offsets": offsets, "itemsize": raw.itemsize})
+
+
+def astropy_dtype(hdus: Astropy, tables: Astropy, i: int) -> np.dtype | None:
+    """astropy's dtype of the array of HDU `i` of `hdus`, the values unscaled: an image's as
+    stored; a tile-compressed image's, the pixels it decompresses, or a quantized image's 4-byte
+    integers, big-endian; a table's rows' ([`astropy_rows`]). `tables` are the HDUs with their
+    images compressed. None where astropy reads no data of it."""
+    try:
+        hdu, table = hdus[i], tables[i]
+        data = hdu.data
+        rows = astropy_rows(hdu) if data is not None and isinstance(hdu, (fits.BinTableHDU, fits.TableHDU)) else None
+    except Exception:  # noqa: BLE001  (whatever astropy raises of an HDU or columns it does not read)
+        return None
+    if data is None or rows is not None:
+        return rows
+    if isinstance(hdu, fits.CompImageHDU):
+        quantized = table.header["ZBITPIX"] < 0 and {"ZSCALE", "ZZERO"} <= set(table.columns.names)
+        return np.dtype(">i4") if quantized else data.dtype.newbyteorder(">")
+    return data.dtype
+
+
+def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
+    """Each array of the FITS file at `path` against astropy ([`test_fits_stored_types_are_astropys`]
+    says how): the arrays compared, and those astropy reads no data of, by key and index."""
+    with build_read(path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        keyed = [(a, parsed.ir.path(a.element) or "") for a in stored.arrays]
+    unscaled = {"do_not_scale_image_data": True}
+    typed, skipped = 0, set()
+    with (contextlib.ExitStack() as stack, warnings.catch_warnings()):
+        warnings.simplefilter("ignore")
+        tables: Astropy = stack.enter_context(fits.open(path, disable_image_compression=True, **unscaled))
+        images: Astropy = stack.enter_context(fits.open(path, **unscaled))
+        for a, key in keyed:
+            at = f"{path.name}: {key}[{a.index}]"
+            first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
+            if a.grid is None or "source" in first[:1]:
+                assert a.stored_type is None, at
+                continue
+            assert a.stored_type is not None, at
+            got = numpy_dtype(a.stored_type)
+            i = int(key.removeprefix("stream/").split("/")[1])
+            tiled = i < len(tables) and tables[i].header.get("ZIMAGE", False) is True
+            if a.index == (2 if tiled else 1):
+                assert got == np.dtype("V1"), at
+                continue
+            want = astropy_dtype(images if tiled and a.index == 0 else tables, tables, i)
+            if want is None:
+                skipped.add((key, a.index))
+                continue
+            assert got == want, at
+            typed += 1
+    return typed, skipped
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
+def test_fits_stored_types_are_astropys(path):
+    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
+    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
+    astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
+    binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
+    standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
+    astropy decompresses, or a quantized image's 4-byte integers, which it decodes before it
+    dequantizes them, big-endian as the codecs' entries make them (astropy decompresses to the
+    machine's order; formats/fits/tests/test_fits_stored.py decodes each tile through its chain by
+    the description's stored type, against astropy's values); a heap's, bytes. An array a reader
+    cannot decode has none. The arrays astropy does not read are listed, and so are the fixtures of
+    which it reads none. No fixture has a TDIMn the IR reads otherwise than astropy, which shapes a
+    column of numbers whose TDIMn holds fewer than its values, and one value by a TDIMn of one axis,
+    where the IR keeps the flat values and the one value."""
+    typed, skipped = against_astropy(path)
+    assert skipped == ASTROPY_DOES_NOT_READ.get(path.name, set())
+    assert typed > 0 or path.name in NO_ARRAY_COMPARED
+
+
+# the arrays the IR types of which astropy reads no data, by fixture: a table's two columns of one
+# name (the IR's rows are bytes) or columns of no TTYPEn (the IR names them `col<n>`), which astropy
+# refuses; and tile-compressed images astropy does not open, a tile's row missing or no ZTILEn
+ASTROPY_DOES_NOT_READ = {
+    "fits_bintable_same_name.fits": {("hdus/1/header", 0)},
+    "fits_bintable_unnamed.fits": {("hdus/1/header", 0)},
+    "fits_comp_hand_absent_tile.fits": {("hdus/1/header", 0)},
+    "fits_comp_hand_no_ztile.fits": {("hdus/1/header", 0)},
+}
+# the fixtures of which no array is compared: those above whose one array astropy does not read,
+# and rows that are not their fields' bytes, which the IR gives no grid
+NO_ARRAY_COMPARED = {"fits_bintable_same_name.fits", "fits_bintable_unnamed.fits", "fits_bintable_short_form.fits"}
+
+
+def test_fits_stored_types_of_files_no_fixture_holds_are_astropys(tmp_path):
+    """The FITS goal test on files no fixture holds: a binary table whose TDIMn shape a column of
+    numbers, of characters (each string the first axis's width), of logicals and of one number,
+    and an ASCII table of every column form; and a logical's stored type is an enumeration of `T`
+    and `F`."""
+    strings = np.array([[b"ab", b"cdefg", b"", b"x"]] * 2, dtype="S5")
+    columns = [
+        fits.Column(name="strs", format="20A", dim="(5,4)", array=strings),
+        fits.Column(name="mat", format="6E", dim="(2,3)", array=np.arange(12, dtype=">f4").reshape(2, 3, 2)),
+        fits.Column(name="flags", format="4L", dim="(2,2)", array=np.array([[[True, False], [False, True]]] * 2)),
+        fits.Column(name="one", format="L", array=np.array([True, False])),
+        fits.Column(name="cell", format="1E", dim="(1,1)", array=np.ones((2, 1, 1), dtype=">f4")),
+    ]
+    binary = tmp_path / "tdim.fits"
+    fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU.from_columns(columns)]).writeto(binary)
+    ascii_columns = [
+        fits.Column(name="i", format="I6", array=np.array([1, 2])),
+        fits.Column(name="f", format="F8.3", array=np.array([1.5, 2.5])),
+        fits.Column(name="e", format="E12.4", array=np.array([1e5, 2e-5])),
+        fits.Column(name="d", format="D14.6", array=np.array([1e10, 2e-10])),
+        fits.Column(name="a", format="A5", array=np.array([b"ab", b"cdefg"])),
+    ]
+    text = tmp_path / "ascii.fits"
+    fits.HDUList([fits.PrimaryHDU(), fits.TableHDU.from_columns(ascii_columns)]).writeto(text)
+    for path in (binary, text):
+        typed, skipped = against_astropy(path)
+        assert (typed, skipped) == (1, set()), path.name
+    with build_read(binary) as parsed:
+        row = parsed.ir.stored_arrays().arrays[0].stored_type
+    assert isinstance(row, StructType)
+    logical = EnumType((EnumMember("true", ord("T")), EnumMember("false", ord("F"))), IntType(8, False, None))
+    assert row.members[3].type == logical
+    assert row.members[2].type == ArrayType((2, 2), logical)
+
+
+def tiled(tmp_path: Path, name: str, data: np.ndarray, kind: str, **cards: object) -> StoredArray:
+    """The description of a tile-compressed image of `data` in `kind`, written by astropy, with the
+    `cards` set in its table's header."""
+    path = tmp_path / name
+    image = fits.CompImageHDU(data, compression_type=kind, quantize_level=0.0 if data.dtype.kind == "f" else 16.0)
+    fits.HDUList([fits.PrimaryHDU(), image]).writeto(path)
+    with fits.open(path, mode="update", disable_image_compression=True) as f:
+        table: Astropy = f[1]
+        for k, v in cards.items():
+            table.header[k] = v
+    with build_read(path) as parsed:
+        return next(a for a in parsed.ir.stored_arrays().arrays if a.index == 0 and a.shape == data.shape)
+
+
+def test_a_tile_compressed_image_s_own_codec_gives_no_stored_type(tmp_path):
+    """A RICE_1 image whose BYTEPIX is not its elements' bytes has the codec `source` as its first
+    chain, which gives no byte order: the image has no stored type."""
+    data = (np.arange(64, dtype=np.int16) * 7).reshape(8, 8)
+    plain = tiled(tmp_path, "rice.fits", data, "RICE_1")
+    assert plain.stored_type == IntType(16, True, "big")
+    d = tiled(tmp_path, "bytepix.fits", data, "RICE_1", ZVAL2=4)
+    assert d.grid is not None
+    assert d.stored_type is None
+
+
+def test_an_image_readers_do_not_agree_on_has_no_stored_type(tmp_path):
+    """A float image that is not quantized, whose header has a ZSCALE card, is one readers do not
+    agree on: it has no grid, and no stored type."""
+    data = np.linspace(0, 1, 64, dtype=np.float32).reshape(8, 8)
+    plain = tiled(tmp_path, "gzip.fits", data, "GZIP_1")
+    assert plain.stored_type == FloatType("binary32", "big")
+    d = tiled(tmp_path, "zscale.fits", data, "GZIP_1", ZSCALE=2.0)
+    assert d.grid is None
+    assert d.stored_type is None

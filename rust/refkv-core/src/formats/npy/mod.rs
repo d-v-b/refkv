@@ -22,7 +22,7 @@ use crate::error::Error;
 pub mod description;
 pub mod header;
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArray};
+use crate::array::{ChunkMap, Grid, Place, Row, Stored, StoredArray};
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, uint};
 use crate::infra::gz::inflate_prefix;
@@ -303,7 +303,7 @@ struct Reached {
 /// a Fortran-order array's axes reversed; NumPy defines no fill value. An array whose data is not
 /// presented has no grid, nor, by the general fallback, has one whose element's bits pass 2^64
 /// (an array of no elements may be of such a type).
-fn described(reached: &[Reached]) -> crate::error::Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+fn described(reached: &[Reached]) -> crate::error::Res<Stored> {
     let mut arrays = Vec::with_capacity(reached.len());
     let mut map = ChunkMap::default();
     for (k, a) in reached.iter().enumerate() {
@@ -313,18 +313,14 @@ fn described(reached: &[Reached]) -> crate::error::Res<(Vec<StoredArray>, Vec<Ch
         let item_bits = a.item.and_then(|i| i.checked_mul(8));
         let presented = a.presented && item_bits.is_some();
         // one unit of the whole array: an axis of length 0 has none, and declares no length
-        let grid = presented.then(|| Grid {
-            axes: shape.iter().map(|&n| if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }).collect(),
-            edge: Edge::Short,
-            sparse: None,
-        });
+        let grid = presented.then(|| Grid::whole(&shape));
         if let (true, Some(d)) = (presented, a.data) {
             map.push(Row { array: k as u32, coords: vec![0; r], element: Some(d), ..Row::default() })?;
         }
         arrays.push(StoredArray {
             element: a.header,
             index: None,
-            declarations: vec![Place::Element { element: a.header, member: None, range: None }],
+            declarations: vec![Place::whole(a.header)],
             axes: reversed.then(|| (0..r as u32).rev().collect()),
             shape: Some(shape),
             item_bits,
@@ -336,7 +332,7 @@ fn described(reached: &[Reached]) -> crate::error::Res<(Vec<StoredArray>, Vec<Ch
         });
     }
     let chains = if arrays.iter().any(|a| a.grid.is_some()) { vec![Vec::new()] } else { Vec::new() };
-    Ok((arrays, chains, map))
+    Ok(Stored { arrays, chains, map, ..Stored::default() })
 }
 
 /// A member of a `.npz` archive: its entry, its array's path when presented, else its reason
@@ -642,7 +638,7 @@ impl Npy {
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
-        let (arrays, chains, map) = described(&self.reached)?;
+        let Stored { arrays, chains, map, .. } = described(&self.reached)?;
         parsed.ir.describe(arrays, chains, map)?;
         Ok(parsed)
     }
