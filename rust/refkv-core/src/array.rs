@@ -909,8 +909,8 @@ impl Grid {
         Grid::dense(shape.iter().map(|&n| AxisUnits::whole(n)).collect(), Edge::Short)
     }
 
-    /// A sparse grid of one unit, the whole array of `shape`, holding `fill` where the source
-    /// leaves the unit out.
+    /// A sparse grid of one unit, the whole array of `shape`: where the source leaves the unit out,
+    /// it holds `fill`, where given.
     pub fn whole_sparse(shape: &[u64], fill: Option<Fill>) -> Grid {
         Grid::sparse(shape.iter().map(|&n| AxisUnits::whole(n)).collect(), Edge::Short, fill)
     }
@@ -1014,8 +1014,8 @@ impl Stored {
 
     /// The position of `chain` in the chain table, added at its end where the table has no chain
     /// of the same JSON text: a parser's chains are numbered in the order it first names them.
-    /// The table is built by this alone: a chain pushed or changed beside it may be numbered
-    /// otherwise.
+    /// A table it numbers is built through it alone: a chain pushed or changed beside it may be
+    /// numbered otherwise.
     pub fn chain(&mut self, chain: Chain) -> u32 {
         self.index_chains();
         let text = chain_json(&chain).to_string();
