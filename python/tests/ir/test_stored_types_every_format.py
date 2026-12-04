@@ -15,12 +15,18 @@ The rule is the one d-v-b/refkv#459 settles for every format, and differs from t
 stands: the spec gives no type to a description with no grid ([§6](
 https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir)) and lets a chain
 that begins with `source` have one, and `lerc`'s entry gives its own. The inputs of the formats
-already typed that differ are listed in `KNOWN`, each with what is to settle.
+already typed that differ are listed in `KNOWN`, by array, each with what is to settle; only
+whether such an array has a type is excused, and its type, where it has one, is still the
+reader's.
 
-Every array the rule types has its reader's view, or its reader says why it has none. A format
-whose arrays have no type, or whose reader is not yet registered here, is listed in `NOT_YET`:
-it is an xfail where it fails, and fails where it passes, as a strict xfail would, so this test
-is the list of what is left."""
+Every array the rule types has its reader's view, or is listed in `LEFT_OUT` with why its reader
+has none. Every profile of the registry is in one of three lists: `READERS`, whose arrays are
+checked so; `NO_READER`, which have no reader here yet, so that only a type the rule does not
+allow is found (a reader is what tells an array of objects from one whose type is lost), xfails;
+and `UNTYPED`, whose arrays have no stored type yet, an xfail where an input breaks the rule and a
+failure where it keeps it with types, as a strict xfail is. An excused array, an array left out or
+an input of a format no longer pending fails until its entry is removed, so this test is the list
+of what is left."""
 
 import json
 import re
@@ -74,10 +80,11 @@ def typed(dtype: np.dtype | None) -> np.dtype | None:
 
 
 def element_dtype(t: StoredType) -> np.dtype:
-    """The dtype a reader gives elements of the stored type `t`: an integer of fewer bits than
-    whole bytes (`item_bits` 1, 4 or 12, say) as the integer of the fewest whole bytes that holds
-    it, which readers unpack it to; any other, [`numpy_dtype`]'s."""
-    if isinstance(t, IntType) and (t.bits < 8 or t.bits % 8):
+    """The dtype a reader gives elements of the stored type `t`: an integer of other than 8, 16, 32
+    or 64 bits (`item_bits` 1, 4, 12 or 24, say) as the smallest of NumPy's integers that holds
+    it, which readers unpack it to; any other, [`numpy_dtype`]'s (an odd width inside another
+    type is not met yet, and fails there)."""
+    if isinstance(t, IntType) and t.bits not in (8, 16, 32, 64):
         size = max(1, (t.bits + 7) // 8)
         size = 1 << (size - 1).bit_length()
         order = {"little": "<", "big": ">", None: "|"}[t.order] if size > 1 else "|"
@@ -104,7 +111,7 @@ def hdf5(path: Path, _parsed: Parsed) -> Expected:
 
 def fits_(path: Path, parsed: Parsed) -> Expected:
     """astropy's dtype of each array, the values unscaled (test_stored_arrays.py's
-    `astropy_dtype`); a heap's, bytes."""
+    `astropy_dtype`); a heap, which astropy gives no dtype of, as the standard's bytes."""
     stored = parsed.ir.stored_arrays()
     out: Expected = {}
     unscaled = {"do_not_scale_image_data": True}
@@ -117,10 +124,11 @@ def fits_(path: Path, parsed: Parsed) -> Expected:
                 out[i] = np.dtype("V1")
                 continue
             want = astropy_dtype(images if tiled and a.index == 0 else tables, tables, hdu)
-            row = tables[hdu].header.get("NAXIS1") if a.index == 0 and not tiled and want is not None else None
+            table = a.index == (1 if tiled else 0) and isinstance(tables[hdu], (fits.BinTableHDU, fits.TableHDU))
+            row = tables[hdu].header.get("NAXIS1") if table else None
             if want is None:
                 out[i] = LeftOut("astropy reads no data of it")
-            elif want.names is not None and row is not None and want.itemsize != row:
+            elif row is not None and want.itemsize != row:
                 # fields that do not fill NAXIS1: readers do not agree where a row is
                 out[i] = LeftOut("astropy's rows are its fields' bytes, not NAXIS1")
             else:
@@ -132,8 +140,6 @@ def dicom(path: Path, parsed: Parsed) -> Expected:
     """pydicom's dtype of the Pixel Data's samples (`pixel_dtype`), and of a lookup table's
     entries as `apply_color_lut` sizes them."""
     arrays = parsed.ir.stored_arrays().arrays
-    if path.is_dir():
-        return dict.fromkeys(range(len(arrays)), LeftOut("a series: test_dicom_stored.py compares its files"))
     ds = pydicom.dcmread(path)
     order = ">" if ds.file_meta.TransferSyntaxUID == ExplicitVRBigEndian else "<"
     tables = [f"dataset/{0x00281201 + c:08X}" for c in range(3)]
@@ -168,14 +174,24 @@ def endian(codecs: list) -> str | None:
     return None
 
 
+def v3_order(want: np.dtype, codecs: list) -> np.dtype | None:
+    """A Zarr v3 array's dtype `want` in its `bytes` codec's order; none for elements of more than
+    a byte whose order it does not say, which the format requires it to."""
+    if want.itemsize == 1:
+        return want
+    order = endian(codecs)
+    return None if order is None else want.newbyteorder("<" if order == "little" else ">")
+
+
 def source_key(path: Path, ir_path: str) -> str:
     """The key of the document the IR path `ir_path` of a Zarr store's array is of: in the zip
     form, the name of the entry `entries/<i>`; listed, the path with each name the IR escapes
-    (percent-encoded, an index after `~`) given back."""
+    (percent-encoded, then `~` and an index; design/IR.md, Names) given back."""
     if ir_path.startswith("entries/"):
         with zipfile.ZipFile(path) as z:
             return z.infolist()[int(ir_path.split("/")[1])].filename
-    return "/".join(urllib.parse.unquote(re.sub(r"~\d+$", "", s)) for s in ir_path.split("/"))
+    escaped = re.compile(r"(.*)~\d+")
+    return "/".join(urllib.parse.unquote(m[1]) if (m := escaped.fullmatch(s)) else s for s in ir_path.split("/"))
 
 
 def document(path: Path, key: str) -> dict:
@@ -208,10 +224,7 @@ def zarr_(path: Path, parsed: Parsed) -> Expected:
             out[i] = typed(np.dtype(v2_fields(doc["dtype"])))
             continue
         want = typed(get_data_type_from_json(doc["data_type"], zarr_format=3).to_native_dtype())
-        if want is not None and want.itemsize > 1:
-            order = endian(doc["codecs"])
-            want = want.newbyteorder("<" if order == "little" else ">") if order else want
-        out[i] = want
+        out[i] = None if want is None else v3_order(want, doc["codecs"])
     return out
 
 
@@ -225,10 +238,10 @@ READERS: dict[str, Callable[[Path, Parsed], Expected]] = {
     "ome-zarr": zarr_,
 }
 
-# the formats whose arrays this test does not yet check, each with what is missing (the work is
+# the formats whose arrays have no stored type yet, each with what is missing (the work is
 # d-v-b/refkv#459's, the element type for every format)
-UNTYPED = "its arrays have no stored type yet"
-NOT_YET = {
+NONE_YET = "its arrays have no stored type yet"
+UNTYPED = {
     **dict.fromkeys(
         (
             "tiff",
@@ -249,44 +262,72 @@ NOT_YET = {
             "flac",
             "mp4",
         ),
-        UNTYPED,
+        NONE_YET,
     ),
-    "safetensors": f"{UNTYPED}, and bfloat16 and the float8, float6 and float4 formats are not in the model",
+    "safetensors": f"{NONE_YET}, and bfloat16 and the float8, float6 and float4 formats are not in the model",
     "h5j": "its MP4 tracks have no stored type yet",
+}
+# the formats whose types no reader here compares yet
+NO_READER = {
     # typed by the HDF5 code, but nothing names an IMS array's dataset for h5py yet: the arrays
     # table (d-v-b/refkv#561) gives each array its name in the source's terms
-    "ims": "no reader: nothing names an IMS array's dataset yet",
+    "ims": "nothing names an IMS array's dataset yet",
     **dict.fromkeys(("mp3", "n5", "precomputed", "mrc-dataset"), "no stored arrays yet"),
 }
-# inputs of a registered format that fail today, by key, with what the rule is to settle
+# the arrays of a format of `READERS` whose having a type differs from the rule today, by input and
+# array, with what is to settle
 NO_GRID = "an array of elements of a known size has a type, with a grid or without one"
 ZARR_SOURCE = (
     "which of Zarr's own codecs, given as `source`, keep the elements' type is to be "
     "stated in spec/stored-array.md section 3.2, and this rule is to follow it"
 )
-KNOWN: dict[str, str] = {
-    "dicom/dicom_j2k_ybr_422.dcm": NO_GRID,
-    "dicom/dicom_reconstruction.dcm": NO_GRID,
-    "zarr3/zarr3_left_out/": NO_GRID,
-    "zarr2/zarr2_accepted_compressor_lz4/": ZARR_SOURCE,
-    "zarr2/zarr2_codecs/": ZARR_SOURCE,
-    "zarr2/zarr2_left_out/": ZARR_SOURCE,
-    "zarr3/zarr3_codecs/": ZARR_SOURCE,
-    "zarr3/zarr3_hierarchy/": ZARR_SOURCE,
-    "zarr3/zarr3_hierarchy.zip": ZARR_SOURCE,
+ZARR_UNKNOWN = "a codec of no known output, given as `source`: the Zarr parser keeps the dtype, and the rule gives none"
+KNOWN: dict[str, dict[str, str]] = {
+    "dicom/dicom_j2k_ybr_422.dcm": {"dataset/7FE00010[None]": NO_GRID},
+    "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]": NO_GRID},
+    "zarr3/zarr3_left_out/": {"no_codecs/zarr.json[None]": NO_GRID},
+    "zarr2/zarr2_accepted_compressor_lz4/": {".zarray[None]": ZARR_SOURCE},
+    "zarr2/zarr2_codecs/": {
+        f"{a}/.zarray[None]": ZARR_SOURCE
+        for a in (
+            "fixedscaleoffset",
+            "fixedscaleoffset_be",
+            "fixedscaleoffset_f_zlib",
+            "fixedscaleoffset_u1_blosc",
+            "lz4",
+            "lz4_default",
+            "lz4_extra",
+            "quantize",
+            "quantize_then_fixedscaleoffset",
+        )
+    },
+    "zarr2/zarr2_left_out/": {"a/filtered/.zarray[None]": ZARR_SOURCE},
+    "zarr3/zarr3_codecs/": {"crc/zarr.json[None]": ZARR_SOURCE, "custom/zarr.json[None]": ZARR_UNKNOWN},
+    "zarr3/zarr3_hierarchy/": {"sharded/zarr.json[None]": ZARR_SOURCE},
+    "zarr3/zarr3_hierarchy.zip": {"entries/29[None]": ZARR_SOURCE},
+}
+# the arrays a reader has no view of, by input
+LEFT_OUT: dict[str, set[str]] = {
+    "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]", "dataset/00880200[1]"},
+    "fits/fits_bintable_same_name.fits": {"hdus/1/header[0]"},
+    "fits/fits_bintable_short_form.fits": {"hdus/1/header[0]"},
+    "fits/fits_bintable_unnamed.fits": {"hdus/1/header[0]"},
+    "fits/fits_comp_hand_absent_tile.fits": {"hdus/1/header[0]"},
+    "fits/fits_comp_hand_no_ztile.fits": {"hdus/1/header[0]"},
 }
 
 
-def refused() -> set[str]:
-    """The inputs a conformance manifest records refkv as refusing (`plain.error`): a file that is a
-    part of another, which refkv reads from that one, a broken file of a DICOM series, or one of
-    what the profile does not read. The test skips such an input only where `read` refuses it."""
-    out = set()
+def refused() -> dict[str, str]:
+    """The inputs a conformance manifest records refkv as refusing (`plain.error` "Rejected"), with
+    the message: a file that is a part of another, which refkv reads from that one, a broken file
+    of a DICOM series, or one of what the profile does not read. The test skips such an input only
+    where `read` refuses it so."""
+    out = {}
     for manifest in paths.ROOT.glob("formats/*/conformance/*.jsonl"):
         for line in manifest.read_text().splitlines():
             entry = json.loads(line)
-            if "error" in entry.get("plain", {}):
-                out.add(entry["input"])
+            if entry.get("plain", {}).get("error") == "Rejected":
+                out[entry["input"]] = entry["plain"]["message"]
     return out
 
 
@@ -294,70 +335,75 @@ REFUSED = refused()
 INPUTS = [k for k in inputs() if not rejected(k)]
 
 
-def case(key: str) -> object:
-    """The input `key`, a strict xfail where `KNOWN` lists it. A format's directory may hold
-    another format's inputs (an `.npy` beside GRIB files), so `NOT_YET` is applied by the profile
-    `read` decides, in the test."""
-    reason = KNOWN.get(key)
-    marks = [pytest.mark.xfail(strict=True, reason=reason)] if reason else []
-    return pytest.param(key, id=key, marks=marks)
-
-
 def test_the_lists_name_inputs_and_profiles():
-    """`KNOWN` names inputs of the corpus, and `NOT_YET` and `READERS` profiles of the registry, so
-    that an input or profile renamed leaves no entry behind."""
-    assert set(KNOWN) <= set(INPUTS)
-    profiles = {e["name"] for e in REGISTRY}
-    assert set(NOT_YET) <= profiles
-    assert set(READERS) <= profiles
-    assert not set(NOT_YET) & set(READERS)
+    """Every profile of the registry is in one of `READERS`, `NO_READER` and `UNTYPED`, and
+    `KNOWN` and `LEFT_OUT` name inputs of the corpus, so that a profile added, or an input or
+    profile renamed, leaves no entry behind."""
+    lists = [set(READERS), set(NO_READER), set(UNTYPED)]
+    assert sorted(p for names in lists for p in names) == sorted(e["name"] for e in REGISTRY)
+    assert set(KNOWN) | set(LEFT_OUT) <= set(INPUTS)
 
 
 @pytest.mark.filterwarnings(PYTHON2)
 @pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
-@pytest.mark.parametrize("key", [case(k) for k in INPUTS])
+@pytest.mark.parametrize("key", INPUTS)
 def test_stored_types_are_the_readers(key):
     """Every array of the input `key` against the rule and its format's reader (the module says
     how)."""
     path = paths.fixture(key.removesuffix("/"))
     try:
         parsed = read(str(path))
-    except Rejected:
-        if key in REFUSED:
+    except Rejected as e:
+        if REFUSED.get(key) == str(e):
             pytest.skip("refkv refuses it, as its conformance manifest records")
         raise
     with parsed:
-        said = check(path, parsed)
-        pending = NOT_YET.get(parsed.profile)
-    if pending is not None:
+        said, left_out = check(path, parsed)
+        profile = parsed.profile
+        typed_arrays = any(a.stored_type is not None for a in parsed.ir.stored_arrays().arrays)
+    if profile in UNTYPED:
         if said:
-            pytest.xfail(f"{parsed.profile}: {pending}")
-        pytest.fail(f"{parsed.profile} passes: remove it from NOT_YET")
-    assert not said, "\n".join(said)
+            pytest.xfail(f"{profile}: {UNTYPED[profile]}")
+        if typed_arrays:
+            pytest.fail(f"{profile}: {key} keeps the rule with types; move the format to READERS or NO_READER")
+        return  # nothing in it to type
+    known = KNOWN.get(key, {})
+    assert not known or profile in READERS, f"{profile} has no reader, and KNOWN excuses arrays of {key}"
+    assert not [m for at, kind, m in said if not (kind == "presence" and at in known)], "\n".join(m for *_, m in said)
+    assert not set(known) - {at for at, kind, _ in said if kind == "presence"}, (
+        "KNOWN excuses arrays that keep the rule"
+    )
+    assert set(left_out) == LEFT_OUT.get(key, set()), f"left out: {left_out}"
+    if profile in NO_READER:
+        pytest.xfail(f"{profile}: {NO_READER[profile]}")
+    if known:
+        pytest.xfail("; ".join(sorted(set(known.values()))))
 
 
-def check(path: Path, parsed: Parsed) -> list[str]:
-    """What disagrees with the rule or the reader among the input's arrays; with no reader
-    registered for its profile, the rule alone, and that."""
+def check(path: Path, parsed: Parsed) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    """What disagrees with the rule or the reader among the input's arrays, each the array, the
+    kind of disagreement and what it is; and the arrays its reader has no view of, with why.
+    Of a format of `NO_READER`, only that no array has a type the rule does not allow."""
     reader = READERS.get(parsed.profile)
     expected = reader(path, parsed) if reader is not None else {}
-    said = [] if reader is not None else [f"no reader registered for {parsed.profile}"]
+    said, left_out = [], {}
     stored = parsed.ir.stored_arrays()
     for i, a in enumerate(stored.arrays):
         at = f"{parsed.ir.path(a.element)}[{a.index}]"
         unknown = {c.name for chain in a.chains for c in stored.chains[chain]} & UNKNOWN_OUTPUT
-        view = expected.get(i, LeftOut("no view")) if reader is not None else None
-        want = None if isinstance(view, LeftOut) else view
-        if want is not None and not unknown and a.item_bits is None:
-            said.append(f"{at}: the reader reads {want}, and the IR gives its elements no size")
-        has_type = a.item_bits is not None and not unknown and not (reader is not None and view is None)
-        if has_type != (a.stored_type is not None):
-            said.append(
-                f"{at}: {'no' if has_type else 'a'} stored type ({a.stored_type}), the rule says "
-                f"{'one' if has_type else 'none'}"
-            )
-        elif has_type and reader is not None and i not in expected:
-            said.append(f"{at}: the reader has no view of it, and says not why")
-        elif has_type and want is not None and element_dtype(a.stored_type) != want:
-            said.append(f"{at}: {element_dtype(a.stored_type)}, the reader's {want}")
-    return said
+        view = expected.get(i, LeftOut("the reader has no view of it, and says not why")) if reader else None
+        if isinstance(view, LeftOut):
+            left_out[at] = view.why
+            view = None
+        elif reader is not None and view is None:
+            unknown.add("the reader's")
+        if view is not None and not unknown and a.item_bits is None:
+            said.append((at, "size", f"{at}: the reader reads {view}, and the IR gives its elements no size"))
+        has_type = a.item_bits is not None and not unknown
+        if has_type != (a.stored_type is not None) and (parsed.profile not in NO_READER or not has_type):
+            rule = f"{'one' if has_type else 'none'}"
+            rule = f"{'no' if has_type else 'a'} stored type ({a.stored_type}), the rule says {rule}"
+            said.append((at, "presence", f"{at}: {rule}"))
+        if a.stored_type is not None and view is not None and element_dtype(a.stored_type) != view:
+            said.append((at, "dtype", f"{at}: {element_dtype(a.stored_type)}, the reader's {view}"))
+    return said, left_out
