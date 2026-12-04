@@ -5,7 +5,7 @@
 //! stream, where no element holds it: its array is keyed by the stream, its unit, which a chain of
 //! `skip` and `gzip` decodes to the voxels.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{Chain, ChunkMap, Codec, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -29,7 +29,7 @@ pub(crate) struct Voxels {
 
 /// The description of the voxels, its chain and its one row. The header lists its dimensions the
 /// fastest-varying first, so storage order is its order reversed. NIfTI defines no fill value.
-pub(crate) fn described(v: &Voxels) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+pub(crate) fn described(v: &Voxels) -> Res<Stored> {
     let n = v.dims.len();
     let shape: Vec<u64> = v.dims.iter().rev().copied().collect();
     // as stored; or, of a gzipped file, after the stream's bytes before the voxels, in encoding
@@ -46,10 +46,10 @@ pub(crate) fn described(v: &Voxels) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkM
     let array = StoredArray {
         element: v.key,
         index: None,
-        declarations: v.header.iter().map(|&element| Place::Element { element, member: None, range: None }).collect(),
+        declarations: v.header.iter().map(|&element| Place::whole(element)).collect(),
         axes: (n >= 2).then(|| (0..n as u32).rev().collect()),
         // one unit of the whole array: every dimension is at least 1
-        grid: Some(Grid { axes: shape.iter().map(|&s| AxisUnits::Each(s)).collect(), edge: Edge::Short, sparse: None }),
+        grid: Some(Grid::whole(&shape, None)),
         shape: Some(shape),
         item_bits: Some(v.bits),
         pad_from: None,
@@ -57,12 +57,13 @@ pub(crate) fn described(v: &Voxels) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkM
         unit_parameters: Vec::new(),
         stored_type: None,
     };
-    Ok((vec![array], vec![chain], map))
+    Ok(Stored { arrays: vec![array], chains: vec![chain], map, ..Stored::default() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::array::{AxisUnits, Edge};
 
     fn voxels(dims: &[u64], skip: Option<u64>) -> Voxels {
         Voxels { key: 1, header: skip.is_none().then_some(1), data: 3, dims: dims.to_vec(), bits: 16, skip }
@@ -77,7 +78,7 @@ mod tests {
             (vec![2, 3], vec![3, 2], Some(vec![1, 0])),
             (vec![4, 5, 6, 1, 2], vec![2, 1, 6, 5, 4], Some(vec![4, 3, 2, 1, 0])),
         ] {
-            let (arrays, chains, map) = described(&voxels(&dims, None)).unwrap();
+            let Stored { arrays, chains, map, .. } = described(&voxels(&dims, None)).unwrap();
             let a = &arrays[0];
             assert_eq!((a.shape.as_ref(), a.axes.as_ref(), a.item_bits), (Some(&shape), axes.as_ref(), Some(16)), "{dims:?}");
             let each: Vec<AxisUnits> = shape.iter().map(|&s| AxisUnits::Each(s)).collect();
@@ -92,7 +93,7 @@ mod tests {
     /// holds the header, so the description lists no declaration.
     #[test]
     fn a_gzipped_files_voxels_are_the_stream_inflated_past_the_header() {
-        let (arrays, chains, _) = described(&voxels(&[2, 3], Some(352))).unwrap();
+        let Stored { arrays, chains, .. } = described(&voxels(&[2, 3], Some(352))).unwrap();
         let names: Vec<&str> = chains[0].iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["skip", "gzip"]);
         assert_eq!(chains[0][0].parameters.get("length"), Some(&Param::Value(json!(352))));

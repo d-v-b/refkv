@@ -14,10 +14,9 @@
 use crate::error::Error;
 
 use super::{type_size, unsigned, Ifd, Tiff, Unit};
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
-use serde_json::{json, Value as J};
-use std::collections::BTreeMap;
+use serde_json::json;
 
 /// The tags that declare what an image's elements are, beside the header's byte order:
 /// BitsPerSample, PhotometricInterpretation, ColorMap, ExtraSamples, SampleFormat,
@@ -38,11 +37,6 @@ fn predicted(compression: u64) -> Option<&'static str> {
         50000 => "zstd",
         _ => return None,
     })
-}
-
-/// The codec `name` with the parameters that have a value.
-pub(crate) fn codec<const N: usize>(name: &str, parameters: [(&str, Option<Param>); N]) -> Codec {
-    Codec { name: name.into(), parameters: parameters.into_iter().filter_map(|(k, v)| Some((k.to_string(), v?))).collect() }
 }
 
 /// ImageDepth, of the volumes SGI's extension stores as one image.
@@ -122,7 +116,7 @@ impl Fields for Read<'_> {
         self.0.first_param(self.1, tag)
     }
     fn byte_order(&self) -> Place {
-        Place::Element { element: self.0.order_el, member: None, range: None }
+        Place::whole(self.0.order_el)
     }
     fn format(&self) -> &'static str {
         self.0.refinement().and_then(|r| r.codecs()).unwrap_or("tiff")
@@ -192,36 +186,24 @@ impl Image {
 /// The descriptions a parser builds, their chains, each once, and their rows.
 #[derive(Default)]
 pub(crate) struct Descriptions {
-    pub(crate) arrays: Vec<StoredArray>,
-    pub(crate) chains: Vec<Chain>,
-    chain_index: BTreeMap<String, u32>,
-    pub(crate) map: ChunkMap,
+    pub(crate) stored: Stored,
 }
 
 impl Descriptions {
-    /// The position of `chain` among the chains, which it joins if it is not there.
-    pub(crate) fn chain(&mut self, chain: Chain) -> u32 {
-        let key = J::Array(chain.iter().map(Codec::to_json).collect()).to_string();
-        *self.chain_index.entry(key).or_insert_with(|| {
-            self.chains.push(chain);
-            (self.chains.len() - 1) as u32
-        })
-    }
-
     /// Adds the description `a` of an IFD's image `im`, with its chain, its grid and its rows
     /// where the IR models how the image is stored.
     pub(crate) fn image(&mut self, mut a: StoredArray, im: &Image, stored: Option<(Chain, (Grid, Vec<Row>))>) -> Res<()> {
         if let Some((chain, (grid, rows))) = stored {
-            let c = self.chain(chain);
+            let c = self.stored.chain(chain);
             a.grid = Some(grid);
             a.chains = vec![c];
             // samples that are not whole bytes pack unbroken within a row, which ends on a byte
             a.pad_from = im.bits.filter(|b| b % 8 != 0).map(|_| if im.planes() { 2 } else { 1 });
             for row in rows {
-                self.map.push(Row { array: self.arrays.len() as u32, ..row })?;
+                self.stored.map.push(Row { array: self.stored.arrays.len() as u32, ..row })?;
             }
         }
-        self.arrays.push(a);
+        self.stored.arrays.push(a);
         Ok(())
     }
 }
@@ -241,7 +223,7 @@ impl Tiff {
     /// The place of a field's value: its `value` element.
     fn value_place(&self, f: &Ifd, tag: u16) -> Option<Place> {
         let e = f.field(tag)?.val?;
-        Some(Place::Element { element: e, member: None, range: None })
+        Some(Place::whole(e))
     }
 
     /// The place of the first value of an unsigned field, which `first` reads: a parameter a
@@ -257,7 +239,7 @@ impl Tiff {
     pub(crate) fn chain_of_image(f: &dyn Fields, im: &Image) -> Option<Chain> {
         let bits = im.bits?;
         let format = f.format();
-        let source = || vec![codec("source", [("format", Some(Param::Value(json!(format)))), ("id", Some(Param::Value(json!(im.compression))))])];
+        let source = || vec![Codec::new("source", [("format", Param::Value(json!(format))), ("id", Param::Value(json!(im.compression)))])];
         // the bits a row packs most significant first: another fill order is not modeled
         if f.first(266).unwrap_or(1) != 1 {
             return None;
@@ -272,14 +254,14 @@ impl Tiff {
             }
         }
         if let Some(name) = predicted(im.compression) {
-            let c = codec(name, []);
+            let c = Codec::named(name);
             return match im.predictor {
                 1 => Some(vec![c]),
                 // horizontal differencing of integers, and the floating-point predictor, as
                 // libtiff applies them; anything else is one readers disagree on, or refuse
                 2 | 3 => {
                     let fits = if im.predictor == 2 { whole && matches!(im.format?, 1 | 2) } else { matches!(bits, 32 | 64) && im.format? == 3 };
-                    let predictor = codec(
+                    let predictor = Codec::new(
                         "tiff_predictor",
                         [
                             ("predictor", f.first_param(317)),
@@ -302,30 +284,30 @@ impl Tiff {
         }
         Some(match im.compression {
             1 => Vec::new(),
-            32773 => vec![codec("packbits", [])],
-            4 if bits == 1 && im.samples == 1 => vec![codec("ccitt_t6", [])],
-            7 if bits == 8 => vec![codec("jpeg", [("tables", f.value_place(347).map(Param::Source))])],
-            _ if jpeg2000 && matches!(bits, 8 | 16) => vec![codec("jpeg2k", [])],
-            50002 | 52546 if matches!(bits, 8 | 16 | 32) => vec![codec("jpegxl", [])],
-            50001 if bits == 8 => vec![codec("webp", [])],
-            JPEGXR if im.jpegxr => vec![codec("jpegxr", [])],
+            32773 => vec![Codec::named("packbits")],
+            4 if bits == 1 && im.samples == 1 => vec![Codec::named("ccitt_t6")],
+            7 if bits == 8 => vec![Codec::new("jpeg", [("tables", f.value_place(347).map(Param::Source))])],
+            _ if jpeg2000 && matches!(bits, 8 | 16) => vec![Codec::named("jpeg2k")],
+            50002 | 52546 if matches!(bits, 8 | 16 | 32) => vec![Codec::named("jpegxl")],
+            50001 if bits == 8 => vec![Codec::named("webp")],
+            JPEGXR if im.jpegxr => vec![Codec::named("jpegxr")],
             34887 if whole => {
-                let lerc = codec("lerc", []);
+                let lerc = Codec::named("lerc");
                 let outer = if f.has(LERC_PARAMETERS) { f.every(LERC_PARAMETERS).and_then(|v| v.get(1).copied()) } else { Some(0) };
                 match outer {
                     Some(0) => vec![lerc],
-                    Some(1) => vec![lerc, codec("zlib", [])],
-                    Some(2) => vec![lerc, codec("zstd", [])],
+                    Some(1) => vec![lerc, Codec::named("zlib")],
+                    Some(2) => vec![lerc, Codec::named("zstd")],
                     _ => source(),
                 }
             }
             65000 | 65001 if bits == 1 && im.samples == 1 => {
                 let (skip, horizontal, vertical) = super::eer_bits(im.compression, |_, d| d);
-                let value = |n: u64| Some(Param::Value(json!(n)));
-                vec![codec("eer", [("skip_bits", value(skip)), ("horizontal_bits", value(horizontal)), ("vertical_bits", value(vertical))])]
+                let value = |n: u64| Param::Value(json!(n));
+                vec![Codec::new("eer", [("skip_bits", value(skip)), ("horizontal_bits", value(horizontal)), ("vertical_bits", value(vertical))])]
             }
             65002 if bits == 1 && im.samples == 1 => {
-                vec![codec("eer", [("skip_bits", f.first_param(65007)), ("horizontal_bits", f.first_param(65008)), ("vertical_bits", f.first_param(65009))])]
+                vec![Codec::new("eer", [("skip_bits", f.first_param(65007)), ("horizontal_bits", f.first_param(65008)), ("vertical_bits", f.first_param(65009))])]
             }
             _ => source(),
         })
@@ -398,7 +380,7 @@ impl Tiff {
     }
 
     /// The descriptions of the images the IFDs declare, their chains and their rows.
-    pub(super) fn described(&self) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+    pub(super) fn described(&self) -> Res<Stored> {
         let mut out = Descriptions::default();
         let mut ks: Vec<usize> = (0..self.ifds.len()).collect();
         ks.sort_by_key(|&k| self.ifds[k].el);
@@ -445,6 +427,6 @@ impl Tiff {
                 out.image(a, &im, stored)?;
             }
         }
-        Ok((out.arrays, out.chains, out.map))
+        Ok(out.stored)
     }
 }

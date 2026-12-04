@@ -424,7 +424,7 @@ impl Envi {
             skip: line_of("header offset").and_then(|(l, w)| w.map(|w| (l, w))).filter(|_| f.gzip && f.offset > 0),
             data,
         };
-        let (arrays, chains, map) = stored::described(&reached)?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         self.ir = Some(ir);
         let file = |k: usize| File { key: self.keys[k].0.clone(), size: self.keys[k].1 };

@@ -1262,6 +1262,11 @@ impl Ir {
         &self.kids[a..b]
     }
 
+    /// The child of `parent` named `name` with no name index, the first where several are.
+    pub fn child(&self, parent: u32, name: &str) -> Option<u32> {
+        self.children(parent).iter().copied().find(|&c| self.nidx[c as usize] == NO_INDEX && self.names.get(self.name[c as usize]) == name)
+    }
+
     /// The run root each element belongs to (itself, an ancestor, or NONE).
     pub fn run_roots(&self) -> Vec<u32> {
         let n = self.len();

@@ -4,7 +4,7 @@
 //! of the data's file. Raw data is stored as is; gzip data is a gzip stream, after which a
 //! positive `byte skip` passes over its first inflated bytes.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{Chain, ChunkMap, Codec, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use std::collections::BTreeMap;
 
@@ -29,9 +29,10 @@ pub(super) struct Reached {
 }
 
 /// The array's description, its chain and its one row.
-pub(super) fn described(a: &Reached) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+pub(super) fn described(a: &Reached) -> Res<Stored> {
     let rank = a.sizes.len();
-    let place = |element: u32| Place::Element { element, member: None, range: None };
+    // the data holds the header's last axis outermost
+    let shape: Vec<u64> = a.sizes.iter().rev().copied().collect();
     // the encoding's steps, in encoding order: the skipped bytes go before the array's, and the
     // whole is compressed
     let mut chain = Chain::new();
@@ -45,26 +46,26 @@ pub(super) fn described(a: &Reached) -> Res<(Vec<StoredArray>, Vec<Chain>, Chunk
     let array = StoredArray {
         element: a.header,
         index: None,
-        declarations: a.declarations.iter().map(|&e| place(e)).collect(),
-        // the data holds the header's last axis outermost
-        shape: Some(a.sizes.iter().rev().copied().collect()),
+        declarations: a.declarations.iter().map(|&e| Place::whole(e)).collect(),
+        shape: Some(shape.clone()),
         axes: (rank >= 2).then(|| (0..rank as u32).rev().collect()),
         item_bits: Some(a.item * 8),
         pad_from: None,
         // one unit of the whole array (the profile rejects an axis of no samples)
-        grid: Some(Grid { axes: a.sizes.iter().rev().map(|&n| AxisUnits::Each(n)).collect(), edge: Edge::Short, sparse: None }),
+        grid: Some(Grid::whole(&shape, None)),
         chains: vec![0],
         unit_parameters: Vec::new(),
         stored_type: None,
     };
     let mut map = ChunkMap::default();
     map.push(Row { array: 0, coords: vec![0; rank], element: Some(a.data), ..Row::default() })?;
-    Ok((vec![array], vec![chain], map))
+    Ok(Stored { arrays: vec![array], chains: vec![chain], map, ..Stored::default() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::array::{AxisUnits, Edge};
 
     fn reached(gzip: bool, skip: Option<(u32, (u64, u64))>) -> Reached {
         Reached { header: 1, declarations: vec![3, 5], sizes: vec![6, 5, 4], item: 2, gzip, skip, data: 9 }
@@ -77,10 +78,10 @@ mod tests {
     fn the_array_is_one_unit_of_the_encodings_chain() {
         let names = |c: &Chain| c.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
         for (gzip, skip, want) in [(false, None, vec![]), (true, None, vec!["gzip"]), (true, Some((7, (11, 1))), vec!["skip", "gzip"])] {
-            let (arrays, chains, map) = described(&reached(gzip, skip)).unwrap();
+            let Stored { arrays, chains, map, .. } = described(&reached(gzip, skip)).unwrap();
             let [a] = &arrays[..] else { panic!("{} arrays", arrays.len()) };
             assert_eq!((a.element, a.index), (1, None));
-            assert_eq!(a.declarations, vec![Place::Element { element: 3, member: None, range: None }, Place::Element { element: 5, member: None, range: None }]);
+            assert_eq!(a.declarations, vec![Place::whole(3), Place::whole(5)]);
             assert_eq!((a.shape.clone(), a.axes.clone(), a.item_bits, a.pad_from), (Some(vec![4, 5, 6]), Some(vec![2, 1, 0]), Some(16), None));
             assert_eq!(a.grid, Some(Grid { axes: vec![AxisUnits::Each(4), AxisUnits::Each(5), AxisUnits::Each(6)], edge: Edge::Short, sparse: None }));
             assert_eq!((a.chains.clone(), a.unit_parameters.len()), (vec![0], 0));

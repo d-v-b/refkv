@@ -826,6 +826,11 @@ pub struct Stored {
 }
 
 impl Place {
+    /// An element's bytes, all of them, outside any run's member.
+    pub fn whole(element: u32) -> Place {
+        Place::Element { element, member: None, range: None }
+    }
+
     fn renumber(&mut self, at: &dyn Fn(u32) -> u32, key: &str) {
         match self {
             Place::Element { element, .. } => *element = at(*element),
@@ -870,6 +875,17 @@ impl Param {
 }
 
 impl Codec {
+    /// The codec `name` with `parameters`, each a `Param` or an `Option<Param>`: a parameter given
+    /// as None is left out.
+    pub fn new<'a, P: Into<Option<Param>>>(name: &str, parameters: impl IntoIterator<Item = (&'a str, P)>) -> Codec {
+        Codec { name: name.into(), parameters: parameters.into_iter().filter_map(|(k, v)| Some((k.to_string(), v.into()?))).collect() }
+    }
+
+    /// The codec `name`, with no parameters.
+    pub fn named(name: &str) -> Codec {
+        Codec { name: name.into(), parameters: BTreeMap::new() }
+    }
+
     pub fn to_json(&self) -> J {
         let p: Map<String, J> = self.parameters.iter().map(|(k, v)| (k.clone(), v.to_json())).collect();
         json!({"name": self.name, "parameters": p})
@@ -880,7 +896,20 @@ fn chain_json(c: &Chain) -> J {
     J::Array(c.iter().map(Codec::to_json).collect())
 }
 
+impl AxisUnits {
+    /// An axis of length `n` in one unit: no units where it has none.
+    pub fn whole(n: u64) -> AxisUnits {
+        if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }
+    }
+}
+
 impl Grid {
+    /// One unit holding the whole array of `shape` ([`AxisUnits::whole`] on each axis), sparse
+    /// with `fill` where given.
+    pub fn whole(shape: &[u64], sparse: Option<Option<Fill>>) -> Grid {
+        Grid { axes: shape.iter().map(|&n| AxisUnits::whole(n)).collect(), edge: Edge::Short, sparse: sparse.map(|fill| Sparse { fill }) }
+    }
+
     /// A dense grid: the source stores every unit.
     pub fn dense(axes: Vec<AxisUnits>, edge: Edge) -> Grid {
         Grid { axes, edge, sparse: None }
@@ -976,6 +1005,19 @@ impl Stored {
             v.extend(c.parameters.values_mut().filter_map(Param::places));
         }
         v
+    }
+
+    /// The position of `chain` in the chain table, added at its end where the table has no chain
+    /// of the same JSON text: a parser's chains are numbered in the order it first names them.
+    pub fn chain(&mut self, chain: Chain) -> u32 {
+        self.index_chains();
+        let text = chain_json(&chain).to_string();
+        let next = self.chains.len() as u32;
+        let k = *self.chain_index.0.entry(text).or_insert(next);
+        if k == next {
+            self.chains.push(chain);
+        }
+        k
     }
 
     /// The chain index, made again where it does not hold the chain table's chains (it is
@@ -2169,6 +2211,34 @@ mod tests {
         }
         map.sort();
         Stored { arrays: vec![base, scalar, ungridded, empty], chains, map, ..Stored::default() }
+    }
+
+    /// The builders parsers share give the parts they used to write by hand: a codec with its
+    /// given parameters (a None left out); an element's whole bytes; one unit over each axis, none
+    /// over an axis of no elements; each chain once in the table, numbered as first named; and an
+    /// element's child by name, where it has no name index.
+    #[test]
+    fn the_shared_builders_make_what_parsers_wrote() {
+        let one = || Param::Value(json!(1));
+        let given = Codec::new("c", [("a", Some(one())), ("b", None)]);
+        assert_eq!(given, Codec::new("c", [("a", one())]));
+        assert_eq!(given.parameters.keys().collect::<Vec<_>>(), ["a"]);
+        assert_eq!(Codec::named("z"), Codec { name: "z".into(), parameters: BTreeMap::new() });
+        assert_eq!(Place::whole(7), Place::Element { element: 7, member: None, range: None });
+        assert_eq!(Grid::whole(&[3, 0], None), Grid::dense(vec![AxisUnits::Each(3), AxisUnits::List(Vec::new())], Edge::Short));
+        assert_eq!(Grid::whole(&[2], Some(None)), Grid::sparse(vec![AxisUnits::Each(2)], Edge::Short, None));
+
+        let mut s = Stored { chains: vec![vec![Codec::named("x")]], ..Stored::default() };
+        let numbers: Vec<u32> = [vec![Codec::named("y")], vec![Codec::named("x")], vec![], vec![Codec::named("y")], vec![given.clone()]]
+            .into_iter().map(|c| s.chain(c)).collect();
+        assert_eq!(numbers, [1, 0, 2, 1, 3]);
+        assert_eq!(s.chains, vec![vec![Codec::named("x")], vec![Codec::named("y")], vec![], vec![given]]);
+
+        let ir = file_ir();
+        let name = |i: Option<u32>| i.map(|i| ir.names.get(ir.name[i as usize]).to_string());
+        assert_eq!(name(ir.child(0, "data")), Some("data".into()));
+        let chunks = ir.child(0, "chunks").unwrap();
+        assert_eq!((ir.child(chunks, "c"), ir.child(0, "absent")), (None, None));
     }
 
     fn with(stored: Stored) -> Ir {

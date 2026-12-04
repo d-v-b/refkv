@@ -13,7 +13,7 @@
 
 use super::meta::Grid;
 use super::sections::uint;
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid as Units, Param, Place, Row, StoredArray};
+use crate::array::{Chain, Codec, Fill, Grid as Units, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -184,46 +184,28 @@ fn coded(s5: &[u8], data: u64, n: u64) -> Values {
     if data == 0 && n > 0 { Values::Short } else { Values::Packed { codec, bits: width, parameters, length: data } }
 }
 
-/// One unit of the whole of an axis of `n` elements: an axis of none has no unit.
-fn whole(n: u64) -> AxisUnits {
-    if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }
-}
-
-fn place(element: u32) -> Place {
-    Place::Element { element, member: None, range: None }
-}
-
 /// The descriptions of the messages' bitmaps and fields, their chains and their rows.
-pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut chain_index: BTreeMap<String, u32> = BTreeMap::new();
-    let mut map = ChunkMap::default();
-    let mut chain_of = |chain: Chain| {
-        let key = serde_json::Value::Array(chain.iter().map(Codec::to_json).collect()).to_string();
-        *chain_index.entry(key).or_insert_with(|| {
-            chains.push(chain);
-            (chains.len() - 1) as u32
-        })
-    };
+pub(super) fn described(reached: &[Reached]) -> Res<Stored> {
+    let mut stored = Stored::default();
     for r in reached {
-        let array = arrays.len() as u32;
+        let array = stored.arrays.len() as u32;
         match r {
             Reached::Bitmap(b) => {
                 // a bit for each point of the grid, in the file's order, most significant first
                 let octets = b.points.div_ceil(8);
                 let held = b.bits.filter(|&(_, length)| octets <= length);
-                let stored = b.points == 0 || held.is_some();
-                arrays.push(StoredArray {
+                let kept = b.points == 0 || held.is_some();
+                let chains = if kept { vec![stored.chain(Chain::new())] } else { Vec::new() };
+                stored.arrays.push(StoredArray {
                     element: b.message,
                     index: Some(b.index),
-                    declarations: vec![place(b.s3), place(b.header)],
+                    declarations: vec![Place::whole(b.s3), Place::whole(b.header)],
                     shape: Some(vec![b.points]),
                     axes: None,
                     item_bits: Some(1),
                     pad_from: None,
-                    grid: stored.then(|| Units::dense(vec![whole(b.points)], Edge::Short)),
-                    chains: if stored { vec![chain_of(Chain::new())] } else { Vec::new() },
+                    grid: kept.then(|| Units::whole(&[b.points], None)),
+                    chains,
                     unit_parameters: Vec::new(),
                     stored_type: None,
                 });
@@ -231,7 +213,7 @@ pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain
                     // the bits of the points: the section's octets after the first 6, or the
                     // first of them where it holds more
                     let range = (octets < length).then_some((0, octets));
-                    map.push(Row { array, coords: vec![0], element: Some(element), range, ..Row::default() })?;
+                    stored.map.push(Row { array, coords: vec![0], element: Some(element), range, ..Row::default() })?;
                 }
             }
             Reached::Field(f) => {
@@ -244,14 +226,14 @@ pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain
                     Some((nj, ni, true)) => (vec![ni, nj], None),
                     None => (vec![n], None),
                 };
-                let mut declarations = vec![place(f.s3), place(f.s5), place(f.s6)];
-                declarations.extend(f.mask.map(place));
+                let mut declarations = vec![Place::whole(f.s3), Place::whole(f.s5), Place::whole(f.s6)];
+                declarations.extend(f.mask.map(Place::whole));
                 let within = |first: u64, count: u64| Place::Element { element: f.s5, member: None, range: Some((first - 1, count)) };
                 let data = f.data.saturating_sub(5);
-                let stored = values(&f.packing, data, n);
+                let coded = values(&f.packing, data, n);
                 // the elements' bits, the chain, the octets of section 7's data that are the
                 // unit, and, where the field stores no unit, the fill value
-                let (item_bits, chain, unit, sparse) = match &stored {
+                let (item_bits, chain, unit, sparse) = match &coded {
                     Values::Floats { size } => (Some(size * 8), Some(Chain::new()), n * size, None),
                     // the reference value, an IEEE binary32, is every value: none is stored
                     Values::Constant => (Some(32), Some(Chain::new()), 0, Some(Fill::Given(Param::Source(within(12, 4))))),
@@ -273,14 +255,9 @@ pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain
                     }
                     Values::Short => (None, None, 0, None),
                 };
-                let grid = chain.is_some().then(|| {
-                    let axes = shape.iter().map(|&s| whole(s)).collect();
-                    match sparse {
-                        Some(fill) => Units::sparse(axes, Edge::Short, Some(fill)),
-                        None => Units::dense(axes, Edge::Short),
-                    }
-                });
-                arrays.push(StoredArray {
+                let grid = chain.is_some().then(|| Units::whole(&shape, sparse.map(Some)));
+                let chains = chain.map(|c| stored.chain(c)).into_iter().collect();
+                stored.arrays.push(StoredArray {
                     element: f.message,
                     index: Some(f.index),
                     declarations,
@@ -289,17 +266,17 @@ pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain
                     item_bits,
                     pad_from: None,
                     grid,
-                    chains: chain.map(&mut chain_of).into_iter().collect(),
+                    chains,
                     unit_parameters: Vec::new(),
                     stored_type: None,
                 });
                 if unit > 0 && n > 0 {
-                    map.push(Row { array, coords: vec![0; shape.len()], element: Some(f.s7), range: Some((5, unit)), ..Row::default() })?;
+                    stored.map.push(Row { array, coords: vec![0; shape.len()], element: Some(f.s7), range: Some((5, unit)), ..Row::default() })?;
                 }
             }
         }
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]

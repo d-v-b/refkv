@@ -166,10 +166,6 @@ fn to_j(v: &Jv) -> Option<J> {
     serde_json::from_str(&v.text()).ok()
 }
 
-fn codec(name: &str, parameters: Vec<(&str, Param)>) -> Codec {
-    Codec { name: name.into(), parameters: parameters.into_iter().map(|(k, x)| (k.to_string(), x)).collect() }
-}
-
 /// The codec `source` of a Zarr codec the IR's list has no name for: the profile's name, the
 /// codec's id and its configuration as the document gives it (where it gives one, and serde
 /// holds it).
@@ -178,7 +174,7 @@ fn source(format: &str, id: &str, conf: Option<&Jv>) -> Codec {
     if let Some(c) = conf.and_then(to_j) {
         p.push(("parameters", Param::Value(c)));
     }
-    codec("source", p)
+    Codec::new("source", p)
 }
 
 /// The IR's codec of a numcodecs codec of id `id` (a Zarr v2 compressor or filter, or a Zarr v3
@@ -187,13 +183,13 @@ fn source(format: &str, id: &str, conf: Option<&Jv>) -> Codec {
 /// default), or a byte shuffle of a given element size.
 fn numcodec(id: &str, conf: &Jv) -> Option<Codec> {
     Some(match id {
-        "zlib" => codec("zlib", vec![]),
-        "gzip" => codec("gzip", vec![]),
-        "bz2" => codec("bzip2", vec![]),
-        "zstd" => codec("zstd", vec![]),
-        "blosc" => codec("blosc", vec![]),
-        "lzma" if conf.get("format").is_none_or(|f| f.int(1, 1).is_some()) => codec("xz", vec![]),
-        "shuffle" => codec("shuffle", vec![("element_size", Param::Value(json!(conf.get("elementsize")?.int(1, MAX_SAFE)?)))]),
+        "zlib" => Codec::named("zlib"),
+        "gzip" => Codec::named("gzip"),
+        "bz2" => Codec::named("bzip2"),
+        "zstd" => Codec::named("zstd"),
+        "blosc" => Codec::named("blosc"),
+        "lzma" if conf.get("format").is_none_or(|f| f.int(1, 1).is_some()) => Codec::named("xz"),
+        "shuffle" => Codec::new("shuffle", [("element_size", Param::Value(json!(conf.get("elementsize")?.int(1, MAX_SAFE)?)))]),
         _ => return None,
     })
 }
@@ -332,9 +328,9 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
         }
         let numcodecs = name.strip_prefix("numcodecs.").and_then(|id| numcodec(id, conf.unwrap_or(&Jv::Null)));
         chain.push(match name.as_str() {
-            "gzip" => codec("gzip", vec![]),
-            "zstd" => codec("zstd", vec![]),
-            "blosc" => codec("blosc", vec![]),
+            "gzip" => Codec::named("gzip"),
+            "zstd" => Codec::named("zstd"),
+            "blosc" => Codec::named("blosc"),
             _ => numcodecs.unwrap_or_else(|| source("zarr3", name, *conf)),
         });
     }

@@ -7,10 +7,10 @@
 //! with no grid.
 
 use super::{av1_config, h264_sps, hevc_sps, is_mjpeg, vp9_config, Entry, Sps, Track};
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, Scalar, StoredArray, UnitParameter};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row, Scalar, Stored, StoredArray, UnitParameter};
 use crate::ir::Res;
 use crate::infra::text::latin1;
-use serde_json::{json, Value as J};
+use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
 
 /// What a track's descriptions need, taken as its samples are laid out.
@@ -92,19 +92,8 @@ pub(super) fn kind(t: &Track, count: u64, sync: Vec<u64>, ragged: bool) -> Kind 
 }
 
 /// The descriptions of the tracks' samples, their chains and their rows.
-pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut chain_index: BTreeMap<String, u32> = BTreeMap::new();
-    let mut map = ChunkMap::default();
-    let mut chain_of = |chain: Chain| {
-        let key = J::Array(chain.iter().map(Codec::to_json).collect()).to_string();
-        *chain_index.entry(key).or_insert_with(|| {
-            chains.push(chain);
-            (chains.len() - 1) as u32
-        })
-    };
-    let place = |element: u32| Place::Element { element, member: None, range: None };
+pub(super) fn described(media: &[Media]) -> Res<Stored> {
+    let mut stored = Stored::default();
     for m in media {
         let n = m.samples.len() as u64;
         // each array of the track: its shape after the samples' axis, its sample size where the
@@ -115,7 +104,7 @@ pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, C
             Kind::Video { codec, setup, luma, bits, chroma, .. } => {
                 let sizes: Vec<&(u64, u64)> = std::iter::once(luma).chain(chroma.iter()).chain(chroma.iter()).collect();
                 for (plane, &&(w, h)) in sizes.iter().enumerate() {
-                    let parameters = [("setup".to_string(), Param::Source(place(*setup))), ("plane".to_string(), Param::Value(json!(plane)))];
+                    let parameters = [("setup".to_string(), Param::Source(Place::whole(*setup))), ("plane".to_string(), Param::Value(json!(plane)))];
                     let chain = vec![Codec { name: codec.to_string(), parameters: parameters.into_iter().collect() }];
                     planes.push((vec![h, w], Some(*bits), chain, Some(format!("p.{codec}.sync"))));
                 }
@@ -140,10 +129,10 @@ pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, C
         };
         if planes.is_empty() {
             // a track whose samples are not one array: what declares it, and no more
-            arrays.push(StoredArray {
+            stored.arrays.push(StoredArray {
                 element: m.element,
                 index: Some(0),
-                declarations: m.declarations.iter().map(|&e| place(e)).collect(),
+                declarations: m.declarations.iter().map(|&e| Place::whole(e)).collect(),
                 shape: None,
                 axes: None,
                 item_bits: None,
@@ -155,20 +144,21 @@ pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, C
             });
         }
         for (index, (within, bits, chain, column)) in planes.into_iter().enumerate() {
-            let array = arrays.len() as u32;
+            let array = stored.arrays.len() as u32;
             // a sample a unit, whole
             let axes = std::iter::once(1).chain(within.iter().copied()).map(AxisUnits::Each).collect();
             let unit_parameters = column.iter().map(|_| UnitParameter { chain: 0, codec: 0, name: "sync".into() }).collect();
-            arrays.push(StoredArray {
+            let chains = vec![stored.chain(chain)];
+            stored.arrays.push(StoredArray {
                 element: m.element,
                 index: Some(index as u64),
-                declarations: m.declarations.iter().map(|&e| place(e)).collect(),
+                declarations: m.declarations.iter().map(|&e| Place::whole(e)).collect(),
                 shape: Some(std::iter::once(n).chain(within.iter().copied()).collect()),
                 axes: None,
                 item_bits: bits,
                 pad_from: None,
                 grid: Some(Grid { axes, edge: Edge::Short, sparse: None }),
-                chains: vec![chain_of(chain)],
+                chains,
                 unit_parameters,
                 stored_type: None,
             });
@@ -178,11 +168,11 @@ pub(super) fn described(media: &[Media]) -> Res<(Vec<StoredArray>, Vec<Chain>, C
                 coords.resize(1 + within.len(), 0);
                 let started = sync.is_some_and(|s| s.contains(&j));
                 let params = column.iter().map(|name| (name.clone(), Scalar::UInt64(started as u64))).collect();
-                map.push(Row { array, coords, element: Some(e), params, ..Row::default() })?;
+                stored.map.push(Row { array, coords, element: Some(e), params, ..Row::default() })?;
             }
         }
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]
