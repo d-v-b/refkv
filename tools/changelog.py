@@ -35,9 +35,9 @@ import paths
 ROOT = paths.ROOT
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
-# a change in a document, however wrapped, indented, marked up or dated, quoted or not: `Changed`,
-# then a date (a document quotes the form as `Changed <date>`)
-CHANGED_TEXT = re.compile(r"\bChanged\b[\s*_:,]*(?:on\s+)?\d")
+# a change in a document, however cased, wrapped, indented, marked up or dated, quoted or not:
+# `changed`, then a date (a document quotes the form as `Changed <date>`)
+CHANGED_TEXT = re.compile(r"(?<!\w)[_*]*changed[_*]*[\s:,—–-]*(?:on\s+|in\s+)?[(\[`]*\d", re.IGNORECASE)
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
 HISTORY = "Changes before 2026-10-22 are recorded in"
 POINTER = "Changes: "
@@ -104,7 +104,7 @@ def changes_dir(name: str, *, hub: bool) -> str:
 
 
 def inline(text: str) -> bool:
-    """Whether a document holds a change of its own: `Changed` and a date anywhere in its text. Its
+    """Whether a document holds a change of its own: `changed` and a date anywhere in its text. Its
     code is not spared: telling code from prose is a Markdown parser's work, and each case a simpler
     one misses would hide a change."""
     return CHANGED_TEXT.search(text) is not None
