@@ -273,7 +273,7 @@ impl StoreParser for Zarr3Store {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Box<dyn StoreParser>> {
     Ok(Box::new(Zarr3Store::new(ir, objects, keys)?))
 }

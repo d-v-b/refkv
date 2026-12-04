@@ -543,9 +543,10 @@ constants and functions the coding routines (`src/project/routines.rs`) use.
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, not kept by hand. Generated lists include:
 
-- the build scripts' tables, written at build time and never committed: the core's `build.rs`
-  (the format modules, projections, `Format` and `StoreFormat` and their conventions, the dataset layouts, the
-  containers' refinements, the registry, the source models, the reject tests) and the bindings' (each format's class module);
+- the build scripts' tables, written at build time and never committed: the core's `build.rs` (the
+  format modules, projections, `Format` and `StoreFormat` and their conventions, the dataset
+  layouts, the containers' refinements, the registry, the source models, the reject tests) and the
+  bindings' (each format's class module);
 - committed, written by `just profiles` (`tools/profiles.py`): the profile classes
   (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
   the root `pyproject.toml`'s pyrefly search-path for each format's tests, and `tools/paths.json`.
@@ -556,9 +557,9 @@ or the package's modules, not kept by hand. Generated lists include:
 `docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`).
 
 Not every list is generated yet. Some are still kept by hand, for example the format examples in the
-`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN`, `project::routines::call` and the test list of its names in `host`, and the
-CLIs' usage texts. These are examples, not a complete list;
-[#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
+`where` column of `design/TECHNIQUES.md`, the core's `NOT_CHOSEN`, `project::routines::call` and the
+test list of its names in `host`, and the CLIs' usage texts. These are examples, not a complete
+list; [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4, 10 and 12, and
 Leftovers). A layout plugin's `formats` that names profiles, such as that of the example
 `refkv.layouts.examples.ome_zarr_06`, is not one of these: it says which conventions its author
 wrote the layout for, so a format does not join it by existing.
