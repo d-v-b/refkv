@@ -89,10 +89,11 @@ DEPTH = 64
 """The most groups a path the layout presents a node at may pass through, links followed, where
 the file's own nodes are not deeper: deeper is `Rejected`."""
 COPIES = 8
-"""How many times what presenting an input's own nodes and resolving its links spends (`_Budget`)
-the layout spends at most, links followed, where that is more than `FLOOR`: more is `Rejected`."""
+"""How many times what presenting an input's own nodes and parsing its links' paths spends
+(`_Budget`) the layout spends at most, links followed, where that is more than `FLOOR`: more is `Rejected`."""
 FLOOR = 1 << 26
-STEP = 32  # the cost of a step of the walk or of a link's resolution, and of an entry beyond its key and value
+STEP = 32  # the cost of a step of the walk (but a step to a group above: 1) or of a link's resolution, and of an
+# entry beyond its key and value
 REFERENCE = 64  # the cost of an entry's value that is not bytes (a reference to the source's)
 
 
@@ -168,8 +169,8 @@ class _Budget:
             return
         self.left -= cost
         if self.left < 0:
-            raise Rejected(f"refkv.virtualizarr presents and walks at most {COPIES} times what presenting an HDF5 "
-                           "file's own nodes and links does, which its links exceed")
+            raise Rejected(f"refkv.virtualizarr presents, walks and resolves links at most {COPIES} times what "
+                           "presenting an HDF5 file's own nodes and parsing its links does, which its links exceed")
 
 
 def _links(pr: Hdf5Hierarchy) -> dict[str, dict[str, str]]:

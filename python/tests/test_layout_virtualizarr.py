@@ -865,9 +865,32 @@ def test_a_file_without_links_is_presented_whatever_the_floor(tmp_path, monkeypa
         assert VirtualiZarr().write([parsed], {"nonfinite": "token"})
 
 
+def test_a_file_of_deep_groups_does_not_raise_the_budget_past_its_entries(tmp_path, monkeypatch):
+    """The budget's base, what presenting a file's own nodes spends, is a small multiple of the
+    bytes of the entries presented, however deep its groups: a step to a group above costs 1."""
+    bases = []
+
+    class Budget(hdf5_virtualizarr._Budget):
+        def __init__(self, own):
+            super().__init__(own)
+            bases.append(own)
+
+    monkeypatch.setattr(hdf5_virtualizarr, "_Budget", Budget)
+    path = tmp_path / "deep.h5"
+    with h5py.File(path, "w") as f:
+        group = f
+        for _ in range(60):
+            group = group.create_group("g")
+            group.create_dataset("d", data=np.arange(4.0))
+    with read(str(path)) as parsed:
+        out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
+    presented = sum(len(key) + hdf5_virtualizarr._size(value) for key, value in out.items())
+    assert bases[-1] <= 2 * presented, (bases[-1], presented)
+
+
 def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):
-    """Links that would present and walk more than `COPIES` times what presenting the file's own
-    nodes and links does, where that is more than the floor (made small here)."""
+    """Links that would present, walk and resolve more than `COPIES` times what presenting the
+    file's own nodes and parsing its links does, where that is more than the floor (made small here)."""
     monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 1024)
     path = tmp_path / "copies.h5"
     with h5py.File(path, "w") as f:
