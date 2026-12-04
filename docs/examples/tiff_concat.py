@@ -94,8 +94,8 @@ def concat(paths: list[Path]) -> refkv.ReferenceStore:
     """A store of one key, `stack.tif`: the pages of `paths`, in order, as one classic TIFF.
 
     Raises ValueError for a BigTIFF input, inputs of different byte orders, a page without
-    strips or tiles, an old-style JPEG page, a stack of 4 GiB or more, or more files than a
-    reader with the default policy reads for one value.
+    strips or tiles, an old-style JPEG page, a tag whose value its file cuts short, a stack of
+    4 GiB or more, or more files than a reader with the default policy reads for one value.
     """
     if len(paths) > MAX_READS:
         raise ValueError(f"{len(paths)} files: reading the stack reads each of them, and a reader "

@@ -52,10 +52,13 @@ def test_a_tiff_head_reads_back(order, big, n):
 
 
 def test_entry_packs_values():
-    """`entry` packs numbers in the byte order, a rational's as pairs, and keeps a byte type's bytes."""
+    """`entry` packs numbers in the byte order, a rational's as pairs, keeps a byte type's bytes, and
+    makes an entry of count 0 of no values."""
     assert entry(256, 3, [1, 2], ">") == (256, 3, 2, b"\0\1\0\2")
     assert entry(282, 5, [3, 4], "<") == (282, 5, 1, b"\3\0\0\0\4\0\0\0")
     assert entry(270, 2, b"ab\0", "<") == (270, 2, 3, b"ab\0")
+    assert entry(270, 7, bytearray(b"ab"), "<") == (270, 7, 2, b"ab")
+    assert entry(273, 4, [], "<") == (273, 4, 0, b"")  # a page of no strips
 
 
 def test_head_rejects_a_byte_order():
@@ -71,6 +74,21 @@ def test_head_rejects_no_pages():
 def test_head_rejects_a_page_of_no_entries():
     with pytest.raises(ValueError, match="at least one entry"):
         head([[]], "<")
+
+
+def test_head_rejects_a_tag_no_entry_holds():
+    with pytest.raises(ValueError, match="a tag is 0 to 65535"):
+        head([[(70000, 3, 1, b"\0\0")]], "<")
+
+
+def test_head_rejects_a_count_its_field_cannot_hold():
+    with pytest.raises(ValueError, match="which its field cannot hold"):
+        head([[(270, 7, 2**32, b"")]], "<")
+
+
+def test_head_rejects_more_entries_than_a_classic_ifd_holds():
+    with pytest.raises(ValueError, match="more than its entry count can hold"):
+        head([[(256, 3, 1, b"\0\0")] * 65536], "<")
 
 
 def test_head_rejects_an_unknown_type():
@@ -89,16 +107,16 @@ def test_head_rejects_a_value_of_the_wrong_length():
 
 
 class _Huge(bytes):
-    """Bytes that claim 4 GiB: a value that makes a classic head too long, without the memory."""
+    """Bytes that claim almost 4 GiB: a value that makes a classic head too long, without the memory."""
 
     @override
     def __len__(self):
-        return 2**32
+        return 2**32 - 1
 
 
 def test_head_rejects_a_classic_head_of_4_gib():
     with pytest.raises(ValueError, match="cannot hold"):
-        head([[cast("Entry", (270, 7, 2**32, _Huge()))]], "<")
+        head([[cast("Entry", (270, 7, 2**32 - 1, _Huge()))]], "<")
 
 
 def test_entry_rejects_an_unknown_type():
@@ -106,9 +124,19 @@ def test_entry_rejects_an_unknown_type():
         entry(256, 14, [1], "<")
 
 
-def test_entry_rejects_no_values():
-    with pytest.raises(ValueError, match="no values"):
-        entry(256, 3, [], "<")
+def test_entry_rejects_a_byte_order():
+    with pytest.raises(ValueError, match="byte order"):
+        entry(256, 3, [1], cast("Any", "@"))
+
+
+def test_entry_rejects_a_tag_no_entry_holds():
+    with pytest.raises(ValueError, match="a tag is 0 to 65535"):
+        entry(70000, 3, [1], "<")
+
+
+def test_entry_rejects_a_value_its_type_cannot_hold():
+    with pytest.raises(ValueError, match="cannot hold"):
+        entry(256, 3, [70000], "<")
 
 
 def test_entry_rejects_bytes_for_a_wide_type():
