@@ -51,5 +51,6 @@ def test_each_writer_module_imports_first() -> None:
 def test_unpresented_profile() -> None:
     """An input of a profile no module is named for is a ValueError."""
     npy = next(p for p in sorted(paths.of("npy").fixtures.iterdir()) if p.suffix == ".npy")
-    with read(str(npy)) as parsed, pytest.raises(ValueError, match=r"refkv\.virtualizarr presents no npy input"):
+    unpresented = r"refkv\.experimental-virtualizarr presents no npy input"
+    with read(str(npy)) as parsed, pytest.raises(ValueError, match=unpresented):
         VirtualiZarr().write([parsed], {"nonfinite": "token"})

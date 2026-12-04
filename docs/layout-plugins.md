@@ -52,7 +52,7 @@ output can change in any release, with no deprecation period.
   writes a NaN or infinite attribute as text (`"NaN"`) rather than the bare token zarr-python
   writes. Each profile's module of the package lists where it keeps refkv's presentation because
   VirtualiZarr's is a defect, such as `phony_dim_<axis>` names that give one dimension two sizes
-  (`virtualizarr/hdf5.py`).
+  (`refkv.formats.hdf5.virtualizarr`).
 
 ```sh
 python -m refkv.zarrify data.nc out.vzip --layout refkv.experimental-virtualizarr

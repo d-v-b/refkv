@@ -21,8 +21,8 @@ import refkv
 import refkv.pipeline.parse
 from refkv import Concat, Policy, Range, ReferenceStore, Source
 from refkv.errors import ResolutionError
-from refkv.layouts import Layout, LayoutRejected
 from refkv.experimental_virtualizarr import RefkvParser, manifest_store
+from refkv.layouts import Layout, LayoutRejected
 from refkv.zarrify import Rejected, zarrify
 
 GROUP = b'{"zarr_format": 3, "node_type": "group", "attributes": {"title": "kinds"}}'
