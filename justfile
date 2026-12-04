@@ -99,9 +99,10 @@ example-oisst:
     cd "$(mktemp -d)" && uv run --project "{{justfile_directory()}}" python "{{justfile_directory()}}/docs/examples/oisst.py"
 
 # Compare refkv's VirtualiZarr parser (refkv.virtualizarr) with VirtualiZarr's own parsers on generated
-# fixtures (conformance/virtualizarr/test_parity.py); each open gap of issue #271 is a strict xfail
-virtualizarr-parity *args: ir-build
-    uv run pytest -q conformance/virtualizarr {{args}}
+# fixtures (conformance/virtualizarr/test_parity.py); each open gap of issue #271 is a strict xfail.
+# It runs in .venv-parity, with the tiff-parity group, which the other recipes' .venv leaves out
+virtualizarr-parity *args:
+    UV_PROJECT_ENVIRONMENT=.venv-parity uv run --locked --group tiff-parity pytest -q conformance/virtualizarr {{args}}
 
 # Check that zarrify makes of every input of the fixture corpus the output the committed manifest
 # records (tools/digest.py: a digest of each output's entries, source table,

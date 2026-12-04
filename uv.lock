@@ -3921,7 +3921,7 @@ provides-extras = ["images", "layouts", "media", "obstore", "precomputed", "virt
 name = "refkv-workspace"
 version = "0"
 source = { virtual = "." }
-default-groups = "all"
+default-groups = ["bench", "dev", "docs"]
 
 [package.dev-dependencies]
 bench = [
@@ -3974,7 +3974,6 @@ dev = [
     { name = "tifffile" },
     { name = "types-jsonschema" },
     { name = "types-protobuf" },
-    { name = "virtual-tiff" },
     { name = "xarray" },
     { name = "zarr-n5" },
 ]
@@ -3983,6 +3982,9 @@ docs = [
     { name = "myst-parser" },
     { name = "sphinx", version = "9.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
     { name = "sphinx", version = "9.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+]
+tiff-parity = [
+    { name = "virtual-tiff" },
 ]
 
 [package.metadata]
@@ -4038,7 +4040,6 @@ dev = [
     { name = "tifffile", specifier = ">=2026.9.20" },
     { name = "types-jsonschema", specifier = ">=4.26.0.20261006" },
     { name = "types-protobuf", specifier = ">=7.35.1.20260906" },
-    { name = "virtual-tiff", specifier = ">=0.5.0" },
     { name = "xarray", specifier = ">=2026.9.0" },
     { name = "zarr-n5", specifier = ">=0.3.1" },
 ]
@@ -4047,6 +4048,7 @@ docs = [
     { name = "myst-parser", specifier = ">=4" },
     { name = "sphinx", specifier = ">=8.2" },
 ]
+tiff-parity = [{ name = "virtual-tiff", specifier = ">=0.5.0" }]
 
 [[package]]
 name = "requests"
