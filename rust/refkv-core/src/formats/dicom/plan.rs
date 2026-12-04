@@ -159,7 +159,7 @@ pub fn data_type_of(bits: u64, signed: bool) -> String {
         return "bool".into();
     }
     let zarr = sample_type(bits, signed, Order::Little).and_then(|t| data_type::of(&t).ok()).map(|d| d.zarr);
-    // a size the profile's rules refuse: its name, as no Zarr data type has it, not another's
+    // a size the profile's rules refuse: its own name, rather than another size's
     zarr.as_ref().and_then(serde_json::Value::as_str).map_or_else(|| format!("{}int{bits}", if signed { "" } else { "u" }), str::to_string)
 }
 
@@ -255,8 +255,8 @@ mod tests {
         assert_eq!(names, ["bool", "uint8", "int8", "uint16", "int16", "uint32", "int32"]);
     }
 
-    /// A size the rules refuse keeps its own name, which no Zarr data type has, so that it fails
-    /// where it is written rather than reading as another type.
+    /// A size the rules refuse keeps its own name rather than reading as another size's type: one
+    /// no Zarr data type has fails where it is written, and one Zarr has names what the file declares.
     #[test]
     fn samples_of_a_size_the_rules_refuse_keep_their_own_name() {
         assert_eq!([data_type_of(12, false), data_type_of(64, true)], ["uint12", "int64"]);

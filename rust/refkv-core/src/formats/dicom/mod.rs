@@ -1026,6 +1026,7 @@ impl Dicom {
             "jpeg2k" if img.photometric == "YBR_FULL_422" => {
                 let subsampled = frames.first().map_or(Ok(false), |f| half_width_chroma(&self.b, f))?;
                 check(self.rules, "ybr_422_frame", &mut rules::env([("subsampled", flag(subsampled))]))?;
+                self.j2k_check(img, &frames)?;
             }
             "jpeg2k" | "htj2k" => self.j2k_check(img, &frames)?,
             _ => {}
@@ -1064,14 +1065,18 @@ impl Dicom {
     }
 
     /// Each JPEG 2000 or HTJ2K frame's SIZ, as far as the components of a pixel, read for every
-    /// frame at once: its components' sign and precision against the attributes.
+    /// frame at once, and then from where a walk of a JP2 file's boxes stops, until every walk
+    /// ends: its components' sign and precision against the attributes.
     fn j2k_check(&mut self, img: &Image, frames: &[Vec<(u64, u64)>]) -> R<()> {
         let mut heads = Vec::with_capacity(frames.len());
         let mut want = Vec::new();
         for ranges in frames {
             match j2k_head(&self.b, ranges, img.spp) {
                 Ok(h) => heads.push(h),
-                Err(Fail::Miss(o, n)) => want.push((o, n)),
+                Err(Fail::Miss(o, n)) => {
+                    let end = ranges.iter().find(|&&(a, m)| a <= o && o < a + m).map_or(o + n, |&(a, m)| a + m);
+                    want.push((o, n.max(LOSSLESS_HEAD.min(end - o))));
+                }
                 Err(e) => return Err(e),
             }
         }
@@ -1086,6 +1091,7 @@ impl Dicom {
                 ("header", flag(h.is_some())),
                 ("components", num(k.components as f64)),
                 ("precision", num(k.precision as f64)),
+                ("least", num(k.least as f64)),
                 ("stream_signed", flag(k.signed)),
                 ("mixed", flag(k.mixed)),
                 ("spp", num(img.spp as f64)),
@@ -1246,33 +1252,76 @@ fn palette_tables(v: &Vals, bits_allocated: u64) -> R<Option<Palette>> {
 /// (formats/dicom/spec.md §7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG 2000).
 fn half_width_chroma(b: &Bytes, ranges: &[(u64, u64)]) -> R<bool> {
-    let Some(h) = Stream::new(b, ranges).get(0, 51)? else { return Ok(false) };
+    let s = Stream::new(b, ranges);
+    let Some(at) = codestream_at(&s)? else { return Ok(false) };
+    let Some(h) = s.get(at, 51)? else { return Ok(false) };
     Ok(h[..4] == [0xFF, 0x4F, 0xFF, 0x51] && h[40..42] == [0, 3] && h[43..45] == [1, 1] && h[46..48] == [2, 1] && h[49..51] == [2, 1])
 }
 
 /// What a JPEG 2000 codestream's SIZ says of its first components: their number (`Csiz`), the
-/// greatest precision of those of a pixel, and whether one of them is signed, and whether their
-/// signs differ.
+/// greatest and the least precision of those of a pixel, and whether one of them is signed, and
+/// whether their signs differ.
 #[derive(Clone, Copy, Debug, Default)]
 struct J2kHead {
     components: u64,
     precision: u64,
+    least: u64,
     signed: bool,
     mixed: bool,
 }
 
+/// A JP2 file's signature box (ISO/IEC 15444-1 I.5.1), its first 12 bytes.
+const JP2_SIGNATURE: [u8; 12] = [0, 0, 0, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
+
+/// Where a JPEG 2000 frame's codestream starts in its stream: at 0 where the stream starts with
+/// SOC and SIZ (`FF 4F FF 51`), or, where it starts with a JP2 file's signature box, after the
+/// header of its contiguous codestream box (`jp2c`, ISO/IEC 15444-1 I.5.4), found by walking its
+/// boxes; None where neither, or where a box's length is less than its header's.
+fn codestream_at(s: &Stream) -> R<Option<u64>> {
+    if s.get(0, 4)?.is_some_and(|h| h == [0xFF, 0x4F, 0xFF, 0x51]) {
+        return Ok(Some(0));
+    }
+    if s.get(0, 12)?.is_none_or(|h| h != JP2_SIGNATURE) {
+        return Ok(None);
+    }
+    let mut k: u64 = 12;
+    loop {
+        let Some(h) = s.get(k, 8)? else { return Ok(None) };
+        let (length, header) = match u32::from_be_bytes([h[0], h[1], h[2], h[3]]) {
+            1 => {
+                let Some(x) = s.get(k + 8, 8)? else { return Ok(None) };
+                (u64::from_be_bytes(x.try_into().unwrap()), 16)
+            }
+            n => (n as u64, 8),
+        };
+        if h[4..8] == *b"jp2c" {
+            return Ok(Some(k + header));
+        }
+        // 0, the last box's, which runs to the file's end, is less too
+        if length < header {
+            return Ok(None);
+        }
+        let Some(next) = k.checked_add(length) else { return Ok(None) };
+        k = next;
+    }
+}
+
 /// A JPEG 2000 frame's SIZ, of its first `spp` components (ISO/IEC 15444-1 A.5.1: `Ssiz`, a
-/// component's sign in its high bit and its precision less one in the others): None where its
-/// stream does not start with SOC and SIZ (`FF 4F FF 51`), or ends before their bytes.
+/// component's sign in its high bit and its precision less one in the others), where its
+/// codestream starts (`codestream_at`): None where it has none, or ends before those bytes.
 fn j2k_head(b: &Bytes, ranges: &[(u64, u64)], spp: u64) -> R<Option<J2kHead>> {
-    let Some(h) = Stream::new(b, ranges).get(0, 42 + 3 * spp)? else { return Ok(None) };
+    let s = Stream::new(b, ranges);
+    let Some(at) = codestream_at(&s)? else { return Ok(None) };
+    let Some(h) = s.get(at, 42 + 3 * spp)? else { return Ok(None) };
     if h[..4] != [0xFF, 0x4F, 0xFF, 0x51] {
         return Ok(None);
     }
     let ssiz: Vec<u8> = (0..spp as usize).map(|i| h[42 + 3 * i]).collect();
+    let precisions = || ssiz.iter().map(|s| (s & 0x7F) as u64 + 1);
     Ok(Some(J2kHead {
         components: u16::from_be_bytes([h[40], h[41]]) as u64,
-        precision: ssiz.iter().map(|s| (s & 0x7F) as u64 + 1).max().unwrap_or(0),
+        precision: precisions().max().unwrap_or(0),
+        least: precisions().min().unwrap_or(0),
         signed: ssiz.iter().any(|s| s & 0x80 != 0),
         mixed: ssiz.iter().any(|s| s & 0x80 != ssiz[0] & 0x80),
     }))
@@ -1858,5 +1907,71 @@ mod tests {
         let mut b = Bytes::new(20);
         b.feed(0, (0..5).collect());
         assert_eq!(Stream::new(&b, &[(2, 3), (10, 4)]).get(2, 3), Err(Fail::Miss(10, 2)));
+    }
+
+    const SOC_SIZ: &[u8] = &[0xFF, 0x4F, 0xFF, 0x51];
+
+    /// A box of the type `t`, its length `LBox` and its body.
+    fn jp2_box(t: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        [&((8 + body.len()) as u32).to_be_bytes()[..], t, body].concat()
+    }
+
+    /// A box of `XLBox` `length` (`LBox` 1), of `t` and `body`.
+    fn wide_box(t: &[u8; 4], length: u64, body: &[u8]) -> Vec<u8> {
+        [&1u32.to_be_bytes()[..], t, &length.to_be_bytes(), body].concat()
+    }
+
+    /// Where the codestream starts in `stream`, one range, all of it held.
+    fn start_of(stream: Vec<u8>) -> R<Option<u64>> {
+        let n = stream.len() as u64;
+        let mut b = Bytes::new(n);
+        b.feed(0, stream);
+        codestream_at(&Stream::new(&b, &[(0, n)]))
+    }
+
+    /// A codestream starts the stream, or follows the header of a JP2 file's first `jp2c`, after
+    /// boxes of `LBox` and of `XLBox`, and as the last box, of `LBox` 0.
+    #[test]
+    fn a_codestream_starts_the_stream_or_a_jp2_files_codestream_box() {
+        let jp2 = |boxes: &[Vec<u8>]| [&JP2_SIGNATURE[..], &boxes.concat()].concat();
+        let last = [&0u32.to_be_bytes()[..], b"jp2c", SOC_SIZ].concat();
+        for (stream, at) in [
+            (SOC_SIZ.to_vec(), 0),
+            (jp2(&[jp2_box(b"ftyp", &[0; 12]), jp2_box(b"jp2c", SOC_SIZ)]), 12 + 20 + 8),
+            (jp2(&[wide_box(b"uuid", 20, &[0; 4]), jp2_box(b"jp2c", SOC_SIZ)]), 12 + 20 + 8),
+            (jp2(&[wide_box(b"jp2c", 20, SOC_SIZ)]), 12 + 16),
+            (jp2(&[jp2_box(b"jp2h", &[0; 3]), last]), 12 + 11 + 8),
+        ] {
+            assert_eq!(start_of(stream), Ok(Some(at)), "{at}");
+        }
+    }
+
+    #[test]
+    fn a_stream_neither_a_codestream_nor_a_jp2_file_holds_none() {
+        assert_eq!([vec![0; 16], SOC_SIZ[..2].to_vec()].map(start_of), [Ok(None), Ok(None)]);
+    }
+
+    #[test]
+    fn a_jp2_file_without_a_codestream_box_holds_none() {
+        assert_eq!(start_of([&JP2_SIGNATURE[..], &jp2_box(b"ftyp", &[0; 12])].concat()), Ok(None));
+    }
+
+    /// `LBox` 0 (the last box) before `jp2c`, `LBox` 4, and `XLBox` 8: shorter than their headers.
+    #[test]
+    fn a_box_shorter_than_its_header_ends_the_walk() {
+        let then = jp2_box(b"jp2c", SOC_SIZ);
+        for short in [
+            [&0u32.to_be_bytes()[..], b"ftyp"].concat(),
+            [&4u32.to_be_bytes()[..], b"ftyp"].concat(),
+            wide_box(b"ftyp", 8, &[]),
+        ] {
+            assert_eq!(start_of([&JP2_SIGNATURE[..], &short, &then].concat()), Ok(None));
+        }
+    }
+
+    #[test]
+    fn a_box_whose_end_passes_every_offset_ends_the_walk() {
+        let stream = [&JP2_SIGNATURE[..], &wide_box(b"ftyp", u64::MAX, &[]), &jp2_box(b"jp2c", SOC_SIZ)].concat();
+        assert_eq!(start_of(stream), Ok(None));
     }
 }

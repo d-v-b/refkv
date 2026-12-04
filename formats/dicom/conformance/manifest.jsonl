@@ -80,6 +80,7 @@
 {"checksums": "plain", "input": "dicom/dicom_reject_j2k_not_codestream.dcm", "plain": {"error": "Rejected", "message": "frame 0 is not a JPEG 2000 codestream (SOC, then SIZ)"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_j2k_precision.dcm", "plain": {"error": "Rejected", "message": "frame 0 has a precision of 16 bits for Bits Allocated 8"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_j2k_signed_stream.dcm", "plain": {"error": "Rejected", "message": "frame 0 is signed for Pixel Representation 0"}}
+{"checksums": "plain", "input": "dicom/dicom_reject_j2k_unsigned_component_signed_pixels.dcm", "plain": {"error": "Rejected", "message": "frame 0 is unsigned, of 12 bits, for signed pixels of Bits Allocated 16"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_j2k_unsigned_stream_signed_pixels.dcm", "plain": {"error": "Rejected", "message": "frame 0 is unsigned, of 12 bits, for signed pixels of Bits Allocated 16"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_j2k_ybr_422_not_subsampled.dcm", "plain": {"error": "Rejected", "message": "a JPEG 2000 frame of YBR_FULL_422 that is not three components of half-width chroma"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_jpeg_soi.dcm", "plain": {"error": "Rejected", "message": "frame 0's first fragment does not start with a JPEG SOI marker (FF D8)"}}

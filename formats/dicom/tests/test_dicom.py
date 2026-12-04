@@ -347,6 +347,18 @@ def test_every_image_reads_as_pydicom_and_imagecodecs_read_it(path, tmp_path):
     np.testing.assert_array_equal(got, want)
 
 
+def test_a_codestream_in_a_jp2_file_reads_as_pydicom_reads_it(tmp_path):
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: pydicom's
+    file of GDCM's, whose frame is a JP2 file, which the standard does not allow, has its SIZ read
+    from its codestream box, and its array is the image pydicom reads."""
+    path = pydicom_file("GDCMJ2K_TextGBR.dcm")
+    _, root, _ = zarrified(path, tmp_path, "dicom")
+    got = ndarray(root.get_array("0")[...])
+    want = pydicom_image(pydicom.dcmread(path))
+    assert (got.dtype, got.shape) == (want.dtype, want.shape)
+    np.testing.assert_array_equal(got, want)
+
+
 def infinite_window(ds: pydicom.Dataset) -> None:
     """A VOI window that overflows when it is mapped back through the rescale."""
     ds.WindowCenter = ds.WindowWidth = "1e300"

@@ -1414,6 +1414,10 @@ def j2k_frames() -> None:
     one(encoded(ramp((8, 8), np.uint16) & 0x0FFF, 12), "dicom_reject_j2k_unsigned_stream_signed_pixels",
         bits=16, stored=12, signed=True)
     one(htj2k(ramp((8, 8), np.int16)), "dicom_reject_htj2k_signed_stream", HTJ2KLossless, bits=16)
+    wide = bytearray(encoded(ramp((8, 8, 3), np.uint16)))
+    wide[45] = wide[48] = 11  # the second and third components' Ssiz: unsigned, of 12 bits
+    one(bytes(wide), "dicom_reject_j2k_unsigned_component_signed_pixels", bits=16, spp=3, photometric="RGB",
+        signed=True)
 
 
 if __name__ == "__main__":

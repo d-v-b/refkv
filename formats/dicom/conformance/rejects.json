@@ -117,6 +117,11 @@
       "message": "frame 0 is signed for Pixel Representation 0"
     },
     {
+      "test": "dicom_reject_j2k_unsigned_component_signed_pixels",
+      "input": "dicom_reject_j2k_unsigned_component_signed_pixels.dcm",
+      "message": "frame 0 is unsigned, of 12 bits, for signed pixels of Bits Allocated 16"
+    },
+    {
       "test": "dicom_reject_j2k_unsigned_stream_signed_pixels",
       "input": "dicom_reject_j2k_unsigned_stream_signed_pixels.dcm",
       "message": "frame 0 is unsigned, of 12 bits, for signed pixels of Bits Allocated 16"
