@@ -41,6 +41,7 @@ from zarr.core.metadata import ArrayV3Metadata
 from zarr.core.sync import sync
 
 import refkv._core
+import refkv.formats.hdf5.virtualizarr as hdf5_virtualizarr
 import refkv.zarr
 from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
 from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
@@ -761,12 +762,13 @@ def test_a_data_ignore_value_not_of_the_data_type_is_its_text(tmp_path):
     assert doc["attributes"] == {"data_ignore_value": "n/a"}
 
 
-
 def hdf5_links(path: Path) -> Path:
     """An HDF5 file of the links HDFParser follows (a second hard link and a soft link to a
-    dataset, a relative soft link, a second hard link and a soft link to a group, and a soft link
-    through the latter), and those on which it fails or loops: a soft link that reaches nothing, an
-    external link, and a soft and a hard link to a group that holds them."""
+    dataset, a relative soft link, a second hard link and a soft link to a group, a soft link
+    through the latter, paths with `.` and a trailing `/`, and a chain of 16 soft links), and those
+    on which it fails or loops: soft links that reach nothing (by their path, by two links naming
+    each other, by a chain of 17), an external link, and a soft and a hard link to a group that
+    holds them."""
     with h5py.File(path, "w") as f:
         a = f.create_dataset("a", data=np.arange(4.0), chunks=(2,))
         g = f.create_group("g")
@@ -782,6 +784,11 @@ def hdf5_links(path: Path) -> Path:
         h["external"] = h5py.ExternalLink("other.h5", "/x")
         h["up"] = h5py.SoftLink("/")
         h["self"] = h
+        h["dotted"] = h5py.SoftLink("/./g/./b/")
+        h["one"] = h5py.SoftLink("two")
+        h["two"] = h5py.SoftLink("one")
+        for i in range(17):  # chain0 follows 17 soft links to /a, chain1 16
+            h[f"chain{i}"] = h5py.SoftLink(f"chain{i + 1}" if i < 16 else "/a")
     return path
 
 
@@ -796,7 +803,17 @@ def test_a_link_presents_its_target_as_hdfparser_follows_it(tmp_path):
         assert [p for p in check(out, [parsed]) if p.code not in ALLOWED] == []
     root = zarr.open_group(refkv.zarr.store(zarrify(str(path), layout=Layout(NAME))), mode="r")
     arrays = _arrays(root)
-    copies = {"g/hard": "a", "g/soft": "a", "g/relative": "g/b", "h/through": "g/b",
+    def reached(f: h5py.File, name: str) -> bool:
+        try:
+            return f.get(name) is not None
+        except RuntimeError:  # HDF5's "too many links"
+            return False
+
+    with h5py.File(path) as f:
+        chains = {f"h/chain{i}": "a" for i in range(17) if reached(f, f"h/chain{i}")}
+    assert sorted(chains) == sorted(f"h/chain{i}" for i in range(1, 17))
+    copies = {"g/hard": "a", "g/soft": "a", "g/relative": "g/b", "h/through": "g/b", "h/dotted": "g/b",
+              **chains,
               **{f"{at}/{name}": f"g/{name}"
                  for at in ("again", "elsewhere") for name in ("b", "hard", "soft", "relative")}}
     assert sorted(arrays) == sorted({"a", "g/b", *copies})
@@ -823,8 +840,10 @@ def test_a_format_virtualizarr_does_not_parse_is_rejected():
         zarrify(str(paths.fixture("tiff/strips_uint8.tif")), layout=Layout(NAME))
 
 
-def test_links_presenting_too_many_copies_are_rejected(tmp_path):
-    """Links that would present more than `COPIES` times the entries of the file's own nodes."""
+def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):
+    """Links that would present and walk more than `COPIES` times the file's own entries, where
+    that is more than the floor (made small here)."""
+    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 64)
     path = tmp_path / "copies.h5"
     with h5py.File(path, "w") as f:
         g = f.create_group("g")
@@ -832,6 +851,16 @@ def test_links_presenting_too_many_copies_are_rejected(tmp_path):
         for i in range(40):
             f[f"copy{i}"] = g
     with pytest.raises(LayoutRejected, match="times the entries"):
+        zarrify(str(path), layout=Layout(NAME))
+
+
+def test_links_presenting_a_node_deeper_than_the_depth_are_rejected(tmp_path):
+    """Links that present a node more than `DEPTH` groups deep, in a file whose own are not."""
+    path = tmp_path / "deep.h5"
+    with h5py.File(path, "w") as f:
+        for i in range(hdf5_virtualizarr.DEPTH + 1):
+            f.create_group(f"g{i}")["next"] = h5py.SoftLink(f"/g{i + 1}")
+    with pytest.raises(LayoutRejected, match="groups deep"):
         zarrify(str(path), layout=Layout(NAME))
 
 
