@@ -6,12 +6,10 @@
 //! which its declarations name, and assembling the subblocks is the profile's. Built from what
 //! the parser read, on its finished IR.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Place, Row, Stored, StoredArray};
 use crate::formats::czi::coding::JPEG;
 use crate::infra::jpeg::JpegFrame;
 use crate::ir::Res;
-use serde_json::Value as J;
-use std::collections::BTreeMap;
 
 /// What a subblock's description needs.
 pub(super) struct Reached {
@@ -84,30 +82,23 @@ pub(super) fn jpeg_encoding(compression: i32, pixels: &Pixels, frame: &JpegFrame
     fits.then_some(Encoding::Jpeg)
 }
 
-fn codec(name: &str) -> Codec {
-    Codec { name: name.into(), parameters: BTreeMap::new() }
-}
-
 /// The chain of an encoding.
 fn chain(encoding: Encoding) -> Chain {
     match encoding {
         Encoding::Stored => Vec::new(),
-        Encoding::Jpeg => vec![codec("jpeg")],
-        Encoding::Lzw => vec![codec("tiff_lzw")],
-        Encoding::JpegXr => vec![codec("jpegxr")],
-        Encoding::Zstd => vec![codec("zstd")],
-        Encoding::Zstd1 => vec![codec("czi_zstd1")],
+        Encoding::Jpeg => vec![Codec::named("jpeg")],
+        Encoding::Lzw => vec![Codec::named("tiff_lzw")],
+        Encoding::JpegXr => vec![Codec::named("jpegxr")],
+        Encoding::Zstd => vec![Codec::named("zstd")],
+        Encoding::Zstd1 => vec![Codec::named("czi_zstd1")],
     }
 }
 
 /// The descriptions of the subblocks, their chains and their rows.
-pub(super) fn described(subblocks: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut chain_index: BTreeMap<String, u32> = BTreeMap::new();
-    let mut map = ChunkMap::default();
+pub(super) fn described(subblocks: &[Reached]) -> Res<Stored> {
+    let mut stored = Stored::default();
     for s in subblocks {
-        let array = arrays.len() as u32;
+        let array = stored.arrays.len() as u32;
         // rows of pixels, a pixel's samples together: an axis of them where the pixel type has
         // more than one
         let shape = s.pixels.map(|p| {
@@ -132,12 +123,7 @@ pub(super) fn described(subblocks: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Cha
         };
         if let (Some(shape), Some((encoding, unit))) = (shape, s.data) {
             // one unit, the whole subblock
-            let chain = chain(encoding);
-            let key = J::Array(chain.iter().map(Codec::to_json).collect()).to_string();
-            let c = *chain_index.entry(key).or_insert_with(|| {
-                chains.push(chain);
-                (chains.len() - 1) as u32
-            });
+            let c = stored.chain(chain(encoding));
             a.grid = Some(Grid { axes: shape.iter().map(|&n| AxisUnits::Each(n)).collect(), edge: Edge::Short, sparse: None });
             a.chains = vec![c];
             let coords = vec![0; shape.len()];
@@ -145,11 +131,11 @@ pub(super) fn described(subblocks: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Cha
                 Unit::Element(e) => Row { array, coords, element: Some(e), ..Row::default() },
                 Unit::Range(offset, length) => Row { array, coords, ranges: Some(vec![(None, offset, length)]), ..Row::default() },
             };
-            map.push(row)?;
+            stored.map.push(row)?;
         }
-        arrays.push(a);
+        stored.arrays.push(a);
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]
@@ -160,11 +146,7 @@ mod tests {
     const BGR24: Pixels = Pixels { height: 5, width: 7, samples: 3, bits: 8 };
 
     fn reached(pixels: Option<Pixels>, data: Option<(Encoding, Unit)>) -> Reached {
-        Reached { element: 4, declarations: vec![place(6), place(7)], pixels, data }
-    }
-
-    fn place(element: u32) -> Place {
-        Place::Element { element, member: None, range: None }
+        Reached { element: 4, declarations: vec![Place::whole(6), Place::whole(7)], pixels, data }
     }
 
     fn names(c: &Chain) -> Vec<&str> {
@@ -186,11 +168,11 @@ mod tests {
         ];
         for (pixels, encoding, want) in cases {
             for unit in [Unit::Element(9), Unit::Range(400, 33)] {
-                let (arrays, chains, map) = described(&[reached(Some(pixels), Some((encoding, unit)))]).unwrap();
+                let Stored { arrays, chains, map, .. } = described(&[reached(Some(pixels), Some((encoding, unit)))]).unwrap();
                 let [a] = &arrays[..] else { panic!("{} arrays", arrays.len()) };
                 let shape: Vec<u64> = if pixels.samples > 1 { vec![5, 7, pixels.samples] } else { vec![5, 7] };
                 assert_eq!((a.element, a.index, a.axes.clone(), a.pad_from), (4, None, None, None));
-                assert_eq!(a.declarations, vec![place(6), place(7)]);
+                assert_eq!(a.declarations, vec![Place::whole(6), Place::whole(7)]);
                 assert_eq!((a.shape.clone(), a.item_bits), (Some(shape.clone()), Some(pixels.bits)));
                 assert_eq!(a.grid, Some(Grid { axes: shape.iter().map(|&n| AxisUnits::Each(n)).collect(), edge: Edge::Short, sparse: None }));
                 assert_eq!((a.chains.clone(), a.unit_parameters.len()), (vec![0], 0));
@@ -269,7 +251,7 @@ mod tests {
             reached(Some(GRAY16), Some((Encoding::Lzw, Unit::Element(12)))),
             reached(Some(BGR24), Some((Encoding::Zstd, Unit::Element(15)))),
         ];
-        let (arrays, chains, map) = described(&all).unwrap();
+        let Stored { arrays, chains, map, .. } = described(&all).unwrap();
         assert_eq!(arrays.iter().map(|a| a.chains.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1], vec![0]]);
         assert_eq!((chains.len(), map.len()), (2, 3));
     }
@@ -278,7 +260,7 @@ mod tests {
     /// shape and sample size, and no grid.
     #[test]
     fn a_subblock_with_no_coded_size_has_no_grid() {
-        let (arrays, chains, map) = described(&[reached(Some(BGR24), None)]).unwrap();
+        let Stored { arrays, chains, map, .. } = described(&[reached(Some(BGR24), None)]).unwrap();
         assert_eq!((arrays[0].shape.clone(), arrays[0].item_bits), (Some(vec![5, 7, 3]), Some(8)));
         assert_eq!((arrays[0].grid.clone(), arrays[0].chains.len(), chains.len(), map.len()), (None, 0, 0, 0));
     }
@@ -287,7 +269,7 @@ mod tests {
     /// shape nor sample size, and no grid.
     #[test]
     fn a_subblock_declared_two_ways_has_no_shape() {
-        let (arrays, chains, map) = described(&[reached(None, None)]).unwrap();
+        let Stored { arrays, chains, map, .. } = described(&[reached(None, None)]).unwrap();
         assert_eq!((arrays[0].shape.clone(), arrays[0].item_bits, arrays[0].declarations.len()), (None, None, 2));
         assert_eq!((arrays[0].grid.clone(), arrays[0].chains.len(), chains.len(), map.len()), (None, 0, 0, 0));
     }

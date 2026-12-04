@@ -194,6 +194,11 @@ impl PyIr {
     fn path(&self, i: i64) -> PyResult<String> {
         Ok(self.ir.path(self.idx(i)?))
     }
+    /// The key of element `i` of a store IR (an object's, or a directory's) as the store lists it:
+    /// its path with each name read back as the key segment it names, unescaped.
+    fn key(&self, i: i64) -> PyResult<String> {
+        Ok(self.ir.key(self.idx(i)?))
+    }
     #[pyo3(name = "type")]
     fn type_(&self, i: i64) -> PyResult<String> {
         Ok(self
@@ -334,6 +339,15 @@ impl PyIr {
     /// of the Arrow PyCapsule interface, one record batch.
     fn chunk_map(&self) -> PyResult<PyChunkMap> {
         let batch = refkv_core::array::arrow::batch(&self.ir.stored.map).map_err(|e| Failed::new_err(e.to_string()))?;
+        Ok(PyChunkMap { batch })
+    }
+    /// The manifest (spec/stored-array.md §4.3
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
+    /// map resolved into the sources' terms, an object of the Arrow PyCapsule interface, one record
+    /// batch.
+    fn manifest(&self) -> PyResult<PyChunkMap> {
+        let m = refkv_core::manifest::manifest(&self.ir).map_err(refused)?;
+        let batch = refkv_core::manifest::arrow::batch(&m).map_err(|e| Failed::new_err(e.to_string()))?;
         Ok(PyChunkMap { batch })
     }
     fn runs_count(&self) -> usize {

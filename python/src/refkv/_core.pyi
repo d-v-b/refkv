@@ -53,10 +53,10 @@ def coding(name: str, params: str) -> str:
 
 @final
 class ChunkMap:
-    """An IR's chunk map as one Arrow record batch, for the Arrow PyCapsule interface: pyarrow,
-    polars or nanoarrow read it without a copy. A requested schema is ignored.
+    """An IR's chunk map or manifest as one Arrow record batch, for the Arrow PyCapsule interface:
+    pyarrow, polars or nanoarrow read it without a copy. A requested schema is ignored.
 
-    Only `Ir.chunk_map()` makes one: the class has no constructor (calling it raises TypeError),
+    Only `Ir.chunk_map()` and `Ir.manifest()` make one: the class has no constructor (calling it raises TypeError),
     and an instance can be neither pickled nor copied; read it into pyarrow, polars or nanoarrow
     to keep it. Its length is its rows', so a map of no rows is falsy."""
 
@@ -98,6 +98,9 @@ class Ir:
     def name(self, i: int) -> str: ...
     def nidx(self, i: int) -> int | None: ...
     def path(self, i: int) -> str: ...
+    def key(self, i: int) -> str:
+        """The key of element `i` of a store IR (an object's, or a directory's) as the store lists it:
+        its path with each name read back as the key segment it names, unescaped."""
     def type(self, i: int) -> str: ...
     def space(self, i: int) -> int: ...
     def extent(self, i: int) -> tuple[int, int]: ...
@@ -144,6 +147,11 @@ class Ir:
         """The chunk map (spec/stored-array.md §4
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>): an object
         of the Arrow PyCapsule interface, one record batch."""
+    def manifest(self) -> ChunkMap:
+        """The manifest (spec/stored-array.md §4.3
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
+        map resolved into the sources' terms, an object of the Arrow PyCapsule interface, one record
+        batch."""
     def runs_count(self) -> int: ...
     def budget(self) -> dict[str, tuple[int, int]]: ...
     @staticmethod

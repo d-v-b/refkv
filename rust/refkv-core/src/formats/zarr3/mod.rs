@@ -176,7 +176,7 @@ fn describe(ir: &mut Ir, layouts: &BTreeMap<String, Layout>, element: &HashMap<S
         let (Some(&e), Some(&doc)) = (element.get(p), document.get(p)) else {
             return Err(Error::internal(format!("the array {p:?} has no document in the IR")));
         };
-        let place = crate::array::Place::Element { element: doc, member: None, range: None };
+        let place = crate::array::Place::whole(doc);
         l.describe(e, vec![place], by.get(p).map_or(&[][..], Vec::as_slice), &mut d)?;
     }
     ir.describe(d.arrays, d.chains, d.map)

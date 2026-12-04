@@ -352,7 +352,7 @@ impl Safetensors {
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, description, self.asked.stats())?;
-        let (arrays, chains, map) = stored::described(self.reached.as_slice())?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(self.reached.as_slice())?;
         parsed.ir.describe(arrays, chains, map)?;
         Ok(parsed)
     }

@@ -7,7 +7,7 @@
 
 use crate::error::Error;
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArray};
+use crate::array::{AxisUnits, ChunkMap, Edge, Grid, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
 
 /// Where a variable's units are.
@@ -32,7 +32,7 @@ pub(super) struct Var {
 }
 
 /// The descriptions of the header's variables, their one empty chain, and their rows.
-pub(super) fn described(header: u32, vars: &[Var]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+pub(super) fn described(header: u32, vars: &[Var]) -> Res<Stored> {
     let mut map = ChunkMap::default();
     let mut arrays = Vec::with_capacity(vars.len());
     let at = |range: (u64, u64)| Place::Element { element: header, member: None, range: Some(range) };
@@ -68,7 +68,7 @@ pub(super) fn described(header: u32, vars: &[Var]) -> Res<(Vec<StoredArray>, Vec
             stored_type: None,
         });
     }
-    Ok((arrays, vec![Vec::new()], map))
+    Ok(Stored { arrays, chains: vec![Vec::new()], map, ..Stored::default() })
 }
 
 #[cfg(test)]
@@ -84,7 +84,7 @@ mod tests {
             Var { type_at: 80, bits: 16, shape: vec![3, 2], unit: Some(Unit::Records { element: 6, offset: 4, stride: 12, slice: 4 }) },
             Var { type_at: 120, bits: 8, shape: vec![0], unit: None },
         ];
-        let (arrays, chains, map) = described(1, &vars).unwrap();
+        let Stored { arrays, chains, map, .. } = described(1, &vars).unwrap();
         assert_eq!(chains, vec![Vec::new()]);
         assert_eq!(arrays.iter().map(|a| (a.element, a.index)).collect::<Vec<_>>(), vec![(1, Some(0)), (1, Some(1)), (1, Some(2))]);
         let at = |o, n| Place::Element { element: 1, member: None, range: Some((o, n)) };

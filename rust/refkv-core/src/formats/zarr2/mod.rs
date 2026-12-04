@@ -320,7 +320,7 @@ fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(St
     let mut d = crate::zarr_stored::Described::default();
     for ((_, k, layout), units) in layouts.iter().zip(&units) {
         let e = objects[*k];
-        layout.describe(e, vec![crate::array::Place::Element { element: e, member: None, range: None }], units, &mut d)?;
+        layout.describe(e, vec![crate::array::Place::whole(e)], units, &mut d)?;
     }
     ir.describe(d.arrays, d.chains, d.map)
 }

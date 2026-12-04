@@ -164,7 +164,7 @@ impl NiftiPair {
         crate::ir::check::finish(&mut ir)?;
         // the voxels' description, keyed by the header (`declared_by`): the store's own, of its two objects
         let described = stored::Voxels { key: header, header: Some(header), data: voxels, dims: std::mem::take(&mut self.dims), bits: self.bits, skip: None };
-        let (arrays, chains, map) = stored::described(&described)?;
+        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&described)?;
         ir.describe(arrays, chains, map)?;
         let extensions = crate::formats::nifti::extensions(&ir, header_file);
         let elements = Elements::Pair { header, extender: extender_element, extensions, voxels };

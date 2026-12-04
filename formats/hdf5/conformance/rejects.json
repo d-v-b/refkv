@@ -23,6 +23,26 @@
       "message": "HDF5 offsets and lengths of 4 and 8 bytes are not supported"
     },
     {
+      "test": "hdf5_reject_root_dataset",
+      "input": "hdf5_reject_root_dataset.h5",
+      "message": "/: object at 800 is not a group"
+    },
+    {
+      "test": "hdf5_reject_root_datatype",
+      "input": "hdf5_reject_root_datatype.h5",
+      "message": "/: object at 1400 is not a group"
+    },
+    {
+      "test": "hdf5_reject_root_no_link_info",
+      "input": "hdf5_reject_root_no_link_info.h5",
+      "message": "/: object at 48 is not a group"
+    },
+    {
+      "test": "hdf5_reject_root_no_symbol_table",
+      "input": "hdf5_reject_root_no_symbol_table.h5",
+      "message": "/: object at 96 is not a group"
+    },
+    {
       "test": "hdf5_reject_superblock_version",
       "input": "hdf5_reject_superblock_version.h5",
       "message": "unsupported HDF5 superblock version 9"

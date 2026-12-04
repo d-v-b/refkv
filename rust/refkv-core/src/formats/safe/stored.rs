@@ -6,9 +6,8 @@
 //! the chain's one codec.
 
 use super::jp2::Codestream;
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
-use std::collections::BTreeMap;
 
 /// What a band file's description needs, taken as its elements are emitted.
 pub(super) struct Reached {
@@ -48,27 +47,24 @@ impl Reached {
 }
 
 /// The descriptions of the band files' images, their chains and their rows.
-pub(super) fn described(bands: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut map = ChunkMap::default();
-    let place = |element: u32| Place::Element { element, member: None, range: None };
+pub(super) fn described(bands: &[Reached]) -> Res<Stored> {
+    let mut stored = Stored::default();
     for b in bands {
-        let array = arrays.len() as u32;
+        let array = stored.arrays.len() as u32;
         let (height, width) = b.size;
         // the samples come last, as the codec makes them, where the image has more than one
         let samples = (b.components > 1).then_some(b.components);
         // a tile's bytes decode with the main header before the tiles: the codestream's first bytes
         let header = Place::Element { element: b.codestream, member: None, range: Some((0, b.header)) };
         // (a chain of its own for each band file, whose header no other file's chain names)
-        chains.push(vec![Codec { name: "jpeg2k_tile".into(), parameters: BTreeMap::from([("header".to_string(), Param::Source(header))]) }]);
+        stored.chains.push(vec![Codec::new("jpeg2k_tile", [("header", Param::Source(header))])]);
         // a tile is cut at the image's right and bottom edges, and one larger than the image is
         // the image
         let lengths = [b.tile.0.min(height), b.tile.1.min(width)];
-        arrays.push(StoredArray {
+        stored.arrays.push(StoredArray {
             element: b.codestream,
             index: None,
-            declarations: b.declarations.iter().map(|&e| place(e)).collect(),
+            declarations: b.declarations.iter().map(|&e| Place::whole(e)).collect(),
             shape: Some([height, width].into_iter().chain(samples).collect()),
             // SIZ gives Xsiz before Ysiz; the samples' count, Csiz, is no extent of its list
             axes: Some([1, 0].into_iter().chain(samples.map(|_| 2)).collect()),
@@ -84,10 +80,10 @@ pub(super) fn described(bands: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain>,
         for (k, &e) in b.tiles.iter().enumerate() {
             let k = k as u64;
             let coords = [k / across, k % across].into_iter().chain(samples.map(|_| 0)).collect();
-            map.push(Row { array, coords, element: Some(e), ..Row::default() })?;
+            stored.map.push(Row { array, coords, element: Some(e), ..Row::default() })?;
         }
     }
-    Ok((arrays, chains, map))
+    Ok(stored)
 }
 
 #[cfg(test)]
@@ -111,15 +107,15 @@ mod tests {
             (1, 1, (3, 3), (3, 1), vec![3, 3], vec![1, 0], 8, vec![3, 1], vec![vec![0, 0], vec![0, 1], vec![0, 2]]),
         ] {
             let tiles: Vec<u32> = (0..coords.len() as u32).map(|k| 20 + 3 * k).collect();
-            let (arrays, chains, map) = described(&[reached(components, precision, size, tile, tiles.clone())]).unwrap();
+            let Stored { arrays, chains, map, .. } = described(&[reached(components, precision, size, tile, tiles.clone())]).unwrap();
             let [a] = &arrays[..] else { panic!("{} arrays", arrays.len()) };
             assert_eq!((a.element, a.index), (7, None));
-            assert_eq!(a.declarations, vec![Place::Element { element: 9, member: None, range: None }, Place::Element { element: 4, member: None, range: None }]);
+            assert_eq!(a.declarations, vec![Place::whole(9), Place::whole(4)]);
             assert_eq!((a.shape.clone(), a.axes.clone(), a.item_bits, a.pad_from), (Some(shape), Some(axes), Some(bits), None));
             assert_eq!(a.grid, Some(Grid { axes: each(&units), edge: Edge::Short, sparse: None }));
             assert_eq!((a.chains.clone(), a.unit_parameters.len()), (vec![0], 0));
             let header = Param::Source(Place::Element { element: 7, member: None, range: Some((0, 120)) });
-            assert_eq!(chains, vec![vec![Codec { name: "jpeg2k_tile".into(), parameters: BTreeMap::from([("header".to_string(), header)]) }]]);
+            assert_eq!(chains, vec![vec![Codec { name: "jpeg2k_tile".into(), parameters: std::collections::BTreeMap::from([("header".to_string(), header)]) }]]);
             assert_eq!(map.len(), coords.len());
             for (k, c) in coords.iter().enumerate() {
                 assert_eq!((map.array[k], map.coords_of(k), map.element[k], map.range[k]), (0, &c[..], Some(tiles[k]), None));
@@ -132,7 +128,7 @@ mod tests {
     fn each_band_file_has_its_own_chain() {
         let mut second = reached(1, 15, (4, 4), (4, 4), vec![40]);
         second.codestream = 30;
-        let (arrays, chains, map) = described(&[reached(1, 15, (4, 4), (4, 4), vec![20]), second]).unwrap();
+        let Stored { arrays, chains, map, .. } = described(&[reached(1, 15, (4, 4), (4, 4), vec![20]), second]).unwrap();
         assert_eq!(arrays.iter().map(|a| a.chains.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1]]);
         assert_eq!(chains.len(), 2);
         assert_eq!((map.array.clone(), map.element.clone()), (vec![0, 1], vec![Some(20), Some(40)]));

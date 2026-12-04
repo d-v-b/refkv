@@ -1076,6 +1076,22 @@ def test_bytes_refuses_a_range_of_no_source(tmp_path):
         p.bytes((5, 0, 1))
 
 
+@pytest.mark.parametrize("name", ["g.grib2", "g~.grib2", "g~0.grib2", "g%7E.grib2"])
+def test_source_of_finds_an_object_by_its_key(tmp_path, name):
+    """A store's objects are found by the keys the run listed, which the IR's names may escape."""
+    f = tmp_path / name
+    f.write_bytes(paths.fixture("grib/grib_ccsds.grib2").read_bytes())
+    with read(f, scope=tmp_path) as p:
+        stored = p.ir.stored_arrays()
+        units = [u for k, a in enumerate(stored.arrays) if a.grid is not None for u in p.ir.units(k)]
+        assert units
+        for u in units:
+            assert u.element is not None
+            assert p.key_of(p.source_of(u.element)) == name
+            assert all(part.source == 0 for part in p.unit(u).parts if isinstance(part, Ref))
+            assert p.element_at(0, p.ir.extent(u.element)[0]) is not None
+
+
 def test_source_of_refuses_an_element_in_no_object():
     url = "https://example.invalid/zarr2_codecs/"
     with read(str(paths.fixture("zarr2/zarr2_codecs")) + "/", url) as p, pytest.raises(ValueError, match="no object"):
