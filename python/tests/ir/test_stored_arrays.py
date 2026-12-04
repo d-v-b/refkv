@@ -869,10 +869,11 @@ def through_values(parsed: Any, chain: tuple[Codec, ...], values: np.ndarray) ->
     return values
 
 
-def images_against_astropy(path: Path) -> int:
+def images_against_astropy(path: Path) -> tuple[int, int]:
     """Each image of the FITS file at `path` against astropy's values, as
-    `test_fits_images_values_are_astropys` says; the number compared."""
-    compared = 0
+    `test_fits_images_values_are_astropys` says; the number compared, and of those the number with
+    a value codec."""
+    compared = scaled = 0
     with build_read(path) as parsed, warnings.catch_warnings():
         warnings.simplefilter("ignore")
         stored = parsed.ir.stored_arrays()
@@ -899,23 +900,29 @@ def images_against_astropy(path: Path) -> int:
                 stored_values = np.frombuffer(ref_bytes(parsed, parsed.unit(unit)), numpy_dtype(a.stored_type))
                 got = through_values(parsed, chain, stored_values.reshape(a.shape)).reshape(want.shape)
                 compared += 1
-                if want.dtype == np.dtype("f4"):
-                    # astropy scales an image of 8 or 16 bits, or of binary32, in binary32, BSCALE and
-                    # each step rounded to it: the codec's binary64 values are more precise. The same
-                    # steps on the IR's elements and numbers are astropy's values exactly
+                scaled += bool(chain)
+                if chain and (want.dtype.kind, want.dtype.itemsize) == ("f", 4):
+                    # astropy scales an image of 8 or 16 bits, or of binary32, in binary32, BSCALE,
+                    # BZERO and each step rounded to it: the codec's binary64 values are more precise.
+                    # The same steps on the IR's elements and numbers are astropy's values exactly;
+                    # and the codec's are within those roundings of them
                     assert (got.dtype.kind, got.dtype.itemsize) == ("f", 8), at
                     [codec] = chain
                     slope, intercept = scale_numbers(parsed, codec)
-                    theirs = stored_values.reshape(want.shape).astype("f4")
+                    x = stored_values.reshape(want.shape)
+                    theirs = x.astype("f4")
                     if slope != 1:
                         np.multiply(theirs, float(slope), theirs)
                     if intercept != 0:
                         theirs += float(intercept)
                     np.testing.assert_array_equal(theirs, want, err_msg=at)
+                    product = np.abs(x.astype("f8") * float(slope))
+                    bound = 2.0**-22 * (product + abs(float(intercept)) + np.abs(want.astype("f8")))
+                    assert np.all(np.abs(got - want.astype("f8")) <= bound), at
                 else:
                     assert (got.dtype.kind, got.dtype.itemsize) == (want.dtype.kind, want.dtype.itemsize), at
                     np.testing.assert_array_equal(got, want, err_msg=at)
-    return compared
+    return compared, scaled
 
 
 @pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
@@ -932,6 +939,14 @@ def test_fits_images_values_are_astropys(path):
     images_against_astropy(path)
 
 
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+def test_the_fits_fixtures_hold_scaled_images():
+    """The goal test reaches images with a value codec: the four fixtures' (a scale and an offset,
+    unsigned integers of 16 and 32 bits, and an extension's unsigned integers)."""
+    reached = [images_against_astropy(path) for path in FITS]
+    assert sum(scaled for _, scaled in reached) == 4
+
+
 def fits_image(path: Path, bitpix: int, values: list[int] | list[float], cards: tuple[tuple[str, str], ...]) -> Path:
     """A FITS file of one primary image of BITPIX `bitpix` holding `values`, with the cards `cards`
     (each keyword and its value field as written) after its axes."""
@@ -945,10 +960,11 @@ def fits_image(path: Path, bitpix: int, values: list[int] | list[float], cards: 
 
 @pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
 def test_fits_images_of_cards_no_fixture_holds_are_astropys(tmp_path):
-    """As `test_fits_images_values_are_astropys`, of cards the fixtures lack: the conventions written
-    as reals and in exponent form, of 16 and 64 bits, and signed bytes; a scale and an offset that cancel, of 16 and
-    32 bits; and of floats of 64 bits, an exponent marked D. (astropy refuses signed bytes whose
-    BZERO is written as a real: it takes them as the convention's, then adds the real to them.)"""
+    """As `test_fits_images_values_are_astropys`, of cards the fixtures lack: the conventions
+    written as reals and in exponent form, of 16 and 64 bits, and signed bytes; a scale and an
+    offset that cancel, of 16 and 32 bits, and of floats of 32 bits; and of floats of 64 bits, an
+    exponent marked D. (astropy refuses signed bytes whose BZERO is written as a real: it takes
+    them as the convention's, then adds the real to them.)"""
     small, large = [-32768, -1, 0, 1, 3, 32767], [-(2**63), -1, 0, 1, 3, 2**63 - 1]
     cases: list[tuple[int, list[int] | list[float], tuple[tuple[str, str], ...]]] = [
         (16, small, (("BSCALE", "1.0"), ("BZERO", "32768."))),
@@ -958,10 +974,11 @@ def test_fits_images_of_cards_no_fixture_holds_are_astropys(tmp_path):
         (16, small, (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
         (32, [-(2**31), -1, 0, 1, 3, 2**31 - 1], (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
         (-64, [-1.5, 0.0, 0.1, 3.0, 1e300], (("BSCALE", "2.5"), ("BZERO", "1.5D0"))),
+        (-32, [-1.5, 0.0, 0.1, 3.0, 1e30], (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
     ]
     for k, (bitpix, values, cards) in enumerate(cases):
         path = fits_image(tmp_path / f"scaled_{k}.fits", bitpix, values, cards)
-        assert images_against_astropy(path) == 1, (bitpix, cards)
+        assert images_against_astropy(path) == (1, 1), (bitpix, cards)
 
 
 def tiled(tmp_path: Path, name: str, data: np.ndarray, kind: str, **cards: object) -> StoredArray:

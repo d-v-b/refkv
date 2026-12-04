@@ -130,6 +130,8 @@ fn an_images_scale_is_its_value_codec() {
         (16, vec![("BSCALE", "(1, 2)")], None),
         (16, vec![("BZERO", "T")], None),
         (16, vec![("BZERO", "1E400")], None),
+        (16, vec![("BZERO", "10000000000000000000000000000000000000000")], Some((float.clone(), None, Some("10000000000000000000000000000000000000000")))),
+        (16, vec![("BZERO", "0E99999999999999999999")], None),
     ];
     for (bitpix, cards, want) in cases {
         let at = format!("BITPIX {bitpix} {cards:?}");

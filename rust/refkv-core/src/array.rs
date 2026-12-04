@@ -259,7 +259,7 @@ pub fn decimal_value(b: &[u8]) -> Option<f64> {
 }
 
 /// The integer a decimal of `is_decimal`'s form is, exactly: None for bytes of no decimal, for a
-/// decimal that is no integer, and for one past 2^127 in magnitude.
+/// decimal that is no integer, and for one past `i128`'s range.
 pub fn decimal_integer(b: &[u8]) -> Option<i128> {
     if !is_decimal(b) {
         return None;
@@ -271,6 +271,10 @@ pub fn decimal_integer(b: &[u8]) -> Option<i128> {
     };
     let e = rest.iter().position(|c| matches!(c, b'E' | b'e' | b'D' | b'd')).unwrap_or(rest.len());
     let (mantissa, exponent) = (&rest[..e], &rest[e..]);
+    // zero, whatever its exponent
+    if mantissa.iter().all(|&c| c == b'0' || c == b'.') {
+        return Some(0);
+    }
     let exponent: i64 = if exponent.is_empty() { 0 } else { std::str::from_utf8(&exponent[1..]).ok()?.parse().ok()? };
     let fraction = mantissa.iter().position(|&c| c == b'.').map_or(0, |p| mantissa.len() - p - 1);
     let digits: Vec<u8> = mantissa.iter().copied().filter(|&c| c != b'.').collect();
@@ -281,20 +285,19 @@ pub fn decimal_integer(b: &[u8]) -> Option<i128> {
         d = rest;
         scale = scale.checked_add(1)?;
     }
-    if d.is_empty() {
-        return Some(0);
-    }
-    if scale < 0 || d.len() as i64 + scale > 39 {
+    if scale < 0 || (d.len() as i64).checked_add(scale)? > 39 {
         return None;
     }
+    // built toward its sign, so that i128's least is one
+    let sign = if negative { -1 } else { 1 };
     let mut v: i128 = 0;
     for &c in d {
-        v = v.checked_mul(10)?.checked_add(i128::from(c - b'0'))?;
+        v = v.checked_mul(10)?.checked_add(sign * i128::from(c - b'0'))?;
     }
     for _ in 0..scale {
         v = v.checked_mul(10)?;
     }
-    Some(if negative { -v } else { v })
+    Some(v)
 }
 
 /// The bytes a place names, where the IR holds them: a range, or all, of a value element outside
@@ -1841,8 +1844,9 @@ impl StoredArray {
         if column_into_int {
             return Err(Error::rejected("a unit parameter is a column of a value codec that makes integers"));
         }
-        // to an integer: of integers of at most 64 bits, each with the intercept in the output's range
-        if let Some(&c) = self.chains.first() {
+        // to an integer: of integers of at most 64 bits, each with the intercept in the output's
+        // range, in every chain
+        for &c in &self.chains {
             for codec in value_codecs(&chains[c as usize]) {
                 let Some(out) = value_output(codec).filter(|o| matches!(o, StoredType::Int { .. })) else { continue };
                 let (Some((lo, hi)), Some((out_lo, out_hi))) = (self.stored_type.as_ref().and_then(int_range), int_range(&out)) else {
@@ -3538,6 +3542,15 @@ mod tests {
             assert_eq!((decimal_value(text.as_bytes()), decimal_integer(text.as_bytes())), (value, integer), "{text}");
         }
         assert_eq!(decimal_integer(b"1E39"), None);
+        // zero, whatever its exponent; exponents past i64's range; i128's ends
+        for zero in ["0E99999999999999999999", "-0.0E-9223372036854775808", ".0", "+0."] {
+            assert_eq!(decimal_integer(zero.as_bytes()), Some(0), "{zero}");
+        }
+        for past in ["1E9223372036854775807", "1E99999999999999999999", "170141183460469231731687303715884105728", "-170141183460469231731687303715884105729"] {
+            assert_eq!(decimal_integer(past.as_bytes()), None, "{past}");
+        }
+        assert_eq!(decimal_integer(b"-170141183460469231731687303715884105728"), Some(i128::MIN));
+        assert_eq!(decimal_integer(b"170141183460469231731687303715884105727"), Some(i128::MAX));
     }
 
     #[test]
@@ -3596,6 +3609,10 @@ mod tests {
         assert!(refusal(scaled(vec![vec![scale(int_out(8, true, None), &[])]], BYTE)).contains("past its output's range: [0, 255] + 0"));
         let s = scale(int_out(8, true, None), &[("intercept", at(2, 3))]);
         assert!(refusal_held(scaled(vec![vec![s]], BYTE)).contains("past its output's range: [0, 255] + 128"));
+        // in a chain after the first, whose output is the first's
+        let fits = scale(int_out(8, true, None), &[("intercept", Param::Value(json!(-128)))]);
+        let past = scale(int_out(8, true, None), &[("intercept", Param::Value(json!(0)))]);
+        assert!(refusal(scaled(vec![vec![fits], vec![past, codec("squash", &[])]], BYTE)).contains("past its output's range: [0, 255] + 0"));
     }
 
     #[test]

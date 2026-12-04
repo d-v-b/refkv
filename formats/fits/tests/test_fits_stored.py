@@ -127,12 +127,13 @@ def value_token(d: Described, data: bytes, a: StoredArray, param: object) -> tup
 
 
 def scale_output(header: Astropy, bitpix: int | None) -> dict | None:
-    """The `output` of the value codec of an image of BITPIX `bitpix` (None: of no value codec),
-    as astropy reads its header's `BSCALE` and `BZERO` (`_ImageBaseHDU._dtype_for_bitpix`, by their
-    numbers, whether the cards write integers or reals): None where they are 1 and 0, or either is
-    no number; the integers of the other signedness under the standard's conventions for them
-    (`BSCALE` 1, and `BZERO` 2^(n-1) of 16, 32 or 64 bits, or -128 of 8); else big-endian
-    binary64."""
+    """The `output` of the value codec of an image of BITPIX `bitpix` (None: of no value codec):
+    whether it scales, and to integers, as astropy reads its header's `BSCALE` and `BZERO`
+    (`_ImageBaseHDU._dtype_for_bitpix`, by their numbers, whether the cards write integers or
+    reals): None where they are 1 and 0, or either is no number; the integers of the other
+    signedness under the standard's conventions for them (`BSCALE` 1, and `BZERO` 2^(n-1) of 16,
+    32 or 64 bits, or -128 of 8). Else big-endian binary64, refkv's choice of a float (astropy
+    gives binary32 of 8 or 16 bits, and keeps a float image's own format)."""
     scale, zero = header.get("BSCALE", 1), header.get("BZERO", 0)
     numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (scale, zero))
     if bitpix is None or not numbers or (scale == 1 and zero == 0):
@@ -170,8 +171,11 @@ def check_scaling(d: Described, data: bytes, a: StoredArray, header: Astropy, bi
                     said.append(f"{name} at {param}, of no {keyword} card")
                 continue
             token = value_token(d, data, a, param)
-            number = None if token is None else float(Fraction(token[1].translate(str.maketrans("Dd", "Ee"))))
-            if token is None or token[0] != keyword or number != header[keyword]:
+            number = None if token is None else Fraction(token[1].translate(str.maketrans("Dd", "Ee")))
+            # an integer card's number exactly; a real one's as astropy rounds it to binary64
+            read = header[keyword]
+            if token is None or token[0] != keyword or number is None or (
+                    number != read if type(read) is int else float(number) != read):
                 said.append(f"{name} {token} at {param}, astropy's {keyword} {header[keyword]!r}")
     seen[f"value codecs to {want['kind']}"] += 1
     return said, 1

@@ -124,7 +124,8 @@ decoded file's.
   the card, from its first character to the space or `/` after its last. Its `output` is the
   integers of the other signedness where the cards' numbers are, exactly, the standard's
   convention for them (section 5.2.5), however the cards write them (`1`, `1.0`, `3.2768E4`), as
-  astropy reads them: with `BSCALE` absent or 1, a `BZERO` of 2^(n−1) on an image of 16, 32 or 64
+  astropy reads them but for a card binary64 does not hold, whose number astropy rounds to it
+  first and refkv reads exactly (`BSCALE = 1.0000000000000000001`): with `BSCALE` absent or 1, a `BZERO` of 2^(n−1) on an image of 16, 32 or 64
   bits, an unsigned `int` of those bits, big-endian; or of −128 on one of 8 bits, a signed 8-bit
   `int`. It is a big-endian `binary64` `float` otherwise. Where the numbers are exactly 1 and 0,
   or a card is no number or not a decimal the entry reads (a complex value, a string, a

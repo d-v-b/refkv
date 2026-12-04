@@ -109,7 +109,7 @@ fn scaling(header: u32, (cards, raw, count): (&[Card], &[u8], usize), bitpix: i6
     // does not read; Some(None) of no card
     let number = |k: &str| match card(cards, k).map(|c| &c.value) {
         None => Some(None),
-        Some(Value::Int(_) | Value::Real(..)) => number_place(header, raw, count, k).map(Some),
+        Some(Value::Int(_) | Value::BigInt(_) | Value::Real(..)) => number_place(header, raw, count, k).map(Some),
         Some(_) => None,
     };
     let (slope, zero) = (number("BSCALE")?, number("BZERO")?);

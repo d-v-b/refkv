@@ -27,7 +27,7 @@ Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
 Changed 2026-12-04: a chain may begin with a value codec, `scale_offset`, which maps each element
 to the value the source declares; the stored type stays that of the elements before it
 ([§2](#2-the-description), [§2.6](#26-the-stored-type), [§3.1](#31-chains), [§3.2](#32-the-list),
-[§5.1](#51-each-description)).
+[§5.1](#51-each-description), [§5.2](#52-the-chunk-map)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
