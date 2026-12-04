@@ -1089,6 +1089,7 @@ def test_source_of_finds_an_object_by_its_key(tmp_path, name):
             assert u.element is not None
             assert p.key_of(p.source_of(u.element)) == name
             assert all(part.source == 0 for part in p.unit(u).parts if isinstance(part, Ref))
+            assert p.element_at(0, p.ir.extent(u.element)[0]) is not None
 
 
 def test_source_of_refuses_an_element_in_no_object():
