@@ -35,6 +35,10 @@ _NUMCODECS = {"zlib": "zlib", "gzip": "gzip", "bzip2": "bz2", "zstd": "zstd", "b
 # the numcodecs codecs that take bytes to bytes, which may follow `bytes`: compressors and checksums
 _BYTES_TO_BYTES = frozenset({"zlib", "gzip", "bz2", "lzma", "lz4", "zstd", "blosc", "shuffle", "crc32", "crc32c",
                              "adler32", "fletcher32", "jenkins_lookup3"})
+# the IR's value codecs, which take the stored elements to the values the source declares and come
+# first in a chain (spec/stored-array.md §3.1
+# <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#31-chains>)
+_VALUE_CODECS = frozenset({"scale_offset"})
 
 
 def _zarr_codec(codec: Codec) -> dict[str, Any]:
@@ -68,8 +72,15 @@ def zarr_codecs(chain: Sequence[Codec]) -> list[dict[str, Any]]:
     of an element size given as a value); a `source` codec of a Zarr profile, a codec of the
     store's own that takes bytes to bytes, is that codec as the document configures it. ValueError
     for any other: a Zarr filter or serializer (which takes an array, not bytes), and a codec
-    numcodecs does not have."""
-    return [_zarr_codec(c) for c in chain]
+    numcodecs does not have.
+
+    The value codecs a chain begins with (`scale_offset`) are left out: these codecs give the
+    elements as the source stores them, whose type the IR's stored type is, and the values the
+    source declares from them are a layout's to present."""
+    k = 0
+    while k < len(chain) and chain[k].name in _VALUE_CODECS:
+        k += 1
+    return [_zarr_codec(c) for c in chain[k:]]
 
 
 def _lengths(axis: object, length: int, short: bool) -> int | list[Any]:
@@ -139,7 +150,8 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] 
     - its chunks are the chunk map's units, at their coordinates, each the value of the bytes that
       hold it (`Parsed.unit`);
     - its codecs are `bytes`, of the byte order `endian` (`"little"`, `"big"`, or None for a type
-      that has none), then the Zarr codecs of its chain (`zarr_codecs`).
+      that has none), then the Zarr codecs of its chain (`zarr_codecs`, which leaves out its value
+      codecs: the chunks decode to the elements the source stores).
 
     `data_type` is the Zarr v3 data type of an element. When None, it is the one refkv's
     convention presents the array's stored type as (`Ir.presented_type`), and so are `endian` and

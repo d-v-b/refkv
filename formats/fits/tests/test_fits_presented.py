@@ -226,7 +226,9 @@ def check_tiled(d: Described, data: bytes, k: int, doc: dict[str, JSON], chunks:
     header = fits.Header.fromstring(data[start:start + length].decode("latin-1"))
     tile = tuple(x.length for x in a.grid.axes if isinstance(x, Each))
     chains = [d.stored.chains[c] for c in a.chains]
-    rest = chains[0]
+    # the codecs after its value codec, `scale_offset`: the profile reads BSCALE and BZERO from the
+    # header, as it does an image's
+    rest = tuple(c for c in chains[0] if c.name != "scale_offset")
     names = tuple(c.name for c in rest)
     # the second, where the table gives each tile's scale and zero: its rows, which a quantized
     # image's records read, as the header's TFORMn lay them out
@@ -349,7 +351,10 @@ def check_array(d: Described, data: bytes, k: int, kind: str, doc: dict[str, JSO
     `kind`, which of an HDU's arrays it is."""
     a = d.stored.arrays[k]
     tiled = kind == "an image in tiles"
-    if (a.unit_parameters or len(a.chains) > 1 or any(d.stored.chains[c] for c in a.chains)) and not tiled:
+    # an image's value codec, `scale_offset`, is the profile's to record, not to apply: it writes the
+    # stored values, and BSCALE and BZERO from the header
+    coded = any(c.name != "scale_offset" for n in a.chains for c in d.stored.chains[n])
+    if (a.unit_parameters or len(a.chains) > 1 or coded) and not tiled:
         return [f"{kind} in the chains {a.chains}"]
     assert a.shape is not None
     shape = [integer(n, "shape") for n in sequence(doc["shape"], "shape")]
