@@ -549,6 +549,9 @@ without checksums.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">p.reference(i)</span></code>: element <code class="docutils literal notranslate"><span class="pre">i</span></code>’s bytes as refkv’s profile reads them, its recipe applied (a JPEG
 tile’s tables spliced in);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">p.span(i)</span></code>: its own bytes, as one <code class="docutils literal notranslate"><span class="pre">Ref</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">p.unit(u)</span></code>: the bytes of a unit of a stored array, a row of the chunk map (<code class="docutils literal notranslate"><span class="pre">p.ir.units(k)</span></code>,
+below), as its chain decodes them: its ranges, or its element’s bytes in the member of a run it
+names, its recipe applied, or a range of them;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">p.bytes(i)</span></code>, <code class="docutils literal notranslate"><span class="pre">p.bytes((source,</span> <span class="pre">offset,</span> <span class="pre">length))</span></code>: the bytes themselves, from the IR where the
 parser kept them and otherwise read from the source, several together, within <code class="docutils literal notranslate"><span class="pre">max_bytes</span></code>
 (64 MiB by default); an element in a derived space (inside a gzip stream, say) gives the
@@ -659,7 +662,8 @@ one projection of the input, and nothing else in <code class="docutils literal n
 <section id="arrays-as-the-source-stores-them">
 <h2>Arrays as the source stores them<a class="headerlink" href="#arrays-as-the-source-stores-them" title="Link to this heading">¶</a></h2>
 <p>The IR describes each array the source stores (<code class="docutils literal notranslate"><span class="pre">p.ir.stored_arrays()</span></code>), and the units it holds
-(<code class="docutils literal notranslate"><span class="pre">p.ir.units(k)</span></code>, the chunk map’s rows of the array at position <code class="docutils literal notranslate"><span class="pre">k</span></code>). <code class="docutils literal notranslate"><span class="pre">stored_array</span></code> is the plainest
+(<code class="docutils literal notranslate"><span class="pre">p.ir.units(k)</span></code>, the chunk map’s rows of the array at position <code class="docutils literal notranslate"><span class="pre">k</span></code>), each of whose bytes
+<code class="docutils literal notranslate"><span class="pre">p.unit(u)</span></code> gives. <code class="docutils literal notranslate"><span class="pre">stored_array</span></code> is the plainest
 projection of one: a Zarr array with the description’s shape and grid, a chunk for each unit, its
 bytes referenced where they lie.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">refkv.build</span><span class="w"> </span><span class="kn">import</span> <span class="n">Written</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">seal</span><span class="p">,</span> <span class="n">stored_array</span>
@@ -729,8 +733,7 @@ The documentation site lists them when it is built:</p>
 NumPy <code class="docutils literal notranslate"><span class="pre">a&lt;n&gt;</span></code> array’s, which the profile still presents from its header), whose elements are not
 whole bytes, whose units are encoded with a codec <code class="docutils literal notranslate"><span class="pre">zarr_codecs</span></code> has no Zarr codec after <code class="docutils literal notranslate"><span class="pre">bytes</span></code>
 for (it translates the codecs numcodecs decodes, and a Zarr store’s own codecs that take bytes;
-not a Zarr filter, nor HDF5’s own framings), whose
-units lie in the members of a run of elements (an ND2 file’s frames), or whose units lie in a
+not a Zarr filter, nor HDF5’s own framings), or whose units lie in a
 derived space: a deflated <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s data is a range of what its stream inflates to, which no
 range of the file holds. For such an array a caller references the stream itself,
 <code class="docutils literal notranslate"><span class="pre">p.encoded(p.ir.space(entry[&quot;stored&quot;]))</span></code>, and writes the codecs that decode it (<code class="docutils literal notranslate"><span class="pre">gzip_member</span></code> and
