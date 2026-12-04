@@ -929,3 +929,10 @@ def test_a_zarr3_number_another_codec_lays_out_has_no_stored_type(tmp_path):
     codecs = [{"name": "someone.packer"}]
     assert zarr_stored_type(tmp_path, zarr3_document("float32", codecs)) is None
 
+
+
+def test_a_zarr3_number_after_a_codec_that_does_not_read_has_no_stored_type(tmp_path):
+    """A codec whose configuration is not an object could be one that changes the elements before
+    `bytes` lays them out."""
+    codecs = [{"name": "someone.reorder", "configuration": 5}, {"name": "bytes", "configuration": {"endian": "big"}}]
+    assert zarr_stored_type(tmp_path, zarr3_document("int16", codecs)) is None

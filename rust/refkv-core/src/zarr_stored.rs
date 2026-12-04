@@ -345,7 +345,8 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     let transformers = d.get("storage_transformers").is_none_or(|t| t.items().is_some_and(<[Jv]>::is_empty));
     // the order of the elements' bytes, as the codec that lays them out declares it
     let byte_order = endian(&codecs[k..]);
-    let stored_type = dt.as_ref().and_then(|t| zarr3_type(t, byte_order));
+    // a codec that does not read could be one that lays the elements out: their order is then unknown
+    let stored_type = dt.as_ref().filter(|_| all_named).and_then(|t| zarr3_type(t, byte_order));
     let storage = match (axes, keys) {
         (Some((axes, counts)), Some((v2, sep))) if all_named && transformers && (item_bits.is_some() || chain.first().is_some_and(|c| c.name == "source")) => {
             let fill = dt.as_ref().and_then(|t| zarr3_fill(d.get("fill_value")?, t, byte_order));
