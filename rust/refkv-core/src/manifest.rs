@@ -16,13 +16,17 @@ use crate::array::{AxisUnits, Codec, Column, Edge, Param, Place, Run, StoredArra
 use crate::error::{Error, Res};
 use crate::ir::form::{Form, RecipePart};
 use crate::ir::{Ir, ALIAS, DERIVED, NONE, OBJECT};
-use crate::out::MAX_PAYLOAD;
 use serde_json::{Map, Value as J, json};
 use std::collections::HashMap;
 use std::hash::Hash;
 
 /// The manifest's schema version, in its Arrow schema's metadata under `refkv.manifest`.
 pub const MANIFEST_VERSION: &str = "0";
+
+/// The most runs a recipe part of rows may have where they don't meet: the limit refkv's output
+/// puts on such a part (`project::refs`, which asserts that the two are equal), kept here by its
+/// own name so that the manifest needs no output module.
+pub const MAX_RUNS: usize = 65519;
 
 /// Values held once: each distinct value at most once, named by its index. A caller adds a value
 /// once for each thing it is of (an array, a codec of a chain, an object), not once a row.
@@ -317,7 +321,7 @@ impl Resolver<'_> {
                     }
                 }
                 RecipePart::Rows { offset, stride, length: n, count } => {
-                    if count > MAX_PAYLOAD as u64 {
+                    if count > MAX_RUNS as u64 {
                         return Err(Error::rejected(format!("the manifest: a recipe part of {name} with {count} runs, more than a reference payload holds")));
                     }
                     let first = at(offset)?;

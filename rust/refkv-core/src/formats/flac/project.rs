@@ -173,7 +173,7 @@ impl crate::layouts::Convention for Convention {
 mod tests {
     use super::{plan, Plan};
     use crate::formats::flac::description::{Description, Elements, Streaminfo};
-    use crate::formats::flac::DEFAULT_SHARD_FRAMES;
+    use crate::out::DEFAULT_SHARD_FRAMES;
     use crate::out::Chunking;
 
     /// A description of `frames` frames of `bits`-bit samples.

@@ -50,20 +50,30 @@ pub struct Chunking {
     pub copy_threshold: usize,
     /// The frames of an MP3 chunk (formats/mp3/spec.md §4.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>) and the most
-    /// of an MP4 or H5J chunk (`project::mp4::plan`): `mp3::DEFAULT_CHUNK_FRAMES`, at least 1.
+    /// of an MP4 or H5J chunk (`project::mp4::plan`): `DEFAULT_CHUNK_FRAMES`, at least 1.
     pub chunk_frames: usize,
     /// The frames of a FLAC shard (formats/flac/spec.md §4.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>):
-    /// `flac::DEFAULT_SHARD_FRAMES`, at least 1.
+    /// `DEFAULT_SHARD_FRAMES`, at least 1.
     pub shard_frames: usize,
 }
+
+/// The frames of a chunk (formats/mp3/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>): the default of
+/// `Chunking::chunk_frames`, which refkv's plan of a file reads (`project::mp3::plan`).
+pub const DEFAULT_CHUNK_FRAMES: usize = 256;
+
+/// The frames of a shard (formats/flac/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the default of
+/// `Chunking::shard_frames`, which refkv's plan of a file reads (`project::flac::plan`).
+pub const DEFAULT_SHARD_FRAMES: usize = 512;
 
 impl Default for Chunking {
     fn default() -> Self {
         Chunking {
             copy_threshold: MAX_PAYLOAD,
-            chunk_frames: crate::formats::mp3::DEFAULT_CHUNK_FRAMES,
-            shard_frames: crate::formats::flac::DEFAULT_SHARD_FRAMES,
+            chunk_frames: DEFAULT_CHUNK_FRAMES,
+            shard_frames: DEFAULT_SHARD_FRAMES,
         }
     }
 }

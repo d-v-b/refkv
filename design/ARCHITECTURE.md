@@ -491,15 +491,16 @@ says what to write in each, in order.
 
 - Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers several
   formats use: the bytes fed to a parser, numbers, text, JSON, XML, records, gzip and ZIP, the headers
-  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4), `src/parse/` (what a
+  of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4, a CRC-32C), `src/parse/` (what a
   parser is, of a file or a store, and the names of sources beside the input), `src/run/` (a run: the
-  parser driven by the read planner, store runs, seal, shards),
-  `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
-  I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
-  `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's output), `routines.rs`
-  (the coding routines), `rules.rs` and `expr.rs` (the source model schema's checker and its
-  expressions), `error.rs` (the core's error), `wasm.rs` (the wasm32 hosts' C-ABI) and
-  `zarr_stored.rs` (Zarr's stored arrays, a shared helper below), under `lib.rs`.
+  parser driven by the read planner, store runs, seal), `src/project/` (the projections' shared
+  helpers, and the passes and routines of refkv's Zarr output: its shards, its `refkv_source` node,
+  the coding routines and `routines::call`, the hosts' one entry point to them and to the host
+  rules), and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the
+  archive's layout); and, as single files of `src/`, `array.rs` (stored arrays and the chunk map),
+  `out.rs` (a projection's output), `rules.rs` and `expr.rs` (the source model schema's checker and
+  its expressions), `error.rs` (the core's error) and `wasm.rs` (the wasm32 hosts' C-ABI), under
+  `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
@@ -526,15 +527,15 @@ Zarr v2 store asks the projection of the refinement that claimed it for its laye
 asks for apart is the format's own convention's (`Convention::gives_ome_image`).
 
 **Shared helpers.** Code several formats use, of one family or of several, is named for its role,
-such as the core's `zarr_stored.rs` (Zarr v2 and v3) and `src/project/`'s `store`, `tiled`,
-`window`, `audio` and `contiguous`. `src/project/` also holds the hierarchies `hdf5_nodes`,
-`zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone. `src/infra/` holds most of what
-parsers share. A format's module takes a helper from the core's shared modules, not from another
-format. It imports another for what that format is: a refinement its container, VSI the TIFF parser
-(it embeds TIFFs), H5J the MP4 parser (its channels are MP4 files), the MRC dataset layout
-MRC (it lays out an MRC file). Exceptions remain, such as `npy::header`, NumPy's type strings, which
-the Zarr formats' shared code reads, and the formats' constants and functions `out.rs` and
-`routines.rs` use, which step 10b of #459 rewrites.
+such as `src/formats/zarr_stored.rs` (the stored arrays of Zarr v2 and v3 inputs) and
+`src/project/`'s `store`, `tiled`, `window`, `audio` and `contiguous`. `src/project/` also holds
+the hierarchies `hdf5_nodes`, `zarr2_nodes` and `zarr3_nodes`, the last for Zarr v3 alone.
+`src/infra/` holds most of what parsers share. A format's module takes a helper from the core's
+shared modules, not from another format. It imports another for what that format is: a refinement
+its container, VSI the TIFF parser (it embeds TIFFs), H5J the MP4 parser (its channels are MP4
+files), the MRC dataset layout MRC (it lays out an MRC file). Exceptions remain, such as
+`npy::header`, NumPy's type strings, which the Zarr formats' shared code reads, and the formats'
+constants and functions the coding routines (`src/project/routines.rs`) use.
 
 **Generated lists.** A list that enumerates formats is derived from the registry, the templates
 or the package's modules, not kept by hand. Generated lists include:

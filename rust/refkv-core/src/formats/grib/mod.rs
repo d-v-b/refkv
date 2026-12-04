@@ -20,7 +20,6 @@ use crate::error::Error;
 pub mod codec;
 pub mod description;
 pub mod meta;
-pub mod names;
 pub mod sections;
 mod stored;
 

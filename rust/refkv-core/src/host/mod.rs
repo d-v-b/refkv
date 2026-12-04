@@ -7,7 +7,7 @@
 //! files beside it, the archive an output is written as, and the hosts' defaults. Each host (the
 //! Python bindings, the wasm32 module, the CLI) does the I/O and calls these, so that the hosts
 //! cannot disagree; the Rust functions are the API, and [`call`] gives each by name with its
-//! parameters and result as JSON (`routines::call`, which the Python bindings bind as
+//! parameters and result as JSON (`project::routines::call`, which the Python bindings bind as
 //! `refkv._core.coding` and the wasm32 module exports as `vz_call`). The archive's layout
 //! (`archive::file_layout`, `archive::store_layout`, `Layout::checksummed`) works on an output the
 //! core made (`out::Out`), so it has no JSON form: a host reaches it through the binding of the

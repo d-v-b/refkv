@@ -280,7 +280,7 @@ impl StoreRun {
     /// the folders before its first step ([`StoreParser::folders`]: a SAFE directory's empty
     /// `d/` objects are its directories); the description carries the recorded keys (`ignored`, in the
     /// order of their UTF-8 bytes) to the output, which records them on `refkv_source`'s source
-    /// metadata ([`crate::run::source::write`]).
+    /// metadata ([`crate::project::source::write`]).
     pub fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> Res<()> {
         if self.stats.batches > 0 || self.done {
             return Err(Error::internal("the ignored keys given after the first poll"));
@@ -714,7 +714,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
                     checksums: bool) -> Res<crate::out::Out> {
     let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(format), ir, description };
     let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
-    crate::run::shard::refuse(&out)?;
+    crate::project::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
     if let Some(m) = summary.as_object_mut() {
         if let Some(c) = read.counts.as_object() {
@@ -731,7 +731,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
         }
     }
     out.summary = summary;
-    crate::run::source::write(&mut out, ir, &description.unlisted(), profile)?;
+    crate::project::source::write(&mut out, ir, &description.unlisted(), profile)?;
     let objects: std::collections::HashMap<String, u64> =
         ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     crate::run::seal::out(&mut out, None, &objects, checksums)?;

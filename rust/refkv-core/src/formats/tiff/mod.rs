@@ -453,8 +453,6 @@ struct Layout {
     imagej: Option<ImageJ>,
 }
 
-pub(crate) type Fmt = (u64, u64, u64, u64, u64, u64, Option<u64>);
-
 impl Tiff {
     pub fn new(size: u64) -> Self {
         Tiff {
@@ -1471,22 +1469,6 @@ fn aperio_fields(d: &str) -> Option<Vec<(String, String)>> {
         }
     }
     Some(out)
-}
-
-/// An IFD's JPEG prefix (formats/tiff/spec.md §7.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe marker
-/// for 3 samples, then JPEGTables without its SOI and EOI; whether the IFD has JPEGTables, and
-/// whether they are well formed (the `plane` role). Empty when the compression is not JPEG.
-pub(crate) fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec<u8>, bool, bool) {
-    if !jpeg {
-        return (Vec::new(), false, true);
-    }
-    let tables = match m.get(&347) {
-        Some(Loaded::Bytes(t)) => Some(t.as_slice()),
-        _ => None,
-    };
-    let (prefix, tables_ok) = jpeg_frame(spp, photometric == Some(2), tables);
-    (prefix, tables.is_some(), tables_ok)
 }
 
 /// What a JPEG stream of a TIFF image starts with (formats/tiff/spec.md §7.3

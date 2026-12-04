@@ -13,7 +13,7 @@ use super::{along, key};
 use crate::formats::ims::description::{Channel, Datatype, Description};
 use crate::formats::hdf5;
 use crate::ir::Ir;
-use crate::formats::ims::{decimals, integer, jf, length_unit, own, timestamp, unit_rgb, WS};
+use crate::formats::ims::{decimals, integer, own, timestamp, unit_rgb, WS};
 use crate::out::{array_json, image_ome, omero_channel, omero_json, omero_window, root_json, Out, Part};
 use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
@@ -21,6 +21,28 @@ use std::collections::HashMap;
 
 /// A level's image size (z, y, x), chunk shape and filters, as the description gives them.
 type Level = ([u64; 3], [u64; 3], Vec<u64>);
+
+/// The length unit of a `Unit` text (conventions §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#5-units>).
+fn length_unit(s: &str) -> Option<&'static str> {
+    Some(match s {
+        "\u{b5}m" | "\u{3bc}m" | "um" => "micrometer",
+        "nm" => "nanometer",
+        "mm" => "millimeter",
+        "cm" => "centimeter",
+        "m" => "meter",
+        "\u{c5}" | "\u{212b}" => "angstrom",
+        "pm" => "picometer",
+        "in" => "inch",
+        "ft" => "foot",
+        _ => return None,
+    })
+}
+
+/// A JSON number: an integer when it is one (as Python writes an int), else a float.
+fn jf(x: f64) -> J {
+    json!(x)
+}
 
 /// The (Zarr data type, byte order or None for one byte, integer range) of the description's
 /// datatype (formats/ims/spec.md §2.2
@@ -292,5 +314,16 @@ impl crate::layouts::Convention for Convention {
     }
     fn gives_ome_image(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn length_units() {
+        assert_eq!(length_unit("\u{3bc}m"), Some("micrometer"));
+        assert_eq!(length_unit("s"), None);
     }
 }

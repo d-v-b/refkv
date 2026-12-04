@@ -715,7 +715,7 @@ impl PySourceEntries {
     fn entries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let o = py.detach(|| {
             let mut o = refkv_core::out::Out::new("");
-            refkv_core::run::source::write(&mut o, &self.ir, &self.unlisted, &self.profile).map(|_| o)
+            refkv_core::project::source::write(&mut o, &self.ir, &self.unlisted, &self.profile).map(|_| o)
         }).map_err(refused)?;
         out_py(py, &o)
     }
@@ -1012,8 +1012,8 @@ fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: us
 #[pyfunction]
 fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Vec<u64>) -> PyResult<Bound<'py, PyBytes>> {
     let cfg: serde_json::Value = serde_json::from_str(config).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let cfg = refkv_core::formats::fits::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let out = py.detach(|| refkv_core::formats::fits::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let cfg = refkv_core::project::fits::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::project::fits::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &out))
 }
 
@@ -1047,12 +1047,12 @@ fn grib_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Ve
 #[pyfunction]
 fn coding(py: Python<'_>, name: &str, params: &str) -> PyResult<String> {
     // without the GIL: a host rule may take a whole listing
-    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::routines::call(name, &p).map(|v| v.to_string())));
+    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::project::routines::call(name, &p).map(|v| v.to_string())));
     match r.map_err(|e| PyValueError::new_err(e.to_string()))? {
         Ok(v) => Ok(v),
-        Err(refkv_core::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),
-        Err(refkv_core::routines::Refused::Bad(m)) => Err(PyValueError::new_err(m)),
-        Err(refkv_core::routines::Refused::Rejected(m)) => Err(Rejected::new_err(m)),
+        Err(refkv_core::project::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),
+        Err(refkv_core::project::routines::Refused::Bad(m)) => Err(PyValueError::new_err(m)),
+        Err(refkv_core::project::routines::Refused::Rejected(m)) => Err(Rejected::new_err(m)),
     }
 }
 
