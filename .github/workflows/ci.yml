@@ -88,7 +88,8 @@ jobs:
   # packages without free-threaded wheels, which would be built from source or cannot be:
   # ecCodes' library (eccodeslib, eckitlib; the GRIB comparisons skip without it), astropy (the
   # FITS tests that compare with it, and the refkv.virtualizarr layout's, whose FITSParser reads with
-  # it, are left out), pylibCZIrw and JPype (bioio-bioformats'); and
+  # it, are left out), pylibCZIrw and JPype (bioio-bioformats'), DuckDB and polars (the example of
+  # docs/manifest-audit.md, whose test skips without them); and
   # imagecodecs, whose locked release has no free-threaded wheel: its first that has, 2026.10.10,
   # is installed instead (the lock keeps the release the fixture generators encode with).
   pytest-free-threaded:
@@ -109,6 +110,7 @@ jobs:
           uv sync --all-groups --locked --python 3.14t
           --no-install-package eccodeslib --no-install-package eckitlib --no-install-package astropy
           --no-install-package pylibczirw --no-install-package jpype1 --no-install-package imagecodecs
+          --no-install-package duckdb --no-install-package polars --no-install-package polars-runtime-32
       # into .venv by name: pixi's activated environment and its UV_PYTHON would otherwise take it
       - run: uv pip install --python .venv "imagecodecs>=2026.10.10"
       - run: npm ci

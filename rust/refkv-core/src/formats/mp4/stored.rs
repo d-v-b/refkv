@@ -155,7 +155,7 @@ pub(super) fn described(media: &[Media]) -> Res<Stored> {
                 axes: None,
                 item_bits: bits,
                 pad_from: None,
-                grid: Some(Grid { axes, edge: Edge::Short, sparse: None }),
+                grid: Some(Grid::dense(axes, Edge::Short)),
                 chains,
                 unit_parameters,
                 stored_type: None,

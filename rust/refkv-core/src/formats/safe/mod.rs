@@ -510,8 +510,8 @@ impl Safe {
         crate::ir::check::finish(&mut ir)?;
         // the band files' images, described from the finished IR (`stored.rs`): the parser folds
         // no run, and a band file's elements overlap no other's, so those it made keep their ids
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         let elements: Vec<u32> = reached.iter().map(|r| r.codestream).collect();
         Ok(crate::parsed::Parsed { ir, description: self.description(&elements)?, stats: Default::default() })
     }

@@ -130,5 +130,5 @@ pub(super) fn intervals_of_image(t: &Tiff, k: usize, im: &Image) -> Option<(Chai
         }
         Row { coords, element: Some(e), range: Some((s, end - s)), ..Row::default() }
     });
-    Some((chain, (Grid { axes, edge: Edge::Full, sparse: None }, units.collect())))
+    Some((chain, (Grid::dense(axes, Edge::Full), units.collect())))
 }

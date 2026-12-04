@@ -12,11 +12,11 @@ use crate::error::Error;
 use super::elements::{tag_key, El};
 use super::json::is_integer;
 use super::{first_string, frame_ranges, sample_type, Image, Layout};
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
+use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::{Ir, Res, DATA, NONE, NO_INDEX, STRUCT, VALUE};
 use crate::stored_type::{Order, StoredType};
-use serde_json::{json, Value as J};
-use std::collections::{BTreeMap, HashMap};
+use serde_json::json;
+use std::collections::HashMap;
 
 /// The attributes that declare what a Pixel Data's elements are, after the transfer syntax:
 /// Photometric Interpretation, Bits Allocated, Bits Stored, High Bit, Pixel Representation, Pixel
@@ -32,9 +32,7 @@ const TRANSFER_SYNTAX: u32 = 0x0002_0010;
 /// Pixel Data's element; the lookup tables' elements, red, green and blue; and each element that
 /// keys the Pixel Data of its items, with how many it keys.
 pub(super) struct Described {
-    pub arrays: Vec<StoredArray>,
-    pub chains: Vec<Chain>,
-    pub map: ChunkMap,
+    pub stored: Stored,
     pub pixel: u32,
     pub palette: Option<Vec<u32>>,
     pub nested: Vec<(u32, u64)>,
@@ -74,7 +72,7 @@ impl Frames {
     /// `together` frames a unit, whole.
     fn grid(&self, together: u64) -> Grid {
         let axes = self.declared.map(|_| together).into_iter().chain(self.within()).map(AxisUnits::Each).collect();
-        Grid { axes, edge: Edge::Short, sparse: None }
+        Grid::dense(axes, Edge::Short)
     }
 
     fn coords(&self, unit: u64) -> Vec<u64> {
@@ -107,16 +105,7 @@ fn cut(f: &Frames, bits: u64, length: u64) -> Option<(u64, u64, u64)> {
 /// The chain of native samples: stored as they are, or, of 1 bit, packed from each byte's least
 /// significant bit.
 fn native_chain(bits: u64) -> Chain {
-    if bits == 1 { vec![codec("lsb_first", [("bits", Param::Value(json!(1)))])] } else { Vec::new() }
-}
-
-fn codec<const N: usize>(name: &str, parameters: [(&str, Param); N]) -> Codec {
-    Codec { name: name.into(), parameters: parameters.into_iter().map(|(k, v)| (k.to_string(), v)).collect() }
-}
-
-/// The child of `parent` named `name`, with no name index.
-fn child(ir: &Ir, parent: u32, name: &str) -> Option<u32> {
-    ir.children(parent).iter().copied().find(|&c| ir.nidx[c as usize] == NO_INDEX && ir.names.get(ir.name[c as usize]) == name)
+    if bits == 1 { vec![Codec::new("lsb_first", [("bits", Param::Value(json!(1)))])] } else { Vec::new() }
 }
 
 /// The header of a data element the IR holds as one value (`{H,v:T}`, formats/dicom/source-model.md
@@ -141,7 +130,7 @@ fn header(ir: &Ir, e: u32) -> Option<Header> {
 /// The value of the attribute `tag` of the dataset `ds`, as the IR holds it: its bytes, in the
 /// byte order `little`, where it has any and its VR is `vr` (or it has none, in implicit VR).
 fn attribute<'a>(ir: &'a Ir, ds: u32, tag: u32, vr: &str) -> Option<(&'a [u8], bool)> {
-    let c = child(ir, ds, &tag_key(tag))?;
+    let c = ir.child(ds, &tag_key(tag))?;
     let h = header(ir, c)?;
     let raw = ir.value_bytes(c)?;
     let value = raw.get(h.length as usize..).filter(|v| !v.is_empty())?;
@@ -226,10 +215,7 @@ struct Build<'a> {
     ir: &'a Ir,
     /// the run root of each element
     roots: Vec<u32>,
-    arrays: Vec<StoredArray>,
-    chains: Vec<Chain>,
-    chain_index: BTreeMap<String, u32>,
-    map: ChunkMap,
+    stored: Stored,
     /// the entries of the chunk map's limit: an array whose rows alone pass it has no grid
     /// (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
     /// and its rows are never made
@@ -239,29 +225,21 @@ struct Build<'a> {
 }
 
 impl Build<'_> {
-    fn chain(&mut self, chain: Chain) -> u32 {
-        let key = J::Array(chain.iter().map(Codec::to_json).collect()).to_string();
-        *self.chain_index.entry(key).or_insert_with(|| {
-            self.chains.push(chain);
-            (self.chains.len() - 1) as u32
-        })
-    }
-
     /// The places that declare what the elements of a Pixel Data of the dataset `ds` are (in
     /// member `member` of its run): the Transfer Syntax UID, then each declaring attribute the
     /// dataset has with a value.
     fn declarations(&self, ds: u32, member: Option<u64>) -> Vec<Place> {
         let ir = self.ir;
         let valued = |c: &u32| header(ir, *c).is_some_and(|h| ir.len[*c as usize] > h.length);
-        let syntax = self.syntax.map(|element| Place::Element { element, member: None, range: None });
-        let attributes = DECLARING.iter().filter_map(|&t| child(ir, ds, &tag_key(t)).filter(valued));
+        let syntax = self.syntax.map(Place::whole);
+        let attributes = DECLARING.iter().filter_map(|&t| ir.child(ds, &tag_key(t)).filter(valued));
         syntax.into_iter().chain(attributes.map(|element| Place::Element { element, member, range: None })).collect()
     }
 
     /// A description with no grid: what declares the array, its shape and its sample size, where
     /// its attributes give them.
     fn array(&mut self, element: u32, index: Option<u64>, declarations: Vec<Place>, shape: Option<Vec<u64>>, bits: Option<u64>) -> u32 {
-        self.arrays.push(StoredArray {
+        self.stored.arrays.push(StoredArray {
             element,
             index,
             declarations,
@@ -274,7 +252,7 @@ impl Build<'_> {
             unit_parameters: Vec::new(),
             stored_type: None,
         });
-        (self.arrays.len() - 1) as u32
+        (self.stored.arrays.len() - 1) as u32
     }
 
     /// Whether `units` rows of `rank` coordinates, with `items` ranges, fit the chunk map's limit.
@@ -286,8 +264,8 @@ impl Build<'_> {
     /// with no grid has none (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>).
     fn cut(&mut self, array: u32, grid: Grid, chain: Chain, of: Option<StoredType>) {
-        let chain = self.chain(chain);
-        let a = &mut self.arrays[array as usize];
+        let chain = self.stored.chain(chain);
+        let a = &mut self.stored.arrays[array as usize];
         a.grid = Some(grid);
         a.chains = vec![chain];
         a.stored_type = of;
@@ -297,7 +275,7 @@ impl Build<'_> {
 /// The chain of the top-level Pixel Data's frames, by the transfer syntax's codec; None where the
 /// frames are not an array of the image's shape.
 fn chain_of(img: &Image) -> Option<Chain> {
-    let named = |name: &str| Some(vec![codec(name, [])]);
+    let named = |name: &str| Some(vec![Codec::named(name)]);
     match img.codec {
         "native" => Some(native_chain(img.bits_allocated)),
         // the list's `jpeg` is of samples of 8 or 16 bits: the parser takes lossless JPEG of Bits
@@ -310,7 +288,7 @@ fn chain_of(img: &Image) -> Option<Chain> {
         "jpeg2k" => named("jpeg2k"),
         "dicomrle" => named("dicom_rle"),
         // an encoding the list has no entry for, by its transfer syntax
-        _ => Some(vec![codec("source", [("format", Param::Value(json!("dicom"))), ("id", Param::Value(json!(img.syntax)))])]),
+        _ => Some(vec![Codec::new("source", [("format", Param::Value(json!("dicom"))), ("id", Param::Value(json!(img.syntax)))])]),
     }
 }
 
@@ -361,7 +339,7 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
                 _ => Named::Ranges(mine.clone()),
             }
         };
-        b.map.push(row(array, frames.coords(u), unit))?;
+        b.stored.map.push(row(array, frames.coords(u), unit))?;
     }
     Ok(())
 }
@@ -370,14 +348,14 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
 fn palette(b: &mut Build, img: &Image, dataset: u32) -> Res<Option<Vec<u32>>> {
     let ir = b.ir;
     let Some(p) = &img.palette else { return Ok(None) };
-    let tables: Vec<(El, u32)> = p.els.iter().filter_map(|el| Some((*el, child(ir, dataset, &tag_key(el.tag))?))).collect();
+    let tables: Vec<(El, u32)> = p.els.iter().filter_map(|el| Some((*el, ir.child(dataset, &tag_key(el.tag))?))).collect();
     if tables.len() != 3 {
         return Ok(None);
     }
     for (el, e) in &tables {
         // the table's descriptor declares its entries; the transfer syntax their byte order
-        let descriptor = child(ir, dataset, &tag_key(el.tag - 0x100));
-        let places = b.syntax.into_iter().chain(descriptor).map(|element| Place::Element { element, member: None, range: None }).collect();
+        let descriptor = ir.child(dataset, &tag_key(el.tag - 0x100));
+        let places = b.syntax.into_iter().chain(descriptor).map(Place::whole).collect();
         let array = b.array(*e, None, places, Some(vec![p.entries]), Some(8 * p.cell));
         // entries of one byte in 16-bit words, which Explicit VR Big Endian swaps
         let swapped = p.cell == 1 && !img.enc.little && el.vr_is("OW");
@@ -389,8 +367,8 @@ fn palette(b: &mut Build, img: &Image, dataset: u32) -> Res<Option<Vec<u32>>> {
         }
         // an entry is unsigned (PS3.3 C.7.6.3.1.6), in the transfer syntax's byte order
         let of = sample_type(8 * p.cell, false, order(img.enc.little));
-        b.cut(array, Grid { axes: vec![AxisUnits::Each(p.entries)], edge: Edge::Short, sparse: None }, Vec::new(), of);
-        b.map.push(row(array, vec![0], named(ir, &b.roots, Some((*e, None)), (el.value, p.entries * p.cell))))?;
+        b.cut(array, Grid::dense(vec![AxisUnits::Each(p.entries)], Edge::Short), Vec::new(), of);
+        b.stored.map.push(row(array, vec![0], named(ir, &b.roots, Some((*e, None)), (el.value, p.entries * p.cell))))?;
     }
     Ok(Some(tables.into_iter().map(|t| t.1).collect()))
 }
@@ -490,7 +468,7 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
         b.cut(array, frames.grid(together), native_chain(bits), of);
         for u in 0..units {
             let range = Some((h.length + u * bytes, bytes));
-            b.map.push(Row { array, coords: frames.coords(u), element: Some(e), member, range, ..Row::default() })?;
+            b.stored.map.push(Row { array, coords: frames.coords(u), element: Some(e), member, range, ..Row::default() })?;
         }
     }
     Ok(keys)
@@ -499,15 +477,15 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
 /// The descriptions of the file's arrays: the top-level Pixel Data's, the lookup tables' and
 /// those of the Pixel Data in items.
 pub(super) fn described(ir: &Ir, img: &Image, lay: &Layout) -> Res<Described> {
-    let dataset = child(ir, 0, "dataset").ok_or_else(|| Error::internal("a DICOM IR without its dataset"))?;
-    let pixel = child(ir, dataset, &tag_key(super::elements::PIXEL_DATA)).ok_or_else(|| Error::internal("a DICOM IR without its Pixel Data"))?;
-    let syntax = child(ir, 0, "meta").and_then(|m| child(ir, m, &tag_key(TRANSFER_SYNTAX)));
+    let dataset = ir.child(0, "dataset").ok_or_else(|| Error::internal("a DICOM IR without its dataset"))?;
+    let pixel = ir.child(dataset, &tag_key(super::elements::PIXEL_DATA)).ok_or_else(|| Error::internal("a DICOM IR without its Pixel Data"))?;
+    let syntax = ir.child(0, "meta").and_then(|m| ir.child(m, &tag_key(TRANSFER_SYNTAX)));
     let room = ir.budget.as_ref().map_or(u64::MAX, |b| b.rows.saturating_sub(b.spent_rows));
-    let mut b = Build { ir, roots: ir.run_roots(), arrays: Vec::new(), chains: Vec::new(), chain_index: BTreeMap::new(), map: ChunkMap::default(), room, syntax };
+    let mut b = Build { ir, roots: ir.run_roots(), stored: Stored::default(), room, syntax };
     pixel_data(&mut b, img, lay, dataset, pixel)?;
     let palette = palette(&mut b, img, dataset)?;
     let nested = nested(&mut b, img, pixel)?;
-    Ok(Described { arrays: b.arrays, chains: b.chains, map: b.map, pixel, palette, nested })
+    Ok(Described { stored: b.stored, pixel, palette, nested })
 }
 
 #[cfg(test)]

@@ -198,6 +198,14 @@ impl Run {
         Ok(true)
     }
 
+    /// The caller wants the file's stored arrays described in full, before the run is done
+    /// (`Parser::describe_in_full`): the parser may read what only that description needs, from
+    /// the step it is told at; a host tells it before the first poll.
+    pub fn describe(&mut self) -> Res<()> {
+        self.parser.as_mut().ok_or_else(|| Error::internal("the stored arrays asked for after the parse"))?.describe_in_full();
+        Ok(())
+    }
+
     /// Leaves the built-in projection's reads out of the run, before its first poll: `poll` then
     /// gives None once the IR is whole (parsed, and the view's values read), and reads nothing
     /// for an output. A host that wants the built-in output asks for its reads later

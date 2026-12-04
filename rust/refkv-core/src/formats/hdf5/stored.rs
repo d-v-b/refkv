@@ -6,11 +6,11 @@
 
 use super::walk::{Recorded, Visit};
 use super::{le, parse_dataspace, parse_datatype, parse_filters, ravel, ExternalSlot, Filter, Header, Layout, Msg, H5};
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Sparse, StoredArray};
+use crate::array::{AxisUnits, Codec, Edge, Fill, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, Res};
-use serde_json::{json, Value as J};
-use std::collections::{BTreeMap, HashMap};
+use serde_json::json;
+use std::collections::HashMap;
 
 /// The fill value message of files before HDF5 1.6.
 const OLD_FILL_VALUE: u16 = 0x04;
@@ -135,10 +135,6 @@ fn fill_of(rec: &Recorded, base: u64, h: &Header, size: Option<u64>) -> (Option<
     }
 }
 
-fn named(name: &str, parameters: Vec<(&str, Param)>) -> Codec {
-    Codec { name: name.into(), parameters: parameters.into_iter().map(|(k, x)| (k.to_string(), x)).collect() }
-}
-
 /// The codec of filter `f`, value `j` of whose client data lies at `cd(j)`: its entry of the
 /// list (spec/stored-array.md §3.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>), or the general
@@ -148,16 +144,16 @@ fn codec(f: &Filter, cd: impl Fn(usize, usize) -> Param) -> Codec {
     let n = f.client.len();
     let at = |j: usize| cd(j, 1);
     match f.id {
-        super::DEFLATE => named("zlib", vec![]),
-        super::SHUFFLE if n >= 1 => named("shuffle", vec![("element_size", at(0))]),
-        super::FLETCHER32 => named("h5_fletcher32", vec![]),
-        SZIP if n >= 4 => named("h5_szip", vec![("options", at(0)), ("pixels_per_block", at(1)), ("bits_per_pixel", at(2)), ("pixels_per_scanline", at(3))]),
-        NBIT if n >= 1 => named("h5_nbit", vec![("parameters", cd(0, n))]),
-        SCALEOFFSET if n >= 1 => named("h5_scaleoffset", vec![("parameters", cd(0, n))]),
-        BZIP2 => named("bzip2", vec![]),
-        super::LZF => named("lzf", vec![]),
-        super::BLOSC => named("blosc", vec![]),
-        super::LZ4 => named("h5_lz4", vec![]),
+        super::DEFLATE => Codec::named("zlib"),
+        super::SHUFFLE if n >= 1 => Codec::new("shuffle", vec![("element_size", at(0))]),
+        super::FLETCHER32 => Codec::named("h5_fletcher32"),
+        SZIP if n >= 4 => Codec::new("h5_szip", vec![("options", at(0)), ("pixels_per_block", at(1)), ("bits_per_pixel", at(2)), ("pixels_per_scanline", at(3))]),
+        NBIT if n >= 1 => Codec::new("h5_nbit", vec![("parameters", cd(0, n))]),
+        SCALEOFFSET if n >= 1 => Codec::new("h5_scaleoffset", vec![("parameters", cd(0, n))]),
+        BZIP2 => Codec::named("bzip2"),
+        super::LZF => Codec::named("lzf"),
+        super::BLOSC => Codec::named("blosc"),
+        super::LZ4 => Codec::named("h5_lz4"),
         super::BITSHUFFLE if n >= 3 => {
             let mut p = vec![("element_size", at(2))];
             if n >= 4 {
@@ -166,9 +162,9 @@ fn codec(f: &Filter, cd: impl Fn(usize, usize) -> Param) -> Codec {
             if n >= 5 {
                 p.push(("compression", at(4)));
             }
-            named("h5_bitshuffle", p)
+            Codec::new("h5_bitshuffle", p)
         }
-        super::ZSTD => named("zstd", vec![]),
+        super::ZSTD => Codec::named("zstd"),
         _ => {
             let mut p = vec![("format", Param::Value(json!("hdf5"))), ("id", Param::Value(json!(f.id)))];
             if let Some(name) = &f.name {
@@ -177,7 +173,7 @@ fn codec(f: &Filter, cd: impl Fn(usize, usize) -> Param) -> Codec {
             if n >= 1 {
                 p.push(("parameters", cd(0, n)));
             }
-            named("source", p)
+            Codec::new("source", p)
         }
     }
 }
@@ -186,12 +182,6 @@ const SZIP: u64 = 4;
 const NBIT: u64 = 5;
 const SCALEOFFSET: u64 = 6;
 const BZIP2: u64 = 307;
-
-/// A grid of one unit holding the whole array: each axis `Each` of its length, an empty `List`
-/// for an axis of length 0; sparse, of `fill`, where `sparse`.
-fn whole(dims: &[u64], sparse: Option<Option<Fill>>) -> Grid {
-    Grid { axes: dims.iter().map(|&n| if n == 0 { AxisUnits::List(Vec::new()) } else { AxisUnits::Each(n) }).collect(), edge: Edge::Short, sparse: sparse.map(|fill| Sparse { fill }) }
-}
 
 /// The ranges, in order, of the external files that hold a dataset of `total` bytes, by the
 /// sibling keys of its `slots`; None where a name has no key, the slots do not hold the data, or
@@ -238,24 +228,14 @@ pub struct Emitted<'a> {
 pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, Visit>, slots: &HashMap<u64, Vec<ExternalSlot>>, found: Option<&HashMap<String, u64>>, grafts: &[(&crate::array::Stored, &[u32], u64)]) -> Res<()> {
     let base = h5.src.base;
     let file_size = h5.file_size();
-    let mut arrays: Vec<StoredArray> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    let mut chain_index: BTreeMap<String, u32> = BTreeMap::new();
-    let mut map = ChunkMap::default();
-    let mut chain_of = |c: Chain| -> u32 {
-        let key = J::Array(c.iter().map(Codec::to_json).collect()).to_string();
-        *chain_index.entry(key).or_insert_with(|| {
-            chains.push(c);
-            (chains.len() - 1) as u32
-        })
-    };
+    let mut stored = Stored::default();
     for (i, &at) in em.order.iter().enumerate() {
         let Some(vis) = visited.get(&at) else { continue };
         let Some(h) = vis.header.clone() else { continue };
         if !h.has(super::LAYOUT) || h.has(super::SYMBOL_TABLE) || h.has(super::LINK_INFO) {
             continue;
         }
-        let k = arrays.len() as u32;
+        let k = stored.arrays.len() as u32;
         let ds = vis.ds.as_ref();
         // a dataset the reader does not read: what its messages give, and no grid
         let (shape, size) = match ds {
@@ -289,7 +269,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             stored_type,
         };
         let Some(ds) = ds.filter(|_| size.is_some()) else {
-            arrays.push(a);
+            stored.arrays.push(a);
             continue;
         };
         let unit = |row: Row| Row { array: k, coords: vec![0; ds.dims.len()], ..row };
@@ -335,7 +315,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             }
             Layout::Contiguous if h.has(super::EXTERNAL_FILES) => {
                 if let Some(ranges) = found.zip(slots.get(&at)).and_then(|(f, sl)| external_ranges(sl, total, f)) {
-                    grid = Some(whole(&ds.dims, None));
+                    grid = Some(Grid::whole(&ds.dims));
                     if holds && !ranges.is_empty() {
                         let ranges = ranges.into_iter().map(|(key, o, n)| (Some(key), o, n)).collect();
                         rows.push(unit(Row { ranges: Some(ranges), ..Row::default() }));
@@ -344,11 +324,11 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             }
             Layout::Contiguous => match ds.contiguous {
                 // no address: the source holds no unit, and its elements are the fill
-                (None, _) => grid = Some(whole(&ds.dims, Some(fill.clone()))),
+                (None, _) => grid = Some(Grid::whole_sparse(&ds.dims, fill.clone())),
                 (Some(addr), n) => {
                     let within = addr.checked_add(base).and_then(|o| o.checked_add(n)).is_some_and(|end| end <= file_size);
                     if within && n as u128 == total {
-                        grid = Some(whole(&ds.dims, Some(fill.clone())));
+                        grid = Some(Grid::whole_sparse(&ds.dims, fill.clone()));
                         if holds && n > 0 {
                             rows.push(unit(match em.data_of.get(&at) {
                                 Some(&e) => Row { element: Some(e), ..Row::default() },
@@ -360,7 +340,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             },
             Layout::Compact if ds.compact.1.len() as u128 != total => {}
             Layout::Compact => {
-                grid = Some(whole(&ds.dims, None));
+                grid = Some(Grid::whole(&ds.dims));
                 let n = ds.compact.1.len() as u64;
                 if let (true, Some((lk, lm))) = (holds && n > 0, one(&h, super::LAYOUT)) {
                     rows.push(unit(match msg_place(em.rec, base, &h, lk, lm, Some((ds.compact.0 - lm.at, n))) {
@@ -372,24 +352,23 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
         }
         if grid.is_some() {
             a.grid = grid;
-            a.chains = vec![chain_of(chain)];
+            a.chains = vec![stored.chain(chain)];
             for r in rows {
-                map.push(r)?;
+                stored.map.push(r)?;
             }
         }
-        arrays.push(a);
+        stored.arrays.push(a);
     }
-    let mut all = (arrays, chains, map);
-    for &(stored, ids, shift) in grafts {
-        crate::array::join_grafted(&mut all, stored, &|i| ids.get(i as usize).copied().unwrap_or(crate::ir::NONE), shift)?;
+    for &(file, ids, shift) in grafts {
+        crate::array::join_grafted(&mut stored, file, &|i| ids.get(i as usize).copied().unwrap_or(crate::ir::NONE), shift)?;
     }
-    let (arrays, chains, map) = all;
-    ir.describe(arrays, chains, map)
+    ir.describe(stored)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value as J;
 
     /// What each form of the fill value messages says, as the library decodes it.
     #[test]
@@ -543,7 +522,7 @@ mod tests {
         let h = header(&[(super::super::FILL_VALUE, 0, &[9, 0, 0, 0])]);
         let mut rec = Recorded::default();
         rec.msg.insert((100, 0), 4);
-        let place = Place::Element { element: 4, member: None, range: None };
+        let place = Place::whole(4);
         assert_eq!(fill_of(&rec, 0, &h, Some(2)), (None, vec![place]));
     }
 

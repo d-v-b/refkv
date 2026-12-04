@@ -465,8 +465,8 @@ impl Grib {
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
         // the bitmaps and the fields, described from the finished IR (`stored.rs`)
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         self.ir = Some(ir);
         let messages = self.messages.values().map(|m| (m.start, m.length)).collect();
         // each grid once: a reduced grid's list of rows may be long, and so may the list of fields
