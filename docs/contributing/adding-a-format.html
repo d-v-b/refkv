@@ -837,7 +837,7 @@ group it writes under the root (<code class="docutils literal notranslate"><span
 <p><strong>Virtual shards: consider them whenever units are small and many.</strong> See
 <a class="reference internal" href="../../spec/zarrify.html#virtual-shards"><span class="std std-ref">zarrify §2.1</span></a> and
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md#2-chunks-from-the-sources-own-units">TECHNIQUES §2</a>. A projection writes its
-array unsharded and calls <code class="docutils literal notranslate"><span class="pre">Out::shard(path,</span> <span class="pre">shape)</span></code>; the pass in <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/run/shard.rs</span></code> does the
+array unsharded and calls <code class="docutils literal notranslate"><span class="pre">Out::shard(path,</span> <span class="pre">shape)</span></code>; the pass in <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/project/shard.rs</span></code> does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.</p>
 <p>Use it when a file has many small units of one shape on a regular grid: frames, strips, small tiles.</p>
@@ -1229,7 +1229,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:</p>
 <ul class="simple">
 <li><p>a row in the table of root keys in
 <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>, and the keys in the rejection message
-<code class="docutils literal notranslate"><span class="pre">NOT_CHOSEN</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/run/store.rs</span></code>), which changes the reject tables’ entries of the
+<code class="docutils literal notranslate"><span class="pre">NOT_CHOSEN</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/mod.rs</span></code>), which changes the reject tables’ entries of the
 other store profiles;</p></li>
 <li><p>the usage text: <code class="docutils literal notranslate"><span class="pre">STORES</span></code> in <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/__main__.py</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">rust/refkv-cli/src/main.rs</span></code>;</p></li>
