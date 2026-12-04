@@ -500,10 +500,12 @@ says what to write in each, in order.
   `src/layouts/` (the layouts, and `Format::convention`, which names each format's convention in its
   projection), and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the
   archive's layout, and `host::routine`, the hosts' one entry point to them and to the coding
-  routines); and, as single files of `src/`, `array.rs` (stored arrays and the chunk map), `out.rs`
-  (a projection's output, and which of its entries are its metadata documents), `rules.rs` and
-  `expr.rs` (the source model schema's checker and its expressions), `error.rs` (the core's error)
-  and `wasm.rs` (the wasm32 hosts' C-ABI), under `lib.rs`.
+  routines); and, as single files of `src/`, `array.rs` (stored arrays and the chunk map),
+  `stored_type.rs` (what a stored array's elements are), `parsed.rs` (what a parse gives its
+  projection), `manifest.rs` with `src/manifest/` (the chunk map resolved into the sources' terms),
+  `out.rs` (a projection's output, and which of its entries are its metadata documents), `rules.rs`
+  and `expr.rs` (the source model schema's checker and its expressions), `error.rs` (the core's
+  error) and `wasm.rs` (the wasm32 hosts' C-ABI), under `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
@@ -563,6 +565,40 @@ list; [#459](https://github.com/d-v-b/refkv/issues/459) tracks the work (steps 4
 Leftovers). A layout plugin's `formats` that names profiles, such as that of the example
 `refkv.layouts.examples.ome_zarr_06`, is not one of these: it says which conventions its author
 wrote the layout for, so a format does not join it by existing.
+
+**Which way code depends.** refkv parses a source into the IR, which says what the source holds in
+the source's own terms, and projects each output from the IR; refkv's Zarr convention is one of
+those outputs. The Rust core has three sides, and each uses only the sides before it:
+
+1. the parse side, which reads a source into the IR: `src/ir/`, `src/parse/`, `src/infra/`,
+   `array.rs`, `stored_type.rs`, `parsed.rs`, `manifest.rs` (with `src/manifest/`), `rules.rs`,
+   `expr.rs`, `error.rs`, and `src/formats/` except each format's projection and the registry's
+   layouts;
+2. the outputs: `out.rs`, `src/project/`, `src/layouts/` (with the registry's layouts, today
+   `src/formats/mrc_dataset/`), and each format's projection (its `project.rs` and the modules it
+   declares, with theirs, mounted as `crate::project::<m>`);
+3. runs and hosts: `src/run/`, `src/host/` and `wasm.rs`; the crates that bind the core
+   (`refkv-python`, `refkv-cli`) come after all three.
+
+Review holds the parse side to knowing nothing of any output. A parser may refuse what its format
+forbids, or what the IR cannot describe, saying so in the IR's terms; it does not refuse what an
+output cannot present, shape what it finds for an output, or name an output's things: Zarr data
+types, `zarr.json`, chunk shapes, OME-NGFF or GeoZarr metadata, which belong to a projection. The
+IR may be as detailed and as particular to each format as the formats need. Zarr and similar
+chunked stores read as inputs (Zarr v2 and v3, N5, OME-Zarr, Neuroglancer precomputed) are those
+formats' own knowledge, and belong to their parsers. Code that both sides need, such as a checksum,
+an object's URL or the JSON writer, sits on the parse side, most often in `src/infra/`, so that a
+parser never reaches into a projection for it. Some parse-side code does not meet this yet: it
+refuses for an output, shapes descriptions for one, or keeps tables of Zarr data types;
+[#459](https://github.com/d-v-b/refkv/issues/459) tracks it. The Python package is not divided
+this way yet; it keeps the zarrifier's output types in its `ir` package.
+
+No CI job checks the direction; review does, as it does the rest of this section: that a change
+adds no output's things to the parse side, and no import of a later side to an earlier one. One way
+to see that the imports go one way: in `rust/`, delete the lines `pub mod host;` and `pub mod run;`
+from `refkv-core/src/lib.rs` (and, to check the parse side, also `pub mod layouts;`,
+`pub mod out;` and `pub mod project;`), and run `cargo check -p refkv-core --lib`. That checks the
+library at its default features, not its tests or other features.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or to a container's `refine.rs`) changes that code too,
