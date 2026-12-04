@@ -35,6 +35,8 @@ pub enum Part {
 }
 
 pub const MAX_PAYLOAD: usize = 65519;
+// the manifest refuses a recipe part of more runs than a payload holds, by its own limit
+const _: () = assert!(crate::manifest::MAX_RUNS == MAX_PAYLOAD);
 
 /// How refkv's convention cuts a source into chunks, where that is a setting rather than the
 /// source's: a run holds one from its start (`Run::with_chunking`, `StoreRun::with_chunking`) and
