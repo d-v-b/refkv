@@ -119,7 +119,7 @@ def main(locations: list[str]) -> None:
         from chunks join chains using (codecs) group by all order by all
     """)
     assert summary is not None  # a query, not a statement, gives a relation
-    summary.show(max_width=250, max_col_width=200)
+    summary.show(max_width=250, max_col_width=200, max_rows=10_000)
 
     # what a reader of every chunk fetches from each object, against the object's size
     objects = pl.concat(a[1] for a in audits).select("input", "url", "size", "ranges", "covered")

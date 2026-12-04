@@ -31,9 +31,10 @@ read. Its columns:
 - **`parts`**: the chunk's bytes, in order: each a range (`object`, `start`, `length`) of an object
   named by its key, or bytes the manifest holds itself (`data`). A key is none for the input file
   itself; `p.object_source(key)` gives its index in `p.sources`, whose `url` and `size` are the
-  object's. The `url` is a URI reference, its path percent-encoded: for a local file input, its path
-  as it was given, relative or absolute (on Windows, an absolute path is a `file:` URL); for an
-  object of a local store, an absolute `file:` URL.
+  object's. Unless `read` is given a `url` naming the input (and a store's objects under it), the
+  `url` is a URI reference, its path percent-encoded: for a local file input, its path as given,
+  relative or absolute, written as a reference (on Windows, an absolute path is a `file:` URL); for
+  an object of a local store, an absolute `file:` URL.
 - **`decoded_from`**: for a chunk in a stream that is decoded first (a deflated `.npz` member, a
   gzipped FITS file), the stream: its `object`, `start` and `length`, how many of its first bytes
   to `skip`, its `transform`, and the `size` it decodes to, where known. The chunk's `parts` are
@@ -180,7 +181,7 @@ def main(locations: list[str]) -> None:
         from chunks join chains using (codecs) group by all order by all
     """)
     assert summary is not None  # a query, not a statement, gives a relation
-    summary.show(max_width=250, max_col_width=200)
+    summary.show(max_width=250, max_col_width=200, max_rows=10_000)
 
     # what a reader of every chunk fetches from each object, against the object's size
     objects = pl.concat(a[1] for a in audits).select("input", "url", "size", "ranges", "covered")
