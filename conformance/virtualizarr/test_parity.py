@@ -16,12 +16,13 @@ job.
 from __future__ import annotations
 
 import functools
+import inspect
 import json
 import shutil
 import sys
 import tomllib
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from importlib.metadata import requires
 from pathlib import Path
 from typing import Any
@@ -76,31 +77,46 @@ class Gap:
 
 
 ASPECTS = ("arrays", "shape", "data type", "fill value", "dimension names", "attributes",
-           "byte ranges", "values", "root attributes", "groups")
+           "codecs", "byte ranges", "values", "root attributes", "groups")
 """What is compared. `arrays` is the arrays each store holds, `root attributes` the root
 group's attributes, `groups` the groups below the root each holds and the attributes of each, and
-the rest each array both stores hold."""
+the rest each array both stores hold; `codecs` is an array's chunk grid and codecs, `byte ranges`
+the file, offset and length of each chunk."""
+
+ENCODING_ONLY = frozenset({"level"})
+"""Codec configuration that only an encoder reads, and that `codecs` leaves out."""
 
 
 @dataclass(frozen=True)
 class Case:
-    """A fixture: the function that writes it into a directory and returns its path, and the
-    VirtualiZarr parser of its format with the case's options, made from the fixture's path."""
+    """A fixture, the function that writes it into a directory and returns its path; the
+    VirtualiZarr parser of its format, and the options it is given: `options`, and `located`, each
+    made from the fixture's path. refkv's parser is given `group`, and `ours`, its own options that
+    are the case's where they are named otherwise."""
 
     write: Callable[[Path], Path]
-    parser: Callable[[Path], Any]
+    parser: Callable[..., Any]
+    options: Mapping[str, Any] = field(default_factory=dict)
+    located: Mapping[str, Callable[[Path], Any]] = field(default_factory=dict)
     group: str | None = None
-    ours: Callable[[], Any] | None = None
-    """refkv's parser with the options that are the case's, where they are named otherwise; None for
-    `RefkvParser(group=group)`."""
-    absent: tuple[str, ...] = ()
-    """Arrays the case's options leave out, which VirtualiZarr's store must not hold: that the
-    options take effect."""
+    ours: Mapping[str, Any] = field(default_factory=dict)
 
+    def theirs(self, path: Path) -> Any:
+        return self.parser(**self.options, **{k: f(path) for k, f in self.located.items()})
 
-def by(parser: Callable[..., Any], **options: Any) -> Callable[[Path], Any]:
-    """A parser made with `options` whatever the fixture."""
-    return lambda _: parser(**options)
+    def refkv(self) -> RefkvParser:
+        return RefkvParser(group=self.group, **self.ours)
+
+    @property
+    def named(self) -> set[str]:
+        """The options VirtualiZarr's parser is given."""
+        return {*self.options, *self.located}
+
+    @property
+    def untranslated(self) -> list[str]:
+        """The options VirtualiZarr's parser is given that refkv's is not, nor their equivalent."""
+        given = {"group"} if self.group is not None else set()
+        return sorted(set() if self.ours else self.named - given)
 
 
 def dataset() -> xr.Dataset:
@@ -272,10 +288,10 @@ def tiff(d: Path) -> Path:
     return p
 
 
-def references(d: Path) -> dict[str, Any]:
-    """kerchunk's references to the netCDF4 fixture, written beside them."""
-    source = netcdf4(d)
-    # no chunk inlined: every reference names the file, by its path, which is made its URL
+def references(d: Path, write: Callable[[Path], Path] = netcdf4) -> dict[str, Any]:
+    """kerchunk's references to the netCDF4 fixture `write` writes beside them, no chunk inlined:
+    each names the file, by its URL."""
+    source = write(d)
     refs = SingleHdf5ToZarr(str(source), inline_threshold=0).translate()
     assert isinstance(refs, dict)
     named = json.dumps(refs)
@@ -283,33 +299,39 @@ def references(d: Path) -> dict[str, Any]:
     return json.loads(named.replace(f'"{source}"', f'"{source.as_uri()}"'))
 
 
-def kerchunk_json(d: Path) -> Path:
-    p = d / "refs.json"
-    p.write_text(json.dumps(references(d)))
-    return p
-
-
-def kerchunk_relative(d: Path) -> Path:
-    """kerchunk's references with the file named relative to a root (KerchunkJSONParser's
+def relative(d: Path) -> dict[str, Any]:
+    """kerchunk's references with the file named relative to a root, `d` (the kerchunk parsers'
     `fs_root`)."""
     named = json.dumps(references(d))
     uri = f'"{(d / "nc4.nc").as_uri()}"'
     assert uri in named
-    refs = json.loads(named.replace(uri, '"nc4.nc"'))
-    p = d / "relative.json"
-    p.write_text(json.dumps(refs))
+    return json.loads(named.replace(uri, '"nc4.nc"'))
+
+
+def kerchunk_json(d: Path, refs: Callable[[Path], dict[str, Any]] = references) -> Path:
+    """The references as JSON, in a directory of their own below the file's: a reader that
+    resolves a relative name beside the references does not find the file."""
+    (d / "refs").mkdir()
+    p = d / "refs" / "refs.json"
+    p.write_text(json.dumps(refs(d)))
     return p
 
 
-def kerchunk_parquet(d: Path) -> Path:
-    p = d / "refs.parq"
-    refs_to_dataframe(references(d), str(p))
+def kerchunk_parquet(d: Path, refs: Callable[[Path], dict[str, Any]] = references) -> Path:
+    """The references as Parquet, in a directory of their own below the file's."""
+    (d / "refs").mkdir()
+    p = d / "refs" / "refs.parq"
+    refs_to_dataframe(refs(d), str(p))
     return p
 
 
-def icechunk_repository(d: Path) -> Path:
-    """An Icechunk repository of the netCDF4 fixture's virtual chunks, written through
-    VirtualiZarr from HDFParser's reading of it."""
+grouped_references = functools.partial(references, write=netcdf4_group)
+
+
+def icechunk_repository(d: Path, group: str | None = None) -> Path:
+    """An Icechunk repository of the netCDF4 fixture, written through VirtualiZarr from HDFParser's
+    reading of it, at `group`: its data variables' chunks virtual, and its coordinates', which
+    VirtualiZarr loads, native."""
     source = netcdf4(d)
     store = HDFParser()(source.as_uri(), ObjectStoreRegistry({"file://": LocalStore()}))
     prefix = d.as_uri() + "/"
@@ -320,28 +342,39 @@ def icechunk_repository(d: Path) -> Path:
     repo = icechunk.Repository.create(icechunk.local_filesystem_storage(str(p)), config,
                                       authorize_virtual_chunk_access=access)
     session = repo.writable_session("main")
-    store.to_virtual_dataset().vz.to_icechunk(session.store)
+    store.to_virtual_dataset().vz.to_icechunk(session.store, group=group)
     session.commit("parity")
     return p
 
 
 def dmrpp(d: Path) -> Path:
-    """A DMR++ document of the HDF5 fixture's chunked dataset, its chunks as HDF5 places them."""
-    source = hdf5_plain(d)
+    """A DMR++ document of an HDF5 file of a chunked dataset at its root and one in each of two
+    groups, its chunks as HDF5 places them."""
+    source = d / "groups.h5"
+    placed = (("", "r", (4, 4)), ("g", "a", (4, 4)), ("h", "b", (2, 4)))
+    with h5py.File(source, "w") as f:
+        for group, name, shape in placed:
+            f.require_group(group or "/").create_dataset(name, data=np.arange(float(np.prod(shape))).reshape(shape),
+                                                         chunks=(2, 2))
+    parts = []
     with h5py.File(source) as f:
-        ds = f["a"].id
-        chunks = [ds.get_chunk_info(i) for i in range(ds.get_num_chunks())]
-    listed = "".join(f'<dmrpp:chunk offset="{c.byte_offset}" nBytes="{c.size}" '
-                     f'chunkPositionInArray="[{c.chunk_offset[0]},{c.chunk_offset[1]}]"/>' for c in chunks)
-    p = d / "plain.h5.dmrpp"
+        for group, name, (rows, columns) in placed:
+            ds = f[f"{group}/{name}" if group else name].id
+            chunks = [ds.get_chunk_info(i) for i in range(ds.get_num_chunks())]
+            listed = "".join(f'<dmrpp:chunk offset="{c.byte_offset}" nBytes="{c.size}" '
+                             f'chunkPositionInArray="[{c.chunk_offset[0]},{c.chunk_offset[1]}]"/>' for c in chunks)
+            at = f"/{group}/" if group else "/"
+            variable = (f'<Dimension name="y" size="{rows}"/><Dimension name="x" size="{columns}"/>'
+                        f'<Float64 name="{name}"><Dim name="{at}y"/><Dim name="{at}x"/>'
+                        '<dmrpp:chunks fillValue="0" byteOrder="LE">'
+                        f'<dmrpp:chunkDimensionSizes>2 2</dmrpp:chunkDimensionSizes>{listed}</dmrpp:chunks></Float64>')
+            parts.append(f'<Group name="{group}">{variable}</Group>' if group else variable)
+    p = d / "groups.h5.dmrpp"
     p.write_text(
         '<?xml version="1.0" encoding="ISO-8859-1"?>\n'
         '<Dataset xmlns="http://xml.opendap.org/ns/DAP/4.0#" xmlns:dmrpp="http://xml.opendap.org/dap/dmrpp/1.0.0#" '
-        f'dapVersion="4.0" dmrVersion="1.0" name="plain.h5" dmrpp:href="{source.as_uri()}" dmrpp:version="3.21.1-451">'
-        '<Dimension name="y" size="4"/><Dimension name="x" size="4"/>'
-        '<Float64 name="a"><Dim name="/y"/><Dim name="/x"/>'
-        '<dmrpp:chunks fillValue="0" byteOrder="LE"><dmrpp:chunkDimensionSizes>2 2</dmrpp:chunkDimensionSizes>'
-        f'{listed}</dmrpp:chunks></Float64></Dataset>\n')
+        f'dapVersion="4.0" dmrVersion="1.0" name="groups.h5" dmrpp:href="{source.as_uri()}" '
+        f'dmrpp:version="3.21.1-451">{"".join(parts)}</Dataset>\n')
     return p
 
 
@@ -385,8 +418,8 @@ def tiff_pages(d: Path) -> Path:
 
 
 def grib_fields(d: Path) -> Path:
-    """GRIB messages of three fields, of two levels and two variables: three files of refkv's
-    corpus, one after another, as GRIB files are messages one after another."""
+    """GRIB messages of three fields, of three kinds of level and two variables: three files of
+    refkv's corpus, one after another, as GRIB files are messages one after another."""
     p = d / "fields.grib2"
     fixtures = paths.of("grib").fixtures
     p.write_bytes(b"".join((fixtures / n).read_bytes()
@@ -410,106 +443,149 @@ def icechunk_history(d: Path) -> Path:
     return p
 
 
+here = {"header_url": lambda p: (p.parent / "headers" / "elsewhere.hdr").as_uri()}
+root = {"fs_root": lambda p: p.parent.parent.as_uri()}
+snapshot = {"snapshot_id": lambda p: (p.parent / "snapshot").read_text()}
+
 CASES = {
-    "netCDF4 chunked and gzip": Case(netcdf4, by(HDFParser)),
-    "netCDF4 packed with fill": Case(netcdf4_packed, by(HDFParser)),
-    "netCDF4 vlen strings": Case(netcdf4_strings, by(HDFParser)),
-    "netCDF4 in a group": Case(netcdf4_group, by(HDFParser, group="g"), group="g"),
-    "HDF5 without dimension scales": Case(hdf5_plain, by(HDFParser)),
-    "HDF5 unnamed dimensions": Case(hdf5_unnamed, by(HDFParser)),
-    "HDF5 compound dataset": Case(hdf5_compound, by(HDFParser)),
-    "HDF5 links": Case(hdf5_links, by(HDFParser)),
-    "HDF5 links and references": Case(functools.partial(hdf5_links, references=True),
-                                      by(HDFParser, links_and_references=True)),
-    "HDF5 external storage": Case(hdf5_external, by(HDFParser)),
-    "HDF5 drop_variables": Case(netcdf4, by(HDFParser, drop_variables=["p"]),
-                                ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
-    "netCDF3": Case(netcdf3, by(NetCDF3Parser)),
-    "netCDF3 skip_variables": Case(netcdf3, by(NetCDF3Parser, skip_variables=["lat"]),
-                                   ours=lambda: RefkvParser(skip_variables=["lat"]), absent=("lat",)),
-    "FITS image": Case(fits_image, by(FITSParser)),
-    "FITS extensions": Case(fits_extensions, by(FITSParser)),
-    "FITS skip_variables": Case(fits_extensions, by(FITSParser, skip_variables=["SCI"]),
-                                ours=lambda: RefkvParser(skip_variables=["SCI"]), absent=("SCI",)),
-    "Zarr v2 directory": Case(zarr_v2, by(ZarrParser)),
-    "Zarr v3 directory": Case(zarr_v3, by(ZarrParser)),
-    "Zarr v3 skip_variables": Case(zarr_v3, by(ZarrParser, skip_variables=["p"]),
-                                   ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
-    "Zarr v3 group": Case(zarr_v3_group, by(ZarrParser, group="g"), group="g"),
-    "zipped Zarr v3": Case(zipped_zarr_v3, by(ZippedZarrParser)),
-    "zipped Zarr v3 skip_variables": Case(zipped_zarr_v3, by(ZippedZarrParser, skip_variables=["p"]),
-                                          ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
-    "zipped Zarr v3 group": Case(zipped_zarr_v3_group, by(ZippedZarrParser, group="g"), group="g"),
-    "ENVI": Case(envi, by(ENVIParser)),
-    "ENVI of bands": Case(envi_bands, by(ENVIParser)),
-    "ENVI as one chunk": Case(envi_bands, by(ENVIParser, split_chunks_along_outer_axis=False)),
-    "ENVI header elsewhere": Case(envi_header_elsewhere, lambda p: ENVIParser(
-        header_url=(p.parent / "headers" / "elsewhere.hdr").as_uri())),
-    "HDF4": Case(hdf4, by(HDF4Parser)),
-    "HDF4 skip_variables": Case(hdf4, by(HDF4Parser, skip_variables=["mask"]),
-                                ours=lambda: RefkvParser(skip_variables=["mask"]), absent=("mask",)),
-    "TIFF": Case(tiff, by(VirtualTIFF)),
-    "TIFF of two images": Case(tiff_pages, by(VirtualTIFF)),
-    "TIFF ifd": Case(tiff_pages, by(VirtualTIFF, ifd=1)),
-    "TIFF nested": Case(tiff_pages, by(VirtualTIFF, ifd_layout="nested")),
-    "GRIB": Case(grib_fields, by(GribberishParser)),
-    "GRIB only_variables": Case(grib_fields, by(GribberishParser, only_variables=["ugrd"])),
-    "GRIB drop_variables": Case(grib_fields, by(GribberishParser, drop_variables=["ugrd"]),
-                                ours=lambda: RefkvParser(skip_variables=["ugrd"])),
-    "GRIB collapse_groups": Case(grib_fields, by(GribberishParser, collapse_groups=True)),
-    "GRIB adjust_longitude_range": Case(grib_fields, by(GribberishParser, adjust_longitude_range=True)),
-    "GRIB north_up": Case(grib_fields, by(GribberishParser, north_up=True)),
-    "kerchunk JSON": Case(kerchunk_json, by(KerchunkJSONParser)),
-    "kerchunk JSON under fs_root": Case(kerchunk_relative, lambda p: KerchunkJSONParser(fs_root=p.parent.as_uri())),
-    "kerchunk JSON skip_variables": Case(kerchunk_json, by(KerchunkJSONParser, skip_variables=["p"]),
-                                         ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
-    "kerchunk Parquet": Case(kerchunk_parquet, by(KerchunkParquetParser)),
-    "kerchunk Parquet skip_variables": Case(kerchunk_parquet, by(KerchunkParquetParser, skip_variables=["p"]),
-                                            ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
-    "Icechunk": Case(icechunk_repository, by(IcechunkParser)),
-    "Icechunk skip_variables": Case(icechunk_repository, by(IcechunkParser, skip_variables=["p"]),
-                                    ours=lambda: RefkvParser(skip_variables=["p"]), absent=("p",)),
-    "Icechunk tag": Case(icechunk_history, by(IcechunkParser, tag="first")),
-    "Icechunk branch": Case(icechunk_history, by(IcechunkParser, branch="other")),
-    "Icechunk snapshot_id": Case(icechunk_history,
-                                 lambda p: IcechunkParser(snapshot_id=(p.parent / "snapshot").read_text())),
-    "DMR++": Case(dmrpp, by(DMRPPParser)),
+    "netCDF4 chunked and gzip": Case(netcdf4, HDFParser),
+    "netCDF4 packed with fill": Case(netcdf4_packed, HDFParser),
+    "netCDF4 vlen strings": Case(netcdf4_strings, HDFParser),
+    "netCDF4 in a group": Case(netcdf4_group, HDFParser, {"group": "g"}, group="g"),
+    "HDF5 without dimension scales": Case(hdf5_plain, HDFParser),
+    "HDF5 unnamed dimensions": Case(hdf5_unnamed, HDFParser),
+    "HDF5 compound dataset": Case(hdf5_compound, HDFParser),
+    "HDF5 links": Case(hdf5_links, HDFParser),
+    "HDF5 links and references": Case(functools.partial(hdf5_links, references=True), HDFParser,
+                                      {"links_and_references": True}),
+    "HDF5 external storage": Case(hdf5_external, HDFParser),
+    "HDF5 drop_variables": Case(netcdf4, HDFParser, {"drop_variables": ["p"]}, ours={"skip_variables": ["p"]}),
+    "netCDF3": Case(netcdf3, NetCDF3Parser),
+    "netCDF3 skip_variables": Case(netcdf3, NetCDF3Parser, {"skip_variables": ["lat"]},
+                                   ours={"skip_variables": ["lat"]}),
+    "FITS image": Case(fits_image, FITSParser),
+    "FITS extensions": Case(fits_extensions, FITSParser),
+    "FITS skip_variables": Case(fits_extensions, FITSParser, {"skip_variables": ["SCI"]},
+                                ours={"skip_variables": ["SCI"]}),
+    "Zarr v2 directory": Case(zarr_v2, ZarrParser),
+    "Zarr v3 directory": Case(zarr_v3, ZarrParser),
+    "Zarr v3 skip_variables": Case(zarr_v3, ZarrParser, {"skip_variables": ["p"]}, ours={"skip_variables": ["p"]}),
+    "Zarr v3 group": Case(zarr_v3_group, ZarrParser, {"group": "g"}, group="g"),
+    "zipped Zarr v3": Case(zipped_zarr_v3, ZippedZarrParser),
+    "zipped Zarr v3 skip_variables": Case(zipped_zarr_v3, ZippedZarrParser, {"skip_variables": ["p"]},
+                                          ours={"skip_variables": ["p"]}),
+    "zipped Zarr v3 group": Case(zipped_zarr_v3_group, ZippedZarrParser, {"group": "g"}, group="g"),
+    "ENVI": Case(envi, ENVIParser),
+    "ENVI of bands": Case(envi_bands, ENVIParser),
+    "ENVI as one chunk": Case(envi_bands, ENVIParser, {"split_chunks_along_outer_axis": False}),
+    "ENVI header elsewhere": Case(envi_header_elsewhere, ENVIParser, located=here),
+    "HDF4": Case(hdf4, HDF4Parser),
+    "HDF4 skip_variables": Case(hdf4, HDF4Parser, {"skip_variables": ["mask"]}, ours={"skip_variables": ["mask"]}),
+    "TIFF": Case(tiff, VirtualTIFF),
+    "TIFF of two images": Case(tiff_pages, VirtualTIFF),
+    "TIFF ifd": Case(tiff_pages, VirtualTIFF, {"ifd": 1}),
+    "TIFF nested": Case(tiff_pages, VirtualTIFF, {"ifd_layout": "nested"}),
+    "GRIB": Case(grib_fields, GribberishParser),
+    "GRIB only_variables": Case(grib_fields, GribberishParser, {"only_variables": ["ugrd"]}),
+    "GRIB drop_variables": Case(grib_fields, GribberishParser, {"drop_variables": ["ugrd"]},
+                                ours={"skip_variables": ["ugrd"]}),
+    "GRIB filter_by_attrs": Case(grib_fields, GribberishParser, {"filter_by_attrs": {"standard_name": "temperature"}}),
+    "GRIB filter_by_variable_attrs": Case(grib_fields, GribberishParser, {
+        "filter_by_variable_attrs": {"tmp": {"fixed_surface_type": "ground or water surface"}}}),
+    "GRIB perserve_dims": Case(grib_fields, GribberishParser, {"perserve_dims": ["hag"]}),
+    "GRIB accumulate_dims": Case(grib_fields, GribberishParser, {"accumulate_dims": True, "perserve_dims": ["hag"]}),
+    "GRIB collapse_groups": Case(grib_fields, GribberishParser, {"collapse_groups": True}),
+    "GRIB adjust_longitude_range": Case(grib_fields, GribberishParser, {"adjust_longitude_range": True}),
+    "GRIB north_up": Case(copied("grib/grib_scan_40.grib2"), GribberishParser, {"north_up": True}),
+    "kerchunk JSON": Case(kerchunk_json, KerchunkJSONParser),
+    "kerchunk JSON fs_root": Case(functools.partial(kerchunk_json, refs=relative), KerchunkJSONParser, located=root),
+    "kerchunk JSON skip_variables": Case(kerchunk_json, KerchunkJSONParser, {"skip_variables": ["p"]},
+                                         ours={"skip_variables": ["p"]}),
+    "kerchunk JSON group": Case(functools.partial(kerchunk_json, refs=grouped_references), KerchunkJSONParser,
+                                {"group": "g"}, group="g"),
+    "kerchunk Parquet": Case(kerchunk_parquet, KerchunkParquetParser),
+    "kerchunk Parquet fs_root": Case(functools.partial(kerchunk_parquet, refs=relative), KerchunkParquetParser,
+                                     located=root),
+    "kerchunk Parquet skip_variables": Case(kerchunk_parquet, KerchunkParquetParser, {"skip_variables": ["p"]},
+                                            ours={"skip_variables": ["p"]}),
+    "Icechunk": Case(icechunk_repository, IcechunkParser),
+    "Icechunk skip_variables": Case(icechunk_repository, IcechunkParser, {"skip_variables": ["p"]},
+                                    ours={"skip_variables": ["p"]}),
+    "Icechunk group": Case(functools.partial(icechunk_repository, group="g"), IcechunkParser, {"group": "g"},
+                           group="g"),
+    "Icechunk tag": Case(icechunk_history, IcechunkParser, {"tag": "first"}),
+    "Icechunk branch": Case(icechunk_history, IcechunkParser, {"branch": "other"}),
+    "Icechunk snapshot_id": Case(icechunk_history, IcechunkParser, located=snapshot),
+    "DMR++": Case(dmrpp, DMRPPParser),
+    "DMR++ group": Case(dmrpp, DMRPPParser, {"group": "h"}, group="h"),
+    "DMR++ skip_variables": Case(dmrpp, DMRPPParser, {"skip_variables": ["r"]}, ours={"skip_variables": ["r"]}),
 }
+
+PARSERS = (HDFParser, NetCDF3Parser, FITSParser, ZarrParser, ZippedZarrParser, ENVIParser, HDF4Parser, DMRPPParser,
+           KerchunkJSONParser, KerchunkParquetParser, IcechunkParser, VirtualTIFF, GribberishParser)
+"""Every parser VirtualiZarr ships, and the external ones its documentation names."""
+
+UNCOMPARED = {
+    (HDFParser, "reader_factory"): "how the file's bytes are read, not what is presented",
+    (HDF4Parser, "reader_options"): "fsspec's options for reading the file",
+    (KerchunkParquetParser, "reader_options"): "fsspec's options for reading the references",
+    (IcechunkParser, "batch_size"): "how many chunk references are read at a time",
+    (GribberishParser, "use_index"): "message offsets read from a sidecar index rather than the file, for the same "
+                                     "output",
+    (FITSParser, "group"): "FITS files are flat: it takes only the root",
+    (NetCDF3Parser, "group"): "netCDF3 files are flat: it takes only the root",
+    (HDF4Parser, "group"): "it takes only the root",
+    (KerchunkParquetParser, "group"): "VirtualiZarr defect: it reads references through fsspec's LazyReferenceMapper, "
+                                      "which fails (KeyError '<group>/.zarray') on references of any nested group",
+}
+"""The options no case gives, and why: they do not change the output, or VirtualiZarr's parser
+fails on every input they would change."""
+
+
+def unless(case: str) -> str:
+    """The options of `case` that refkv is not given, as a gap's reason names them."""
+    names = CASES[case].untranslated
+    return f"; and its options {', '.join(names)}, which RefkvParser does not take" if names else ""
+
 
 ALL = "*"
 KNOWN_GAPS: dict[tuple[str, str], Gap] = {
-    **{(c, "groups"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset as an "
-                          "array of its own; refkv records the links in the group's _LINKS attribute")
-       for c in ("HDF5 links", "HDF5 links and references")},
+    ("HDF5 links", "groups"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset as "
+                                  "an array of its own; refkv records the links in the group's _LINKS attribute"),
     ("HDF5 links", "arrays"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset "
                                   "as an array of its own; refkv records the links in the group's _LINKS attribute"),
     **{(c, "dimension names"): Gap("Inputs not compared yet: refkv numbers unnamed HDF5 dimensions across the file, "
                                    "HDFParser within each dataset")
        for c in ("HDF5 unnamed dimensions", "HDF5 links and references")},
-    **{("HDF5 links and references", a): Gap("Options: HDFParser(links_and_references=True) writes object references "
-                                             "under the ref convention, where refkv writes its own")
-       for a in ("attributes", "byte ranges", "values", "root attributes")},
+    **{("HDF5 links and references", a): Gap("Options: HDFParser(links_and_references=True) writes links and object "
+                                             "references under the links_references and ref conventions, where "
+                                             "refkv writes its own _LINKS and _REFERENCE")
+       for a in ("attributes", "byte ranges", "values", "root attributes", "groups")},
     **{("HDF5 external storage", a): Gap("VirtualiZarr defect: HDFParser reads a dataset in external storage as its "
                                          "fill value; refkv references the external file")
        for a in ("byte ranges", "values")},
-    ("ENVI as one chunk", "byte ranges"): Gap("Options: ENVIParser(split_chunks_along_outer_axis=False)"),
+    **{("ENVI as one chunk", a): Gap("Options: ENVIParser(split_chunks_along_outer_axis=False)")
+       for a in ("codecs", "byte ranges")},
     ("ENVI header elsewhere", ALL): Gap("Options: ENVIParser(header_url=...)", Rejected),
+    **{(c, "fill value"): Gap("VirtualiZarr defect: HDF4Parser gives a dataset of no fill value the fill 0, where "
+                              "HDF4 reads an unwritten element as its type's default fill (-32767, 129)")
+       for c in ("HDF4", "HDF4 skip_variables")},
     **{(c, a): Gap("Parsers: HDF4, which refkv presents as its own output")
-       for c in ("HDF4", "HDF4 skip_variables")
-       for a in ("fill value", "dimension names", "attributes", "root attributes")},
+       for c in ("HDF4", "HDF4 skip_variables") for a in ("dimension names", "attributes", "root attributes")},
     **{("TIFF", a): Gap("Parsers: TIFF, which refkv presents as its own output")
        for a in ("attributes", "root attributes")},
     **{("TIFF of two images", a): Gap("Parsers: TIFF, which refkv presents as its own output, its first image alone")
        for a in ("arrays", "attributes", "root attributes")},
     **{("TIFF ifd", a): Gap("Parsers: TIFF, and VirtualTIFF(ifd=...)") for a in ASPECTS if a != "groups"},
     ("TIFF nested", ALL): Gap("Parsers: TIFF, and VirtualTIFF(ifd_layout='nested')"),
-    **{(c, ALL): Gap("Parsers: GRIB, which refkv presents as its own output")
+    **{(c, ALL): Gap(f"Parsers: GRIB, which refkv presents as its own output{unless(c)}")
        for c in CASES if c.startswith("GRIB")},
-    **{(c, ALL): Gap("Parsers: kerchunk JSON and Parquet, which refkv does not read", Rejected)
+    **{(c, ALL): Gap(f"Parsers: kerchunk JSON and Parquet, which refkv does not read{unless(c)}", Rejected)
        for c in CASES if c.startswith("kerchunk")},
-    **{(c, ALL): Gap("Parsers: Icechunk, which refkv does not read", Rejected)
+    **{(c, ALL): Gap(f"Parsers: Icechunk, which refkv does not read{unless(c)}", Rejected)
        for c in CASES if c.startswith("Icechunk")},
-    ("DMR++", ALL): Gap("Parsers: DMR++, which refkv does not read", Rejected),
+    **{(c, ALL): Gap(f"Parsers: DMR++, which refkv does not read{unless(c)}", Rejected)
+       for c in CASES if c.startswith("DMR++")},
 }
 """The differences #271 tracks, by (case, aspect), `*` for every aspect of a case: the heading of
 its item, then what differs."""
@@ -536,20 +612,23 @@ def registry() -> ObjectStoreRegistry:
 
 @pytest.fixture(scope="session")
 def parsed(tmp_path_factory: pytest.TempPathFactory, registry: ObjectStoreRegistry) -> Callable[[str], Any]:
-    """The two parsers' ManifestStores for a case, each parsed once a session; an exception a
-    parser raised stands in for its store, and is raised again by each comparison."""
+    """A case's ManifestStores, each parsed once a session: VirtualiZarr's parser's and refkv's,
+    and VirtualiZarr's parser's with no options, where the case gives it some (else None). An
+    exception a parser raised stands in for its store, and is raised again by each comparison."""
 
     @functools.cache
-    def parse(case: str) -> tuple[ManifestStore | Exception, ManifestStore | Exception]:
+    def parse(case: str) -> tuple[ManifestStore | Exception, ManifestStore | Exception, Any]:
         c = CASES[case]
-        results: list[ManifestStore | Exception] = []
         path = c.write(tmp_path_factory.mktemp("fixture"))
-        for parser in (c.parser(path), c.ours() if c.ours else RefkvParser(group=c.group)):
+
+        def run(parser: Callable[[], Any]) -> ManifestStore | Exception:
             try:
-                results.append(parser(path.as_uri(), registry))
+                return parser()(path.as_uri(), registry)
             except Exception as e:  # noqa: BLE001 (raised again by every comparison)
-                results.append(e)
-        return results[0], results[1]
+                return e
+
+        default = run(c.parser) if c.named else None
+        return run(lambda: c.theirs(path)), run(c.refkv), default
 
     return parse
 
@@ -560,6 +639,18 @@ def manifest_ranges(manifest: Any) -> dict[str, tuple[str, int, int]]:
 
 def read(store: ManifestStore, name: str) -> np.ndarray:
     return np.asarray(zarr.open_array(store, path=name, mode="r", zarr_format=3)[...])
+
+
+def codecs(array: Any) -> tuple[Any, list[Any]]:
+    """An array's chunk grid and its codecs, as its metadata document writes them, without what
+    only an encoder reads."""
+    document = array.metadata.to_dict()
+
+    def decoding(codec: dict[str, Any]) -> dict[str, Any]:
+        configuration = {k: v for k, v in (codec.get("configuration") or {}).items() if k not in ENCODING_ONLY}
+        return {**codec, "configuration": configuration}
+
+    return document["chunk_grid"], [decoding(c) for c in document["codecs"]]
 
 
 def groups(group: ManifestGroup, at: str = "") -> dict[str, dict[str, Any]]:
@@ -584,6 +675,13 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
     if aspect == "arrays":
         return [] if set(a) == set(b) else [(f"VirtualiZarr's only {sorted(set(a) - set(b))}, "
                                              f"refkv's only {sorted(set(b) - set(a))}")]
+    if aspect == "codecs":
+        out = []
+        for name in sorted(set(a) & set(b)):
+            cx, cy = (codecs(m) for m in (a[name], b[name]))
+            if cx != cy:
+                out.append(f"{name}: VirtualiZarr's {cx!r}, refkv's {cy!r}")
+        return out if set(a) & set(b) else ["no array in common"]
     if aspect == "groups":
         x, y = groups(theirs._group), groups(ours._group)
         return [] if x == y else [f"VirtualiZarr's {x!r}, refkv's {y!r}"]
@@ -627,7 +725,7 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
 
 @pytest.mark.parametrize(("case", "aspect"), params())
 def test_parity(parsed: Callable[[str], Any], case: str, aspect: str) -> None:
-    theirs, ours = parsed(case)
+    theirs, ours, _ = parsed(case)
     if isinstance(theirs, Exception):
         pytest.fail(f"VirtualiZarr's parser failed, so there is nothing to compare: {theirs!r}")
     if isinstance(ours, Exception):
@@ -635,13 +733,33 @@ def test_parity(parsed: Callable[[str], Any], case: str, aspect: str) -> None:
     assert differences(theirs, ours, aspect) == []
 
 
-@pytest.mark.parametrize("case", [c for c in CASES if CASES[c].absent])
-def test_a_cases_options_take_effect(parsed: Callable[[str], Any], case: str) -> None:
-    """VirtualiZarr's store holds none of the arrays the case's options leave out, so that the
-    case compares the options, not two stores that ignore them."""
-    theirs, _ = parsed(case)
+@pytest.mark.parametrize("case", [c for c in CASES if CASES[c].named])
+def test_a_cases_options_change_virtualizarr_s_output(parsed: Callable[[str], Any], case: str) -> None:
+    """VirtualiZarr's parser presents the case's fixture otherwise with the case's options than
+    without, so that the case compares the options, not two stores that ignore them."""
+    theirs, _, default = parsed(case)
     assert not isinstance(theirs, Exception), theirs
-    assert set(CASES[case].absent).isdisjoint(arrays(theirs._group))
+    if isinstance(default, Exception):
+        return
+    assert any(differences(default, theirs, aspect) for aspect in ASPECTS)
+
+
+@pytest.mark.parametrize("parser", PARSERS, ids=[p.__name__ for p in PARSERS])
+def test_every_option_of_every_parser_is_compared(parser: Callable[..., Any]) -> None:
+    """Each option of each parser is given by a case of that parser, or is one that does not change
+    the output: an empty KNOWN_GAPS is then full parity."""
+    options = [n for n, p in inspect.signature(parser).parameters.items() if p.kind is not p.VAR_KEYWORD]
+    given = {n for c in CASES.values() if c.parser is parser for n in c.named}
+    assert [n for n in options if n not in given and (parser, n) not in UNCOMPARED] == []
+    assert [n for (p, n) in UNCOMPARED if p is parser and n not in options] == []
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if (c, ALL) in KNOWN_GAPS])
+def test_a_gap_of_a_whole_case_names_the_options_refkv_is_not_given(case: str) -> None:
+    """A case whose every aspect is a gap names each option refkv's parser is not given, so that
+    the gap stays open until refkv takes the option, and not only the format."""
+    reason = KNOWN_GAPS[(case, ALL)].reason
+    assert [n for n in CASES[case].untranslated if n not in reason] == []
 
 
 @pytest.mark.parametrize("header", ["e.hdr", "e.img.hdr"])

@@ -90,7 +90,9 @@ jobs:
   # FITS tests that compare with it, and the refkv.virtualizarr layout's, whose FITSParser reads with
   # it, are left out), pylibCZIrw and JPype (bioio-bioformats'); and
   # imagecodecs, whose locked release has no free-threaded wheel: its first that has, 2026.10.10,
-  # is installed instead (the lock keeps the release the fixture generators encode with).
+  # is installed instead (the lock keeps the release the fixture generators encode with); and
+  # virtual-tiff and its async-tiff, which the VirtualiZarr parity harness alone imports (it does
+  # not run here) and which has abi3 wheels alone.
   pytest-free-threaded:
     name: pytest (ubuntu-latest, 3.14t)
     if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
@@ -109,6 +111,7 @@ jobs:
           uv sync --all-groups --locked --python 3.14t
           --no-install-package eccodeslib --no-install-package eckitlib --no-install-package astropy
           --no-install-package pylibczirw --no-install-package jpype1 --no-install-package imagecodecs
+          --no-install-package virtual-tiff --no-install-package async-tiff
       # into .venv by name: pixi's activated environment and its UV_PYTHON would otherwise take it
       - run: uv pip install --python .venv "imagecodecs>=2026.10.10"
       - run: npm ci
