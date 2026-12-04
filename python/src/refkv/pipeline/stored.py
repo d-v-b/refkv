@@ -80,7 +80,8 @@ def _lengths(axis: object, length: int, short: bool) -> int | list[Any]:
     return runs or 1  # an axis of no units: any chunk length does
 
 
-def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any], *, endian: str | None = None,
+def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any] | None = None, *,
+                 endian: str | None = None,
                  inner_shape: Sequence[int] = (), fill_value: object = None,
                  dimension_names: Sequence[str | None] | None = None,
                  attributes: Mapping[str, Any] | None = None) -> Array:
@@ -97,18 +98,22 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any],
     - its codecs are `bytes`, of the byte order `endian` (`"little"`, `"big"`, or None for a type
       that has none), then the Zarr codecs of its chain (`zarr_codecs`).
 
-    The caller gives what the description leaves to the source's declarations, which a profile's
-    routine reads (`refkv.formats.npy.routines.npy_array_type` for a NumPy header): `data_type`, the
-    Zarr v3 data type of an element; `endian`; `fill_value` (the data type's zero when None); and
-    `inner_shape`, trailing axes that the data type's presentation adds to each element (a
-    `uint8` presentation of fixed-length bytes adds their length). `dimension_names`, in the
-    array's order, and `attributes` are the caller's too.
+    `data_type` is the Zarr v3 data type of an element. When None, it is the one refkv's
+    convention presents the array's stored type as (`Ir.presented_type`), and so are `endian`,
+    `inner_shape` and `fill_value` (the type's zero) where the caller leaves them out. Otherwise the caller gives what a profile's
+    routine reads of the source's declarations (`refkv.formats.npy.routines.npy_array_type` for a
+    NumPy header): `data_type`; `endian`; and `inner_shape`, trailing axes that the data type's
+    presentation adds to each element (a `uint8` presentation of fixed-length bytes adds their
+    length). `fill_value` is the data type's zero when None. `dimension_names`, in the array's
+    order, and `attributes` are the caller's.
 
     ValueError for an array whose storage the IR does not model (no grid, or no extent: a
     description a profile may still present, from the declaring structure), whose
     elements are not whole bytes, whose units are encoded with more than one chain or skip codecs
     of it, whose chain has no Zarr codecs yet, or whose units lie in a derived space (a deflated
-    `.npz` member's data, which only its stream, decoded, holds: `Parsed.unit`)."""
+    `.npz` member's data, which only its stream, decoded, holds: `Parsed.unit`); and, where
+    `data_type` is None, for an array of no stored type, or of one the convention presents no data
+    type of."""
     stored = parsed.ir.stored_arrays()
     if not 0 <= array < len(stored.arrays):
         raise ValueError(f"no stored array {array}: the IR describes {len(stored.arrays)}")
@@ -120,6 +125,17 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any],
         raise ValueError(f"{where}: its elements are {a.item_bits} bits, not whole bytes")
     if len(a.chains) != 1:
         raise ValueError(f"{where}: its units are encoded with {len(a.chains)} chains, not one")
+    if data_type is None:
+        try:
+            presented = parsed.ir.presented_type(array)
+        except ValueError as e:
+            raise ValueError(f"{where}: refkv's convention presents no data type of its stored type: {e}") from None
+        if presented is None:
+            raise ValueError(f"{where}: it has no stored type, so the caller gives its data type")
+        data_type = presented["data_type"]
+        endian = endian or presented["endian"]
+        inner_shape = inner_shape or ([presented["trailing"]] if presented["trailing"] else ())
+        fill_value = presented["fill_value"] if fill_value is None else fill_value
     n = len(a.shape)
     # storage axis i is the source's axis axes[i]
     axes = list(a.axes) if a.axes is not None else list(range(n))

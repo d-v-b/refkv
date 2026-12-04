@@ -151,7 +151,6 @@ bytes referenced where they lie.
 
 ```python
 from refkv.build import Written, read, seal, stored_array
-from refkv.formats.npy.routines import npy_array_type
 
 with read("weights.npz") as p:
     described = p.ir.stored_arrays().arrays
@@ -161,17 +160,16 @@ with read("weights.npz") as p:
         k = position[entry["stored"]]
         if "deflate" in entry or described[k].grid is None:
             continue                               # see below
-        t = npy_array_type(entry["header"])        # the header's declaration, as the profile reads it
-        array = stored_array(p, k, t["data_type"], endian=t["endian"],
-                             inner_shape=[t["trailing"]] if t["trailing"] else (),
-                             fill_value=t["fill_value"])
-        out |= array.entries(to=entry["path"])
+        out |= stored_array(p, k).entries(to=entry["path"])
     store = seal(out, [p])
 ```
 
-A description stops at the bytes of an element: the data type, its byte order and the fill value
-are what the source declares, which a profile's routine reads (`npy_array_type` for an NPY
-header), and the caller gives them. Nothing here asks for refkv's own output. A description may hold an
+A description gives each element's stored type, and `stored_array` presents it as the Zarr data
+type refkv's convention does (`p.ir.presented_type(k)`), with its byte order and its zero as the
+fill value. Where a description has no stored type, or one the convention presents no data type
+of, the caller gives the data type, its byte order and the fill value: what the source declares,
+which a profile's routine reads (`npy_array_type` for an NPY header, `stored_array(p, k,
+t["data_type"], endian=t["endian"], ...)`). Nothing here asks for refkv's own output. A description may hold an
 array whose path is `refkv_source`, where `source(p)` (below) puts the references to the input's
 bytes: a projection that adds those writes no array there, and `seal` does not check that. `p.description` is
 the profile's description of the input, where its parser returns one, and None where it does not

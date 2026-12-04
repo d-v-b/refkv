@@ -311,6 +311,19 @@ impl PyIr {
     fn stored_arrays(&self) -> String {
         self.ir.stored.document(&self.ir).to_string()
     }
+    /// The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+    /// position `array` as, from its stored type alone (`refkv_core::project::data_type::of`): a
+    /// JSON object of `data_type`, `fill_value` (the type's zero), `endian` (`"little"`, `"big"`
+    /// or null) and `trailing` (the length of a trailing axis of bytes, or null). None where the
+    /// array has no stored type; ValueError where the convention presents none of it.
+    fn presented_type(&self, array: u32) -> PyResult<Option<String>> {
+        let arrays = &self.ir.stored.arrays;
+        let a = arrays.get(array as usize).ok_or_else(|| PyValueError::new_err(format!("no stored array {array}: the IR describes {}", arrays.len())))?;
+        let Some(t) = &a.stored_type else { return Ok(None) };
+        let d = refkv_core::project::data_type::of(t).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let endian = d.little.map(|l| if l { "little" } else { "big" });
+        Ok(Some(serde_json::json!({"data_type": d.zarr, "fill_value": d.fill, "endian": endian, "trailing": d.trailing}).to_string()))
+    }
     /// The rows of the chunk map (spec/stored-array.md §4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>) of the
     /// stored array at position `array` among the descriptions, in the map's order, each

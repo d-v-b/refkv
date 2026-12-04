@@ -45,9 +45,10 @@ LAYOUTS = {"compact": 0, "contiguous": 1, "chunked": 2, "virtual": 3}
 HARD, SOFT, EXTERNAL = 0, 1, 64
 
 
-def as_stored(parsed: Parsed) -> Written:
+def as_stored(parsed: Parsed, *, declared: bool = True) -> Written:
     """A NumPy file's arrays as the source stores them, each one chunk, from the IR's descriptions
-    and the headers' declarations: what a layout that asks for no output of refkv's can write."""
+    and the headers' declarations, or, where not `declared`, the IR's stored types alone: what a
+    layout that asks for no output of refkv's can write."""
     description = parsed.description
     assert description is not None
     position = {a.element: k for k, a in enumerate(parsed.ir.stored_arrays().arrays)}
@@ -55,10 +56,13 @@ def as_stored(parsed: Parsed) -> Written:
     for entry in description["arrays"]:
         if "deflate" in entry:  # a deflated member: its data lies in what its stream inflates to
             continue
-        declared = npy_array_type(entry["header"])
-        array = stored_array(parsed, position[entry["stored"]], declared["data_type"], endian=declared["endian"],
-                             inner_shape=[declared["trailing"]] if declared["trailing"] else (),
-                             fill_value=declared["fill_value"])
+        if not declared:
+            out |= stored_array(parsed, position[entry["stored"]]).entries(to=entry["path"])
+            continue
+        types = npy_array_type(entry["header"])
+        array = stored_array(parsed, position[entry["stored"]], types["data_type"], endian=types["endian"],
+                             inner_shape=[types["trailing"]] if types["trailing"] else (),
+                             fill_value=types["fill_value"])
         out |= array.entries(to=entry["path"])
     return out
 
@@ -81,11 +85,13 @@ def same_values(got: np.ndarray, want: np.ndarray) -> bool:
     return bool(np.array_equal(got, want.astype(got.dtype), equal_nan=want.dtype.kind in "fc"))
 
 
-def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypatch):
+@pytest.mark.parametrize("declared", [True, False], ids=["declared", "stored_type"])
+def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypatch, declared):
     """Every accepted NumPy fixture's stored arrays, each written as a Zarr array of its one unit
-    with `stored_array` and the header's declared type, read back the values `numpy.load` gives:
-    C and Fortran order, either byte order, fixed-length bytes, scalars, arrays of no elements,
-    and the stored members of archives. refkv's own output is never made."""
+    with `stored_array`, of the header's declared type or of the IR's stored type alone, read back
+    the values `numpy.load` gives: C and Fortran order, either byte order, fixed-length bytes,
+    structures, scalars, arrays of no elements, and the stored members of archives. refkv's own
+    output is never made."""
     async def no_output(_self):
         raise AssertionError("refkv's own output was built")
 
@@ -96,16 +102,16 @@ def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypat
             assert parsed.profile == "npy"
             description: Any = parsed.description
             presented = [e for e in description["arrays"] if "deflate" not in e]
-            store = refkv.zarr.store(seal(as_stored(parsed), [parsed]))
+            store = refkv.zarr.store(seal(as_stored(parsed, declared=declared), [parsed]))
         for entry in presented:
-            declared = npy_array_type(entry["header"])
+            types = npy_array_type(entry["header"])
             array = zarr.open_array(store, path=entry["path"], mode="r", zarr_format=3)
             assert same_values(np.asarray(array[...]), expected(path, entry["path"])), f"{path.name}: {entry['path']}"
-            assert array.shape[:len(declared["shape"])] == tuple(declared["shape"]), path.name
+            assert array.shape[:len(types["shape"])] == tuple(types["shape"]), path.name
             codecs = [type(c).__name__ for c in cast("Any", array.metadata).codecs]
-            kinds = {"fortran": declared["fortran_order"] and len(declared["shape"]) > 1,
-                     "big-endian": declared["endian"] == "big", "bytes": declared["trailing"] is not None,
-                     "scalar": declared["shape"] == [], "empty": 0 in declared["shape"],
+            kinds = {"fortran": types["fortran_order"] and len(types["shape"]) > 1,
+                     "big-endian": types["endian"] == "big", "bytes": types["trailing"] is not None,
+                     "scalar": types["shape"] == [], "empty": 0 in types["shape"],
                      "member": path.suffix == ".npz", "transposed": "TransposeCodec" in codecs}
             for kind, holds in kinds.items():
                 seen[kind] = seen.get(kind, 0) + bool(holds)
@@ -157,6 +163,39 @@ def test_stored_array_refuses_an_array_whose_storage_the_ir_does_not_model():
                     stored_array(parsed, ungridded[0], "uint8")
                 return
     pytest.fail("no fixture has an array with no grid")
+
+
+def _whole_byte_arrays(parsed: Parsed) -> list[int]:
+    """The positions of the arrays `stored_array` writes, but for their type."""
+    return [k for k, a in enumerate(parsed.ir.stored_arrays().arrays)
+            if a.grid is not None and a.shape is not None and a.item_bits and not a.item_bits % 8
+            and len(a.chains) == 1]
+
+
+def test_stored_array_refuses_an_array_of_no_stored_type_without_a_data_type():
+    """A netCDF3 variable, which the netCDF3 profile gives no stored type yet."""
+    with read(NETCDF3[0]) as parsed:
+        untyped = [k for k in _whole_byte_arrays(parsed) if parsed.ir.stored_arrays().arrays[k].stored_type is None]
+        with pytest.raises(ValueError, match="it has no stored type, so the caller gives its data type"):
+            stored_array(parsed, untyped[0])
+
+
+def test_stored_array_refuses_a_stored_type_the_convention_presents_no_data_type_of():
+    """An HDF5 compound whose members are not packed: refkv's convention presents no Zarr data type of it."""
+    with read(paths.of("hdf5").fixtures / "hdf5_compounds.h5") as parsed:
+        arrays = parsed.ir.stored_arrays().arrays
+        compound = [k for k in _whole_byte_arrays(parsed) if arrays[k].stored_type is not None
+                    and "packed" in _presented_problem(parsed, k)]
+        with pytest.raises(ValueError, match=r"presents no data type of its stored type: the member .* is not packed"):
+            stored_array(parsed, compound[0])
+
+
+def _presented_problem(parsed: Parsed, k: int) -> str:
+    try:
+        parsed.ir.presented_type(k)
+    except ValueError as e:
+        return str(e)
+    return ""
 
 
 def test_stored_array_refuses_elements_that_are_not_whole_bytes():
