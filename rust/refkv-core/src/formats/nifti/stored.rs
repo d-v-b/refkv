@@ -55,6 +55,7 @@ pub(crate) fn described(v: &Voxels) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkM
         pad_from: None,
         chains: vec![0],
         unit_parameters: Vec::new(),
+        stored_type: None,
     };
     Ok((vec![array], vec![chain], map))
 }

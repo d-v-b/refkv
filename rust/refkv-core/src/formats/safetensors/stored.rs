@@ -194,6 +194,7 @@ pub(super) fn described(files: &[Tensors]) -> Res<(Vec<StoredArray>, Vec<Chain>,
                 pad_from: None,
                 chains: vec![chain],
                 unit_parameters: Vec::new(),
+                stored_type: None,
             });
         }
     }

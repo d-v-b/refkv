@@ -21,9 +21,9 @@ fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
     assert!(seen > 30);
 }
 
-/// The header a description's entry of `arrays` gives as text, parsed, and the presented data
-/// type of its `descr`.
-fn declared(a: &serde_json::Value) -> (refkv_core::formats::npy::header::Header, refkv_core::formats::npy::header::Dtype) {
+/// The header a description's entry of `arrays` gives as text, parsed, and the presented type
+/// of its `descr`.
+fn declared(a: &serde_json::Value) -> (refkv_core::formats::npy::header::Header, refkv_core::stored_type::StoredType) {
     let rules = refkv_core::rules::of("npy");
     let h = refkv_core::formats::npy::header::parse(a["header"].as_str().unwrap(), 64).unwrap();
     let t = refkv_core::formats::npy::header::dtype(rules, &h.descr).unwrap();
@@ -65,7 +65,9 @@ fn every_accepted_fixtures_arrays_are_described_as_their_headers_declare_them() 
             assert_eq!(a["stored"].as_u64(), Some(d.element as u64), "{at}: the description keys the array's");
             assert_eq!(d.shape.as_ref(), Some(&want), "{at}");
             assert_eq!(d.axes, reversed.then(|| (0..shape.len() as u32).rev().collect()), "{at}");
-            assert_eq!(d.item_bits, Some(t.item * 8), "{at}");
+            let item = refkv_core::formats::npy::header::bytes(&t);
+            assert_eq!(d.item_bits, Some(item * 8), "{at}");
+            assert_eq!(d.stored_type.as_ref(), Some(&t), "{at}: the description's type is the presented one");
             assert_eq!(d.index, None, "{at}");
             assert_eq!(d.declarations, vec![Place::Element { element: d.element, member: None, range: None }], "{at}");
             assert_eq!(ir.names.get(ir.name[d.element as usize]), "header", "{at}");
@@ -76,7 +78,7 @@ fn every_accepted_fixtures_arrays_are_described_as_their_headers_declare_them() 
             assert_eq!(g.axes, axes, "{at}");
             assert_eq!((d.chains.clone(), d.grid.as_ref().map(|g| g.sparse.is_none()), d.pad_from, d.unit_parameters.len()), (vec![0], Some(true), None, 0), "{at}");
             let rows: Vec<usize> = (0..s.map.len()).filter(|&r| s.map.array[r] == k as u32).collect();
-            let length = shape.iter().product::<u64>() * t.item;
+            let length = shape.iter().product::<u64>() * item;
             // a stored member's elements are in the file; a deflated member's, in what its stream
             // inflates to, the space of the derived element they are children of
             let space = ir.space[h];
@@ -191,7 +193,7 @@ fn an_array_whose_element_bits_pass_2_to_the_64_is_described_with_no_grid() {
         let arrays = description["arrays"].as_array().unwrap();
         assert_eq!(arrays.len(), 1, "{descr}");
         let (h, t) = declared(&arrays[0]);
-        assert_eq!((arrays[0]["path"].as_str(), t.item, h.shape.clone()), (Some("array"), item, vec![0]), "{descr}");
+        assert_eq!((arrays[0]["path"].as_str(), refkv_core::formats::npy::header::bytes(&t), h.shape.clone()), (Some("array"), item, vec![0]), "{descr}");
         let s = &ir.stored;
         assert_eq!(arrays[0]["stored"].as_u64(), Some(s.arrays[0].element as u64), "{descr}");
         assert_eq!(s.arrays.len(), 1, "{descr}");

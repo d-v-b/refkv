@@ -225,6 +225,7 @@ pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain
                     grid: stored.then(|| Units::dense(vec![whole(b.points)], Edge::Short)),
                     chains: if stored { vec![chain_of(Chain::new())] } else { Vec::new() },
                     unit_parameters: Vec::new(),
+                    stored_type: None,
                 });
                 if let Some((element, length)) = held.filter(|_| b.points > 0) {
                     // the bits of the points: the section's octets after the first 6, or the
@@ -290,6 +291,7 @@ pub(super) fn described(reached: &[Reached]) -> Res<(Vec<StoredArray>, Vec<Chain
                     grid,
                     chains: chain.map(&mut chain_of).into_iter().collect(),
                     unit_parameters: Vec::new(),
+                    stored_type: None,
                 });
                 if unit > 0 && n > 0 {
                     map.push(Row { array, coords: vec![0; shape.len()], element: Some(f.s7), range: Some((5, unit)), ..Row::default() })?;

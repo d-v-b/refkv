@@ -142,6 +142,7 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
         grid: None,
         chains: Vec::new(),
         unit_parameters: Vec::new(),
+        stored_type: None,
     };
     // one chain for every frame: none, or the zlib stream a compressed frame is
     let chain: Chain = if frame.compressed { vec![Codec { name: "zlib".into(), parameters: BTreeMap::new() }] } else { Vec::new() };

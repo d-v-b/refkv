@@ -98,6 +98,7 @@ pub(super) fn described(r: &Reached) -> Res<(Vec<StoredArray>, Vec<Chain>, Chunk
         shape: Some(shape),
         chains: vec![0],
         unit_parameters: Vec::new(),
+        stored_type: None,
     };
     Ok((vec![array], vec![chain(r)], map))
 }

@@ -15,7 +15,8 @@ use crate::error::Error;
 
 use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Jv};
-use crate::formats::npy::header::{self, Dtype, Lit};
+use crate::formats::npy::header::{self, Lit};
+use crate::project::data_type::{self, Dtype};
 use crate::rules::{self, Vars};
 use crate::expr::V;
 use crate::formats::zarr2::schema;
@@ -269,7 +270,7 @@ fn data_type(z: &Jv) -> crate::error::Res<Dtype> {
             Err(Error::rejected("an object array has no data type without the one filter vlen-utf8"))
         };
     }
-    header::dtype(rules::of("npy"), &descr(d))
+    data_type::of(&header::dtype(rules::of("npy"), &descr(d))?)
 }
 
 /// A float fill value as Zarr v3 writes it, given the type's size: a negative zero, which JSON
@@ -377,7 +378,7 @@ fn filters(path: &str, z: &Jv, t: &Dtype) -> Res<(Vec<Jv>, u64, Option<bool>)> {
         let members = f.members().iter().all(|(k, _)| takes.contains(&k.text.as_str()));
         let (dtype, astype) = (f.get("dtype").and_then(|d| d.as_str()), f.get("astype").filter(|a| **a != Jv::Null).and_then(|a| a.as_str()));
         // the numeric types a filter takes: integers and floats, and for quantize floats alone
-        let number = |text: Option<&str>| -> Option<Dtype> { header::dtype(rules::of("npy"), &Lit::Str(text?.to_string())).ok() };
+        let number = |text: Option<&str>| -> Option<Dtype> { data_type::of(&header::dtype(rules::of("npy"), &Lit::Str(text?.to_string())).ok()?).ok() };
         let is = |t: &Dtype, kinds: &[&str]| t.zarr.as_str().is_some_and(|n| kinds.iter().any(|k| n.starts_with(k)));
         let result = number(astype.or(dtype));
         let kinds: &[&str] = if id == "quantize" { &["float"] } else { &["int", "uint", "float"] };

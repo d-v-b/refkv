@@ -51,6 +51,11 @@ pub struct StoredArray {
     pub chains: Vec<u32>,
     /// the parameters whose values differ from unit to unit, each a column of the chunk map
     pub unit_parameters: Vec<UnitParameter>,
+    /// what its elements are as they come out of a chain (spec/stored-array.md §2.6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>); None
+    /// where the parser does not say, where the description fell back, and always where
+    /// `item_bits` is None
+    pub stored_type: Option<crate::stored_type::StoredType>,
 }
 
 /// How the source cuts an array into units (spec/stored-array.md §2.3
@@ -683,15 +688,17 @@ impl StoredArray {
     /// The general fallback for an array whose units the map has no room for, or whose full
     /// description the descriptions' limit has none for (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): no grid,
-    /// chains or unit parameters, and so no rows.
+    /// chains, unit parameters or stored type, and so no rows.
     fn fall_back(&mut self) {
         self.grid = None;
         self.chains.clear();
         self.unit_parameters.clear();
+        self.stored_type = None;
     }
 
     /// The description's entries the budget counts: itself, each axis of its shape, each run of a
-    /// listed axis, each of its places, each of its chains and each unit parameter.
+    /// listed axis, each of its places, each of its chains and each unit parameter, and each type
+    /// of its stored type.
     fn weight(&self) -> u64 {
         let listed: usize = self.grid.as_ref().map_or(0, |g| {
             g.axes.iter().map(|x| match x {
@@ -700,12 +707,18 @@ impl StoredArray {
             }).sum()
         });
         let fill = usize::from(matches!(self.fill(), Some(Fill::Given(Param::Source(_)))));
-        (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64
+        (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64 + self.type_weight()
     }
 
-    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, gone.
+    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, and its stored
+    /// type gone.
     fn fallen_back_weight(&self) -> u64 {
         (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64
+    }
+
+    /// The types its stored type is made of, itself included; 0 for none.
+    fn type_weight(&self) -> u64 {
+        self.stored_type.as_ref().map_or(0, crate::stored_type::StoredType::count)
     }
 }
 
@@ -944,6 +957,7 @@ impl StoredArray {
             "grid": self.grid.as_ref().map(Grid::to_json),
             "chains": self.chains,
             "unit_parameters": ups,
+            "stored_type": self.stored_type.as_ref().map(crate::stored_type::StoredType::to_json),
         })
     }
 }
@@ -1293,7 +1307,10 @@ impl Stored {
     }
 
     pub fn memory(&self) -> usize {
-        let d: usize = self.arrays.iter().map(|a| 96 + a.shape.as_ref().map_or(0, Vec::len) * 8 + a.declarations.len() * 48 + a.chains.len() * 4 + a.unit_parameters.len() * 48).sum();
+        let d: usize = self.arrays.iter().map(|a| {
+            96 + a.shape.as_ref().map_or(0, Vec::len) * 8 + a.declarations.len() * 48 + a.chains.len() * 4 + a.unit_parameters.len() * 48
+                + a.type_weight() as usize * 64
+        }).sum();
         let c: usize = self.chains.iter().map(|c| 24 + c.len() * 96).sum();
         d + c + self.map.memory()
     }
@@ -1556,6 +1573,16 @@ impl StoredArray {
                 if let Some(p) = axis_problem(k, a, len, g.edge) {
                     return Err(Error::rejected(format!("its grid is not in canonical form: {p}")));
                 }
+            }
+        }
+        if let Some(t) = &self.stored_type {
+            if let Some(p) = t.problem() {
+                return Err(Error::rejected(format!("its stored type is {p}")));
+            }
+            if t.bits() != self.item_bits {
+                let bits = t.bits().map_or_else(|| "more than 2^64".to_string(), |b| b.to_string());
+                let item = self.item_bits.map_or_else(|| "absent".to_string(), |b| b.to_string());
+                return Err(Error::rejected(format!("its stored type is {bits} bits, its item_bits {item}")));
             }
         }
         match (&self.grid, self.chains.is_empty()) {
@@ -2088,6 +2115,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![AxisUnits::List(vec![Run::One(5), Run::Repeat(10, 2)]), AxisUnits::Each(8)], Edge::Full, Some(Fill::Given(Param::Value(json!("AAA=")))))),
             chains: vec![0, 2],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let scalar = StoredArray {
             element: 4,
@@ -2100,6 +2128,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![], Edge::Short, Some(Fill::Given(Param::Source(Place::Element { element: 3, member: Some(1), range: Some((0, 8)) }))))),
             chains: vec![1],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let ungridded = StoredArray {
             element: 4,
@@ -2112,6 +2141,7 @@ mod tests {
             grid: None,
             chains: vec![],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let empty = StoredArray {
             element: 2,
@@ -2124,6 +2154,7 @@ mod tests {
             grid: Some(Grid::sparse(vec![AxisUnits::Each(16), AxisUnits::List(vec![Run::One(3), Run::One(4)]), AxisUnits::List(vec![])], Edge::Short, Some(Fill::FormatDefault))),
             chains: vec![1],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         let rows = vec![
@@ -2296,6 +2327,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![4]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
             unit_parameters: vec![],
+            stored_type: None,
         }
     }
 
@@ -2425,6 +2457,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![10, 10]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1), AxisUnits::Each(1)], Edge::Short)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         ir.describe(vec![a], vec![vec![]], map).unwrap();
         assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 400);
@@ -2438,6 +2471,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![4]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         for a in 0..2u32 {
@@ -2653,6 +2687,7 @@ mod tests {
             element, index: None, declarations: vec![], shape: Some(vec![n]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
             unit_parameters: if listed { vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }] } else { vec![] },
+            stored_type: None,
         };
         let rows = |map: &mut ChunkMap, a: u32, n: u64, scale: Option<Scalar>| {
             for k in 0..n {
@@ -2811,6 +2846,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), params: vec![("p.quantize.scale".into(), Scalar::Float64(1.0))], ..Row::default() }).unwrap();
@@ -2840,6 +2876,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![1]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::sparse(vec![AxisUnits::Each(1)], Edge::Short, None)), chains: vec![0],
             unit_parameters: vec![],
+            stored_type: None,
         };
         let file = with(Stored { arrays: vec![a], chains: vec![chain], ..Stored::default() });
         let mut store = Ir::new_store();
@@ -2892,6 +2929,7 @@ mod tests {
         let a = StoredArray {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1], unit_parameters: vec![],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), ..Row::default() }).unwrap();
@@ -2914,6 +2952,7 @@ mod tests {
             element: 1, index: None, declarations: vec![], shape: Some(vec![2]), axes: None, item_bits: Some(8), pad_from: None,
             grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![0, 1],
             unit_parameters: vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }],
+            stored_type: None,
         };
         let mut map = ChunkMap::default();
         map.push(Row { array: 0, coords: vec![0], element: Some(1), params: vec![("p.quantize.scale".into(), Scalar::Float64(1.0))], ..Row::default() }).unwrap();
@@ -3183,6 +3222,33 @@ mod tests {
             set_fill(s, 3, Some(Fill::Given(Param::Value(json!("AA==")))));
         };
         assert!(refusal(sourced).contains("its fill is given and it has no item_bits"));
+    }
+
+    #[test]
+    fn refuses_a_stored_type_with_a_problem() {
+        let t = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: Some(crate::stored_type::Order::Big) };
+        assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains("its stored type is an integer of 8 bits with a byte order"));
+    }
+
+    #[test]
+    fn refuses_a_stored_type_of_other_bits_than_item_bits() {
+        let bits = valid().arrays[3].item_bits.unwrap();
+        let t = crate::stored_type::StoredType::Bytes { size: bits / 8 + 1 };
+        let want = format!("its stored type is {} bits, its item_bits {bits}", (bits / 8 + 1) * 8);
+        assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains(&want));
+    }
+
+    /// A stored type counts toward a full description's entries, each type it is made of, and a
+    /// fallen-back description has none.
+    #[test]
+    fn a_stored_type_weighs_on_a_full_description_alone() {
+        let mut a = valid().arrays[3].clone();
+        let (full, fallen) = (a.weight(), a.fallen_back_weight());
+        let byte = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: None };
+        a.stored_type = Some(crate::stored_type::StoredType::Array { shape: vec![2], of: Box::new(byte) });
+        assert_eq!((a.weight(), a.fallen_back_weight()), (full + 2, fallen));
+        a.fall_back();
+        assert_eq!(a.stored_type, None);
     }
 
     #[test]

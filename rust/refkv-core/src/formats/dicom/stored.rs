@@ -271,6 +271,7 @@ impl Build<'_> {
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
+            stored_type: None,
         });
         (self.arrays.len() - 1) as u32
     }
