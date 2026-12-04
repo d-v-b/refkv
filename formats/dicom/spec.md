@@ -1231,6 +1231,20 @@ The input is rejected if a stream has fewer than 8 bytes, or its number of segme
 `S × Bits Allocated / 8`, or its first offset is not 64. A frame decodes to its samples in planar
 order, so the array has no `transpose`.
 
+**JPEG 2000 and HTJ2K.** For `jpeg2k` and `htj2k` (but `YBR_FULL_422`, below), each frame's SIZ,
+as far as `S` components, is read, all in one batch: its first `42 + 3S` bytes. The input is rejected
+if a stream does not start a codestream (`FF 4F FF 51`), or is shorter; or if:
+
+- `Csiz` is not `S`;
+- the components' signs (the high bit of each `Ssiz`) differ;
+- a component's precision (`Ssiz & 0x7F`, plus 1) is more than Bits Allocated;
+- a component is signed with Pixel Representation 0;
+- with Pixel Representation 1, the components are unsigned and their precision is not Bits
+  Allocated, as for lossless JPEG.
+
+A decoder gives a signed codestream's samples sign-extended to Bits Allocated and an unsigned one's
+zero-extended, so these are the frames whose decoded samples are the integers the attributes declare.
+
 **JPEG 2000 of `YBR_FULL_422`.** Such frames are not in the standard's list for this transfer
 syntax, and IDC's slides have them. The first frame's first 51 bytes are read. The input is rejected
 unless they start a codestream (`FF 4F FF 51`) whose SIZ gives three components, the first with

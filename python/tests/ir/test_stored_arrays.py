@@ -867,19 +867,19 @@ def against_pydicom(path: Path) -> tuple[int, set[str]]:
     for a, key in keyed:
         at = f"{path.name}: {key}[{a.index}]"
         first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
-        if a.grid is None or "source" in first[:1]:
-            assert a.stored_type is None, at
-            continue
-        assert a.stored_type is not None, at
         tables = [f"dataset/{0x00281201 + c:08X}" for c in range(3)]
-        if key == "dataset/7FE00010":
-            want = pixel_dtype(ds)
-        elif key not in tables:
+        if key != "dataset/7FE00010" and key not in tables:
             # a Pixel Data in an item, keyed by its sequence: test_dicom_stored.py finds the item
             # pydicom reads and compares its type
             assert a.index is not None, at
             skipped.add(key)
             continue
+        if a.grid is None or "source" in first[:1]:
+            assert a.stored_type is None, at
+            continue
+        assert a.stored_type is not None, at
+        if key == "dataset/7FE00010":
+            want = pixel_dtype(ds)
         else:
             # a lookup table: pydicom reads its entries as integers of the bytes its value has for
             # each, in the transfer syntax's byte order
@@ -902,19 +902,22 @@ def test_dicom_stored_types_are_pydicoms(path):
     pydicom's dtype of the array, the values unscaled: the Pixel Data's samples, by Bits Allocated
     and Pixel Representation (`pydicom.pixels.utils.pixel_dtype`), 1-bit samples unpacked, in the
     transfer syntax's byte order, which is little-endian for every encapsulated one, as the codecs'
-    entries make their samples; a lookup table's entries, as `apply_color_lut` reads them. An
+    entries make their samples; a lookup table's entries, as `apply_color_lut` sizes them. An
     array a reader cannot decode has none: HTJ2K frames, and JPEG 2000 frames of chroma of half the
     width. pydicom refuses a lookup table whose value is not one or two bytes an entry; the IR
     reads its first entries. formats/dicom/tests/test_dicom_stored.py decodes each unit by its
     stored type, against pydicom's values, and compares the types of the Pixel Data of items, which
     no fixture gives a grid."""
     typed, skipped = against_pydicom(path)
-    assert skipped == PYDICOM_DOES_NOT_READ.get(path.name, set())
-    assert typed > 0 or path.name in NO_DICOM_ARRAY_COMPARED
+    assert skipped == NOT_COMPARED_HERE.get(path.name, set())
+    assert (typed == 0) == (path.name in NO_DICOM_ARRAY_COMPARED)
 
 
-# the lookup tables pydicom refuses, and the Pixel Data of items with a grid, by fixture
-PYDICOM_DOES_NOT_READ: dict[str, set[str]] = {}
+# the arrays not compared here, by fixture: the lookup tables pydicom refuses, and the Pixel Data of
+# items, which test_dicom_stored.py compares
+NOT_COMPARED_HERE = {
+    "dicom_reconstruction.dcm": {"dataset/00880200"},
+}
 # the fixtures of which no array is compared: those whose frames a reader cannot decode, HTJ2K's
 # and JPEG 2000 chroma of half the width
 NO_DICOM_ARRAY_COMPARED = {

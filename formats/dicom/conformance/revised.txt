@@ -8,7 +8,10 @@
 # palette images and native YBR_FULL ones (formats/dicom/spec.md §3
 # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>), and JPEG 2000
 # frames of YBR_FULL_422, which the frozen reference rejects, and those the profile rejects for
-# what they hold.
+# what they hold. JPEG 2000 and HTJ2K frames whose SIZ does not match the attributes, which the
+# profile rejects since 2026-12-04 (formats/dicom/spec.md §7.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>) and the frozen
+# reference reads.
 dicom_bits1_big_endian_ob.dcm
 dicom_bits1_frames_off_bytes.dcm
 dicom_bits1_frames_on_bytes.dcm
@@ -41,6 +44,13 @@ dicom_reject_bits1_short.dcm
 dicom_reject_bits1_short_off_bytes.dcm
 dicom_reject_bits1_signed.dcm
 dicom_reject_bits1_whole_slide.dcm
+dicom_reject_htj2k_signed_stream.dcm
+dicom_reject_j2k_components.dcm
+dicom_reject_j2k_mixed_signs.dcm
+dicom_reject_j2k_not_codestream.dcm
+dicom_reject_j2k_precision.dcm
+dicom_reject_j2k_signed_stream.dcm
+dicom_reject_j2k_unsigned_stream_signed_pixels.dcm
 dicom_reject_j2k_ybr_422_not_subsampled.dcm
 dicom_reject_jpegls.dcm
 dicom_reject_jpegls_baseline.dcm

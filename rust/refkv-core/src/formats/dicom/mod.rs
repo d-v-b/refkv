@@ -12,7 +12,7 @@
 //! the fragments' item headers, those the Basic Offset Table predicts in one batch; then the
 //! frames' first two bytes for a JPEG with three samples, or a lossless JPEG frame's markers
 //! up to its first SOS, from its first 512 bytes, as a JPEG-LS frame's are, or an RLE frame's
-//! header, or a JPEG 2000 frame's SIZ for YBR_FULL_422; (4) the scan of the elements after
+//! header, or a JPEG 2000 or HTJ2K frame's SIZ; (4) the scan of the elements after
 //! Pixel Data; then the root's source metadata (`json.rs`) and the IR are built from what
 //! was read.
 
@@ -1027,6 +1027,7 @@ impl Dicom {
                 let subsampled = frames.first().map_or(Ok(false), |f| half_width_chroma(&self.b, f))?;
                 check(self.rules, "ybr_422_frame", &mut rules::env([("subsampled", flag(subsampled))]))?;
             }
+            "jpeg2k" | "htj2k" => self.j2k_check(img, &frames)?,
             _ => {}
         }
         Ok(())
@@ -1058,6 +1059,40 @@ impl Dicom {
                 ("first", num(word(4) as f64)),
             ]);
             check(self.rules, "rle_frame", &mut env)?;
+        }
+        Ok(())
+    }
+
+    /// Each JPEG 2000 or HTJ2K frame's SIZ, as far as the components of a pixel, read for every
+    /// frame at once: its components' sign and precision against the attributes.
+    fn j2k_check(&mut self, img: &Image, frames: &[Vec<(u64, u64)>]) -> R<()> {
+        let mut heads = Vec::with_capacity(frames.len());
+        let mut want = Vec::new();
+        for ranges in frames {
+            match j2k_head(&self.b, ranges, img.spp) {
+                Ok(h) => heads.push(h),
+                Err(Fail::Miss(o, n)) => want.push((o, n)),
+                Err(e) => return Err(e),
+            }
+        }
+        if let Some(&(o, m)) = want.first() {
+            self.want = want;
+            return Err(Fail::Miss(o, m));
+        }
+        for (f, h) in heads.iter().enumerate() {
+            let k = h.unwrap_or_default();
+            let mut env = rules::env([
+                ("f", num(f as f64)),
+                ("header", flag(h.is_some())),
+                ("components", num(k.components as f64)),
+                ("precision", num(k.precision as f64)),
+                ("stream_signed", flag(k.signed)),
+                ("mixed", flag(k.mixed)),
+                ("spp", num(img.spp as f64)),
+                ("bits_allocated", num(img.bits_allocated as f64)),
+                ("signed", flag(img.signed)),
+            ]);
+            check(self.rules, "j2k_frame", &mut env)?;
         }
         Ok(())
     }
@@ -1213,6 +1248,34 @@ fn palette_tables(v: &Vals, bits_allocated: u64) -> R<Option<Palette>> {
 fn half_width_chroma(b: &Bytes, ranges: &[(u64, u64)]) -> R<bool> {
     let Some(h) = Stream::new(b, ranges).get(0, 51)? else { return Ok(false) };
     Ok(h[..4] == [0xFF, 0x4F, 0xFF, 0x51] && h[40..42] == [0, 3] && h[43..45] == [1, 1] && h[46..48] == [2, 1] && h[49..51] == [2, 1])
+}
+
+/// What a JPEG 2000 codestream's SIZ says of its first components: their number (`Csiz`), the
+/// greatest precision of those of a pixel, and whether one of them is signed, and whether their
+/// signs differ.
+#[derive(Clone, Copy, Debug, Default)]
+struct J2kHead {
+    components: u64,
+    precision: u64,
+    signed: bool,
+    mixed: bool,
+}
+
+/// A JPEG 2000 frame's SIZ, of its first `spp` components (ISO/IEC 15444-1 A.5.1: `Ssiz`, a
+/// component's sign in its high bit and its precision less one in the others): None where its
+/// stream does not start with SOC and SIZ (`FF 4F FF 51`), or ends before their bytes.
+fn j2k_head(b: &Bytes, ranges: &[(u64, u64)], spp: u64) -> R<Option<J2kHead>> {
+    let Some(h) = Stream::new(b, ranges).get(0, 42 + 3 * spp)? else { return Ok(None) };
+    if h[..4] != [0xFF, 0x4F, 0xFF, 0x51] {
+        return Ok(None);
+    }
+    let ssiz: Vec<u8> = (0..spp as usize).map(|i| h[42 + 3 * i]).collect();
+    Ok(Some(J2kHead {
+        components: u16::from_be_bytes([h[40], h[41]]) as u64,
+        precision: ssiz.iter().map(|s| (s & 0x7F) as u64 + 1).max().unwrap_or(0),
+        signed: ssiz.iter().any(|s| s & 0x80 != 0),
+        mixed: ssiz.iter().any(|s| s & 0x80 != ssiz[0] & 0x80),
+    }))
 }
 
 /// A frame's stream, which runs through its ranges in order.

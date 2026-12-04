@@ -255,6 +255,22 @@
         {"require": "point_transform == 0", "message": "frame {f} has the point transform {point_transform}"}
       ]
     },
+    "j2k_frame": {
+      "about": "a JPEG 2000 or HTJ2K frame's SIZ (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG 2000 and HTJ2K)",
+      "given": {
+        "f": "", "header": "its stream starts with SOC and SIZ, and holds the SIZ of a pixel's components", "components": "the SIZ's Csiz",
+        "precision": "the greatest precision of a pixel's components", "stream_signed": "a pixel's component is signed", "mixed": "a pixel's components differ in sign",
+        "spp": "", "bits_allocated": "", "signed": "Pixel Representation is 1"
+      },
+      "constraints": [
+        {"require": "header", "message": "frame {f} is not a JPEG 2000 codestream (SOC, then SIZ)"},
+        {"require": "components == spp", "message": "frame {f} has {components} components for Samples per Pixel {spp}"},
+        {"require": "!mixed", "message": "frame {f} has components of both signs"},
+        {"require": "precision <= bits_allocated", "message": "frame {f} has a precision of {precision} bits for Bits Allocated {bits_allocated}"},
+        {"require": "!stream_signed || signed", "message": "frame {f} is signed for Pixel Representation 0"},
+        {"require": "!signed || stream_signed || precision == bits_allocated", "message": "frame {f} is unsigned, of {precision} bits, for signed pixels of Bits Allocated {bits_allocated}"}
+      ]
+    },
     "ybr_422_frame": {
       "about": "a JPEG 2000 frame of YBR_FULL_422 (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG 2000)",
       "given": {"subsampled": "the first frame's SIZ gives three components, the second and third at half the first's width"},

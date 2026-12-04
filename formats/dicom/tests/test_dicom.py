@@ -355,7 +355,9 @@ def infinite_window(ds: pydicom.Dataset) -> None:
 
 def many_fragments(ds: pydicom.Dataset) -> None:
     """One frame in more fragments than a chunk's reference holds."""
-    ds.PixelData = encapsulate([bytes(20_000)], fragments_per_frame=10_000, has_bot=False)
+    # a JPEG 2000 codestream's SOC and SIZ, of one unsigned component of 16 bits, which the parser reads
+    siz = b"\xff\x4f\xff\x51\x00\x29" + bytes(34) + b"\x00\x01\x0f\x01\x01\x00"
+    ds.PixelData = encapsulate([siz + bytes(20_000 - len(siz))], fragments_per_frame=10_000, has_bot=False)
     ds["PixelData"].VR = "OB"
     ds.file_meta.TransferSyntaxUID = JPEG2000Lossless
 

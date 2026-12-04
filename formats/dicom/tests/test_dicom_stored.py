@@ -331,7 +331,10 @@ def stored_frames(im: Image) -> np.ndarray | None:
     description's layout (pydicom gives a pixel's samples together, whichever way they are
     stored); None where pydicom has no decoder of the transfer syntax."""
     try:
-        theirs = pixel_array(im.ds, raw=True)
+        # the samples as the file or the codec gives them: pydicom neither masks nor sign-extends
+        # the bits above High Bit, nor corrects a codestream's sign
+        theirs = pixel_array(im.ds, raw=True, correct_unused_bits=False, apply_j2k_sign_correction=False,
+                             apply_jls_sign_correction=False)
     except Exception:  # noqa: BLE001  (whatever a missing decoder raises: pydicom reads no values to compare)
         return None
     rows, columns, s = im.number("Rows"), im.number("Columns"), im.samples
@@ -1017,6 +1020,9 @@ def test_an_items_samples_are_typed_by_its_own_attributes(tmp_path):
     Representation is 1, in the transfer syntax's byte order."""
     icons = [filled(image(2, 2, bits=b)) for b in (16, 32, 8, 1)]
     icons[0].PixelRepresentation = icons[2].PixelRepresentation = 1
+    # samples of their high bit set, which read otherwise unsigned: the comparison with pydicom's
+    # values sees the sign
+    icons[0].PixelData, icons[2].PixelData = bytes([0xFF, 0x80] * 4), bytes([0xC8, 0x0A, 0xFF, 0x80])
     types = [icon_type(tmp_path / f"{k}.dcm", icon)[0] for k, icon in enumerate(icons)]
     assert types == [IntType(16, True, "little"), IntType(32, False, "little"), IntType(8, True, None),
                      IntType(1, False, None)]
@@ -1026,14 +1032,14 @@ def test_an_item_of_no_pixel_representation_has_no_stored_type(tmp_path):
     icon = filled(image(2, 2))
     del icon.PixelRepresentation
     of, seen = icon_type(tmp_path / "absent.dcm", icon)
-    assert (of, seen["units of no stored type, not decoded"]) == (None, 1)
+    assert (of, seen.get("units of no stored type, not decoded")) == (None, 1)
 
 
 def test_an_item_of_another_pixel_representation_has_no_stored_type(tmp_path):
     icon = filled(image(2, 2))
     icon.PixelRepresentation = 2
     of, seen = icon_type(tmp_path / "other.dcm", icon)
-    assert (of, seen["units of no stored type, not decoded"]) == (None, 1)
+    assert (of, seen.get("units of no stored type, not decoded")) == (None, 1)
 
 
 def test_an_items_signed_samples_of_1_bit_have_no_stored_type(tmp_path):
@@ -1041,5 +1047,19 @@ def test_an_items_signed_samples_of_1_bit_have_no_stored_type(tmp_path):
     icon = filled(image(4, 4, bits=1))
     icon.PixelRepresentation = 1
     of, seen = icon_type(tmp_path / "signed1.dcm", icon)
-    assert (of, seen["units of no stored type, not decoded"]) == (None, 1)
+    assert (of, seen.get("units of no stored type, not decoded")) == (None, 1)
+
+
+def test_a_samples_bits_above_its_high_bit_are_the_files(tmp_path):
+    """Bits Stored and High Bit are declarations: a native sample of fewer bits stored than
+    allocated is the whole integer, its bits above High Bit as the file holds them, as pydicom
+    reads them when told not to correct them."""
+    ds = image(2, 2, bits=16)
+    ds.BitsStored, ds.HighBit = 12, 11
+    ds.add_new(PIXEL_DATA, "OW", bytes([0x23, 0xF1]) * 4)
+    path = saved(tmp_path / "overlay.dcm", ds)
+    assert saw([path])["units decoded to pydicom's values"] == 1
+    d = described(path)
+    (a,) = d.stored.arrays
+    assert np.frombuffer(d.unit(d.rows[0][0]), dtype=element_dtype(a.stored_type)).tolist() == [0xF123] * 4
 

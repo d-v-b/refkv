@@ -159,7 +159,8 @@ pub fn data_type_of(bits: u64, signed: bool) -> String {
         return "bool".into();
     }
     let zarr = sample_type(bits, signed, Order::Little).and_then(|t| data_type::of(&t).ok()).map(|d| d.zarr);
-    zarr.as_ref().and_then(serde_json::Value::as_str).unwrap_or("uint8").to_string()
+    // a size the profile's rules refuse: its name, as no Zarr data type has it, not another's
+    zarr.as_ref().and_then(serde_json::Value::as_str).map_or_else(|| format!("{}int{bits}", if signed { "" } else { "u" }), str::to_string)
 }
 
 /// refkv's plan of the image the description `d` describes.
@@ -252,6 +253,13 @@ mod tests {
     fn samples_take_their_stored_types_data_type() {
         let names = [(1, false), (8, false), (8, true), (16, false), (16, true), (32, false), (32, true)].map(|(b, s)| data_type_of(b, s));
         assert_eq!(names, ["bool", "uint8", "int8", "uint16", "int16", "uint32", "int32"]);
+    }
+
+    /// A size the rules refuse keeps its own name, which no Zarr data type has, so that it fails
+    /// where it is written rather than reading as another type.
+    #[test]
+    fn samples_of_a_size_the_rules_refuse_keep_their_own_name() {
+        assert_eq!([data_type_of(12, false), data_type_of(64, true)], ["uint12", "int64"]);
     }
 
     /// An image of one JPEG frame of three samples, in `fragments` fragments.

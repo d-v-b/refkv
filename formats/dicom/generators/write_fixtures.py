@@ -1388,6 +1388,34 @@ def lossless() -> None:
     save("dicom_reject_ljpeg_no_scan", mono(stream[: stream.index(b"\xff\xda")] + b"\xff\xd9"), JPEGLosslessSV1)
 
 
+def j2k_frames() -> None:
+    """JPEG 2000 and HTJ2K frames whose SIZ does not match the attributes (formats/dicom/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>), which a decoder
+    gives other values than the image's."""
+    RNG.bit_generator.state = np.random.default_rng(17).bit_generator.state  # its own stream, whatever ran before
+
+    def one(stream: bytes, name: str, syntax: UID = JPEG2000Lossless, **kw) -> None:
+        ds = image(SECONDARY_CAPTURE, 8, 8, **kw)
+        ds.PixelData = encapsulate([stream], has_bot=False)
+        save(name, ds, syntax)
+
+    def encoded(pixels: np.ndarray, bits: int | None = None) -> bytes:
+        j = imagecodecs.jpeg2k_encode(pixels, level=0, codecformat="J2K", reversible=True, mct=False,
+                                      bitspersample=bits)
+        return cast("bytes", j)
+
+    one(bytes(16), "dicom_reject_j2k_not_codestream")
+    one(encoded(ramp((8, 8, 3), np.uint8)), "dicom_reject_j2k_components")
+    rgb = bytearray(encoded(ramp((8, 8, 3), np.uint8)))
+    rgb[45] |= 0x80  # the second component's Ssiz: signed
+    one(bytes(rgb), "dicom_reject_j2k_mixed_signs", spp=3, photometric="RGB")
+    one(encoded(ramp((8, 8), np.uint16)), "dicom_reject_j2k_precision")
+    one(encoded(ramp((8, 8), np.int16)), "dicom_reject_j2k_signed_stream", bits=16)
+    one(encoded(ramp((8, 8), np.uint16) & 0x0FFF, 12), "dicom_reject_j2k_unsigned_stream_signed_pixels",
+        bits=16, stored=12, signed=True)
+    one(htj2k(ramp((8, 8), np.int16)), "dicom_reject_htj2k_signed_stream", HTJ2KLossless, bits=16)
+
+
 if __name__ == "__main__":
     main()
     later()
@@ -1400,3 +1428,4 @@ if __name__ == "__main__":
     one_bit()
     codecs_and_photometrics()
     series()
+    j2k_frames()

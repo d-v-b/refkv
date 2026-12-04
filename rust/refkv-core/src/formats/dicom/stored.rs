@@ -330,7 +330,8 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
     let array = b.array(pixel, None, b.declarations(dataset, None), Some(frames.shape()), Some(img.bits_allocated));
     let Some(chain) = chain_of(img) else { return Ok(()) };
     // native samples in the transfer syntax's byte order; a codec's, little-endian (its entry in
-    // spec/stored-array.md §3.2); none of `source`, which names no decoding
+    // spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>);
+    // none of `source`, which names no decoding
     let order = if native { order(img.enc.little) } else { Order::Little };
     let of = sample_type(img.bits_allocated, img.signed, order).filter(|_| !chain.iter().any(|c| c.name == "source"));
     // native frames: the units the parser cut them into; else a frame a unit, its fragments' data
