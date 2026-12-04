@@ -529,6 +529,9 @@ Changed 2026-12-03: a description gives what its elements are, in the IR’s own
 (<a class="reference internal" href="#the-stored-type">§2.6</a>); an output’s data types stay its projection’s.
 Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
 zero or by spaces, and booleans over a signed byte (<a class="reference internal" href="#the-stored-type">§2.6</a>).
+Changed 2026-12-04: whether the integers a codec makes are signed is the source’s declaration,
+unless the codec’s entry gives their type; <code class="docutils literal notranslate"><span class="pre">jpeg</span></code>’s and <code class="docutils literal notranslate"><span class="pre">jpegls</span></code>’ entries no longer call their
+samples unsigned (<a class="reference internal" href="#the-stored-type">§2.6</a>, <a class="reference internal" href="#the-list">§3.2</a>).
 Changed 2026-12-04: the manifest resolves the chunk map into the sources’ terms
 (<a class="reference internal" href="#the-manifest">§4.3</a>).</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
@@ -724,7 +727,9 @@ Integers are written exactly, at any size.</p>
 <p>A description’s <code class="docutils literal notranslate"><span class="pre">stored_type</span></code> is what each of its elements is as decoding leaves it: as the
 source stores it where the chain is empty or its codecs make no elements, and as the codec that
 makes them leaves them otherwise, in the byte order that codec’s entry gives
-(<a class="reference internal" href="#the-list">§3.2</a>). It is
+(<a class="reference internal" href="#the-list">§3.2</a>). Whether the integers a codec makes are signed is the source’s
+declaration, unless the codec’s entry gives their type (as <code class="docutils literal notranslate"><span class="pre">lerc</span></code>’s does): the codec gives their
+bits, which are a signed integer’s where the source says so. It is
 the IR’s own model, which names no output’s data types: a <strong>primitive</strong> type, how an element’s
 bytes lie, and, over it, where the source says more, a <strong>logical</strong> type, what those bytes mean,
 as Arrow lays a logical type over a physical one. A projection maps it to its output’s data type.</p>
@@ -1048,7 +1053,7 @@ which tools/tables.py writes into the table; the other cells are its prose.</p>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
-<td><p>the frame’s samples, each an unsigned integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s components together in the frame’s order</p></td>
+<td><p>the frame’s samples, each an integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, its stream’s precision and zeros above it, little-endian, a pixel’s components together in the frame’s order</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dicom_rle</span></code></p></td>
 <td><p>one frame of DICOM’s RLE (PS3.5 <a class="reference external" href="https://dicom.nema.org/medical/dicom/current/output/chtml/part05/chapter_G.html">Annex G</a>): a header of 16 unsigned 32-bit integers, little-endian, the number of segments and each one’s offset in the frame, then the segments, each the PackBits runs of one byte of every sample of one plane, a sample’s most significant byte first</p></td>
@@ -1062,7 +1067,7 @@ which tools/tables.py writes into the table; the other cells are its prose.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">tables</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tables</span></code>: a place of an abbreviated stream of tables alone (TIFF’s JPEGTables)</p></td>
-<td><p>the frame’s samples, each an unsigned integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s components together in the frame’s order, every component at the frame’s size. Converting their color space is the profile’s, which reads how the source declares it</p></td>
+<td><p>the frame’s samples, each an integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, its stream’s precision and zeros above it, little-endian, a pixel’s components together in the frame’s order, every component at the frame’s size. Converting their color space is the profile’s, which reads how the source declares it</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg_restart_interval</span></code></p></td>
 <td><p>the entropy-coded data of one restart interval of a baseline JPEG stream’s scan (ISO/IEC 10918-1), without the restart marker or EOI after it</p></td>
@@ -1775,6 +1780,21 @@ codec makes planes). A whole-slide image’s frames are its tiles, and the array
 placing them in the total pixel matrix is the profile’s. <code class="docutils literal notranslate"><span class="pre">axes</span></code> is absent: DICOM names its
 dimensions by tag, and lists them in no order.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is Bits Allocated.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
+given with the grid, where a reader can decode the samples: not for <code class="docutils literal notranslate"><span class="pre">source</span></code> (HTJ2K), and not
+where there is no grid (JPEG 2000 frames of <code class="docutils literal notranslate"><span class="pre">YBR_FULL_422</span></code>, or no room in the chunk map,
+<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>). A sample is an <code class="docutils literal notranslate"><span class="pre">int</span></code> of Bits
+Allocated bits, signed where Pixel Representation (0028,0103) is 1; of more than 8 bits, in the transfer syntax’s byte order where it is native,
+and little-endian where a codec makes it, as the codec’s entry says
+(<a class="reference internal" href="#the-list">stored-array.md §3.2</a>). A sample of Bits Allocated 1
+is an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of 1 bit, which <code class="docutils literal notranslate"><span class="pre">lsb_first</span></code> leaves packed most significant bit first; one
+whose Pixel Representation is 1, which the profile refuses at the top level, has none.
+Bits Stored and High Bit are declarations, and the type does not apply them: a native sample of
+fewer bits stored than allocated is the whole integer, its bits above High Bit as the file holds
+them, and a signed one’s sign is that integer’s, not extended from High Bit. A codec makes the
+bits above a frame’s precision: zero for an unsigned stream, and the sign for a signed JPEG 2000
+or HTJ2K codestream; the parser rejects the frames whose decoded integers are not then the
+attributes’ (<a class="reference internal" href="../formats/dicom/spec.html#frames"><span class="std std-ref">dicom.md §7.5</span></a>).</p></li>
 <li><p><strong>The grid</strong> is a frame a unit: <code class="docutils literal notranslate"><span class="pre">Each(1)</span></code> on the frames’ axis and <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its length on every
 other, under <code class="docutils literal notranslate"><span class="pre">short</span></code>. Native frames of Bits Allocated 1 follow each other with no padding
 (<a class="reference internal" href="../formats/dicom/spec.html#frames"><span class="std std-ref">dicom.md §7.5</span></a>): where N is above 1 and Rows × Columns is
@@ -1813,8 +1833,11 @@ declarations are the Transfer Syntax UID’s element and its descriptor’s (<co
 in an empty chain, <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its entries under <code class="docutils literal notranslate"><span class="pre">short</span></code>: the range of the table’s element that
 holds the entries, after its header, the bytes of the value past them left out. Entries of one
 byte in a table of VR OW under Explicit VR Big Endian, whose 16-bit words that syntax swaps,
-have no grid. The tables beside a segmented one are not arrays: they are among the Pixel Data’s
-declarations.</p></li>
+have no grid. A table’s <code class="docutils literal notranslate"><span class="pre">stored_type</span></code>, where it has a grid, is an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of
+<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits (PS3.3
+<a class="reference external" href="https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.3.html#sect_C.7.6.3.1.6">C.7.6.3.1.6</a>),
+of 16 bits in the transfer syntax’s byte order. The tables beside a segmented one are not
+arrays: they are among the Pixel Data’s declarations.</p></li>
 <li><p><strong>A Pixel Data in an item</strong> is keyed by the element of the top-level dataset its items lie in
 (the sequence <code class="docutils literal notranslate"><span class="pre">dataset/&lt;tag&gt;</span></code>, whatever the depth of the item), a kind of element that may
 declare several arrays: its index is its position among the Pixel Data of that element’s items,
@@ -1832,7 +1855,8 @@ its header (with <code class="docutils literal notranslate"><span class="pre">me
 the frames. It has no grid otherwise, nor where its item’s byte order is not the transfer
 syntax’s, nor, under Explicit VR Big Endian, for Bits Allocated 1 or 8, whose bytes a VR of OW
 swaps. A value of undefined length, a fragment sequence the parser does not read as frames, has
-no grid.</p></li>
+no grid. Its <code class="docutils literal notranslate"><span class="pre">stored_type</span></code> is the top-level one’s, read of its item’s attributes, where it has
+the grid of native frames and its Pixel Representation is 0 or 1; none otherwise.</p></li>
 <li><p><strong>The grid</strong> is dense: DICOM has no fill value, and Pixel Padding Value is a declaration.</p></li>
 </ul>
 </section>
