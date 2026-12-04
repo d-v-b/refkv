@@ -6,11 +6,13 @@ import runpy
 import struct
 from typing import Any
 
+import numcodecs
 import numpy as np
 import paths
 import pytest
 import tifffile
 import zarr
+from zarr.codecs import BytesCodec, Crc32cCodec, GzipCodec, ShardingCodec, ZstdCodec
 
 import refkv
 import refkv.zarr
@@ -35,6 +37,7 @@ def test_pages_quote_their_examples_verbatim():
     assert found.get("examples/tiff_stack.py") == "tiff-stack.md"
     assert found.get("examples/tiff_concat.py") == "tiff-concat.md"
     assert found.get("examples/refkv_parser.py") == "virtual-datasets.md"
+    assert found.get("examples/zarr_to_tiff.py") == "zarr-to-tiff.md"
 
 
 def test_refkv_parser_example_runs(tmp_path, monkeypatch, capsys):
@@ -196,3 +199,158 @@ def test_tiff_concat_rejects_a_stack_of_4_gib(tmp_path):
     page = {**_IMAGE, 273: 0, 278: 4, 279: 2**32 - 16}  # a strip's byte count, not its bytes
     with pytest.raises(ValueError, match="4 GiB or more"):
         example["concat"]([_handmade(tmp_path / "a.tif", page)])
+
+
+def test_zarr_to_tiff_example_runs(tmp_path, monkeypatch, capsys):
+    """examples/zarr_to_tiff.py writes its three stores, saves each one's sidecar, and finds each TIFF
+    equal to its array, also after the directory moves (from a path with a space and parentheses, as
+    for tiff_concat); and, given a store and an array's path in it, does the same for that array."""
+    tmp_path = tmp_path / "a (b)"
+    tmp_path.mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["zarr_to_tiff.py"])
+    runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"), run_name="__main__")
+    out = capsys.readouterr().out
+    for name in ("v2", "v3", "sharded"):
+        assert f"{name}.tif equals the Zarr array, byte for byte" in out
+    (tmp_path / "zarr_to_tiff").rename(tmp_path / "moved")
+    policy = refkv.Policy(prefixes=((tmp_path / "moved").as_uri() + "/",))
+    data = refkv.open(str(tmp_path / "moved" / "v3.vzip"), policy=policy).get("v3.tif")
+    assert data is not None
+    assert tifffile.imread(io.BytesIO(data)).shape == (5, 300, 200)
+
+    group = zarr.open_group(tmp_path / "group.zarr", mode="w", zarr_format=3)
+    group.create_array("images/a", data=np.arange(64 * 48, dtype="<u2").reshape(64, 48), chunks=(32, 16))
+    group.create_array("b", data=np.zeros((16, 16), "u1"), chunks=(16, 16))
+    monkeypatch.setattr("sys.argv", ["zarr_to_tiff.py", str(tmp_path / "group.zarr"), "images/a"])
+    runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"), run_name="__main__")
+    assert "group_images_a.tif equals the Zarr array, byte for byte" in capsys.readouterr().out
+
+
+def _zarr_tiff(path, array, **options):
+    """The TIFF the example makes of a Zarr store at `path` of `array`, written by zarr-python with
+    `options`, read back with refkv, as tifffile reads it: its pages stacked, and its byte order."""
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    bigtiff = options.pop("bigtiff", None)
+    z = zarr.create_array(path, shape=array.shape, dtype=array.dtype, **options)
+    z[...] = array
+    example["tiff"](str(path), name="a.tif", bigtiff=bigtiff).save_vzip(path.with_suffix(".vzip"))
+    policy = refkv.Policy(prefixes=(path.parent.as_uri() + "/",))
+    data = refkv.open(str(path.with_suffix(".vzip")), policy=policy).get("a.tif")
+    assert data is not None
+    with tifffile.TiffFile(io.BytesIO(data)) as tf:
+        assert tf.is_bigtiff == bool(bigtiff)
+        return np.stack([page.asarray() for page in tf.pages]).reshape(array.shape), tf.byteorder
+
+
+_RNG = np.random.default_rng(0)
+_PLANE = _RNG.integers(0, 4000, (100, 70))
+
+
+@pytest.mark.parametrize(("dtype", "options"), [
+    (">u2", {"zarr_format": 2, "chunks": (32, 48), "compressors": numcodecs.Zlib(level=1)}),
+    ("<f8", {"zarr_format": 2, "chunks": (32, 32), "compressors": None, "fill_value": 1.5}),
+    ("|i1", {"zarr_format": 2, "chunks": (16, 64), "compressors": numcodecs.Zstd()}),
+    ("<i4", {"zarr_format": 3, "chunks": (64, 16), "compressors": ZstdCodec()}),
+    (">f2", {"zarr_format": 3, "chunks": (32, 32), "serializer": BytesCodec(endian="big"), "compressors": None}),
+    ("<u8", {"zarr_format": 3, "shards": (64, 96), "chunks": (32, 48), "compressors": ZstdCodec()}),
+    (">i2", {"zarr_format": 3, "shards": (32, 32), "chunks": (16, 16), "serializer": BytesCodec(endian="big"),
+             "compressors": None, "bigtiff": True}),
+])
+@pytest.mark.parametrize("planes", [0, 3])
+def test_zarr_to_tiff_keeps_every_element(tmp_path, dtype, options, planes):
+    """The TIFF's pages are the array's planes, byte for byte, in the byte order the store holds them
+    in: Zarr v2 and v3, sharded or not, uncompressed, zlib and Zstandard, integers and floats of
+    each size, chunks cut at the array's edges, chunks the store leaves out (all fill, which
+    zarr-python does not write, of a fill value of 0 and of another), and a BigTIFF file."""
+    array = (_PLANE if not planes else np.stack([_PLANE + z for z in range(planes)])).astype(dtype)
+    array[(..., slice(0, 16), slice(0, 16))] = options.get("fill_value", 0)  # a chunk of fill: left out
+    if planes:
+        options = {**options, "chunks": (1, *options["chunks"])}
+        if "shards" in options:
+            options["shards"] = (1, *options["shards"])
+    got, order = _zarr_tiff(tmp_path / "a.zarr", array, **options)
+    assert got.dtype.newbyteorder("=") == array.dtype.newbyteorder("=")
+    assert got.astype(array.dtype).tobytes() == array.tobytes()
+    assert order == (">" if array.dtype.byteorder == ">" else "<")
+
+
+def _refused(tmp_path, match, array, **options):
+    with pytest.raises(ValueError, match=match):
+        _zarr_tiff(tmp_path / "a.zarr", array, **options)
+
+
+def test_zarr_to_tiff_rejects_blosc(tmp_path):
+    _refused(tmp_path, r"chunks encoded with blosc, which a TIFF tile cannot hold", np.zeros((32, 32), "u1"),
+             zarr_format=2, chunks=(16, 16), compressors=numcodecs.Blosc())
+
+
+def test_zarr_to_tiff_rejects_a_filter(tmp_path):
+    _refused(tmp_path, r"chunks encoded with zarr2:delta \| zlib", np.zeros((32, 32), "<u2"), zarr_format=2,
+             chunks=(16, 16), filters=[numcodecs.Delta(dtype="<u2")], compressors=numcodecs.Zlib())
+
+
+def test_zarr_to_tiff_rejects_inner_chunks_a_tile_cannot_hold(tmp_path):
+    _refused(tmp_path, r"inner chunks encoded with bytes \| gzip", np.zeros((32, 32), "u1"), zarr_format=3,
+             shards=(32, 32), chunks=(16, 16), compressors=GzipCodec())
+
+
+def test_zarr_to_tiff_rejects_chunk_sides_that_are_not_multiples_of_16(tmp_path):
+    _refused(tmp_path, r"chunks of 24 x 16; a TIFF tile's sides are multiples of 16", np.zeros((48, 32), "u1"),
+             zarr_format=3, chunks=(24, 16))
+
+
+def test_zarr_to_tiff_rejects_chunks_of_several_planes(tmp_path):
+    _refused(tmp_path, r"chunks of 2 planes; a TIFF page is one", np.zeros((4, 32, 32), "u1"), zarr_format=3,
+             chunks=(2, 16, 16))
+
+
+def test_zarr_to_tiff_rejects_an_array_of_four_axes(tmp_path):
+    _refused(tmp_path, r"an array of 4 axes", np.zeros((1, 1, 16, 16), "u1"), zarr_format=3, chunks=(1, 1, 16, 16))
+
+
+def test_zarr_to_tiff_rejects_fortran_order(tmp_path):
+    _refused(tmp_path, r"its chunks hold it in another order than its own", np.zeros((32, 32), "u1"), zarr_format=2,
+             chunks=(16, 16), order="F")
+
+
+def test_zarr_to_tiff_rejects_complex_elements(tmp_path):
+    _refused(tmp_path, r"elements of type .*, not integers or floats", np.zeros((32, 32), "<c8"), zarr_format=3,
+             chunks=(16, 16))
+
+
+def test_zarr_to_tiff_rejects_a_missing_chunk_of_no_fill_value(tmp_path):
+    """A Zarr v2 array of a null fill value, a chunk of which the store does not hold."""
+    path = tmp_path / "a.zarr"
+    z = zarr.create_array(path, shape=(32, 32), chunks=(16, 16), dtype="u1", zarr_format=2, fill_value=None)
+    z[...] = 1
+    (path / "0.0").unlink()
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match="a chunk the store leaves out, and no fill value to read it as"):
+        example["tiff"](str(path))
+
+
+def test_zarr_to_tiff_rejects_chunks_in_more_objects_than_a_reader_reads(tmp_path):
+    _refused(tmp_path, r"chunks in 1025 objects; .* at most 1024 reads", np.ones((16, 16 * 1025), "u1"),
+             zarr_format=2, chunks=(16, 16), compressors=None)
+
+
+def test_zarr_to_tiff_rejects_a_shard_index_it_does_not_read(tmp_path):
+    """A shard index of big-endian offsets: the example reads Zarr's default, little-endian."""
+    path = tmp_path / "a.zarr"
+    sharding = ShardingCodec(chunk_shape=(16, 16), index_codecs=[BytesCodec(endian="big"), Crc32cCodec()])
+    z = zarr.create_array(path, shape=(32, 32), chunks=(32, 32), dtype="u1", zarr_format=3, serializer=sharding,
+                          compressors=None)
+    z[...] = 1
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match="a shard index encoded with"):
+        example["tiff"](str(path))
+
+
+def test_zarr_to_tiff_rejects_a_store_of_several_arrays_without_a_name(tmp_path):
+    group = zarr.open_group(tmp_path / "g.zarr", mode="w", zarr_format=3)
+    group.create_array("a", shape=(16, 16), dtype="u1", chunks=(16, 16))
+    group.create_array("b", shape=(16, 16), dtype="u1", chunks=(16, 16))
+    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
+    with pytest.raises(ValueError, match=r"name one of the store's arrays: \['a', 'b'\]"):
+        example["tiff"](str(tmp_path / "g.zarr"))

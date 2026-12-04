@@ -1,0 +1,325 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["refkv", "tifffile", "imagecodecs", "numpy", "pyarrow", "zarr"]
+#
+# [tool.uv.sources]
+# refkv = { git = "https://github.com/d-v-b/refkv", subdirectory = "python" }
+# ///
+"""A Zarr array as a TIFF file, saved as a vzip sidecar beside its store: zarrification reversed.
+
+The sidecar holds one key, `<store>.tif`, whose value is a reference: a TIFF header and its IFDs
+(literal bytes, a `data` source), then every TIFF tile as the bytes of the Zarr chunk it is, ranges
+of the store's objects. Reading the key gives a byte-exact TIFF file, which tifffile or any TIFF
+reader opens; no chunk is copied or decoded. What the array is, how its chunks are encoded and
+where their bytes are come from refkv's description of the store and its manifest, not from its
+metadata documents.
+
+A chunk is a tile as it is only where TIFF can hold its bytes: an array of two axes, or of three
+whose first is cut into chunks of one, each plane a page; chunks uncompressed, or compressed with
+zlib or Zstandard alone (TIFF's compressions 8 and 50000); chunk sides that are multiples of 16; and
+elements that are integers or floats, in the byte order the store holds them in. A sharded Zarr v3
+array's inner chunks are tiles, found in each shard's index. Anything else is refused with a
+ValueError.
+
+Run with `uv run docs/examples/zarr_to_tiff.py [STORE [ARRAY]]`, ARRAY the array's path in the store
+where it holds several. Without STORE, it first writes three stores to ./zarr_to_tiff/: a Zarr v2
+array compressed with zlib, one of whose chunks the store leaves out; a Zarr v3 stack of planes
+compressed with Zstandard; and a sharded Zarr v3 array of big-endian integers. It saves each
+store's sidecar beside the store, reads the TIFF back with refkv, allowing it to read the store's
+directory, and checks tifffile's reading of it against zarr-python's reading of the array.
+"""
+
+import base64
+import io
+import math
+import posixpath
+import struct
+import sys
+import zlib
+from pathlib import Path
+from typing import Any
+
+import imagecodecs
+import numpy as np
+import pyarrow as pa
+import tifffile
+import zarr
+from zarr.codecs import BytesCodec
+
+import refkv
+from refkv.build import Parsed, read
+from refkv.ir.stored import Codec, Each, FloatType, Given, IntType, StoredArray, Value
+from refkv.policy import MAX_READS
+from refkv.uri import file_uri
+
+# TIFF's compression, by the names of the codecs of a chunk's chain
+COMPRESSION = {(): 1, ("zlib",): 8, ("zstd",): 50000}
+# a shard's inner codecs are Zarr v3's own, kept in the sharding codec's parameters: those of them
+# that compress, by the name of the IR's codec of the same encoding
+INNER = {"zstd": "zstd", "numcodecs.zlib": "zlib"}
+MISSING = 2**64 - 1  # a shard index's offset and length of a chunk the shard leaves out
+
+type Bytes = list[tuple[int, int, int]]  # ranges (source, offset, length): one chunk's bytes, in order
+
+
+def label(codec: Codec) -> str:
+    """A codec as the manifest labels it: its name, or a `source` codec's format and id."""
+    if codec.name != "source":
+        return codec.name
+    return f"{param(codec, 'format')}:{param(codec, 'id')}"
+
+
+def param(codec: Codec, name: str) -> Any:
+    """A codec's parameter that is a value: Zarr gives no parameter as a place."""
+    p = codec.parameters[name]
+    assert isinstance(p, Value)
+    return p.value
+
+
+def compression(chain: tuple[Codec, ...], where: str) -> tuple[int, dict[str, Any] | None]:
+    """TIFF's compression of the chunks of an array encoded with `chain`, and the sharding codec's
+    parameters, where the units are shards of chunks."""
+    names = tuple(c.name for c in chain)
+    if names in COMPRESSION:
+        return COMPRESSION[names], None
+    if names == ("source",) and param(chain[0], "id") == "sharding_indexed":
+        shard = param(chain[0], "parameters")
+        inner = [c["name"] for c in shard["codecs"]]
+        index = [(c["name"], c.get("configuration", {}).get("endian", "little")) for c in shard["index_codecs"]]
+        if index not in ([("bytes", "little")], [("bytes", "little"), ("crc32c", "little")]):
+            raise ValueError(f"{where}: a shard index encoded with {index}, which this example does not read")
+        rest = tuple(INNER.get(n, n) for n in inner[1:])
+        if inner[:1] == ["bytes"] and rest in COMPRESSION:
+            return COMPRESSION[rest], shard
+        raise ValueError(f"{where}: inner chunks encoded with {' | '.join(inner)}, which a TIFF tile cannot hold")
+    labels = " | ".join(label(c) for c in chain)
+    raise ValueError(f"{where}: chunks encoded with {labels}, which a TIFF tile cannot hold")
+
+
+def array_at(p: Parsed, node: str | None) -> StoredArray:
+    """The description of the array at `node` in the store (`""` its root), or of its only array."""
+    arrays = {posixpath.dirname(a.path or ""): a for a in p.ir.stored_arrays().arrays}
+    if node is None and len(arrays) == 1:
+        return next(iter(arrays.values()))
+    if node is None or node not in arrays:
+        raise ValueError(f"name one of the store's arrays: {sorted(arrays)}")
+    return arrays[node]
+
+
+def chunks_of(p: Parsed, a: StoredArray, shard: dict[str, Any] | None) -> dict[tuple[int, ...], Bytes]:
+    """The bytes of each chunk the store holds, by its coordinates in the array's chunk grid: a
+    unit's parts, or, where the units are shards, each inner chunk's range of its shard, which the
+    shard's index gives."""
+    rows = [row for row in pa.table(p.manifest()).select(["path", "coords", "parts", "decoded_from"]).to_pylist()
+            if row["path"] == a.path]  # an array is its description's path, which Zarr gives each
+    chunks: dict[tuple[int, ...], Bytes] = {}
+    for row in rows:
+        if row["decoded_from"] is not None or any(part["data"] is not None for part in row["parts"]):
+            raise ValueError(f"{a.path}: a chunk that is not bytes of the store's objects")
+        parts = [(p.object_source(part["object"]), part["start"], part["length"]) for part in row["parts"]]
+        if shard is None:
+            chunks[tuple(row["coords"])] = parts
+            continue
+        ((source, start, length),) = parts
+        per = [s // c for s, c in zip(unit_shape(a), shard["chunk_shape"], strict=True)]
+        n = math.prod(per)
+        size = 16 * n + 4 * (len(shard["index_codecs"]) == 2)  # each chunk's offset and length, then a CRC
+        at = start + (length - size if shard.get("index_location", "end") == "end" else 0)
+        index = p.bytes((source, at, size))
+        for k in range(n):
+            offset, nbytes = struct.unpack_from("<QQ", index, 16 * k)
+            if offset == nbytes == MISSING:
+                continue
+            if offset + nbytes > length:
+                raise ValueError(f"{a.path}: shard {row['coords']}'s index names bytes past its end")
+            local = np.unravel_index(k, per)
+            coords = tuple(int(c * q + j) for c, q, j in zip(row["coords"], per, local, strict=True))
+            chunks[coords] = [(source, start + offset, nbytes)]
+    return chunks
+
+
+def unit_shape(a: StoredArray) -> list[int]:
+    """The shape of the array's units: a regular grid's along each axis."""
+    assert a.grid is not None
+    return [axis.length if isinstance(axis, Each) else 0 for axis in a.grid.axes]
+
+
+def fill_tile(a: StoredArray, tile: int, code: int) -> bytes:
+    """A tile of the array's fill value, encoded as the TIFF's tiles are: for the chunks the store
+    leaves out, which each read as the fill value."""
+    match a.fill:
+        case Given(param=Value(value=str() as element)):  # one element's bytes, base64
+            raw = base64.b64decode(element) * tile
+        case _:
+            raise ValueError(f"{a.path}: a chunk the store leaves out, and no fill value to read it as")
+    return bytes({1: raw, 8: zlib.compress(raw), 50000: imagecodecs.zstd_encode(raw)}[code])
+
+
+def tiff(location: str, node: str | None = None, *, name: str = "array.tif",
+         bigtiff: bool | None = None) -> refkv.ReferenceStore:
+    """A store of one key, `name`: the array at `node` of the Zarr store at `location` (its only
+    array, where `node` is None) as a TIFF file whose tiles are the array's chunks; a BigTIFF file
+    where `bigtiff`, or, where it is None, where a classic one cannot hold it.
+
+    Raises ValueError for an array a TIFF's tiles cannot hold as its chunks are: not of two axes, or
+    of three with a first cut into chunks of one; stored in another order than its own (Fortran's,
+    or after a transpose); of elements that are not integers or floats; with chunk sides that are
+    not multiples of 16, or chunks of several sizes along an axis; encoded with codecs TIFF has no
+    compression for (Blosc, filters), or with several chains; with a chunk the store leaves out and
+    no fill value; of no elements; and for one whose chunks lie in more objects than a reader with the default
+    policy reads for one value.
+    """
+    with read(location) as p:
+        a = array_at(p, node)
+        where, t = a.path or "the array", a.stored_type
+        if a.grid is None or a.shape is None or len(a.chains) != 1:
+            raise ValueError(f"{where}: refkv does not model its storage, or it is encoded with several chains")
+        if len(a.shape) not in (2, 3):
+            raise ValueError(f"{where}: an array of {len(a.shape)} axes, not two, or three as pages")
+        if 0 in a.shape:
+            raise ValueError(f"{where}: an array of no elements, which a TIFF file cannot hold")
+        if a.axes is not None:
+            raise ValueError(f"{where}: its chunks hold it in another order than its own")
+        if not isinstance(t, (IntType, FloatType)) or (isinstance(t, IntType) and t.bits % 8):
+            raise ValueError(f"{where}: elements of type {t}, not integers or floats of whole bytes")
+        code, shard = compression(p.ir.stored_arrays().chains[a.chains[0]], where)
+        shape = list(shard["chunk_shape"]) if shard is not None else unit_shape(a)
+        if 0 in shape or a.grid.edge != "full":
+            raise ValueError(f"{where}: chunks of several sizes along an axis")
+        if len(shape) == 3 and shape[0] != 1:
+            raise ValueError(f"{where}: chunks of {shape[0]} planes; a TIFF page is one")
+        length, width = shape[-2:]
+        if length % 16 or width % 16:
+            raise ValueError(f"{where}: chunks of {length} x {width}; a TIFF tile's sides are multiples of 16")
+        chunks = chunks_of(p, a, shard)
+        planes, (rows, columns) = (a.shape[0] if len(a.shape) == 3 else 1), a.shape[-2:]
+        across, down = -(-columns // width), -(-rows // length)
+        # every page's tiles, row by row: each chunk's bytes, or None for one the store leaves out (a
+        # shard's inner chunks past the array's end are no tile)
+        lead = [[z] if len(a.shape) == 3 else [] for z in range(planes)]
+        pages = [[chunks.get((*lead[z], i, j)) for i in range(down) for j in range(across)] for z in range(planes)]
+        used = sorted({s for page in pages for c in page for s, _, _ in c or ()})
+        if len(used) > MAX_READS:
+            raise ValueError(f"{where}: chunks in {len(used)} objects; reading the TIFF reads each of them, "
+                             f"and a reader with the default policy makes at most {MAX_READS} reads for one value")
+        sources = {s: k for k, s in enumerate(used)}  # each object's position in the sidecar's sources
+        known = [p.sources[s] for s in used]
+
+    fill = fill_tile(a, length * width, code) if any(c is None for page in pages for c in page) else b""
+    order = "<" if t.order in ("little", None) else ">"
+    sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1
+    bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
+    tags = [(256, 4, columns), (257, 4, rows), (258, 3, bits), (259, 3, code), (262, 3, 1), (277, 3, 1),
+            (284, 3, 1), (322, 4, width), (323, 4, length), (339, 3, sample_format)]
+
+    total = sum(n for page in pages for c in page if c for _, _, n in c)
+    if bigtiff is None:  # a classic TIFF file's offsets are 32-bit
+        bigtiff = len(header(order, False, tags, pages, len(fill))) + len(fill) + total >= 2**32
+    size = len(header(order, bigtiff, tags, pages, len(fill)))
+    head = header(order, bigtiff, tags, pages, len(fill), fill_at=size, data_at=size + len(fill)) + fill
+    ranges: list[list[int]] = []  # [source, offset, length], in the file's order
+    for page in pages:
+        for c in page:
+            for s, offset, n in c or ():
+                k = sources[s]
+                if ranges and ranges[-1][0] == k and ranges[-1][1] + ranges[-1][2] == offset:
+                    ranges[-1][2] += n  # the next bytes of the same object: one range
+                else:
+                    ranges.append([k, offset, n])
+    value = refkv.Concat((refkv.Range(source=len(known), offset=0, length=len(head)),
+                          *(refkv.Range(source=k, offset=o, length=n) for k, o, n in ranges)))
+    return refkv.ReferenceStore({name: value}, [*known, refkv.Source(data=bytes(head))])
+
+
+def header(order: str, big: bool, tags: list[tuple[int, int, int]], pages: list[list[Bytes | None]],
+           fill: int, *, fill_at: int = 0, data_at: int = 0) -> bytearray:
+    """A TIFF file's header and its IFDs, one for each page, each followed by its values that are not
+    inline: the tiles of the pages follow from `data_at` in order, but those the store leaves out,
+    which are the `fill` bytes at `fill_at`. Its length does not depend on `fill_at` or `data_at`.
+    """
+    word, offset_type = ("Q", 16) if big else ("I", 4)  # an offset: LONG8 in a BigTIFF file, else LONG
+    entry_size, inline = (20, 8) if big else (12, 4)
+    head = bytearray(b"II" if order == "<" else b"MM")
+    head += struct.pack(f"{order}HHH{word}", 43, 8, 0, 0) if big else struct.pack(f"{order}H{word}", 42, 0)
+    first = len(head) - struct.calcsize(word)
+    cursor = data_at
+    for page in pages:
+        offsets, counts = [], []
+        for c in page:
+            n = sum(length for *_, length in c) if c else fill
+            offsets.append(cursor if c else fill_at)
+            counts.append(n)
+            cursor += n if c else 0
+        values = {324: offsets, 325: counts}
+        entries = sorted([(tag, kind, 1, struct.pack(order + ("H" if kind == 3 else "I"), v)) for tag, kind, v in tags]
+                         + [(tag, offset_type, len(v), struct.pack(f"{order}{len(v)}{word}", *v))
+                            for tag, v in values.items()])
+        at = len(head)
+        struct.pack_into(f"{order}{word}", head, first, at)  # the previous IFD's next, or the header's first
+        values_at = at + struct.calcsize(word if big else "H") + entry_size * len(entries) + struct.calcsize(word)
+        ifd, rest = bytearray(struct.pack(f"{order}{word if big else 'H'}", len(entries))), bytearray()
+        for tag, kind, count, v in entries:
+            if len(v) <= inline:
+                field = v.ljust(inline, b"\0")
+            else:
+                field = struct.pack(f"{order}{word}", values_at + len(rest))
+                rest += v + b"\0" * (len(v) % 2)  # a value starts on a word boundary
+            ifd += struct.pack(f"{order}HH{word}", tag, kind, count) + field
+        first = at + len(ifd)
+        ifd += struct.pack(f"{order}{word}", 0)  # the next IFD: none, unless another page follows
+        head += ifd + rest
+    return head
+
+
+def write_stores(root: Path) -> list[Path]:
+    """Three Zarr stores under `root`: a Zarr v2 array compressed with zlib, one of whose chunks is
+    all fill and so left out; a Zarr v3 stack of planes compressed with Zstandard; and a Zarr v3
+    array of big-endian integers in shards of uncompressed chunks, a shard past the array's end."""
+    root.mkdir(exist_ok=True)
+    y, x = np.mgrid[0:300, 0:200]
+    image = ((x * 7 + y * 3) % 4096).astype(">u2")
+    image[:64, 64:128] = 7  # all fill: zarr-python does not write the chunk
+    v2 = zarr.create_array(root / "v2.zarr", shape=image.shape, chunks=(64, 64), dtype=">u2", zarr_format=2,
+                           compressors={"id": "zlib", "level": 6}, fill_value=7, overwrite=True)
+    v2[:] = image
+    planes = np.stack([np.sin(x / 9.0 + z) * np.cos(y / 13.0) for z in range(5)]).astype("<f4")
+    v3 = zarr.create_array(root / "v3.zarr", shape=planes.shape, chunks=(1, 128, 64), dtype="<f4", zarr_format=3,
+                           overwrite=True)  # zarr-python's default compressor: Zstandard
+    v3[:] = planes
+    ints = (image.astype("<i4") - 2048).astype(">i2")
+    sharded = zarr.create_array(root / "sharded.zarr", shape=ints.shape, shards=(128, 96), chunks=(32, 48),
+                                dtype=">i2", zarr_format=3, serializer=BytesCodec(endian="big"), compressors=None,
+                                overwrite=True)
+    sharded[:] = ints
+    return [root / "v2.zarr", root / "v3.zarr", root / "sharded.zarr"]
+
+
+def main(store: Path, node: str | None) -> None:
+    store = store.resolve()
+    name = store.stem + (f"_{node.replace('/', '_')}" if node else "")
+    sidecar = store.parent / f"{name}.vzip"
+    built = tiff(str(store), node, name=f"{name}.tif")
+    # a local store's objects are named by `file:` URLs: written relative to the sidecar, so that the
+    # directory can move with it
+    print(built.save_vzip(sidecar, relative_to=file_uri(str(store.parent)) + "/"))
+
+    policy = refkv.Policy(prefixes=(store.parent.as_uri() + "/",))
+    data = refkv.open(str(sidecar), policy=policy).get(f"{name}.tif")
+    assert data is not None
+    with tifffile.TiffFile(io.BytesIO(data)) as tf:
+        got = np.stack([page.asarray() for page in tf.pages])
+        first = tf.pages[0]
+        coding = tifffile.COMPRESSION(first.compression).name
+        print(f"{name}.tif: {len(data):,} bytes, {len(tf.pages)} pages of {first.shape} {got.dtype}, "
+              f"tiles of {first.chunks}, compression {coding}")
+    want = np.asarray(zarr.open_array(str(store), path=node or "", mode="r")[...])
+    assert got.reshape(want.shape).astype(want.dtype).tobytes() == want.tobytes()
+    print(f"{name}.tif equals the Zarr array, byte for byte")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        main(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else None)
+    else:
+        for path in write_stores(Path("zarr_to_tiff")):
+            main(path, None)

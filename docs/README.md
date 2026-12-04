@@ -60,6 +60,8 @@ The Python package `refkv` stores a [VirtualiZarr](https://virtualizarr.readthed
 
 [tiff-concat.md](tiff-concat.md) concatenates the same kind of directory into one multi-page TIFF file instead, held as the only key of a vzip sidecar: new IFDs as literal bytes, and every strip and tile as a range of its file, with no Zarr involved ([examples/tiff_concat.py](examples/tiff_concat.py)).
 
+[zarr-to-tiff.md](zarr-to-tiff.md) goes the other way: it presents a Zarr array, v2 or v3, sharded or not, as a TIFF file whose tiles are the array's chunks, held as the only key of a vzip sidecar beside the store. Its IFDs are literal bytes, each tile is a range of a chunk's object, and refkv's description and manifest of the store say where each chunk is and how it is encoded ([examples/zarr_to_tiff.py](examples/zarr_to_tiff.py)).
+
 [python-api.md](python-api.md) lists every public name of the Python package, by module, each with a link to where it is documented.
 
 [build.md](build.md) builds an output from refkv's IR with `refkv.build`: an input read as `zarrify` reads it, values that name the bytes they read, and `seal`, which checks the output against the sources refkv opened.
