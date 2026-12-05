@@ -334,11 +334,9 @@ def _zarr_tiff(path, array, **options):
     example["tiff"](str(path), name="a.tif").save_vzip(path.with_suffix(".vzip"))
     with read(str(path)) as parsed:
         (a,) = parsed.ir.stored_arrays().arrays
-        _, shard = example["compression"](parsed.ir.stored_arrays().chains[a.chains[0]], "")
-        held = example["chunks_of"](parsed, a, shard)
+        held = example["chunks_of"](parsed, a)
     grid = [-(-n // c) for n, c in zip(array.shape, options["chunks"], strict=True)]
-    # a shard's inner chunks past the array's end are no tile, whether zarr-python writes them or not
-    left_out = math.prod(grid) - sum(all(c < g for c, g in zip(k, grid, strict=True)) for k in held)
+    left_out = math.prod(grid) - len(held)
     policy = refkv.Policy(prefixes=(path.parent.as_uri() + "/",))
     data = refkv.open(str(path.with_suffix(".vzip")), policy=policy).get("a.tif")
     assert data is not None
@@ -396,8 +394,9 @@ def test_zarr_to_tiff_rejects_a_filter(tmp_path):
 
 
 def test_zarr_to_tiff_rejects_inner_chunks_a_tile_cannot_hold(tmp_path):
-    _refused(tmp_path, r"inner chunks encoded with bytes \| gzip", np.zeros((32, 32), "u1"), zarr_format=3,
-             shards=(32, 32), chunks=(16, 16), compressors=GzipCodec())
+    """A sharded array's units are its inner chunks, whose chain is the inner codecs."""
+    _refused(tmp_path, r"/: chunks encoded with gzip, which a TIFF tile cannot hold", np.zeros((32, 32), "u1"),
+             zarr_format=3, shards=(32, 32), chunks=(16, 16), compressors=GzipCodec())
 
 
 def test_zarr_to_tiff_rejects_chunk_sides_that_are_not_multiples_of_16(tmp_path):
@@ -440,16 +439,13 @@ def test_zarr_to_tiff_rejects_chunks_in_more_objects_than_a_reader_reads(tmp_pat
              zarr_format=2, chunks=(16, 16), compressors=None)
 
 
-def test_zarr_to_tiff_rejects_a_shard_index_it_does_not_read(tmp_path):
-    """A shard index of big-endian offsets: the example reads Zarr's default, little-endian."""
+def test_zarr_to_tiff_reads_a_shard_index_of_big_endian_offsets(tmp_path):
+    """refkv reads a shard index in either byte order, so the example takes any index refkv reads."""
     path = tmp_path / "a.zarr"
     sharding = ShardingCodec(chunk_shape=(16, 16), index_codecs=[BytesCodec(endian="big"), Crc32cCodec()])
-    z = zarr.create_array(path, shape=(32, 32), chunks=(32, 32), dtype="u1", zarr_format=3, serializer=sharding,
-                          compressors=None)
-    z[...] = 1
-    example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="a shard index encoded with"):
-        example["tiff"](str(path))
+    array = np.arange(32 * 32, dtype="u1").reshape(32, 32)
+    got, _, _ = _zarr_tiff(path, array, chunks=(32, 32), zarr_format=3, serializer=sharding, compressors=None)
+    assert got.tobytes() == array.tobytes()
 
 
 def test_zarr_to_tiff_rejects_a_store_of_several_arrays_without_a_name(tmp_path):
@@ -546,12 +542,13 @@ def test_zarr_to_tiff_rejects_an_uncompressed_file_over_2_gib_with_its_fill_tile
         example["tiff"](store)
 
 
-def test_zarr_to_tiff_rejects_a_shard_shorter_than_its_index(tmp_path):
+def test_zarr_to_tiff_rejects_shards_refkv_keeps_whole(tmp_path):
+    """A shard shorter than its index, whose array's units refkv keeps its shards."""
     path = tmp_path / "a.zarr"
     z = zarr.create_array(path, shape=(32, 32), chunks=(16, 16), shards=(32, 32), dtype="u1", compressors=None)
     z[...] = 1
     with (path / "c" / "0" / "0").open("r+b") as f:
         f.truncate(5)
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="shorter than its index"):
+    with pytest.raises(ValueError, match=r"/: chunks encoded with zarr3:sharding_indexed, which a TIFF tile"):
         example["tiff"](str(path))
