@@ -1,0 +1,222 @@
+"""Reference stores to and from Icechunk and kerchunk's Parquet references (experimental).
+
+Both formats hold Zarr hierarchies, so they are here, beside refkv's other Zarr code, not in
+refkv's core (`refkv.kerchunk` has kerchunk's JSON references, which assume no Zarr). Their
+packages are not refkv's dependencies: each function imports its own and says which is missing.
+What a format cannot hold of the Zarr hierarchy itself (a Zarr version, a codec, a data type),
+that format's library refuses; refkv refuses only the values it cannot translate
+(`refkv.translate.UntranslatableError`).
+
+- `to_icechunk(store, session)`: the store's keys written into an Icechunk session, its references
+  as virtual chunks, the bytes it holds as Icechunk's own; the session is not committed.
+- `from_icechunk(session)`: a session's hierarchy as a store, its virtual chunks as references.
+- `to_kerchunk_parquet(store, path)`, `from_kerchunk_parquet(path)`: kerchunk's Parquet
+  references, which hold Zarr v2 hierarchies only.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import importlib
+import json
+import os
+import shutil
+import tempfile
+from collections.abc import Iterable
+from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING, Any, Unpack
+
+from refkv import _sync
+from refkv.kerchunk import Unresolved, parse_kerchunk_json, to_kerchunk_json
+from refkv.pb import Range, Source
+from refkv.refstore import ReferenceStore
+from refkv.translate import Located, UntranslatableError, check_drop, copied, flatten, most_common_first
+
+if TYPE_CHECKING:
+    from refkv.refstore import ReferenceStoreOptions
+
+
+def _needs(name: str, feature: str) -> ModuleType:
+    try:
+        return importlib.import_module(name)
+    except ImportError as e:
+        raise ImportError(f"{feature} needs {e.name or name!r}, which refkv does not install: "
+                          f"pip install {name.split('.', 1)[0]}", name=e.name) from e
+
+
+def _icechunk_store(session_or_store: object) -> Any:  # noqa: ANN401 (Icechunk's store, untyped here)
+    return getattr(session_or_store, "store", session_or_store)
+
+
+# ------------------------------------------------------------------------------- Icechunk
+
+
+def to_icechunk(store: ReferenceStore, session: object, *, copy_below: int | None = None, drop: Iterable[str] = (),
+                exclude: Iterable[str] = (), validate_containers: bool = True) -> None:
+    """`to_icechunk_async`, run to its end."""
+    _sync.run(to_icechunk_async(store, session, copy_below=copy_below, drop=drop, exclude=exclude,
+                                validate_containers=validate_containers))
+
+
+async def to_icechunk_async(
+    store: ReferenceStore,
+    session: object,
+    *,
+    copy_below: int | None = None,
+    drop: Iterable[str] = (),
+    exclude: Iterable[str] = (),
+    validate_containers: bool = True,
+) -> None:
+    """Writes `store`'s keys into the Icechunk `session` (or its store), which the caller commits:
+    each metadata document first, then each reference as a virtual chunk and each value the store
+    holds as bytes, which Icechunk keeps as its own chunk.
+
+    - `copy_below`: as for `refkv.kerchunk.to_kerchunk_json`.
+    - `drop`: pins and checksums to leave out. A virtual chunk keeps one checksum, an ETag or a
+      last modification time: a reference pinned with both needs one of them dropped, and a `size`
+      pin or a CRC-32C, which Icechunk has no form for, needs dropping too.
+    - `exclude`: prefixes of keys to leave out. Icechunk holds a reference only as an array's
+      chunk, so a zarrified store's `refkv_source/` (references to the source's bytes) needs
+      `exclude=("refkv_source/",)`, or Icechunk refuses it.
+    - `validate_containers`: Icechunk's own check that each URL is under a virtual chunk container
+      the repository declares.
+
+    Raises `refkv.translate.UntranslatableError` listing every value with no Icechunk form, before
+    writing anything; Icechunk and zarr raise their own errors for what they refuse, which may
+    leave the session written in part (discard it).
+    """
+    _needs("icechunk", "to_icechunk")
+    from zarr.core.buffer import default_buffer_prototype  # noqa: PLC0415 (zarr is the module's own)
+
+    dropped = check_drop(drop)
+    flat, problems = flatten(store, exclude)
+    virtual: dict[str, tuple[Located, str | dt.datetime | None]] = {}
+    held: dict[str, bytes] = {}
+    for key, v in flat.items():
+        if isinstance(v, bytes):
+            if copied(key, v, copy_below, problems):
+                held[key] = v
+            continue
+        checks = v.checks()
+        kept = [p for p in ("etag", "modified_not_after") if p in checks and p not in dropped]
+        if len(kept) > 1:
+            problems[key] = ("an ETag pin and a last-modification pin, of which Icechunk keeps one "
+                             "(drop one of etag, modified_not_after)")
+        elif lost := checks - set(kept) - dropped:
+            problems[key] = f"{', '.join(sorted(lost))} with no Icechunk form (drop={sorted(lost)} leaves them out)"
+        else:
+            checksum: str | dt.datetime | None = None
+            if kept == ["etag"]:
+                checksum = v.source.etag
+            elif kept == ["modified_not_after"] and v.source.modified_not_after is not None:
+                checksum = dt.datetime.fromtimestamp(v.source.modified_not_after, tz=dt.UTC)
+            virtual[key] = (v, checksum)
+    if problems:
+        raise UntranslatableError("Icechunk", problems)
+    ice = _icechunk_store(session)
+    proto = default_buffer_prototype()
+    documents = sorted((k for k in held if k.rsplit("/", 1)[-1] == "zarr.json"), key=lambda k: k.count("/"))
+    for key in documents:  # an array's chunks need its metadata first
+        await ice.set(key, proto.buffer.from_bytes(held.pop(key)))
+    for key, data in held.items():
+        await ice.set(key, proto.buffer.from_bytes(data))
+    for key, (v, checksum) in virtual.items():
+        ice.set_virtual_ref(key, v.url, offset=v.offset, length=v.length, checksum=checksum,
+                            validate_container=validate_containers)
+
+
+def from_icechunk(session: object, *, copy_below: int | None = None,
+                  **kwargs: Unpack[ReferenceStoreOptions]) -> ReferenceStore:
+    """`from_icechunk_async`, run to its end."""
+    return _sync.run(from_icechunk_async(session, copy_below=copy_below, **kwargs))
+
+
+async def from_icechunk_async(session: object, *, copy_below: int | None = None,
+                              **kwargs: Unpack[ReferenceStoreOptions]) -> ReferenceStore:
+    """The store of the hierarchy in the Icechunk `session` (or its store): its metadata
+    documents and its inline and native chunks as bytes (copied: an Icechunk chunk is at no URL
+    a reference may name, and `copy_below` refuses to refer to one), and each virtual chunk as a
+    reference to its URL. Icechunk does not give a virtual chunk's checksum, so none is pinned."""
+    _needs("icechunk", "from_icechunk")
+    from zarr.core.buffer import default_buffer_prototype  # noqa: PLC0415 (zarr is the module's own)
+
+    ice = _icechunk_store(session)
+    proto = default_buffer_prototype()
+    keys = [k async for k in ice.list()]
+    documents = [k for k in keys if k.rsplit("/", 1)[-1] == "zarr.json"]
+    docs: dict[str, bytes] = {k: (await ice.get(k, proto)).to_bytes() for k in documents}
+    mapping: dict[str, bytes | tuple[str, int, int]] = dict(docs)
+    problems: dict[str, str] = {}
+    for doc in documents:
+        meta = json.loads(docs[doc])
+        if meta.get("node_type") != "array":
+            continue
+        path = doc[: -len("zarr.json")].rstrip("/")
+        name, sep = _chunk_key_encoding(meta)
+        async for coords, kinds, paths, offsets, lengths, inlined in ice.array_chunk_iterator(path or "/"):
+            for i in range(len(kinds)):
+                parts = [str(int(c)) for c in coords[i]]
+                rest = ("c" + sep + sep.join(parts)) if name == "default" else (sep.join(parts) or "0")
+                key = f"{path}/{rest}" if path else rest
+                kind = int(kinds[i])
+                if kind == 2:
+                    mapping[key] = (paths[i], int(offsets[i]), int(lengths[i]))
+                elif kind == 3:
+                    mapping[key] = bytes(inlined[i])
+                else:
+                    data = (await ice.get(key, proto)).to_bytes()
+                    if copied(key, data, copy_below, problems):
+                        mapping[key] = data
+    if problems:
+        raise UntranslatableError("refkv", problems)
+    urls = most_common_first(v[0] for v in mapping.values() if isinstance(v, tuple))
+    index = {u: i for i, u in enumerate(urls)}
+    values = {k: (v if isinstance(v, bytes) else Range(index[v[0]], v[1], v[2])) for k, v in mapping.items()}
+    return ReferenceStore(values, [Source(url=u) for u in urls], **kwargs)
+
+
+def _chunk_key_encoding(meta: dict[str, Any]) -> tuple[str, str]:
+    enc = meta.get("chunk_key_encoding") or {"name": "default"}
+    name = enc.get("name", "default")
+    sep = (enc.get("configuration") or {}).get("separator", "/" if name == "default" else ".")
+    return name, sep
+
+
+# ------------------------------------------------------------------------ kerchunk Parquet
+
+
+def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, record_size: int = 100_000,
+                        copy_below: int | None = None, drop: Iterable[str] = (),
+                        exclude: Iterable[str] = ()) -> None:
+    """Writes `store` as kerchunk's Parquet references at `path`, a directory that must not exist:
+    its references as `to_kerchunk_json` gives them, which kerchunk lays out by each array's Zarr
+    v2 metadata (`.zarray`), so a store of a Zarr v3 hierarchy is kerchunk's error. The directory
+    appears only once every file is written."""
+    _needs("kerchunk", "to_kerchunk_parquet")
+    from kerchunk.df import refs_to_dataframe  # noqa: PLC0415 (kerchunk is not refkv's dependency)
+
+    target = Path(path)
+    if target.exists():
+        raise FileExistsError(f"{target}: kerchunk Parquet references are written to a new directory")
+    refs = to_kerchunk_json(store, copy_below=copy_below, drop=drop, exclude=exclude)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=f".{target.name}.") as tmp:
+        out = Path(tmp) / "refs"
+        refs_to_dataframe(refs, str(out), record_size=record_size)
+        shutil.move(str(out), str(target))
+
+
+def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = None) -> Unresolved:
+    """kerchunk's Parquet references at `path`, unresolved as `refkv.kerchunk.parse_kerchunk_json`
+    gives them: `.store()` builds the store, `.resolve()` first learns the sizes of objects
+    referenced whole."""
+    _needs("fsspec", "from_kerchunk_parquet")
+    from fsspec.implementations.reference import LazyReferenceMapper  # noqa: PLC0415 (not refkv's dependency)
+
+    mapper = LazyReferenceMapper(str(path))
+    refs = {k: mapper[k] for k in mapper}
+    return parse_kerchunk_json({"version": 1, "refs": refs}, url=url)
+
+
+__all__ = ["UntranslatableError", "from_icechunk", "from_icechunk_async", "from_kerchunk_parquet", "to_icechunk",
+           "to_icechunk_async", "to_kerchunk_parquet"]
