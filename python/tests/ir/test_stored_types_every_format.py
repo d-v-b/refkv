@@ -188,7 +188,7 @@ def endian(codecs: list) -> str | None:
     lists them: the `endian` of the first codec after the leading transposes where it is `bytes`,
     or a sharded array's inner one's; none where another codec comes first, an array-to-array
     one that gives the elements its own order, or where an entry is not a codec's, as refkv gives
-    no type there."""
+    elements of more than a byte no type there."""
     if not isinstance(codecs, list):
         return None
     named = []
@@ -196,7 +196,7 @@ def endian(codecs: list) -> str | None:
         if isinstance(c, str):
             named.append((c, {}))
         elif isinstance(c, dict) and isinstance(c.get("name"), str):
-            config = c.get("configuration") or {}
+            config = c.get("configuration", {})
             if not isinstance(config, dict):
                 return None
             named.append((c["name"], config))
@@ -356,8 +356,8 @@ INPUTS = [k for k in inputs() if not rejected(k)]
 
 def test_the_lists_name_inputs_and_profiles():
     """Every profile of the registry is in one of `READERS`, `NO_READER` and `UNTYPED`, and
-    `KNOWN`, `LEFT_OUT` and `DOUBTED` name inputs of the corpus, so that a profile added, or an input or
-    profile renamed, leaves no entry behind."""
+    `KNOWN`, `LEFT_OUT` and `DOUBTED` name inputs of the corpus, so that a profile added, or an
+    input or profile renamed, leaves no entry behind."""
     lists = [set(READERS), set(NO_READER), set(UNTYPED)]
     assert sorted(p for names in lists for p in names) == sorted(str(e["name"]) for e in REGISTRY)
     assert set(KNOWN) | set(LEFT_OUT) <= set(INPUTS)
@@ -385,6 +385,7 @@ def test_stored_types_are_the_readers(key):
     if profile in UNTYPED:
         assert key not in KNOWN, f"{profile} has no reader: remove {key} from KNOWN"
         assert key not in LEFT_OUT, f"{profile} has no reader: remove {key} from LEFT_OUT"
+        assert key not in DOUBTED, f"{profile} has no reader: remove {key} from DOUBTED"
         assert not [m for _, kind, m in said if kind == "forbidden"], "\n".join(m for *_, m in said)
         if said:
             pytest.xfail(f"{profile}: {UNTYPED[profile]}")
