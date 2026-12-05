@@ -10,14 +10,15 @@ signatures, and the output of its default layout, can change in any release, wit
   or store at `url` and converts the result, so that
   `virtualizarr.open_virtual_dataset(url, registry=registry, parser=RefkvParser())` opens any
   input refkv can zarrify.
-- Drop-in parsers: classes named and called as VirtualiZarr's parsers of a format are (`HDFParser`,
-  ...), with the same options, which zarrify an input of that format with the
+- Drop-in parsers: classes named and called as VirtualiZarr's parsers of a format are, with the
+  same options, which zarrify an input of that format with the
   `refkv.experimental-virtualizarr` layout. Each is its format's: the class its format's package
   defines in a `virtualizarr_parser` module (`refkv.formats.<m>.virtualizarr_parser`), naming it in
   that module's `__all__`, found by discovery the first time one is asked for. Its docstring says
   which of VirtualiZarr's options it takes otherwise, or not yet. Discovery fails loudly: a format's
-  module that does not import, or two that name one class, raise ImportError at any lookup of a name
-  this module does not have, `getattr(module, name, None)` included.
+  module that does not import (its error), one whose `__all__` names a class it does not define, or
+  two that name one class (ImportError) raise at any lookup of a name this module does not have,
+  `getattr(module, name, None)` included.
 
 A manifest entry is one byte range of one object, so the conversion maps each chunk as follows:
 
@@ -64,6 +65,7 @@ try:
     from virtualizarr.manifests import ChunkManifest, ManifestArray, ManifestGroup, ManifestStore
     from virtualizarr.manifests.manifest import ChunkEntry
     from zarr.core.metadata import ArrayV2Metadata, ArrayV3Metadata
+    from zarr.errors import ContainsArrayError, GroupNotFoundError
 except ImportError as e:
     raise missing("virtualizarr", "VirtualiZarr manifest stores (refkv.experimental_virtualizarr)", e) from e
 
@@ -206,10 +208,13 @@ def _present(
         raise Rejected(f"{url}: not a {profile} input: {e}") from e
     with parsed:
         if parsed.profile != profile:
-            raise Rejected(f"{url}: a {parsed.profile} input, not a {profile} one")
+            raise Rejected(f"{url}: read as the {parsed.profile} profile, not {profile}")
         store = apply(planned, [parsed], info={"format": parsed.profile, "elements": len(parsed.ir)})
     source = frozenset() if group else frozenset({SOURCE_NODE})
-    return _sync.run(_manifest_store(store, registry, group, set(), source, frozenset(drop)))
+    try:
+        return _sync.run(_manifest_store(store, registry, group, set(), source, frozenset(drop)))
+    except (GroupNotFoundError, ContainsArrayError):  # zarr's, naming refkv's store: the caller's group
+        raise ValueError(f"{url}: {group!r} is not a group of the input") from None
 
 
 @functools.cache
@@ -222,6 +227,8 @@ def _drop_ins() -> Mapping[str, Any]:
         for name in module.__all__:
             if name in found or name in globals():
                 raise ImportError(f"{module.__name__} names {name}, which {__name__} already has")
+            if not hasattr(module, name):
+                raise ImportError(f"{module.__name__}'s __all__ names {name}, which it does not define")
             found[name] = getattr(module, name)
     return found
 

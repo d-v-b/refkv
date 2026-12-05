@@ -4,8 +4,8 @@ The goal of https://github.com/d-v-b/refkv/issues/271 is full feature parity: re
 every parser VirtualiZarr ships or documents, option for option. Each fixture is parsed twice: by
 a VirtualiZarr parser, with the options of the case (each of VirtualiZarr's own parsers, and the
 external ones its documentation names for TIFF and GRIB, virtual-tiff and gribberish), and by
-refkv: by its drop-in parser of the same name and options (`refkv.experimental_virtualizarr.HDFParser`,
-...) where it has one, else by `refkv.experimental_virtualizarr.RefkvParser`, with its default
+refkv: by its drop-in parser of the same name and options, in `refkv.experimental_virtualizarr`, where it
+has one, else by `refkv.experimental_virtualizarr.RefkvParser`, with its default
 layout. The two ManifestStores are
 compared aspect by aspect: which arrays they hold, at every level of the hierarchy, and for each
 array both hold its shape, data type, fill value, dimension names, attributes, chunk byte ranges and

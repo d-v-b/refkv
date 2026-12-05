@@ -202,13 +202,8 @@ which is how refkv names the raster, found as `ENVIParser` finds it.
 Code written against one of VirtualiZarr's parsers can use refkv's drop-in for it instead: a class of the
 same name in `refkv.experimental_virtualizarr`, which takes the same options and presents the file with the
 `refkv.experimental-virtualizarr` layout. Each is defined by its format's package and found by
-discovery. For HDF5 and netCDF-4 files, it is `HDFParser`:
-
-```python
-from refkv.experimental_virtualizarr import HDFParser
-
-parser = HDFParser(group="g", drop_variables=["mask"])
-```
+discovery: import it from `refkv.experimental_virtualizarr` in place of `virtualizarr.parsers`, and pass it
+the options VirtualiZarr's takes.
 
 A drop-in's options mean what VirtualiZarr's do: VirtualiZarr's `drop_variables` names the nodes of the
 group read, not of the groups below it, where `RefkvParser`'s `skip_variables` names arrays at every level.
@@ -227,8 +222,9 @@ since VirtualiZarr reads it later without refkv. The pins and checksums a store 
 sources have no place in a manifest, and are dropped.
 
 `just virtualizarr-parity` (conformance/virtualizarr/test_parity.py) compares refkv's drop-in
-parsers, and `RefkvParser` for the formats that have none yet, with VirtualiZarr's own parsers on generated files, for each array's shape, data type, fill
-value, dimension names, attributes, chunk byte ranges and values; the differences that remain
+parsers, and `RefkvParser` for the formats that have none yet, with VirtualiZarr's own parsers on
+generated files, for each array's shape, data type, fill value, dimension names, attributes, chunk
+byte ranges and values; the differences that remain
 are listed there, each with the item of
 [refkv#271](https://github.com/d-v-b/refkv/issues/271) that tracks it.
 

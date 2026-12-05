@@ -343,8 +343,18 @@ def test_present_rejects_an_input_of_another_format(tmp_path, registry):
     path = tmp_path / "a.h5"
     with h5py.File(path, "w") as f:
         f.create_dataset("a", data=np.arange(4.0))
-    with pytest.raises(Rejected, match="a hdf5 input, not a fits one"):
+    with pytest.raises(Rejected, match="read as the hdf5 profile, not fits"):
         _present(path.as_uri(), registry, "fits")
+
+
+@pytest.mark.parametrize("group", ["missing", "p"])
+def test_present_raises_for_a_group_the_input_does_not_have(tmp_path, registry, group):
+    """A group the input does not have, or an array's path, raises a ValueError naming the group."""
+    path = tmp_path / "a.h5"
+    with h5py.File(path, "w") as f:
+        f.create_dataset("p", data=np.arange(4.0))
+    with pytest.raises(ValueError, match=f"'{group}' is not a group of the input"):
+        _present(path.as_uri(), registry, "hdf5", group=group)
 
 
 def test_present_rejects_a_store_of_dicom_files(registry):
@@ -387,6 +397,13 @@ def test_two_formats_naming_one_drop_in_raises(modules):
 def test_a_drop_in_named_as_the_module_s_own_name_raises(modules):
     modules({"RefkvParser": 1})
     with pytest.raises(ImportError, match="m0 names RefkvParser"):
+        _drop_ins()
+
+
+def test_a_drop_in_its_module_does_not_define_raises(modules):
+    modules({})
+    refkv.experimental_virtualizarr.profile_modules("virtualizarr_parser")["0"].__all__.append("Missing")
+    with pytest.raises(ImportError, match="m0's __all__ names Missing, which it does not define"):
         _drop_ins()
 
 
