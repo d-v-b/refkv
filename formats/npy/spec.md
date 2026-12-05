@@ -443,9 +443,10 @@ whatever its size. Besides:
   that does not end its stream, `p + n + B = us` (`size`). A member that is neither stored nor deflated is not read (`method`).
 - **Arrays:** at least one member is presented; otherwise the input is rejected, with each
   member's reason: `no member can be presented: a.npy (method), b.txt (not_npy)`. The parser
-  checks this without the reasons `name` and `reserved`, which are an output's of this convention
-  ([§8.6](#86-the-description)), and refkv's convention checks it with those reasons, before the
-  run is done.
+  checks this without the reasons `name` and `reserved`, which are an output's (of this
+  convention, [§8.6](#86-the-description)), and refkv's convention checks it with those reasons,
+  before the run is done. So where the parser rejects the input, a member the output gives `name`
+  or `reserved` is listed with the reason the parser found for it.
 
 ### 8.4 Chunks
 
@@ -538,7 +539,8 @@ The parser still decides which members are presented and at which path
 ([§8.3](#83-the-archive)), but for a member `refkv_source.npy`, and one whose `K` is not a Zarr node
 name ([§4.2](#42-an-npz-archive)), which it reads as any other: where its array can be presented,
 `own` gives its path and `arrays` has it. The profile's projection leaves that array out, and
-gives the member the reason `reserved` or `name` and no header, whatever `own` says of it.
+gives the member the reason `reserved` (a member `refkv_source.npy`) or `name` (one whose `K` is
+not a node name) and no header, whatever `own` says of it.
 Another projection that declares this convention does the same. One that does not may put such an
 array elsewhere. [source-model.md](source-model.md) and [stored-arrays.md](stored-arrays.md) call an
 array presented when the parser's `arrays` has it, so those among them.

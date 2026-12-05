@@ -355,7 +355,8 @@ fn member_path(name: &str) -> Result<String, &'static str> {
 /// The check that a `.npz` archive has a presented member, one with a path, which names each
 /// other's reason (formats/npy/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the parser's, of
-/// the members as the source has them, and refkv's plan's, of those it presents.
+/// the members as the source has them, and refkv's convention's (`project.rs`, `admit`), of the
+/// members as it presents them.
 pub(crate) fn check_presented(members: &[description::Member]) -> crate::error::Res<()> {
     let count = members.iter().filter(|m| m.path.is_some()).count();
     let reasons: Vec<String> = members.iter().filter_map(|m| {
@@ -626,7 +627,8 @@ impl Npy {
             Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
-        // of the output's decisions but those: a data type, a chunk and a codec are the plan's
+        // of the output's decisions: a data type, a chunk, a codec, and leaving out a member at
+        // `refkv_source` or of a name that is no node name are the plan's
         // (src/formats/npy/project.rs), from the header's text and the stored arrays
         self.facts = Some(Description { own, arrays });
         Ok(Step::Done)

@@ -644,8 +644,8 @@ size.
 is not a multiple of 8: `a gzipped file of <bits>-bit values and odd nx = <nx>, whose rows each start
 on a byte, which one chunk cannot decode`. The rows of such a file are not one run of bits, and the
 stream cannot be cut into the rows [§4.1](#41-the-array) would give it. This rejection is an
-output's of this convention, which refkv's convention makes of the description
-([§8.5](#85-the-description)); the parser reads such a file.
+output's (of this convention): refkv's convention makes it of the description
+([§8.5](#85-the-description)), and the parser reads such a file.
 
 **The array** is `V` as [§4.1](#41-the-array) says, in **one chunk of the whole array**: its chunk
 shape is the array's shape, and its codecs are `bytes` (`packbits` for a packed mode,
@@ -702,10 +702,10 @@ The array's stored description is keyed by `header`, or of a gzipped file by `da
 from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes every decision of
 [§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata) and [§8.2](#82-chunks) from it.
 
-The parser makes none of an output's decisions: the `data` element's form gives the mode, not a
-data type of [§3](#3-data-types) ([formats/mrc/source-model.md](source-model.md)). One rejection
-is an output's, which refkv's convention makes of the description: that of a gzipped file of a
-packed mode ([§8.4](#84-gzipped-files)).
+The parser decides no data type of an output: the `data` element's form gives the mode, not a
+data type of [§3](#3-data-types) ([formats/mrc/source-model.md](source-model.md)). The rejection of
+a gzipped file of a packed mode is an output's, and refkv's convention makes it of the description
+([§8.4](#84-gzipped-files)). The trailer's check ([§8.4](#84-gzipped-files)) is still the parser's.
 
 # Part 3. The convention's general rules
 
