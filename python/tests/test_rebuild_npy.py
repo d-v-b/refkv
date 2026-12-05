@@ -72,20 +72,35 @@ def data_of(parsed: Parsed, position: dict[int, int], header: int) -> tuple[list
     return list(stored.shape), stored.axes is not None, span, start, length
 
 
+def left_out(name: str) -> str | None:
+    """The reason the output gives a member named `name` whatever the parser found of it: `reserved`
+    for one whose array would be at `refkv_source`, and `name` for one whose name without `.npy` is
+    not a node name (formats/npy/spec.md §4.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>)."""
+    if not name.endswith(".npy"):
+        return None
+    k = name.removesuffix(".npy")
+    if k == "refkv_source":
+        return "reserved"
+    if not k or "/" in k or k in (".", "..") or k.startswith("__") or k == "zarr.json":
+        return "name"
+    return None
+
+
 def presented(description: Any) -> tuple[Any, list[Any]]:
-    """The source metadata and the arrays the output presents: the description's, but for a member
-    whose array would be at `refkv_source`, which the parser reads as any other
+    """The source metadata and the arrays the output presents: the description's, but for the
+    members it leaves out (`left_out`), which the parser reads as any other
     (formats/npy/spec.md §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#86-the-description>).
     An archive of no other array is rejected."""
     own = description["own"]
     if own["kind"] == "npy":
         return own, description["arrays"]
-    members = [{**{k: v for k, v in m.items() if k not in ("path", "header")}, "reason": "reserved"}
-               if m["name"] == "refkv_source.npy" else m for m in own["members"]]
+    members = [{**{k: v for k, v in m.items() if k not in ("path", "header", "reason")}, "reason": r}
+               if (r := left_out(m["name"])) else m for m in own["members"]]
     if not any("path" in m for m in members):
         reasons = ", ".join(f"{m['name'][:200]} ({m['reason']})" for m in members)
         raise Rejected(f"no member can be presented: {reasons}")
-    return {**own, "members": members}, [a for a in description["arrays"] if a["path"] != "refkv_source"]
+    return {**own, "members": members}, [a for a in description["arrays"] if not left_out(f"{a['path']}.npy")]
 
 
 def projected(parsed: Parsed) -> Written:

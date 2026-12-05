@@ -193,6 +193,7 @@ pub struct Plan {
 /// `reserved`, and one whose name without `.npy` is not a node name (empty, `.` or `..`, holding a
 /// `/`, starting `__`, or `zarr.json`) is `name` (formats/npy/spec.md §4.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>).
+/// python/tests/test_rebuild_npy.py rebuilds the output with the public tools and repeats this rule.
 fn left_out(name: &str) -> Option<&'static str> {
     let k = name.strip_suffix(".npy")?;
     if k == SOURCE_NODE {
