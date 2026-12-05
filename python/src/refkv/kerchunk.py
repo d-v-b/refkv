@@ -20,6 +20,7 @@ import functools
 import json
 import numbers
 import os
+import posixpath
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -60,7 +61,7 @@ def kerchunk_url(url: str) -> str | None:
         return None
     if p.scheme.lower() == "file":
         try:  # a file: URL refkv reads at no path (an encoded `/` or `..`, a host) has no name fsspec reads alike
-            file_path(url)
+            file_path(url, pathmod=posixpath)  # the URL's own rules, not this system's drive letters
         except ValueError:
             return None
         return f"file://{path}" if p.netloc == "" and path.startswith("/") else None

@@ -395,13 +395,21 @@ def test_kerchunk_parquet_refuses_bytes_fsspec_would_decode_again(blob, tmp_path
         to_kerchunk_parquet(from_kerchunk_json({**V2, "a/0": held}, policy=policy), tmp_path / "refs.parq")
 
 
-def test_kerchunk_parquet_refuses_arrays_whose_paths_differ_only_in_case(blob, tmp_path):
+def test_kerchunk_parquet_refuses_arrays_its_file_system_takes_for_one(blob, tmp_path):
     pytest.importorskip("kerchunk")
     url, policy = blob
-    refs = {**V2, "A/.zarray": V2["a/.zarray"], "a/0": [kerchunk_url(url), 0, 1], "A/0": [kerchunk_url(url), 1, 1]}
-    with pytest.raises(UntranslatableError, match="only in case") as e:
-        to_kerchunk_parquet(from_kerchunk_json(refs, policy=policy), tmp_path / "refs.parq")
-    assert {"a/0", "A/0"} <= set(e.value.problems)
+    name = kerchunk_url(url)
+    refs = {**V2, "A/.zarray": V2["a/.zarray"], "a/0": [name, 0, 1], "a/1": [name, 2, 1], "A/0": [name, 1, 1]}
+    store = from_kerchunk_json(refs, policy=policy)
+    (tmp_path / "Probe").mkdir()
+    if not (tmp_path / "probe").exists():  # a file system that tells `a` and `A` apart holds both
+        to_kerchunk_parquet(store, tmp_path / "refs.parq")
+        same(from_kerchunk_parquet(tmp_path / "refs.parq").store(policy=policy), store)
+        return
+    with pytest.raises(UntranslatableError, match="directory is another's") as e:
+        to_kerchunk_parquet(store, tmp_path / "refs.parq")
+    assert "a/1" in e.value.problems or "A/1" in e.value.problems
+    assert not (tmp_path / "refs.parq").exists()
 
 
 def test_kerchunk_parquet_refuses_a_key_of_a_dot_dot_segment(blob, tmp_path):

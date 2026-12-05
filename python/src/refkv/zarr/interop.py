@@ -194,6 +194,8 @@ def _chunk_key_encoding(meta: dict[str, Any]) -> tuple[str, str]:
         raise ValueError(f"an array whose chunk_key_encoding is {given!r}")  # noqa: TRY004 - a bad document
     enc: dict[str, Any] = {"name": given} if isinstance(given, str) else given
     name = enc.get("name", "default")
+    if not isinstance(enc.get("configuration") or {}, dict):
+        raise ValueError(f"an array whose chunk_key_encoding is {given!r}")  # noqa: TRY004 - a bad document
     if name not in ("default", "v2"):
         raise ValueError(f"an array of the chunk key encoding {name!r}, whose keys refkv does not write yet")
     sep = (enc.get("configuration") or {}).get("separator", "/" if name == "default" else ".")
@@ -215,9 +217,11 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     neither a metadata document nor a chunk inside its array's grid (kerchunk would put it in another
     chunk's row, or drop it), and a key `.zmetadata`, the name of Parquet's own index. A reference
     of no bytes at offset 0, which Parquet reads back as the whole object, is written as no bytes.
-    Keys with an empty, `.` or `..` segment, and arrays whose paths differ only in case, are
-    refused too: Parquet names a directory by each array's path. Metadata documents are held parsed,
-    so they read back as equivalent JSON, written anew."""
+    Parquet names a directory by each array's path, so a key with an empty, `.` or `..` segment is
+    refused, and the references written are read back before the directory appears: a value read
+    back as another (two arrays whose paths one file system takes for one directory, such as `U` and
+    `u` where case is ignored, or one name in two Unicode normalizations on macOS) is an error too.
+    Metadata documents are held parsed, so they read back as equivalent JSON, written anew."""
     _needs("kerchunk", "to_kerchunk_parquet")
     from kerchunk.df import refs_to_dataframe  # noqa: PLC0415 (kerchunk is not refkv's dependency)
 
@@ -231,6 +235,8 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=f".{target.name}.") as tmp:
         out = Path(tmp) / "refs"
         refs_to_dataframe(refs, str(out), record_size=record_size)
+        if problems := _read_back_problems(refs["refs"], out):
+            raise UntranslatableError("kerchunk Parquet", problems)
         shutil.move(str(out), str(target))
 
 
@@ -243,19 +249,12 @@ def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
     for k, v in refs.items():
         if k.rsplit("/", 1)[-1] == ".zarray" and isinstance(v, str) and _is_json_object(v):
             arrays[k[: -len(".zarray")].rstrip("/")] = json.loads(v)
-    # each array's rows are files in a directory named by its path: two paths of one directory
-    # (one name in two cases, on a file system that ignores case) would share their rows
-    folded: dict[str, list[str]] = {}
-    for a in arrays:
-        folded.setdefault(a.casefold(), []).append(a)
     problems: dict[str, str] = {}
     for k, v in refs.items():
         parent, _, last = k.rpartition("/")
         if any(seg in ("", ".", "..") for seg in k.split("/")):
             problems[k] = "a key with an empty, `.` or `..` segment, which kerchunk Parquet would write elsewhere"
-        elif parent in arrays and len(folded[parent.casefold()]) > 1:
-            problems[k] = f"a key of an array whose path differs only in case from {sorted(folded[parent.casefold()])}"
-        elif k == ".zmetadata":
+        elif k.split("/", 1)[0].casefold() == ".zmetadata":
             problems[k] = "the name of kerchunk Parquet's own index"
         elif last in _V2_DOCUMENTS:
             if not (isinstance(v, str) and not v.startswith("base64:") and _is_json_object(v)):
@@ -270,6 +269,25 @@ def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
             problems[k] = "a key of no array's chunks, which kerchunk Parquet does not hold"
         elif (why := _off_grid(last, arrays[parent])) is not None:
             problems[k] = why
+    return problems
+
+
+def _read_back_problems(refs: dict[str, Any], out: Path) -> dict[str, str]:
+    """The keys whose values the Parquet references at `out` do not read back as `refs` gives them:
+    the file system's word on which array paths share a directory."""
+    wrote = parse_kerchunk_json({"version": 1, "refs": refs}).values
+    back = from_kerchunk_parquet(out).values
+    problems: dict[str, str] = {}
+    for k in wrote.keys() | back.keys():
+        a, b = wrote.get(k), back.get(k)
+        if k.rsplit("/", 1)[-1] in _V2_DOCUMENTS and isinstance(a, bytes) and isinstance(b, bytes):
+            equal = json.loads(a) == json.loads(b)  # held parsed, and written anew
+        else:
+            equal = a == b
+        if not equal:
+            problems[k] = ("a value kerchunk Parquet reads back as another (its array's directory is another's "
+                           "on this file system)" if a is not None else "a key kerchunk Parquet reads back but "
+                           "the store does not have (its array's directory is another's on this file system)")
     return problems
 
 
