@@ -7,8 +7,16 @@ and again at each other path HDF5 reaches it by, as `HDFParser` follows every li
 soft links and its hard links to an object presented elsewhere (the HDF5 convention's `_LINKS`,
 formats/hdf5/spec.md §2.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#23-links>,
 which the layout does not write) each present their target there, a group with everything below
-it. Each node has its `dimension_names` (its dimension scales, else the names netCDF-4 gives an axis without
-one), and `[]` for a scalar. Attributes are the source's, as `coding.hdf5_attributes` gives them,
+it. Each array has its `dimension_names` as `HDFParser` names a dataset's axes (`_dataset_dims`),
+from the parser's description (§8.7
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>, `_axes`): an
+axis `DIMENSION_LIST` attaches one dimension scale to is named by the scale's path, an axis of a
+dataset that is itself a dimension scale (its `CLASS`) by the dataset's path, and any other axis
+`phony_dim_<axis>`, its place among the dataset's axes; a path is taken from `/`, with the path of
+the group the array is presented in removed from its start as text, and then a `/` (so a scale in
+a group beside it named with that group's name as a prefix loses that prefix too, as in
+`HDFParser`). An array a link presents takes the names the group it is presented in gives, and
+the path the link gives it where it is a dimension scale. A scalar's are `[]`. Attributes are the source's, as `coding.hdf5_attributes` gives them,
 without the bookkeeping `HDFParser` hides (`CLASS`, `NAME`, `DIMENSION_LIST`, `REFERENCE_LIST`,
 `_Netcdf4Dimid`, `_Netcdf4Coordinates`, `_nc3_strict`, `_NCProperties`) nor any whose value is
 `"DIMENSION_SCALE"`; an array of one element is that element, an array of fixed-length strings a
@@ -38,17 +46,16 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
   whose name is not valid UTF-8, on which `HDFParser` fails, is presented by the name the HDF5
   convention records for it (`Name`, §11
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#11-source-metadata-as-json>);
-- a node a link presents has its target's dimension names, where `HDFParser` names a copy's
-  dimension scales by their path from the copy's group;
+- an axis `DIMENSION_LIST` attaches more than one dimension scale to, on which `HDFParser` fails,
+  has the name the HDF5 convention gives it (its first scale's link name, §3
+  <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>), as does an axis whose
+  `DIMENSION_LIST` does not read, or attaches a scale no path reaches or one whose path is not
+  valid UTF-8, and a dataset whose own path is not;
 - an input whose links would present or walk more than `COPIES` times what its own nodes and links
   do (keys, values and steps, `_Budget`), and more than `FLOOR`, is `Rejected`, as is one whose
   links would present a node deeper than `DEPTH` groups (and than its own nodes): `HDFParser`
   presents every copy, however many;
 
-- the names netCDF-4 gives an axis without a dimension scale (a dimension scale of its group of
-  the same size, else `phony_dim_<n>`, numbered across the file by size), where `HDFParser` names
-  every such axis `phony_dim_<axis>`, which gives one name two sizes in a group that xarray then
-  refuses to open;
 - the chunks of variable-length strings, which `HDFParser` reads at parse time and inlines;
 - refkv's chunk grid, where refkv splits a large contiguous dataset into chunks within its
   payload limit or `HDFParser` trims an oversized chunk, and the `numcodecs.zlib` level (refkv
@@ -106,7 +113,7 @@ bytes."""
 import base64
 import posixpath
 import struct
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
@@ -462,14 +469,81 @@ def _above(group: str, parent: Mapping[str, str], budget: _Budget) -> list[str]:
     return out
 
 
-def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
+Axis = str | int | None
+"""How `HDFParser` names an axis (`_axes`): a dimension scale's path, `""` for the dataset's own,
+`phony_dim_<n>` by its place `n`, or None for the HDF5 convention's name."""
+
+
+def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
+    """How `HDFParser` names each axis of each dataset (`_dataset_dims`), by the dataset's path, from
+    the parser's description (formats/hdf5/spec.md §8.7
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>; a store's,
+    its named file's): the path from `/` of the one dimension scale its `DIMENSION_LIST` attaches to
+    the axis; `""` for an axis of a dataset that is itself a dimension scale; the axis's place, for
+    `phony_dim_<n>`, where the list attaches none; None where the HDF5 convention's name is kept: an
+    axis the list attaches more than one scale to (on which `HDFParser` fails), whose scales do not
+    read, or whose scale no path of valid UTF-8 reaches. A dataset whose own path is not valid UTF-8
+    has none."""
+    if isinstance(files := description.get("files"), dict):
+        description = files.get(description.get("named_key"), {})
+    objects = description.get("objects")
+    if not isinstance(objects, list):
+        return {}
+    paths = {o["address"]: "/" + "/".join(o["segments"]) for o in objects
+             if isinstance(o.get("segments"), list) and all(isinstance(s, str) for s in o["segments"])}
+    out: dict[str, list[Axis]] = {}
+    for o in objects:
+        dims = o.get("dims")
+        if o.get("kind") != "dataset" or not isinstance(dims, list) or o.get("address") not in paths:
+            continue
+        listed = o.get("dimension_list")
+        scales = listed.get("scales") if isinstance(listed, dict) else None
+        own = isinstance(o.get("dimension_scale"), dict) and o["dimension_scale"].get("CLASS") == "DIMENSION_SCALE"
+        axes: list[Axis] = []
+        for n in range(len(dims)):
+            if listed is None:
+                attached = []
+            elif isinstance(scales, list) and len(scales) == len(dims) and isinstance(scales[n], list):
+                attached = scales[n]
+            else:
+                axes.append(None)
+                continue
+            if len(attached) == 1:
+                axes.append(paths.get(attached[0]))
+            elif own:
+                axes.append("")
+            else:
+                axes.append(None if attached else n)
+        out[paths[o["address"]][1:]] = axes
+    return out
+
+
+def _names(axes: list[Axis], at: str, given: list[str | None] | None) -> list[str | None]:
+    """The dimension names `HDFParser` gives an array whose axes `_axes` gives, presented at `at`:
+    a path taken from `/`, with the path of the group it is presented in removed from its start as
+    text, then a `/` (`_dataset_dims`'s `removeprefix`); the HDF5 convention's (`given`) for None."""
+    group = "/" + at.rpartition("/")[0]
+    kept = given if given is not None and len(given) == len(axes) else [None] * len(axes)
+    out: list[str | None] = []
+    for axis, name in zip(axes, kept, strict=True):
+        if axis is None:
+            out.append(name)
+        elif isinstance(axis, int):
+            out.append(f"phony_dim_{axis}")
+        else:
+            out.append((axis or f"/{at}").removeprefix(group).removeprefix("/"))
+    return out
+
+
+def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]]) -> Written:
     """An HDF5 input as `HDFParser` presents it, from the HDF5 convention's hierarchy, an edge
     chunk the convention copies written as bytes: each node at its own path and at each path its
     links reach it by, walked depth first (`virtualizarr/parsers/hdf/hdf.py`,
     `_construct_manifest_group`). `Rejected` deeper than `DEPTH` (or the file's own nodes) or past
     the `_Budget`, of what the walk of the nodes alone spends: so a file with no links is not."""
     nodes = pr.nodes()
-    entries = {path: _node(pr, path, token) for path in nodes}
+    docs: dict[str, tuple[dict[str, Any], list[str | None] | None]] = {}
+    entries = {path: _node(pr, path, token, axes=axes.get(path), docs=docs) for path in nodes}
     links = _links(pr)
     parent: dict[str, str] = {}
     children: dict[str, dict[str, str]] = {path: {} for path in links}  # each group's, by name: its path
@@ -490,17 +564,29 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool) -> Written:
                 target = resolver.link(group, name)
                 if target is not None:
                     members[group][name] = target
+
+    def again(node: str, at: str) -> bytes | None:
+        """The document of the array `node` presented at `at`, where its names differ there."""
+        if node not in docs or at == node:
+            return None
+        doc, given = docs[node]
+        names = _names(axes[node], at, given)
+        return None if names == doc.get("dimension_names") else dump({**doc, "dimension_names": names},
+                                                                       allow_nan=token)
+
     out = Written()
-    _walk(entries, members, parent, deepest, budget, out)
+    _walk(entries, members, parent, deepest, budget, out, again)
     return out
 
 
 def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str]], parent: Mapping[str, str],
-          deepest: int, budget: _Budget, out: Written | None) -> None:
+          deepest: int, budget: _Budget, out: Written | None,
+          again: Callable[[str, str], bytes | None] | None = None) -> None:
     """Each node's `entries` into `out` (None to spend alone) at each path the walk of each
     group's `members` from the root reaches it by, depth first, a member that holds (or is) a
-    group the walk is in not followed; each step spent from `budget`. `Rejected` for a node
-    deeper than `deepest` groups."""
+    group the walk is in not followed, its `zarr.json` the one `again` gives for it at that path
+    where it gives one; each step spent from `budget`. `Rejected` for a node deeper than
+    `deepest` groups."""
     held: dict[str, int] = {}  # each group that holds (or is) a group the walk is in, how many times
     # ("enter", node, its key's prefix, depth) and ("leave", group); a prefix is made on entering
     stack: list[tuple[str, str, str, int]] = [("enter", "", "", 0)]
@@ -516,6 +602,8 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
         if depth > deepest:
             raise Rejected(f"a link that presents an HDF5 node more than {deepest} groups deep")
         for k, v in entries[node].items():
+            if k == "zarr.json" and again is not None and (redone := again(node, prefix[:-1])) is not None:
+                v = redone  # noqa: PLW2901
             budget.spend(len(prefix) + len(k) + _size(v) + STEP)
             if out is not None:
                 out[f"{prefix}{k}"] = v
@@ -529,10 +617,14 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
             stack.append(("enter", target, f"{prefix}{name}/", depth + 1))
 
 
-def _node(pr: Hdf5Hierarchy, path: str, token: bool, links: Mapping[str, str] | None = None) -> Written:
-    """The entries of the node at `path` as HDFParser presents it, by key relative to the node; with
-    a group's `links` (each one's path, by name; for every node of an input, a group's or not, an
-    empty one too), as `HDFParser(links_and_references=True)` presents it."""
+def _node(pr: Hdf5Hierarchy, path: str, token: bool, links: Mapping[str, str] | None = None, *,
+          axes: list[Axis] | None = None,
+          docs: dict[str, tuple[dict[str, Any], list[str | None] | None]] | None = None) -> Written:
+    """The entries of the node at `path` as HDFParser presents it, by key relative to the node, an
+    array's `axes` named as `_names` names them there; with a group's `links` (each one's path, by
+    name; for every node of an input, a group's or not, an empty one too), as
+    `HDFParser(links_and_references=True)` presents it. An array whose names depend on the group it
+    is presented in has its document, and the HDF5 convention's names, put in `docs`."""
     out = Written()
     linked = links is not None
     if pr.node_type(path) == "group":
@@ -555,6 +647,13 @@ def _node(pr: Hdf5Hierarchy, path: str, token: bool, links: Mapping[str, str] | 
         kind = "string"
     if doc.get("dimension_names") is None and doc["shape"] == []:
         doc["dimension_names"] = list[str]()
+    if axes is not None:
+        given = doc.get("dimension_names")
+        names = _names(axes, path, given)
+        if any(n is not None for n in names):
+            doc["dimension_names"] = names
+        if docs is not None and any(isinstance(a, str) for a in axes):
+            docs[path] = (doc, given)
     doc["codecs"] = [VLEN_UTF8 if c == {"name": "vlen-utf8"} else c for c in doc["codecs"]]
     attrs = _presented(pr, path, kind, linked)
     marks = pr.attributes(path)
@@ -573,7 +672,7 @@ def _node(pr: Hdf5Hierarchy, path: str, token: bool, links: Mapping[str, str] | 
     return out
 
 
-def _linked(pr: Hdf5Hierarchy, token: bool) -> Written:
+def _linked(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]]) -> Written:
     """An HDF5 input as `HDFParser(links_and_references=True)` presents it: each node the HDF5
     convention presents at its own path alone, but one an external link presents and what is below
     it, its links recorded in its group's attributes."""
@@ -586,7 +685,7 @@ def _linked(pr: Hdf5Hierarchy, token: bool) -> Written:
             external.add(path)
             continue
         prefix = f"{path}/" if path else ""
-        for k, v in _node(pr, path, token, links.get(path, {})).items():
+        for k, v in _node(pr, path, token, links.get(path, {}), axes=axes.get(path)).items():
             out[f"{prefix}{k}"] = v
     return out
 
@@ -596,5 +695,6 @@ def write(parsed: Parsed, token: bool, links_and_references: bool = False) -> Wr
     is a bare JSON token (the option `nonfinite`), and `links_and_references` the option of that name
     (`OPTIONS`)."""
     pr = hdf5_hierarchy(parsed)
-    return _linked(pr, token) if links_and_references else _hdf5(pr, token)
+    axes = _axes(parsed.description)
+    return _linked(pr, token, axes) if links_and_references else _hdf5(pr, token, axes)
 
