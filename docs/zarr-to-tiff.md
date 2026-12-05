@@ -37,8 +37,8 @@ TIFF files, see [tiff-stack.md](tiff-stack.md).
   and a tile. The example knows nothing of Zarr's sharding codec. Where refkv
   keeps the units whole shards instead ([the Zarr v3 stored
   arrays](../formats/zarr3/stored-arrays.md) say when: a shard whose index
-  does not read, for one), their chain is the `sharding_indexed` codec, which
-  the example refuses as it refuses any codec TIFF has no compression for.
+  does not read, for one), their chain is or begins with the
+  `sharding_indexed` codec, and the example refuses the array.
 - **Chunks the store leaves out.** A Zarr store need not write a chunk that is
   all fill value. The example writes one tile of the fill value, encoded as
   the other tiles are, into the literal bytes, and points every missing
@@ -281,9 +281,18 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
             raise ValueError(f"{where}: planes or chunks of 2**32 rows or columns or more, which TIFF cannot hold")
         planes, (rows, columns) = (a.shape[0] if len(a.shape) == 3 else 1), a.shape[-2:]
         across, down = -(-columns // width), -(-rows // length)
-        if 8 * planes * across * down > MAX_GET_BYTES:  # a bound: the header holds each tile's offset and byte count
-            raise ValueError(f"{where}: {planes * across * down:,} tiles, whose offsets and byte counts alone are more "
-                             f"than {MAX_GET_BYTES:,} bytes, which a reader with the default policy does not take")
+        bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
+        sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1
+        tags = [(256, 4, columns), (257, 4, rows), (258, 3, bits), (259, 3, code), (262, 3, 1), (277, 3, 1),
+                (284, 3, 1), (322, 4, width), (323, 4, length), (339, 3, sample_format)]
+        # the header's bytes, before building it: each page's IFD is its count, an entry for each tag and for
+        # the tiles' offsets and byte counts, and the next IFD's offset, then those offsets and byte counts
+        # where they do not fit in their entries (where a page has more than one tile)
+        tiles = across * down
+        ifds = 8 + planes * (2 + 12 * (len(tags) + 2) + 4 + (8 * tiles if tiles > 1 else 0))
+        if ifds > MAX_GET_BYTES:
+            raise ValueError(f"{where}: {planes:,} pages of {tiles:,} tiles, whose IFDs alone are more than "
+                             f"{MAX_GET_BYTES:,} bytes, which a reader with the default policy does not take")
         chunks = chunks_of(p, a)
         # every page's tiles, row by row: each chunk's bytes, or None for one the store leaves out
         lead = [[z] if len(a.shape) == 3 else [] for z in range(planes)]
@@ -295,7 +304,6 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
         sources = {s: k for k, s in enumerate(used)}  # each object's position in the sidecar's sources
         known = [p.sources[s] for s in used]
 
-    bits = t.bits if isinstance(t, IntType) else {"binary16": 16, "binary32": 32, "binary64": 64}[t.format]
     stored = sum(n for page in pages for c in page if c for _, _, n in c)
     raw = length * width * bits // 8 if any(c is None for page in pages for c in page) else 0
     if raw > MAX_GET_BYTES:  # before building it
@@ -306,9 +314,6 @@ def tiff(location: str, node: str | None = None, *, name: str = "array.tif") -> 
                          "the store leaves out, which a reader with the default policy does not take for one value")
     fill = fill_tile(a, length * width, code) if raw else b""
     order: Literal["<", ">"] = "<" if t.order in ("little", None) else ">"
-    sample_format = 3 if isinstance(t, FloatType) else 2 if t.signed else 1
-    tags = [(256, 4, columns), (257, 4, rows), (258, 3, bits), (259, 3, code), (262, 3, 1), (277, 3, 1),
-            (284, 3, 1), (322, 4, width), (323, 4, length), (339, 3, sample_format)]
 
     # the TIFF file's bytes: its tiles', then, once they fit a classic TIFF file's 32-bit offsets, its IFDs'
     total = stored + len(fill)

@@ -524,12 +524,16 @@ def test_zarr_to_tiff_rejects_a_fill_tile_of_more_than_2_gib(tmp_path):
         example["tiff"](store)
 
 
-def test_zarr_to_tiff_rejects_more_tiles_than_a_reader_takes_offsets_of(tmp_path):
-    """(2**14 + 1)**2 tiles of 16 x 16, none held: their offsets and byte counts alone are more than 2 GiB."""
-    side = 16 * (2**14 + 1)
+@pytest.mark.parametrize(("shape", "chunks"), [
+    ([16 * (2**14 + 1)] * 2, [16, 16]),  # one page of (2**14 + 1)**2 tiles: their offsets and byte counts
+    ([2**24, 16, 16], [1, 16, 16]),  # 2**24 pages of a tile each: their IFDs of 150 bytes
+], ids=["tiles", "pages"])
+def test_zarr_to_tiff_rejects_ifds_a_reader_does_not_take(tmp_path, shape, chunks):
+    """An array, none of whose chunks the store holds, whose TIFF's IFDs alone are more than 2 GiB: refused before
+    the example builds them."""
     example = runpy.run_path(str(DOCS / "examples" / "zarr_to_tiff.py"))
-    with pytest.raises(ValueError, match="tiles, whose offsets and byte counts alone are more than 2,147,483,648"):
-        example["tiff"](_zarr2_document(tmp_path, [side, side], [16, 16]))
+    with pytest.raises(ValueError, match="tiles, whose IFDs alone are more than 2,147,483,648"):
+        example["tiff"](_zarr2_document(tmp_path, shape, chunks))
 
 
 def test_zarr_to_tiff_rejects_an_uncompressed_file_over_2_gib_with_its_fill_tile(tmp_path):
