@@ -33,6 +33,11 @@ pub trait Parser {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>, "In full").
     /// Without it, the parser reads only what its output needs.
     fn describe_in_full(&mut self) {}
+    /// The caller named the run's profile (spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>), told
+    /// before the first step: a container's parser then reads the file as the container's, and
+    /// chooses none of its specializations (`chosen` is None). A parser of no container ignores it.
+    fn named(&mut self) {}
     /// The profile of the format's family the parser chose the file to be, once it is done: the
     /// container's own, or a refinement of it (a profile whose registry `chosen_by` is the
     /// container), from its table (`crate::formats::refinements`; an HDF5 file is HDF5's, IMS's or
@@ -105,6 +110,7 @@ trait Parse: Send + Sync {
     fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed>;
     fn chosen(&self) -> Option<&'static str>;
     fn describe_in_full(&mut self);
+    fn named(&mut self);
     fn limits(&mut self, limits: &crate::limits::Limits);
 }
 
@@ -123,6 +129,9 @@ impl<P: Parser + Send + Sync> Parse for P {
     }
     fn describe_in_full(&mut self) {
         Parser::describe_in_full(self)
+    }
+    fn named(&mut self) {
+        Parser::named(self)
     }
     fn limits(&mut self, limits: &crate::limits::Limits) {
         Parser::limits(self, limits)
@@ -164,6 +173,7 @@ impl Parse for Refused {
         None
     }
     fn describe_in_full(&mut self) {}
+    fn named(&mut self) {}
     fn limits(&mut self, _: &crate::limits::Limits) {}
 }
 
@@ -184,6 +194,10 @@ impl AnyParser {
     /// The caller wants the stored arrays described in full (`Parser::describe_in_full`).
     pub fn describe_in_full(&mut self) {
         self.0.describe_in_full()
+    }
+    /// The caller named the run's profile (`Parser::named`), told before the first step.
+    pub fn named(&mut self) {
+        self.0.named()
     }
     /// The caller's limits (`Parser::limits`), told before the first step.
     pub fn limits(&mut self, limits: &crate::limits::Limits) {

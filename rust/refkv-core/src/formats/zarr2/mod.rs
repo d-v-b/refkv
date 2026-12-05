@@ -240,6 +240,13 @@ impl StoreParser for Zarr2 {
         self.refined.flatten().map(|i| REFINEMENTS[i].0)
     }
 
+    /// A run of the Zarr v2 profile its caller named: no refinement's test runs, and the store is
+    /// Zarr v2's (formats/zarr2/spec.md, spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>).
+    fn named(&mut self) {
+        self.refined = Some(None);
+    }
+
     fn feed(&mut self, object: usize, _offset: u64, data: &[u8]) {
         self.got.insert(object, data.to_vec());
     }

@@ -280,8 +280,12 @@ impl Hdf5 {
     /// Whether the file is a refinement's: each replacing refinement's test, then each extending
     /// one's (the precedence `super::refine` sets, whatever the table's order), until one whose
     /// claim counts (`Refining`) claims it. A run that requires an extension rejects a file it
-    /// does not claim.
+    /// does not claim; a run of the HDF5 profile its caller named tests none.
     fn sniff(&mut self) -> R<()> {
+        if self.refining == Refining::Named {
+            self.log.clear();
+            return Ok(());
+        }
         let sb = self.h.superblock()?;
         for &(name, r) in REFINEMENTS {
             let Reading::Replaces(start) = r.reading() else { continue };
@@ -1227,6 +1231,13 @@ impl crate::Parser for Hdf5 {
     /// The caller's limits on the IR the parse emits, and on a refinement's, before it begins.
     fn limits(&mut self, limits: &crate::limits::Limits) {
         self.h.limits = limits.clone();
+    }
+    /// A run of the HDF5 profile its caller named reads the file as HDF5's: no refinement's claim
+    /// counts (`Refining::Named`). A run that requires a refinement (H5J's) keeps requiring it.
+    fn named(&mut self) {
+        if self.refining == Refining::Any {
+            self.refining = Refining::Named;
+        }
     }
     /// The refinement that replaced the parse, or that extends it; None for the HDF5 profile's own.
     fn chosen(&self) -> Option<&'static str> {
