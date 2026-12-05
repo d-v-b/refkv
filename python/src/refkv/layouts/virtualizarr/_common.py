@@ -1,4 +1,4 @@
-"""What the profiles' writers of the layout `refkv.virtualizarr` (`refkv.formats.<m>.virtualizarr`)
+"""What the profiles' writers of the layout `refkv.experimental-virtualizarr` (`refkv.formats.<m>.virtualizarr`)
 share: the conversions of values that VirtualiZarr's parsers of several formats make alike."""
 
 import base64

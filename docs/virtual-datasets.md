@@ -13,7 +13,7 @@ pip install "refkv[virtualizarr]" xarray h5py h5netcdf fsspec aiohttp
 ```
 
 The `virtualizarr` extra installs VirtualiZarr, which
-`refkv.ReferenceStore.from_virtualizarr` and `refkv.virtualizarr` need, and with it xarray and
+`refkv.ReferenceStore.from_virtualizarr` and `refkv.experimental_virtualizarr` need, and with it xarray and
 obspec_utils; the `zarr` extra, zarr-python, with which `refkv.zarr` opens
 a store for `xr.open_zarr`; and the `obstore` extra, obstore, whose `S3Store`
 reads the bucket. refkv itself imports neither xarray nor obstore. The rest are
@@ -138,8 +138,10 @@ What each step does:
 
 ## Zarrifying with refkv, for VirtualiZarr
 
+This is experimental: `refkv.experimental_virtualizarr` and its layout can change in any release, with no deprecation period.
+
 VirtualiZarr builds a virtual dataset with a parser for the file's format. refkv's
-`refkv.virtualizarr.RefkvParser` is one parser for every format refkv can zarrify
+`refkv.experimental_virtualizarr.RefkvParser` is one parser for every format refkv can zarrify
 ([the list](zarrify/README.md)): it zarrifies the file, read through the registry
 VirtualiZarr gives it, and hands VirtualiZarr the result as a `ManifestStore`. The file is
 [examples/refkv_parser.py](examples/refkv_parser.py):
@@ -161,7 +163,7 @@ import xarray as xr
 from obspec_utils.registry import ObjectStoreRegistry
 from obstore.store import LocalStore
 
-from refkv.virtualizarr import RefkvParser
+from refkv.experimental_virtualizarr import RefkvParser
 
 path = Path("temperature.nc").resolve()
 expected = xr.Dataset(
@@ -186,7 +188,7 @@ It prints the first chunk's manifest entry, a byte range of the file, then
 
 `RefkvParser` takes `group=` and `skip_variables=`, as VirtualiZarr's parsers do, `policy=`, the
 `refkv.Policy` refkv reads the file and its chunks under, and `layout=`, the
-[layout plugin](layout-plugins.md) to zarrify with. Its default is the `refkv.virtualizarr`
+[layout plugin](layout-plugins.md) to zarrify with. Its default is the `refkv.experimental-virtualizarr`
 layout, which presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file
 as VirtualiZarr's own parsers present it: the same array names, dimension names and attributes, without refkv's
 declarations. A file of another format, which that layout does not read, or one the layout
@@ -197,7 +199,7 @@ parser leaves out refkv's `refkv_source`, which references the file's bytes, not
 ENVI raster's data file, as VirtualiZarr names it, the parser reads the `.hdr` header beside it,
 which is how refkv names the raster, found as `ENVIParser` finds it.
 
-`refkv.virtualizarr.manifest_store(store, registry)` is the conversion on its own: the
+`refkv.experimental_virtualizarr.manifest_store(store, registry)` is the conversion on its own: the
 `ManifestStore` of any reference store, a `zarrify` result or a saved archive `refkv.open`
 opened, with the same `group=` and `skip_variables=`. A manifest entry is one byte range, so a
 chunk that is one range of a file becomes an entry, and the rest is inlined into the manifest:

@@ -12,7 +12,7 @@ __all__ = ["virtualizarr_input"]
 
 def virtualizarr_input(url: str, registry: ObjectStoreRegistry[Any]) -> str | None:
     """The URL of the ENVI header beside the data file at `url`, as VirtualiZarr's `ENVIParser` finds
-    it, for `refkv.virtualizarr.RefkvParser` to zarrify where no profile accepts the input at `url`:
+    it, for `refkv.experimental_virtualizarr.RefkvParser` to zarrify where no profile accepts the input at `url`:
     VirtualiZarr names an ENVI raster by its data file, refkv by its `.hdr` header. It is `url`
     with `.hdr` added, else with its suffix replaced by `.hdr`; None where neither can be read
     (a probe that fails for any reason, such as S3's 403 for a missing key without list rights,

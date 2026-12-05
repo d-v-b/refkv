@@ -170,7 +170,7 @@ def test_the_hdf5_hierarchy_is_the_one_refkv_s_own_output_presents(copy_threshol
 
 
 def test_hdf5_layouts_ask_for_no_output_of_refkv_s(monkeypatch):
-    """`refkv.virtualizarr`, `xarray-v2` and `hdf5-rechunk` present an HDF5 file, and a file read as
+    """`refkv.experimental-virtualizarr`, `xarray-v2` and `hdf5-rechunk` present an HDF5 file, and a file read as
     a store, from the HDF5 convention's hierarchy, with refkv's own output made to raise: they are
     its peers (the plan of d-v-b/refkv#278). That what they write is unchanged, their own tests show."""
     def refuse(*_args: object, **_kwargs: object) -> None:
@@ -279,7 +279,7 @@ def test_the_netcdf3_hierarchy_is_the_one_refkv_s_own_output_presents(tmp_path, 
 
 
 def test_the_netcdf3_layout_asks_for_no_output_of_refkv_s(monkeypatch):
-    """`refkv.virtualizarr` presents every accepted netCDF3 fixture from the netCDF3 convention's
+    """`refkv.experimental-virtualizarr` presents every accepted netCDF3 fixture from the netCDF3 convention's
     hierarchy, with refkv's own output made to raise: it is its peer (the plan of d-v-b/refkv#278).
     That what it writes is unchanged, its own tests show."""
     def refuse(*_args: object, **_kwargs: object) -> None:
@@ -333,7 +333,7 @@ def test_the_envi_image_is_the_one_refkv_s_own_output_presents():
 
 
 def test_envi_layouts_ask_for_no_output_of_refkv_s(monkeypatch):
-    """`refkv.virtualizarr` presents every accepted ENVI raster from the ENVI convention's image,
+    """`refkv.experimental-virtualizarr` presents every accepted ENVI raster from the ENVI convention's image,
     with refkv's own output made to raise: it is its peer (the plan of d-v-b/refkv#278). That what
     it writes is unchanged, its own tests show."""
     def refuse(*_args: object, **_kwargs: object) -> None:
@@ -390,7 +390,7 @@ def test_the_zarr_hierarchy_is_the_one_refkv_s_own_output_presents():
 
 
 def test_zarr_stores_are_presented_with_no_output_of_refkv_s(monkeypatch):
-    """`refkv.virtualizarr` presents a Zarr v2 store and a Zarr v3 store, listed and zipped, from the
+    """`refkv.experimental-virtualizarr` presents a Zarr v2 store and a Zarr v3 store, listed and zipped, from the
     Zarr convention's hierarchy, with refkv's own output made to raise: it is its peer. That what it
     writes is unchanged, its own tests show."""
     def refuse(*_args: object, **_kwargs: object) -> None:
