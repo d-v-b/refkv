@@ -453,8 +453,6 @@ struct Layout {
     imagej: Option<ImageJ>,
 }
 
-pub(crate) type Fmt = (u64, u64, u64, u64, u64, u64, Option<u64>);
-
 impl Tiff {
     pub fn new(size: u64) -> Self {
         Tiff {
@@ -1473,22 +1471,6 @@ fn aperio_fields(d: &str) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-/// An IFD's JPEG prefix (formats/tiff/spec.md §7.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe marker
-/// for 3 samples, then JPEGTables without its SOI and EOI; whether the IFD has JPEGTables, and
-/// whether they are well formed (the `plane` role). Empty when the compression is not JPEG.
-pub(crate) fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec<u8>, bool, bool) {
-    if !jpeg {
-        return (Vec::new(), false, true);
-    }
-    let tables = match m.get(&347) {
-        Some(Loaded::Bytes(t)) => Some(t.as_slice()),
-        _ => None,
-    };
-    let (prefix, tables_ok) = jpeg_frame(spp, photometric == Some(2), tables);
-    (prefix, tables.is_some(), tables_ok)
-}
-
 /// What a JPEG stream of a TIFF image starts with (formats/tiff/spec.md §7.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe
 /// marker for 3 samples (transform 0 when the image is RGB, else 1), then the JPEGTables
@@ -2293,8 +2275,8 @@ impl Tiff {
             None => return Err(Error::internal("the parse is not done")),
         };
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
-        if let Some(crate::array::Stored { arrays, chains, map, .. }) = described {
-            parsed.ir.describe(arrays, chains, map)?;
+        if let Some(stored) = described {
+            parsed.ir.describe(stored)?;
         }
         Ok(parsed)
     }
@@ -2440,7 +2422,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::tiff::set::TiffSet::new(ir, objects, keys)?))
 }

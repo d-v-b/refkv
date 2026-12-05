@@ -433,7 +433,7 @@ impl crate::layouts::Convention for Convention {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::out::to_text;
+    use crate::infra::json::to_text;
 
     /// An XML variant's integer of its runtype's width, exact (formats/nd2/spec.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).

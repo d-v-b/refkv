@@ -749,8 +749,8 @@ impl Lif {
         // the chunk map's limit, of the file (spec/stored-array.md §6
         // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
         let limit = (1u64 << 22).saturating_add(self.size.saturating_mul(4));
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&ir, key, &self.reached, limit)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&ir, key, &self.reached, limit)?;
+        ir.describe(stored)?;
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
 }
@@ -848,7 +848,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::lif::xlef::Xlef::new(ir, objects, keys)?))
 }

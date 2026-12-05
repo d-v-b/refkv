@@ -9,10 +9,12 @@ import tomllib
 import paths
 
 HEADER = "| codec | whose name | its Python package |"  # and, in most documents, `specified in |`
-# the core's strings of a codec name's form that name no codec: the chunk map's and the manifest's schema metadata keys
-# (spec/stored-array.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#41-the-arrow-schema>)
-# and §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>
-NOT_CODECS = {"refkv.chunk_map", "refkv.manifest"}
+# the core's strings of a codec name's form that name no codec: the chunk map's, the manifest's and the arrays table's
+# schema metadata keys (spec/stored-array.md §4.1
+# <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#41-the-arrow-schema>, §4.3
+# <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest> and §4.4
+# <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>)
+NOT_CODECS = {"refkv.chunk_map", "refkv.manifest", "refkv.arrays"}
 
 
 def documents() -> dict[str, str]:

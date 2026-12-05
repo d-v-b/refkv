@@ -11,10 +11,9 @@ every reference reads bytes of a source refkv opened, within it, and that the ar
 the output. This document is not a convention: nothing it specifies is declared in an output, and
 an output a plugin wrote declares whatever the plugin wrote.
 
+Changes: [changes/layout/](changes/layout/), one file per change.
+
 Added 2026-11-06. The design and its reviews are in d-v-b/refkv#278 (design/proposals/profile-plugins.md).
-Changed 2026-11-20: a plugin is given the parsed inputs, not the built-in output (the **base** of
-this document's first version), which it asks for where it wants it; and what refkv checks of a
-plugin's output is the seal of [§4](#4-sealing-the-output), for any number of inputs.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.

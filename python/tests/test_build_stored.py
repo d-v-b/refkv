@@ -47,9 +47,10 @@ LAYOUTS = {"compact": 0, "contiguous": 1, "chunked": 2, "virtual": 3}
 HARD, SOFT, EXTERNAL = 0, 1, 64
 
 
-def as_stored(parsed: Parsed) -> Written:
+def as_stored(parsed: Parsed, *, declared: bool = True) -> Written:
     """A NumPy file's arrays as the source stores them, each one chunk, from the IR's descriptions
-    and the headers' declarations: what a layout that asks for no output of refkv's can write."""
+    and the headers' declarations, or, where not `declared`, the IR's stored types alone: what a
+    layout that asks for no output of refkv's can write."""
     description = parsed.description
     assert description is not None
     position = {a.element: k for k, a in enumerate(parsed.ir.stored_arrays().arrays)}
@@ -57,10 +58,13 @@ def as_stored(parsed: Parsed) -> Written:
     for entry in description["arrays"]:
         if "deflate" in entry:  # a deflated member: its data lies in what its stream inflates to
             continue
-        declared = npy_array_type(entry["header"])
-        array = stored_array(parsed, position[entry["stored"]], declared["data_type"], endian=declared["endian"],
-                             inner_shape=[declared["trailing"]] if declared["trailing"] else (),
-                             fill_value=declared["fill_value"])
+        if not declared:
+            out |= stored_array(parsed, position[entry["stored"]]).entries(to=entry["path"])
+            continue
+        types = npy_array_type(entry["header"])
+        array = stored_array(parsed, position[entry["stored"]], types["data_type"], endian=types["endian"],
+                             inner_shape=[types["trailing"]] if types["trailing"] else (),
+                             fill_value=types["fill_value"])
         out |= array.entries(to=entry["path"])
     return out
 
@@ -83,11 +87,13 @@ def same_values(got: np.ndarray, want: np.ndarray) -> bool:
     return bool(np.array_equal(got, want.astype(got.dtype), equal_nan=want.dtype.kind in "fc"))
 
 
-def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypatch):
+@pytest.mark.parametrize("declared", [True, False], ids=["declared", "stored_type"])
+def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypatch, declared):
     """Every accepted NumPy fixture's stored arrays, each written as a Zarr array of its one unit
-    with `stored_array` and the header's declared type, read back the values `numpy.load` gives:
-    C and Fortran order, either byte order, fixed-length bytes, scalars, arrays of no elements,
-    and the stored members of archives. refkv's own output is never made."""
+    with `stored_array`, of the header's declared type or of the IR's stored type alone, read back
+    the values `numpy.load` gives: C and Fortran order, either byte order, fixed-length bytes,
+    structures, scalars, arrays of no elements, and the stored members of archives. refkv's own
+    output is never made."""
     async def no_output(_self):
         raise AssertionError("refkv's own output was built")
 
@@ -98,16 +104,20 @@ def test_numpy_files_read_from_their_stored_arrays_as_numpy_reads_them(monkeypat
             assert parsed.profile == "npy"
             description: Any = parsed.description
             presented = [e for e in description["arrays"] if "deflate" not in e]
-            store = refkv.zarr.store(seal(as_stored(parsed), [parsed]))
+            store = refkv.zarr.store(seal(as_stored(parsed, declared=declared), [parsed]))
+            declared_store = refkv.zarr.store(seal(as_stored(parsed), [parsed]))
         for entry in presented:
-            declared = npy_array_type(entry["header"])
+            types = npy_array_type(entry["header"])
             array = zarr.open_array(store, path=entry["path"], mode="r", zarr_format=3)
+            # the stored type's presentation is the header's: data type, byte order, trailing axis, fill
+            want = zarr.open_array(declared_store, path=entry["path"], mode="r", zarr_format=3).metadata
+            assert array.metadata.to_dict() == want.to_dict(), f"{path.name}: {entry['path']}"
             assert same_values(np.asarray(array[...]), expected(path, entry["path"])), f"{path.name}: {entry['path']}"
-            assert array.shape[:len(declared["shape"])] == tuple(declared["shape"]), path.name
+            assert array.shape[:len(types["shape"])] == tuple(types["shape"]), path.name
             codecs = [type(c).__name__ for c in cast("Any", array.metadata).codecs]
-            kinds = {"fortran": declared["fortran_order"] and len(declared["shape"]) > 1,
-                     "big-endian": declared["endian"] == "big", "bytes": declared["trailing"] is not None,
-                     "scalar": declared["shape"] == [], "empty": 0 in declared["shape"],
+            kinds = {"fortran": types["fortran_order"] and len(types["shape"]) > 1,
+                     "big-endian": types["endian"] == "big", "bytes": types["trailing"] is not None,
+                     "scalar": types["shape"] == [], "empty": 0 in types["shape"],
                      "member": path.suffix == ".npz", "transposed": "TransposeCodec" in codecs}
             for kind, holds in kinds.items():
                 seen[kind] = seen.get(kind, 0) + bool(holds)
@@ -132,6 +142,15 @@ def test_a_parsed_numpy_file_describes_what_its_parser_found():
 
 def test_the_empty_chain_has_no_codecs():
     assert zarr_codecs([]) == []
+
+
+def test_zarr_codecs_leave_out_the_value_codecs_a_chain_begins_with():
+    """The Zarr codecs of a chain that begins with a value codec are its other codecs': the chunks decode
+    to the elements the source stores."""
+    scale = Codec("scale_offset", {"intercept": ParamValue(32768),
+                                   "output": ParamValue({"kind": "int", "bits": 16, "signed": False, "order": "big"})})
+    assert zarr_codecs([scale]) == []
+    assert zarr_codecs([scale, Codec("gzip", {})]) == [{"name": "numcodecs.gzip", "configuration": {}}]
 
 
 def test_npy_array_type_refuses_a_descr_the_profile_does_not_present():
@@ -159,6 +178,72 @@ def test_stored_array_refuses_an_array_whose_storage_the_ir_does_not_model():
                     stored_array(parsed, ungridded[0], "uint8")
                 return
     pytest.fail("no fixture has an array with no grid")
+
+
+def test_hdf5_sparse_arrays_read_the_fill_their_source_gives():
+    """Datasets whose unallocated chunks hold a fill value of 2^60 bytes and more, which the HDF5 file
+    holds (a place, not a value): written with `stored_array`'s default, they read as h5py reads them."""
+    path = paths.of("hdf5").fixtures / "hdf5_big_fills.h5"
+    with read(path) as parsed:
+        description: Any = parsed.description
+        out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": {}})})
+        names = {}
+        for k, a in enumerate(parsed.ir.stored_arrays().arrays):
+            name = "/".join(description["objects"][int((a.path or "").split("/")[1])]["segments"])
+            if name in ("int64", "enum_u64"):
+                out |= stored_array(parsed, k).entries(to=name)
+                names[name] = k
+        store = refkv.zarr.store(seal(out, [parsed]))
+    assert set(names) == {"int64", "enum_u64"}
+    with h5py.File(path) as f:
+        for name in names:
+            want = f[name][...]
+            assert int(want[-1]) not in (0, int(want[0]))  # the fill, not a written value or zero
+            assert np.asarray(zarr.open_array(store, path=name, mode="r", zarr_format=3)[...]).tolist() == want.tolist()
+
+
+def test_stored_array_refuses_a_fill_value_of_another_type_without_fill_value():
+    """A compound dataset's fill: the default decodes only a number's or a truth value's."""
+    path = paths.of("hdf5").fixtures / "hdf5_big_fills.h5"
+    with read(path) as parsed:
+        description: Any = parsed.description
+        (k,) = [k for k, a in enumerate(parsed.ir.stored_arrays().arrays)
+                if description["objects"][int((a.path or "").split("/")[1])]["segments"] == ["compound"]]
+        with pytest.raises(ValueError, match=r"a fill value of type .*, which the caller gives as fill_value"):
+            stored_array(parsed, k)
+
+
+def _whole_byte_arrays(parsed: Parsed) -> list[int]:
+    """The positions of the arrays `stored_array` writes, but for their type."""
+    return [k for k, a in enumerate(parsed.ir.stored_arrays().arrays)
+            if a.grid is not None and a.shape is not None and a.item_bits and not a.item_bits % 8
+            and len(a.chains) == 1]
+
+
+def test_stored_array_refuses_an_array_of_no_stored_type_without_a_data_type():
+    """A netCDF3 variable, which the netCDF3 profile gives no stored type yet."""
+    with read(NETCDF3[0]) as parsed:
+        untyped = [k for k in _whole_byte_arrays(parsed) if parsed.ir.stored_arrays().arrays[k].stored_type is None]
+        with pytest.raises(ValueError, match="it has no stored type, so the caller gives its data type"):
+            stored_array(parsed, untyped[0])
+
+
+def test_stored_array_refuses_a_stored_type_the_convention_presents_no_data_type_of():
+    """An HDF5 compound whose members are not packed: refkv's convention presents no Zarr data type of it."""
+    with read(paths.of("hdf5").fixtures / "hdf5_compounds.h5") as parsed:
+        arrays = parsed.ir.stored_arrays().arrays
+        compound = [k for k in _whole_byte_arrays(parsed) if arrays[k].stored_type is not None
+                    and "packed" in _presented_problem(parsed, k)]
+        with pytest.raises(ValueError, match=r"presents no data type of its stored type: the member .* is not packed"):
+            stored_array(parsed, compound[0])
+
+
+def _presented_problem(parsed: Parsed, k: int) -> str:
+    try:
+        parsed.ir.presented_type(k)
+    except ValueError as e:
+        return str(e)
+    return ""
 
 
 def test_stored_array_refuses_elements_that_are_not_whole_bytes():
@@ -918,7 +1003,6 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             built: dict[str, tuple[Array, bytes | None, StoredType | None]] = {}
             for k, a in enumerate(stored.arrays):
                 chain = stored.chains[a.chains[0]] if a.chains else ()
-                seen["sharded"] += any(c.parameters.get("id") == ParamValue("sharding_indexed") for c in chain)
                 seen["no grid"] += a.grid is None
                 seen["no item_bits"] += a.grid is not None and a.item_bits is None
                 if a.grid is None or a.item_bits is None:
@@ -972,6 +1056,9 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             assert got.shape == original.shape, at
             want = np.ascontiguousarray(values.astype(held)).tobytes()
             assert np.ascontiguousarray(got[...]).tobytes() == want, at
+            # a sharded array, its units its inner chunks
+            codecs: Any = original.metadata.to_dict().get("codecs", ())
+            seen["sharded"] += any(c["name"] == "sharding_indexed" for c in codecs)
             if given is not None:
                 assert np.asarray(original.metadata.fill_value).astype(held).tobytes() == given, at
             seen["fill"] += given is not None

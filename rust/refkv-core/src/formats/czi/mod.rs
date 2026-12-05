@@ -1491,8 +1491,8 @@ impl Czi {
         if !self.walked {
             return Ok(());
         }
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&self.reached(ir))?;
-        ir.describe(arrays, chains, map)
+        let stored = stored::described(&self.reached(ir))?;
+        ir.describe(stored)
     }
 
     /// The IR, finished (aliases and gaps) with its subblocks described (`czi/stored.rs`), and the
@@ -1531,7 +1531,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::czi::set::CziSet::new(ir, objects, keys)?))
 }

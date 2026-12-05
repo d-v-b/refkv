@@ -311,6 +311,20 @@ impl PyIr {
     fn stored_arrays(&self) -> String {
         self.ir.stored.document(&self.ir).to_string()
     }
+    /// The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+    /// position `array` as, from its stored type alone (`refkv_core::project::data_type::of`): a
+    /// JSON object of `data_type`, `fill_value` (the type's zero), `endian` (`"little"`, `"big"`
+    /// or null) and `trailing` (the length of a trailing axis of bytes, or null). None where the
+    /// array has no stored type; ValueError where the convention presents none of it, or for a
+    /// position the IR does not describe (OverflowError for one no `u32` holds).
+    fn presented_type(&self, array: u32) -> PyResult<Option<String>> {
+        let arrays = &self.ir.stored.arrays;
+        let a = arrays.get(array as usize).ok_or_else(|| PyValueError::new_err(format!("no stored array {array}: the IR describes {}", arrays.len())))?;
+        let Some(t) = &a.stored_type else { return Ok(None) };
+        let d = refkv_core::project::data_type::of(t).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let endian = d.little.map(|l| if l { "little" } else { "big" });
+        Ok(Some(serde_json::json!({"data_type": d.zarr, "fill_value": d.fill, "endian": endian, "trailing": d.trailing}).to_string()))
+    }
     /// The rows of the chunk map (spec/stored-array.md §4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>) of the
     /// stored array at position `array` among the descriptions, in the map's order, each
@@ -348,6 +362,15 @@ impl PyIr {
     fn manifest(&self) -> PyResult<PyChunkMap> {
         let m = refkv_core::manifest::manifest(&self.ir).map_err(refused)?;
         let batch = refkv_core::manifest::arrow::batch(&m).map_err(|e| Failed::new_err(e.to_string()))?;
+        Ok(PyChunkMap { batch })
+    }
+    /// The arrays table (spec/stored-array.md §4.4
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>): a row
+    /// for each stored array, units or none, an object of the Arrow PyCapsule interface, one record
+    /// batch.
+    fn arrays(&self) -> PyResult<PyChunkMap> {
+        let t = refkv_core::manifest::arrays::arrays(&self.ir).map_err(refused)?;
+        let batch = refkv_core::manifest::arrays::arrow::batch(&t).map_err(|e| Failed::new_err(e.to_string()))?;
         Ok(PyChunkMap { batch })
     }
     fn runs_count(&self) -> usize {
@@ -635,6 +658,11 @@ impl PyRun {
         self.get()?.defer_projection();
         Ok(())
     }
+    /// Asks for the stored arrays described in full, before the run is done (`Run::describe`):
+    /// the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
+    }
     /// Asks for the built-in projection's reads (`Run::begin_projection`).
     fn begin_projection(&mut self) -> PyResult<()> {
         self.get()?.begin_projection().map_err(refused)
@@ -696,7 +724,7 @@ impl PySourceEntries {
     fn entries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let o = py.detach(|| {
             let mut o = refkv_core::out::Out::new("");
-            refkv_core::run::source::write(&mut o, &self.ir, &self.unlisted, &self.profile).map(|_| o)
+            refkv_core::project::source::write(&mut o, &self.ir, &self.unlisted, &self.profile).map(|_| o)
         }).map_err(refused)?;
         out_py(py, &o)
     }
@@ -775,6 +803,11 @@ impl PyStoreRun {
     /// (`StoreRun::found_as`): its size and that key.
     fn found_as(&mut self, size: u64, key: &str) -> PyResult<()> {
         self.get()?.found_as(size, key).map_err(refused)
+    }
+    /// Asks for the stored arrays described in full, before the first poll
+    /// (`StoreRun::describe`): the parser may read what only that description needs.
+    fn describe(&mut self) -> PyResult<()> {
+        self.get()?.describe().map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -880,7 +913,7 @@ pub(crate) fn out_py<'py>(py: Python<'py>, o: &refkv_core::out::Out) -> PyResult
         refs.append((k.as_str(), ps))?;
     }
     let data: Vec<Bound<'py, PyBytes>> = o.data.iter().map(|d| PyBytes::new(py, d)).collect();
-    let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_core::out::to_text(&o.summary));
+    let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_core::infra::json::to_text(&o.summary));
     Ok(t.into_pyobject(py)?.into_any())
 }
 
@@ -988,8 +1021,8 @@ fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: us
 #[pyfunction]
 fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Vec<u64>) -> PyResult<Bound<'py, PyBytes>> {
     let cfg: serde_json::Value = serde_json::from_str(config).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let cfg = refkv_core::formats::fits::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let out = py.detach(|| refkv_core::formats::fits::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let cfg = refkv_core::project::fits::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::project::fits::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &out))
 }
 
@@ -1023,12 +1056,12 @@ fn grib_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Ve
 #[pyfunction]
 fn coding(py: Python<'_>, name: &str, params: &str) -> PyResult<String> {
     // without the GIL: a host rule may take a whole listing
-    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::routines::call(name, &p).map(|v| v.to_string())));
+    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::host::routine(name, &p).map(|v| v.to_string())));
     match r.map_err(|e| PyValueError::new_err(e.to_string()))? {
         Ok(v) => Ok(v),
-        Err(refkv_core::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),
-        Err(refkv_core::routines::Refused::Bad(m)) => Err(PyValueError::new_err(m)),
-        Err(refkv_core::routines::Refused::Rejected(m)) => Err(Rejected::new_err(m)),
+        Err(refkv_core::project::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),
+        Err(refkv_core::project::routines::Refused::Bad(m)) => Err(PyValueError::new_err(m)),
+        Err(refkv_core::project::routines::Refused::Rejected(m)) => Err(Rejected::new_err(m)),
     }
 }
 

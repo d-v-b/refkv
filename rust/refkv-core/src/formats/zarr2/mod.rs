@@ -271,11 +271,11 @@ impl StoreParser for Zarr2 {
         }
         // the stored arrays: every array node whose `.zarray` reads with a shape, presented or
         // not (spec/stored-array.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>)
-        let layouts: Vec<(String, usize, crate::zarr_stored::Layout)> = self.nodes.iter().filter(|(_, a)| **a).filter_map(|(path, _)| {
+        let layouts: Vec<(String, usize, crate::formats::zarr_stored::Layout)> = self.nodes.iter().filter(|(_, a)| **a).filter_map(|(path, _)| {
             let key = join(path, ".zarray");
             let k = *self.index.get(&key)?;
             let d = json::parse(self.got.get(&k)?).ok()?;
-            Some((path.clone(), k, crate::zarr_stored::zarr2(&d.value)?))
+            Some((path.clone(), k, crate::formats::zarr_stored::zarr2(&d.value)?))
         }).collect();
         let Zarr2 { mut ir, objects, keys, ignored, .. } = *self;
         // each document read is a held object: a value per top-level member, the rest gaps (a
@@ -298,7 +298,7 @@ impl StoreParser for Zarr2 {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): each keyed by
 /// its document's object, its one declaration, and its units the objects of its chunk keys that
 /// are not empty, each the whole object, by its key.
-fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(String, usize, crate::zarr_stored::Layout)]) -> Res<()> {
+fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(String, usize, crate::formats::zarr_stored::Layout)]) -> Res<()> {
     let at: HashMap<&str, usize> = layouts.iter().enumerate().map(|(i, (p, _, _))| (p.as_str(), i)).collect();
     let mut units: Vec<Vec<(Vec<u64>, crate::array::Row)>> = vec![Vec::new(); layouts.len()];
     for (key, n) in keys {
@@ -317,15 +317,15 @@ fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(St
             units[i].push((c, crate::array::Row { ranges: Some(vec![(Some(key.clone()), 0, *n)]), ..Default::default() }));
         }
     }
-    let mut d = crate::zarr_stored::Described::default();
+    let mut d = crate::array::Stored::default();
     for ((_, k, layout), units) in layouts.iter().zip(&units) {
         let e = objects[*k];
         layout.describe(e, vec![crate::array::Place::whole(e)], units, &mut d)?;
     }
-    ir.describe(d.arrays, d.chains, d.map)
+    ir.describe(d)
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Zarr2::new(ir, objects, keys)?))
 }

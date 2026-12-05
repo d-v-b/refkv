@@ -8,7 +8,6 @@ import gc
 import importlib
 import io
 import json
-import struct
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -49,6 +48,7 @@ from refkv.build import (
 )
 from refkv.entries import _Counting
 from refkv.errors import Rejected, RequestError, ResolutionError
+from refkv.formats.tiff import write as tiff
 from refkv.ir.output import PAGE_SIZE
 from refkv.pb import Range
 from refkv.pb import parts as reference_parts
@@ -418,37 +418,19 @@ def stack(inputs):
     bo = "<" if order.pop() == "II" else ">"
     pages = [(p, *page) for p in inputs for page in _pages(p)]
 
-    def entries(tags, code, parts, offsets):
-        n = len(parts)
-        return sorted([*tags, (code, 4, n, struct.pack(f"{bo}{n}I", *offsets)),
-                       (OFFSETS[code], 4, n, struct.pack(f"{bo}{n}I", *(m for _, m in parts)))])
+    def ifds(offsets):
+        return [[*tags, tiff.entry(code, 4, offsets[k], bo), tiff.entry(OFFSETS[code], 4, [m for _, m in parts], bo)]
+                for k, (_, tags, code, parts) in enumerate(pages)]
 
-    ifd_at, at = [], 8
-    for _, tags, code, parts in pages:
-        ifd_at.append(at)
-        es = entries(tags, code, parts, [0] * len(parts))
-        at += 2 + 12 * len(es) + 4 + sum(len(v) + len(v) % 2 for *_, v in es if len(v) > 4)
-    head = bytearray((b"II*\0" if bo == "<" else b"MM\0*") + struct.pack(bo + "I", ifd_at[0]))
-    strips, cursor = [], at
-    for k, (p, tags, code, parts) in enumerate(pages):
-        offsets = []
+    cursor = len(tiff.head(ifds([[0] * len(parts) for *_, parts in pages]), bo))
+    strips, offsets = [], []
+    for p, _, _, parts in pages:
+        offsets.append([])
         for offset, length in parts:
-            offsets.append(cursor)
+            offsets[-1].append(cursor)
             cursor += length
             strips.append(Ref(p, 0, offset, length))
-        es = entries(tags, code, parts, offsets)
-        values_at = ifd_at[k] + 2 + 12 * len(es) + 4
-        ifd, values = bytearray(struct.pack(bo + "H", len(es))), bytearray()
-        for c, t, n, v in es:
-            if len(v) <= 4:
-                field = v.ljust(4, b"\0")
-            else:
-                field = struct.pack(bo + "I", values_at + len(values))
-                values += v + b"\0" * (len(v) % 2)
-            ifd += struct.pack(bo + "HHI", c, t, n) + field
-        ifd += struct.pack(bo + "I", ifd_at[k + 1] if k + 1 < len(pages) else 0)
-        head += ifd + values
-    return concat(Data(bytes(head)), *strips, merge=True)
+    return concat(Data(tiff.head(ifds(offsets), bo)), *strips, merge=True)
 
 
 @pytest.mark.parametrize("byteorder", ["<", ">"])

@@ -1,4 +1,4 @@
-"""How the layout `refkv.virtualizarr` presents a FITS file, as VirtualiZarr 2.8.0's `FITSParser` does
+"""How the layout `refkv.experimental-virtualizarr` presents a FITS file, as VirtualiZarr 2.8.0's `FITSParser` does
 (`virtualizarr/parsers/fits.py`).
 
 **FITS** (`FITSParser`): each HDU with data is an array at the root named by `EXTNAME` (else

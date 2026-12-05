@@ -79,8 +79,8 @@ fn jpegxr_pixels(t: &Tiff, k: usize, f: &Ifd) -> Option<(u64, u64)> {
         (t.first(f, 273)?, t.first(f, 279)?, (w, t.first(f, 278).unwrap_or(u32::MAX as u64).min(h)))
     };
     let (guid, width, height) = stream(t, at, length).ok()??;
-    let (data_type, samples) = super::pixel_format(&guid)?;
-    ((width, height) == unit).then_some((samples, if data_type == "uint16" { 16 } else { 8 }))
+    let (bits, samples) = super::pixel_format(&guid)?;
+    ((width, height) == unit).then_some((samples, bits))
 }
 
 /// The samples of IFD `k`'s JPEG XR image and their bits, as its first stream's pixel format gives
@@ -130,5 +130,5 @@ pub(super) fn intervals_of_image(t: &Tiff, k: usize, im: &Image) -> Option<(Chai
         }
         Row { coords, element: Some(e), range: Some((s, end - s)), ..Row::default() }
     });
-    Some((chain, (Grid { axes, edge: Edge::Full, sparse: None }, units.collect())))
+    Some((chain, (Grid::dense(axes, Edge::Full), units.collect())))
 }

@@ -8,8 +8,8 @@
 
 use crate::error::{Error, Res};
 use crate::formats::mrc::description::Description;
+use crate::formats::Format;
 use crate::layouts::{Input, Options, Origin};
-use crate::run::Format;
 use crate::out::{declared_group, gzip_array, Chunking, Out};
 use crate::project::mrc::{image, index, Image};
 use serde_json::{json, Map, Value as J};
@@ -62,8 +62,8 @@ impl crate::layouts::Beside for Layout {
         // the data variable, after the image's array
         let group = declared_group(Map::new(), "mrc-dataset", Some(options.url), Some(J::Object(own)));
         let mut documents = vec![
-            (format!("{DATASET}/zarr.json"), crate::out::to_text(&group).into_bytes()),
-            (format!("{DATASET}/data/zarr.json"), crate::out::to_text(&data).into_bytes()),
+            (format!("{DATASET}/zarr.json"), crate::infra::json::to_text(&group).into_bytes()),
+            (format!("{DATASET}/data/zarr.json"), crate::infra::json::to_text(&data).into_bytes()),
         ];
         // each of its chunks: the same reference, or the same copied bytes, as the image's
         let chunk = |k: &str| k.strip_prefix("0/c/").map(|c| format!("{DATASET}/data/c/{c}"));

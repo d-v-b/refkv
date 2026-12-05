@@ -18,11 +18,9 @@ pub mod out;
 pub mod parse;
 pub mod parsed;
 pub mod project;
-pub mod routines;
 pub mod rules;
 pub mod run;
 pub mod stored_type;
-pub mod zarr_stored;
 
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;

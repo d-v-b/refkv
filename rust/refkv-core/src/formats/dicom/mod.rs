@@ -1181,7 +1181,7 @@ impl Dicom {
             }
             facts.elements.palette_tables = Some(d.palette.clone().unwrap_or_default());
             facts.elements.nested = Some(d.nested.iter().map(|&(element, count)| Nested { element, count }).collect());
-            ir.describe(d.arrays, d.chains, d.map)?;
+            ir.describe(d.stored)?;
         }
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }

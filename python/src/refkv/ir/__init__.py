@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import json
+from typing import Any
 
 from refkv import _core
 from refkv.errors import Rejected
@@ -135,6 +137,16 @@ class Ir:
         document, which spec/stored-array.json is the schema of: what `stored_arrays` reads."""
         return self._core.stored_arrays()
 
+    def presented_type(self, array: int) -> dict[str, Any] | None:
+        """The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+        position `array` of `stored_arrays().arrays` as, from its stored type alone: `data_type`,
+        `fill_value` (the type's zero), `endian` (`"little"`, `"big"` or None, as the `bytes` codec
+        takes it) and `trailing` (the length of a trailing axis of bytes the type is presented
+        with, or None). None where the array has no stored type; ValueError where the convention
+        presents none of it (a structure with a member of bytes, say)."""
+        presented = self._core.presented_type(array)
+        return None if presented is None else json.loads(presented)
+
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of
         `stored_arrays().arrays`, in the chunk map's order: its rows, without an Arrow reader."""
@@ -157,6 +169,20 @@ class Ir:
         reference payload holds."""
         try:
             return self._core.manifest()
+        except _core.Rejected as e:
+            raise Rejected(str(e)) from None
+
+    def arrays(self) -> _core.ChunkMap:
+        """The arrays table (spec/stored-array.md §4.4
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>): the
+        manifest's companion, a row for each stored array, units or none, with its shape, its axes in
+        the source's order, its grid, its fill value resolved (a value, or a place as a range of an
+        object), its element size, its stored type, and the key of its object and its name in the
+        source's terms beside its path; it joins to the manifest on (`path`, `array_index`). An
+        object of the Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB
+        read. `Rejected` (refkv.errors) past its budget."""
+        try:
+            return self._core.arrays()
         except _core.Rejected as e:
             raise Rejected(str(e)) from None
 

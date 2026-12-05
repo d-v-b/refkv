@@ -796,8 +796,8 @@ impl Nrrd {
             skip: line_of("byte skip").filter(|_| f.encoding == "gzip" && f.byte_skip > 0),
             data,
         };
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         self.ir = Some(ir);
         let finite = |v: &[f64]| v.iter().map(|x| Some(*x).filter(|x| x.is_finite())).collect::<Vec<_>>();
         let texts = |v: &[Vec<u8>]| v.iter().map(|u| shown(u)).collect::<Vec<_>>();
@@ -984,7 +984,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Nrrd::new(ir, objects, keys)?))
 }

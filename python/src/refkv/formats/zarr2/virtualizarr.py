@@ -1,4 +1,4 @@
-"""How the layout `refkv.virtualizarr` presents a Zarr v2 store, as VirtualiZarr 2.8.0's `ZarrParser`
+"""How the layout `refkv.experimental-virtualizarr` presents a Zarr v2 store, as VirtualiZarr 2.8.0's `ZarrParser`
 does (`virtualizarr/parsers/zarr/`).
 
 **Zarr v2** (`ZarrParser`): the nodes refkv's own output presents, each with its `.zattrs` as

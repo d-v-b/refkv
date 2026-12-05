@@ -5,7 +5,7 @@
 - refkv does not import obstore, which the base install does not have: the
   application's stores come in through `registry=`.
 - Only the zarr adapter (`refkv.zarr`, its data types and codecs) and the VirtualiZarr conversions
-  (`refkv.convert`, `refkv.shards`, `refkv.virtualizarr`) import zarr, which the base install does not
+  (`refkv.convert`, `refkv.shards`, `refkv.experimental_virtualizarr`) import zarr, which the base install does not
   have: the other modules neither import it nor import the adapter.
 - `import refkv` imports none of the ZIP binding's code but the names it reserves
   (`refkv.vzip.names`): its reader and writer are imported when a store is opened or
@@ -27,7 +27,7 @@ SRC = paths.PACKAGE
 
 ZARR_MODULES = ({p.relative_to(SRC).as_posix() for p in (SRC / "zarr").rglob("*.py")}
                 | {path.relative_to(SRC).as_posix() for _, path, _ in profiles.definitions("zarr.codecs")}
-                | {"convert.py", "shards.py", "virtualizarr.py"})
+                | {"convert.py", "shards.py", "experimental_virtualizarr.py"})
 """The modules that may import zarr, relative to the package: the adapter, `refkv.zarr` and its
 submodules (its data types among them), whose import imports it; each module that registers a
 codec, wherever it is, as tools/profiles.py finds them for their entry points; and the

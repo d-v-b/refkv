@@ -427,6 +427,7 @@ impl Vsi {
                     ("bytes", num(t.size as f64)),
                     ("size", num(file.size as f64)),
                     ("inside", flag(inside)),
+                    ("level", num(level_coord.map_or(0, |c| t.coords[c]) as f64)),
                     ("duplicate", flag(dup)),
                     ("raw", num(raw as f64)),
                 ]),
@@ -483,8 +484,8 @@ impl Vsi {
         crate::ir::check::finish(&mut ir)?;
         // the arrays, described on the finished IR (`stored.rs`): the parser folds no run, and
         // names each unit by the element it made of it
-        let crate::array::Stored { arrays, chains, map, .. } = self.described(&ir, header, &made, &tiles_of)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = self.described(&ir, header, &made, &tiles_of)?;
+        ir.describe(stored)?;
         // the description of the slide (`describe`); the run's counts are apart
         // (`StoreParser::counts`)
         let description = self.description(header, &made, &tiles_of);
@@ -649,7 +650,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Vsi::new(ir, objects, keys)?))
 }

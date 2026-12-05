@@ -424,8 +424,8 @@ impl Envi {
             skip: line_of("header offset").and_then(|(l, w)| w.map(|w| (l, w))).filter(|_| f.gzip && f.offset > 0),
             data,
         };
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         self.ir = Some(ir);
         let file = |k: usize| File { key: self.keys[k].0.clone(), size: self.keys[k].1 };
         Ok(Description {
@@ -567,7 +567,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Envi::new(ir, objects, keys)?))
 }

@@ -20,7 +20,6 @@ use crate::error::Error;
 pub mod codec;
 pub mod description;
 pub mod meta;
-pub mod names;
 pub mod sections;
 mod stored;
 
@@ -465,8 +464,8 @@ impl Grib {
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
         // the bitmaps and the fields, described from the finished IR (`stored.rs`)
-        let crate::array::Stored { arrays, chains, map, .. } = stored::described(&reached)?;
-        ir.describe(arrays, chains, map)?;
+        let stored = stored::described(&reached)?;
+        ir.describe(stored)?;
         self.ir = Some(ir);
         let messages = self.messages.values().map(|m| (m.start, m.length)).collect();
         // each grid once: a reduced grid's list of rows may be long, and so may the list of fields
@@ -692,7 +691,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Grib::new(ir, objects, keys)?))
 }

@@ -13,7 +13,7 @@ import xarray as xr
 from obspec_utils.registry import ObjectStoreRegistry
 from obstore.store import LocalStore
 
-from refkv.virtualizarr import RefkvParser
+from refkv.experimental_virtualizarr import RefkvParser
 
 path = Path("temperature.nc").resolve()
 expected = xr.Dataset(

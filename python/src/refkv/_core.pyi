@@ -53,12 +53,12 @@ def coding(name: str, params: str) -> str:
 
 @final
 class ChunkMap:
-    """An IR's chunk map or manifest as one Arrow record batch, for the Arrow PyCapsule interface:
+    """An IR's chunk map, manifest or arrays table as one Arrow record batch, for the Arrow PyCapsule interface:
     pyarrow, polars or nanoarrow read it without a copy. A requested schema is ignored.
 
-    Only `Ir.chunk_map()` and `Ir.manifest()` make one: the class has no constructor (calling it raises TypeError),
-    and an instance can be neither pickled nor copied; read it into pyarrow, polars or nanoarrow
-    to keep it. Its length is its rows', so a map of no rows is falsy."""
+    Only `Ir.chunk_map()`, `Ir.manifest()` and `Ir.arrays()` make one: the class has no constructor
+    (calling it raises TypeError), and an instance can be neither pickled nor copied; read it into
+    pyarrow, polars or nanoarrow to keep it. Its length is its rows', so a map of no rows is falsy."""
 
     def __len__(self) -> int:
         """Its rows."""
@@ -133,6 +133,11 @@ class Ir:
         an object described in place at virtual offsets; empty for a file IR."""
     def digest(self) -> int:
         """A digest of every row (for comparing builds)."""
+    def presented_type(self, array: int) -> str | None:
+        """The Zarr v3 data type that refkv's convention presents the elements of the stored array at
+        position `array` as, from its stored type alone: a JSON object of `data_type`, `fill_value`,
+        `endian` and `trailing`. None where the array has no stored type; ValueError where the
+        convention presents none of it."""
     def stored_arrays(self) -> str:
         """The arrays the source stores (spec/stored-array.md §2.5
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
@@ -151,6 +156,11 @@ class Ir:
         """The manifest (spec/stored-array.md §4.3
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
         map resolved into the sources' terms, an object of the Arrow PyCapsule interface, one record
+        batch."""
+    def arrays(self) -> ChunkMap:
+        """The arrays table (spec/stored-array.md §4.4
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#44-the-arrays-table>): a row
+        for each stored array, units or none, an object of the Arrow PyCapsule interface, one record
         batch."""
     def runs_count(self) -> int: ...
     def budget(self) -> dict[str, tuple[int, int]]: ...
@@ -246,6 +256,9 @@ class Run:
         sharded array's ranges are not joined across inner chunks (spec/zarrify.md §2.1
         <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>)."""
     def finish(self) -> tuple[Ir, str, str]: ...
+    def describe(self) -> None:
+        """Asks for the stored arrays described in full, before the run is done (`Run::describe`):
+        the parser may read what only that description needs."""
     def defer_projection(self) -> None:
         """Leaves the built-in projection's reads out of the run, before its first poll:
         `poll()` gives None once the IR is whole, `ir()` gives it, and a host that wants the
@@ -311,6 +324,9 @@ class StoreRun:
     def found_as(self, size: int, key: str) -> None:
         """The answer to the next probe of the batch, found at another key by listing
         (`StoreRun::found_as`): its size and that key."""
+    def describe(self) -> None:
+        """Asks for the stored arrays described in full, before the first poll
+        (`StoreRun::describe`): the parser may read what only that description needs."""
     def ignore(self, keys: Sequence[str], folders: Sequence[str] = ...) -> None:
         """The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
         relative keys the store reader ignored and recorded (`Store.ignored`), which the

@@ -70,7 +70,7 @@ def unreferenced(out) -> list[str]:
 
 
 # The prefix of the entries that hold a store's objects no other entry references whole
-# (rust/refkv-core/src/run/source.rs), and the names of a Zarr node's documents, which a last
+# (rust/refkv-core/src/project/source.rs), and the names of a Zarr node's documents, which a last
 # segment there is escaped from (formats/zarr2/spec.md §5
 # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
 OBJECTS = "refkv_source/objects/"

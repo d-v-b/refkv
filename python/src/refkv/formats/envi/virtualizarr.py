@@ -1,4 +1,4 @@
-"""How the layout `refkv.virtualizarr` presents an ENVI raster, as VirtualiZarr 2.8.0's `ENVIParser`
+"""How the layout `refkv.experimental-virtualizarr` presents an ENVI raster, as VirtualiZarr 2.8.0's `ENVIParser`
 does (`virtualizarr/parsers/envi.py`).
 
 **ENVI** (`ENVIParser`): one array, named by the data file's name without its extension, in the

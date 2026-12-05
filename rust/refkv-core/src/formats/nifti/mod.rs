@@ -394,8 +394,8 @@ impl Nifti {
             *found = extensions(&ir, 0);
         }
         if let Some(voxels) = &self.stored {
-            let crate::array::Stored { arrays, chains, map, .. } = stored::described(voxels)?;
-            ir.describe(arrays, chains, map)?;
+            let stored = stored::described(voxels)?;
+            ir.describe(stored)?;
         }
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
@@ -499,7 +499,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::nifti::pair::NiftiPair::new(ir, objects, keys)?))
 }

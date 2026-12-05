@@ -4,7 +4,7 @@ plugin that builds an array the base does not present, from the IR: what the for
 routines share. Each format's own are its routines (`refkv.formats.<m>.routines`, which
 `refkv.routines` and `refkv.build` export too): `tiff_codecs`, `czi_codecs`, `npy_array_type`, ...
 Each routine is a binding of the function the built-in profiles themselves call
-(rust/refkv-core/src/routines.rs), so a plugin and refkv cannot disagree; each returns Zarr v3 JSON
+(rust/refkv-core/src/project/routines.rs), so a plugin and refkv cannot disagree; each returns Zarr v3 JSON
 values (codecs as `dict`s, a data type as a `str`), and raises `NoCodec` for parameters the format's
 section rejects.
 

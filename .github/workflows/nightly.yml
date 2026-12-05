@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       # restored and saved in two steps: actions/cache saves only after a job that passed, and a
       # night that fails must still keep the blocks it fetched, or the next one fetches them again
       - id: restore
@@ -100,7 +100,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just js::wasm
       # restored and saved in two steps: actions/cache saves only after a job that passed, and a
       # night that fails must still keep the blocks it fetched, or the next one fetches them again
@@ -150,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just js::wasm
       # A new seed each night (the run number), printed so that a failure can be rerun. Every
       # profile's fixtures get mutants (tools/mutate.py), about 2,550 inputs a copy, which the runner
@@ -181,7 +181,7 @@ jobs:
           rust-cache: |
             rust
             conformance/impls/rust
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just conformance
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -203,7 +203,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just conformance-phkv
       - if: failure()
         uses: actions/upload-artifact@v4

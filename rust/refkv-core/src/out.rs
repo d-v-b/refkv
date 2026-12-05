@@ -15,6 +15,7 @@
 //! conformance/zarrify/reference/refkv_reference/_legacy_common.py.
 
 use crate::error::Error;
+use crate::infra::json::to_text;
 
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
@@ -50,20 +51,30 @@ pub struct Chunking {
     pub copy_threshold: usize,
     /// The frames of an MP3 chunk (formats/mp3/spec.md §4.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>) and the most
-    /// of an MP4 or H5J chunk (`project::mp4::plan`): `mp3::DEFAULT_CHUNK_FRAMES`, at least 1.
+    /// of an MP4 or H5J chunk (`project::mp4::plan`): `DEFAULT_CHUNK_FRAMES`, at least 1.
     pub chunk_frames: usize,
     /// The frames of a FLAC shard (formats/flac/spec.md §4.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>):
-    /// `flac::DEFAULT_SHARD_FRAMES`, at least 1.
+    /// `DEFAULT_SHARD_FRAMES`, at least 1.
     pub shard_frames: usize,
 }
+
+/// The frames of a chunk (formats/mp3/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>): the default of
+/// `Chunking::chunk_frames`, which refkv's plan of a file reads (`project::mp3::plan`).
+pub const DEFAULT_CHUNK_FRAMES: usize = 256;
+
+/// The frames of a shard (formats/flac/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the default of
+/// `Chunking::shard_frames`, which refkv's plan of a file reads (`project::flac::plan`).
+pub const DEFAULT_SHARD_FRAMES: usize = 512;
 
 impl Default for Chunking {
     fn default() -> Self {
         Chunking {
             copy_threshold: MAX_PAYLOAD,
-            chunk_frames: crate::formats::mp3::DEFAULT_CHUNK_FRAMES,
-            shard_frames: crate::formats::flac::DEFAULT_SHARD_FRAMES,
+            chunk_frames: DEFAULT_CHUNK_FRAMES,
+            shard_frames: DEFAULT_SHARD_FRAMES,
         }
     }
 }
@@ -81,6 +92,18 @@ impl Chunking {
 }
 
 pub const SOURCE_NODE: &str = "refkv_source";
+
+/// Whether the bytes entry `key` of an output whose lazy prefixes are `lazy` is late: read when the
+/// archive opens (a pinned entry, spec/bindings/vzip.md §14.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#142-recommended-layout-informative>),
+/// and written uncompressed. Those are the hierarchy's metadata documents: a key that is `zarr.json`
+/// or ends in `/zarr.json`, the key of a node's metadata in Zarr v3
+/// (<https://zarr-specs.readthedocs.io/en/latest/v3/core/index.html#metadata-keys>), and not under a
+/// lazy prefix (the source metadata node's, and those of nodes a profile has one of per tile, which
+/// are read only when asked for, like chunks).
+pub fn late(key: &str, lazy: &[String]) -> bool {
+    (key == "zarr.json" || key.ends_with("/zarr.json")) && !lazy.iter().any(|p| key.starts_with(p.as_str()))
+}
 
 #[derive(Default)]
 pub struct Out {
@@ -132,12 +155,6 @@ where
     *at = out.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
     *items = out;
     Ok(())
-}
-
-/// JSON text as the hosts write documents: compact, UTF-8 (no \u escapes but
-/// for control characters), members in insertion order.
-pub fn to_text(v: &J) -> String {
-    serde_json::to_string(v).unwrap()
 }
 
 impl Out {
@@ -929,6 +946,20 @@ pub fn grid_chunks(offset: u64, shape: &[u64], item: u64, limit: u64, max_payloa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lazy() -> Vec<String> {
+        vec!["refkv_source/".into()]
+    }
+
+    #[test]
+    fn late_documents() {
+        assert!(late("zarr.json", &lazy()));
+        assert!(late("a/b/zarr.json", &lazy()));
+        assert!(!late("foozarr.json", &lazy()));
+        assert!(!late("a/foozarr.json", &lazy()));
+        assert!(!late("refkv_source/zarr.json", &lazy()));
+        assert!(!late("a/zarr.json/c", &lazy()));
+    }
 
     /// A convention's URLs at a version from 1 name the format's files where tools/paths.json's
     /// templates put them (its `schema` and `spec`), at the version's tag, as tools/profiles.py's

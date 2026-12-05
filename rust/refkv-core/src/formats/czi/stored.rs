@@ -124,7 +124,7 @@ pub(super) fn described(subblocks: &[Reached]) -> Res<Stored> {
         if let (Some(shape), Some((encoding, unit))) = (shape, s.data) {
             // one unit, the whole subblock
             let c = stored.chain(chain(encoding));
-            a.grid = Some(Grid { axes: shape.iter().map(|&n| AxisUnits::Each(n)).collect(), edge: Edge::Short, sparse: None });
+            a.grid = Some(Grid::dense(shape.iter().map(|&n| AxisUnits::Each(n)).collect(), Edge::Short));
             a.chains = vec![c];
             let coords = vec![0; shape.len()];
             let row = match unit {
