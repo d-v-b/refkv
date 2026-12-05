@@ -19,7 +19,7 @@ use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
 use crate::infra::number::int_json;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans::{self, Asked};
 use crate::infra::text::text_json;
 use description::{Block as BlockOf, BlockType, Description, Elements, SeekTable};
@@ -382,7 +382,7 @@ pub struct Flac {
     fed: Fed,
     asked: Asked,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     /// the ID3v2 tags' end, the fLaC marker's offset
     a: u64,
     /// where the frames end: the file's end, or the ID3v1 tag's start
@@ -421,7 +421,7 @@ impl Flac {
     pub fn new(size: u64) -> Self {
         Flac {
             size, phase: Phase::Start, fed: Fed::new(Overlap::MergeNew), asked: Asked::default(), ir: Ir::new(size),
-            rules: rules::of("flac"), a: 0, e: size, id3v2: Vec::new(), id3v1: None, m: 0, blocks: Vec::new(), info: None,
+            rules: rules::defaults("flac"), a: 0, e: size, id3v2: Vec::new(), id3v1: None, m: 0, blocks: Vec::new(), info: None,
             info_value: 0, seek_table: None, vorbis_comment: None, cuesheets: Vec::new(), pictures: Vec::new(), applications: Vec::new(), f0: 0, scan: None,
             frames: Vec::new(), variable: None, before: 0, units: Vec::new(), window: WINDOW, facts: None,
         }
@@ -839,6 +839,7 @@ impl Flac {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("flac", limits);
         Ok(())
     }
 }

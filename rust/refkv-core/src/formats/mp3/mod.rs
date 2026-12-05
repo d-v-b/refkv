@@ -16,7 +16,7 @@ use crate::expr::V;
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans;
 use serde_json::{json, Value as J};
 
@@ -237,13 +237,13 @@ pub struct Mp3 {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     facts: Option<Description>,
 }
 
 impl Mp3 {
     pub fn new(size: u64) -> Self {
-        Mp3 { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mp3"), facts: None }
+        Mp3 { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::defaults("mp3"), facts: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -441,6 +441,7 @@ impl Mp3 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("mp3", limits);
         Ok(())
     }
 }
