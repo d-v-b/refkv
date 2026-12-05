@@ -36,11 +36,11 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar, TypedDict
 from urllib.parse import urlsplit
 
-from refkv._core import Chunking
+from refkv._core import LIMITS, Chunking
 from refkv._narrow import string
 from refkv.host import WORKERS
 from refkv.host.beside import Scope
-from refkv.host.planner import url_scheme
+from refkv.host.planner import limits_arg, url_scheme
 from refkv.policy import Policy
 from refkv.profiles import REGISTRY
 from refkv.reader import Registry
@@ -94,6 +94,15 @@ class Options:
     limits: Mapping[str, int] | None = field(default=None, compare=False)
     max_bytes: int = MAX_BYTES
     described: bool = False
+
+    def __post_init__(self) -> None:
+        """`limits` checked before anything is read: ValueError for a name refkv has not, or a
+        value that is not a whole number below 2^64."""
+        given = limits_arg(self.limits) or {}
+        if unknown := sorted(set(given) - set(LIMITS)):
+            raise ValueError(f"no limit \"{unknown[0]}\": refkv's limits are {', '.join(LIMITS)}")
+        if bad := sorted(k for k, v in given.items() if not 0 <= v < 1 << 64):
+            raise ValueError(f"limits: {', '.join(bad)} not a whole number below 2^64")
 
 
 class ZarrifyOptions(TypedDict, total=False):

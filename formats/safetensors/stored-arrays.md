@@ -38,7 +38,7 @@ in the description's `tensors`.
 - **The grid** is dense: safetensors has no fill value.
 - **No grid** for no tensor of a checked header: the checks leave no tensor whose storage the IR
   does not model, and the chunk map's limit has room for the row of any tensor that holds a byte.
-  A header passes the descriptions' limit
+  At its default, a header passes the descriptions' limit
   ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)) only where its tensors' shapes
   have more than 2^23 axes in all, each a description's entry and two bytes of the header: the
   file is then refused, naming the limit `descriptions`.

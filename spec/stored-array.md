@@ -738,8 +738,8 @@ The descriptions' limit is `2^22 + floor(Z / 4)` entries for a source of `Z` byt
 map's `2^22 + 4 × Z`. A store's are `2^22 + floor(Z / 4) + 4 × o` and `2^22 + 4 × Z + 4 × o`, for
 its `o` objects of `Z` bytes in all: a file's of `Z` bytes, and 4 more for each object, as the limit
 of its records is ([design/IR.md §4](../design/IR.md#4-store-irs), **Limits**). The floor is of the total,
-not of each object's size. A store's limits grow as it lists its objects, and not when a file is
-grafted. Every unit in space 0 has at
+not of each object's size. A store's limits grow as it lists its objects, but those a caller set
+([zarrify.md §1.10](zarrify.md#110-limits)), and not when a file is grafted. Every unit in space 0 has at
 least one byte of its own (an HDF5 chunk of an implicit index may be a single byte), or an index
 entry of several, so where no two units share bytes or index entries, a map fits where each row's
 rank, plus the unit-parameter values it sets, is at most 3 for a unit held by an element of space 0

@@ -9,6 +9,8 @@ report it (spec §6.5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#65
 A zarrify call's are `Rejected`, the input is not accepted, `Failed`, the Rust core failed on
 an input it accepted, and `NoIrError`, an input `refkv.build.read` has no IR of."""
 
+import functools
+
 from refkv._core import Failed
 
 __all__ = ["ArchiveError", "BodyError", "BudgetExceeded", "EntryError", "Failed", "NoIrError", "PayloadError",
@@ -86,6 +88,11 @@ class BudgetExceeded(Rejected):
     def __init__(self, *args: object, limit: str, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args, format=format)
         self.limit = limit
+
+    def __reduce__(self) -> tuple[object, ...]:
+        """Pickled with its keywords, which `BaseException`'s own pickling (`cls(*args)`) leaves out:
+        a worker's error reaches its caller with its `limit`."""
+        return (functools.partial(BudgetExceeded, limit=self.limit, format=self.format), self.args, self.__dict__)
 
 
 def rejection(e: BaseException, format: str | None = None) -> Rejected:  # noqa: A002 (Rejected's keyword)

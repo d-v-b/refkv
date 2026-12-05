@@ -383,7 +383,6 @@ impl Extension for ReadChannels {
         if self.channels.is_none() {
             match Channels::new(file, &self.limits) {
                 Ok(c) => self.channels = Some(c),
-                Err(m @ Error::Budget(..)) => return Err(Fail::Bad(m)),
                 Err(m) => return Ok(Some(m)),
             }
         }

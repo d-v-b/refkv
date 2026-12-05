@@ -4,6 +4,7 @@ what refkv reads of a source, so a source read with its limits raised is describ
 no limit in the way. The stored arrays' JSON form has no mark of a source left undescribed."""
 
 import json
+import pickle
 
 import paths
 import pytest
@@ -11,6 +12,7 @@ import pytest
 from refkv import _core
 from refkv.build import read
 from refkv.errors import BudgetExceeded, Rejected
+from refkv.zarrify import NpySource, Zarr3Store, zarrify, zarrify_store
 from refkv.zarrify.__main__ import main
 
 # an input of each shape of describing: a file, a store whose files are grafted, a file whose parser
@@ -55,6 +57,33 @@ def test_the_stored_arrays_have_no_undescribed_mark(key):
 def test_a_limit_of_no_name_refkv_has_is_refused():
     with pytest.raises(ValueError, match="no limit"):
         stored(INPUTS[0], limits={"chunk_map": 10})
+
+
+def test_zarrify_takes_limits_for_a_named_input_and_a_store():
+    """`limits` beside a source or store instance, and on `zarrify_store`, are the run's: at 1 the
+    input is refused naming the limit, raised it is zarrified."""
+    npy, store = str(paths.fixture(INPUTS[0])), str(paths.fixture(INPUTS[1]))
+    url = "https://example.test/z/"
+    calls = [lambda limits: zarrify(NpySource(npy), limits=limits),
+             lambda limits: zarrify(Zarr3Store(store, url=url), limits=limits),
+             lambda limits: zarrify_store(store, url, limits=limits)]
+    for call in calls:
+        with pytest.raises(BudgetExceeded) as e:
+            call({"rows": 1})
+        assert e.value.limit == "rows"
+        assert call({"rows": 2**62}).info
+
+
+def test_budget_exceeded_pickles_with_its_limit():
+    """A worker's error reaches its caller whole (`BaseException` pickles its arguments alone)."""
+    sent = BudgetExceeded("budget: more than 1 chunk map entries", limit="rows", format="npy")
+    e = pickle.loads(pickle.dumps(sent))  # noqa: S301 (a value the test made)
+    assert (type(e), str(e), e.limit, e.format) == (BudgetExceeded, str(sent), "rows", "npy")
+
+
+def test_a_limit_that_is_no_integer_is_refused():
+    with pytest.raises(ValueError, match="rows not a whole number"):
+        stored(INPUTS[0], limits={"rows": True})
 
 
 def test_a_negative_limit_is_refused():

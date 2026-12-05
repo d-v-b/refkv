@@ -943,7 +943,9 @@ changes the output of an input within it: refkv describes an input in full or re
 leaves out an array, a row or an object to stay within a limit, so an input read with a limit raised
 past what it needs has the output it has with no limit in the way. Raising a limit lets refkv use the
 memory and time it bounds; a host that reads untrusted inputs keeps the defaults. Other limits
-(a format's own, a store's objects, a run's requests and bytes) are not set this way yet.
+(a format's own, a store's objects, a run's requests and bytes, and the bytes of the manifest and
+the arrays table a host may ask an IR for, [stored-array.md §4](stored-array.md#4-the-chunk-map))
+are not set this way yet: passing one is a rejection that names no limit.
 
 ## 2. The Zarr layout
 

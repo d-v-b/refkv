@@ -50,7 +50,7 @@ from urllib.parse import urljoin, urlparse
 from refkv import _core, _sync
 from refkv._narrow import integer
 from refkv._rules import DEFAULTS
-from refkv.errors import ResolutionError, rejection
+from refkv.errors import Rejected, ResolutionError, rejection  # noqa: F401 (Rejected: callers name planner.Rejected)
 from refkv.policy import Policy
 from refkv.reader import _POOL, Check, Resolver, _check_http_url, _connect, _proxy
 from refkv.reader import _send as reader_send
@@ -470,6 +470,18 @@ def concurrency(transport: Transport, connections: int | None = None) -> int:
     return int(env) if env else CONNECTIONS
 
 
+def limits_arg(limits: Mapping[str, int] | None) -> dict[str, int] | None:
+    """`limits` as the core's runs take them, a dict (any mapping is one); ValueError for a value
+    that is not an integer (a bool is not one). The core refuses a name it has not and a value out
+    of range (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)."""
+    if limits is None:
+        return None
+    given = dict(limits)
+    if bad := sorted(str(k) for k, v in given.items() if isinstance(v, bool) or not isinstance(v, int)):
+        raise ValueError(f"limits: {', '.join(bad)} not a whole number")
+    return given
+
+
 def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: float | None = None,
             chunking: _core.Chunking | None = None, limits: Mapping[str, int] | None = None) -> _core.Run:
     """A Rust run of format `fmt` over the transport, seeded with the bytes that opened
@@ -483,7 +495,8 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
         byte_cost = float(env_cost) * 1e-6
     whole = os.environ.get("REFKV_WHOLE_BELOW")  # for experiments: the size read whole (bytes)
     run = _core.Run(fmt, transport.size, transport.remote, concurrency(transport, conc),
-                      float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking, limits)
+                      float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking,
+                      limits_arg(limits))
     if os.environ.get("REFKV_MULTIRANGE") == "0":
         run.multirange = False
     o, head, dt = transport.head

@@ -48,7 +48,7 @@ from typing import Any
 
 from refkv import _core, _sync
 from refkv.errors import Rejected, rejection
-from refkv.host.planner import Transport, drive_async, new_run, open_transport
+from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
 from refkv.host.stores import Store
 from refkv.ir import sniff
 from refkv.ir.output import Output, from_rust
@@ -337,7 +337,7 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             # the rest itself, so that at most `store.workers` reads are in flight
             store._prefetch.drain()  # noqa: SLF001 (the store's reads)
         try:
-            run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits)
+            run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits_arg(limits))
             run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
             if scope is not None:
                 run.scope(list(scope))

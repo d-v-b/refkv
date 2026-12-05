@@ -268,6 +268,9 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       payload past which a chunk is copied, the frames of an MP3, MP4 or H5J chunk and of a FLAC
       shard); by default, the convention's. Another is for tests, so that small files reach the
       cases large ones do, and its output is not the convention's.
+    - `limits`: limits of refkv's budget, by name, in place of their defaults (spec/zarrify.md
+      §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), such as
+      `{"rows": 2**30}`; given beside a source or store instance too, as `chunking` is.
 
     `url` and the options besides `layout` and `layouts` (`ZarrifyOptions`) are one
     `refkv.pipeline.options.Options` once given, which the pipeline's stages read; None is each
@@ -293,6 +296,8 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       `ListingFailed` and `StoreLimit` (`refkv.zarrify`) are the two of a store: its listing
       could not be read (a network error, or a 408, 429 or 5xx status), or it lists more than
       `max_objects` objects. A registered store raises its own errors, as it raises them.
+    - `refkv.errors.BudgetExceeded` (a `Rejected`): the input passes a limit of refkv's budget, its
+      `limit` the name of the one to raise (`limits=`).
     - `Failed` (`refkv.zarrify.Failed`, a `ValueError`): refkv failed on an input it accepted, which
       is no rejection of the input (spec/zarrify.md §1.2
       <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): the output would pass
@@ -317,7 +322,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
         if named := [k for k in SOURCE_OPTIONS if beside.get(k) is not None]:
             raise TypeError(f"{', '.join(named)}: a source's read options are its own, "
                             f"{type(location).__name__}(location, ...)")
-        options = dataclasses.replace(location.options(), chunking=given.get("chunking"))
+        options = dataclasses.replace(location.options(), chunking=given.get("chunking"), limits=given.get("limits"))
         where = location.store_url if isinstance(location, Store) else location.location
     else:
         options = Options(url=url, **{k: v for k, v in given.items() if v is not None})
@@ -349,8 +354,8 @@ async def zarrify_store_async(location: str, url: str | None = None, *,
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), zarrified: what
     `zarrify_async` does for a store, with the same `url` (a local directory's own `file:` URL
     by default),
-    `checksums`, `policy`, `workers`, `layouts`, `registry` and `chunking`, and the same errors; `max_objects` caps how
-    many objects the store may list (beyond it, `StoreLimit`). `workers`, `max_objects` and
+    `checksums`, `policy`, `workers`, `layouts`, `registry`, `chunking` and `limits`, and the same errors;
+    `max_objects` caps how many objects the store may list (beyond it, `StoreLimit`). `workers`, `max_objects` and
     `policy` apply to a store at an http(s) URL: a local directory is read one document at a
     time, without them. The defaults are `refkv.pipeline.options.Options`' (`StoreOptions`)."""
     options = Options(url=url, store=True, **keywords("zarrify_store_async", StoreOptions.__optional_keys__, opts))

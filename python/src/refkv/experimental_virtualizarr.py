@@ -33,7 +33,7 @@ shows it in use.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote
 
@@ -92,6 +92,9 @@ class RefkvParser:
       one the layout refuses (a FITS image with `BSCALE = 0`), is written as refkv's own output
       instead, so that the parser takes any input refkv can zarrify. Either way the input is
       read once: both are projections of the one parse.
+    - `limits`: limits of refkv's budget, by name, in place of their defaults (spec/zarrify.md
+      §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): an input that
+      passes one raises `refkv.errors.BudgetExceeded`, which a parser with that limit raised reads.
 
     A VirtualiZarr parser may name an input by another file than refkv's profile does (an ENVI
     raster by its data file, where refkv names it by its `.hdr` header): an input no profile accepts
@@ -109,11 +112,13 @@ class RefkvParser:
         skip_variables: Iterable[str] | None = None,
         policy: Policy | None = None,
         layout: Layout | None = DEFAULT_LAYOUT,
+        limits: Mapping[str, int] | None = None,
     ) -> None:
         self.group = group
         self.skip_variables = skip_variables
         self.policy = policy
         self.layout = layout
+        self.limits = limits
 
     def __call__(self, url: str, registry: ObjectStoreRegistry[Any]) -> ManifestStore:
         """The ManifestStore of the file or store at `url`, read through `registry`."""
@@ -137,12 +142,12 @@ class RefkvParser:
         input's profile and takes the input, and as refkv's own output of the same reading where
         it does not. `scope` is `zarrify`'s."""
         if self.layout is None:
-            return zarrify(url, policy=self.policy, registry=registry, scope=scope)
+            return zarrify(url, policy=self.policy, registry=registry, scope=scope, limits=self.limits)
         planned = plan(self.layout)
         try:
-            parsed = read(url, policy=self.policy, registry=registry, scope=scope)
+            parsed = read(url, policy=self.policy, registry=registry, scope=scope, limits=self.limits)
         except NoIrError:  # a store of DICOM files, which takes no layout: refkv's own output
-            return zarrify(url, policy=self.policy, registry=registry, scope=scope)
+            return zarrify(url, policy=self.policy, registry=registry, scope=scope, limits=self.limits)
         with parsed:
             info = {"format": parsed.profile, "elements": len(parsed.ir)}
             if planned.reads(parsed.profile, parsed.version):

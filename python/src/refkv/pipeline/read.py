@@ -779,10 +779,11 @@ def _fetched(ranges: list[tuple[int, int, int]], gap: int = MERGE_GAP) -> int:
 async def read_async(location: str | os.PathLike[str], url: str | None = None,
                      **opts: Unpack[ReadOptions]) -> Parsed:
     """The input at `location` read as `zarrify` reads it (the same sniffing, siblings, pins, reader
-    policy and object stores), as a `Parsed`. `url`, `policy`, `registry`, `checksums`, `scope` and
-    `chunking` are `zarrify`'s: `scope` what a file input may read besides itself, and `chunking`
-    how refkv's convention cuts it (`Parsed.chunking`); `max_bytes` bounds what `Parsed.bytes`
-    reads (default `MAX_BYTES`). The defaults are `refkv.pipeline.options.Options`'. Raises
+    policy and object stores), as a `Parsed`. `url`, `policy`, `registry`, `checksums`, `scope`,
+    `chunking` and `limits` are `zarrify`'s: `scope` what a file input may read besides itself,
+    `chunking` how refkv's convention cuts it (`Parsed.chunking`), and `limits` its budget's;
+    `max_bytes` bounds what `Parsed.bytes` reads (default `MAX_BYTES`). The defaults are
+    `refkv.pipeline.options.Options`'. Raises
     `Rejected` as `zarrify` does, and `NoIrError` (a ValueError) for an input whose run keeps no IR
     (a store of DICOM files). It may read an input that `zarrify` rejects, whose parser accepts it and
     which refkv's own output cannot hold: `project` then raises `Rejected`."""
@@ -843,7 +844,7 @@ async def read_source_async(archive: str | os.PathLike[str], **opts: Unpack[Read
     file's size is not the one the root records (the file changed since the archive was made),
     `ValueError` for an archive
     whose root declares no refkv convention, and what `read` raises; `policy`, `registry`, `checksums`,
-    `max_bytes`, `scope` and `chunking` are `read`'s, and `policy` and `registry` open the archive
+    `max_bytes`, `scope`, `chunking` and `limits` are `read`'s, and `policy` and `registry` open the archive
     too."""
     options = Options(**keywords("read_source_async", ReadOptions.__optional_keys__, opts))
     store = open_archive(os.fspath(archive), policy=options.policy or Policy(), registry=options.registry)
