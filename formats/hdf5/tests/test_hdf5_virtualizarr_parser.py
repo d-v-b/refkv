@@ -79,7 +79,7 @@ def linked(directory):
 
 def nodes(store, group, at=""):
     """Each node's attributes, and each array's data type and values, by its path."""
-    out = {at: dict(group.metadata.attributes)}
+    out: dict[str, Any] = {at: dict(group.metadata.attributes)}
     for name, array in group.arrays.items():
         values = np.asarray(zarr.open_array(store, path=f"{at}{name}", mode="r", zarr_format=3)[...])
         out[f"{at}{name}"] = (dict(array.metadata.attributes), array.metadata.data_type.to_json(zarr_format=3),

@@ -285,7 +285,8 @@ def _group_links(pr: Hdf5Hierarchy, path: str, links: Mapping[str, str]) -> dict
 
 def _vlen(data: bytes) -> list[str]:
     """The strings of a `vlen-utf8` chunk."""
-    (count,), at, out = struct.unpack_from("<I", data), 4, []
+    (count,), at = struct.unpack_from("<I", data), 4
+    out: list[str] = []
     for _ in range(count):
         (length,) = struct.unpack_from("<I", data, at)
         out.append(data[at + 4:at + 4 + length].decode())
