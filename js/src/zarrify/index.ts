@@ -165,10 +165,11 @@ export async function irFormat(head: Uint8Array): Promise<IrFormat | undefined> 
 
 /**
  * The profile of a file, chosen apart from parsing it by the Rust core's chooser (§1.2
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): by its first bytes, 552
- * of them and, only when those give no signature, 65,600, and by what the profiles' detectors
- * read past them, which the profile's run is seeded with. The detectors read every byte of `held`,
- * what the source holds already. Undefined when no profile's detector claims the file.
+ * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), from the first bytes the
+ * source holds already (`held`, when its offset is 0) and what the chooser reads: the rest of the
+ * file's first 552 bytes, of its first 65,600 when no detector claims the file, and what the
+ * profiles' detectors read, which the profile's run is seeded with. Undefined when no profile's
+ * detector claims the file.
  */
 export async function irChoose(
   read: ByteReader,
@@ -176,9 +177,7 @@ export async function irChoose(
   held?: { offset: number; data: Uint8Array },
 ): Promise<{ format: IrFormat; seeds: Seed[] } | undefined> {
   const w = await ir();
-  let head = await read(0, Math.min(552, size));
-  if ((await irFormat(head)) === undefined && size > 552) head = await read(0, Math.min(65600, size));
-  if (held !== undefined && held.offset === 0 && held.data.length > head.length) head = held.data;
+  const head = held !== undefined && held.offset === 0 ? held.data : new Uint8Array(0);
   const c = w.vz_choose_new(put(w, head), head.length, BigInt(size));
   const seeds: Seed[] = [];
   try {

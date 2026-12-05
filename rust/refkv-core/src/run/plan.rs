@@ -131,7 +131,7 @@ pub struct Planner {
     fastest: f64,
     ahead: (u64, Vec<u8>),
     /// the bytes the host seeded past its first seed (`seed`), served as `ahead` is, until a
-    /// batch asks for a range neither holds
+    /// batch that is neither a walk nor a small source's fill asks for a range none holds
     seeded: Vec<(u64, Vec<u8>)>,
     window: u64,
     last_end: Option<u64>,
@@ -196,7 +196,8 @@ impl Planner {
 
     /// Bytes the host already holds (such as those of the request that opened the source, then
     /// what choosing the file's profile read): ranges inside any of them are served without a
-    /// request, until a batch asks for a range none holds.
+    /// request, until a batch that is neither a walk nor a small source's fill asks for a range
+    /// none holds (a walk replaces only the first seed).
     pub fn seed(&mut self, offset: u64, data: Vec<u8>) {
         if self.ahead.1.is_empty() {
             self.ahead = (offset, data);

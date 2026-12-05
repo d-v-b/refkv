@@ -51,7 +51,6 @@ from refkv import _core, _sync
 from refkv.errors import Rejected, rejection
 from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
 from refkv.host.stores import Store
-from refkv.ir import sniff
 from refkv.ir.output import Output, from_rust
 from refkv.policy import Policy
 from refkv.uri import path_reference
@@ -61,23 +60,14 @@ Seeds = list[tuple[int, bytes, float]]
 
 async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
     """The profile of the file `transport` opened, chosen apart from parsing it (spec/zarrify.md
-    §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): by its first bytes,
-    552 of them and, only when those give no signature, 65,600 (`refkv.ir.sniff`), and by what the
-    profiles' detectors read past them (`refkv._core.Chooser`). With it, those reads, each
-    (offset, bytes, seconds), which the profile's run is seeded with (`new_run`); None when no
-    profile's detector claims the file."""
-    async def head(want: int) -> bytes:
-        held = transport.head[1] or b""
-        return held[:want] if len(held) >= want else await asyncio.to_thread(transport.get, 0, want)
-
-    want = min(552, transport.size)
-    first = await head(want)
-    if sniff(first) is None and want < transport.size:
-        first = await head(min(65600, transport.size))
-    held = transport.head[1] or b""
-    if transport.head[0] == 0 and len(held) > len(first):
-        first = held  # the detectors read every byte the transport holds already
-    chooser = _core.Chooser(first, transport.size)
+    §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's
+    chooser (`refkv._core.Chooser`), from the first bytes the transport holds already and what the
+    chooser reads: the rest of the file's first 552 bytes, of its first 65,600 when no detector
+    claims the file, and what the profiles' detectors read. With it, those reads, each (offset,
+    bytes, seconds), which the profile's run is seeded with (`new_run`); None when no profile's
+    detector claims the file."""
+    offset, held, _ = transport.head
+    chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size)
     seeds: Seeds = []
     while True:
         try:

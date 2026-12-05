@@ -14,7 +14,7 @@ const text = (n) => new TextDecoder().decode(new Uint8Array(w.memory.buffer, w.v
 
 // The format's name, chosen by the core's chooser (`vz_choose_*`, src/run/choose.rs) from the
 // file's first bytes and what its detectors read; a file of no format is tried as CZI, whose parser
-// rejects it.
+// rejects it; a choice the chooser rejects is `{ rejected }`.
 function format(fd, size) {
   const head = new Uint8Array(Math.min(65600, size));
   const n = readSync(fd, head, 0, head.length, 0);
@@ -22,7 +22,7 @@ function format(fd, size) {
   try {
     for (;;) {
       const r = Number(w.vz_choose_step(c));
-      if (r < 0) return "czi";
+      if (r < 0) return { rejected: text(-r) };
       const step = JSON.parse(text(r));
       if (step.read === undefined) return step.chosen ?? "czi";
       for (const [o, len] of step.read) {
@@ -47,6 +47,11 @@ for (const file of args) {
   const size = fstatSync(fd).size;
   const t0 = performance.now();
   const chosen = format(fd, size);
+  if (typeof chosen !== "string") {
+    closeSync(fd);
+    console.log(JSON.stringify({ file, ...chosen, rounds: 0, ranges: 0, bytes: 0, ms: Math.round(performance.now() - t0) }));
+    continue;
+  }
   const name = new TextEncoder().encode(chosen);
   const p = w.vz_new(put(name), name.length, BigInt(size));
   if (p === 0) throw new Error(`${file}: no parser for ${chosen}`);

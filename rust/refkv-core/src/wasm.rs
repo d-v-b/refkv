@@ -163,8 +163,9 @@ pub unsafe extern "C" fn vz_sniff(head: *mut u8, n: usize) -> i64 {
 
 use crate::run::choose::{Choice, Chooser};
 
-/// A chooser of the profile of a file of `size` bytes whose first bytes are `head` (`SNIFF` of
-/// them, or `SNIFF_LATE` when those give no signature; `head`/`n` from `vz_alloc`, consumed).
+/// A chooser of the profile of a file of `size` bytes whose first bytes the host holds already
+/// are `head` (none, or as many as it holds; `head`/`n` from `vz_alloc`, consumed): the chooser
+/// asks for the rest of those it needs (`Chooser::new`).
 ///
 /// # Safety
 /// `head` and `n` must come from `vz_alloc(n)`.

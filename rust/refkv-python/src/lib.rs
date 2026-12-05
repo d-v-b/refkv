@@ -1044,8 +1044,8 @@ pub struct PyChooser(refkv_core::run::choose::Chooser);
 #[pymethods]
 impl PyChooser {
     #[new]
-    fn new(head: Vec<u8>, size: u64) -> Self {
-        PyChooser(refkv_core::run::choose::Chooser::new(head, size))
+    fn new(held: Vec<u8>, size: u64) -> Self {
+        PyChooser(refkv_core::run::choose::Chooser::new(held, size))
     }
     fn step(&mut self) -> PyResult<(Option<Vec<(u64, u64)>>, Option<&'static str>)> {
         use refkv_core::run::choose::Choice;

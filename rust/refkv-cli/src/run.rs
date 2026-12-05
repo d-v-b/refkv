@@ -4,7 +4,7 @@
 
 use crate::transport::Transport;
 use crate::Fail;
-use refkv_core::run::{Format, Run, SNIFF, SNIFF_LATE};
+use refkv_core::run::{Format, Run};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The rejection of a file no profile's detector claims.
@@ -112,27 +112,15 @@ pub fn drive(run: &mut Run, t: &Transport, conc: usize) -> Result<(), Fail> {
 }
 
 /// The profile of the file `t` opened, chosen apart from parsing it (spec/zarrify.md §1.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): by its first bytes,
-/// `SNIFF` of them and, only when those give no signature, `SNIFF_LATE`, and by what the
-/// profiles' detectors read past them (`refkv_core::run::choose::Chooser`), which the profile's
-/// run is seeded with (`new_run`). None when no profile's detector claims the file.
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's chooser
+/// (`refkv_core::run::choose::Chooser`), from the first bytes `t` holds already and what the
+/// chooser reads: the rest of the file's first `SNIFF` bytes, of its first `SNIFF_LATE` when no
+/// detector claims the file, and what the profiles' detectors read, which the profile's run is
+/// seeded with (`new_run`). None when no profile's detector claims the file.
 pub fn chosen(t: &Transport) -> Result<Option<(Format, Seeds)>, Fail> {
     use refkv_core::run::choose::{Choice, Chooser};
-    let head = |want: u64| -> Result<Vec<u8>, Fail> {
-        let (held, _) = t.head();
-        if held.len() as u64 >= want { Ok(held[..want as usize].to_vec()) } else { t.get(0, want) }
-    };
-    let want = t.size().min(SNIFF as u64);
-    let mut first = head(want)?;
-    if Format::sniff(&first).is_none() && want < t.size() {
-        first = head(t.size().min(SNIFF_LATE as u64))?;
-    }
-    // the detectors read every byte the transport holds already
     let (held, _) = t.head();
-    if held.len() > first.len() {
-        first = held.to_vec();
-    }
-    let mut c = Chooser::new(first, t.size());
+    let mut c = Chooser::new(held.to_vec(), t.size());
     let mut seeds = Seeds::new();
     loop {
         match c.step().map_err(Fail::from)? {

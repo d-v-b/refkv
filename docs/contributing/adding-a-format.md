@@ -213,7 +213,8 @@ the profile".
   one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
   The profile is then a refinement of that profile's container, as a detector's profile
   that names a `chosen_by` is: the container's module
-  defines in `refine.rs` the hooks it asks each refinement, by the trait `Refine`, and
+  defines in `refine.rs` the hooks it asks a refinement, by the trait `Refine` (HDF5 asks each
+  refinement; TIFF asks only the one a run names), and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of
   them, and the build fails for a container without a `refine.rs`. Where a refinement adds to
