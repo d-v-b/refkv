@@ -153,7 +153,7 @@ impl Shard {
         let entries = &index[..index.len() - if self.crc { 4 } else { 0 }];
         if self.crc {
             let want = u32::from_le_bytes(index[entries.len()..].try_into().ok()?);
-            if crate::run::shard::crc32c(entries) != want {
+            if crate::infra::crc::crc32c(entries) != want {
                 return None;
             }
         }
@@ -926,7 +926,7 @@ mod tests {
     fn index(entries: &[(u64, u64)], little: bool, crc: bool) -> Vec<u8> {
         let mut b: Vec<u8> = entries.iter().flat_map(|&(o, n)| [o, n]).flat_map(|x| if little { x.to_le_bytes() } else { x.to_be_bytes() }).collect();
         if crc {
-            let c = crate::run::shard::crc32c(&b);
+            let c = crate::infra::crc::crc32c(&b);
             b.extend(c.to_le_bytes());
         }
         b

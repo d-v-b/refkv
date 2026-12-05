@@ -12,7 +12,8 @@
 
 use crate::error::{Error, Res};
 use crate::ir::Ir;
-use crate::out::{declare, group_doc, root_property, to_text, Out, Part, CONVENTION_KEY, SOURCE_NODE};
+use crate::infra::json::to_text;
+use crate::out::{declare, group_doc, root_property, Out, Part, CONVENTION_KEY, SOURCE_NODE};
 use crate::parsed::Unlisted;
 use crate::project::store::object_key;
 use serde_json::{json, Map, Value as J};

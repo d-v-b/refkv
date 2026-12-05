@@ -41,48 +41,9 @@ use std::collections::HashMap;
 /// its requests concurrently).
 const SPANS_PER_REQUEST: usize = 16;
 
-// `StoreFormat`: one variant per profile of the registry with a store run (formats/<name>/profile.json; build.rs)
-include!(concat!(env!("OUT_DIR"), "/store_formats.rs"));
-
-/// How a store's keys choose a store format (the registry's `store_run.root_keys`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ChosenBy {
-    /// any one of these keys at the store's root (a key without `/`)
-    RootKeys(&'static [&'static str]),
-    /// a key, at any depth, that ends in this
-    Suffix(&'static str),
-}
-
-/// The rejection of a store whose keys choose no format (spec/zarrify.md §1.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>). It names the
-/// formats in another order than [`StoreFormat::CHOSEN`]'s, and SAFE by a shorter name than its
-/// title, so it is written out rather than built from the registry (#459 records building it);
-/// a test checks that it names every key that chooses a format.
-pub const NOT_CHOSEN: &str = "not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has no \
-zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors";
-
-impl StoreFormat {
-    /// The convention the mirror declares.
-    pub fn profile(self) -> &'static str {
-        self.name()
-    }
-
-    /// The format a store's keys choose (spec/zarrify.md §1.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the first of
-    /// [`StoreFormat::CHOSEN`] whose keys the store has; None for a store none chooses. A Zarr v2
-    /// store's run finds out whether it is OME-Zarr's (its summary's `format`).
-    pub fn choose<'a>(keys: impl IntoIterator<Item = &'a str>) -> Option<StoreFormat> {
-        let keys: Vec<&str> = keys.into_iter().collect();
-        let root: std::collections::HashSet<&str> = keys.iter().copied().filter(|k| !k.contains('/')).collect();
-        StoreFormat::CHOSEN
-            .iter()
-            .find(|(_, by)| match by {
-                ChosenBy::RootKeys(names) => names.iter().any(|n| root.contains(n)),
-                ChosenBy::Suffix(s) => keys.iter().any(|k| k.ends_with(s)),
-            })
-            .map(|&(f, _)| f)
-    }
-}
+// The formats of store runs, and how a store's keys choose one, are the input side's
+// (`crate::formats`); hosts name them here.
+pub use crate::formats::{ChosenBy, StoreFormat, NOT_CHOSEN};
 
 /// What a store run read for the layouts, apart from the IR and the description: the bytes of the
 /// ranges they copy or sample (`layouts::reads`), by (virtual offset, length); the parser's counts
@@ -280,7 +241,7 @@ impl StoreRun {
     /// the folders before its first step ([`StoreParser::folders`]: a SAFE directory's empty
     /// `d/` objects are its directories); the description carries the recorded keys (`ignored`, in the
     /// order of their UTF-8 bytes) to the output, which records them on `refkv_source`'s source
-    /// metadata ([`crate::run::source::write`]).
+    /// metadata ([`crate::project::source::write`]).
     pub fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> Res<()> {
         if self.stats.batches > 0 || self.done {
             return Err(Error::internal("the ignored keys given after the first poll"));
@@ -714,7 +675,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
                     checksums: bool) -> Res<crate::out::Out> {
     let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(format), ir, description };
     let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
-    crate::run::shard::refuse(&out)?;
+    crate::project::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
     if let Some(m) = summary.as_object_mut() {
         if let Some(c) = read.counts.as_object() {
@@ -731,7 +692,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
         }
     }
     out.summary = summary;
-    crate::run::source::write(&mut out, ir, &description.unlisted(), profile)?;
+    crate::project::source::write(&mut out, ir, &description.unlisted(), profile)?;
     let objects: std::collections::HashMap<String, u64> =
         ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     crate::run::seal::out(&mut out, None, &objects, checksums)?;

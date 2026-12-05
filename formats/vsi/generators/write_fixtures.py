@@ -908,6 +908,9 @@ def rejecting() -> None:
           [Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30, dim_meanings=[("phase", 1)],
                  declared_dims=[2])],
           macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"dims": [24, 16, 2]}}, expected=False)
+    # a channel dimension past the limit
+    Slide("vsi_reject_channels", [Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30, c=2)],
+          macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"dims": [24, 16, 1025]}}, expected=False)
     # samples and a channel dimension together
     Slide("vsi_reject_samples_channels",
           [Stack(10002, "s", width=24, height=16, samples=3, tile=(8, 8), levels=1, c=2, seed=30)],
@@ -916,6 +919,11 @@ def rejecting() -> None:
     base("vsi_reject_tile_outside").write(ets_kw={10002: {"tile_offset": (3, 1 << 30)}}, expected=False)
     Slide("vsi_reject_tile_coordinate", [Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30, c=2)],
           macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"dims": [24, 16, 1]}}, expected=False)
+    # the last tile's level, the last coordinate of its record
+    base("vsi_reject_tile_level").write(expected=False)
+    path = OUT / "_vsi_reject_tile_level_" / "stack10002" / "frame_t.ets"
+    data = path.read_bytes()
+    path.write_bytes(data[:-20] + struct.pack("<i", 64) + data[-16:])
     dup = Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=2, seed=30)
     dup.build()
     dup.tiles.append(dup.tiles[0])

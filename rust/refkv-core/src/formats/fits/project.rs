@@ -6,13 +6,17 @@
 //! `heap` for a table, and an empty group for an HDU without data, each declaring the convention
 //! with its own cards. A compressed file's arrays have one chunk each, its whole stream.
 
+/// The codec `refkv.fits_tiles` that decodes the chunks of a tile-compressed image this convention
+/// writes (`codec.rs`, beside the parser's modules).
+pub mod codec;
+
 use crate::error::Error;
 
 use super::{contiguous, key, Copied};
 use crate::infra::fed::Word;
 use crate::formats::fits::description::{Compression, Description, Descriptor, Hdu, Kind, Stream};
 use crate::formats::fits::{card, image_type, parse_cards, row_type, tile_cut, Card, RowType, Value};
-use crate::formats::fits::codec::{prefix, TileRecord};
+use self::codec::{prefix, TileRecord};
 use crate::ir::Ir;
 use crate::infra::json::json_size;
 use crate::infra::number::int_json;
@@ -797,9 +801,9 @@ mod tests {
         assert_eq!(columns[1]["null"], json!(-99));
         assert_eq!(columns[2]["null"], json!(i64::MIN));
         // i128::MIN, whose magnitude no i128 holds
-        assert_eq!(crate::out::to_text(&columns[3]["null"]), "-170141183460469231731687303715884105728");
+        assert_eq!(crate::infra::json::to_text(&columns[3]["null"]), "-170141183460469231731687303715884105728");
         // past i128, exactly
-        assert_eq!(crate::out::to_text(&columns[4]["null"]), "-1234567890123456789012345678901234567890");
+        assert_eq!(crate::infra::json::to_text(&columns[4]["null"]), "-1234567890123456789012345678901234567890");
     }
 
     /// A card's integer past i128 (40 digits; a value field holds 70) is exact, in the cards and in
@@ -809,7 +813,7 @@ mod tests {
     fn an_integer_card_past_i128_is_exact() {
         let digits = "1234567890123456789012345678901234567890";
         let cards = parse_cards(&records(&[&format!("BLANK   = {digits}"), &format!("HUGE    = -000{digits}")]), 2);
-        assert_eq!(crate::out::to_text(&cards_json(&cards)), format!(r#"[["BLANK",{digits},null],["HUGE",-{digits},null]]"#));
-        assert_eq!(crate::out::to_text(&number(&cards, "BLANK")), digits);
+        assert_eq!(crate::infra::json::to_text(&cards_json(&cards)), format!(r#"[["BLANK",{digits},null],["HUGE",-{digits},null]]"#));
+        assert_eq!(crate::infra::json::to_text(&number(&cards, "BLANK")), digits);
     }
 }

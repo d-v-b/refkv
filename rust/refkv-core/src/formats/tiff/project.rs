@@ -200,7 +200,7 @@ pub fn project_set(ir: &Ir, planned: &TiffPlan, url: &str, copied: &Copied) -> c
     }
     let mut own = tiled::own(&planned.format, planned.micromanager.as_ref());
     own["files"] = json!(planned.set.as_ref().map(|s| &s.files));
-    let named = crate::host::urls::object_url(url, planned.set.as_ref().map_or("", |s| s.named_key.as_str()));
+    let named = crate::infra::url::object_url(url, planned.set.as_ref().map_or("", |s| s.named_key.as_str()));
     out.json("zarr.json", &root_json(ome, "tiff", &named, Some(own)));
     out.summary = json!({"axes": axes, "levels": shapes, "references": out.refs.len()});
     Ok(out)

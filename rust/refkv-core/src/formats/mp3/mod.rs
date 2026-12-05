@@ -49,11 +49,6 @@ const BITRATES: [[[u32; 15]; 3]; 2] = [
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>).
 pub const RESERVOIR: [u64; 4] = [255, 0, 255, 511];
 
-/// The frames of a chunk (formats/mp3/spec.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>): the default of
-/// `out::Chunking::chunk_frames`, which refkv's plan of a file reads (`project::mp3::plan`).
-pub const DEFAULT_CHUNK_FRAMES: usize = 256;
-
 /// A frame header's fields (formats/mp3/spec.md §2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#2-frames>).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

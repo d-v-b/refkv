@@ -29,7 +29,7 @@ use crate::parse::step::Step;
 use crate::rules::{self, Rules};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::array::Row;
-use crate::zarr_stored::Layout;
+use crate::formats::zarr_stored::Layout;
 use crate::infra::zip::{self, DEFLATE_FORM};
 use description::{Candidate, Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -143,7 +143,7 @@ fn layouts(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>)
         if d.value.get("node_type").and_then(Jv::as_str) != Some("array") {
             continue;
         }
-        if let Some(l) = crate::zarr_stored::zarr3(&d.value) {
+        if let Some(l) = crate::formats::zarr_stored::zarr3(&d.value) {
             out.insert(p.clone(), l);
         }
     }
@@ -179,7 +179,7 @@ struct ShardAt {
 /// chunks, each of its shards among `objects` (key, size, and whether the object's bytes are as
 /// the store holds them: not compressed in a zip file) that is not empty. An array with a shard
 /// shorter than its index, or not as the store holds it, stays of its shards, and so does one
-/// whose indexes would take the store past [`MAX_SHARD_INDEXES`](crate::zarr_stored::MAX_SHARD_INDEXES) bytes of them, the arrays
+/// whose indexes would take the store past [`MAX_SHARD_INDEXES`](crate::formats::zarr_stored::MAX_SHARD_INDEXES) bytes of them, the arrays
 /// counted in path order.
 fn shard_reads<'a>(layouts: &BTreeMap<String, Layout>, objects: impl Iterator<Item = (&'a str, u64, bool)>) -> (Vec<ShardAt>, HashSet<String>) {
     let mut by: BTreeMap<&str, Vec<ShardAt>> = BTreeMap::new();
@@ -203,7 +203,7 @@ fn shard_reads<'a>(layouts: &BTreeMap<String, Layout>, objects: impl Iterator<It
             continue;
         }
         let n = list.iter().fold(0u64, |a, r| a.saturating_add(r.len));
-        if total.saturating_add(n) > crate::zarr_stored::MAX_SHARD_INDEXES {
+        if total.saturating_add(n) > crate::formats::zarr_stored::MAX_SHARD_INDEXES {
             shards.insert(p.to_string());
             continue;
         }
@@ -392,7 +392,7 @@ impl StoreParser for Zarr3Store {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Box<dyn StoreParser>> {
     Ok(Box::new(Zarr3Store::new(ir, objects, keys)?))
 }

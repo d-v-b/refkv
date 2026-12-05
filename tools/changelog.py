@@ -1,5 +1,6 @@
-"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of spec/zarrify.md
-and spec/conventions.md, in the form spec/zarrify.md's Profiles section gives
+"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of the documents
+directly in spec/ that keep one (the hubs: spec/<name>.md, its changes in spec/changes/<name>/), in
+the form spec/zarrify.md's Profiles section gives
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profiles>: one file per change,
 formats/<name>/changes/<date>-<slug>.md, a paragraph `Changed <date>[, with no change to any
 output]: ...` (or another qualifier after the date) with the date of its name; and in the document,
@@ -15,7 +16,9 @@ The merge base, not REF, so that a branch behind REF is not charged with REF's o
 document that moved since is compared with its text at its old path, and a change file that moved
 is not one added, so that a move hides no change. One
 file per change, so that two PRs that change one document add two files rather than edit one
-paragraph.
+paragraph: no document directly in spec/ holds a change of its own (`Changed` and a date anywhere
+in its text), and a directory spec/changes/<name>/ makes spec/<name>.md a hub, whose
+document links it.
 """
 
 from __future__ import annotations
@@ -30,12 +33,16 @@ from dataclasses import dataclass
 import paths
 
 ROOT = paths.ROOT
-# The documents that are not a format's, with their version lines: their changes are recorded in
-# the same form, but not checked against a base.
-HUBS = {"zarrify": (paths.rel(paths.ZARRIFY_HUB), "Profiles version: "),
-        "conventions": (paths.rel(paths.CONVENTIONS_HUB), None)}
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
+# a change in a document, however cased, wrapped, marked up, punctuated or quoted: the word
+# `changed`, then a date (four digits, then `-`, `/`, `.` or a typographic dash), with only
+# characters that are no letter or digit between, and perhaps `on`, `in`, `at` or `since` (a
+# document quotes the form as `Changed <date>`). A date in another form is not sought: a change
+# file's name gives its date in this one, and a looser date would take prose (`changed 12345 rows`)
+# for a change.
+CHANGED_TEXT = re.compile(r"(?<![a-z0-9])changed[^a-z0-9]*(?:(?:on|in|at|since)[^a-z0-9]+)?\d{4}[-/.\u2010-\u2015]\d",
+                          re.IGNORECASE)
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
 HISTORY = "Changes before 2026-10-22 are recorded in"
 POINTER = "Changes: "
@@ -86,28 +93,45 @@ def changelog(text: str, version: str = "Convention version: ") -> Changelog | N
     return Changelog(entries, start, end)
 
 
-def changes_dir(name: str) -> str:
+def hubs() -> dict[str, str]:
+    """The documents that are not a format's, by name, from the root: spec/<name>.md for each
+    directory spec/changes/<name>/, which holds its change files. Their changes are recorded in the
+    same form, but not checked against a base. A document named may be missing."""
+    there = ROOT / paths.rel(paths.CHANGES)
+    if not there.is_dir():
+        return {}
+    return {d.name: f"{paths.rel(paths.SPEC)}/{d.name}.md" for d in sorted(there.iterdir()) if d.is_dir()}
+
+
+def changes_dir(name: str, *, hub: bool) -> str:
     """The directory of a document's change files, from the root: a hub's, or a format's."""
-    return f"{paths.rel(paths.CHANGES)}/{name}" if name in HUBS else paths.template("changes", name)
+    return f"{paths.rel(paths.CHANGES)}/{name}" if hub else paths.template("changes", name)
+
+
+def inline(text: str) -> bool:
+    """Whether a document holds a change of its own: `changed` and a date anywhere in its text. Its
+    code is not spared: telling code from prose is a Markdown parser's work, and each case a simpler
+    one misses would hide a change."""
+    return CHANGED_TEXT.search(text) is not None
 
 
 def pointer(name: str) -> str:
     """The pointer a format's document has after its version line: labeled `changes/<name>/`
     wherever the directory is, so that a move of the document or of its changes rewrites the link
     alone."""
-    there = posixpath.relpath(changes_dir(name), posixpath.dirname(paths.template("spec", name)))
+    there = posixpath.relpath(changes_dir(name, hub=False), posixpath.dirname(paths.template("spec", name)))
     return f"{POINTER}[changes/{name}/]({there}/), one file per change."
 
 
-def changes(name: str) -> dict[str, str]:
+def changes(name: str, *, hub: bool) -> dict[str, str]:
     """A document's change files: each one's name and text."""
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name)).glob("*.md"))}
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name, hub=hub)).glob("*.md"))}
 
 
-def change_problems(name: str, files: dict[str, str]) -> list[str]:
+def change_problems(name: str, files: dict[str, str], *, hub: bool) -> list[str]:
     out = []
     for file, text in files.items():
-        where = f"{changes_dir(name)}/{file}"
+        where = f"{changes_dir(name, hub=hub)}/{file}"
         m = FILE.fullmatch(file)
         if m is None:
             out.append(f"{where}: not named `<date>-<slug>.md`")
@@ -128,9 +152,10 @@ def problems_of(name: str, text: str, files: dict[str, str], version: str = "Con
     log = changelog(text, version)
     if log is None:
         return [f"{name}.md: no version line"]
-    out = change_problems(name, files)
+    out = change_problems(name, files, hub=False)
     if any(e.startswith("Changed ") for e in log.entries):
-        out.append(f"{name}.md: a change is in the document: move it to {changes_dir(name)}/<date>-<slug>.md")
+        there = changes_dir(name, hub=False)
+        out.append(f"{name}.md: a change is in the document: move it to {there}/<date>-<slug>.md")
     if pointer(name) not in log.entries:
         out.append(f"{name}.md: no `{pointer(name)}` after the version line")
     last = log.entries[-1] if log.entries else ""
@@ -142,16 +167,25 @@ def problems_of(name: str, text: str, files: dict[str, str], version: str = "Con
     return out
 
 
-def hub_problems(name: str, path: str, version: str | None) -> list[str]:
-    """The problems of spec/zarrify.md's or spec/conventions.md's changelog."""
+def hub_problems(name: str, path: str) -> list[str]:
+    """The problems of a hub's changelog: its change files, and its document's link to them."""
     text = (ROOT / path).read_text(encoding="utf-8")
-    out = change_problems(name, changes(name))
-    there = posixpath.relpath(changes_dir(name), posixpath.dirname(path))
+    out = change_problems(name, changes(name, hub=True), hub=True)
+    there = posixpath.relpath(changes_dir(name, hub=True), posixpath.dirname(path))
     if f"]({there}/)" not in text:
         out.append(f"{path}: no link to {there}/")
-    log = changelog(text, version) if version is not None else None
-    if log is not None and any(e.startswith("Changed ") for e in log.entries):
-        out.append(f"{path}: a change is in the document: move it to {changes_dir(name)}/<date>-<slug>.md")
+    return out
+
+
+def spec_problems() -> list[str]:
+    """Each document in spec/ that holds a change of its own: its changes go to spec/changes/<name>/,
+    which makes it a hub."""
+    out = []
+    for doc in sorted((ROOT / paths.rel(paths.SPEC)).glob("*.md")):
+        if inline(doc.read_text(encoding="utf-8")):
+            rel = doc.relative_to(ROOT).as_posix()
+            out.append(f"{rel}: a change is in the document: move it to {paths.rel(paths.CHANGES)}/{doc.stem}/"
+                       "<date>-<slug>.md")
     return out
 
 
@@ -231,9 +265,10 @@ def unrecorded(base: Since, name: str, text: str, label: str | None = None) -> s
     old = at(base.ref, was)
     if old is None or outside(old) == outside(text):
         return None
-    there = pointed(old, name, was) or changes_dir(name)
-    if all(f"{there}/{f}" in base.files for f in changes(name)):  # no change file the base lacked
-        return f"{name}.md: its text changed since {label or base.ref}, and no file was added to {changes_dir(name)}/"
+    there = pointed(old, name, was) or changes_dir(name, hub=False)
+    if all(f"{there}/{f}" in base.files for f in changes(name, hub=False)):  # no change file the base lacked
+        to = changes_dir(name, hub=False)
+        return f"{name}.md: its text changed since {label or base.ref}, and no file was added to {to}/"
     return None
 
 
@@ -243,16 +278,17 @@ def check(base: str | None) -> list[str]:
     documents = paths.each("spec", ROOT)
     for name, path in documents.items():
         text = path.read_text(encoding="utf-8")
-        out += problems_of(name, text, changes(name))
+        out += problems_of(name, text, changes(name, hub=False))
         if left is not None and (why := unrecorded(left, name, text, f"the merge base of {base} and HEAD")):
             out.append(why)
-    for name, (path, version) in HUBS.items():
-        out += hub_problems(name, path, version)
-    # the formats' change directories, and any other beside the hubs'
-    hubs = ROOT / paths.rel(paths.CHANGES)
-    dirs = {**paths.each("changes", ROOT), **{d.name: d for d in hubs.iterdir()}}
-    out += [f"{d.relative_to(ROOT).as_posix()}/: no document {name}" for name, d in sorted(dirs.items())
-            if d.is_dir() and name not in documents.keys() | HUBS.keys()]
+    for name, path in hubs().items():
+        if (ROOT / path).is_file():
+            out += hub_problems(name, path)
+        else:
+            out.append(f"{changes_dir(name, hub=True)}/: no document {path}")
+    out += spec_problems()
+    out += [f"{d.relative_to(ROOT).as_posix()}/: no document {name}"
+            for name, d in sorted(paths.each("changes", ROOT).items()) if d.is_dir() and name not in documents]
     return out
 
 

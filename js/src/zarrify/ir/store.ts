@@ -1,4 +1,5 @@
-// Zarrifying a store with the Rust core's store formats (rust/refkv-core/src/run/store.rs;
+// Zarrifying a store with the Rust core's store runs (rust/refkv-core/src/run/store.rs, their
+// formats in rust/refkv-core/src/formats/mod.rs;
 // spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
 // the core parses the listing and the objects it reads, and projects the convention's hierarchy
 // with the references to the store's objects; this host lists the store (store.ts), gives the core the keys the

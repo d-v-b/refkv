@@ -9,7 +9,7 @@
 //!
 //! [`parse`] also gives the extents of a top-level object's members' values, which a
 //! store parser makes the values of the document's IR. [`json_size`] counts the bytes a JSON value
-//! is written in.
+//! is written in, and [`to_text`] writes it.
 
 use crate::error::Error;
 
@@ -693,6 +693,12 @@ pub fn js_string_size(s: &str) -> usize {
         .sum::<usize>()
 }
 
+/// JSON text as the hosts write documents: compact, UTF-8 (no \u escapes but
+/// for control characters), members in insertion order.
+pub fn to_text(v: &J) -> String {
+    serde_json::to_string(v).unwrap()
+}
+
 /// The length in UTF-8 bytes of `v` as JSON.stringify writes it, without whitespace.
 pub fn json_size(v: &J) -> usize {
     match v {
@@ -718,10 +724,10 @@ mod tests {
     fn numbers_read_as_binary64_but_integers() {
         for (t, want) in [("0.50", "0.5"), ("1E2", "100.0"), ("-0.0", "-0.0"), ("-0", "-0.0"), ("0", "0"), ("7", "7"),
                           ("-170141183460469231731687303715884105729", "-170141183460469231731687303715884105729")] {
-            assert_eq!(number_text(t).map(|j| crate::out::to_text(&j)).as_deref(), Some(want), "{t}");
+            assert_eq!(number_text(t).map(|j| to_text(&j)).as_deref(), Some(want), "{t}");
         }
         let j: J = serde_json::from_str(r#"{"a":[1.50,{"b":2e0}],"c":18446744073709551616}"#).unwrap();
-        assert_eq!(crate::out::to_text(&binary64(j).unwrap()), r#"{"a":[1.5,{"b":2.0}],"c":18446744073709551616}"#);
+        assert_eq!(to_text(&binary64(j).unwrap()), r#"{"a":[1.5,{"b":2.0}],"c":18446744073709551616}"#);
     }
 
     /// A string that is serde_json's number token, escaped or not, is found; any other is not.
@@ -739,7 +745,7 @@ mod tests {
     #[test]
     fn text_parses_as_binary64() {
         let j = parse_binary64(r#"{"a":-0,"b":[-0 ,-0.5,-5e1],"c":"-0","d":"\"-0","e":1.50,"f":18446744073709551616,"g":1e-0,"h":[2.5E-0]}"#);
-        assert_eq!(j.map(|j| crate::out::to_text(&j)).as_deref(),
+        assert_eq!(j.map(|j| to_text(&j)).as_deref(),
                    Some(r#"{"a":-0.0,"b":[-0.0,-0.5,-50.0],"c":"-0","d":"\"-0","e":1.5,"f":18446744073709551616,"g":1.0,"h":[2.5]}"#));
     }
 

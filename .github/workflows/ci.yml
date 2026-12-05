@@ -74,7 +74,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           npm: true
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - uses: ./.github/actions/bioformats
       - run: npm ci
         working-directory: js
@@ -107,7 +107,7 @@ jobs:
         with:
           npm: true
       - run: >-
-          uv sync --all-groups --locked --python 3.14t
+          uv sync --locked --python 3.14t
           --no-install-package eccodeslib --no-install-package eckitlib --no-install-package astropy
           --no-install-package pylibczirw --no-install-package jpype1 --no-install-package imagecodecs
           --no-install-package duckdb --no-install-package polars --no-install-package polars-runtime-32
@@ -154,7 +154,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           npm: true
-      - run: uv sync --all-groups --locked --python 3.12
+      - run: uv sync --locked --python 3.12
       # --upgrade-package for each of refkv's requirements (python/tools/floors.py): without it,
       # uv keeps the version `uv sync` installed wherever it satisfies the requirement; a plain
       # --upgrade would move every other package past the lock too
@@ -213,7 +213,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       # the core's Rust tests, and a cargo build of its Python bindings' crate
       # (rust/refkv-python); the Python host's tests (python/tests/ir and formats/<p>/tests), the other half of
       # `just ir-test`, run in the pytest job, with the rest
@@ -252,7 +252,7 @@ jobs:
           rust-cache: |
             rust
             conformance/impls/rust
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - if: matrix.shard == 1
         run: just cli-test
       - run: just cli-identical --shard ${{ matrix.shard }}/${{ matrix.of }}
@@ -270,7 +270,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just js::wasm
       - run: >-
           uv run python tools/compare.py conformance/results/fixtures
@@ -290,7 +290,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      # in an environment of its own, .venv-parity, with the tiff-parity group (pyproject.toml)
       - run: just virtualizarr-parity -rxX
 
   # What zarrify makes of every input of the fixture corpus, against the committed manifest
@@ -302,7 +302,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just outputs-check
 
   # The package without its extras (python/pyproject.toml): it reads, writes and zarrifies
@@ -364,7 +364,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust-cache: none
-      - run: uv sync --all-groups --locked --no-install-package refkv
+      - run: uv sync --locked --no-install-package refkv
       # every "§n" is a link to its heading, and every such link resolves (tools/sections.py);
       # on a pull request, each format document it changes since the merge base with the base branch
       # records the change with a file of its changelog, formats/<name>/changes/
@@ -389,7 +389,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: uv sync --all-groups --locked
+      - run: uv sync --locked
       - run: just fixtures-check
       # formats/<p>/schema.json is what tools/generate_schemas.py writes from formats/<p>/source-metadata.py
       - run: just schemas-check
