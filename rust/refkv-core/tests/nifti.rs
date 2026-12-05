@@ -5,12 +5,14 @@ mod common;
 use refkv_core::parse::step::Step;
 use std::collections::BTreeMap;
 use refkv_core::formats::nifti::Nifti;
+use refkv_core::layouts::Convention as _;
 use refkv_core::out::{Chunking, Part};
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 
 // one test per case of formats/nifti/conformance/rejects.json (build.rs), each the message its check gives:
-// a file's by its parser, a header-and-image pair's by a store run, the file beside it found in the directory
+// a file's by its parser or refkv's convention, a header-and-image pair's by a store run, the file beside it
+// found in the directory
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]
@@ -25,13 +27,28 @@ fn fixture(key: &str) -> Option<Vec<u8>> {
     std::fs::read(common::fixtures_dir("nifti").join(key)).ok()
 }
 
-/// The rejection of the input `key` of formats/nifti/fixtures.
+/// The rejection of the input `key` of formats/nifti/fixtures: by its parser, or by refkv's
+/// convention (`admit`).
 fn rejection(key: &str) -> String {
     let data = fixture(key).unwrap();
     if refkv_core::formats::nifti::detect_pair(&data).is_some() {
         return run_pair(key, &data, fixture).err().expect("the pair was accepted").to_string();
     }
-    refkv_core::parse_bytes::<Nifti>(&data).err().expect("the file was accepted").to_string()
+    refkv_core::parse_typed::<Nifti>(&data)
+        .and_then(|p| refkv_core::project::nifti::Convention.admit(&p.ir, &p.description, &Chunking::default()))
+        .err()
+        .expect("the file was accepted")
+        .to_string()
+}
+
+/// A file that only refkv's convention refuses (a sixth or seventh dimension, or colour data with
+/// a fifth) is read: its voxel data is the product of every dimension's size and the voxel's bytes.
+#[test]
+fn a_file_only_refkvs_convention_refuses_is_read_whole() {
+    for (key, bytes) in [("nifti_reject_dim6.nii", 12), ("nifti_reject_dim7.nii", 12), ("nifti_reject_rgb_5d.nii", 36)] {
+        let p = refkv_core::parse_typed::<Nifti>(&fixture(key).unwrap()).unwrap();
+        assert_eq!((p.description.voxels.offset, p.description.voxels.bytes), (352, bytes), "{key}");
+    }
 }
 
 /// A store run of the pair whose header file is `key`, the image file found by `beside`.
