@@ -128,24 +128,31 @@ async def to_icechunk_async(
                             validate_container=validate_containers)
 
 
-def from_icechunk(session: object, *, copy_below: int | None = None,
+def from_icechunk(session: object, *, copy_below: int | None = None, drop: Iterable[str] = (),
                   **kwargs: Unpack[ReferenceStoreOptions]) -> ReferenceStore:
     """`from_icechunk_async`, run to its end."""
-    return _sync.run(from_icechunk_async(session, copy_below=copy_below, **kwargs))
+    return _sync.run(from_icechunk_async(session, copy_below=copy_below, drop=drop, **kwargs))
 
 
-async def from_icechunk_async(session: object, *, copy_below: int | None = None,
+_UNREADABLE = frozenset({"etag", "modified_not_after"})
+"""The checks a virtual chunk may carry in Icechunk that its Python API does not give."""
+
+
+async def from_icechunk_async(session: object, *, copy_below: int | None = None, drop: Iterable[str] = (),
                               **kwargs: Unpack[ReferenceStoreOptions]) -> ReferenceStore:
     """The store of the hierarchy in the Icechunk `session` (or its store): its metadata
     documents and its inline and native chunks as bytes (copied: an Icechunk chunk is at no URL
     a reference may name, and `copy_below` refuses to refer to one), and each virtual chunk as a
     reference to its URL.
 
-    What is lost: Icechunk's Python API does not give a virtual chunk's checksum (its ETag or last
-    modification time), so the store's references carry no pins, even where the repository's
-    chunks are checked."""
+    Icechunk's Python API does not give a virtual chunk's checksum (its ETag or last modification
+    time), so a reference made from one would carry no pin even where the repository checks the
+    chunk: every virtual chunk is `UntranslatableError` unless the caller drops both checks
+    (`drop={"etag", "modified_not_after"}`). A hierarchy of no virtual chunks needs no `drop`."""
     _needs("icechunk", "from_icechunk")
     from zarr.core.buffer import default_buffer_prototype  # noqa: PLC0415 (zarr is the module's own)
+
+    kept = _UNREADABLE - check_drop(drop)
 
     ice = _icechunk_store(session)
     proto = default_buffer_prototype()
@@ -171,7 +178,10 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
                 rest = sep.join(["c", *parts]) if name == "default" else (sep.join(parts) or "0")
                 key = f"{path}/{rest}" if path else rest
                 kind = int(kinds[i])
-                if kind == 2:
+                if kind == 2 and kept:
+                    problems[key] = (f"a virtual chunk whose checksum Icechunk's API does not give "
+                                     f"(drop={sorted(_UNREADABLE)} leaves it out)")
+                elif kind == 2:
                     mapping[key] = (paths[i], int(offsets[i]), int(lengths[i]))
                 elif kind == 3:
                     if copied(key, data := bytes(inlined[i]), copy_below, problems):

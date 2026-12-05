@@ -287,10 +287,23 @@ def test_icechunk_round_trips_a_zarrified_file():
     for name, array in want.arrays():
         got = zarr.open_array(read.store, path=name, mode="r")
         np.testing.assert_array_equal(got[...], array[...])
-    back = from_icechunk(read, policy=Policy(prefixes=(prefix,)))
+    back = from_icechunk(read, drop={"etag", "modified_not_after"}, policy=Policy(prefixes=(prefix,)))
     kept = ReferenceStore({k: v for k, v in store.mapping.items() if not k.startswith("refkv_source/")},
                           store.sources, url=store.url, policy=Policy(prefixes=(prefix,)))
     same(back, kept)
+
+
+@pytest.mark.parametrize("drop", [set(), {"etag"}])  # Icechunk's API gives neither check, so both are dropped
+def test_icechunk_import_refuses_virtual_chunks_whose_checksums_are_not_dropped(drop):
+    fixture = paths.fixture("npy/npy_c_float64.npy")
+    prefix = fixture.parent.as_uri() + "/"
+    store = zarrify(str(fixture), policy=Policy(prefixes=(prefix,)))
+    repo = icechunk_repo(prefix, str(fixture.parent))
+    session = repo.writable_session("main")
+    to_icechunk(store, session, drop={"size"}, exclude=("refkv_source/",))
+    session.commit("refkv")
+    with pytest.raises(UntranslatableError, match="checksum Icechunk's API does not give"):
+        from_icechunk(repo.readonly_session("main"), drop=drop)
 
 
 def test_icechunk_round_trips_held_chunks_and_a_0d_array():
