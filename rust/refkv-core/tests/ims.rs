@@ -9,12 +9,27 @@ use refkv_core::formats::hdf5::description::Description;
 use refkv_core::formats::ims::Ims;
 use refkv_core::parsed::Refined;
 
-// one test per rejected fixture, each the message its check gives
-// one test per case of formats/ims/conformance/rejects.json (build.rs), each the message its check gives
+// one test per case of formats/ims/conformance/rejects.json (build.rs), each the message its check gives: by the
+// parser, or by refkv's convention
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
-        common::reject!($name, Ims, concat!("ims/", $input), $msg);
+        #[test]
+        fn $name() {
+            let m = rejection(concat!("ims/", $input));
+            assert!(m.starts_with($msg), "{m}");
+        }
     };
+}
+
+/// The rejection of the fixture `key`: by its parser, or by refkv's convention (`admit`).
+fn rejection(key: &str) -> String {
+    use refkv_core::layouts::Convention as _;
+    let data = std::fs::read(common::fixture(key)).unwrap();
+    refkv_core::parse_typed::<Ims>(&data)
+        .and_then(|p| refkv_core::project::ims::Convention.admit(&p.ir, &p.description, &Default::default()))
+        .err()
+        .unwrap_or_else(|| panic!("{key} was accepted"))
+        .to_string()
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_ims.rs"));
 

@@ -16,6 +16,8 @@ use crate::ir::Ir;
 use crate::formats::ims::{decimals, integer, own, timestamp, unit_rgb, WS};
 use crate::out::{array_json, image_ome, omero_channel, omero_json, omero_window, root_json, Out, Part};
 use crate::project::refs::Refs;
+use crate::expr::V;
+use crate::rules::{self, flag, num};
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
@@ -108,6 +110,71 @@ pub struct Plan {
     pub dtype: String,
     pub arrays: Vec<LevelArray>,
     pub summary: J,
+}
+
+/// Whether a dataset's filters are among the pipelines the profile presents (formats/ims/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>): shuffle if
+/// any, then deflate or LZ4 if any, then Fletcher32 if any.
+fn pipeline_ok(filters: &[u64]) -> bool {
+    let mut rest = filters;
+    if rest.first() == Some(&hdf5::SHUFFLE) {
+        rest = &rest[1..];
+    }
+    if matches!(rest.first(), Some(&hdf5::DEFLATE | &hdf5::LZ4)) {
+        rest = &rest[1..];
+    }
+    if rest.first() == Some(&hdf5::FLETCHER32) {
+        rest = &rest[1..];
+    }
+    rest.is_empty()
+}
+
+/// Whether two datasets have one data type: class, size and sign, and byte order of more than one
+/// byte.
+fn same_type(a: &Datatype, b: &Datatype) -> bool {
+    a.class == b.class && a.size == b.size && a.signed == b.signed && (b.size == 1 || a.byte_order == b.byte_order)
+}
+
+/// Refuses a file refkv's output cannot hold, whose parse the IR describes (formats/ims/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>, §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>, §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>): a dataset whose data type
+/// the plan names no Zarr data type for, or whose filters are not a pipeline it presents; datasets
+/// of different data types, or of one level that differ in size, chunk shape or filters, which one
+/// array per level cannot hold; a chunk whose filter mask is not 0, which one codec chain cannot
+/// decode; a level of more than one z plane where level 0 has one, which the
+/// levels' one z axis cannot hold; and an extent that is not finite, which gives no scale.
+pub fn admit(d: &Description) -> crate::error::Res<()> {
+    let rules = crate::rules::of("ims");
+    for data in &d.data {
+        let dt = &data.datatype;
+        let level = d.levels.get(data.level).ok_or_else(|| Error::internal(format!("a dataset of level {} past the levels", data.level)))?;
+        rules.check("data_type", rules::env([("class", num(dt.class)), ("size", num(dt.size as f64))]))?;
+        let filters = V::List(data.filters.iter().map(|&f| V::Num(f as f64)).collect());
+        let same_level = (data.image_size, data.chunk, &data.filters) == (level.image_size, level.chunk, &level.filters);
+        rules.check(
+            "dataset",
+            rules::env([
+                ("level", num(data.level as f64)),
+                ("filters", filters),
+                ("pipeline", flag(pipeline_ok(&data.filters))),
+                ("same_type", flag(d.datatype.as_ref().is_none_or(|first| same_type(first, dt)))),
+                ("same_level", flag(same_level)),
+                ("masked", num(data.masked as f64)),
+            ]),
+        )?;
+    }
+    let z0 = d.levels.first().map_or(1, |l| l.image_size[0]);
+    let most = d.levels.iter().map(|l| l.image_size[0]).max().unwrap_or(1);
+    rules.check("z_levels", rules::env([("z0", num(z0 as f64)), ("most", num(most as f64))]))?;
+    let image = &d.info.image;
+    for i in 0..3 {
+        // as the description's JSON gives them: a number that is not finite is none
+        if let (Some(lo), Some(hi)) = (image.ext_min[i].filter(|x| x.is_finite()), image.ext_max[i].filter(|x| x.is_finite())) {
+            rules.check("extent", rules::env([("i", num(i as f64)), ("finite", flag((hi - lo).is_finite()))]))?;
+        }
+    }
+    Ok(())
 }
 
 /// refkv's plan of the image `d` describes.
@@ -306,7 +373,12 @@ impl crate::layouts::Convention for Convention {
     type Description = crate::formats::hdf5::description::Description;
     type Plan = Plan;
     fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        Ok(plan(own(description)?))
+        let d = own(description)?;
+        admit(d)?;
+        Ok(plan(d))
+    }
+    fn admit(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        admit(own(description)?)
     }
     fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -320,6 +392,16 @@ impl crate::layouts::Convention for Convention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pipelines_are_shuffle_then_a_compressor_then_a_checksum() {
+        for good in [&[][..], &[1], &[2], &[3], &[32004], &[2, 1], &[2, 32004], &[1, 3], &[32004, 3], &[2, 1, 3], &[2, 32004, 3]] {
+            assert!(pipeline_ok(good), "{good:?}");
+        }
+        for bad in [&[32001][..], &[1, 2], &[3, 1], &[1, 32004], &[2, 2], &[1, 1]] {
+            assert!(!pipeline_ok(bad), "{bad:?}");
+        }
+    }
 
     #[test]
     fn length_units() {

@@ -162,8 +162,11 @@ to reach them:
   - The dataset MUST have rank 3, its sizes (in order z, y, x) MUST be at
     least `Z`, `Y` and `X`, and its filters, in pipeline order, MUST be shuffle (2) if any,
     then deflate (1, whose chunks are zlib streams) or LZ4 (32004) if any, then Fletcher32 (3) if
-    any. Others reject the input.
-  - Its **data type**, by its datatype. Any other datatype rejects the input.
+    any. Others are rejected by an output ([§7.7](#77-rejection)).
+  - Its **data type**, by its datatype. A fixed-point datatype of 1, 2 or 4 bytes MUST have the
+    fields of the table's first two rows, and a floating-point datatype of 4 bytes those of its
+    last row, else the input is rejected; any other datatype is rejected by an output
+    ([§7.7](#77-rejection)).
 
     | class | size | its fields | data type |
     |---|---|---|---|
@@ -174,10 +177,10 @@ to reach them:
     Bit 0 of the bit fields is the **byte order**: big-endian if set, else
     little-endian.
 
-All datasets MUST have the same data type and, for data types of 2 or 4
-bytes, the same byte order. All datasets of a level `r` MUST have the same
-image size `(Zr, Yr, Xr)`, the same chunk shape `(cz, cy, cx)` and the same
-filters. Levels may differ in chunk shape and filters.
+For an output ([§7.7](#77-rejection)), all datasets MUST have the same data type and, for data
+types of 2 or 4 bytes, the same byte order, and all datasets of a level `r` MUST have the same
+image size `(Zr, Yr, Xr)`, the same chunk shape `(cz, cy, cx)` and the same filters: a level's
+are its first dataset's. Levels may differ in chunk shape and filters.
 
 ## 3. Metadata
 
@@ -223,8 +226,8 @@ never rejects the input. It is text, or absent:
 
 - **Extents.** For the axes `x`, `y` and `z` (`i` = 0, 1, 2): if
   `ExtMin<i>` and `ExtMax<i>` are both present, let
-  `e = ExtMax<i> − ExtMin<i>`; if `e` is infinite the input is rejected
-  ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), and if `e > 0` the axis has the **extent** `e`.
+  `e = ExtMax<i> − ExtMin<i>`; if `e` is infinite an output rejects the input
+  ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic), [§7.7](#77-rejection)), and if `e > 0` the axis has the **extent** `e`.
 - **Unit.** If `Unit` is absent or empty, the unit is `micrometer`, Imaris's
   default. Otherwise it is the unit of `Unit` by
   [§11](#11-units) (matched exactly) if that is a length unit, and there is none if not.
@@ -255,7 +258,8 @@ One image at the archive root ([§10](#10-images)), with one array per level `r`
 **Axes:** `t` if `T > 1`; `c` if `C > 1`; `z` if level 0's `Z` is
 more than 1 or some level's `cz` is more than 1 (a chunk of several z
 planes keeps them, so that its bytes decode to its Zarr chunk); then `y`,
-`x`. When level 0's `Z` is 1, every level's `Z` MUST be 1.
+`x`. When level 0's `Z` is 1, every level's `Z` MUST be 1, else an output rejects the input
+([§7.7](#77-rejection)).
 
 <a id="type-imsarray"></a>**`ImsArray`**, the **array** of level `r`'s `zarr.json`
 ([§9](#9-arrays)): an
@@ -687,7 +691,7 @@ message (type 0x0B) ([§7.2](#72-object-headers)).
 
     | index type | index | its fields |
     |---|---|---|
-    | 1 | a **single chunk** | if flag bit 1 is set, the chunk's size (8 bytes, a length) and filter mask (4 bytes, which MUST be 0, [§7.9](#79-source-metadata-structures)) |
+    | 1 | a **single chunk** | if flag bit 1 is set, the chunk's size (8 bytes, a length) and filter mask (4 bytes, which an output requires to be 0, [§7.7](#77-rejection), [§7.9](#79-source-metadata-structures)) |
     | 2 | **implicit** | none |
     | 3 | a **fixed array** | 1 byte, not read (the page bits of the fixed array header are used) |
     | 4 | an **extensible array** | 5 bytes, not read (the extensible array header's parameters are used) |
@@ -699,8 +703,8 @@ message (type 0x0B) ([§7.2](#72-object-headers)).
     dimension of size `n` and chunk shape `k` has `(g + 1) × k > n`, is
     stored unfiltered, whatever filter mask the index records: it is read
     as a chunk whose filter mask has the bit of every filter of the
-    pipeline set ([§7.9](#79-source-metadata-structures)), so an image dataset (whose masks MUST be 0) with
-    such a chunk rejects the input. A single chunk index without flag bit
+    pipeline set ([§7.9](#79-source-metadata-structures)), so an output rejects an image dataset
+    (whose masks it requires to be 0, [§7.7](#77-rejection)) with such a chunk. A single chunk index without flag bit
     1, and an implicit index, with filters reject the input.
   - Other versions reject the input.
 
@@ -727,8 +731,8 @@ without filters, the size MUST equal the byte count; the size MUST be at least
 
 - **Version 1 B-tree:** read ([§7.3](#73-groups-and-links)) with node type 1 and keys of
   `8 + 8m` bytes. A leaf's child `i` is a chunk's address, and its key
-  `i` holds the chunk's size (4 bytes), its filter mask (4 bytes, which MUST
-  be 0) and `m` offsets (8 bytes each). The last offset MUST be 0, and each
+  `i` holds the chunk's size (4 bytes), its filter mask (4 bytes, which an
+  output requires to be 0, [§7.7](#77-rejection)) and `m` offsets (8 bytes each). The last offset MUST be 0, and each
   of the others MUST be a multiple of the chunk shape along its dimension and
   less than the dimension's size; divided by the chunk shape they are the
   chunk's coordinates.
@@ -765,7 +769,7 @@ without filters, the size MUST equal the byte count; the size MUST be at least
 
   An entry is the chunk's address (8 bytes; if undefined, the chunk is not
   allocated) and, with filters, its size (the next `E − 12` bytes, a length)
-  and its filter mask (the last 4 bytes, which MUST be 0).
+  and its filter mask (the last 4 bytes, which an output requires to be 0, [§7.7](#77-rejection)).
 - **Extensible array:** the maximum grid MUST have exactly one unlimited
   dimension `u`. Let `D` be the product of the other dimensions' maximum
   chunk counts and `L = G × D`, `G` the grid's chunk count along `u`. The
@@ -863,6 +867,15 @@ dependent reads`), and one past the references' budget
 ([formats/ims/source-model.md](source-model.md#the-walk)) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.
 
+**Rejected by the output.** These rejections are refkv's convention's, of the description the
+parser returned ([§7.10](#710-the-description)), for an output of refkv's: a dataset's filters that
+are not a pipeline [§2.2](#22-the-imaris-layout) presents; a datatype not in its table; datasets of
+different data types, or of one level that differ in image size, chunk shape or filters
+([§2.2](#22-the-imaris-layout)); an image dataset's chunk whose filter mask is not 0
+([§7.5](#75-datasets-and-chunks)); a level of more than one z plane where level 0 has one
+([§4](#4-output)); and an extent that is infinite ([§3](#3-metadata)). An input that only these
+reject has an IR and a description.
+
 ### 7.8 Chunk references
 
 Each allocated chunk of dataset `(r, t, c)` at coordinates
@@ -933,10 +946,10 @@ It is a JSON object with these members:
 
 | member | value |
 |---|---|
-| `levels` | each level `r`, in order: `image_size`, its `(Zr, Yr, Xr)`; `chunk`, its datasets' chunk shape (z, y, x); and `filters`, their filter ids in pipeline order |
-| `datatype` | the datasets' datatype: `class` (0 or 1), `size` in bytes, `signed` (bit 3 of a fixed-point datatype's bit fields) and `byte_order` (`little` or `big`, by bit 0) |
+| `levels` | each level `r`, in order, of its first dataset: `image_size`, its `(Zr, Yr, Xr)`; `chunk`, its chunk shape (z, y, x); and `filters`, its filter ids in pipeline order |
+| `datatype` | the first dataset's datatype: `class`, `size` in bytes, `signed` (bit 3 of a fixed-point datatype's bit fields) and `byte_order` (`little` or `big`, by bit 0) |
 | `times`, `channels` | `T` and `C` |
-| `data` | each dataset `(r, t, c)`, in the order read: `level`, `time` and `channel`; `chunks`, the id of the IR element whose members are its chunks, null when it has none allocated; `grid`, its chunk grid's size (z, y, x); and `object`, the id of its object's IR element, which keys its stored array, null when the IR has none |
+| `data` | each dataset `(r, t, c)`, in the order read: `level`, `time` and `channel`; `chunks`, the id of the IR element whose members are its chunks, null when it has none allocated; `grid`, its chunk grid's size (z, y, x); `object`, the id of its object's IR element, which keys its stored array, null when the IR has none; its `datatype`, `image_size`, `chunk` and `filters`, as `levels` and `datatype` give them; and `masked`, the number of its allocated chunks whose filter mask is not 0 |
 | `info` | the metadata's attributes as [§3](#3-metadata) reads them: `image`, of `Image`, `ext_min` and `ext_max` (each axis's decimal or null), `unit` and `name` (text or null); `channels`, of each `Channel c` (none when `C` is more than 64): `name`, `color_mode`, `color_table_length` (text or null), `color` (3 decimals or null), `color_range` (2 decimals or null), and `color_table`, the color table's text, null when it is absent or was not read (the base color decides the color first, or `ColorTableLength` is not an integer); `time_points`, when `T > 1`, `first` and `last`, the texts of `TimePoint1` and `TimePoint<T>`, else null |
 | `objects` | the number of objects the walk visited ([formats/ims/source-model.md](source-model.md#the-walk)) |
 
@@ -944,8 +957,9 @@ A text is the attribute's text by [§2.1](#21-attributes-as-text), at any length
 limit on names and labels ([§4](#4-output)) is the projection's.
 
 refkv's projection makes every decision of [§3](#3-metadata) and [§4](#4-output) from the
-description, through its plan of the image; the parser makes none, and checks only what
-[§2.2](#22-the-imaris-layout)–[§4](#4-output) reject.
+description, through its plan of the image, after it checks the rejections by the output
+([§7.7](#77-rejection)); the parser makes none, and checks only what
+[§2.2](#22-the-imaris-layout)–[§4](#4-output) reject otherwise.
 
 # Part 3. The convention's general rules
 

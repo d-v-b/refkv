@@ -28,7 +28,6 @@ use crate::parsed::Refined;
 use crate::ir::{Ir, NO_INDEX};
 use crate::parse::step::Step;
 use crate::rules::{self, flag, num, text, Rules, Vars};
-use crate::expr::V;
 use crate::infra::text::{is_decimal, utf8_or_latin1};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc as Rc;
@@ -55,6 +54,13 @@ struct Image {
     grid: [u64; 3],
     /// it has allocated chunks
     allocated: bool,
+    datatype: Datatype,
+    /// its image size (Z, Y, X), chunk shape and filters
+    sizes: [u64; 3],
+    chunk: [u64; 3],
+    filters: Vec<u64>,
+    /// its allocated chunks whose filter mask is not 0
+    masked: u64,
 }
 
 
@@ -179,23 +185,6 @@ pub fn timestamp(s: Option<&str>) -> Option<(i64, f64)> {
 /// A level's image size, chunk shape and filters.
 type Level = ([u64; 3], [u64; 3], Vec<u64>);
 
-/// Whether a dataset's filters are among the pipelines the profile presents (formats/ims/spec.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>): shuffle if
-/// any, then deflate or LZ4 if any, then Fletcher32 if any.
-fn pipeline_ok(filters: &[u64]) -> bool {
-    let mut rest = filters;
-    if rest.first() == Some(&hdf5::SHUFFLE) {
-        rest = &rest[1..];
-    }
-    if matches!(rest.first(), Some(&hdf5::DEFLATE | &hdf5::LZ4)) {
-        rest = &rest[1..];
-    }
-    if rest.first() == Some(&hdf5::FLETCHER32) {
-        rest = &rest[1..];
-    }
-    rest.is_empty()
-}
-
 impl Ims {
     pub fn new(size: u64) -> Self {
         Ims {
@@ -315,8 +304,9 @@ impl Ims {
     }
 
     /// Checks a Data dataset's datatype (formats/ims/spec.md §2.2
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>): one the
-    /// profile reads, whose data type refkv's plan names.
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>): a
+    /// fixed-point type of 1, 2 or 4 bytes has no padding bits, and a floating-point type of 4 bytes
+    /// is IEEE binary32. Which types refkv's plan names, its convention checks (`project::admit`).
     fn data_type(&self, dt: &hdf5::Datatype) -> R<()> {
         let plain = if dt.cls == 0 && [1, 2, 4].contains(&dt.size) {
             le(&dt.props, 0, 2)? == 0 && le(&dt.props, 2, 2)? == 8 * dt.size
@@ -381,19 +371,6 @@ impl Ims {
         top.done()?;
         let (level_info, chunk_list, datatype) = images.unwrap();
         let info = meta.unwrap();
-        // the profile's checks of the image's levels and extents (formats/ims/spec.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>, §4
-        // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)
-        let z0 = level_info[0].0[0];
-        let most = level_info.iter().map(|i| i.0[0]).max().unwrap_or(1);
-        self.check("z_levels", rules::env([("z0", num(z0 as f64)), ("most", num(most as f64))]))?;
-        let image = &info.image;
-        for i in 0..3 {
-            // as the description's JSON gives them: a number that is not finite is none
-            if let (Some(lo), Some(hi)) = (image.ext_min[i].filter(|x| x.is_finite()), image.ext_max[i].filter(|x| x.is_finite())) {
-                self.check("extent", rules::env([("i", num(i as f64)), ("finite", flag((hi - lo).is_finite()))]))?;
-            }
-        }
         // the description (formats/ims/spec.md §7.10
         // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>)
         let facts = Description {
@@ -455,23 +432,9 @@ impl Ims {
                             } else {
                                 None
                             };
-                            // one byte has no byte order
-                            let same_type = datatype.as_ref().is_none_or(|d| d.class == dt.class && d.size == dt.size
-                                && d.signed == dt.signed && (dt.size == 1 || d.byte_order == dt.byte_order));
-                            let same_level = info.is_none() || info == this;
-                            let filters = V::List(ds.filters.iter().map(|&f| V::Num(f as f64)).collect());
-                            let pipeline = pipeline_ok(&ds.filters);
                             let r_ = self.check(
                                 "image",
-                                rules::env([
-                                    ("level", num(r as f64)),
-                                    ("rank", num(ds.dims.len() as f64)),
-                                    ("larger", flag(larger)),
-                                    ("filters", filters),
-                                    ("pipeline", flag(pipeline)),
-                                    ("same_type", flag(same_type)),
-                                    ("same_level", flag(same_level)),
-                                ]),
+                                rules::env([("level", num(r as f64)), ("rank", num(ds.dims.len() as f64)), ("larger", flag(larger))]),
                             );
                             if acc.take(r_).is_none() {
                                 if acc.stopped() {
@@ -479,11 +442,15 @@ impl Ims {
                                 }
                                 continue;
                             }
-                            datatype.get_or_insert(dt);
-                            info.get_or_insert(this.unwrap());
-                            let ch = self.h.chunks(at, &ds, false);
+                            let (sizes, chunk, filters) = this.unwrap();
+                            datatype.get_or_insert(dt.clone());
+                            info.get_or_insert((sizes, chunk, filters.clone()));
+                            // any mask: refkv's convention refuses one that is not 0 (`project::admit`)
+                            let ch = self.h.chunks(at, &ds, true);
                             if let Some(ch) = acc.take(ch) {
-                                chunk_list.push(Image { r, t, c, at, grid: [ds.grid[0], ds.grid[1], ds.grid[2]], allocated: !ch.list.is_empty() });
+                                let masked = ch.list.iter().filter(|x| x.3 != 0).count() as u64;
+                                chunk_list.push(Image { r, t, c, at, grid: [ds.grid[0], ds.grid[1], ds.grid[2]], allocated: !ch.list.is_empty(),
+                                    datatype: dt, sizes, chunk, filters, masked });
                             }
                         }
                         if acc.stopped() {
@@ -795,7 +762,8 @@ impl Ims {
                 None if im.allocated => return Err(Error::internal(format!("the chunks of the dataset at {} are not described", im.at))),
                 None => None,
             };
-            data.push(Data { level: im.r, time: im.t, channel: im.c, chunks: el, grid: im.grid, object: struct_of.get(&im.at).copied() });
+            data.push(Data { level: im.r, time: im.t, channel: im.c, chunks: el, grid: im.grid, object: struct_of.get(&im.at).copied(),
+                datatype: im.datatype.clone(), image_size: im.sizes, chunk: im.chunk, filters: im.filters.clone(), masked: im.masked });
         }
         let crate::formats::hdf5::walk::Emit { mut ir, rec, data_of, .. } = e;
         ir.sort_values();
@@ -876,16 +844,6 @@ impl crate::formats::File for Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pipelines_are_shuffle_then_a_compressor_then_a_checksum() {
-        for good in [&[][..], &[1], &[2], &[3], &[32004], &[2, 1], &[2, 32004], &[1, 3], &[32004, 3], &[2, 1, 3], &[2, 32004, 3]] {
-            assert!(pipeline_ok(good), "{good:?}");
-        }
-        for bad in [&[32001][..], &[1, 2], &[3, 1], &[1, 32004], &[2, 2], &[1, 1]] {
-            assert!(!pipeline_ok(bad), "{bad:?}");
-        }
-    }
 
     #[test]
     fn texts_read_as_numbers() {
