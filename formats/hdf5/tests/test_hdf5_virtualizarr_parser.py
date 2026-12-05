@@ -129,3 +129,90 @@ def test_external_link_file():
                             ("/data/a.h5", "/x://y.h5", "file:///x%3A/y.h5"),
                             ("/data/a.h5", "s3://b/k.h5", "s3://b/k.h5")]:
         assert _external(base, name) == uri, (base, name)
+
+
+def dimensioned(directory):
+    """An HDF5 file of each way HDFParser names an axis: by a dimension scale in the dataset's
+    group, above it, beside it in a group whose name starts with the dataset's group's name, or
+    below another group, or of a second hard link; by the dataset's own path, a dimension scale's
+    (as h5py tells one by its `CLASS`: empty too, not padded with NULs nor of another length), but
+    for an axis with one scale of its own, one with two of its own too; `phony_dim_<axis>`, of a
+    dataset with no scale and of an axis with none beside one with one, and of a fixed-length string
+    dataset; and of each, presented again by a soft link in
+    another group, a dimension scale by the link's name, or by a hard link."""
+    path = directory / "dimensioned.h5"
+    with h5py.File(path, "w") as f:
+        x = f.create_dataset("x", data=np.arange(3.0))
+        x.make_scale("x")
+        g = f.create_group("g")
+        y = g.create_dataset("y", data=np.arange(2.0))
+        y.make_scale("y")
+        z = f.create_group("gg").create_dataset("z", data=np.arange(5.0))
+        z.make_scale("z")
+        v = g.create_dataset("v", data=np.zeros((3, 2, 5)))
+        v.dims[0].attach_scale(x)
+        v.dims[1].attach_scale(y)
+        v.dims[2].attach_scale(z)
+        w = f.create_dataset("w", data=np.zeros((2, 4)))
+        w.dims[0].attach_scale(y)
+        g.create_dataset("plain", data=np.zeros((4, 3)))
+        f.create_dataset("text", data=np.array([b"ab", b"c"], dtype="S2"))
+        h = f.create_group("h")
+        for name in ("v", "w", "plain"):
+            h[f"{name}_linked"] = h5py.SoftLink(f"/{'g/' if name != 'w' else ''}{name}")
+        h["scale"] = h5py.SoftLink("/g/y")
+        f["a_x"] = x  # a second hard link, before /x in byte order, by which HDF5 names the scale
+        h["v_hard"] = v
+        x2 = f.create_dataset("x2", data=np.arange(3.0))
+        x2.make_scale("x2")
+        s = f.create_dataset("s", data=np.zeros((3, 3, 3)))  # its scales attached before it is a scale
+        s.dims[0].attach_scale(x)
+        s.dims[1].attach_scale(x)
+        s.dims[1].attach_scale(x2)
+        for d, raw, padding, size in ((f.create_dataset("empty", data=np.arange(3.0)), b"", h5py.h5t.STR_NULLTERM, 16),
+                                      (f.create_dataset("padded", data=np.arange(3.0)), b"DIMENSION_SCALE",
+                                       h5py.h5t.STR_NULLPAD, 16),
+                                      (f.create_dataset("long", data=np.arange(3.0)), b"DIMENSION_SCALE",
+                                       h5py.h5t.STR_NULLTERM, 32),
+                                      (s, b"DIMENSION_SCALE", h5py.h5t.STR_NULLTERM, 16)):
+            kind = h5py.h5t.C_S1.copy()
+            kind.set_size(size)
+            kind.set_strpad(padding)
+            h5py.h5a.create(d.id, b"CLASS", kind, h5py.h5s.create(h5py.h5s.SCALAR)).write(
+                np.array(raw, dtype=f"S{size}"), mtype=kind)
+    return path
+
+
+def dimension_names(group, at=""):
+    """Each array's dimension names, by its path."""
+    out = {f"{at}{name}": array.metadata.dimension_names for name, array in group.arrays.items()}
+    for name, child in group.groups.items():
+        out |= dimension_names(child, f"{at}{name}/")
+    return out
+
+
+def test_hdf_parser_dimension_names(tmp_path, registry):
+    """The drop-in names each array's axes as VirtualiZarr's HDFParser does, at the file's root and
+    of a group, with and without `links_and_references`."""
+    url = dimensioned(tmp_path).as_uri()
+    combinations: list[dict[str, Any]] = [{}, {"group": "g"}, {"links_and_references": True}]
+    for options in combinations:
+        theirs = virtualizarr.parsers.HDFParser(**options)(url, registry)
+        ours = HDFParser(**options)(url, registry)
+        assert dimension_names(ours._group) == dimension_names(theirs._group), options
+
+
+def test_hdf_parser_dimension_names_of_an_axis_of_two_scales(tmp_path, registry):
+    """An axis with two dimension scales, on which HDFParser fails, is named by its first scale's
+    link name, as the HDF5 convention names it."""
+    path = tmp_path / "two.h5"
+    with h5py.File(path, "w") as f:
+        a, b = (f.create_dataset(name, data=np.arange(3.0)) for name in ("a", "b"))
+        for scale in (a, b):
+            scale.make_scale(scale.name[1:])
+        t = f.create_dataset("t", data=np.zeros((3, 2)))
+        t.dims[0].attach_scale(a)
+        t.dims[0].attach_scale(b)
+    with pytest.raises(ValueError, match="2 dimension scales"):
+        virtualizarr.parsers.HDFParser()(path.as_uri(), registry)
+    assert HDFParser()(path.as_uri(), registry)._group.arrays["t"].metadata.dimension_names == ("a", "phony_dim_1")

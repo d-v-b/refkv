@@ -624,11 +624,6 @@ it cannot resolve without `fs_root`."""
 
 ALL = "*"
 KNOWN_GAPS: dict[tuple[str, str], Gap] = {
-    **{(c, "dimension names"): Gap("VirtualiZarr defect: HDFParser names each axis without a dimension scale "
-                                   "phony_dim_<axis>, which gives one name two sizes in a group; refkv numbers them "
-                                   "across the file by size, as netCDF-4 does")
-       for c in ("HDF5 unnamed dimensions", "HDF5 links", "HDF5 links and references",
-                 "HDF5 drop_variables at the root")},
     ("HDF5 file refkv reads as IMS", ALL): Gap("Parsers: an HDF5 file refkv's HDF5 reader assigns another profile "
                                              "by its content (chosen_by hdf5), which refkv's HDFParser refuses",
                                              Rejected),
