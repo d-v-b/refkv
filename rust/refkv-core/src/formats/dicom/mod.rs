@@ -287,8 +287,7 @@ pub struct Palette {
 pub fn sample_type(bits: u64, signed: bool, order: Order) -> Option<StoredType> {
     match (bits, signed) {
         (1, true) => None,
-        (1 | 8, _) => Some(StoredType::Int { bits, signed, order: None }),
-        (16 | 32, _) => Some(StoredType::Int { bits, signed, order: Some(order) }),
+        (1 | 8 | 16 | 32, _) => StoredType::int(bits, signed, Some(order)),
         _ => None,
     }
 }
@@ -1772,7 +1771,7 @@ impl Emit<'_> {
                 if let Some(b) = self.ir.budget.as_mut() {
                     b.spent_elements += lay.stored - 1;
                     if b.spent_elements > b.elements {
-                        return Err(hard(Error::budget(format!("more than {} IR elements", b.elements))));
+                        return Err(hard(Error::over("elements", format!("more than {} IR elements", b.elements))));
                     }
                 }
             }
@@ -1809,6 +1808,13 @@ struct Names {
     present: HashSet<u32>,
     dups: u64,
     pads: u64,
+}
+
+impl Dicom {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
 }
 
 crate::parser!(Dicom, Description);

@@ -1,0 +1,154 @@
+"""A limit of refkv's budget that a source passes is an error naming the limit, `BudgetExceeded`,
+which the caller handles by raising that limit (`read(..., limits={name: value})`): no limit changes
+what refkv reads of a source, so a source read with its limits raised is described as one read with
+no limit in the way. The stored arrays' JSON form has no mark of a source left undescribed."""
+
+import json
+import pickle
+
+import paths
+import pytest
+
+from refkv import _core
+from refkv.build import read
+from refkv.errors import BudgetExceeded, Rejected
+from refkv.zarrify import NpySource, Zarr3Store, zarrify, zarrify_store
+from refkv.zarrify.__main__ import main
+
+# an input of each shape of describing: a file, a store whose files are grafted, a file whose parser
+# fits its arrays to the chunk map itself (DICOM, ND2), and one of several arrays and chains (HDF5)
+INPUTS = [
+    "npy/npy_c_float64.npy",
+    "zarr3/zarr3_hierarchy",
+    "hdf5/hdf5_compounds.h5",
+    "dicom/dicom_bigendian_mono16.dcm",
+    "nd2/nd2_compressed_positions.nd2",
+]
+# the IR's limits (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>):
+# its records, its elements with every run expanded, the stored arrays' descriptions and their chunk
+# map's entries
+LIMITS = ["records", "elements", "descriptions", "rows"]
+
+
+def stored(key: str, **opts) -> str:
+    return read(str(paths.fixture(key)), **opts).ir.stored_arrays_json()
+
+
+@pytest.mark.parametrize("key", INPUTS)
+@pytest.mark.parametrize("limit", LIMITS)
+def test_a_limit_passed_is_an_error_and_raised_reads_the_source_in_full(key, limit):
+    """At a limit of 1 the input passes it, which is `BudgetExceeded` naming it (a rejection), and
+    with it raised the input's stored arrays are those of a read at the default limits."""
+    full = stored(key)
+    with pytest.raises(BudgetExceeded) as e:
+        stored(key, limits={limit: 1})
+    assert isinstance(e.value, Rejected)
+    assert e.value.limit == limit
+    assert f'limit "{limit}"' in str(e.value)
+    assert stored(key, limits={limit: 2**62}) == full
+
+
+@pytest.mark.parametrize("key", INPUTS)
+def test_the_stored_arrays_have_no_undescribed_mark(key):
+    """A source is described in full or refused, so the JSON form names no source left undescribed."""
+    assert "undescribed" not in json.loads(stored(key))
+
+
+def test_a_limit_of_no_name_refkv_has_is_refused():
+    with pytest.raises(ValueError, match="no limit"):
+        stored(INPUTS[0], limits={"chunk_map": 10})
+
+
+def test_zarrify_takes_limits_for_a_named_input_and_a_store():
+    """`limits` beside a source or store instance, and on `zarrify_store`, are the run's: at 1 the
+    input is refused naming the limit, raised it is zarrified."""
+    npy, store = str(paths.fixture(INPUTS[0])), str(paths.fixture(INPUTS[1]))
+    url = "https://example.test/z/"
+    calls = [lambda limits: zarrify(NpySource(npy), limits=limits),
+             lambda limits: zarrify(Zarr3Store(store, url=url), limits=limits),
+             lambda limits: zarrify_store(store, url, limits=limits)]
+    for call in calls:
+        with pytest.raises(BudgetExceeded) as e:
+            call({"rows": 1})
+        assert e.value.limit == "rows"
+        assert call({"rows": 2**62}).info
+
+
+def test_budget_exceeded_pickles_with_its_limit():
+    """A worker's error reaches its caller whole (`BaseException` pickles its arguments alone)."""
+    sent = BudgetExceeded("budget: more than 1 chunk map entries", limit="rows", format="npy")
+    e = pickle.loads(pickle.dumps(sent))  # noqa: S301 (a value the test made)
+    assert (type(e), str(e), e.limit, e.format) == (BudgetExceeded, str(sent), "rows", "npy")
+
+
+def test_a_limit_that_is_no_integer_is_refused():
+    with pytest.raises(ValueError, match="rows not a whole number"):
+        stored(INPUTS[0], limits={"rows": True})
+
+
+def test_a_negative_limit_is_refused():
+    with pytest.raises(ValueError, match="rows"):
+        stored(INPUTS[0], limits={"rows": -1})
+
+
+def test_the_limits_are_those_the_core_names():
+    assert _core.LIMITS == LIMITS
+
+
+def test_the_cli_sets_a_limit_and_says_how_to_raise_one_passed(tmp_path, capsys):
+    """`refkv zarrify ... --limit NAME=N`: an input past it is rejected (status 3), the message
+    naming the limit and the flag that raises it; raised, the input is zarrified."""
+    path = str(paths.fixture(INPUTS[0]))
+    assert main([path, str(tmp_path / "a.vzip"), "--limit", "rows=1"]) == 3
+    err = capsys.readouterr().err
+    assert 'limit "rows"' in err
+    assert "--limit rows=N raises it" in err
+    raised = ["--limit", f"rows={2**62}", "--limit", f"records={2**62}"]
+    assert main([path, str(tmp_path / "b.vzip"), *raised]) == 0
+
+
+def test_the_cli_refuses_a_limit_without_a_value(tmp_path, capsys):
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit"]) == 2
+    assert "--limit needs NAME=N" in capsys.readouterr().err
+
+
+def test_the_cli_refuses_a_limit_of_no_name_refkv_has(tmp_path, capsys):
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", "chunk_map=3"]) == 2
+    assert "not NAME=N" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["-1", str(2**64), "\u00b2"])
+def test_the_cli_refuses_a_limit_that_is_not_a_whole_number(tmp_path, capsys, value):
+    """Not a whole number below 2^64 in ASCII digits: negative, too large, or digits int() refuses."""
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", f"rows={value}"]) == 2
+    assert "not NAME=N" in capsys.readouterr().err
+
+
+def test_the_cli_refuses_a_limit_given_twice(tmp_path, capsys):
+    args = ["--limit", "rows=1", "--limit", "rows=2"]
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), *args]) == 2
+    assert "--limit rows given twice" in capsys.readouterr().err
+
+
+def test_a_linked_file_past_a_limit_refuses_the_file_that_links_it(tmp_path):
+    """A limit the named file is within and the file its external link names passes: the read is
+    refused, naming the limit, and the linked file is not left out; raised, both are read."""
+    h5py = pytest.importorskip("h5py")
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    with h5py.File(tmp_path / "b.h5", "w") as f:
+        for k in range(200):
+            f.create_dataset(f"d{k}", data=[k])
+    for where in (tmp_path, alone):  # the named file, and a copy whose link names no file there
+        with h5py.File(where / "a.h5", "w") as f:
+            f["b"] = h5py.ExternalLink("b.h5", "/")
+    named, linked = (len(read(str(p)).ir) for p in (alone / "a.h5", tmp_path / "b.h5"))
+    limit = linked // 2
+    assert named < limit
+    a, scope = str(tmp_path / "a.h5"), str(tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        read(a, scope=scope, limits={"records": limit})
+    assert e.value.limit == "records"
+    full = read(a, scope=scope).ir.stored_arrays_json()
+    assert read(a, scope=scope, limits={"records": 2**62}).ir.stored_arrays_json() == full
+    assert len(json.loads(full)["arrays"]) == 200

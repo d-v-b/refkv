@@ -289,11 +289,16 @@ ends at "readable".
   the output, in one table generated into both languages. As built there is no such
   budget or table: each limit is a constant where its quantity is counted, and passing
   one rejects the input. The core is one implementation, so they need no generating.
+  The IR's four limits (records, elements, descriptions, rows) have names a caller sets
+  in place of their defaults (`limits=`, `--limit`; [spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)),
+  and passing one is `Error::Budget` naming it (Python's `BudgetExceeded`, with `limit`).
 
   | limit | at most | where |
   |---|---|---|
   | IR rows | 2^22 + size / 4 | `Budget.records`, [ir/mod.rs](../rust/refkv-core/src/ir/mod.rs) |
   | IR elements, with runs expanded | 2^30 + size | `Budget.elements`, ir.rs |
+  | stored arrays' descriptions | 2^22 + size / 4 | `Budget.descriptions`, ir.rs |
+  | the chunk map's entries | 2^22 + 4 × size | `Budget.rows`, ir.rs |
   | a file's requests | 2^20 + size / 64 | [plan.rs](../rust/refkv-core/src/run/plan.rs) |
   | a file's bytes read | 2^24 + 2 × size | plan.rs |
   | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-core/src/run/store.rs) |

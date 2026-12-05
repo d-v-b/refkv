@@ -58,8 +58,8 @@ NRRD, safetensors, DICOM, CZI, ND2, LIF with XLEF, SAFE, and NumPy's deflated `.
 - **Lifting a parser's refusals.** What a parser refuses today stays refused, and its arrays and
   codecs wait for the PR that lifts the refusal; among them FITS's HCOMPRESS, PLIO,
   NULL_PIXEL_MASK and UNCOMPRESSED_DATA, DICOM's Float and Double Float Pixel Data, sparse tilings
-  and whole-slide images of several optical paths or focal planes, CZI's camera raw, NRRD's bzip2
-  and text encodings, and ND2's compressed frames with padded rows.
+  and whole-slide images of several optical paths or focal planes, CZI's camera raw, NRRD's text
+  encodings, and ND2's compressed frames with padded rows.
 
 ## Rules every format PR follows
 
@@ -636,7 +636,7 @@ the rule. A name also covers two framings where their standard tells them apart 
 | `gzip` | RFC 1952, one or more members | | FITS (GZIP_1), NRRD |
 | `zstd` | Zstandard frames (RFC 8878), one or more | | TIFF, HDF5 (32015), CZI, LERC's zstd |
 | `xz` | the .xz container | | TIFF |
-| `bzip2` | the .bz2 stream | | HDF5 (307) |
+| `bzip2` | the .bz2 stream | | HDF5 (307), NRRD |
 | `lzf` | LZF with no header | | HDF5 (32000) |
 | `blosc` | Blosc's own frame | | HDF5 (32001) |
 | `h5_lz4` | HDF5's LZ4 block layout | | HDF5 (32004) |

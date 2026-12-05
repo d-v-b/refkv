@@ -275,8 +275,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     data = d.objects[None]
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     by_ifd = {d.at(a.element)[1]: k for k, a in enumerate(d.stored.arrays)}
     assert len(by_ifd) == len(d.stored.arrays)
     with tifffile.TiffFile(path) as tif:

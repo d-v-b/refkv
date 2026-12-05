@@ -175,8 +175,11 @@ decoded file's.
     column's `TFORMn` their type, which no stored type holds;
   - a tile-compressed image's, its pixels' type by `ZBITPIX`, as an image's, or a quantized
     image's integers, a signed 32-bit `int`: what `fits_rice`, `gzip` (after `shuffle` under
-    `GZIP_2`) and no codec make, each big-endian. An image whose first chain is `source` has none,
-    since that codec's entry gives no byte order, and nor has one with no grid.
+    `GZIP_2`) and no codec make, each big-endian, with a grid or not. An image whose first chain
+    is `source` has none, since that codec's entry gives no byte order, and nor has one whose
+    pixels' type readers do not agree on: a quantized image with a tile in `GZIP_COMPRESSED_DATA`,
+    which holds floats, and a float image with a `ZSCALE`, `ZZERO`, `ZBLANK` or `BLANK` card,
+    whose pixels some readers dequantize from integers.
 - **The grid** is dense, but a tile-compressed image's, which is sparse, a table row whose
   descriptors are both empty leaving its tile out: FITS has no fill value. `BLANK`, the stored
   value of a pixel with none, is a declaration.

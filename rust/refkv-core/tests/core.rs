@@ -306,3 +306,32 @@ fn a_full_name_that_continues_a_siblings_with_a_slash_is_invalid() {
         Error::rejected("the full name \"a/0\" of element 2 (gap \"a/0\") starts with that of its sibling element 1 (value \"a\") and \"/\"")
     );
 }
+
+/// Folded members stay charged to the elements' limit, not the records': members past it refuse
+/// the source at the emission that passes it, naming `elements`, never `records`, which a caller
+/// raising it would loop on. Both limits are 50: a fold that kept the members' records charged
+/// would pass the records' at the same emission, which `Ir::add` checks first.
+#[test]
+fn folded_members_past_the_elements_limit_are_refused_naming_it() {
+    let mut ir = Ir::new(1 << 20);
+    let b = ir.budget.as_mut().unwrap();
+    (b.records, b.elements) = (50, 50);
+    let mut prev = None;
+    let refused = (0..100u64).find_map(|k| {
+        let o = k * 32;
+        let s = match ir.struct_(0, "segments/", k, 0, Some((o, 32))) {
+            Ok(s) => s,
+            Err(e) => return Some(e),
+        };
+        if let Err(e) = ir.value(s, "header", NO_INDEX, "bytes[32]", 0, (o, 32), Some(&[7u8; 32])) {
+            return Some(e);
+        }
+        match prev {
+            Some(p) if ir.fold(p, s) => {}
+            _ => prev = Some(s),
+        }
+        None
+    });
+    assert_eq!(refused.expect("refused").limit(), Some("elements"));
+}
+

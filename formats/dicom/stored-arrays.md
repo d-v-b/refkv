@@ -33,9 +33,9 @@ is Samples per Pixel (0028,0002).
   dimensions by tag, and lists them in no order.
 - **`item_bits`** is Bits Allocated.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
-  given with the grid, where a reader can decode the samples: not for `source` (HTJ2K), and not
-  where there is no grid (JPEG 2000 frames of `YBR_FULL_422`, or no room in the chunk map,
-  [stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)). A sample is an `int` of Bits
+  given by that section's rule, whether or not the array has a grid: not for `source` (HTJ2K). JPEG 2000 frames of
+  `YBR_FULL_422`, which have no grid (decoders do not agree on their values), have the type the
+  `jpeg2k` codec leaves, which they agree on. A sample is an `int` of Bits
   Allocated bits, signed where Pixel Representation (0028,0103) is 1; of more than 8 bits, in the transfer syntax's byte order where it is native,
   and little-endian where a codec makes it, as the codec's entry says
   ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)). A sample of Bits Allocated 1
@@ -85,7 +85,7 @@ is Samples per Pixel (0028,0002).
   in an empty chain, `Each` of its entries under `short`: the range of the table's element that
   holds the entries, after its header, the bytes of the value past them left out. Entries of one
   byte in a table of VR OW under Explicit VR Big Endian, whose 16-bit words that syntax swaps,
-  have no grid. A table's `stored_type`, where it has a grid, is an unsigned `int` of
+  have no grid. A table's `stored_type`, with a grid or not, is an unsigned `int` of
   `item_bits` bits (PS3.3
   [C.7.6.3.1.6](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.3.html#sect_C.7.6.3.1.6)),
   of 16 bits in the transfer syntax's byte order. The tables beside a segmented one are not
@@ -107,6 +107,7 @@ is Samples per Pixel (0028,0002).
   the frames. It has no grid otherwise, nor where its item's byte order is not the transfer
   syntax's, nor, under Explicit VR Big Endian, for Bits Allocated 1 or 8, whose bytes a VR of OW
   swaps. A value of undefined length, a fragment sequence the parser does not read as frames, has
-  no grid. Its `stored_type` is the top-level one's, read of its item's attributes, where it has
-  the grid of native frames and its Pixel Representation is 0 or 1; none otherwise.
+  no grid. Its `stored_type` is the top-level one's, read of its item's attributes, with a grid or
+  not, where its Pixel Representation is 0 or 1 (none otherwise): native samples in its own byte
+  order, and those of a value of undefined length as the transfer syntax's codec leaves them.
 - **The grid** is dense: DICOM has no fill value, and Pixel Padding Value is a declaration.

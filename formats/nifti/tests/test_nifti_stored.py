@@ -163,7 +163,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     comparison saw."""
     d = described(path)
     seen: Counter = Counter(files=1)
-    said = ["descriptions dropped for room"] if d.stored.undescribed else []
+    said: list[str] = []
     said += check(d, path, read(path), seen)
     return tuple(said), seen
 

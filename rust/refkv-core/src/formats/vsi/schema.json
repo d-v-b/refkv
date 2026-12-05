@@ -1,7 +1,7 @@
 {
   "source_model": "vsi",
   "version": 1,
-  "about": "The source model of an Olympus VSI slide (formats/vsi/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#6-source-metadata>): the elements the parser emits for the .vsi file (a little-endian classic TIFF whose byte 8 starts the metadata tree) and for each .ets tile file beside it, the tables of the formats' codes, and the roles each structure plays, with the constraints an input must meet to have the VSI convention's layout (formats/vsi/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>). The parser checks them in this order; the projection reads a valid IR and checks nothing.",
+  "about": "The source model of an Olympus VSI slide (formats/vsi/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#6-source-metadata>): the elements the parser emits for the .vsi file (a little-endian classic TIFF whose byte 8 starts the metadata tree) and for each .ets tile file beside it, the tables of the formats' codes, and the roles each structure plays, with the constraints an input must meet to have the VSI convention's layout (formats/vsi/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>). The parser checks them in this order, except the roles placed and image, which refkv's convention checks of the description, for an output of refkv's (rust/refkv-core/src/formats/vsi/plan.rs).",
   "limits": {
     "max_safe": 9007199254740991,
     "max_fields": 1048576,
@@ -292,7 +292,7 @@
       ]
     },
     "ets": {
-      "given": {"key": "the tile file's key", "magic": "the ETS magic", "pixel_type": "pixel_type", "channels": "channels", "compression": "compression", "tile_width": "tile_width", "tile_height": "tile_height", "tile_depth": "tile_depth", "dimensions": "the dimension count", "coordinates": "the coordinates per tile"},
+      "given": {"key": "the tile file's key", "magic": "the ETS magic", "pixel_type": "pixel_type", "channels": "channels", "compression": "compression", "tile_width": "tile_width", "tile_height": "tile_height", "tile_depth": "tile_depth", "dimensions": "the dimension count", "coordinates": "the coordinates per tile", "use_pyramid": "whether the last coordinate is the level"},
       "derive": {"pixel": "at(pixel_types, pixel_type)", "codec": "at(compressions, compression)"},
       "constraints": [
         {"require": "magic == 'ETS'", "message": "{key}: the ETS header's magic is {magic}"},
@@ -303,15 +303,22 @@
         {"require": "compression != 9 || pixel_type == 2", "message": "{key}: BMP tiles of the pixel type {pixel_type}, which is not uint8"},
         {"require": "tile_width >= 1 && tile_height >= 1 && tile_width <= 65535 && tile_height <= 65535", "message": "{key}: tiles of {tile_width} × {tile_height} pixels"},
         {"require": "tile_depth == 1", "message": "{key}: tiles of depth {tile_depth}"},
-        {"require": "dimensions == 0 || (dimensions >= 2 && dimensions <= coordinates)", "message": "{key}: {dimensions} dimensions for {coordinates} coordinates per tile"}
+        {"require": "dimensions == 0 || (dimensions >= 2 && dimensions <= coordinates)", "message": "{key}: {dimensions} dimensions for {coordinates} coordinates per tile"},
+        {"require": "!use_pyramid || coordinates >= 3", "message": "{key}: use_pyramid with {coordinates} coordinates per tile, which leaves no coordinate for the level"}
       ]
     },
     "dimension": {
       "given": {"id": "the stack's id", "index": "the coordinate's index", "meaning": "its meaning (the table dimension_meanings, or the code)", "size": "its size"},
       "constraints": [
         {"require": "size >= 1", "message": "stack {id}: coordinate {index} has the size {size}"},
-        {"require": "meaning == 'z' || meaning == 't' || meaning == 'c' || size == 1", "message": "stack {id}: coordinate {index} ({meaning}) has {size} values, which the layout cannot place"},
         {"require": "meaning != 'c' || size <= max_channels", "message": "stack {id} has {size} channels, more than {max_channels}"}
+      ]
+    },
+    "placed": {
+      "given": {"id": "the stack's id", "index": "the coordinate's index", "meaning": "its meaning (the table dimension_meanings, or the code; 'no dimension' for a tile record's coordinate that no dimension describes)", "size": "its size", "presented": "whether the image presents the coordinate (the first dimension by coordinate of any of z, t and c that is a tile record's and not the level's is at it), or the coordinate is the level's or not a tile record's"},
+      "constraints": [
+        {"require": "meaning == 'z' || meaning == 't' || meaning == 'c' || size == 1", "message": "stack {id}: coordinate {index} ({meaning}) has {size} values, which the layout cannot place"},
+        {"require": "presented || size == 1", "message": "stack {id}: coordinate {index} is a second {meaning} dimension, of {size} values, which the layout cannot place"}
       ]
     },
     "image": {

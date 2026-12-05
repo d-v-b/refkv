@@ -35,6 +35,7 @@ leaves out is not derived either: the descriptions the profile writes no array o
 
 import json
 import math
+import re
 import struct
 from collections import Counter
 from functools import cache
@@ -63,6 +64,7 @@ from test_vsi_stored import (
 from refkv._narrow import JSON, at, integer, mapping, string
 from refkv.ir.output import Output
 from refkv.ir.stored import ElementPlace, Given, Source, StoredArray, Value
+from refkv.zarrify import Rejected
 
 type Piece = tuple[str, int, int] | bytes
 """a part of a reference: (object key, offset, length) of a file of the slide, or bytes no file
@@ -283,8 +285,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     assert out.store, "a slide is a store's objects"
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     # each row's bytes, with its description
     units = sorted((*slide.part(r), k) for k, rows in d.rows.items() for r in rows)
     by_id = {s.id: s for s in stacks(slide.files[path.name])}
@@ -403,6 +403,18 @@ def test_slides_no_fixture_holds_are_written_as_their_descriptions_give_them(tmp
         "strips apart": (
             {"macro": image(gradient(31, 4, 3, "uint8"), rows=1)},
             {"IFD images of strips": 1, "IFD images of several runs of strips": 1}),
+        "two c dimensions of one coordinate": (
+            {"c": 2, "dim_meanings": [("c", 2), ("c", 2)], "dim_indices": [0, 0],
+             "ets": {"coordinates": 3, "dims": [24, 16, 2]}, "edit": lambda tiles: [(k[:3], b) for k, b in tiles]},
+            {"chunks of a tile": 12}),
+        "a c dimension of the z dimension's coordinate": (
+            {"c": 2, "z": 2, "dim_meanings": [("c", 2), ("z", 2), ("c", 2)], "dim_indices": [0, 1, 1],
+             "ets": {"coordinates": 4, "dims": [24, 16, 2, 2]}, "edit": lambda tiles: [(k[:4], b) for k, b in tiles]},
+            {"chunks of a tile": 24}),
+        "samples per pixel and a c dimension at the level's coordinate": (
+            {"samples": 3, "levels": 2, "dim_meanings": [("c", 1)], "ets": {"coordinates": 3, "dims": [24, 16, 1]},
+             "edit": lambda tiles: [((k[0], k[1], k[3]), b) for k, b in tiles]},
+            {"levels": 2}),
     }
     for name, (how, want) in cases.items():
         folder = tmp_path / str(len(list(tmp_path.iterdir())))
@@ -426,25 +438,23 @@ def test_a_tile_outside_the_size_the_profile_gives_its_level_is_a_row_and_no_chu
     assert (seen["levels"], seen["chunks of a tile"], seen["tiles outside the level the profile writes"]) == (2, 8, 1)
 
 
-@pytest.mark.xfail(strict=True, reason="the profile accepts a coordinate of several values that the stack has no "
-                                       "dimension for, and writes one chunk for the tiles that differ only in it")
-def test_tiles_that_differ_in_a_coordinate_the_stack_has_no_dimension_for_are_each_a_chunk(tmp_path):
+def test_tiles_that_differ_in_a_coordinate_the_stack_has_no_dimension_for_are_read_and_rejected(tmp_path):
     """A tile file whose header gives a coordinate two values, in a stack with no dimension of
-    that coordinate: the description has an axis of 2 and a row for each of its 12 tiles. The
-    profile checks the sizes of the stack's dimensions alone (formats/vsi/spec.md §9.3
-    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>), gives
-    the array no axis for the coordinate, and so gives two tiles one chunk's key: it writes 6
-    chunks, and its summary counts 12."""
+    that coordinate: the description has an axis of 2 and a row for each of its 12 tiles. The image
+    presents no axis for the coordinate, so two tiles would have one chunk's key, and refkv's
+    convention rejects the slide (formats/vsi/spec.md §9.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>)."""
 
     def doubled(tiles: list) -> list:
         return [*tiles, *(((*coords[:2], 1), data[::-1]) for coords, data in tiles)]
 
     path = written(tmp_path, extra_coords=1, edit=doubled, ets={"dims": [24, 16, 2]})
-    (level,) = (a for a in read_slide(path).d.stored.arrays if a.index is not None)
-    assert level.shape == (2, 16, 24)
-    said, seen = compared(path)
-    assert seen["chunks of a tile"] == 12
-    assert said == ()
+    d = read_slide(path).d
+    (k,) = (k for k, a in enumerate(d.stored.arrays) if a.index is not None)
+    assert d.stored.arrays[k].shape == (2, 16, 24)
+    assert len(d.rows[k]) == 12
+    with pytest.raises(Rejected, match=re.escape("stack 10002: coordinate 2 (no dimension) has 2 values")):
+        _ = d.out
 
 
 def test_a_level_of_no_tile_is_written_at_the_size_one_tile_would_give_it(tmp_path):

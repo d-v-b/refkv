@@ -4,11 +4,27 @@ mod common;
 
 use refkv_core::formats::nd2::Nd2;
 
-// one test per case of formats/nd2/conformance/rejects.json (build.rs), each the message its check gives
+// one test per case of formats/nd2/conformance/rejects.json (build.rs), each the message its check gives: by the
+// parser, or by refkv's convention
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
-        common::reject!($name, Nd2, concat!("nd2/", $input), $msg);
+        #[test]
+        fn $name() {
+            let m = rejection(concat!("nd2/", $input));
+            assert!(m.starts_with($msg), "{m}");
+        }
     };
+}
+
+/// The rejection of the fixture `key`: by its parser, or by refkv's convention (`admit`).
+fn rejection(key: &str) -> String {
+    use refkv_core::layouts::Convention as _;
+    let data = std::fs::read(common::fixture(key)).unwrap();
+    refkv_core::parse_typed::<Nd2>(&data)
+        .and_then(|p| refkv_core::project::nd2::Convention.admit(&p.ir, &p.description, &Default::default()))
+        .err()
+        .unwrap_or_else(|| panic!("{key} was accepted"))
+        .to_string()
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_nd2.rs"));
 

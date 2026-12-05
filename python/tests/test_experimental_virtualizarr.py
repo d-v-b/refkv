@@ -25,8 +25,8 @@ import refkv
 import refkv.experimental_virtualizarr
 import refkv.pipeline.parse
 from refkv import Concat, Policy, Range, ReferenceStore, Source
-from refkv.errors import ResolutionError
-from refkv.experimental_virtualizarr import RefkvParser, _drop_ins, _present, manifest_store
+from refkv.errors import BudgetExceeded, ResolutionError
+from refkv.experimental_virtualizarr import DEFAULT_LAYOUT, RefkvParser, _drop_ins, _present, manifest_store
 from refkv.layouts import Layout, LayoutRejected
 from refkv.zarrify import Rejected, zarrify
 
@@ -239,6 +239,21 @@ def test_refkv_parser(tmp_path, registry):
 
 ENVI_HEADER = ("ENVI\nsamples = 4\nlines = 3\nbands = 1\nheader offset = 0\nfile type = ENVI Standard\n"
                "data type = 2\ninterleave = bsq\nbyte order = 0\n")
+
+
+def test_refkv_parser_raises_a_limit_passed_and_reads_with_it_raised(tmp_path, registry):
+    """An input past a limit of refkv's budget raises BudgetExceeded naming it, through the parser's
+    layout and refkv's own alike, and not an input read some other way (an ENVI header beside it,
+    whose one chunk is within the limit); raised, it is read."""
+    path = tmp_path / "a.h5"
+    with h5py.File(path, "w") as f:
+        f.create_dataset("a", data=np.arange(256.0).reshape(16, 16), chunks=(1, 1))
+    (tmp_path / "a.hdr").write_text(ENVI_HEADER)
+    for layout in (DEFAULT_LAYOUT, None):
+        with pytest.raises(BudgetExceeded) as e:
+            RefkvParser(layout=layout, limits={"rows": 64})(path.as_uri(), registry)
+        assert e.value.limit == "rows"
+        assert set(RefkvParser(layout=layout, limits={"rows": 2**62})(path.as_uri(), registry)._group.arrays) == {"a"}
 
 
 def test_refkv_parser_reads_an_input_once(tmp_path, registry, monkeypatch):

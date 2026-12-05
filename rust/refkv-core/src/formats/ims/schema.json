@@ -1,7 +1,7 @@
 {
   "source_model": "ims",
   "version": 1,
-  "about": "The source model of an Imaris IMS file (HDF5; formats/ims/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#7-ims-profile>): the elements a parser emits, and the roles the Imaris layout's groups, attributes and datasets play, each with the constraints a file must meet to have the IMS convention's layout. The rules of the HDF5 subset (§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>–§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>: signatures, versions, sizes, addresses within the file, a chunked layout with a zero fill value, filter masks of 0, loops and duplicates) are the binary layer, checked by the HDF5 reader (`hdf5.rs`) where the profile reads each structure; a parser checks this schema while it parses, and projections read a valid IR and check nothing.",
+  "about": "The source model of an Imaris IMS file (HDF5; formats/ims/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#7-ims-profile>): the elements a parser emits, and the roles the Imaris layout's groups, attributes and datasets play, each with the constraints a file must meet to have the IMS convention's layout. The rules of the HDF5 subset (§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>–§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>: signatures, versions, sizes, addresses within the file, a chunked layout with a zero fill value, loops and duplicates) are the binary layer, checked by the HDF5 reader (`hdf5.rs`) where the profile reads each structure, which reads any filter mask (the role dataset refuses one that is not 0); a parser checks this schema while it parses, except the roles data_type, dataset, z_levels and extent, which refkv's convention checks of the parser's description, for an output of refkv's (rust/refkv-core/src/formats/ims/project.rs `admit`).",
   "limits": {
     "max_safe": 9007199254740991,
     "max_levels": 64,
@@ -88,26 +88,41 @@
       "given": {"class": "", "size": "", "plain": "bit offset 0 and precision 8 × size", "ieee32": "bit fields and properties of IEEE binary32"},
       "constraints": [
         {"require": "class != 0 || !in(size, [1, 2, 4]) || plain", "message": "fixed-point data with padding bits"},
-        {"require": "class != 1 || size != 4 || ieee32", "message": "floating-point data that is not IEEE binary32"},
+        {"require": "class != 1 || size != 4 || ieee32", "message": "floating-point data that is not IEEE binary32"}
+      ]
+    },
+    "data_type": {
+      "about": "a Data dataset's datatype, which refkv's convention checks: one its plan names (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)",
+      "given": {"class": "", "size": ""},
+      "constraints": [
         {"require": "(class == 0 && in(size, [1, 2, 4])) || (class == 1 && size == 4)", "message": "unsupported HDF5 datatype (class {class}, {size} bytes)"}
       ]
     },
     "image": {
-      "about": "a Data dataset of level r, as the datasets before it",
-      "given": {"level": "", "rank": "", "larger": "an ImageSize is larger than the dataset's size", "filters": "its filter identifiers", "pipeline": "they are a pipeline the profile presents", "same_type": "its data type is the first dataset's", "same_level": "its sizes, chunk shape and filters are its level's first dataset's"},
+      "about": "a Data dataset of level r",
+      "given": {"level": "", "rank": "", "larger": "an ImageSize is larger than the dataset's size"},
       "constraints": [
         {"require": "rank == 3", "message": "a dataset of level {level} is not 3-dimensional"},
-        {"require": "!larger", "message": "the image of level {level} is larger than its dataset"},
+        {"require": "!larger", "message": "the image of level {level} is larger than its dataset"}
+      ]
+    },
+    "dataset": {
+      "about": "a Data dataset of level r, as the datasets before it, which refkv's convention checks: one array per level holds every time point's and channel's (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)",
+      "given": {"level": "", "filters": "its filter identifiers", "pipeline": "they are a pipeline the profile presents", "same_type": "its data type is the first dataset's", "same_level": "its sizes, chunk shape and filters are its level's first dataset's", "masked": "the number of its allocated chunks whose filter mask is not 0"},
+      "constraints": [
         {"require": "pipeline", "message": "unsupported HDF5 filters {filters}"},
         {"require": "same_type", "message": "the datasets have different data types"},
-        {"require": "same_level", "message": "the datasets of level {level} differ in size, chunk shape or filters"}
+        {"require": "same_level", "message": "the datasets of level {level} differ in size, chunk shape or filters"},
+        {"require": "masked == 0", "message": "a chunk's filter mask is not 0"}
       ]
     },
     "z_levels": {
+      "about": "the levels' z planes, which refkv's convention checks: the levels share one z axis (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)",
       "given": {"z0": "level 0's Z", "most": "the largest Z of any level"},
       "constraints": [{"require": "z0 != 1 || most == 1", "message": "a level has more than one z plane, and level 0 has one"}]
     },
     "extent": {
+      "about": "an axis's extent, which refkv's convention checks: its scale is the extent over the size (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>)",
       "given": {"i": "", "finite": "ExtMax<i> − ExtMin<i> is finite"},
       "constraints": [{"require": "finite", "message": "ExtMax{i} - ExtMin{i} is not finite"}]
     }

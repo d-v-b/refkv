@@ -282,6 +282,13 @@ impl Mrc {
     }
 }
 
+impl Mrc {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Mrc, Description);
 
 /// The description of the file (formats/mrc/spec.md §8.5

@@ -102,6 +102,8 @@ pub struct Band {
 }
 
 pub struct Safe {
+    /// the caller's limits (`crate::Parser::limits`), on the IR it builds
+    limits: crate::limits::Limits,
     rules: &'static Rules,
     store: bool,
     size: u64,
@@ -148,7 +150,7 @@ fn whole_key(o: usize, n: u64) -> (usize, u64, u64) {
 impl Safe {
     fn blank(store: bool, size: u64) -> Safe {
         Safe {
-            rules: rules::of("safe"), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
+            rules: rules::of("safe"), limits: Default::default(), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
             listed_dirs: Vec::new(), store_ignored: Vec::new(), end: zip::End::default(), entries: Vec::new(), zprod: None,
             deflated: Vec::new(), raw: HashMap::new(), objs: Vec::new(), by_key: HashMap::new(), markers: HashSet::new(),
             empty_dirs: Vec::new(), asked: Vec::new(), got: HashMap::new(), level: 0, product_obj: 0, tile_obj: 0, metadata: None,
@@ -403,34 +405,22 @@ impl Safe {
         Ok(())
     }
 
-    /// Each band's resolution and band name, and its chunks' empty tiles, checked (§2.5
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>, §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>).
+    /// Each band's resolution, checked, and its band name (§2.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>). refkv's
+    /// convention checks the band names and the chunks' empty tiles (`project::admit`).
     fn finish_bands(&mut self) -> crate::error::Res<()> {
         let geo = self.geo.as_ref().unwrap();
-        let mut names: HashSet<(u64, String)> = HashSet::new();
         let images = std::mem::take(&mut self.images);
         for (k, image) in images.into_iter().enumerate() {
             let cs = self.readers[k].cs.take().ok_or_else(|| Error::internal("a band file not read"))?;
             let found: Vec<u64> = geo.sizes.iter().filter(|s| s.1 == cs.height && s.2 == cs.width).map(|s| s.0).collect();
             let r = found.first().copied().unwrap_or(0);
-            let (name, ascii) = product::band_name(&image.basename, r);
+            let name = product::band_name(&image.basename, r);
             let short_key: String = image.key.chars().take(200).collect();
-            let short_name: String = name.chars().take(40).collect();
-            let short_base: String = image.basename.chars().take(100).collect();
-            let twice = found.len() == 1 && ascii && !names.insert((r, name.clone()));
             self.rules.check("band", &mut rules::env([("key", text(&short_key)), ("w", num(cs.width as f64)), ("h", num(cs.height as f64)),
-                ("matches", num(found.len() as f64)), ("name", text(&format!("{short_name:?}"))), ("plain", text(&short_name)), ("basename", text(&format!("{short_base:?}"))),
-                ("ascii", flag(ascii)), ("twice", flag(twice)), ("r", num(r as f64))]))?;
+                ("matches", num(found.len() as f64))]))?;
             let o = self.by_key[&image.key];
             self.bands.push(Band { image, obj: o, cs, resolution: r, name });
-        }
-        for b in &self.bands {
-            let mut total = 0u64;
-            for t in 0..b.cs.tiles.len() as u64 {
-                total = total.saturating_add(jp2::tail_length(&b.cs, t)?);
-            }
-            let short: String = b.image.key.chars().take(200).collect();
-            self.rules.check("tails", &mut rules::env([("key", text(&short)), ("total", num(total as f64)), ("n", num(b.cs.n as f64))]))?;
         }
         Ok(())
     }
@@ -504,7 +494,7 @@ impl Safe {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size) };
+        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size).limited(&self.limits) };
         let reached = if self.store { self.emit_store(&mut ir)? } else { self.emit_zip(&mut ir)? };
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
@@ -664,6 +654,10 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
 // ---- the directory form as a store parser
 
 impl StoreParser for Safe {
+    /// The caller's limits, on the IR it builds (`Safe::limits`).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        crate::Parser::limits(self, limits);
+    }
     fn step(&mut self) -> crate::error::Res<StoreStep> {
         let asked = self.advance()?;
         if asked.is_empty() {
@@ -686,6 +680,16 @@ impl StoreParser for Safe {
 
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         Safe::finish(*self).map(|p| (p.ir, Box::new(p.description) as Box<dyn crate::parsed::AnyDescription>))
+    }
+}
+
+impl Safe {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        if let Some(ir) = self.ir.as_mut() {
+            ir.limit(limits);
+        }
     }
 }
 

@@ -7,7 +7,7 @@
 # The parsers and the runs are used up by `finish()` (and a run by `output()`): any call after
 # it raises ValueError("finished").
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Literal, final
 
 # A decoded IR value (`Ir.value`).
@@ -27,6 +27,15 @@ type Out[P] = tuple[str, list[tuple[str, bytes]], list[tuple[str, list[P]]], lis
 
 class Rejected(Exception):  # noqa: N818 (the core's name)
     """A parser, a run or a projection rejected its input."""
+
+LIMITS: list[str]
+"""The names of the limits of a run's budget a caller may set (`limits=` of `Run` and `StoreRun`)."""
+
+class BudgetExceeded(Rejected):
+    """The input passes a limit of the run's budget that the caller may set (`limits=` of `Run` and
+    `StoreRun`): `limit` is its name, which a run with that limit raised reads past."""
+
+    limit: str
 
 class SealRefused(ValueError):  # noqa: N818 (the core's name)
     """`seal` refuses an output: `args` are (code, key or None, message)."""
@@ -141,7 +150,7 @@ class Ir:
     def stored_arrays(self) -> str:
         """The arrays the source stores (spec/stored-array.md §2.5
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
-        document, the chain table, the descriptions and the `undescribed` mark."""
+        document, the chain table, the descriptions."""
     def units(self, array: int) -> list[tuple[list[int], int | None, int | None, tuple[int, int] | None,
                                               list[tuple[str | None, int, int]] | None, int | None, int | None]]:
         """The chunk map's rows of the stored array at position `array`, each (coords, element,
@@ -223,6 +232,7 @@ class Run:
         byte_cost: float | None = None,
         whole_below: int | None = None,
         chunking: Chunking | None = None,
+        limits: Mapping[str, int] | None = None,
     ) -> None: ...
     @property
     def chunking(self) -> Chunking:
@@ -306,7 +316,7 @@ class StoreRun:
     host's misuse of the run, or a payload over the limit only with its checksums)."""
 
     def __init__(self, format: str, listing: Sequence[tuple[str, int]], concurrency: int,  # noqa: A002 (the core's name)
-                 chunking: Chunking | None = None) -> None: ...
+                 chunking: Chunking | None = None, limits: Mapping[str, int] | None = None) -> None: ...
     @property
     def chunking(self) -> Chunking:
         """How the run's projection cuts the store's arrays, given at its start (default: the

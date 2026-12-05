@@ -97,26 +97,29 @@ fn windowed(data: &[u8], window: u64) -> (refkv_core::ir::Ir, serde_json::Value,
 }
 
 /// A file whose frames start past its first 64 KiB (a padding block before them), read in
-/// windows of 1 byte, 7, 100 (frames of about 46 bytes, so that frames and headers straddle the
-/// reads) and the default: the same IR and facts (each frame's offset, length and block size,
-/// the samples), in more rounds for smaller windows.
+/// windows of 1 byte, 7, 100 (frames of about 46 bytes, and of 140 to 410 in the variable block size
+/// stream, so that frames and headers straddle the reads) and the default: the same IR and facts
+/// (each frame's offset, length and block size, the samples), in more rounds for smaller windows.
 #[test]
 fn frames_found_across_windows_are_the_same() {
-    let src = std::fs::read(common::fixture("flac/flac_many_frames.flac")).unwrap();
-    let (info, frames) = (&src[8..42], &src[42..]);
-    let mut data = b"fLaC\x00\x00\x00\x22".to_vec();
-    data.extend_from_slice(info);
-    data.extend_from_slice(&[0x81, 0x01, 0x00, 0x00]);
-    data.extend_from_slice(&[0; 1 << 16]);
-    data.extend_from_slice(frames);
-    let (want, want_facts, _) = windowed(&data, refkv_core::formats::flac::WINDOW);
-    let mut rounds = Vec::new();
-    for window in [1, 7, 100] {
-        let (ir, facts, n) = windowed(&data, window);
-        assert_eq!((&ir.start, &ir.len, &ir.kind), (&want.start, &want.len, &want.kind), "{window}");
-        assert_eq!(ir.digest(), want.digest(), "{window}");
-        assert_eq!(facts, want_facts, "{window}");
-        rounds.push(n);
+    // a fixed block size stream, and a variable one whose frames hold different block sizes
+    for fixture in ["flac/flac_many_frames.flac", "flac/flac_bitwise_variable.flac"] {
+        let src = std::fs::read(common::fixture(fixture)).unwrap();
+        let (info, frames) = (&src[8..42], &src[42..]);
+        let mut data = b"fLaC\x00\x00\x00\x22".to_vec();
+        data.extend_from_slice(info);
+        data.extend_from_slice(&[0x81, 0x01, 0x00, 0x00]);
+        data.extend_from_slice(&[0; 1 << 16]);
+        data.extend_from_slice(frames);
+        let (want, want_facts, _) = windowed(&data, refkv_core::formats::flac::WINDOW);
+        let mut rounds = Vec::new();
+        for window in [1, 7, 100] {
+            let (ir, facts, n) = windowed(&data, window);
+            assert_eq!((&ir.start, &ir.len, &ir.kind), (&want.start, &want.len, &want.kind), "{fixture} {window}");
+            assert_eq!(ir.digest(), want.digest(), "{fixture} {window}");
+            assert_eq!(facts, want_facts, "{fixture} {window}");
+            rounds.push(n);
+        }
+        assert!(rounds[0] > rounds[1] && rounds[1] > rounds[2] && rounds[2] > 2, "{fixture} {rounds:?}");
     }
-    assert!(rounds[0] > rounds[1] && rounds[1] > rounds[2] && rounds[2] > 2, "{rounds:?}");
 }

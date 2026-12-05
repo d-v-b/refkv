@@ -46,8 +46,8 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
 | `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"flac"`, `version` the convention's version, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/flac` | attribute | [`FlacRoot`](#type-flacroot) | the root's source metadata ([§5.1](#51-the-root)) |
-| `samples/zarr.json` | array | [`FlacArray`](#type-flacarray) | the decoded samples, a sharded array ([§4.1](#41-the-array)) |
-| `samples/c/<q>/0` | chunk | a [`Shard`](../../spec/zarrify.md#type-shard) of [`FlacInnerChunk`](#type-flacinnerchunk)s | every shard of the array, a run of `F` frames ([§8.2](#82-shards)) |
+| `samples/zarr.json` | array | [`FlacArray`](#type-flacarray) | the decoded samples, a sharded array, or an unsharded one on a rectilinear grid when the frames are not of one block size ([§4.1](#41-the-array)) |
+| `samples/c/<q>/0` | chunk | a [`Shard`](../../spec/zarrify.md#type-shard) of [`FlacInnerChunk`](#type-flacinnerchunk)s, or on the rectilinear grid one `FlacInnerChunk` | every shard of the array, a run of `F` frames, or on the rectilinear grid every frame ([§8.2](#82-shards)) |
 | `pictures/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | present only when some PICTURE block's data is not empty ([§4.2](#42-the-pictures)) |
 | `pictures/<i>/zarr.json` | array | [`SourceArray`](#type-sourcearray), of the [bytes](#type-bytes) form | the data of the `i`-th PICTURE block, when not empty ([§4.2](#42-the-pictures)) |
 | `pictures/<i>/c/<k>` | chunk | [`FlacPictureChunk`](#type-flacpicturechunk) | every chunk of a picture's array ([§8.2](#82-shards)) |
@@ -55,7 +55,7 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 
 | placeholder | value |
 |---|---|
-| `<q>` | the shard's index along `time`, in decimal, from 0 to `ceil(N / F) − 1` |
+| `<q>` | the shard's index along `time`, in decimal, from 0 to `ceil(N / F) − 1`, or on the rectilinear grid the frame's, from 0 to `N − 1` |
 | `<i>` | the index of a PICTURE block among the file's PICTURE blocks, counted from 0, in decimal |
 | `<k>` | the chunk's index along `byte`, in decimal |
 
@@ -215,9 +215,12 @@ that the CRC-16 of the whole frame is 0. A frame's header gives no length:
 its subframes end where their bits do.
 
 A frame decodes alone: unlike MP3's or AAC's, its samples depend on no other
-frame. Its **block size** `B` is the samples per channel it decodes to. In a
-**fixed block size stream** every frame but the last has the same block
-size, and the last may have fewer.
+frame. Its **block size** is the samples per channel it decodes to. A
+stream is a **fixed block size stream** when its first frame's blocking
+strategy bit is 0, and then every frame but the last has the same block
+size, and the last may have fewer; it is a **variable block size stream**
+when that bit is 1, and then the frames may hold different block sizes, and
+each frame's coded number is the number of its first sample.
 
 ## 3. Tags
 
@@ -238,8 +241,11 @@ the root `zarr.json` is `{"zarr_format": 3, "node_type": "group",
 ### 4.1 The array
 
 The stream's frames are numbered from 0 in file order; `N` is their count,
-`B` the first frame's block size, `C` the channel count, `b` the bits per
-sample and `T` the samples per channel, the frames' block sizes summed. The
+`B_j` frame `j`'s block size, `B = B_0` the first frame's, `C` the channel
+count, `b` the bits per sample and `T` the samples per channel, the frames'
+block sizes summed. The frames are **of one block size** when every frame but
+the last holds `B` samples and the last at most `B`: those of every fixed
+block size stream, and of a variable one whose frames do so. Then the
 array is a **sharded** array ([spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards)):
 each frame is an **inner chunk**, and each run of `F` frames a **shard**,
 one key of the store. The **inner chunk shape** is `[B, C]`: inner chunk `j` is frame `j`.
@@ -251,19 +257,27 @@ the base64 of the **setup**: `fLaC`, then the 4-byte header `80 00 00 22` (the l
 STREAMINFO, 34 bytes), then the file's STREAMINFO body
 ([§14](#14-coded-streams)).
 
+Otherwise, where the frames are not of one block size, the array is
+**unsharded**, on the zarr-extensions **rectilinear grid**
+([chunk-grids/rectilinear](https://github.com/zarr-developers/zarr-extensions/tree/main/chunk-grids/rectilinear)),
+since sharding's inner chunks are of one shape: each frame is a **chunk**,
+one key of the store, chunk `j`, at `samples/c/<q>/0` with `<q>` the index `j`, frame `j`, and the
+**codecs** are the inner codecs above.
+
 <a id="type-flacarray"></a>**`FlacArray`**, the array's `zarr.json`: a
 [`ShardedArray`](../../spec/zarrify.md#type-shardedarray), sharded as
 [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) says, of an unsharded array that is
 otherwise [§10](#10-arrays)'s
-([`ArrayDocument`](#type-arraydocument), its fill value 0); these are its
-members that differ from an `ArrayDocument`'s:
+([`ArrayDocument`](#type-arraydocument), its fill value 0), or, on the rectilinear grid, an
+unsharded `ArrayDocument` of the members below; these are its members that differ from an
+`ArrayDocument`'s:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `shape` | array of integer | required | `[T, C]` |
 | `data_type` | string | required | `"int8"` when `b ≤ 8`, `"int16"` when `b ≤ 16`, else `"int32"`: the smallest signed integer that holds a sample |
-| `chunk_grid` | object | required | regular, its chunk shape the shard's, `[F × B, C]` |
-| `codecs` | array of object | required | `[{"name": "sharding_indexed", "configuration": {"chunk_shape": [B, C], "codecs": [the inner codecs], "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "crc32c"}], "index_location": "end"}}]`, its configuration a [`ShardingConfiguration`](../../spec/zarrify.md#type-shardingconfiguration) |
+| `chunk_grid` | object | required | regular, its chunk shape the shard's, `[F × B, C]`; on the rectilinear grid exactly `{"name": "rectilinear", "configuration": {"kind": "inline", "chunk_shapes": [Λ, C]}}`, `Λ` the block sizes `B_0` to `B_(N−1)` in order, each run of `r > 1` equal ones `w` written `[w, r]`, as [mp4.md §4.1](../mp4/spec.md#41-video-tracks) writes a track's chunks |
+| `codecs` | array of object | required | `[{"name": "sharding_indexed", "configuration": {"chunk_shape": [B, C], "codecs": [the inner codecs], "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "crc32c"}], "index_location": "end"}}]`, its configuration a [`ShardingConfiguration`](../../spec/zarrify.md#type-shardingconfiguration); on the rectilinear grid the inner codecs |
 | `dimension_names` | array of string | required | `["time", "channel"]` |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
@@ -279,8 +293,14 @@ other, then the shard index, whose entries past the last frame (in the last
 shard only) are empty ([spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards), a
 [`Shard`](../../spec/zarrify.md#type-shard)).
 
+On the rectilinear grid, chunk `j`, `[T_j, T_j + B_j)` along `time`, `T_j`
+the block sizes of the frames before it summed, is frame `j` as the same
+`refkv.stream` chunk of one frame; its samples fill it, with no fill value.
+
 So a reader that reads a few samples reads the shard index and the frames
-that hold them, and nothing else; the store holds one key per `F` frames.
+that hold them, or on the rectilinear grid those frames' chunks, and nothing
+else; the store holds one key per `F` frames, or on the rectilinear grid one
+per frame.
 Since frames decode alone, no inner chunk needs another's frames.
 
 ### 4.2 The pictures
@@ -372,7 +392,7 @@ Everything the file holds is in its bytes, which the hierarchy references at
 | `placeholders` | integer | required | its placeholders |
 
 The points themselves are where the frames are, which the array's shard indexes
-hold too: they are in the file's bytes.
+(or on the rectilinear grid its chunks' references) hold too: they are in the file's bytes.
 
 <a id="type-flacvorbiscomment"></a>**`FlacVorbisComment`**, the VORBIS_COMMENT block's:
 
@@ -499,9 +519,15 @@ STREAMINFO block), then a 132-byte literal, the index (8 entries, the first
 
 This section is informative.
 
-- **Variable block sizes.** A stream whose frames hold different sample
-  counts has no regular grid of frames; the profile rejects it
-  ([§8.1](#81-the-stream)).
+- **Shards of frames not of one block size.** A stream whose frames are
+  not of one block size has no regular grid of frames, and sharding's
+  inner chunks are of one shape, so its array is unsharded, on a
+  rectilinear grid ([§4.1](#41-the-array)): its store holds one key per
+  frame, and a reader reads the frames' references, not a shard's index.
+- **Streams of old variable block size encoders.** Flake before the
+  blocking strategy bit wrote frames of different block sizes, numbered by
+  sample, with the bit 0; such a stream breaks a fixed block size stream's
+  numbering, and the profile rejects it ([§8.1](#81-the-stream)).
 - **The channel layout.** The channels are in the order of the frames'
   channel assignment ([RFC 9639 §9.1.3](https://www.rfc-editor.org/rfc/rfc9639#section-9.1.3)),
   or as a `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` Vorbis comment says; the
@@ -572,13 +598,16 @@ order:
   CRC-8 that does not match`): the sync code, no reserved or forbidden code
   ([the convention §2](#2-the-stream)), a coded number of the extended UTF-8
   form, and its CRC-8.
-- **Each frame:** its blocking strategy is fixed (`a variable block size
-  (the frame at 42) is not supported: only a fixed block size stream is`);
-  its sample rate, channel count and bit depth, each its own or, for code
-  0, STREAMINFO's, are STREAMINFO's (`the frame at 180 changes the sample
-  rate from 8000 to 16000`); its coded number is its index; it holds no more
-  samples than the first frame; and a frame that another follows holds as
-  many as the first (`only the last frame may hold fewer`).
+- **Each frame:** its blocking strategy is the first frame's (`the frame at
+  180 changes the blocking strategy from fixed to variable`); its sample
+  rate, channel count and bit depth, each its own or, for code 0,
+  STREAMINFO's, are STREAMINFO's (`the frame at 180 changes the sample rate
+  from 8000 to 16000`); its coded number is, in a fixed block size stream,
+  its index, and in a variable block size stream the block sizes of the
+  frames before it summed (`the frame at 180 starts at sample 1, not 64`);
+  and, in a fixed block size stream, it holds no more samples than the first
+  frame, and a frame that another follows holds as many as the first (`only
+  the last frame may hold fewer`).
 - **Each frame's end** (below) is found within 16 MiB of its start (`the
   frame at 3939 (frame 3) has no end: ...`).
 - **Total:** when STREAMINFO's total samples are not 0, the frames hold
@@ -589,8 +618,8 @@ order:
 first `q > p + h + 2` (`h` its header's length) at which the CRC-16 of the
 bytes `[p, q)` is 0 and either `q = E` or a valid frame header starts at `q`;
 frame `j + 1` starts at `q`, and its checks (above) require its number to be
-`j + 1`. The last frame is the one that ends at `E`. A frame that has no such
-`q` (a byte of it changed, the stream cut inside it, the next header's CRC-8
+`j + 1`, or in a variable block size stream `B_0 + … + B_j`. The last frame
+is the one that ends at `E`. A frame that has no such `q` (a byte of it changed, the stream cut inside it, the next header's CRC-8
 broken) rejects the input.
 
 So a frame is found by two checks at once: a CRC-16 of 0 over the frame (the
@@ -606,24 +635,30 @@ CRCs, not decoded: the output is the frames' offsets and lengths, which are
 the stream's structure ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and
 a stream whose CRCs fail is rejected, as a decoder would stop.
 
-**Why fixed block sizes only.** Zarr's chunk grids are regular, and
-sharding's inner chunks are of one shape: a frame is an inner chunk only
-when every frame holds `B` samples. Chunks of whole frames (the MP3
-profile's layout) need that too: a chunk of `k` frames covers `k × B`
-samples only when the frames hold `B` each, and a frame across a chunk
-boundary would be decoded by two chunks and placed by neither. So a variable
-block size stream, rare (libFLAC and ffmpeg write fixed block sizes), is
-rejected by name rather than given another layout.
+**Why two grids.** Sharding's inner chunks are of one shape: a frame is an
+inner chunk only when the frames are of one block size, every frame but the
+last holding `B` samples and the last at most `B`. Chunks of whole frames on
+a regular grid (the MP3 profile's layout) need that too: a chunk of `k`
+frames covers `k × B` samples only when the frames hold `B` each, and a
+frame across a chunk boundary would be decoded by two chunks and placed by
+neither. So a stream whose frames are not of one block size, rare (libFLAC
+and ffmpeg write fixed block sizes), is given the rectilinear grid, a chunk a
+frame ([§4.1](#41-the-array)), and is not sharded; zarr-python reads it once
+`zarr.config.set({"array.rectilinear_chunks": True})` is set, as importing
+`refkv.zarr` does. A variable block size stream whose frames are of one
+block size is sharded as a fixed one is: the grid follows the frames' block
+sizes, not the blocking strategy.
 
 ### 8.2 Shards
 
-Inner chunk `j` ([the convention §4.1](#41-the-array)), frame `j` of length
-`L` at `o`, is the reference of two ranges: a literal range of its
+Inner chunk `j` ([the convention §4.1](#41-the-array)), or on the rectilinear
+grid chunk `j`, frame `j` of length `L` bytes at `o`, is the reference of two
+ranges: a literal range of its
 `refkv.stream` header (`01`, `varint(L)`, `02`) and the frame's range of
 source 0, `(o, L)`:
 
-<a id="type-flacinnerchunk"></a>**`FlacInnerChunk`**, inner chunk `j`, frame `j` of length `L`
-at `o`:
+<a id="type-flacinnerchunk"></a>**`FlacInnerChunk`**, inner chunk `j`, or on the rectilinear grid
+chunk `j`, frame `j` of length `L` at `o`:
 
 | part | range | presence | value |
 |---|---|---|---|
@@ -636,7 +671,8 @@ inner chunks a shard: the array has `ceil(N / F)` shards, each present, and
 shard `q`'s reference, a [`Shard`](../../spec/zarrify.md#type-shard) of the shard shape `[F, 1]`, is
 the headers and ranges of its frames in order, then
 the literal index, `16 × F + 4` bytes. No ranges are joined, with or
-without checksums: a header lies between each two frames.
+without checksums: a header lies between each two frames. On the rectilinear
+grid the array has `N` chunks, each present, each that reference alone.
 
 A shard's payload is at most `41 × F + 12` bytes for frames of less than
 2^28 bytes at offsets below 2^49 (each frame's literal header part at most 10
@@ -661,9 +697,9 @@ whose data, `d` bytes, starts at `s`, in chunks of `c` bytes, with `m = min(c, d
 
 The ranges lie within the file. The output has no data sources: its source
 table is source 0 alone. The archive has no other entries
-than the root's, the array's and the pictures' `zarr.json`, the shards, the
-pictures' chunks, and the reference to the file's bytes
-([§13](#13-the-sources-bytes)).
+than the root's, the array's and the pictures' `zarr.json`, the shards (or
+on the rectilinear grid the frames' chunks), the pictures' chunks, and the
+reference to the file's bytes ([§13](#13-the-sources-bytes)).
 
 ### 8.3 Summary
 
@@ -679,11 +715,11 @@ summary, with these members:
 | `frames` | `N` |
 | `samples` | `T` |
 | `duration` | in seconds |
-| `shardFrames` | `F` |
-| `shards` | the array's shards |
+| `shardFrames` | `F`, or null on the rectilinear grid |
+| `shards` | the array's shards, or null on the rectilinear grid |
 | `pictures` | the PICTURE blocks |
 | `tags` | those of `"id3v2"` and `"id3v1"` the file has, in that order |
-| `joinRanges` | whether ranges adjacent across inner chunks would be joined: not when the zarrifier records checksums, [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) |
+| `joinRanges` | whether ranges adjacent across inner chunks would be joined: not when the zarrifier records checksums, [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards); absent on the rectilinear grid, which has no inner chunks |
 
 ### 8.4 The description
 
@@ -691,15 +727,16 @@ This section is not part of the convention: nothing it specifies is written in a
 parser returns, beside the IR, a **description** of the file: what it found of the source, for a
 projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
-decisions: the frames of a shard ([§8.2](#82-shards)), and the array's data type, shape, chunks
-and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
+decisions: the frames of a shard ([§8.2](#82-shards)), and the array's data type, shape, grid,
+chunks and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
 [`flac/description.json`](description.json). It is a JSON object with these members:
 
 | member | value |
 |---|---|
 | `streaminfo` | the STREAMINFO block's fields, a [`FlacStreaminfo`](#type-flacstreaminfo) |
 | `frames` | `N`, the frames |
-| `block_size` | `B`, the first frame's samples per channel, which every frame but the last has ([§8.1](#81-the-stream)) |
+| `block_size` | `B`, the first frame's samples per channel, which every frame but the last has in a fixed block size stream ([§8.1](#81-the-stream)) |
+| `blocking_strategy` | the frames' blocking strategy, the first frame's ([§2](#2-the-stream)): `"fixed"` or `"variable"` |
 | `samples` | `T`, the frames' samples per channel |
 | `blocks` | each metadata block, a [`FlacBlock`](#type-flacblock), in file order |
 | `seek_table` | the SEEKTABLE block's, a [`FlacSeekTable`](#type-flacseektable), or null |
@@ -713,10 +750,18 @@ and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
 
 The root's source metadata of [§5.1](#51-the-root) follows from the description: `sample_rate`,
 `channels` and `bits_per_sample` from `streaminfo`, `duration` from `samples` and the sample rate,
-and the other members as the description gives them, each optional one absent when it is null or
-empty; and the `refkv.stream` setup from the bytes of the `streaminfo` element ([§4.1](#41-the-array)).
-The projection reads them so, and makes **refkv's plan** of the file from the description alone:
-`shard_frames`, `F` ([§8.2](#82-shards)), and `data_type`, the array's data type, from
+and the root's other members ([§5.1](#51-the-root)) as the description gives them, each optional
+one absent when it is null or empty (the description's `blocking_strategy` and `elements` are not
+the root's); and the `refkv.stream` setup from the bytes of the `streaminfo` element ([§4.1](#41-the-array)).
+The projection reads them so, and makes **refkv's plan** of the file from the description and the
+samples' stored array, whose units along `time` are the frames
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): `frames`, sharded, `F`
+frames a shard ([§8.2](#82-shards)), where those units are of one block size
+([§4.1](#41-the-array): of one length but the last, which is no longer), or else, where they are
+not, the frames' block sizes, the rectilinear grid's ([§4.1](#41-the-array)); and, where the IR's
+budget left that array no grid ([spec/stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)),
+sharded for a fixed block size stream, whose frames the profile checked are of one block size, and
+refused, as a budget, for a variable one; and `data_type`, the array's data type, from
 `bits_per_sample` ([§4.1](#41-the-array)). The plan belongs to refkv's convention, not to the IR.
 
 # Part 3. The convention's general rules
@@ -813,7 +858,8 @@ Every array's `zarr.json` is the JSON object
 }
 ```
 
-with no other members, and the values [§4](#4-the-layout) gives. Chunk keys are
+with no other members, and the values [§4](#4-the-layout) gives, but for `samples` on the
+rectilinear grid, whose `chunk_grid` [§4.1](#41-the-array) gives. Chunk keys are
 `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file does not contain has no entry (it reads
 as the fill value).
 
@@ -825,7 +871,7 @@ as the fill value).
 | `node_type` | string | required | `"array"` |
 | `shape` | array of integer | required | the array's size along each axis |
 | `data_type` | string | required | a Zarr v3 data type, which this convention gives ([§4.1](#41-the-array), [§4.2](#42-the-pictures)) |
-| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis, or for `samples` the `rectilinear` grid [§4.1](#41-the-array) gives |
 | `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
 | `fill_value` | number or string | required | `0` |
 | `codecs` | array of object | required | the codecs below |
@@ -841,7 +887,7 @@ as the fill value).
 | `attributes` | object | required | a [`Declaration`](#type-declaration) on the root ([§9](#9-attributes)); `{}` on `pictures` |
 
 This document names its arrays' types after this one, by the members it gives (`shape`,
-`data_type`, `chunk_grid`'s chunk shape, `codecs`, `dimension_names` and `attributes`):
+`data_type`, `chunk_grid`'s chunk shape or chunk shapes, `codecs`, `dimension_names` and `attributes`):
 [`FlacArray`](#type-flacarray), and a picture's [`SourceArray`](#type-sourcearray)
 ([§12](#12-source-values-as-arrays)); the members it does not name are as here.
 
@@ -849,7 +895,7 @@ This document names its arrays' types after this one, by the members it gives (`
 
 | array | codecs |
 |---|---|
-| `samples` | one codec, `sharding_indexed`, as [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) says: the array is sharded, its inner codecs the codec `refkv.stream` of [§14](#14-coded-streams), and its index codecs `{"name": "bytes", "configuration": {"endian": "little"}}` and `{"name": "crc32c"}` ([§4.1](#41-the-array)) |
+| `samples` | one codec, `sharding_indexed`, as [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) says: the array is sharded, its inner codecs the codec `refkv.stream` of [§14](#14-coded-streams), and its index codecs `{"name": "bytes", "configuration": {"endian": "little"}}` and `{"name": "crc32c"}`; on the rectilinear grid the codec `refkv.stream` alone ([§4.1](#41-the-array)) |
 | a picture's | `{"name": "bytes"}` (no `configuration`), for its 1-byte data type ([§12](#12-source-values-as-arrays)) |
 
 **Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its

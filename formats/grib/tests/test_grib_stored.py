@@ -785,8 +785,6 @@ def compare(path: Path, known: dict[int, np.ndarray] | None = None) -> tuple[tup
     number in the file, or those the fixtures' generator wrote for the fixture."""
     d = described(path)
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        return ("descriptions dropped for room",), seen
     b = path.read_bytes()
     held = walked(b)
     fields, firsts = read_fields(path)

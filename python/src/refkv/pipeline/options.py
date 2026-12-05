@@ -36,11 +36,11 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar, TypedDict
 from urllib.parse import urlsplit
 
-from refkv._core import Chunking
+from refkv._core import LIMITS, Chunking
 from refkv._narrow import string
 from refkv.host import WORKERS
 from refkv.host.beside import Scope
-from refkv.host.planner import url_scheme
+from refkv.host.planner import limits_arg, url_scheme
 from refkv.policy import Policy
 from refkv.profiles import REGISTRY
 from refkv.reader import Registry
@@ -71,6 +71,9 @@ class Options:
     - `store`: the input is a store, though its location does not say so (`zarrify_store`, a
       store class).
     - `chunking`: how refkv's convention cuts the source (default: the convention's).
+    - `limits`: limits of the run's budget, by name, in place of their defaults (spec/zarrify.md
+      §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): an input that
+      passes one is `refkv.errors.BudgetExceeded`, naming it, and is read with it raised.
     - `max_bytes`: the most `refkv.build.Parsed.bytes` reads from sources.
     - `described`: the run describes the input's stored arrays in full, reading what only that
       description needs (`refkv._core.Run.describe`): set by the stages that make a
@@ -88,8 +91,18 @@ class Options:
     max_objects: int | None = None
     store: bool = False
     chunking: Chunking | None = None
+    limits: Mapping[str, int] | None = field(default=None, compare=False)
     max_bytes: int = MAX_BYTES
     described: bool = False
+
+    def __post_init__(self) -> None:
+        """`limits` checked before anything is read: ValueError for a name refkv has not, or a
+        value that is not a whole number below 2^64."""
+        given = limits_arg(self.limits) or {}
+        if unknown := sorted(set(given) - set(LIMITS)):
+            raise ValueError(f"no limit \"{unknown[0]}\": refkv's limits are {', '.join(LIMITS)}")
+        if bad := sorted(k for k, v in given.items() if not 0 <= v < 1 << 64):
+            raise ValueError(f"limits: {', '.join(bad)} not a whole number below 2^64")
 
 
 class ZarrifyOptions(TypedDict, total=False):
@@ -103,6 +116,7 @@ class ZarrifyOptions(TypedDict, total=False):
     scope: Scope | None
     registry: Registry | None
     chunking: Chunking | None
+    limits: Mapping[str, int] | None
 
 
 class StoreOptions(TypedDict, total=False):
@@ -114,6 +128,7 @@ class StoreOptions(TypedDict, total=False):
     policy: Policy | None
     registry: Registry | None
     chunking: Chunking | None
+    limits: Mapping[str, int] | None
 
 
 class ReadOptions(TypedDict, total=False):
@@ -125,6 +140,7 @@ class ReadOptions(TypedDict, total=False):
     max_bytes: int
     scope: Scope | None
     chunking: Chunking | None
+    limits: Mapping[str, int] | None
 
 
 def keywords(call: str, accepted: frozenset[str], given: Mapping[str, object]) -> dict[str, Any]:

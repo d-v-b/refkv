@@ -28,6 +28,7 @@ struct Fed {
 impl refkv_core::parsed::Description for Fed {}
 
 impl StoreParser for Asks {
+    fn limits(&mut self, _: &refkv_core::limits::Limits) {}
     fn step(&mut self) -> Res<StoreStep> {
         Ok(if self.batches.is_empty() { StoreStep::Done } else { StoreStep::Read(self.batches.remove(0)) })
     }
@@ -224,14 +225,14 @@ fn the_source_s_objects_and_unreferenced_keys_are_recorded_under_any_profile() {
     assert!(out.entries.is_empty());
 }
 
-/// An object whose key under `refkv_source/objects/` another entry holds with other bytes is
-/// refused: two references at one key.
+/// An object whose key under `refkv_source/objects/` another entry holds with other bytes is a
+/// clash, which sealing refuses: two references at one key.
 #[test]
-fn an_object_whose_key_is_taken_is_refused() {
+fn an_object_whose_key_is_taken_is_a_clash() {
     let mut out = refkv_core::out::Out::new("https://example.org/s/");
     out.refs("refkv_source/objects/a", vec![refkv_core::out::Part::Obj("a".into(), 0, 2)]);
-    let e = refkv_core::project::source::write(&mut out, &two_objects(), &Default::default(), "zarr2").unwrap_err();
-    assert_eq!(e, Error::internal("refkv_source/objects/a is taken by another reference"));
+    refkv_core::project::source::write(&mut out, &two_objects(), &Default::default(), "zarr2").unwrap();
+    assert_eq!(out.clash(), Some(("refkv_source/objects/a", "written twice")));
 }
 
 /// A member `refkv_source`'s source metadata already has, from the projection, is refused rather

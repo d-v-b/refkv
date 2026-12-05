@@ -108,12 +108,15 @@ pub fn late(key: &str, lazy: &[String]) -> bool {
 #[derive(Default)]
 pub struct Out {
     pub url: String,
-    /// documents and copied bytes, in order of first write (a later write replaces)
+    /// documents and copied chunks, in order of first write (a document written again is
+    /// replaced; a chunk written at a key the output holds is a clash, `clash`)
     pub entries: Vec<(String, Vec<u8>)>,
     entry_at: HashMap<String, usize>,
     /// references
     pub refs: Vec<(String, Vec<Part>)>,
     ref_at: HashMap<String, usize>,
+    /// the first key `refs` or `chunk` was given that the output already held, which `clash` names
+    repeated: Option<String>,
     /// the data sources 1, 2, ... in order of first use
     pub data: Vec<Vec<u8>>,
     data_at: HashMap<Vec<u8>, u32>,
@@ -171,6 +174,8 @@ impl Out {
         self.bytes(key, to_text(v).into_bytes());
     }
 
+    /// Writes the document `key`, replacing one the output holds. A copied chunk is written with
+    /// `chunk`, whose repeats are a clash.
     pub fn bytes(&mut self, key: &str, b: Vec<u8>) {
         match self.entry_at.get(key) {
             Some(&k) => self.entries[k].1 = b,
@@ -179,6 +184,16 @@ impl Out {
                 self.entries.push((key.to_string(), b));
             }
         }
+    }
+
+    /// Writes the chunk of bytes `key` (a copied chunk). A key the output already holds, as a
+    /// document, a chunk or a reference, is a clash (`clash`); a document's key may be written
+    /// again with `bytes`, which replaces it.
+    pub fn chunk(&mut self, key: &str, b: Vec<u8>) {
+        if self.entry_at.contains_key(key) || self.ref_at.contains_key(key) {
+            self.repeated.get_or_insert_with(|| key.to_string());
+        }
+        self.bytes(key, b);
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -190,13 +205,38 @@ impl Out {
         self.ref_at.get(key).map(|&k| self.refs[k].1.as_slice())
     }
 
+    /// Writes the reference `key`. A key given again replaces the reference, and the output then
+    /// has a clash (`clash`).
     pub fn refs(&mut self, key: &str, parts: Vec<Part>) {
         match self.ref_at.get(key) {
-            Some(&k) => self.refs[k].1 = parts,
+            Some(&k) => {
+                self.repeated.get_or_insert_with(|| key.to_string());
+                self.refs[k].1 = parts;
+            }
             None => {
                 self.ref_at.insert(key.to_string(), self.refs.len());
                 self.refs.push((key.to_string(), parts));
             }
+        }
+    }
+
+    /// The first key the projection gave more than one value, and how: a chunk or a reference
+    /// written at a key the output already held (the first such key, even if `take_refs` has
+    /// since taken it), or a key both a document and a reference. Either is a projection's
+    /// mistake, two chunks given one key and all but one lost, and an output is refused for it
+    /// where it leaves the core: when sealed (`seal::out`), and when given to Python (`checked`).
+    pub fn clash(&self) -> Option<(&str, &'static str)> {
+        if let Some(k) = &self.repeated {
+            return Some((k, "written twice"));
+        }
+        self.refs.iter().find(|r| self.entry_at.contains_key(&r.0)).map(|r| (r.0.as_str(), "both a document and a reference"))
+    }
+
+    /// The output, or an internal error where it has a clash (`clash`).
+    pub fn checked(&self) -> crate::error::Res<&Out> {
+        match self.clash() {
+            Some((k, how)) => Err(Error::internal(format!("{k}: a key {how}, which the projection gave more than one value"))),
+            None => Ok(self),
         }
     }
 
@@ -745,7 +785,7 @@ pub fn metadata_array(out: &mut Out, path: &str, data_type: &str, shape: &[u64],
     for (coords, c) in chunks {
         let key = std::iter::once(format!("{path}/c")).chain(coords.iter().map(|x| x.to_string())).collect::<Vec<_>>().join("/");
         match c {
-            Chunk::Bytes(b) => out.bytes(&key, b),
+            Chunk::Bytes(b) => out.chunk(&key, b),
             Chunk::Ranges(r) => out.refs(&key, r),
             Chunk::Copy(..) => unreachable!("a metadata array's chunks are ranges or bytes"),
         }
@@ -796,7 +836,7 @@ pub fn gzip_array(out: &mut Out, path: &str, data_type: &str, n: u64, limit: u64
     doc["attributes"] = attributes;
     out.json(&format!("{path}/zarr.json"), &doc);
     for q in 0..n.div_ceil(c) {
-        out.bytes(&format!("{path}/c/{q}"), gzip(&raw(q, c)));
+        out.chunk(&format!("{path}/c/{q}"), gzip(&raw(q, c)));
     }
 }
 

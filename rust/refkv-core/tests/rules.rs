@@ -85,7 +85,7 @@ fn roles_derive_then_check_in_order() {
         (3.0, 6.0, Err(refkv_core::error::Error::rejected("type 3 is not a"))), // the first constraint that fails
         // a limit's constraint (`"kind": "budget"`) rejects with a budget, its message after `budget: `
         (1.0, -100.0, Ok(())),
-        (1.0, 100.0, Err(refkv_core::error::Error::Budget("budget: 100 things, more than 99".into()))),
+        (1.0, 100.0, Err(refkv_core::error::Error::Budget("budget: 100 things, more than 99".into(), None))),
     ];
     for (t, n, want) in cases {
         let mut env = rules::env([("type", rules::num(t)), ("n", rules::num(n)), ("kind", rules::text("a"))]);

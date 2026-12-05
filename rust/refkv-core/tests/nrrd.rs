@@ -152,7 +152,7 @@ fn accepted_inputs_are_valid_store_irs_whose_leaves_rebuild_their_files() {
         assert_eq!(files.len(), if name.ends_with(".nhdr") { 2 } else { 1 }, "{name}");
         n += 1;
     }
-    assert_eq!(n, 41);
+    assert_eq!(n, 44);
 }
 
 /// An axis-aligned orientation is applied: the scales are the directions' diagonal, the
@@ -196,23 +196,25 @@ fn an_oblique_orientation_scales_by_the_directions_lengths() {
     assert_eq!(doc(&out, "0/zarr.json")["codecs"][0], json!({"name": "bytes", "configuration": {"endian": "big"}}));
 }
 
-/// A gzip stream is one chunk: the whole array, the stream to the file's end, decoded by the
-/// `gzip` codec.
+/// A gzip or bzip2 stream is one chunk: the whole array, the stream to the file's end, decoded by
+/// the `gzip` or `numcodecs.bz2` codec.
 #[test]
-fn a_gzip_stream_is_one_chunk_of_the_whole_array() {
-    let (out, _, files) = run(&fixtures().join("nrrd_gzip_3d.nrrd")).unwrap();
-    let a = doc(&out, "0/zarr.json");
-    assert_eq!(a["shape"], json!([4, 5, 6]));
-    assert_eq!(a["chunk_grid"]["configuration"]["chunk_shape"], json!([4, 5, 6]));
-    assert_eq!(a["codecs"], json!([{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "gzip", "configuration": {"level": 1}}]));
-    let size = files["nrrd_gzip_3d.nrrd"].len() as u64;
-    match out.refs.as_slice() {
-        [(k, parts), whole] => {
-            assert_eq!(k, "0/c/0/0/0");
-            assert!(matches!(parts.as_slice(), [Part::Obj(f, o, n)] if f == "nrrd_gzip_3d.nrrd" && o + n == size));
-            assert_eq!(whole, &kept("nrrd_gzip_3d.nrrd", size));
+fn a_compressed_stream_is_one_chunk_of_the_whole_array() {
+    for (name, codec) in [("nrrd_gzip_3d.nrrd", "gzip"), ("nrrd_bzip2_3d.nrrd", "numcodecs.bz2")] {
+        let (out, _, files) = run(&fixtures().join(name)).unwrap();
+        let a = doc(&out, "0/zarr.json");
+        assert_eq!(a["shape"], json!([4, 5, 6]), "{name}");
+        assert_eq!(a["chunk_grid"]["configuration"]["chunk_shape"], json!([4, 5, 6]), "{name}");
+        assert_eq!(a["codecs"], json!([{"name": "bytes", "configuration": {"endian": "little"}}, {"name": codec, "configuration": {"level": 1}}]), "{name}");
+        let size = files[name].len() as u64;
+        match out.refs.as_slice() {
+            [(k, parts), whole] => {
+                assert_eq!(k, "0/c/0/0/0", "{name}");
+                assert!(matches!(parts.as_slice(), [Part::Obj(f, o, n)] if f == name && o + n == size), "{name}");
+                assert_eq!(whole, &kept(name, size), "{name}");
+            }
+            other => panic!("{name}: {other:?}"),
         }
-        other => panic!("{other:?}"),
     }
 }
 
@@ -426,7 +428,7 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         assert_eq!((ir.key(key).as_str(), facts["header_key"].as_str()), (name.as_str(), Some(name.as_str())));
         let [described] = &s.arrays[..] else { panic!("{name}: {} descriptions", s.arrays.len()) };
         assert_eq!((described.element, described.index), (key, None), "{name}");
-        assert!(described.grid.is_some() && !s.undescribed && s.undescribed_keys.is_empty(), "{name}");
+        assert!(described.grid.is_some(), "{name}");
         // the one unit: the data element of the data's file, where the description places the data
         assert_eq!((s.map.len(), s.map.range[0], s.map.has_ranges[0]), (1, None, false), "{name}");
         let unit = s.map.element[0].unwrap();
@@ -439,6 +441,8 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         let want: &[&str] = match (a["encoding"].as_str().unwrap(), a["byte_skip"].as_i64().unwrap()) {
             ("gzip", skip) if skip > 0 => &["skip", "gzip"],
             ("gzip", _) => &["gzip"],
+            ("bzip2", skip) if skip > 0 => &["skip", "bzip2"],
+            ("bzip2", _) => &["bzip2"],
             _ => &[],
         };
         assert_eq!(chain, want, "{name}");
@@ -446,7 +450,7 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         detached += usize::from(data_key != name);
         skips += usize::from(chain.len() == 2);
     }
-    assert_eq!((inputs, detached, skips), (41, 3, 1));
+    assert_eq!((inputs, detached, skips), (44, 4, 2));
 }
 
 /// Every `nrrd_reject_*` fixture has a test above.

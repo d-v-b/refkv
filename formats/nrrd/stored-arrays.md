@@ -23,19 +23,20 @@ the NRRD definition is Teem's, which
   is the array's bytes, after the lines and bytes that `line skip` and `byte skip` pass over, or,
   with a `byte skip` of −1, those that end the file; bytes of the file after them are no part of
   the unit, as the NRRD definition says (pynrrd 1.1.3, which reads a file it is given by its path
-  to its end, refuses one that has any). For the gzip encoding the element is the stream: from
-  after the lines `line skip` passes over to the end of the file.
-- **The chain** is one: empty for the raw encoding; `gzip` for the gzip encoding; and `skip`, then
-  `gzip`, for the gzip encoding with a `byte skip` above 0, which the NRRD definition counts within
-  the inflated bytes. `skip`'s `length` is the descriptor of the `byte skip` field, a range of the
-  field's line. (pynrrd 1.1.3 skips those inflated bytes too, but first seeks as many bytes into
-  the file, so it reads no such file that follows the definition.)
-- **The stream is not inflated**, as the profile reads none of the data: the description is the
-  same whatever the stream holds, and one that inflates to other than the skipped bytes and the
-  array's is not detected. The array's bytes are the first the chain makes: the NRRD definition
-  leaves what follows the data unread. (pynrrd 1.1.3 refuses a stream that inflates to more, and
-  inflates the first member alone of a stream of several, which the `gunzip` program the NRRD
-  definition names reads whole.)
-- **No grid** for no input: the profile rejects what it does not read (the text, hex and bzip2
+  to its end, refuses one that has any). For the gzip and bzip2 encodings the element is the
+  stream: from after the lines `line skip` passes over to the end of the file.
+- **The chain** is one: empty for the raw encoding; `gzip` for the gzip encoding and `bzip2` for
+  the bzip2 encoding; and `skip`, then `gzip` or `bzip2`, for either with a `byte skip` above 0,
+  which the NRRD definition counts within the decompressed bytes. `skip`'s `length` is the
+  descriptor of the `byte skip` field, a range of the field's line. (pynrrd 1.1.3 skips those
+  decompressed bytes too, but first seeks as many bytes into the file, so it reads no such file
+  that follows the definition.)
+- **The stream is not decompressed**, as the profile reads none of the data: the description is
+  the same whatever the stream holds, and one that decompresses to other than the skipped bytes
+  and the array's is not detected. The array's bytes are the first the chain makes: the NRRD definition
+  leaves what follows the data unread. (pynrrd 1.1.3 refuses a stream that decompresses to more,
+  and decompresses the first gzip member or bzip2 stream alone of several, which the `gunzip` and
+  `bunzip2` programs read whole.)
+- **No grid** for no input: the profile rejects what it does not read (the text and hex
   encodings, the type `block`, several data files), and builds no IR of it.
 - **The grid** is dense: NRRD has no fill value.

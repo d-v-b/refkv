@@ -7,8 +7,9 @@ file
 - its shape is the samples and the channels libsndfile reads, and STREAMINFO's where it records
   its total; where the total is unknown (0), which libsndfile refuses, the samples ffmpeg's
   demuxer and decoder give;
-- each frame is a row, in order, at its element, and is a unit of the block size, the last one
-  shorter;
+- each frame is a row, in order, at its element, and is a unit of its own samples: the units
+  along time are of the block size, the last one no longer, or, where the frames are not of one
+  block size, listed;
 - each row's bytes, decoded alone by ffmpeg's FLAC decoder (through PyAV) given the `setup`'s
   bytes, are that frame's samples, each in whole bytes, little-endian and sign-extended, as
   `item_bits` says;
@@ -30,7 +31,7 @@ import pytest
 import soundfile
 from described import Described, described
 
-from refkv.ir.stored import Each, ElementPlace, Source
+from refkv.ir.stored import Each, ElementPlace, Listed, Source
 
 FILES = sorted(p for p in paths.of("flac").fixtures.glob("*.flac") if "reject" not in p.name)
 SOUNDFILE_BITS = (8, 16, 24)
@@ -59,7 +60,7 @@ def check(path: Path) -> tuple[list[str], Counter]:
     """What differs between a file's description and the references, and the cases it met."""
     d: Described = described(path)
     seen: Counter = Counter()
-    if d.stored.undescribed or len(d.stored.arrays) != 1:
+    if len(d.stored.arrays) != 1:
         return [f"{len(d.stored.arrays)} descriptions"], seen
     (a,) = d.stored.arrays
     said = []
@@ -92,8 +93,15 @@ def check(path: Path) -> tuple[list[str], Counter]:
     if a.grid is None or a.grid.edge != "short" or len(a.grid.axes) != 2:
         return [*said, f"the grid {a.grid}"], seen
     along, across = a.grid.axes
-    if not isinstance(along, Each) or across != Each(channels):
+    if not isinstance(along, Each | Listed) or across != Each(channels):
         return [*said, f"the grid {a.grid}"], seen
+    if isinstance(along, Listed):
+        seen["frames of different block sizes"] += 1
+        lengths = [n for r in along.runs for n in ([r] if isinstance(r, int) else [r[0]] * r[1])]
+    else:
+        lengths = [min(along.length, total - j * along.length) for j in range(-(-total // along.length))]
+    if sum(lengths) != total:
+        said.append(f"the units along time hold {sum(lengths)} samples, not {total}")
 
     # each row a frame, in order, decoded alone
     at = d.ir.at("frames")
@@ -101,10 +109,11 @@ def check(path: Path) -> tuple[list[str], Counter]:
     frames = d.ir.children(at)
     if [r["element"] for r in rows] != frames or [r["coords"] for r in rows] != [[j, 0] for j in range(len(frames))]:
         said.append("the rows are not the frames in order")
+    if len(lengths) != len(rows):
+        said.append(f"{len(lengths)} units along time, not the {len(rows)} frames")
     joined = []
-    for j, r in enumerate(rows):
+    for j, (r, want) in enumerate(zip(rows, lengths, strict=False)):
         samples = decoded(info, d.unit(r), bits)
-        want = min(along.length, total - j * along.length)
         if samples.shape != (want, channels):
             said.append(f"frame {j} decodes to {samples.shape}, not {(want, channels)}")
         joined.append(samples)
@@ -141,3 +150,4 @@ def test_the_fixtures_reach_every_case():
     assert seen["files libsndfile reads"]
     assert seen["files of an unknown total"]
     assert seen["frames"] > 1000
+    assert seen["frames of different block sizes"]

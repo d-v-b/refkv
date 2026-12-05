@@ -58,9 +58,14 @@
       "message": "the frame header at 42 is not valid: a CRC-8 that does not match"
     },
     {
-      "test": "edge_reject_flac_variable_block_size",
-      "input": "edge_reject_flac_variable_block_size.flac",
-      "message": "a variable block size (the frame at 42) is not supported: only a fixed block size stream is"
+      "test": "edge_reject_flac_variable_frame_numbers",
+      "input": "edge_reject_flac_variable_frame_numbers.flac",
+      "message": "the frame at 180 starts at sample 1, not 64"
+    },
+    {
+      "test": "edge_reject_flac_blocking_strategy_change",
+      "input": "edge_reject_flac_blocking_strategy_change.flac",
+      "message": "the frame at 180 changes the blocking strategy from fixed to variable"
     },
     {
       "test": "edge_reject_flac_sample_rate_change",

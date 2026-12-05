@@ -11,7 +11,7 @@ use crate::error::Error;
 use super::{bad, le, R};
 use crate::infra::number::{float_json, int_json, int_of};
 use crate::infra::text::text_json;
-use crate::stored_type::{Encoding, End, EnumMember, FloatFormat, Logical, Member as TypeMember, Order, StoredType};
+use crate::stored_type::{Encoding, End, EnumMember, Logical, Member as TypeMember, Order, StoredType};
 use serde_json::{json, Map, Value as J};
 
 /// Compounds, enumerations, arrays and sequences nest at most this deep.
@@ -220,22 +220,15 @@ pub fn stored_type(dt: &Dt) -> Option<StoredType> {
 }
 
 fn typed(dt: &Dt) -> Option<StoredType> {
-    let order = |big: bool| if big { Order::Big } else { Order::Little };
+    let order = |big: bool| Order::from_little(!big);
     let int = |big: bool, signed: bool, offset: u64, precision: u64| {
         let bits = dt.size.checked_mul(8)?;
-        (offset == 0 && precision == bits).then(|| StoredType::Int { bits, signed, order: (dt.size > 1).then(|| order(big)) })
+        (offset == 0 && precision == bits).then(|| StoredType::int(bits, signed, Some(order(big)))).flatten()
     };
     Some(match &dt.kind {
         Kind::Int { big, signed, offset, precision } => int(*big, *signed, *offset, *precision)?,
         Kind::Bitfield { big, offset, precision } => int(*big, false, *offset, *precision)?,
-        Kind::Float { big, ieee: Some(w) } => {
-            let format = match w {
-                16 => FloatFormat::Binary16,
-                32 => FloatFormat::Binary32,
-                _ => FloatFormat::Binary64,
-            };
-            StoredType::Float { format, order: order(*big) }
-        }
+        Kind::Float { big, ieee: Some(w) } => StoredType::float(u64::from(*w), order(*big))?,
         Kind::Opaque { .. } => StoredType::Bytes { size: dt.size },
         Kind::Str { pad, cset } => {
             let end = match pad {
@@ -548,6 +541,7 @@ fn pad_name(p: u8) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stored_type::FloatFormat;
 
     /// A datatype message's 8-byte header: class and version 1, bit fields, size.
     fn head(cls: u8, bits: u32, size: u32) -> Vec<u8> {

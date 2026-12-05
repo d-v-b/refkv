@@ -272,7 +272,7 @@ def check(inp: Input, project: bool, seen: Counter) -> list[str]:
     docs = {k: mapping(json.loads(v), k) for k, v in entries.items()
             if k.endswith("/0/zarr.json") and not k.startswith("refkv_source/")}
     refs = {k: written_parts(inp, parts) for k, parts in out.refs.items() if not k.startswith("refkv_source/")}
-    said = ["descriptions dropped for room"] if d.stored.undescribed else []
+    said: list[str] = []
     images = list(range(len(d.stored.arrays)))
     if project:
         # the images in the order the documents name one another: by the LOF whose bytes each

@@ -400,7 +400,7 @@ def document(**changes: object) -> dict:
                for k, g in enumerate(grids)]
     source = {"source": {"element": 9, "member": None, "range": None}}
     chain = [{"name": "source", "parameters": {"id": {"value": 7}, "parameters": source}}]
-    return {"chains": [chain], "arrays": [array | changes, plain, *gridded], "undescribed": False}
+    return {"chains": [chain], "arrays": [array | changes, plain, *gridded]}
 
 
 def filled(fill: object) -> dict:
@@ -436,15 +436,11 @@ def test_reads_every_form_of_the_document():
             *(replace(plain, element=5 + k, shape=(2,), item_bits=8, grid=Grid((Each(2),), "short", s), chains=(0,))
               for k, s in enumerate((None, Sparse("format_default"), Sparse(None)))),
         ),
-        undescribed=False,
     )
     jsonschema.validate(document(), SCHEMA)
-    marked = {"chains": [], "arrays": [], "undescribed": True}
-    assert read(json.dumps(marked)) == Stored((), (), True)
-    listed = {"chains": [], "arrays": [], "undescribed": ["a/f.bin", "g.bin"]}
-    assert read(json.dumps(listed)) == Stored((), (), ("a/f.bin", "g.bin"))
-    for doc in (marked, listed):
-        jsonschema.validate(doc, SCHEMA)
+    empty = {"chains": [], "arrays": []}
+    assert read(json.dumps(empty)) == Stored((), ())
+    jsonschema.validate(empty, SCHEMA)
 
 
 def test_reads_every_stored_type():
@@ -575,16 +571,9 @@ def test_refuses_an_unknown_member_of_the_document():
     refused(ValueError, "stored arrays: unknown version", {**document(), "version": 0})
 
 
-def test_refuses_an_undescribed_mark_of_another_type():
-    refused(TypeError, "undescribed: expected", {**document(), "undescribed": 1})
-
-
-def test_refuses_an_undescribed_key_that_is_not_a_string():
-    refused(TypeError, r"undescribed\[0\]: expected", {**document(), "undescribed": [1]})
-
-
-def test_refuses_an_undescribed_key_listed_twice():
-    refused(ValueError, "undescribed: a listed twice", {**document(), "undescribed": ["a", "b", "a"]})
+def test_refuses_the_undescribed_mark_of_an_older_document():
+    """A source is described in full or refused, so no document marks one left undescribed."""
+    refused(ValueError, "stored arrays: unknown undescribed", {**document(), "undescribed": False})
 
 
 def test_refuses_a_negative_integer():
@@ -729,8 +718,12 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
             # the first decoding codec of each chain, after its value codecs
             decoding = (tuple(k for k in stored.chains[n] if k.name != "scale_offset") for n in a.chains)
             first = [c[0].name for c in decoding if c]
-            if a.grid is None or "source" in first[:1]:
+            if "source" in first[:1]:
                 assert a.stored_type is None, at
+                continue
+            # an array of no grid has a type where its source leaves none in doubt, as with one
+            # (test_stored_types_every_format.py checks which have one); it is compared where it has
+            if a.grid is None and a.stored_type is None:
                 continue
             assert a.stored_type is not None, at
             got = numpy_dtype(a.stored_type)
@@ -751,8 +744,8 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
 @pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
 @pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
 def test_fits_stored_types_are_astropys(path):
-    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
-    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
+    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (its
+    chains, where it has a grid, are not the source's own codec) has a stored type, and that type is
     astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
     binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
     standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
@@ -1164,7 +1157,8 @@ def against_pydicom(path: Path) -> tuple[int, set[str]]:
             assert a.index is not None, at
             skipped.add(key)
             continue
-        if a.grid is None or "source" in first[:1]:
+        # whether or not it has a grid (no fixture's description falls back, which would have none)
+        if "source" in first[:1]:
             assert a.stored_type is None, at
             continue
         assert a.stored_type is not None, at
@@ -1187,17 +1181,17 @@ def against_pydicom(path: Path) -> tuple[int, set[str]]:
 
 @pytest.mark.parametrize("path", DICOM, ids=[p.name for p in DICOM])
 def test_dicom_stored_types_are_pydicoms(path):
-    """The goal of the stored type for DICOM: from the IR alone, every array a reader can decode (it
-    has a grid, and its chain is not the source's own codec) has a stored type, and that type is
+    """The goal of the stored type for DICOM: from the IR alone, every array a reader can decode (its
+    chain, where it has a grid, is not the source's own codec) has a stored type, and that type is
     pydicom's dtype of the array, the values unscaled: the Pixel Data's samples, by Bits Allocated
     and Pixel Representation (`pydicom.pixels.utils.pixel_dtype`), 1-bit samples unpacked, in the
     transfer syntax's byte order, which is little-endian for every encapsulated one, as the codecs'
-    entries make their samples; a lookup table's entries, as `apply_color_lut` sizes them. An
-    array a reader cannot decode has none: HTJ2K frames, and JPEG 2000 frames of chroma of half the
-    width. pydicom refuses a lookup table whose value is not one or two bytes an entry; the IR
-    reads its first entries. formats/dicom/tests/test_dicom_stored.py decodes each unit by its
-    stored type, against pydicom's values, and compares the types of the Pixel Data of items, which
-    no fixture gives a grid."""
+    entries make their samples; a lookup table's entries, as `apply_color_lut` sizes them. An array
+    a reader cannot decode has none: HTJ2K frames. JPEG 2000 frames of chroma of half the width,
+    which have no grid, have the type of their samples. pydicom refuses a lookup table whose value
+    is not one or two bytes an entry; the IR reads its first entries.
+    formats/dicom/tests/test_dicom_stored.py decodes each unit by its stored type, against pydicom's
+    values, and compares the types of the Pixel Data of items."""
     typed, skipped = against_pydicom(path)
     assert skipped == NOT_COMPARED_HERE.get(path.name, set())
     assert (typed == 0) == (path.name in NO_DICOM_ARRAY_COMPARED)
@@ -1209,12 +1203,10 @@ NOT_COMPARED_HERE = {
     "dicom_reconstruction.dcm": {"dataset/00880200"},
 }
 # the fixtures of which no array is compared: those whose frames a reader cannot decode, HTJ2K's
-# and JPEG 2000 chroma of half the width
 NO_DICOM_ARRAY_COMPARED = {
     "dicom_htj2k_mono16_bot.dcm",
     "dicom_htj2k_rgb_ict.dcm",
     "dicom_htj2k_rgb_no_transform.dcm",
     "dicom_htj2k_rgb_rct.dcm",
     "dicom_htj2k_signed16.dcm",
-    "dicom_j2k_ybr_422.dcm",
 }

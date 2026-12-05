@@ -208,6 +208,9 @@ impl Zarr2 {
 }
 
 impl StoreParser for Zarr2 {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         if !self.asked {
             self.asked = true;

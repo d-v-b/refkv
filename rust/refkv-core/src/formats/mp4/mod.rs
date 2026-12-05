@@ -1603,6 +1603,13 @@ pub fn aac_config(asc: &[u8]) -> Option<Asc> {
     Some(Asc { aot, rate, channels, short, sbr_rate, ps })
 }
 
+impl Mp4 {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Mp4, Description);
 
 /// The MP4 profile's file run (formats/mp4/spec.md): the top-level box headers, then the moov

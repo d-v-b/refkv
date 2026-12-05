@@ -224,13 +224,11 @@ pub fn geocoding(rules: &Rules, tile: &Element) -> crate::error::Res<Geocoding> 
     Ok(Geocoding { code, sizes, positions, cs_name: string("HORIZONTAL_CS_NAME"), cs_code: string("HORIZONTAL_CS_CODE") })
 }
 
-/// A band file's band name (§2.5 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>),
-/// and whether it is ASCII letters and digits.
-pub fn band_name(basename: &str, r: u64) -> (String, bool) {
+/// A band file's band name (§2.5 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>).
+pub fn band_name(basename: &str, r: u64) -> String {
     let suffix = format!("_{r}m");
     let b = basename.strip_suffix(&suffix).unwrap_or(basename);
-    let name = b.rsplit('_').next().unwrap_or(b);
-    (name.to_string(), !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric()))
+    b.rsplit('_').next().unwrap_or(b).to_string()
 }
 
 #[cfg(test)]
@@ -239,8 +237,8 @@ mod tests {
 
     #[test]
     fn band_names() {
-        assert_eq!(band_name("T32TNS_20240103T101329_B02_20m", 20), ("B02".into(), true));
-        assert_eq!(band_name("T32TNS_20240103T101329_B02", 10), ("B02".into(), true));
-        assert_eq!(band_name("T32TNS_B-2", 10).1, false);
+        assert_eq!(band_name("T32TNS_20240103T101329_B02_20m", 20), "B02");
+        assert_eq!(band_name("T32TNS_20240103T101329_B02", 10), "B02");
+        assert_eq!(band_name("T32TNS_B-2", 10), "B-2");
     }
 }

@@ -640,8 +640,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = described(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     # a compressed file's elements are in its stream's space: their extents are of the decoded file
     stream = d.ir.at("stream")
     data = d.objects[None]
@@ -901,15 +899,17 @@ def gzip_fallbacks() -> tuple[bytes, bytes]:
     return integers, floats
 
 
-def ungridded(tmp_path: Path, name: str, data: bytes) -> Described:
-    """The file's descriptions, its tile-compressed image's with no grid and what astropy reads
-    of the rest as described."""
+def ungridded(tmp_path: Path, name: str, data: bytes, of: StoredType | None) -> Described:
+    """The file's descriptions, its tile-compressed image's with no grid, of the stored type `of`
+    (none where readers do not agree on its pixels' type), and what astropy reads of the rest as
+    described."""
     d, said, seen = crafted(tmp_path, name, data)
     a = d.stored.arrays[0]
     assert (said, seen["tile-compressed images with no grid"], seen["tile-compressed images"]) == ((), 1, 0), name
     assert (a.index, a.grid, a.chains, a.unit_parameters, d.rows.get(0)) == (0, None, (), (), None), name
     assert a.shape is not None, name
     assert a.item_bits is not None, name
+    assert a.stored_type == of, name
     assert seen["heap units"] == 1, name
     return d
 
@@ -947,7 +947,7 @@ def test_a_quantized_image_with_a_tile_in_gzip_compressed_data_has_no_grid(tmp_p
     where its first holds integers: its units would hold two kinds of elements. Its declarations
     are its header and its table's rows, which give each tile's scale and zero."""
     _, floats = gzip_fallbacks()
-    d = ungridded(tmp_path, "fallback_quantized.fits", floats)
+    d = ungridded(tmp_path, "fallback_quantized.fits", floats, None)
     a = d.stored.arrays[0]
     assert a.item_bits == 32
     places = [d.ir.path(p.element).rsplit("/", 1)[1] for p in a.declarations if isinstance(p, ElementPlace)]
@@ -958,7 +958,7 @@ def test_an_integer_image_with_scale_columns_has_no_grid(tmp_path):
     """An integer image whose table has ZSCALE and ZZERO columns: astropy scales its values, and
     the profile reads them as stored."""
     source = paths.of("fits").fixtures / "fits_comp_rice_float_nodither.fits"
-    ungridded(tmp_path, "int_scaled.fits", recarded(source.read_bytes(), {"ZBITPIX": 32}))
+    ungridded(tmp_path, "int_scaled.fits", recarded(source.read_bytes(), {"ZBITPIX": 32}), IntType(32, True, "big"))
 
     def pixels(path: Path) -> np.ndarray:
         with quiet(), fits.open(path) as hdus:
@@ -975,7 +975,7 @@ def test_a_float_image_with_scale_cards_and_no_columns_has_no_grid(tmp_path):
     stored = lossless(tmp_path)
     scale, zero = ("ZSCALE", 2.0), ("ZZERO", 1.0)
     for name, cards in {"both": (scale, zero), "scale": (scale,), "zero": (zero,)}.items():
-        ungridded(tmp_path, f"cards_{name}.fits", recarded(stored, {}, cards))
+        ungridded(tmp_path, f"cards_{name}.fits", recarded(stored, {}, cards), None)
 
 
 def test_a_blank_value_of_pixels_that_are_not_quantized_has_no_grid(tmp_path):
@@ -984,10 +984,11 @@ def test_a_blank_value_of_pixels_that_are_not_quantized_has_no_grid(tmp_path):
     profile reads both as stored."""
     stored = lossless(tmp_path)
     for keyword in ("ZBLANK", "BLANK"):
-        ungridded(tmp_path, f"float_{keyword}.fits", recarded(stored, {}, ((keyword, 7),)))
+        ungridded(tmp_path, f"float_{keyword}.fits", recarded(stored, {}, ((keyword, 7),)), None)
     values = np.arange(8, dtype=">i2").tobytes()
     rows = b"".join(struct.pack(">iii", 8, 8 * k, 7) for k in range(2))
-    ungridded(tmp_path, "column.fits", tiled_file([("COMPRESSED_DATA", "1PB"), ("ZBLANK", "1J")], rows, values, 12))
+    column = tiled_file([("COMPRESSED_DATA", "1PB"), ("ZBLANK", "1J")], rows, values, 12)
+    ungridded(tmp_path, "column.fits", column, IntType(16, True, "big"))
     # the same image without the column has its grid
     rows = b"".join(struct.pack(">ii", 8, 8 * k) for k in range(2))
     _, said, seen = crafted(tmp_path, "no_column.fits", tiled_file([("COMPRESSED_DATA", "1PB")], rows, values, 8))
@@ -998,7 +999,8 @@ def test_a_quantized_image_whose_blank_card_is_no_integer_has_no_grid(tmp_path):
     """A quantized image with no ZBLANK, in a column or a card, and a BLANK card that is no integer."""
     data = (paths.of("fits").fixtures / "fits_comp_rice_float_nodither.fits").read_bytes()
     for name, value in {"string": "none", "real": 7.5}.items():
-        ungridded(tmp_path, f"blank_{name}.fits", recarded(data, {"ZBLANK": None}, (("BLANK", value),)))
+        blank = recarded(data, {"ZBLANK": None}, (("BLANK", value),))
+        ungridded(tmp_path, f"blank_{name}.fits", blank, IntType(32, True, "big"))
 
 
 def test_rows_that_are_not_their_columns_fields_have_no_grid(tmp_path):
@@ -1008,7 +1010,7 @@ def test_rows_that_are_not_their_columns_fields_have_no_grid(tmp_path):
     tile-compressed image in such a table no grid."""
     rows = struct.pack(">iiii", 8, 0, 8, 8) + bytes(16)
     wide = tiled_file([("COMPRESSED_DATA", "1PB")], rows, np.arange(8, dtype=">i2").tobytes(), 16)
-    d = ungridded(tmp_path, "wide.fits", wide)
+    d = ungridded(tmp_path, "wide.fits", wide, IntType(16, True, "big"))
     a = d.stored.arrays[1]
     assert (a.shape, a.item_bits, a.grid, d.rows.get(1)) == ((2,), None, None, None)
     # a letter the standard has not: astropy reads no such table

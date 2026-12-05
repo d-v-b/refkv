@@ -406,6 +406,10 @@ pub struct Flac {
     scan: Option<Scan>,
     /// each frame's offset, length and block size
     frames: Vec<(u64, u64, u64)>,
+    /// the first frame's blocking strategy bit: a variable block size stream
+    variable: Option<bool>,
+    /// the samples per channel of the frames so far: the next frame's first sample
+    before: u64,
     /// each frame's element and samples, once the frames are done
     units: Vec<(u32, u64)>,
     /// the bytes of frames a round reads
@@ -419,7 +423,7 @@ impl Flac {
             size, phase: Phase::Start, fed: Fed::new(Overlap::MergeNew), asked: Asked::default(), ir: Ir::new(size),
             rules: rules::of("flac"), a: 0, e: size, id3v2: Vec::new(), id3v1: None, m: 0, blocks: Vec::new(), info: None,
             info_value: 0, seek_table: None, vorbis_comment: None, cuesheets: Vec::new(), pictures: Vec::new(), applications: Vec::new(), f0: 0, scan: None,
-            frames: Vec::new(), units: Vec::new(), window: WINDOW, facts: None,
+            frames: Vec::new(), variable: None, before: 0, units: Vec::new(), window: WINDOW, facts: None,
         }
     }
 
@@ -641,10 +645,11 @@ impl Flac {
         Ok(None)
     }
 
-    /// The checks of frame `j`, at `at`, of header `h`: a fixed block size, STREAMINFO's sample
-    /// rate, channel count and bit depth (a header's own, or STREAMINFO's for code 0), the number
-    /// `j`, and no more samples than the first frame.
-    fn frame_check(&self, at: u64, j: u64, h: &Head) -> Res<()> {
+    /// The checks of frame `j`, at `at`, of header `h`: the first frame's blocking strategy,
+    /// STREAMINFO's sample rate, channel count and bit depth (a header's own, or STREAMINFO's for
+    /// code 0), its coded number (in a fixed block size stream `j`, in a variable one its first
+    /// sample's number), and, in a fixed block size stream, no more samples than the first frame.
+    fn frame_check(&mut self, at: u64, j: u64, h: &Head) -> Res<()> {
         let si = self.info.ok_or_else(|| Error::internal("no STREAMINFO"))?;
         let (rate, bits) = (h.rate.unwrap_or(si.rate), h.bits.unwrap_or(si.bits));
         let (what, from, to) = if rate != si.rate {
@@ -657,18 +662,22 @@ impl Flac {
             ("", 0, 0)
         };
         let block = self.frames.first().map_or(h.block, |f| f.2);
+        let first = *self.variable.get_or_insert(h.variable);
+        let strategy = |v: bool| if v { "variable" } else { "fixed" };
         self.rules.check("frame", rules::env([
-            ("at", num(at as f64)), ("variable", flag(h.variable)), ("same", flag(what.is_empty())), ("what", text(what)),
-            ("from", num(from as f64)), ("to", num(to as f64)), ("index", num(j as f64)), ("number", num(h.number as f64)),
-            ("samples", num(h.block as f64)), ("block", num(block as f64)),
+            ("at", num(at as f64)), ("variable", flag(h.variable)), ("strategy", text(strategy(h.variable))),
+            ("first", text(strategy(first))), ("kept", flag(h.variable == first)), ("same", flag(what.is_empty())),
+            ("what", text(what)), ("from", num(from as f64)), ("to", num(to as f64)), ("index", num(j as f64)),
+            ("start", num(self.before as f64)), ("number", num(h.number as f64)), ("samples", num(h.block as f64)),
+            ("block", num(block as f64)),
         ]))
     }
 
     /// The frames (formats/flac/spec.md §8.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>), one at a
     /// time: a frame ends at the first byte after its header where the CRC-16 of its bytes is 0
-    /// and either the frames end or a valid frame header starts (which must be numbered one
-    /// more).
+    /// and either the frames end or a valid frame header starts (whose number `frame_check`
+    /// checks).
     fn frame(&mut self) -> Res<Option<(u64, u64)>> {
         let e = self.e;
         let mut sc = match self.scan {
@@ -741,12 +750,14 @@ impl Flac {
             ]))?;
             return Err(Error::internal("a frame without an end"));
         };
-        // the frame [p, q): only the last may hold fewer samples than the first
-        if let Some(&(o, _, b)) = self.frames.last() {
+        // the frame [p, q): in a fixed block size stream, only the last may hold fewer samples than
+        // the first
+        if let Some(&(o, _, b)) = self.frames.last().filter(|_| self.variable == Some(false)) {
             let first = self.frames[0].2;
             self.rules.check("short", rules::env([("at", num(o as f64)), ("samples", num(b as f64)), ("block", num(first as f64))]))?;
         }
         self.frames.push((sc.p, q - sc.p, sc.head.block));
+        self.before = self.before.saturating_add(sc.head.block);
         if q == e {
             self.scan = None;
             self.finish_frames()?;
@@ -790,7 +801,8 @@ impl Flac {
         }).collect();
         // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>)
         self.facts = Some(Description {
-            streaminfo: (&si).into(), frames: self.frames.len(), block_size: self.frames[0].2, samples,
+            streaminfo: (&si).into(), frames: self.frames.len(), block_size: self.frames[0].2,
+            blocking_strategy: if self.variable == Some(true) { "variable" } else { "fixed" }, samples,
             blocks, seek_table: self.seek_table.clone(), vorbis_comment: self.vorbis_comment.clone(),
             cuesheets: self.cuesheets.clone(), pictures: self.pictures.iter().map(|p| p.0.clone()).collect(),
             applications: self.applications.clone(), id3v2: self.id3v2.clone(),
@@ -820,6 +832,13 @@ pub fn data_type(bits: u64) -> &'static str {
         0..=8 => "int8",
         9..=16 => "int16",
         _ => "int32",
+    }
+}
+
+impl Flac {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
     }
 }
 

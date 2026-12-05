@@ -14,14 +14,15 @@ the data, and of each input
 
 pynrrd 1.1.3 departs from the NRRD definition in three ways, each counted where it is met. It
 reads a file it is given by its path to the file's end, and refuses one with bytes after the data
-(it reads the same file from a file object, as the test gives it). With the gzip encoding and a
-byte skip it also seeks that far into the compressed stream, so it is given a copy with as many
+(it reads the same file from a file object, as the test gives it). With the gzip or bzip2 encoding
+and a byte skip it also seeks that far into the compressed stream, so it is given a copy with as many
 bytes before the stream. And it inflates the first member of a gzip stream alone, where the
 `gunzip` program the definition names reads every member: of a stream of several, which pynrrd
 refuses, the test compares the bytes it wrote.
 
 A second test asserts which cases the fixtures reached."""
 
+import bz2
 import gzip
 import io
 import math
@@ -127,13 +128,16 @@ def referenced(path: Path, files: dict[str, bytes], skip: int, seen: Counter) ->
     log = Log()
     try:
         stored = pynrrd_data(path, files, "C", log)
-    except REFUSALS:
+    except (*REFUSALS, OSError) as e:
+        # bz2's decompressor raises an OSError of a stream it cannot read, where pynrrd seeks into one
+        if isinstance(e, OSError) and str(e) != "Invalid data stream":
+            raise
         moved = [(key, at) for key, at, offset, whence in log.seeks if (offset, whence) == (skip, os.SEEK_CUR)]
         if skip <= 0 or len(moved) != 1:
             seen["inputs pynrrd refuses"] += 1
             return None, None, log.reads
-        # pynrrd seeks the byte skip into the gzip stream before it inflates it, and then passes
-        # over as many inflated bytes: it reads a copy with that many bytes where it seeks
+        # pynrrd seeks the byte skip into the compressed stream before it decompresses it, and then
+        # passes over as many decompressed bytes: it reads a copy with that many bytes where it seeks
         seen["inputs pynrrd reads only with the byte skip's bytes before the stream"] += 1
         ((key, at),) = moved
         copy = {**files, key: files[key][:at] + bytes(skip) + files[key][at:]}
@@ -164,6 +168,9 @@ def decoded(inp: Described, unit: bytes) -> bytes:
         if codec.name == "gzip":
             # every member's bytes, joined
             unit = gzip.decompress(unit)
+        elif codec.name == "bzip2":
+            # every stream's bytes, joined
+            unit = bz2.decompress(unit)
         elif codec.name == "skip":
             length = codec.parameters["length"]
             assert isinstance(length, Source)
@@ -177,14 +184,14 @@ def check(path: Path, inp: Described, wrote: bytes | None, seen: Counter) -> lis
     """What differs between the description of the input at `path` and pynrrd's reading of it.
     `wrote` is the array's bytes, for an input the test wrote that pynrrd refuses."""
     d = inp
-    if d.stored.undescribed or len(d.stored.arrays) != 1:
-        return [f"{len(d.stored.arrays)} descriptions, undescribed {d.stored.undescribed}"]
+    if len(d.stored.arrays) != 1:
+        return [f"{len(d.stored.arrays)} descriptions"]
     (a,) = d.stored.arrays
     rows = d.rows.get(0, [])
     header = pynrrd_header(path, files(inp))
     sizes = [int(n) for n in header["sizes"]]
     skip = int(header.get("byte skip", header.get("byteskip", 0)))
-    gz = header["encoding"] in ("gzip", "gz")
+    compression = {"gzip": "gzip", "gz": "gzip", "bzip2": "bzip2", "bz2": "bzip2"}.get(header["encoding"])
     said = []
     seen["arrays"] += 1
     seen[f"arrays of {len(sizes)} axes"] += 1
@@ -211,7 +218,7 @@ def check(path: Path, inp: Described, wrote: bytes | None, seen: Counter) -> lis
     seen["arrays of one byte, with no endian"] += "endian" not in header
 
     # the shape, the axes' order and the sample size
-    stored, listed, reads = referenced(path, files(inp), skip if gz else 0, seen)
+    stored, listed, reads = referenced(path, files(inp), skip if compression else 0, seen)
     if stored is None or listed is None:
         if wrote is None:
             return [*said, "pynrrd reads no array"]
@@ -246,10 +253,11 @@ def check(path: Path, inp: Described, wrote: bytes | None, seen: Counter) -> lis
     # the chain: what the encoding and the byte skip give
     chain = d.stored.chains[a.chains[0]] if len(a.chains) == 1 else None
     names = [(c.name, sorted(c.parameters)) for c in chain or ()]
-    want_names = ([("skip", ["length"])] if gz and skip > 0 else []) + ([("gzip", [])] if gz else [])
+    want_names = [("skip", ["length"])] if compression and skip > 0 else []
+    want_names += [(compression, [])] if compression else []
     if chain is None or names != want_names:
         return [*said, f"chain {names}, not {want_names} of the encoding {header['encoding']} and the byte skip {skip}"]
-    seen["arrays of the gzip encoding" if gz else "arrays of the raw encoding"] += 1
+    seen[f"arrays of the {compression or 'raw'} encoding"] += 1
     if names[:1] == [("skip", ["length"])]:
         seen["arrays of a skip in the stream"] += 1
         length = chain[0].parameters["length"]
@@ -297,24 +305,25 @@ def test_a_nrrd_array_is_described_as_pynrrd_reads_it(path):
 
 def test_the_fixtures_hold_every_case_the_comparison_reads():
     """The fixtures reach each case of the comparison, so that none of it passes for want of a
-    file. The input pynrrd reads only from a copy is `nrrd_gzip_byte_skip.nrrd`: pynrrd seeks the
-    byte skip into the compressed stream, which the NRRD definition counts within the inflated
-    bytes alone."""
+    file. The inputs pynrrd reads only from a copy are `nrrd_gzip_byte_skip.nrrd` and
+    `nrrd_bz2_byte_skip.nrrd`: pynrrd seeks the byte skip into the compressed stream, which the NRRD
+    definition counts within the decompressed bytes alone."""
     seen: Counter = Counter()
     for path in FILES:
         seen += compared(path)[1]
     assert {k: v for k, v in seen.items() if v} == {
-        "arrays": 41,
-        "arrays of 2 axes": 8,
-        "arrays of 3 axes": 31,
+        "arrays": 44,
+        "arrays of 2 axes": 9,
+        "arrays of 3 axes": 33,
         "arrays of 4 axes": 2,
         "arrays of one byte, with no endian": 11,
         "arrays of the raw encoding": 36,
         "arrays of the gzip encoding": 5,
-        "arrays of a skip in the stream": 1,
-        "arrays of a data file": 3,
-        "inputs pynrrd reads only with the byte skip's bytes before the stream": 1,
-        "units decoded": 41,
+        "arrays of the bzip2 encoding": 3,
+        "arrays of a skip in the stream": 2,
+        "arrays of a data file": 4,
+        "inputs pynrrd reads only with the byte skip's bytes before the stream": 2,
+        "units decoded": 44,
     }
 
 
@@ -328,9 +337,9 @@ def test_inputs_the_fixtures_lack_are_described_as_pynrrd_reads_them(tmp_path):
     after it, which the NRRD definition leaves unread; data at the file's end (`byte skip: -1`),
     where a line skip is moot; a detached header that ends with its file, its data after a line
     and bytes of its data file; a skip whose line is written `byteskip`, with a tab and a sign; a
-    gzip stream of two members, which pynrrd refuses; five axes; a header of CRLF line ends with
-    no `endian`; and a detached gzip stream after a line, with a skip whose line ends with spaces
-    and a CRLF."""
+    gzip stream of two members and bzip2 data of two streams, both of which pynrrd refuses; five
+    axes; a header of CRLF line ends with no `endian`; and a detached gzip stream after a line, with
+    a skip whose line ends with spaces and a CRLF."""
     rng = np.random.default_rng(7)
 
     def values(dtype: str, *shape: int) -> bytes:
@@ -360,6 +369,10 @@ def test_inputs_the_fixtures_lack_are_described_as_pynrrd_reads_them(tmp_path):
         header("type: int", "dimension: 3", "sizes: 4 3 2", "endian: little", "encoding: gzip")
         + gzip.compress(members[:40]) + gzip.compress(members[40:]))
     cases["gzip_two_members.nrrd"] = members
+    (tmp_path / "bzip2_two_streams.nrrd").write_bytes(
+        header("type: int", "dimension: 3", "sizes: 4 3 2", "endian: little", "encoding: bzip2")
+        + bz2.compress(members[:40]) + bz2.compress(members[40:]))
+    cases["bzip2_two_streams.nrrd"] = members
     (tmp_path / "five_axes.nrrd").write_bytes(
         header("type: double", "dimension: 5", "sizes: 3 4 5 2 2", "endian: big", "encoding: raw",
                "kinds: RGB-color domain domain domain time") + values(">f8", 2, 2, 5, 4, 3))
@@ -379,21 +392,22 @@ def test_inputs_the_fixtures_lack_are_described_as_pynrrd_reads_them(tmp_path):
         assert said == (), name
         seen += saw
     assert {k: v for k, v in seen.items() if v} == {
-        "arrays": 8,
+        "arrays": 9,
         "arrays of 2 axes": 4,
-        "arrays of 3 axes": 3,
+        "arrays of 3 axes": 4,
         "arrays of 5 axes": 1,
         "arrays of one byte, with no endian": 1,
         "arrays of the raw encoding": 5,
         "arrays of the gzip encoding": 3,
+        "arrays of the bzip2 encoding": 1,
         "arrays of a skip in the stream": 2,
         "arrays of a data file": 2,
         "units with bytes of the file after them": 1,
         "inputs pynrrd refuses by their path alone": 1,
         "inputs pynrrd reads only with the byte skip's bytes before the stream": 2,
-        "inputs pynrrd refuses": 1,
-        "units compared with the bytes written": 1,
-        "units decoded": 8,
+        "inputs pynrrd refuses": 2,
+        "units compared with the bytes written": 2,
+        "units decoded": 9,
     }
 
 

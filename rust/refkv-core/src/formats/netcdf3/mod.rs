@@ -435,6 +435,8 @@ struct Found {
 }
 
 pub struct Netcdf3 {
+    /// the caller's limits (`crate::Parser::limits`), on the IR it builds
+    limits: crate::limits::Limits,
     size: u64,
     fed: Fed,
     rules: &'static Rules,
@@ -446,7 +448,7 @@ pub struct Netcdf3 {
 
 impl Netcdf3 {
     pub fn new(size: u64) -> Self {
-        Netcdf3 { size, fed: Fed::new(Overlap::MergeNew), rules: rules::of(PROFILE), asked: Asked::default(), read: 0, found: None }
+        Netcdf3 { size, limits: Default::default(), fed: Fed::new(Overlap::MergeNew), rules: rules::of(PROFILE), asked: Asked::default(), read: 0, found: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -494,7 +496,7 @@ impl Netcdf3 {
     /// decisions (a node's name, a data type, a fill value, a chunk), which the projection makes.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let Some(Found { header: h, placed: p }) = self.found else { return Err(Error::internal("the parse is not done")) };
-        let mut ir = Ir::new(self.size);
+        let mut ir = Ir::new(self.size).limited(&self.limits);
         let raw = self.fed.get(0, h.end).ok_or_else(|| Error::internal("the header was not read"))?;
         let header = ir.value(0, "header", NO_INDEX, &format!("bytes[{}]", h.end), 0, (0, h.end), Some(raw))?;
         let form = Form::bytes();
@@ -542,6 +544,13 @@ fn description(h: &Header, p: &Placed, header: u32) -> Description {
         version: h.version, numrecs: h.numrecs, records: p.records, recsize: p.recsize, header: h.end,
         dimensions, attributes: attributes_json(&h.attrs), variables,
         elements: Elements { header },
+    }
+}
+
+impl Netcdf3 {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
     }
 }
 

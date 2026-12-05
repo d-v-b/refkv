@@ -411,8 +411,6 @@ impl Vsi {
             let size = if Some(d.coord) == level_coord || d.coord >= nc { 1 } else { sizes[d.coord] };
             self.rules.check("dimension", rules::env([("id", num(s.id as f64)), ("index", num(d.coord as f64)), ("meaning", text(&d.meaning)), ("size", num(size as f64))]))?;
         }
-        let c_size = s.dims.iter().find(|d| d.meaning == "c").map_or(1, |d| sizes.get(d.coord).copied().unwrap_or(1));
-        self.rules.check("image", rules::env([("id", num(s.id as f64)), ("samples", num(e.channels as f64)), ("channels", num(c_size as f64))]))?;
         let raw = if e.compression == ets::RAW { e.tile_width as u64 * e.tile_height as u64 * e.channels as u64 * e.bytes } else { 0 };
         let mut seen: HashSet<&[i32]> = HashSet::with_capacity(file.tiles.len());
         for (k, t) in file.tiles.iter().enumerate() {
@@ -551,6 +549,9 @@ impl Vsi {
 }
 
 impl StoreParser for Vsi {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         self.advance()
     }

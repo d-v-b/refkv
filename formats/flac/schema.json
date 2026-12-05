@@ -165,7 +165,7 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 65535,
-                  "description": "The first frame's block size: every frame's but the last's"
+                  "description": "The first frame's block size: in a fixed block size stream, every frame's but the last's"
                 },
                 "frames": {
                   "type": "integer",

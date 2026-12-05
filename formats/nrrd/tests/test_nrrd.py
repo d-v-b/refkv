@@ -48,10 +48,10 @@ def zarrified(path: Path, url: str | None = None, policy: Policy | None = None,
 
 
 def pynrrd_read(path: Path, tmp: Path):
-    """pynrrd's reading. With the gzip encoding and a byte skip it skips the bytes of the decompressed
-    data, as the NRRD definition says, but first seeks as far into the compressed stream: it reads a
-    copy with as many bytes before the stream."""
-    if path.name != "nrrd_gzip_byte_skip.nrrd":
+    """pynrrd's reading. With the gzip or bzip2 encoding and a byte skip it skips the bytes of the
+    decompressed data, as the NRRD definition says, but first seeks as far into the compressed stream:
+    it reads a copy with as many bytes before the stream."""
+    if path.name not in ("nrrd_gzip_byte_skip.nrrd", "nrrd_bz2_byte_skip.nrrd"):
         return nrrd.read(str(path), index_order="C")  # the header's last axis first
     end = path.read_bytes().index(b"\n\n") + 2
     copy = tmp / path.name

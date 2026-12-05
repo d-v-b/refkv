@@ -58,9 +58,17 @@ impl Run {
     /// A run whose projection cuts the source as `chunking` says: it reads the ranges that
     /// projection copies, and every output made of it is cut so.
     pub fn with_chunking(format: Format, size: u64, remote: bool, concurrency: usize, chunking: Chunking) -> Self {
+        Self::with_limits(format, size, remote, concurrency, chunking, &crate::limits::Limits::default())
+    }
+
+    /// `with_chunking`, for a caller that sets limits of the budget (`crate::limits`): each IR the
+    /// parser builds has them, and a file that passes one is refused naming it.
+    pub fn with_limits(format: Format, size: u64, remote: bool, concurrency: usize, chunking: Chunking, limits: &crate::limits::Limits) -> Self {
+        let mut parser = format.file().parser(size);
+        parser.limits(limits);
         Run {
             format,
-            parser: Some(format.file().parser(size)),
+            parser: Some(parser),
             parsed: None,
             copies: Vec::new(),
             copied: Default::default(),
@@ -402,6 +410,7 @@ mod tests {
             Ok(Step::Beside)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Err(Error::rejected("not reached"))
         }
@@ -430,6 +439,7 @@ mod tests {
             Ok(Step::Done)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }
@@ -448,6 +458,7 @@ mod tests {
             Ok(Step::Done)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }

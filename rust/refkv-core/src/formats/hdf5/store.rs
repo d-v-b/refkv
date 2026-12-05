@@ -33,6 +33,8 @@ struct Follower {
 }
 
 pub struct Hdf5Store {
+    /// the caller's limits (`StoreParser::limits`), on each file parser it runs
+    limits: crate::limits::Limits,
     ir: Ir,
     tree: Tree,
     keys: Vec<(String, u64)>,
@@ -46,6 +48,7 @@ impl Hdf5Store {
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Hdf5Store> {
         let [(_, size)] = keys else { return Err(Error::internal("an HDF5 input lists its named file alone")) };
         Ok(Hdf5Store {
+            limits: Default::default(),
             ir,
             tree: Tree::default(),
             keys: keys.to_vec(),
@@ -67,23 +70,27 @@ impl Hdf5Store {
                 let mut parser = Hdf5::new(*size);
                 parser.refining(Refining::Stored);
                 parser.resolve(HashMap::new());
+                crate::Parser::limits(&mut parser, &self.limits);
                 self.followers.push(Follower { object, parser: Some(parser), done: false });
             }
         }
     }
 
     /// The next reads of the files links name; a file that does not read as HDF5 is not followed.
-    fn following(&mut self) -> Vec<(usize, u64, u64)> {
+    /// One that passes a limit of the caller's budget refuses the store, naming it: it is not left
+    /// out.
+    fn following(&mut self) -> crate::error::Res<Vec<(usize, u64, u64)>> {
         let mut reads = Vec::new();
         for f in &mut self.followers {
             let Some(parser) = f.parser.as_mut().filter(|_| !f.done) else { continue };
             match parser.step() {
                 Ok(Step::Read(r)) => reads.extend(r.into_iter().map(|(o, n)| (f.object, o, n))),
                 Ok(_) => f.done = true,
+                Err(e @ Error::Budget(..)) => return Err(e),
                 Err(_) => f.parser = None,
             }
         }
-        reads
+        Ok(reads)
     }
 }
 
@@ -101,6 +108,11 @@ fn placed(description: &mut Description, map: &[u32], object: u32) {
 }
 
 impl StoreParser for Hdf5Store {
+    /// The caller's limits, on each file parser it runs (its own IR is the run's).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        crate::Parser::limits(&mut self.named, limits);
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             match self.stage {
@@ -123,7 +135,7 @@ impl StoreParser for Hdf5Store {
                     self.stage = Stage::Named;
                 }
                 Stage::Following => {
-                    let reads = self.following();
+                    let reads = self.following()?;
                     if !reads.is_empty() {
                         return Ok(StoreStep::Read(reads));
                     }
@@ -170,7 +182,12 @@ impl StoreParser for Hdf5Store {
         for f in followers {
             // a file a refinement took from the HDF5 parse (an Imaris file) is not followed
             let Some(parser) = f.parser.filter(|p| !p.replaced()) else { continue };
-            let Ok(crate::parsed::Parsed { ir: file_ir, description: mut file, .. }) = parser.finish() else { continue };
+            // one that does not read as HDF5 is not followed; one past a limit refuses the store
+            let crate::parsed::Parsed { ir: file_ir, description: mut file, .. } = match parser.finish() {
+                Ok(p) => p,
+                Err(e @ Error::Budget(..)) => return Err(e),
+                Err(_) => continue,
+            };
             ir.describe_in_place(elems[f.object])?;
             let map = ir.graft(&file_ir, elems[f.object])?;
             placed(&mut file, &map, elems[f.object]);

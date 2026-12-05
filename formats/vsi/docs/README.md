@@ -174,8 +174,11 @@ Rejected:
   file: neither _<name>_/stack10002/frame_t.ets nor ..._0.ets exists`): copy
   the `_<name>_` directory with the `.vsi` file.
 - A stack with several samples per pixel and several channels, or a
-  dimension the layout cannot place (lambda, phase) with more than one
+  dimension the layout cannot place (lambda, phase, a second z, t or c
+  dimension, or a tile coordinate no dimension describes) with more than one
   value.
+- A tile file that sets `use_pyramid` with only the column and the row as
+  coordinates.
 - A `.vsi` file over 256 MB, and any file whose containers, fields, IFDs or
   tile directories are inconsistent (the profile lists every check).
 

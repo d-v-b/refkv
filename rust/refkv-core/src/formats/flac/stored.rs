@@ -2,16 +2,35 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): its samples,
 //! keyed by the STREAMINFO block, a frame a unit, in a `flac` chain whose `setup` is that block.
 
-use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
+use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, Run, Stored, StoredArray};
 use crate::ir::Res;
+
+/// The time axis of frames of these samples per channel (the parser checked that there is one at
+/// least), in canonical form under `Short`: `Each` of the first frame's when every frame but the
+/// last holds as many and the last no more, as in a fixed block size stream; else, in a variable
+/// block size stream, the list of each frame's, each run of equal ones as one `Repeat`.
+fn time_axis(lengths: &[u64]) -> AxisUnits {
+    let first = lengths.first().copied().unwrap_or(0);
+    let (last, rest) = lengths.split_last().unwrap_or((&first, &[]));
+    if rest.iter().all(|&l| l == first) && *last <= first {
+        return AxisUnits::Each(first);
+    }
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for &l in lengths {
+        match runs.last_mut() {
+            Some((v, c)) if *v == l => *c += 1,
+            _ => runs.push((l, 1)),
+        }
+    }
+    AxisUnits::List(runs.into_iter().map(|(v, c)| if c > 1 { Run::Repeat(v, c) } else { Run::One(v) }).collect())
+}
 
 /// The description of a stream whose STREAMINFO block is the value `info`, of `channels`
 /// channels and samples of `bits` bits, and whose frames are `frames`, each its element and its
-/// samples, in order: the parser checked that there is one at least, and that every frame but
-/// the last holds the first one's samples.
+/// samples, in order: the parser checked that there is one at least.
 pub(crate) fn described(info: u32, channels: u64, bits: u64, frames: &[(u32, u64)]) -> Res<Stored> {
     let samples: u64 = frames.iter().map(|f| f.1).sum();
-    let block = frames.first().map_or(0, |f| f.1);
+    let lengths: Vec<u64> = frames.iter().map(|f| f.1).collect();
     let streaminfo = Place::whole(info);
     let setup = Param::Source(streaminfo.clone());
     let chain: Chain = vec![Codec::new("flac", [("setup", setup)])];
@@ -29,7 +48,7 @@ pub(crate) fn described(info: u32, channels: u64, bits: u64, frames: &[(u32, u64
         item_bits: Some(bits.div_ceil(8) * 8),
         pad_from: None,
         // every frame is stored: FLAC has no fill value
-        grid: Some(Grid::dense(vec![AxisUnits::Each(block), AxisUnits::Each(channels)], Edge::Short)),
+        grid: Some(Grid::dense(vec![time_axis(&lengths), AxisUnits::Each(channels)], Edge::Short)),
         chains: vec![0],
         unit_parameters: Vec::new(),
         stored_type: None,
@@ -54,6 +73,25 @@ mod tests {
             assert_eq!(chains[0][0].name, "flac");
             assert_eq!(chains[0][0].parameters["setup"], Param::Source(Place::whole(3)));
             assert_eq!((map.len(), map.element.clone(), map.coords_of(2)), (3, vec![Some(10), Some(11), Some(12)], &[2u64, 0][..]));
+        }
+    }
+
+    /// Frames not of one block size, in a variable block size stream: the list of each frame's, a
+    /// run of equal ones one `Repeat`; and frames of one length but a shorter last (or one), `Each`.
+    #[test]
+    fn the_time_axis_lists_frames_of_different_lengths() {
+        let cases: [(&[u64], AxisUnits); 5] = [
+            (&[64, 32, 32, 100], AxisUnits::List(vec![Run::One(64), Run::Repeat(32, 2), Run::One(100)])),
+            (&[16, 64], AxisUnits::List(vec![Run::One(16), Run::One(64)])),
+            (&[64, 64, 32, 64], AxisUnits::List(vec![Run::Repeat(64, 2), Run::One(32), Run::One(64)])),
+            (&[64, 64, 7], AxisUnits::Each(64)),
+            (&[9], AxisUnits::Each(9)),
+        ];
+        for (lengths, want) in cases {
+            let frames: Vec<(u32, u64)> = lengths.iter().enumerate().map(|(k, &n)| (10 + k as u32, n)).collect();
+            let Stored { arrays, .. } = described(3, 1, 16, &frames).unwrap();
+            assert_eq!(arrays[0].grid.as_ref().unwrap().axes[0], want, "{lengths:?}");
+            assert_eq!(arrays[0].shape, Some(vec![lengths.iter().sum(), 1]), "{lengths:?}");
         }
     }
 

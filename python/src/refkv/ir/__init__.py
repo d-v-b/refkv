@@ -15,7 +15,7 @@ import json
 from typing import Any
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
 
@@ -127,8 +127,8 @@ class Ir:
 
     def stored_arrays(self) -> Stored:
         """The arrays the source stores, as the IR describes them (spec/stored-array.md
-        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>): the chain table, the
-        descriptions and the `undescribed` mark."""
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>): the chain table and the
+        descriptions."""
         return _read_stored(self._core.stored_arrays())
 
     def stored_arrays_json(self) -> str:
@@ -170,7 +170,7 @@ class Ir:
         try:
             return self._core.manifest()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
 
     def arrays(self) -> _core.ChunkMap:
         """The arrays table (spec/stored-array.md §4.4
@@ -184,7 +184,7 @@ class Ir:
         try:
             return self._core.arrays()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
 
     def at(self, path: str) -> int | None:
         """The index of the element at `path`, or None."""

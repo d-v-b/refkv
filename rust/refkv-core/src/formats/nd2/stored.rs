@@ -144,28 +144,27 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
     // one chain for every frame: none, or the zlib stream a compressed frame is
     let chain: Chain = if frame.compressed { vec![Codec::named("zlib")] } else { Vec::new() };
     let mut stored = Stored::default();
-    // what remains of the chunk map's limit, as describe fits the arrays to it, in this order: an
-    // array whose rows would pass it has no grid, and its rows, which may be a row of the image
-    // each for frames that share their bytes, are never made
-    let mut room = ir.budget.as_ref().map_or(u64::MAX, |b| b.rows.saturating_sub(b.spent_rows));
+    // what remains of the chunk map's limit: rows past it, which may be a row of the image each
+    // for frames that share their bytes, are never made, and the source is refused naming it
+    let mut room = ir.budget.as_ref().map_or(u64::MAX, crate::ir::Budget::rows_left);
+    let over = || ir.budget.as_ref().map_or_else(|| Error::over("rows", "more than 2^64 - 1 chunk map entries"), crate::ir::Budget::over_rows);
     let mut fits = |frames: u64, rank: usize| match weight(frame, frames, rank) {
         Some(w) if w <= room => {
             room -= w;
-            true
+            Ok(())
         }
-        _ => false,
+        _ => Err(over()),
     };
     // the frames the loops count: the first axis, then a frame's
     let mut a = array(key, None, std::iter::once(count).chain(within.iter().copied()).collect());
-    if fits(placed.len() as u64, 1 + within.len()) {
-        // a frame the chunk map does not name is a unit the source does not hold
-        a.grid = Some(frame.grid(&[1], true));
-        a.chains = vec![stored.chain(chain.clone())];
-        for &(f, px, member) in &placed {
-            let len = ir.len[px as usize];
-            let first = frame.first(len, 0).ok_or_else(|| Error::internal(format!("frame {f}'s pixels do not hold its rows")))?;
-            frame.rows(&mut stored.map, 0, &[f], (px, member, len), first)?;
-        }
+    fits(placed.len() as u64, 1 + within.len())?;
+    // a frame the chunk map does not name is a unit the source does not hold
+    a.grid = Some(frame.grid(&[1], true));
+    a.chains = vec![stored.chain(chain.clone())];
+    for &(f, px, member) in &placed {
+        let len = ir.len[px as usize];
+        let first = frame.first(len, 0).ok_or_else(|| Error::internal(format!("frame {f}'s pixels do not hold its rows")))?;
+        frame.rows(&mut stored.map, 0, &[f], (px, member, len), first)?;
     }
     stored.arrays.push(a);
     // each frame chunk past them: an array of one frame, where its chunk holds one as the
@@ -178,7 +177,8 @@ pub(super) fn described(ir: &Ir, frame: &Frame, count: u64, key: u32, declaratio
             let whole = if frame.compressed { len == declared } else { frame.height.checked_mul(frame.width_bytes)?.checked_add(8)? <= declared };
             Some(((e, member, len), frame.first(len, 8).filter(|_| whole)?))
         });
-        if let Some((element, first)) = held.filter(|_| fits(1, within.len())) {
+        if let Some((element, first)) = held {
+            fits(1, within.len())?;
             a.grid = Some(frame.grid(&[], false));
             a.chains = vec![stored.chain(chain.clone())];
             frame.rows(&mut stored.map, stored.arrays.len() as u32, &[], element, first)?;

@@ -283,7 +283,9 @@ def stacks(b: bytes) -> list[Stack]:
                 assert d.tag2 is not None
                 m = meaning([s for s in d.fields if s.tag == 2008])
                 if m is not None:
-                    coordinate[m] = 2 + d.tag2
+                    # of several dimensions of one meaning, the first by coordinate (§4.1
+                    # <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>)
+                    coordinate[m] = min(coordinate.get(m, 2 + d.tag2), 2 + d.tag2)
         text = name.data.decode("utf-16-le").split("\0")[0] if name is not None else ""
         assert f.tag2 is not None
         out.append(Stack(f.tag2, text, width, height, coordinate))
@@ -722,7 +724,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     logging.getLogger("tifffile").setLevel(logging.CRITICAL)
     slide = read_slide(path)
     seen: Counter = Counter()
-    said = ["descriptions dropped for room"] if slide.d.stored.undescribed else []
+    said: list[str] = []
     found = volumes(slide, path)
     if {v.key for v in found} != set(slide.files) - {path.name}:
         said.append(f"the tile files {sorted(slide.files)} are not the tree's stacks'")

@@ -182,6 +182,11 @@
       "message": "_vsi_reject_ets_dimensions_/stack10002/frame_t.ets: 1 dimensions for 3 coordinates per tile"
     },
     {
+      "test": "reject_pyramid_coordinates",
+      "input": "vsi_reject_pyramid_coordinates.vsi",
+      "message": "_vsi_reject_pyramid_coordinates_/stack10002/frame_t.ets: use_pyramid with 2 coordinates per tile, which leaves no coordinate for the level"
+    },
+    {
       "test": "reject_dimension_size",
       "input": "vsi_reject_dimension_size.vsi",
       "message": "stack 10002: coordinate 2 has the size 0"
@@ -190,6 +195,26 @@
       "test": "reject_dimension_unknown",
       "input": "vsi_reject_dimension_unknown.vsi",
       "message": "stack 10002: coordinate 2 (phase) has 2 values, which the layout cannot place"
+    },
+    {
+      "test": "reject_second_c_dimension",
+      "input": "vsi_reject_second_c_dimension.vsi",
+      "message": "stack 10002: coordinate 3 is a second c dimension, of 2 values, which the layout cannot place"
+    },
+    {
+      "test": "reject_second_t_dimension",
+      "input": "vsi_reject_second_t_dimension.vsi",
+      "message": "stack 10002: coordinate 3 is a second t dimension, of 2 values, which the layout cannot place"
+    },
+    {
+      "test": "reject_second_z_dimension",
+      "input": "vsi_reject_second_z_dimension.vsi",
+      "message": "stack 10002: coordinate 3 is a second z dimension, of 2 values, which the layout cannot place"
+    },
+    {
+      "test": "reject_undescribed_coordinate",
+      "input": "vsi_reject_undescribed_coordinate.vsi",
+      "message": "stack 10002: coordinate 2 (no dimension) has 2 values, which the layout cannot place"
     },
     {
       "test": "reject_channels",

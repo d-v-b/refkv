@@ -41,41 +41,11 @@
         ],
         "additionalProperties": false
       },
-      "description": "each resolution level's image size (Z, Y, X), chunk shape and filter ids"
+      "description": "each resolution level's image size (Z, Y, X), chunk shape and filter ids: its first Data dataset's"
     },
     "datatype": {
-      "type": "object",
-      "properties": {
-        "class": {
-          "enum": [
-            0,
-            1
-          ]
-        },
-        "size": {
-          "enum": [
-            1,
-            2,
-            4
-          ]
-        },
-        "signed": {
-          "type": "boolean"
-        },
-        "byte_order": {
-          "enum": [
-            "little",
-            "big"
-          ]
-        }
-      },
-      "required": [
-        "class",
-        "size",
-        "signed",
-        "byte_order"
-      ],
-      "additionalProperties": false
+      "$ref": "#/$defs/datatype",
+      "description": "the first Data dataset's datatype"
     },
     "times": {
       "$ref": "#/$defs/uint"
@@ -124,6 +94,35 @@
                 "$ref": "#/$defs/uint"
               }
             ]
+          },
+          "datatype": {
+            "$ref": "#/$defs/datatype"
+          },
+          "image_size": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/uint"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "chunk": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/uint"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/uint"
+            }
+          },
+          "masked": {
+            "$ref": "#/$defs/uint",
+            "description": "the number of its allocated chunks whose filter mask is not 0"
           }
         },
         "required": [
@@ -132,7 +131,12 @@
           "channel",
           "chunks",
           "grid",
-          "object"
+          "object",
+          "datatype",
+          "image_size",
+          "chunk",
+          "filters",
+          "masked"
         ],
         "additionalProperties": false
       }
@@ -352,6 +356,37 @@
     "uint": {
       "type": "integer",
       "minimum": 0
+    },
+    "datatype": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "$ref": "#/$defs/uint",
+          "description": "the HDF5 datatype class"
+        },
+        "size": {
+          "$ref": "#/$defs/uint",
+          "description": "bytes"
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "byte_order": {
+          "enum": [
+            "little",
+            "big",
+            null
+          ],
+          "description": "of a fixed- or floating-point datatype (class 0 or 1); null for another class"
+        }
+      },
+      "required": [
+        "class",
+        "size",
+        "signed",
+        "byte_order"
+      ],
+      "additionalProperties": false
     }
   }
 }

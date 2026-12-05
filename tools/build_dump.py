@@ -114,7 +114,7 @@ def ir(p: Parsed) -> dict[str, Section]:
         "elements": elements, "forms": forms, "form_text": texts,
         "shared": {str(k): {"bytes": s} for k, s in enumerate(shared)},
         "chains": {str(k): {"codecs": c} for k, c in enumerate(stored["chains"])},
-        "stored": {**{str(k): a for k, a in enumerate(stored["arrays"])}, "": {"undescribed": stored["undescribed"]}},
+        "stored": {str(k): a for k, a in enumerate(stored["arrays"])},
         "chunk_map": {**{str(k): r for k, r in enumerate(rows.to_pylist())},
                       "": {"schema": rows.schema.to_string(truncate_metadata=False)}},
         "stored_array": {str(k): array(p, k, a["item_bits"]) for k, a in enumerate(stored["arrays"])},

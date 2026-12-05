@@ -346,7 +346,7 @@ fn items(ir: &Ir, lay: &Layout, blocks: &[bool], limit: u64, rank: Option<&[u32]
             let (_, stride) = ir.run(f.root).unwrap();
             expanded += f.count * f.ext.len() as u64;
             if expanded > limit {
-                return Err(Error::budget(format!("more than {limit} leaves of runs to check one by one")));
+                return Err(Error::over("records", format!("more than {limit} leaves of runs to check one by one")));
             }
             for j in 0..f.count {
                 for &(s, n, id) in &f.ext {
@@ -449,7 +449,7 @@ pub fn runs(ir: &Ir) -> Res<()> {
     let limit = expansion_limit(ir);
     let rows = ir.space.iter().filter(|&&d| d == 0).count() as u64;
     if rows.saturating_add(ir.run_rows()) > limit {
-        return Err(Error::budget(format!("more than {limit} rows")));
+        return Err(Error::over("records", format!("more than {limit} IR records, every run expanded")));
     }
     Ok(())
 }
@@ -631,7 +631,7 @@ pub fn names(ir: &Ir) -> Res<()> {
         let (count, _) = ir.run(i).unwrap_or((1, 0));
         extra = extra.saturating_add(count.saturating_sub(1));
         if extra > limit {
-            return Err(Error::budget(format!("more than {limit} members of runs to name")));
+            return Err(Error::over("records", format!("more than {limit} members of runs to name")));
         }
         for j in 0..count.max(1) {
             let full = if j == 0 {

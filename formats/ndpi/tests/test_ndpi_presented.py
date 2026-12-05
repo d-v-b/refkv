@@ -194,8 +194,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     assert not out.store, "an NDPI is one file"
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     # each row's bytes in the file, with its description
     units = sorted((offset, length, k) for k, rows in d.rows.items() for r in rows for _, offset, length in d.parts(r))
     presented: set[int] = set()

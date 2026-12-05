@@ -21,7 +21,7 @@ use crate::formats::vsi::tree::Value;
 use crate::formats::vsi::MACRO_NAME;
 use crate::infra::fed::Word;
 use crate::out::{payload_size, Part, MAX_PAYLOAD};
-use crate::rules::{self, num, Rules};
+use crate::rules::{self, flag, num, Rules};
 use serde::Serialize;
 use serde_json::{json, Value as J};
 
@@ -467,6 +467,64 @@ fn fill_value(data_type: &str, b: &[u8]) -> J {
     }
 }
 
+/// Refuses the slides refkv's output cannot hold, which the parser reads (§9.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>): a stack
+/// with a tile file whose coordinates the image does not place (`placed`).
+pub fn admit(description: &Description) -> crate::error::Res<()> {
+    let rules = rules::of("vsi");
+    for sd in &description.stacks {
+        if let Some(f) = sd.tile_file {
+            let file = description.tile_files.get(f).ok_or_else(|| Error::internal(format!("no tile file {f}")))?;
+            placed(rules, &Stack::of(sd), file)?;
+        }
+    }
+    Ok(())
+}
+
+/// The coordinates of the dimensions t, c and z that the image presents (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): of each
+/// meaning, the first dimension by coordinate that is a tile record's coordinate and not the
+/// level's.
+fn presented(s: &Stack, level_coord: Option<usize>, nc: usize) -> [Option<usize>; 3] {
+    ["t", "c", "z"].map(|m| s.dims.iter().find(|d| d.1 == m && Some(d.0) != level_coord && d.0 < nc).map(|d| d.0))
+}
+
+/// The image places the coordinates of the z, t and c dimensions it presents, and samples or
+/// channels, not both (§9.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>): a stack
+/// it cannot place is refused (the roles `placed` and `image`), though the parser read it. A
+/// coordinate of several values that the image does not present would give the tiles of its
+/// values the keys of one chunk: a second dimension of a meaning, or a tile record's coordinate
+/// that no dimension describes. x, y and the level have no size here.
+fn placed(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<()> {
+    let (sis, e) = (&f.sis, &f.ets);
+    let nc = (sis.coordinates as i64).max(0) as usize;
+    let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));
+    let sizes: Vec<i64> = e.dimension_sizes.iter().map(|&v| v as i64).collect();
+    let size_at = |c: usize| if c < 2 || Some(c) == level_coord { i64::MAX } else { coord_size(&sizes, c) };
+    let id = num(s.d.id as f64);
+    let shown = presented(s, level_coord, nc);
+    let check = |c: usize, meaning: &str| {
+        let outside = Some(c) == level_coord || c >= nc;
+        let size = if outside { 1 } else { size_at(c) };
+        rules.check("placed", rules::env([
+            ("id", id.clone()), ("index", num(c as f64)), ("meaning", rules::text(meaning)), ("size", num(size as f64)),
+            ("presented", flag(outside || shown.contains(&Some(c)))),
+        ]))
+    };
+    for (c, meaning) in &s.dims {
+        check(*c, meaning)?;
+    }
+    // a tile record's coordinate past x and y that is not the level's and that no dimension describes
+    for c in 2..nc {
+        if Some(c) != level_coord && !s.dims.iter().any(|d| d.0 == c) {
+            check(c, "no dimension")?;
+        }
+    }
+    let c_size = shown[1].map_or(1, size_at);
+    rules.check("image", rules::env([("id", id), ("samples", num(e.channels as f64)), ("channels", num(c_size as f64))]))
+}
+
 /// A stack's pyramid from its tile file (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>).
 fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid> {
@@ -474,8 +532,8 @@ fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid>
     let nc = (sis.coordinates as i64).max(0) as usize;
     let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));
     let sizes: Vec<i64> = e.dimension_sizes.iter().map(|&v| v as i64).collect();
-    let coord_of = |m: &str| s.dims.iter().find(|d| d.1 == m && Some(d.0) != level_coord && d.0 < nc).map(|d| d.0);
-    let (tc, cc, zc) = (coord_of("t"), coord_of("c"), coord_of("z"));
+    placed(rules, s, f)?;
+    let [tc, cc, zc] = presented(s, level_coord, nc);
     let size_of = |c: Option<usize>| c.map_or(1, |c| coord_size(&sizes, c).max(1));
     // each tile: (element, coordinates)
     let tiles: Vec<(u64, Vec<i64>)> = f.tiles.iter().map(|t| (t.element as u64, t.coords.iter().map(|&c| c as i64).collect())).collect();

@@ -27,7 +27,7 @@ from refkv._narrow import mapping
 from refkv.bounds import Bound, ChunkBox, Key, Prefix
 from refkv.compose import Options, map_keys, mount, normalize, union
 from refkv.entries import SOURCE
-from refkv.errors import Rejected
+from refkv.errors import BudgetExceeded, Rejected
 from refkv.host import Store
 from refkv.host.stores import DirStore
 from refkv.host.urls import object_url
@@ -405,6 +405,8 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
         async with limit:
             try:
                 store = await read(key)
+            except BudgetExceeded:  # a limit an instance passes is the store's error, not an instance left out
+                raise
             except Rejected as e:
                 return key, str(e)
         root = _document(store, "zarr.json")

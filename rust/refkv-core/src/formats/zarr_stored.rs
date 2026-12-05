@@ -18,7 +18,7 @@ use crate::array::{AxisUnits, Chain, Codec, Edge, Fill, Grid, Param, Place, Row,
 use crate::infra::json::Jv;
 use crate::infra::text::base64;
 use crate::formats::npy::header::{self, Lit};
-use crate::stored_type::{FloatFormat, Logical, Order, StoredType};
+use crate::stored_type::{Logical, Order, StoredType};
 use crate::infra::text::canonical_index;
 use serde_json::{json, Value as J};
 
@@ -218,7 +218,7 @@ impl Layout {
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
-            stored_type: self.stored_type.clone(),
+            stored_type: None,
         };
         if let Some(s) = &self.storage {
             let axes = match &self.order {
@@ -232,6 +232,9 @@ impl Layout {
                 into.map.push(Row { array: k, coords: permute(coords), ..at.clone() })?;
             }
         }
+        // the data type, as the codecs leave it: a Zarr codec the IR's list has no entry for is
+        // `source`, which decodes to it (formats/zarr2/stored-arrays.md, formats/zarr3/stored-arrays.md)
+        a.stored_type = into.typed(self.stored_type.clone(), a.item_bits, &a.chains);
         into.arrays.push(a);
         Ok(())
     }
@@ -409,7 +412,10 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     let dt = data_type(d.get("data_type"));
     let item_bits = dt.as_ref().map(|t| t.bits);
     let codecs: Vec<(String, Option<&Jv>)> = d.get("codecs").and_then(Jv::items).unwrap_or(&[]).iter().filter_map(named).collect();
-    let all_named = d.get("codecs").and_then(Jv::items).is_some_and(|c| !c.is_empty() && c.len() == codecs.len());
+    // every codec named (none at all, the list empty or absent, for the type, which no codec then
+    // changes); and some, for storage
+    let every_named = d.get("codecs").is_none_or(|c| c.items().is_some_and(|c| c.len() == codecs.len()));
+    let all_named = every_named && !codecs.is_empty();
     // the leading transpose codecs, which give the storage order
     let (order, k) = transposes(&codecs, n);
     let chain = zarr3_chain(&codecs[k..]);
@@ -420,7 +426,7 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     // the order of the elements' bytes, as the codec that lays them out declares it
     let byte_order = endian(&codecs[k..]);
     // a codec that does not read could be one that lays the elements out: their order is then unknown
-    let stored_type = dt.as_ref().filter(|_| all_named && inner_named(&codecs[k..])).and_then(|t| zarr3_type(t, byte_order));
+    let stored_type = dt.as_ref().filter(|_| every_named && inner_named(&codecs[k..])).and_then(|t| zarr3_type(t, byte_order));
     let storage = match (axes, keys) {
         (Some((axes, counts)), Some((v2, sep))) if all_named && transformers && (item_bits.is_some() || chain.first().is_some_and(|c| c.name == "source")) => {
             let fill = dt.as_ref().and_then(|t| zarr3_fill(d.get("fill_value")?, t, byte_order));
@@ -707,24 +713,12 @@ fn inner_named(codecs: &[(String, Option<&Jv>)]) -> bool {
 /// that lays the elements out, whose order is its own.
 fn zarr3_type(t: &DataType, order: Option<Option<bool>>) -> Option<StoredType> {
     let size = t.bits / 8;
-    let order = || match order {
-        Some(Some(true)) => Some(Order::Little),
-        Some(Some(false)) => Some(Order::Big),
-        _ => None,
-    };
-    let float = |bits: u64| -> Option<StoredType> {
-        let format = match bits {
-            16 => FloatFormat::Binary16,
-            32 => FloatFormat::Binary32,
-            64 => FloatFormat::Binary64,
-            _ => return None,
-        };
-        Some(StoredType::Float { format, order: order()? })
-    };
+    let order = order.flatten().map(Order::from_little);
+    let float = |bits: u64| StoredType::float(bits, order?);
     let logical = |logical: Logical, storage: StoredType| StoredType::Logical { logical, storage: Box::new(storage) };
     Some(match t.family {
-        "bool" => logical(Logical::Bool, StoredType::Int { bits: 8, signed: false, order: None }),
-        "int" | "uint" => StoredType::Int { bits: t.bits, signed: t.family == "int", order: if size > 1 { Some(order()?) } else { None } },
+        "bool" => logical(Logical::Bool, StoredType::int(8, false, None)?),
+        "int" | "uint" => StoredType::int(t.bits, t.family == "int", order)?,
         "float" => float(t.bits)?,
         "complex" => logical(Logical::Complex, StoredType::Array { shape: vec![2], of: Box::new(float(t.bits / 2)?) }),
         "raw" => StoredType::Bytes { size },
