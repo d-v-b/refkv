@@ -168,7 +168,7 @@ carry: a compressed file with one is rejected ([§9.3](#93-checks)), and decompr
 leaves a `.fz` file this layout reads well.
 
 **What it costs a reader.** Reading any value of an array fetches the whole file and decodes it into
-memory, each time, as a gzip [NRRD](../nrrd/spec.md#42-the-gzip-encoding) and a deflated `.npz` member's reads do; and in a file of many HDUs, reading
+memory, each time, as a gzip [NRRD](../nrrd/spec.md#42-compressed-encodings) and a deflated `.npz` member's reads do; and in a file of many HDUs, reading
 each array does so again, since each chunk is the same stream. A reader that wants one chip of a
 large mosaic should decompress the file first. What the layout gives such a file is a Zarr
 hierarchy, its metadata in the archive without a read, and its values in any reader of Zarr.

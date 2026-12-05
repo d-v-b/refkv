@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -2585,7 +2586,9 @@ the per-plane values a dimension description holds are not applied (the
 <code class="docutils literal notranslate"><span class="pre">z</span></code> scale is the z step alone, <code class="docutils literal notranslate"><span class="pre">t</span></code> has none); the channel wavelengths are
 recorded, not expressed.</p></li>
 <li><p><strong>Dimensions the axes cannot hold.</strong> A <code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown
-dimension is accepted only when its size is 1 (<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
+dimension is accepted only when its size is 1, and samples per pixel only
+without several channels; refkv’s convention rejects the rest, which the
+parser reads (<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
 <li><p><strong>The IFD images it cannot present</strong> (<a class="reference internal" href="#ifd-images-that-are-not-presented">§4.4</a>): recorded with
 their reasons, their bytes in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s.</p></li>
 <li><p><strong>The thumbnails.</strong> Each stack’s coarse frame IFD (a small JPEG of the
@@ -2715,11 +2718,12 @@ says: the column, the row, the stack’s dimensions by coordinate, and the
 level last when <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> is set. Each dimension of the stack
 (<a class="reference internal" href="#stacks">the convention §2.2</a>) is checked: its size (the ETS header’s
 for its coordinate; 1 for a coordinate the records lack or the level’s) is
-at least 1, and its meaning is <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code>, or its size is 1 (a
-<code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown dimension of several values is rejected: the
-layout cannot place it). A <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of more than 1024 channels is
-rejected, and so is a stack with several samples per pixel and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension
-of several channels.</p>
+at least 1, and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of more than 1024 channels is rejected.
+refkv’s convention, for an output of refkv’s, rejects a dimension whose
+meaning is not <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code> and whose size is more than 1 (a <code class="docutils literal notranslate"><span class="pre">lambda</span></code>,
+<code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown dimension of several values: the layout cannot place it),
+and a stack with several samples per pixel and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of several
+channels; the parser reads such a slide, whose IR and description it gives.</p>
 <p>Each tile is checked: its <code class="docutils literal notranslate"><span class="pre">size</span></code> is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,
 the row or the level, less than its dimension’s size; its level is less than

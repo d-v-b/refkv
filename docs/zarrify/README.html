@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -640,7 +641,7 @@ who each one is for, what you get, and how to run it.</p>
 <td><p><a class="reference internal" href="../../formats/npy/spec.html#numpy-profile"><span class="std std-ref">npy.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>NRRD</p></td>
-<td><p>NRRD volumes, attached or detached, raw or gzip (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>, <code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>)</p></td>
+<td><p>NRRD volumes, attached or detached, raw, gzip or bzip2 (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>, <code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>)</p></td>
 <td><p><a class="reference internal" href="../../formats/nrrd/docs/README.html"><span class="std std-doc">nrrd</span></a></p></td>
 <td><p><a class="reference internal" href="../../formats/nrrd/spec.html#nrrd-profile"><span class="std std-ref">nrrd.md §8</span></a></p></td>
 </tr>
@@ -733,7 +734,7 @@ be measured again.</p>
 <section id="large-chunks">
 <h2>Large chunks<a class="headerlink" href="#large-chunks" title="Link to this heading">¶</a></h2>
 <p>A chunk is as large as the input makes it. Several formats give one chunk for a whole stream,
-strip, frame or shard: a gzipped NIfTI, MRC or NRRD file, a compressed <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member, an
+strip, frame or shard: a gzipped NIfTI or MRC file, a gzip or bzip2 NRRD file, a compressed <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member, an
 uncompressed TIFF strip kept whole, an ND2 frame, an HDF5 chunk, or a Zarr v3 shard read whole.
 A reader refuses a <code class="docutils literal notranslate"><span class="pre">get</span></code> of more bytes than its policy allows, 2 GiB by default
 (<a class="reference internal" href="../../spec/refkv.html#reader-policy"><span class="std std-ref">refkv §6.7</span></a> rule 5), so a chunk past that is read by
