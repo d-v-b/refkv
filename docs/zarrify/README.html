@@ -758,8 +758,8 @@ references the source’s bytes (<a class="reference internal" href="#the-source
 <p>The command prints a one-line JSON summary. It exits with status 3 if the
 profile rejects the input, and with status 1 if the reader policy refuses the
 source, or a source the archive would name, such as a <code class="docutils literal notranslate"><span class="pre">--url</span></code> on a private
-host (below); it then writes no archive. The format is chosen by the file’s first bytes, or for a
-store by the objects at its root. Options:</p>
+host (below); it then writes no archive. The format is chosen by the file’s bytes (its signature, or a
+detector that reads a little more), or for a store by the objects at its root. Options:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">--url</span> <span class="pre">&lt;url&gt;</span></code>: the URL to record as the source, for a local file or
 directory that will be served from that URL (a local directory needs it,
@@ -891,8 +891,8 @@ class (<code class="docutils literal notranslate"><span class="pre">url</span></
 </div>
 <p>A named input skips sniffing, so the profile’s parser reads the input and
 rejects it with its own message when the input is not in that format.
-<code class="docutils literal notranslate"><span class="pre">TiffSource</span></code> accepts the TIFF variant the parser finds (<code class="docutils literal notranslate"><span class="pre">ndpi</span></code>, <code class="docutils literal notranslate"><span class="pre">qptiff</span></code>).
-<code class="docutils literal notranslate"><span class="pre">NdpiSource</span></code> and <code class="docutils literal notranslate"><span class="pre">QptiffSource</span></code> reject a TIFF file that is not that variant.
+<code class="docutils literal notranslate"><span class="pre">TiffSource</span></code> reads a file as TIFF, even one that NDPI’s or QPTIFF’s detector
+matches. <code class="docutils literal notranslate"><span class="pre">NdpiSource</span></code> and <code class="docutils literal notranslate"><span class="pre">QptiffSource</span></code> reject a TIFF file that is not that variant.
 <code class="docutils literal notranslate"><span class="pre">OmeZarrStore</span></code> rejects a Zarr v2 store with no OME-NGFF 0.4 layout at its root,
 and <code class="docutils literal notranslate"><span class="pre">Zarr2Store</span></code> reads either kind. <code class="docutils literal notranslate"><span class="pre">layouts</span></code> lists the layouts the hierarchy
 holds. It must contain <code class="docutils literal notranslate"><span class="pre">Image()</span></code>, the convention’s hierarchy at the root.

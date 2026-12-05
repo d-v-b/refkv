@@ -1174,9 +1174,11 @@ two have McuStarts. The root’s property:</p>
 <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>.</p>
 <section id="ndpi-profile">
 <span id="7-ndpi-profile"></span><h2>7. NDPI profile<a class="headerlink" href="#ndpi-profile" title="Link to this heading">¶</a></h2>
-<p><strong>No signature.</strong> A file’s first bytes never choose this profile (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md
-§1.2</span></a>): a file the TIFF profile’s signature chose is read by it when it passes the
-detection test below.</p>
+<p><strong>Detector</strong> (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ndpi/profile.json">formats/ndpi/profile.json</a>, before the TIFF profile’s signature): the detection test
+below, which reads the entries of the IFD at <code class="docutils literal notranslate"><span class="pre">V</span></code>. A file named as <code class="docutils literal notranslate"><span class="pre">ndpi</span></code>
+(<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>) is rejected by the header checks of
+<a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>, or, when the test does not match it, with <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">an</span> <span class="pre">NDPI</span> <span class="pre">file:</span> <span class="pre">it</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">little-endian</span> <span class="pre">classic</span> <span class="pre">TIFF</span> <span class="pre">whose</span> <span class="pre">IFD</span> <span class="pre">at</span> <span class="pre">the</span> <span class="pre">u64</span> <span class="pre">at</span> <span class="pre">bytes</span> <span class="pre">4</span> <span class="pre">to</span> <span class="pre">11</span> <span class="pre">has</span> <span class="pre">tag</span> <span class="pre">65420</span></code>.</p>
 <p>Hamamatsu NDPI files are little-endian classic TIFFs (magic 42) with a 64-bit
 extension and pyramids stored as single JPEG strips (brightfield) or as JPEG XR
 tiles or strips (fluorescence, and some brightfield scanners). They are read by <a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>
@@ -1188,7 +1190,8 @@ header. The file is NDPI if it is little-endian with magic 42, <code class="docu
 <code class="docutils literal notranslate"><span class="pre">V</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">≤</span></code> the file’s size, and the IFD at <code class="docutils literal notranslate"><span class="pre">V</span></code>, read as below, has tag 65420
 among its first <code class="docutils literal notranslate"><span class="pre">n</span></code> entries (its entry count <code class="docutils literal notranslate"><span class="pre">n</span></code> and the <code class="docutils literal notranslate"><span class="pre">12</span> <span class="pre">n</span></code> bytes of
 entries MUST lie within the file for this test; if they do not, the file is
-not NDPI). Otherwise it is a TIFF (<a class="reference internal" href="../tiff/spec.html#tiff-profile"><span class="std std-ref">tiff.md §7</span></a>). This test never rejects.</p>
+not NDPI). Otherwise the detector does not match, and another profile may (the TIFF profile’s
+signature, <a class="reference internal" href="../tiff/spec.html#tiff-profile"><span class="std std-ref">tiff.md §7</span></a>). The test itself never rejects.</p>
 <p><strong>IFDs.</strong> The main chain starts at <code class="docutils literal notranslate"><span class="pre">V</span></code>. An IFD at <code class="docutils literal notranslate"><span class="pre">o</span></code> is a <code class="docutils literal notranslate"><span class="pre">u16</span></code> entry count
 <code class="docutils literal notranslate"><span class="pre">n</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code> entries of 12 bytes as in TIFF, then a <code class="docutils literal notranslate"><span class="pre">u64</span></code> next-IFD offset, then
 <code class="docutils literal notranslate"><span class="pre">n</span></code> <code class="docutils literal notranslate"><span class="pre">u32</span></code> <strong>high words</strong>, one per entry. An entry’s value field is its 4

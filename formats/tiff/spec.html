@@ -1737,15 +1737,16 @@ property:</p>
 <span id="7-tiff-profile"></span><h2>7. TIFF profile<a class="headerlink" href="#tiff-profile" title="Link to this heading">¶</a></h2>
 <p><strong>Signature</strong> (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/profile.json">formats/tiff/profile.json</a>): bytes 0–3 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are <code class="docutils literal notranslate"><span class="pre">49</span> <span class="pre">49</span> <span class="pre">2A</span> <span class="pre">00</span></code>,
-<code class="docutils literal notranslate"><span class="pre">4D</span> <span class="pre">4D</span> <span class="pre">00</span> <span class="pre">2A</span></code>, <code class="docutils literal notranslate"><span class="pre">49</span> <span class="pre">49</span> <span class="pre">2B</span> <span class="pre">00</span></code> or <code class="docutils literal notranslate"><span class="pre">4D</span> <span class="pre">4D</span> <span class="pre">00</span> <span class="pre">2B</span></code>. A file this signature chose is read by the NDPI
-profile instead when it passes that profile’s detection test (<a class="reference internal" href="../ndpi/spec.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a>), and by the
-QPTIFF profile when it passes that one’s (<a class="reference internal" href="../qptiff/spec.html#qptiff-profile"><span class="std std-ref">qptiff.md §7</span></a>); a VSI file, whose signature
-is tested first, is read by the VSI profile (<a class="reference internal" href="../vsi/spec.html#vsi-profile"><span class="std std-ref">vsi.md §9</span></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">4D</span> <span class="pre">4D</span> <span class="pre">00</span> <span class="pre">2A</span></code>, <code class="docutils literal notranslate"><span class="pre">49</span> <span class="pre">49</span> <span class="pre">2B</span> <span class="pre">00</span></code> or <code class="docutils literal notranslate"><span class="pre">4D</span> <span class="pre">4D</span> <span class="pre">00</span> <span class="pre">2B</span></code>. The NDPI and QPTIFF detectors
+(<a class="reference internal" href="../ndpi/spec.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a>, <a class="reference internal" href="../qptiff/spec.html#qptiff-profile"><span class="std std-ref">qptiff.md §7</span></a>) and the VSI signature
+(<a class="reference internal" href="../vsi/spec.html#vsi-profile"><span class="std std-ref">vsi.md §9</span></a>) are tested first, so a file one of them matches is that profile’s. A file
+this signature chose, or named as <code class="docutils literal notranslate"><span class="pre">tiff</span></code> (<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>), is read as
+TIFF’s alone.</p>
 <section id="reading">
 <span id="71-reading"></span><h3>7.1 Reading<a class="headerlink" href="#reading" title="Link to this heading">¶</a></h3>
 <p>The input is a TIFF (magic 42) or BigTIFF (magic 43, offset size 8 and
-reserved word 0), in either byte order. An NDPI file is read with the changes given in the NDPI profile (<a class="reference internal" href="../ndpi/spec.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a>,
-<a class="reference internal" href="../ndpi/spec.html#part-2-the-profile"><span class="std std-ref">ndpi.md</span></a>).</p>
+reserved word 0), in either byte order. The NDPI profile reads its files as below, with the changes it gives
+(<a class="reference internal" href="../ndpi/spec.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a>, <a class="reference internal" href="../ndpi/spec.html#part-2-the-profile"><span class="std std-ref">ndpi.md</span></a>); this profile makes none of them.</p>
 <ul class="simple">
 <li><p><strong>IFDs:</strong> the zarrifier reads the chain of image file directories (IFDs)
 from the header (the <strong>main chain</strong>, which ends at a next-IFD offset of 0;

@@ -1069,23 +1069,27 @@ file’s bytes, <code class="docutils literal notranslate"><span class="pre">ref
 <a class="reference internal" href="../../spec/zarrify.html#profiles"><span class="std std-ref">spec/zarrify.md, Profiles</span></a>.</p>
 <section id="qptiff-profile">
 <span id="7-qptiff-profile"></span><h2>7. QPTIFF profile<a class="headerlink" href="#qptiff-profile" title="Link to this heading">¶</a></h2>
-<p><strong>No signature.</strong> A file’s first bytes never choose this profile (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md
-§1.2</span></a>): a file the TIFF profile’s signature chose is read by it when it passes the
-detection test below.</p>
+<p><strong>Detector</strong> (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/qptiff/profile.json">formats/qptiff/profile.json</a>, after NDPI’s detector and before the TIFF profile’s
+signature): the detection test below, which reads the first IFD’s entries and its Software value. A
+file named as <code class="docutils literal notranslate"><span class="pre">qptiff</span></code> (<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>) is rejected by
+the header checks of <a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>, or, when the test does not match it, with <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">a</span> <span class="pre">QPTIFF</span> <span class="pre">file:</span> <span class="pre">its</span> <span class="pre">first</span> <span class="pre">IFD's</span> <span class="pre">Software</span> <span class="pre">tag</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">start</span> <span class="pre">with</span> <span class="pre">PerkinElmer-QPI</span></code>.</p>
 <p>Akoya QPTIFF files are TIFFs or BigTIFFs, in either byte order, whose
 images each carry a QPI description. They are read by <a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>
 (<a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md</span></a>) with the changes below, with the tags of
 <a class="reference internal" href="#the-source">the convention §2</a> (the TIFF table and the two it adds) as
 the checked tags.</p>
-<p><strong>Detection.</strong> After the header is read (and the NDPI test,
-<a class="reference internal" href="../ndpi/spec.html#ndpi-profile"><span class="std std-ref">ndpi.md §7</span></a>, has failed), let <code class="docutils literal notranslate"><span class="pre">O</span></code> be the header’s
-first-IFD offset. The file is a QPTIFF if the entry count at <code class="docutils literal notranslate"><span class="pre">O</span></code> and the
+<p><strong>Detection.</strong> Let <code class="docutils literal notranslate"><span class="pre">O</span></code> be the first-IFD offset of a TIFF header (bytes 0–1 <code class="docutils literal notranslate"><span class="pre">II</span></code> or <code class="docutils literal notranslate"><span class="pre">MM</span></code>, giving
+the byte order; magic 42; <code class="docutils literal notranslate"><span class="pre">O</span></code> the <code class="docutils literal notranslate"><span class="pre">u32</span></code> at bytes 4–7) or a BigTIFF header (magic 43, offset size 8,
+reserved word 0; <code class="docutils literal notranslate"><span class="pre">O</span></code> the <code class="docutils literal notranslate"><span class="pre">u64</span></code> at bytes 8–15). A file with neither header is not a QPTIFF. The
+file is a QPTIFF if the entry count at <code class="docutils literal notranslate"><span class="pre">O</span></code> and the
 entries it counts lie within the file, an entry among them has tag 305
 (Software; of several, the first), with field type ASCII (2) and a count of
 at least 15, its value lies within the file, and the value’s first 15 bytes
-are <code class="docutils literal notranslate"><span class="pre">PerkinElmer-QPI</span></code>. Otherwise it is a TIFF (<a class="reference internal" href="../tiff/spec.html#tiff-profile"><span class="std std-ref">tiff.md §7</span></a>).
-This test never rejects; the IFD at <code class="docutils literal notranslate"><span class="pre">O</span></code> is then read as the first IFD of
-the main chain, with every check of <a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>.</p>
+are <code class="docutils literal notranslate"><span class="pre">PerkinElmer-QPI</span></code>. Otherwise the detector does not match, and another profile may (the TIFF
+profile’s signature, <a class="reference internal" href="../tiff/spec.html#tiff-profile"><span class="std std-ref">tiff.md §7</span></a>). The test itself never rejects;
+the IFD at <code class="docutils literal notranslate"><span class="pre">O</span></code> of a QPTIFF is read as the first IFD of the main chain, with every check of
+<a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>.</p>
 <p><strong>Reading.</strong> The IFDs, limits and checks of <a class="reference internal" href="../tiff/spec.html#reading"><span class="std std-ref">tiff.md §7.1</span></a>
 apply (the main chain, its SubIFDs to depth 4, at most 100000 IFDs; the
 field type, count and place of every tag of the table in every IFD read,

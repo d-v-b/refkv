@@ -367,9 +367,12 @@ The QPTIFF profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-qptif
 
 ## 7. QPTIFF profile
 
-**No signature.** A file's first bytes never choose this profile ([spec/zarrify.md
-§1.2](../../spec/zarrify.md#12-input)): a file the TIFF profile's signature chose is read by it when it passes the
-detection test below.
+**Detector** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
+[formats/qptiff/profile.json](../../formats/qptiff/profile.json), after NDPI's detector and before the TIFF profile's
+signature): the detection test below, which reads the first IFD's entries and its Software value. A
+file named as `qptiff` ([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)) is rejected by
+the header checks of [tiff.md §7.1](../tiff/spec.md#71-reading), or, when the test does not match it, with `not a
+QPTIFF file: its first IFD's Software tag does not start with PerkinElmer-QPI`.
 
 Akoya QPTIFF files are TIFFs or BigTIFFs, in either byte order, whose
 images each carry a QPI description. They are read by [tiff.md §7.1](../tiff/spec.md#71-reading)
@@ -377,15 +380,17 @@ images each carry a QPI description. They are read by [tiff.md §7.1](../tiff/sp
 [the convention §2](#2-the-source) (the TIFF table and the two it adds) as
 the checked tags.
 
-**Detection.** After the header is read (and the NDPI test,
-[ndpi.md §7](../ndpi/spec.md#7-ndpi-profile), has failed), let `O` be the header's
-first-IFD offset. The file is a QPTIFF if the entry count at `O` and the
+**Detection.** Let `O` be the first-IFD offset of a TIFF header (bytes 0–1 `II` or `MM`, giving
+the byte order; magic 42; `O` the `u32` at bytes 4–7) or a BigTIFF header (magic 43, offset size 8,
+reserved word 0; `O` the `u64` at bytes 8–15). A file with neither header is not a QPTIFF. The
+file is a QPTIFF if the entry count at `O` and the
 entries it counts lie within the file, an entry among them has tag 305
 (Software; of several, the first), with field type ASCII (2) and a count of
 at least 15, its value lies within the file, and the value's first 15 bytes
-are `PerkinElmer-QPI`. Otherwise it is a TIFF ([tiff.md §7](../tiff/spec.md#7-tiff-profile)).
-This test never rejects; the IFD at `O` is then read as the first IFD of
-the main chain, with every check of [tiff.md §7.1](../tiff/spec.md#71-reading).
+are `PerkinElmer-QPI`. Otherwise the detector does not match, and another profile may (the TIFF
+profile's signature, [tiff.md §7](../tiff/spec.md#7-tiff-profile)). The test itself never rejects;
+the IFD at `O` of a QPTIFF is read as the first IFD of the main chain, with every check of
+[tiff.md §7.1](../tiff/spec.md#71-reading).
 
 **Reading.** The IFDs, limits and checks of [tiff.md §7.1](../tiff/spec.md#71-reading)
 apply (the main chain, its SubIFDs to depth 4, at most 100000 IFDs; the
