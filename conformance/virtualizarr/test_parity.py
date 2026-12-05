@@ -4,13 +4,13 @@ The goal of https://github.com/d-v-b/refkv/issues/271 is full feature parity: re
 every parser VirtualiZarr ships or documents, option for option. Each fixture is parsed twice: by
 a VirtualiZarr parser, with the options of the case (each of VirtualiZarr's own parsers, and the
 external ones its documentation names for TIFF and GRIB, virtual-tiff and gribberish), and by
-`refkv.virtualizarr.RefkvParser`, with its default layout. The two ManifestStores are compared
-aspect by aspect: which arrays they hold, at every level of the hierarchy, and for each array both
-hold its shape, data type, fill value, dimension names, attributes, chunk byte ranges and decoded
-values, and the root group's attributes. Each difference that https://github.com/d-v-b/refkv/issues/271 tracks is a
-strict xfail in `KNOWN_GAPS`, its reason naming the gap, so that the test fails once the gap
-closes and the entry has to go. `just virtualizarr-parity` runs it, and CI's `virtualizarr-parity`
-job.
+`refkv.experimental_virtualizarr.RefkvParser`, with its default layout. The two ManifestStores are
+compared aspect by aspect: which arrays they hold, at every level of the hierarchy, and for each
+array both hold its shape, data type, fill value, dimension names, attributes, chunk byte ranges and
+decoded values, and the root group's attributes. Each difference that
+https://github.com/d-v-b/refkv/issues/271 tracks is a strict xfail in `KNOWN_GAPS`, its reason
+naming the gap, so that the test fails once the gap closes and the entry has to go. `just
+virtualizarr-parity` runs it, and CI's `virtualizarr-parity` job.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ from virtualizarr.parsers import (
 )
 
 from refkv.errors import Rejected
-from refkv.virtualizarr import RefkvParser
+from refkv.experimental_virtualizarr import RefkvParser
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths

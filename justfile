@@ -98,8 +98,9 @@ base-install-check python="" mode="":
 example-oisst:
     cd "$(mktemp -d)" && uv run --project "{{justfile_directory()}}" python "{{justfile_directory()}}/docs/examples/oisst.py"
 
-# Compare refkv's VirtualiZarr parser (refkv.virtualizarr) with VirtualiZarr's own parsers on generated
-# fixtures (conformance/virtualizarr/test_parity.py); each open gap of issue #271 is a strict xfail.
+# Compare refkv's VirtualiZarr parser (refkv.experimental_virtualizarr) with VirtualiZarr's own
+# parsers on generated fixtures (conformance/virtualizarr/test_parity.py); each open gap of issue
+# #271 is a strict xfail.
 # It runs in .venv-parity, with the tiff-parity group, which the other recipes' .venv leaves out
 virtualizarr-parity *args:
     UV_PROJECT_ENVIRONMENT=.venv-parity uv run --locked --group tiff-parity pytest -q conformance/virtualizarr {{args}}

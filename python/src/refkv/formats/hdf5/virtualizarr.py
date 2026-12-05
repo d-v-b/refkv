@@ -1,4 +1,4 @@
-"""How the layout `refkv.virtualizarr` presents an HDF5 or netCDF-4 input, as VirtualiZarr 2.8.0's
+"""How the layout `refkv.experimental-virtualizarr` presents an HDF5 or netCDF-4 input, as VirtualiZarr 2.8.0's
 `HDFParser` does (`virtualizarr/parsers/hdf/hdf.py`).
 
 **HDF5 and netCDF-4** (`HDFParser`): every group and dataset the HDF5 convention presents at its
