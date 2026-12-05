@@ -381,11 +381,14 @@ pub fn out(out: &mut Out, size: Option<u64>, objects: &HashMap<String, u64>, che
         urls.push(Url { url: out.url.clone(), size: Some(n), etag: None });
         0
     });
-    // an empty key, or one both a document and a reference, is the projection's mistake
+    // an empty key, or a key of two values (`Out::clash`), is the projection's mistake
+    if let Some((k, how)) = out.clash() {
+        return Err(internal(k, format!("a key {how}, which the projection gave more than one value")));
+    }
     let documents: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
     for (k, _) in &out.refs {
-        if k.is_empty() || out.has(k) {
-            return Err(internal(k, "a key that is empty, or both a document and a reference".into()));
+        if k.is_empty() {
+            return Err(internal(k, "an empty key".into()));
         }
     }
     // the references are moved into the request and back, not copied: an output may hold millions
@@ -587,24 +590,58 @@ mod tests {
 
     #[test]
     fn fails_a_built_in_output_no_projection_should_make() {
-        // a range of an object the IR does not hold, a key both a document and a reference, an
-        // empty key, a range of a data source the output lacks or past its bytes: the projection's
-        // mistakes
+        // a range of an object the IR does not hold, a key both a document and a reference (the
+        // document written before or after), a key referenced twice (even if taken out since) or
+        // a chunk of bytes before, an empty key, a range of a data source the output lacks or past
+        // its bytes: the projection's mistakes. A key written again after it was taken out is no
+        // clash.
         let objects = HashMap::from([("held".to_string(), 8)]);
-        let cases = [("a/c/0", false, Part::Obj("missing".into(), 0, 4)), ("a/c/0", true, Part::Obj("held".into(), 0, 4)),
-                     ("", false, Part::Obj("held".into(), 0, 4)), ("a/c/0", false, Part::Data(2, 0, 1)),
-                     ("a/c/0", false, Part::Data(1, 2, 9))];
-        for (key, document, part) in cases {
+        let held = || Part::Obj("held".into(), 0, 4);
+        let document = |o: &mut Out, k: &str| o.bytes(k, b"{}".to_vec());
+        let reference = |o: &mut Out, k: &str| o.refs(k, vec![Part::Obj("held".into(), 4, 4)]);
+        let taken = |o: &mut Out, k: &str| drop(o.take_refs(k));
+        let chunk = |o: &mut Out, k: &str| o.chunk(k, vec![1]);
+        let none = |_: &mut Out, _: &str| {};
+        type Step<'a> = &'a dyn Fn(&mut Out, &str);
+        let cases: [(&str, Step, Part, Step); 9] = [
+            ("a/c/0", &none, Part::Obj("missing".into(), 0, 4), &none),
+            ("a/c/0", &document, held(), &none),
+            ("a/c/0", &none, held(), &document),
+            ("a/c/0", &reference, held(), &none),
+            ("a/c/0", &reference, held(), &taken),
+            ("a/c/0", &chunk, held(), &none),
+            ("", &none, held(), &none),
+            ("a/c/0", &none, Part::Data(2, 0, 1), &none),
+            ("a/c/0", &none, Part::Data(1, 2, 9), &none),
+        ];
+        for (i, (key, before, part, after)) in cases.into_iter().enumerate() {
             let mut o = Out::new("https://data.test/s/");
             o.shared(b"abcd");
-            if document {
-                o.bytes(key, b"{}".to_vec());
-            }
+            before(&mut o, key);
             o.refs(key, vec![part]);
+            after(&mut o, key);
             let e = out(&mut o, None, &objects, false).unwrap_err();
-            assert_eq!((e.code, e.key.as_deref()), (Code::Internal, Some(key)), "{key:?} {document}");
+            assert_eq!((e.code, e.key.as_deref()), (Code::Internal, Some(key)), "case {i}");
             assert!(matches!(Error::from(e), Error::Internal(_)));
         }
+        let mut o = Out::new("https://data.test/s/");
+        reference(&mut o, "a/c/0");
+        taken(&mut o, "a/c/0");
+        o.refs("a/c/0", vec![held()]);
+        assert!(out(&mut o, None, &objects, false).is_ok());
+        // a chunk of bytes at a key the output holds, a chunk or a document; a document written
+        // again is no clash
+        for before in [&chunk as Step, &document] {
+            let mut o = Out::new("https://data.test/s/");
+            before(&mut o, "a/c/1");
+            chunk(&mut o, "a/c/1");
+            let e = out(&mut o, None, &objects, false).unwrap_err();
+            assert_eq!((e.code, e.key.as_deref()), (Code::Internal, Some("a/c/1")));
+        }
+        let mut o = Out::new("https://data.test/s/");
+        document(&mut o, "a/zarr.json");
+        document(&mut o, "a/zarr.json");
+        assert!(out(&mut o, None, &objects, false).is_ok());
     }
 
     #[test]
