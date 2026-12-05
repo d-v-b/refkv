@@ -46,6 +46,13 @@ CASES = [
     ("safe/safe_reject_duplicate_band_name", "two band files at 60 m have the band name B01"),
     ("safe/safe_reject_tail_too_long", "the empty tiles of a chunk of tile 15 would take more than 4096 bytes"),
     ("safe/safe_reject_tails_over_band_size", "would take 4342 bytes, more than the band file's 3116"),
+    # (formats/mp4/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>)
+    ("mp4/edge_reject_mp4_h264_untimed.mp4", "track 1 (avc1): its stts box and track fragments do not give each"),
+    ("mp4/edge_reject_mp4_mjpeg_untimed.mp4", "track 1 (mp4v): its stts box and track fragments do not give each"),
+    ("mp4/mp4_reject_hevc_444_only.mp4", "track 1 (hvc1): HEVC with chroma format 3 and bit depth 8 is not supported"),
+    ("mp4/mov_reject_mjpeg_cmyk.mov", "track 1 (jpeg): JPEG of 4 components is not supported"),
+    # (formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>)
+    ("mrc/mrc_reject_gzip_int4_odd_width.mrc.gz", "a gzipped file of 4-bit values and odd nx = 3, whose rows"),
 ]
 
 

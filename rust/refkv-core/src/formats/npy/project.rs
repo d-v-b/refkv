@@ -188,30 +188,57 @@ pub struct Plan {
     arrays: Vec<(Presented, Cut)>,
 }
 
-/// The source metadata as refkv presents it: the description's, but for a `.npz` member whose
-/// array would be at `refkv_source`, where refkv puts the source's bytes, and which is therefore
-/// not presented, whatever else it is (its reason is `reserved`, and it has no header:
-/// formats/npy/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>).
+/// The reason refkv's output gives a `.npz` member named `name` whatever else it is, if any: a
+/// member whose array would be at `refkv_source`, where refkv puts the source's bytes, is
+/// `reserved`, and one whose name without `.npy` is not a node name (empty, `.` or `..`, holding a
+/// `/`, starting `__`, or `zarr.json`) is `name` (formats/npy/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>).
+/// python/tests/test_rebuild_npy.py rebuilds the output with the public tools and repeats this rule.
+fn left_out(name: &str) -> Option<&'static str> {
+    let k = name.strip_suffix(".npy")?;
+    if k == SOURCE_NODE {
+        Some("reserved")
+    } else if k.is_empty() || k.contains('/') || k == "." || k == ".." || k.starts_with("__") || k == "zarr.json" {
+        Some("name")
+    } else {
+        None
+    }
+}
+
+/// The source metadata as refkv presents it: the description's, but for each `.npz` member that
+/// refkv's output leaves out (`left_out`), which is therefore not presented, whatever the parser
+/// found of it: its reason is the output's, and it has no header.
 fn own(description: &Description) -> Cow<'_, Own> {
     let Own::Npz { members } = &description.own else { return Cow::Borrowed(&description.own) };
-    let Some(k) = members.iter().position(|m| m.name.strip_suffix(".npy") == Some(SOURCE_NODE)) else {
+    if !members.iter().any(|m| left_out(&m.name).is_some()) {
         return Cow::Borrowed(&description.own);
-    };
-    // one member at most: no two have the same name
-    let mut members = members.clone();
-    let m = &mut members[k];
-    (m.path, m.reason, m.header) = (None, Some("reserved"), None);
+    }
+    let members = members.iter().cloned().map(|mut m| {
+        if let Some(r) = left_out(&m.name) {
+            (m.path, m.reason, m.header) = (None, Some(r), None);
+        }
+        m
+    }).collect();
     Cow::Owned(Own::Npz { members })
 }
 
-/// refkv's plan of the file the description describes, with `chunking`'s copy threshold: of every
-/// array but one at `refkv_source` (`own`). An archive of no other is rejected.
-pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
-    if let Own::Npz { members } = own(description).as_ref() {
-        check_presented(members)?;
+/// refkv's check that it presents an array of the file: of a `.npz` archive's members as it
+/// presents them (`own`), with the reasons of those it leaves out (formats/npy/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>).
+fn admit(description: &Description) -> crate::error::Res<()> {
+    match own(description).as_ref() {
+        Own::Npz { members } => check_presented(members),
+        Own::Npy { .. } => Ok(()),
     }
+}
+
+/// refkv's plan of the file the description describes, with `chunking`'s copy threshold: of every
+/// array but those of members it leaves out (`own`). An archive of no other is rejected (`admit`).
+pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    admit(description)?;
     let described = Described::of(ir);
-    let arrays = description.arrays.iter().filter(|a| a.path != SOURCE_NODE).map(|a| {
+    // a presented array's path is its member's name without `.npy`
+    let arrays = description.arrays.iter().filter(|a| left_out(&format!("{}.npy", a.path)).is_none()).map(|a| {
         let a = presented(ir, &described, a)?;
         let c = cut(&a, chunking.copy_threshold)?;
         Ok((a, c))
@@ -300,6 +327,9 @@ impl crate::layouts::Convention for Convention {
     type Plan = Plan;
     fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(ir, description, chunking)
+    }
+    fn admit(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        admit(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

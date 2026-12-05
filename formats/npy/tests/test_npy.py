@@ -211,6 +211,41 @@ def test_rejects_an_archive_whose_only_array_is_at_refkv_source(tmp_path):
         zarrify.zarrify(str(path))
 
 
+NOT_NODE_NAMES = ["__x.npy", "zarr.json.npy", "dir/nested.npy", ".npy", "..npy"]
+
+
+@pytest.mark.parametrize("name", NOT_NODE_NAMES)
+def test_only_refkvs_output_leaves_out_a_member_whose_name_is_no_node_name(tmp_path, name):
+    """The parser reads a member whose name without `.npy` is not a Zarr node name as any other, and
+    refkv's output leaves it out with the reason `name` and no header (formats/npy/spec.md §8.6
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#86-the-description>)."""
+    f = io.BytesIO()
+    np.save(f, np.arange(3))
+    path = tmp_path / "names.npz"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(name, f.getvalue())
+        z.writestr("a.npy", f.getvalue())
+    with build.read(str(path)) as parsed:
+        described = mapping(parsed.description)
+    assert [mapping(a)["path"] for a in sequence(described["arrays"])] == [name.removesuffix(".npy"), "a"]
+    out, _, _ = zarrified(path, tmp_path)
+    assert [mapping(a)["path"] for a in sequence(out.summary["arrays"])] == ["a"]
+    assert out.summary["unpresented"] == {"name": 1}
+    member = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["npy"]["members"][0]
+    assert {k: member.get(k) for k in ("name", "path", "reason", "header")} == {
+        "name": name, "path": None, "reason": "name", "header": None}
+
+
+def test_rejects_an_archive_whose_only_array_has_a_name_that_is_no_node_name(tmp_path):
+    """refkv's output rejects it, with the member's reason, and its IR and description can be read."""
+    path = tmp_path / "only.npz"
+    np.savez(path, __x=np.arange(3))
+    with build.read(str(path)) as parsed:
+        assert [mapping(a)["path"] for a in sequence(mapping(parsed.description)["arrays"])] == ["__x"]
+    with pytest.raises(zarrify.Rejected, match=r"^no member can be presented: __x\.npy \(name\)$"):
+        zarrify.zarrify(str(path))
+
+
 def test_writes_a_deflated_member_as_one_gzip_chunk(tmp_path):
     """A deflated member is one chunk, its deflate stream between a gzip header and a trailer
     of its CRC-32 and size, decoded by `gzip` and then `refkv.skip`, which drops the NPY

@@ -346,19 +346,17 @@ struct Member {
     pending: bool,
 }
 
-/// The path of a member named `name`, or why it has none.
+/// The path of a member named `name`, its name without `.npy`, or why it has none. Whether the path
+/// is a node name of refkv's output is refkv's convention's check (`project.rs`), not the parser's.
 fn member_path(name: &str) -> Result<String, &'static str> {
-    let k = name.strip_suffix(".npy").ok_or("not_npy")?;
-    if k.is_empty() || k.contains('/') || k == "." || k == ".." || k.starts_with("__") || k == "zarr.json" {
-        return Err("name");
-    }
-    Ok(k.to_string())
+    name.strip_suffix(".npy").map(str::to_string).ok_or("not_npy")
 }
 
 /// The check that a `.npz` archive has a presented member, one with a path, which names each
 /// other's reason (formats/npy/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the parser's, of
-/// the members as the source has them, and refkv's plan's, of those it presents.
+/// the members as the source has them, and refkv's convention's (`project.rs`, `admit`), of the
+/// members as it presents them.
 pub(crate) fn check_presented(members: &[description::Member]) -> crate::error::Res<()> {
     let count = members.iter().filter(|m| m.path.is_some()).count();
     let reasons: Vec<String> = members.iter().filter_map(|m| {
@@ -629,7 +627,8 @@ impl Npy {
             Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
-        // of the output's decisions but those: a data type, a chunk and a codec are the plan's
+        // of the output's data types, chunks or codecs, and leaves no member out for its path:
+        // those are the plan's
         // (src/formats/npy/project.rs), from the header's text and the stored arrays
         self.facts = Some(Description { own, arrays });
         Ok(Step::Done)

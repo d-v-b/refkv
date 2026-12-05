@@ -4,7 +4,7 @@
 //! source model of formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>).
 //!
 //! One round: the 1024-byte header. The schema (`src/formats/mrc/schema.json`) holds every check, in
-//! the profile's order. The IR is the header (one record value), the extended header
+//! the profile's order: the parser's, and `gzip_packed`, refkv's convention's (`project.rs`). The IR is the header (one record value), the extended header
 //! (one opaque value, when the file has one; never read), the data (one `data` element)
 //! and a gap for the bytes after it.
 //!
@@ -244,9 +244,6 @@ impl Mrc {
                     ("isize", num(isize as f64)),
                 ]),
             )?;
-            if let Some(k) = bits {
-                self.rules.check("gzip_packed", rules::env([("nx", num(dims[0] as f64)), ("bits", num(k as f64))]))?;
-            }
             let form = Form::whole(Some(geometry), Some(json!({"encoding": "gzip", "endian": endian, "skip": offset})));
             let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form)?;
             // the key of the array's description is the stream

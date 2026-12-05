@@ -2,7 +2,7 @@
 
 What the NumPy parser describes as stored arrays ([stored-array.md](../../spec/stored-array.md)), part of [the NumPy profile](spec.md).
 An array is presented here when the parser's `arrays` has it
-([spec.md §8.6](spec.md#86-the-description)), which includes one at `refkv_source`.
+([spec.md §8.6](spec.md#86-the-description)), which includes those an output leaves out, such as one at `refkv_source`.
 
 A `.npy` file's array, and each stored
 (method 0) or deflated (method 8) `.npz` member's whose header was read, is a stored array, keyed by
