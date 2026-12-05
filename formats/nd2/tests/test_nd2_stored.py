@@ -666,8 +666,9 @@ def test_frames_whose_rows_pass_the_chunk_maps_limit_are_refused_naming_it(tmp_p
     """Frames of padded rows that share one chunk have more rows than the file's size allows the
     chunk map: the file is refused, naming the limit `rows`
     (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
-    and the rows are never made. With fewer frames of the chunk the rows are made, and so are they
-    refused before they are made where the caller lowers the limit below them."""
+    and the rows are never made. With fewer frames of the chunk the rows are made, and refused before
+    they are made where the caller sets the limit below the chunk map's entries for them (which
+    count the rows' coordinates as well as their units)."""
     w = writer()
     column = sample((12000, 1, 1), np.uint8, 0)
     paths = {}

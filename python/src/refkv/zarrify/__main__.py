@@ -45,15 +45,15 @@ def _take(args: list[str], flag: str) -> str | None:
 def _limits(args: list[str]) -> dict[str, int] | None:
     """The limits each `--limit NAME=N` sets (spec/zarrify.md §1.10
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), removed from `args`;
-    ValueError for a value that is not NAME=N, of a limit refkv has and N an integer of 0 or more,
-    or a limit set twice."""
+    ValueError for a value that is not NAME=N, of a limit refkv has and N a whole number below 2^64
+    in ASCII digits, or a limit set twice."""
     limits: dict[str, int] = {}
     while "--limit" in args:
         i = args.index("--limit")
         if i + 1 >= len(args):
             raise ValueError("--limit needs NAME=N")
         name, eq, value = args[i + 1].partition("=")
-        if not eq or name not in LIMITS or not value.isdigit() or int(value) >= 1 << 64:
+        if not eq or name not in LIMITS or not (value.isascii() and value.isdecimal()) or int(value) >= 1 << 64:
             raise ValueError(f"--limit {args[i + 1]!r}: not NAME=N, NAME one of {', '.join(LIMITS)} "
                              "and N a whole number below 2^64")
         if name in limits:

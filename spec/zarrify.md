@@ -950,8 +950,9 @@ Raising a limit lets refkv use the memory and time it bounds; a host that reads 
 keeps the defaults. Other limits (a format's own, a store's objects, a run's requests and bytes,
 and the bytes of the manifest and the arrays table a host may ask an IR for,
 [stored-array.md §4](stored-array.md#4-the-chunk-map)) are not set this way yet. Passing one is
-mostly a rejection that names no limit, but a few of a format's own still leave a part out in
-place of rejecting (an HDF5 dataset whose storage or strings pass theirs is marked unread).
+a rejection that names no limit, which a caller cannot raise; a few of a format's own mark a part
+of the description unread in place of refusing the source (an HDF5 dataset whose storage or strings
+pass theirs), which the output rejects only where it presents that part.
 
 ## 2. The Zarr layout
 

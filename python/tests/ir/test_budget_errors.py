@@ -117,8 +117,10 @@ def test_the_cli_refuses_a_limit_of_no_name_refkv_has(tmp_path, capsys):
     assert "not NAME=N" in capsys.readouterr().err
 
 
-def test_the_cli_refuses_a_limit_that_is_not_a_whole_number(tmp_path, capsys):
-    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", "rows=-1"]) == 2
+@pytest.mark.parametrize("value", ["-1", str(2**64), "\u00b2"])
+def test_the_cli_refuses_a_limit_that_is_not_a_whole_number(tmp_path, capsys, value):
+    """Not a whole number below 2^64 in ASCII digits: negative, too large, or digits int() refuses."""
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", f"rows={value}"]) == 2
     assert "not NAME=N" in capsys.readouterr().err
 
 

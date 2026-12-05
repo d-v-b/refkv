@@ -309,11 +309,13 @@ fn a_full_name_that_continues_a_siblings_with_a_slash_is_invalid() {
 
 /// Folded members stay charged to the elements' limit, not the records': members past it refuse
 /// the source at the emission that passes it, naming `elements`, never `records`, which a caller
-/// raising it would loop on.
+/// raising it would loop on. Both limits are 50: a fold that kept the members' records charged
+/// would pass the records' at the same emission, which `Ir::add` checks first.
 #[test]
 fn folded_members_past_the_elements_limit_are_refused_naming_it() {
     let mut ir = Ir::new(1 << 20);
-    ir.budget.as_mut().unwrap().elements = 50;
+    let b = ir.budget.as_mut().unwrap();
+    (b.records, b.elements) = (50, 50);
     let mut prev = None;
     let refused = (0..100u64).find_map(|k| {
         let o = k * 32;
