@@ -102,3 +102,10 @@ def test_hdf_parser_links_and_references(tmp_path, registry):
         ours = HDFParser(links_and_references=value)(url, registry)
         assert tree(ours._group) == tree(theirs._group), value
         assert nodes(ours, ours._group) == expected, value
+    # an external link's file is named by its file: URL, percent-encoded, which VirtualiZarr does not read
+    directory = tmp_path / "my dir"
+    directory.mkdir()
+    url = linked(directory).as_uri()
+    for given in (url, url.replace("%20", " ")):
+        links = HDFParser(links_and_references=True)(given, registry)._group.metadata.attributes["links_references"]
+        assert links["links"]["ext"] == {"ref": {"uri": (directory / "other.h5").as_uri(), "node": "/x"}}, given

@@ -73,7 +73,8 @@ of them (`_LINKS`, `_DTYPE`, `_REFERENCE_FIELDS`, `_REFERENCE`, and a group's `e
   presented elsewhere, and its external links (type 64) are its attribute `links_references`,
   `{"links": {name: {"ref": {"node": path}}}}`, the path relative to the group (a relative soft
   link's as written), with the file of an external link as `uri`, resolved against the input's
-  URL; a node an external link presents (an input read as a store, §8.6
+  URL and percent-encoded (where `HDFParser` writes the URL it was given and the name as they
+  are); a node an external link presents (an input read as a store, §8.6
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>) is not presented;
 - a dataset of object references has its targets' paths relative to it, a null reference the
   empty string, and `links_references: {"references": true}`; a compound's reference members are
@@ -82,16 +83,20 @@ of them (`_LINKS`, `_DTYPE`, `_REFERENCE_FIELDS`, `_REFERENCE`, and a group's `e
   (`{"ref": {"node": path}}`, relative to its node, None for a null reference), or a list of them;
 - each node that has any of these lists the conventions in `zarr_conventions`, as `HDFParser` does.
 
-Where the two still differ: a reference names its target by its canonical path (§2.2
+Where the two still differ: of an object's hard links, the one presented as its node is its
+canonical path (names in byte order), and a reference names its target by that path (§2.2
 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>), where the
 node is presented, where `HDFParser` names it by whichever of its paths HDF5 reports (h5py's
-`name`), which can be one of its links; a reference to no object the HDF5 convention walks is the
-empty string, and such an attribute None; a dataset of references keeps refkv's chunk grid (as
-variable-length strings do); a compound's fill value has its texts empty, where `HDFParser`'s
+`name`), which can be one of its links, and takes the first of an object's names in h5py's order (creation
+order in a group that tracks it, as netCDF-4's do); a reference to no object the HDF5 convention
+walks is the empty string, and such an attribute None, as is a reference attribute of a null
+dataspace, which the HDF5 convention does not tell from a null reference (`HDFParser`: `""`); a
+dataset of references, and a compound of them, keeps refkv's chunk grid (as variable-length
+strings do); a compound's fill value has its texts empty, where `HDFParser`'s
 (its `None`, which zarr-python makes `"0"` for a text member) does not; and a link `HDFParser`
-would leave out, or present as a node, is a link: one `drop_variables` names, one to a variable it
-drops as a dimension without data, and, given a `group`, a second hard link in it to an object
-outside it.
+would leave out, or present as a node, is a link: one `drop_variables` names, a second hard link
+to an object `drop_variables` drops by its canonical name, one to a variable it drops as a
+dimension without data, and, given a `group`, a second hard link in it to an object outside it.
 
 Given refkv's own output as a base, `check` would report `copy` at a fixed-length string dataset,
 whose chunks are those of refkv's own output at the keys of a grid without its trailing axis of
@@ -103,6 +108,7 @@ import struct
 from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any
+from urllib.parse import quote
 
 from refkv.errors import Rejected
 from refkv.formats.hdf5.routines import Hdf5Hierarchy, hdf5_attributes, hdf5_hierarchy
@@ -112,7 +118,8 @@ from refkv.pipeline.convention import filled
 from refkv.pipeline.read import Parsed
 from refkv.pipeline.values import Written
 from refkv.profiles import SOURCE_NODE
-from refkv.uri import file_uri, is_url
+from refkv.uri import is_url
+from refkv.uri import resolve as resolve_uri
 
 # the attributes HDFParser hides (virtualizarr/parsers/hdf/hdf.py, _extract_attrs)
 HIDDEN = frozenset(["REFERENCE_LIST", "CLASS", "DIMENSION_LIST", "NAME", "_Netcdf4Dimid", "_Netcdf4Coordinates",
@@ -245,12 +252,13 @@ def _ref(value: object, path: str) -> object:
 
 
 def _external(base: str, filename: str) -> str:
-    """Where an external link's file is: as given when absolute, else beside the input at `base`,
-    as `HDFParser` resolves it against the URL it is given (`_resolve_external`), a local path's
-    URL its `file:` URL."""
-    base = base if is_url(base) else file_uri(base)
+    """Where an external link's file is: as given when it is a URL, else beside the input at
+    `base` (`Hdf5Hierarchy.url`: a URL, or a local file's absolute path percent-encoded), as
+    `HDFParser` resolves it against the URL it is given (`_resolve_external`), percent-encoded."""
+    base = base if is_url(base) else resolve_uri("file:///", base)
     if "://" in filename:
         return filename
+    filename = quote(filename, safe="/")
     if filename.startswith("/"):
         return f"file://{filename}"
     directory = base.rpartition("/")[0]
