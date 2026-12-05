@@ -478,7 +478,7 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
         }
         let parsed = parsed(&path).unwrap_or_else(|m| panic!("{name}: {m}")).0;
         let description: &Description = parsed.description.get().unwrap_or_else(|m| panic!("{name}: {m}"));
-        let plan = refkv_core::project::vsi::plan::plan(description).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let plan = refkv_core::project::vsi::plan::plan(description, &Default::default()).unwrap_or_else(|m| panic!("{name}: {m}"));
         let ir = &parsed.ir;
         let s = &ir.stored;
         let described = |key: u32| -> Vec<usize> { (0..s.arrays.len()).filter(|&k| s.arrays[k].element == key).collect() };

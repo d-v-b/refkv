@@ -123,7 +123,7 @@ impl Vsi {
                 element: header,
             },
             ifds: self.ifds.iter().map(|f| ifd_described(f, b, if f.exif { None } else { made.get(&f.index) })).collect(),
-            tree: tree.map_or(J::Null, |t| super::tree::container_json(self.rules, b, t)),
+            tree: tree.map_or(J::Null, |t| super::tree::container_json(&self.rules, b, t)),
             macro_ifd,
             stacks,
             tile_files: self.files.iter().zip(tiles_of).map(|(f, (h, t))| tile_file(f, self.elems[f.object], *h, t)).collect(),

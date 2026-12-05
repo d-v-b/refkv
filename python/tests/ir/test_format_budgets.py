@@ -39,6 +39,7 @@ RESOURCE = [
     "reject_container_depth",
     "reject_ifd_count",
     "reject_channels",
+    "reject_tile_level",
     "safe_reject_zip_deflated_too_large",
     "safe_reject_zip_inflated_total",
     "tiff_edge_reject_plane_limit",
@@ -113,6 +114,13 @@ CASES: dict[str, tuple[str, int]] = {
     "tiff.max_padding": ("tiff/bilevel_lzw_strips_short.tif", 0),
     "tiff.max_planes": ("tiff/eer_v2_frames.tif", 1),
     "tiff.max_tail_read": ("tiff/bilevel_lzw_strips_short.tif", 1),
+    "vsi.max_channels": ("vsi/vsi_raw_tzc.vsi", 1),
+    "vsi.max_depth": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
+    "vsi.max_fields": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
+    "vsi.max_ifds": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
+    "vsi.max_levels": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
+    "vsi.max_tiles": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
+    "vsi.max_vsi": ("vsi/vsi_raw_gray_pyramid.vsi", 1024),
 }
 
 
