@@ -24,6 +24,8 @@ CASES = [
     ("nrrd/nrrd_reject_two_channel_axes.nrrd", "the image has at most one channel axis"),
     ("vsi/vsi_reject_dimension_unknown.vsi", "coordinate 2 (phase) has 2 values, which the layout cannot place"),
     ("vsi/vsi_reject_samples_channels.vsi", "3 samples per pixel and 2 channels"),
+    ("vsi/vsi_reject_second_c_dimension.vsi", "coordinate 3 is a second c dimension, of 2 values"),
+    ("vsi/vsi_reject_undescribed_coordinate.vsi", "coordinate 2 (no dimension) has 2 values"),
 ]
 
 

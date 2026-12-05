@@ -8,7 +8,7 @@
 
 use crate::infra::fed::Word;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res};
-use crate::rules::{self, Rules, num, text};
+use crate::rules::{self, Rules, flag, num, text};
 use serde_json::json;
 
 pub const SIS_HEADER: u64 = 64;
@@ -140,6 +140,7 @@ pub fn ets(rules: &Rules, key: &str, s: &Sis, h: &[u8]) -> Res<Ets> {
             ("tile_depth", num(e.tile_depth as f64)),
             ("dimensions", num(e.dimensions as f64)),
             ("coordinates", num(s.coordinates as f64)),
+            ("use_pyramid", flag(e.use_pyramid)),
         ]),
     )?;
     let p = &rules.table("pixel_types")[e.pixel_type.to_string()];
