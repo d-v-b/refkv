@@ -19,7 +19,7 @@ use crate::infra::fed::{Fed, Word, uint};
 use crate::ir::*;
 use crate::parse::step::Step;
 use crate::infra::number::int_json;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans;
 use crate::infra::text::latin1;
 use serde_json::{json, Value as J};
@@ -30,7 +30,7 @@ pub mod coding;
 pub mod description;
 use description::{Brand, Description};
 
-/// The first read, and the most bytes of a moov box (the schema's `max_moov`).
+/// The first read.
 const HEAD: u64 = 1 << 16;
 /// How much to read for a top-level box's header once the file has shown itself fragmented:
 /// enough to hold most moof boxes and the mdat header after them, so that a fragment takes one
@@ -384,7 +384,7 @@ pub struct Mp4 {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     facts: Option<Description>,
     /// the position of the next top-level box, and the top-level boxes so far
     p: u64,
@@ -422,7 +422,7 @@ const TREX: &str = "{version:u1,flags:u1[3],track_id:>u4,default_sample_descript
 impl Mp4 {
     pub fn new(size: u64) -> Self {
         Mp4 {
-            size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mp4"), facts: None,
+            size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::defaults("mp4"), facts: None,
             p: 0, tops: Vec::new(), moov: None, ftyp: None, cur: None, tracks: Vec::new(), movie: (0, 0),
             moof_bytes: 0, trex: Vec::new(), moof: None, traf: None, trafs: Vec::new(), media: Vec::new(),
         }
@@ -1264,7 +1264,7 @@ fn presentation(t: &Track) -> Vec<i64> {
 /// an open group's, which may reference the group before) but not before the sync sample
 /// before; a chunk that holds one decodes from that sync sample (src/formats/mp4/project.rs,
 /// `video_units`), and never from one further back.
-pub fn gops(pts: &[i64], sync: &[u64]) -> crate::error::Res<()> {
+pub fn gops(pts: &[i64], sync: &[u64], rules: &Bound) -> crate::error::Res<()> {
     let n = pts.len();
     if sync.first() != Some(&0) {
         return Err(Error::rejected("the first sample is not a sync sample"));
@@ -1277,10 +1277,10 @@ pub fn gops(pts: &[i64], sync: &[u64]) -> crate::error::Res<()> {
     if sorted.windows(2).any(|w| w[0] == w[1]) {
         return Err(Error::rejected("two samples share a presentation time"));
     }
-    let limit = rules::of("mp4").limit("max_group") as u64;
+    let limit = rules.limit("max_group") as u64;
     let mut prev = 0u64;
     for &s in sync.iter().skip(1).chain(std::iter::once(&(n as u64))) {
-        if s > prev + limit {
+        if s > prev.saturating_add(limit) {
             return Err(Error::rejected(format!("a group of pictures of {} samples, more than {limit}", s - prev)));
         }
         prev = s;
@@ -1607,6 +1607,7 @@ impl Mp4 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("mp4", limits);
         Ok(())
     }
 }
@@ -1636,6 +1637,11 @@ impl crate::formats::File for Profile {
 mod tests {
     use super::*;
 
+    /// The groups' check at the model's limits.
+    fn gops(pts: &[i64], sync: &[u64]) -> crate::error::Res<()> {
+        super::gops(pts, sync, &rules::defaults("mp4"))
+    }
+
     /// Closed groups, and groups with leading pictures presented after the sync sample before,
     /// pass.
     #[test]
@@ -1648,13 +1654,13 @@ mod tests {
         assert_eq!(gops(&[0, 3, 1, 2, 6, 4, 5, 9, 7, 8], &[0, 4]), Ok(()));
         // every sample a sync sample, and one group up to the limit
         assert_eq!(gops(&[0, 1, 2], &[0, 1, 2]), Ok(()));
-        let limit = rules::of("mp4").limit("max_group") as i64;
+        let limit = rules::defaults("mp4").limit("max_group") as i64;
         assert_eq!(gops(&(0..limit).collect::<Vec<_>>(), &[0]), Ok(()));
     }
 
     #[test]
     fn a_group_longer_than_the_limit_fails() {
-        let limit = rules::of("mp4").limit("max_group") as i64;
+        let limit = rules::defaults("mp4").limit("max_group") as i64;
         let long: Vec<i64> = (0..limit + 2).collect();
         assert!(gops(&long, &[0]).unwrap_err().to_string().starts_with("a group of pictures of"));
     }

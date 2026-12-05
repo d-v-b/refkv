@@ -48,7 +48,10 @@ RESOURCE = [
 
 # each format's budget: an input of the format (a fixture key, `paths.fixture`) and a value of the
 # limit it passes
-CASES: dict[str, tuple[str, int]] = {}
+CASES: dict[str, tuple[str, int]] = {
+    "mp4.max_moov": ("mp4/mp4_hevc_gray12.mp4", 1024),
+    "mp4.max_samples": ("mp4/mp4_hevc_gray12.mp4", 1),
+}
 
 
 def named(message: str) -> str | None:

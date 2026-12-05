@@ -173,8 +173,11 @@ pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)
         (None, Some(d)) => d,
         (None, None) => return Err("its MP4 file was not read".into()),
     };
-    let mut codings = codings(d);
-    check_tracks(d, &codings).map_err(|e| format!("its MP4 file: {e}"))?;
+    // MIGRATION (the H5J profile's conversion): the MP4 rules at the model's limits, which name no
+    // budget the codings read; bound to the caller's limits once H5J passes them here
+    let mp4 = rules::defaults("mp4");
+    let mut codings = codings(d, &mp4);
+    check_tracks(d, &codings, &mp4).map_err(|e| format!("its MP4 file: {e}"))?;
     let [track] = d.tracks.as_slice() else {
         return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
     };

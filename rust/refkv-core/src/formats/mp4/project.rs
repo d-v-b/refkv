@@ -14,6 +14,7 @@ use super::audio;
 use crate::formats::mp4::coding::{check_tracks, codings, pts_of, sync_of, Coding};
 use crate::formats::mp4::description::{Description, Track};
 use crate::ir::Ir;
+use crate::limits::Limits;
 use crate::out::{array_json, bytes_codec, declared_group, group_doc, gzip_array, rectilinear_array_json, stream_parts, Chunking, Out, Part};
 use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
@@ -294,11 +295,12 @@ pub struct Plan {
     pub chunk_frames: u64,
 }
 
-/// refkv's plan of the file `description` describes; an error, the profile's, when it zarrifies
-/// no track.
-pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
-    let codings = codings(description);
-    check_tracks(description, &codings)?;
+/// refkv's plan of the file `description` describes, under the caller's `limits` (those the parse
+/// kept, `crate::ir::Ir::limits`); an error, the profile's, when it zarrifies no track.
+pub fn plan(description: &Description, chunking: &Chunking, limits: &Limits) -> crate::error::Res<Plan> {
+    let rules = crate::rules::bound("mp4", limits);
+    let codings = codings(description, &rules);
+    check_tracks(description, &codings, &rules)?;
     let tracks = codings.into_iter().map(|c| c.map_or_else(TrackPlan::Not, TrackPlan::Zarrified)).collect();
     Ok(Plan { tracks, chunk_frames: chunking.chunk_frames.max(1) as u64 })
 }
@@ -445,8 +447,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description, chunking)
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description, chunking, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -593,7 +595,7 @@ mod plan_tests {
         ragged.sizes = vec![8, 6];
         let d = described(vec![track("vide", 1, avc1(1, 10)), track("text", 2, None), track("vide", 1, avc1(1, 8)),
                                track("vide", 3, avc1(3, 8)), track("soun", 4, sowt), ragged]);
-        let plans = codings(&d);
+        let plans = codings(&d, &crate::rules::defaults("mp4"));
         let Ok(Coding::Video { format, width, height, planes, data_type, chroma, .. }) = &plans[0] else { panic!("{:?}", plans[0]) };
         assert_eq!((*format, *width, *height, *planes, *data_type, *chroma), ("h264", 64, 48, 3, "uint16", "4:2:0"));
         assert_eq!(plans[1].as_ref().err().map(String::as_str), Some("a text track"));
@@ -614,7 +616,7 @@ mod plan_tests {
                 let mut t = track("vide", 1, entry.clone());
                 t.pts = pts;
                 t.sync = sync;
-                assert_eq!(codings(&described(vec![t]))[0], Err(reason.to_string()), "{entry:?}");
+                assert_eq!(codings(&described(vec![t]), &crate::rules::defaults("mp4"))[0], Err(reason.to_string()), "{entry:?}");
             }
         }
     }
@@ -622,6 +624,6 @@ mod plan_tests {
     #[test]
     fn a_file_with_no_track_to_zarrify_has_no_plan() {
         let d = described(vec![track("text", 2, Some(entry("tx3g")))]);
-        assert_eq!(plan(&d, &crate::out::Chunking::default()).unwrap_err(), crate::error::Error::rejected("no track can be zarrified: track 2 (tx3g): a text track"));
+        assert_eq!(plan(&d, &crate::out::Chunking::default(), &crate::limits::Limits::default()).unwrap_err(), crate::error::Error::rejected("no track can be zarrified: track 2 (tx3g): a text track"));
     }
 }
