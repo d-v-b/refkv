@@ -346,13 +346,10 @@ struct Member {
     pending: bool,
 }
 
-/// The path of a member named `name`, or why it has none.
+/// The path of a member named `name`, its name without `.npy`, or why it has none. Whether the path
+/// is a node name of refkv's output is refkv's convention's check (`project.rs`), not the parser's.
 fn member_path(name: &str) -> Result<String, &'static str> {
-    let k = name.strip_suffix(".npy").ok_or("not_npy")?;
-    if k.is_empty() || k.contains('/') || k == "." || k == ".." || k.starts_with("__") || k == "zarr.json" {
-        return Err("name");
-    }
-    Ok(k.to_string())
+    name.strip_suffix(".npy").map(str::to_string).ok_or("not_npy")
 }
 
 /// The check that a `.npz` archive has a presented member, one with a path, which names each

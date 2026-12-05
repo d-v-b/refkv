@@ -1,7 +1,7 @@
 {
   "source_model": "npy",
   "version": 1,
-  "about": "The source model of a NumPy .npy file or .npz archive (formats/npy/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>): the elements a parser emits, the tables of data types, and the roles the file, an NPY preamble, header and data, and a .npz archive's ZIP structures and members play, each with the constraints the input must meet (formats/npy/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#8-numpy-profile>). The parser checks them in this order. A .npz member's NPY roles (and inflated_size, a deflated member's) do not reject the input: a member that fails one is not presented, with the role's reason. Projections read a valid IR and check nothing.",
+  "about": "The source model of a NumPy .npy file or .npz archive (formats/npy/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>): the elements a parser emits, the tables of data types, and the roles the file, an NPY preamble, header and data, and a .npz archive's ZIP structures and members play, each with the constraints the input must meet (formats/npy/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#8-numpy-profile>). The parser checks them in this order. A .npz member's NPY roles (and inflated_size, a deflated member's) do not reject the input: a member that fails one is not presented, with the role's reason. refkv's convention checks the role arrays again, of the members it presents: it leaves out a member whose array would be at refkv_source, or whose name without .npy is not a node name (rust/refkv-core/src/formats/npy/project.rs).",
   "limits": {
     "max_safe": 9007199254740991,
     "max_rank": 64,

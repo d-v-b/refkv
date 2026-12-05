@@ -8,7 +8,8 @@ use serde_json::Value as J;
 
 /// The description: the root's source metadata, and the arrays the profile presents. It holds
 /// none of the output's decisions: a data type, a chunk and a codec are the plan's, and so is
-/// leaving out a member whose array would be at `refkv_source`, which is here as any other.
+/// leaving out a member whose array would be at `refkv_source`, or whose name without `.npy` is not
+/// a node name, which are here as any other.
 #[derive(Clone, Debug, Serialize)]
 pub struct Description {
     pub own: Own,
@@ -19,7 +20,7 @@ impl crate::parsed::Description for Description {}
 
 /// The root's source metadata (formats/npy/spec.md §5.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#51-the-root>): a `.npy` file's
-/// header, or a `.npz` archive's members. The plan changes a member `refkv_source.npy`'s.
+/// header, or a `.npz` archive's members. The plan changes the members' it leaves out.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Own {
@@ -55,7 +56,7 @@ pub struct Member {
     pub header: Option<J>,
 }
 
-/// An array the profile presents, or one at `refkv_source`: its path, its header's text (None: not
+/// An array the profile presents, or one refkv's output leaves out: its path, its header's text (None: not
 /// text the profile reads), the element that keys its stored array's description (its `header`
 /// element; None: no stored array), and, for a deflated member, its stream's CRC-32 and the size of
 /// what it inflates to.

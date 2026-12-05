@@ -290,7 +290,7 @@ in its bytes, which the hierarchy references at `refkv_source/file`
 | `compressed_size` | integer | required | its size as stored |
 | `path` | string | when presented | `K`, its array's path |
 | `reason` | string | when not presented | why ([§4.2](#42-an-npz-archive)): `not_npy` (its file name does not end with `.npy`), `name` (`K` is not a node name), `reserved` (`K` is `refkv_source`), `method` (it is neither stored nor deflated), `header` (its preamble or header is not [§2](#2-the-npy-format)'s, or its deflate data ends or is invalid before its header does), `datatype` (its data type is not [§3](#3-data-types)'s), `size` (its data does not lie within its stored bytes, or does not end its stream) |
-| `header` | [`NpyHeader`](#type-npyheader) | when it was read | its header: a stored or deflated `.npy` member whose header is [§2](#2-the-npy-format)'s, presented or not, but for a `reserved` one, which has none |
+| `header` | [`NpyHeader`](#type-npyheader) | when it was read | its header: a stored or deflated `.npy` member whose header is [§2](#2-the-npy-format)'s, presented or not, but for a `reserved` or `name` one, which has none |
 
 ## 6. Example
 
@@ -443,8 +443,8 @@ whatever its size. Besides:
   that does not end its stream, `p + n + B = us` (`size`). A member that is neither stored nor deflated is not read (`method`).
 - **Arrays:** at least one member is presented; otherwise the input is rejected, with each
   member's reason: `no member can be presented: a.npy (method), b.txt (not_npy)`. The parser
-  checks this without the reason `reserved`, which is an output's of this convention
-  ([§8.6](#86-the-description)), and refkv's plan checks it with that reason.
+  checks this without the reasons `name` and `reserved`, which are an output's of this convention
+  ([§8.6](#86-the-description)), and refkv's plan checks it with those reasons.
 
 ### 8.4 Chunks
 
@@ -508,8 +508,8 @@ types, codecs or chunks. It is a JSON object with two members:
 
 | member | value |
 |---|---|
-| `own` | the root's source metadata ([§5.1](#51-the-root)), but for a member `refkv_source.npy` (below) |
-| `arrays` | the arrays the profile presents, and one at `refkv_source` (below), in the output's order: a `.npy` file's one, or a `.npz` archive's presented members in its central directory's order |
+| `own` | the root's source metadata ([§5.1](#51-the-root)), but for the members an output leaves out (below) |
+| `arrays` | the arrays the profile presents, and those an output leaves out (below), in the output's order: a `.npy` file's one, or a `.npz` archive's presented members in its central directory's order |
 
 and an entry of `arrays` has these:
 
@@ -534,13 +534,13 @@ as `S<n>`. The projection then reads the declaring structure for the rest
 beside its header.
 
 The parser still decides which members are presented and at which path
-([§8.3](#83-the-archive)), but for a member `refkv_source.npy`, which it reads as any other: where
-its array can be presented, `own` gives its path and `arrays` has it. The profile's projection
-leaves that array out, and gives the member the reason `reserved` and no header, whatever `own`
-says of it. Another projection that declares this convention does the same. One that does not,
-and writes references under `refkv_source`, may put the array elsewhere. [source-model.md](source-model.md) and
-[stored-arrays.md](stored-arrays.md) call an array presented when the parser's `arrays` has it, so
-that one among them.
+([§8.3](#83-the-archive)), but for a member `refkv_source.npy`, and one whose `K` is not a Zarr node
+name ([§4.2](#42-an-npz-archive)), which it reads as any other: where its array can be presented,
+`own` gives its path and `arrays` has it. The profile's projection leaves that array out, and
+gives the member the reason `reserved` or `name` and no header, whatever `own` says of it.
+Another projection that declares this convention does the same. One that does not may put such an
+array elsewhere. [source-model.md](source-model.md) and [stored-arrays.md](stored-arrays.md) call an
+array presented when the parser's `arrays` has it, so those among them.
 
 # Part 3. The convention's general rules
 
