@@ -104,11 +104,27 @@ impl StoreFormat {
 pub mod zarr_stored;
 
 /// The format families: each container's refinements (the profiles whose registry `chosen_by`
-/// names it), which its parser asks, by the hooks its module's `refine.rs` defines, whether the
-/// input is theirs; so its module imports no refinement, while a refinement imports its container
-/// (build.rs).
+/// names it), which its parser reads by the hooks its module's `refine.rs` defines (and asks
+/// whether the input is theirs, where the refinement has no detector of its own); so its module
+/// imports no refinement, while a refinement imports its container (build.rs).
 pub mod refinements {
     include!(concat!(env!("OUT_DIR"), "/refinements.rs"));
+}
+
+/// Where a detector's test of a file stands: decided, or the ranges to read first.
+pub enum Claim {
+    Yes,
+    No,
+    Need(Vec<(u64, u64)>),
+}
+
+/// What a format's detector reads of a file of unknown format ([`File::probe`]): its first bytes,
+/// up to [`SNIFF`] of them (`head`), its size, and every byte read for choosing so far (`fed`,
+/// the head among them).
+pub struct Probe<'a> {
+    pub head: &'a [u8],
+    pub size: u64,
+    pub fed: &'a crate::infra::fed::Fed,
 }
 
 /// A format of files: its signature and its parser, which its module declares as `pub struct
@@ -123,6 +139,13 @@ pub trait File: Sync + 'static {
     fn detect(&self, head: &[u8]) -> bool {
         let _ = head;
         false
+    }
+    /// The profile's detector, which chooses it for a file of unknown format, asked in the
+    /// registry's `sniff` order apart from any parse (`crate::run::choose`): a cheap test of the
+    /// file's own structure that may ask for more of its bytes, and that never reads what a parse
+    /// finds or what an output can present. By default, the profile's signature (`detect`).
+    fn probe(&self, p: &Probe<'_>) -> Claim {
+        if self.detect(p.head) { Claim::Yes } else { Claim::No }
     }
     /// Whether a file's first bytes (up to `SNIFF_LATE` of them), that no `detect` took, are the
     /// profile's late signature.
@@ -149,6 +172,7 @@ pub trait File: Sync + 'static {
 /// A [`File`] of any format, which `Format::file` gives.
 pub trait AnyFile: Sync {
     fn detect(&self, head: &[u8]) -> bool;
+    fn probe(&self, p: &Probe<'_>) -> Claim;
     fn detect_late(&self, head: &[u8]) -> bool;
     fn detect_gzipped(&self, inflated: &[u8]) -> bool;
     fn parser(&self, size: u64) -> AnyParser;
@@ -158,6 +182,9 @@ pub trait AnyFile: Sync {
 impl<P: File> AnyFile for P {
     fn detect(&self, head: &[u8]) -> bool {
         File::detect(self, head)
+    }
+    fn probe(&self, p: &Probe<'_>) -> Claim {
+        File::probe(self, p)
     }
     fn detect_late(&self, head: &[u8]) -> bool {
         File::detect_late(self, head)

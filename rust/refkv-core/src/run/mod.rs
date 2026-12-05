@@ -2,6 +2,7 @@
 //! loops `poll()` (the requests to make now, concurrently), `complete()` (each
 //! one's bytes and time), until `poll()` gives None; then `finish()`.
 
+pub mod choose;
 pub mod plan;
 pub mod seal;
 pub mod store;
@@ -130,8 +131,8 @@ impl Run {
                 }
                 Step::Done => {
                     let p = self.parser.take().unwrap();
-                    // a run becomes a run of the profile of its format's family its parser chose (a
-                    // TIFF's run an NDPI's, say): the registry's `chosen_by` makes the family
+                    // a run becomes a run of the profile of its format's family its parser chose (an
+                    // HDF5's run an IMS's, say): the registry's `chosen_by` makes the family
                     if let Some(c) = p.chosen() {
                         let family = |f: &'static str| crate::formats::refinements::chosen_by(f).unwrap_or(f);
                         self.format = Format::from_name(c)
@@ -446,10 +447,10 @@ mod tests {
     }
 
     /// A parser done at once, with an empty IR and the empty CZI description, that chooses the
-    /// profile `ndpi`, or `tiff` (`Parser::chosen`).
-    struct Chooses<const NDPI: bool>;
+    /// profile `ims`, or `hdf5` (`Parser::chosen`).
+    struct Chooses<const IMS: bool>;
 
-    impl<const NDPI: bool> Parser for Chooses<NDPI> {
+    impl<const IMS: bool> Parser for Chooses<IMS> {
         type Description = crate::formats::czi::description::Description;
         fn new(_size: u64) -> Self {
             Chooses
@@ -463,13 +464,13 @@ mod tests {
             Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }
         fn chosen(&self) -> Option<&'static str> {
-            Some(if NDPI { "ndpi" } else { "tiff" })
+            Some(if IMS { "ims" } else { "hdf5" })
         }
     }
 
     #[test]
     fn a_run_becomes_a_run_of_the_profile_of_its_family_its_parser_chose() {
-        for (start, want) in [("tiff", "ndpi"), ("qptiff", "ndpi"), ("ndpi", "ndpi")] {
+        for (start, want) in [("hdf5", "ims"), ("h5j", "ims"), ("ims", "ims")] {
             let mut run = Run::new(Format::from_name(start).unwrap(), 8, false, 1);
             run.parser = Some(FileParser::of::<Chooses<true>>(8).erase());
             run.defer_projection();
@@ -477,18 +478,18 @@ mod tests {
             assert_eq!(run.format.name(), want);
         }
         // a run of a refinement whose file is the container's own is the container's
-        let mut run = Run::new(Format::from_name("qptiff").unwrap(), 8, false, 1);
+        let mut run = Run::new(Format::from_name("h5j").unwrap(), 8, false, 1);
         run.parser = Some(FileParser::of::<Chooses<false>>(8).erase());
         run.defer_projection();
         assert!(run.poll().unwrap().is_none());
-        assert_eq!(run.format.name(), "tiff");
+        assert_eq!(run.format.name(), "hdf5");
     }
 
     #[test]
     fn a_parser_that_chooses_a_profile_outside_its_family_is_an_internal_error() {
-        let mut run = Run::new(Format::from_name("hdf5").unwrap(), 8, false, 1);
+        let mut run = Run::new(Format::from_name("tiff").unwrap(), 8, false, 1);
         run.parser = Some(FileParser::of::<Chooses<true>>(8).erase());
-        assert_eq!(run.poll().err(), Some(Error::internal("ndpi is no profile of hdf5's family")));
+        assert_eq!(run.poll().err(), Some(Error::internal("ims is no profile of tiff's family")));
     }
 
     #[test]

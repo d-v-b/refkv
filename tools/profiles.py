@@ -18,11 +18,12 @@ the store profiles' (lower first), and `names`, keys at the root any one of whic
 "always" or "on_demand", with `named`, the named file as a rejection names it, `section`, the anchor of
 the section of its document that specifies this, and `case` true where its writers name files in another
 case than they have),
-the precedence of its signature among the file
-profiles' (`sniff`, lower first, ties by name; null for none), for a profile that neither its
-signature nor its root keys choose the profile whose reading chooses it, its family's
-(`chosen_by`: the TIFF profile's chooses NDPI and QPTIFF, the HDF5 profile's IMS and H5J, and the
-Zarr v2 profile's OME-Zarr), the kind of coded streams its arrays hold, which the `refkv.stream`
+the precedence of its signature or detector among the file profiles' (`sniff`, lower first, ties
+by name; null for none: the order in which a file of unknown format is tested, src/run/choose.rs),
+for a profile that refines another, the container whose parser reads it (`chosen_by`: TIFF's parser
+reads NDPI and QPTIFF, HDF5's IMS and H5J, and Zarr v2's OME-Zarr), which for a profile with neither
+and no root keys is also the one that chooses it, the kind of coded streams its arrays hold, which
+the `refkv.stream`
 codec decodes (`media`: "audio" for a profile of audio streams alone, "video" for one whose
 streams include video, or null for none), the suffixes of its fixture files,
 the revision its frozen reference twin records (null: none), and the phrases the indexes describe
@@ -118,9 +119,13 @@ def validate(entries: list[dict]) -> list[dict]:
         if e["sniff"] is not None and (type(e["sniff"]) is not int or e["kind"] not in ("file", "both")):
             raise ValueError(f"{e['name']}: only a file profile has a signature, whose precedence is an integer")
         validate_store_run(e)
-        if (e["chosen_by"] is None) != (e["kind"] == "layout" or e["sniff"] is not None or chosen_by_keys(e)):
-            raise ValueError(f"{e['name']}: a profile with no signature and no root keys names the profile that "
-                             "chooses it, and no other profile does")
+        chosen = e["kind"] == "layout" or e["sniff"] is not None or chosen_by_keys(e)
+        if e["chosen_by"] is None and not chosen:
+            raise ValueError(f"{e['name']}: a profile with no signature, detector or root keys names the profile "
+                             "that chooses it")
+        if e["chosen_by"] is not None and (e["kind"] == "layout" or chosen_by_keys(e) or e["chosen_by"] == e["name"]):
+            raise ValueError(f"{e['name']}: only a file profile names the container whose parser reads it, "
+                             "and not itself")
         if e["media"] not in MEDIA or (e["media"] is not None and e["kind"] == "layout"):
             raise ValueError(f"{e['name']}: media {e['media']!r} is not one of {MEDIA}, or is a layout's")
         if bool(e["suffixes"]) != (e["kind"] in ("file", "both")):
@@ -145,10 +150,13 @@ def validate(entries: list[dict]) -> list[dict]:
     signed = {e["name"] for e in entries if e["sniff"] is not None}
     keyed = {e["name"] for e in entries if chosen_by_keys(e)}
     choosers = {"file": signed, "store": keyed, "both": signed | keyed}
+    # a container is no other's refinement: its parser reads its refinements' files
+    refinements = {e["name"] for e in entries if e["chosen_by"] is not None}
     for e in entries:
-        if e["chosen_by"] is not None and e["chosen_by"] not in choosers.get(e["kind"], set()):
+        if e["chosen_by"] is not None and (e["chosen_by"] not in choosers.get(e["kind"], set())
+                                           or e["chosen_by"] in refinements):
             raise ValueError(f"{e['name']}: chosen by {e['chosen_by']!r}, which is not a profile with a signature "
-                             "(a file profile's) or with root keys (a store profile's)")
+                             "(a file profile's) or with root keys (a store profile's), or is another's refinement")
     for key in ("name", "uuid"):
         values = [e[key] for e in entries]
         if len(set(values)) != len(values):

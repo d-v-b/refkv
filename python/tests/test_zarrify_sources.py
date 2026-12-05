@@ -71,7 +71,7 @@ def test_store_url(location, url):
 # (the input, given the proxy; layouts; the format; whether the dataset layout is written)
 CASES = [
     (lambda _p: TiffSource(TIFF), None, "tiff", False),
-    (lambda _p: TiffSource(NDPI), None, "ndpi", False),  # the variant the TIFF parser finds
+    (lambda _p: TiffSource(NDPI), None, "tiff", False),  # read as the profile named, whose file it also is
     (lambda _p: NdpiSource(NDPI), None, "ndpi", False),
     (lambda _p: QptiffSource(str(paths.fixture("qptiff/qptiff_fl_uint8_lzw.qptiff"))), None, "qptiff", False),
     (lambda _p: SafeSource(str(paths.fixture("safe/safe_l2a_pb0207.SAFE.zip"))), None, "safe", False),
@@ -126,7 +126,7 @@ def test_a_layout_that_is_not_one_is_rejected():
 
 
 def test_a_tiff_variant_not_found_is_rejected():
-    with pytest.raises(Rejected, match="not NDPI: the TIFF parser read it as tiff"):
+    with pytest.raises(Rejected, match="not an NDPI file"):
         zarrify(NdpiSource(TIFF))
 
 

@@ -342,7 +342,7 @@ fn main() {
     }
     formats.push_str("}\n\nimpl Format {\n    /// Every file profile's format, by name.\n    pub const ALL: &'static [Format] = &[");
     formats.push_str(&files.iter().map(|e| format!("Format::{}", e.variant())).collect::<Vec<_>>().join(", "));
-    formats.push_str("];\n\n    /// The formats a file's first bytes are tested for, in the registry's `sniff` order.\n    const SNIFFED: &'static [Format] = &[");
+    formats.push_str("];\n\n    /// The formats with a detector, which a file of unknown format is tested for, in the registry's\n    /// `sniff` order (`crate::run::choose`).\n    pub const SNIFFED: &'static [Format] = &[");
     formats.push_str(&sniffed.iter().map(|e| format!("Format::{}", e.variant())).collect::<Vec<_>>().join(", "));
     formats.push_str("];\n\n    /// The format's name: its profile's in the registry, which hosts pass across every\n    /// boundary (there are no numbers).\n    pub fn name(self) -> &'static str {\n        match self {\n");
     for e in &files {

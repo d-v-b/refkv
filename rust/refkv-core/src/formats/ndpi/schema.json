@@ -69,6 +69,11 @@
     "gaps/<offset>": {"kind": "gap"}
   },
   "roles": {
+    "claimed": {
+      "about": "the NDPI test of a file in a run that names the profile (formats/ndpi/spec.md \u00a77): the IFD that the u64 at bytes 4 to 11 of a little-endian classic TIFF names has tag 65420",
+      "given": {"claimed": "whether the test claims the file"},
+      "constraints": [{"require": "claimed", "message": "not an NDPI file: it is not a little-endian classic TIFF whose IFD at the u64 at bytes 4 to 11 has tag 65420"}]
+    },
     "ifd_offset": {
       "about": "a main-chain IFD, checked before its entries are read",
       "given": {

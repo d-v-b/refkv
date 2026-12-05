@@ -101,6 +101,11 @@
     "gaps/<offset>": {"kind": "gap"}
   },
   "roles": {
+    "claimed": {
+      "about": "the QPTIFF test of a file in a run that names the profile (formats/qptiff/spec.md \u00a77): its first IFD has an ASCII Software tag that starts with PerkinElmer-QPI",
+      "given": {"claimed": "whether the test claims the file"},
+      "constraints": [{"require": "claimed", "message": "not a QPTIFF file: its first IFD's Software tag does not start with PerkinElmer-QPI"}]
+    },
     "header": {
       "about": "the file's first 16 bytes",
       "given": {

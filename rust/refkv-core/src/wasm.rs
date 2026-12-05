@@ -159,6 +159,58 @@ pub unsafe extern "C" fn vz_sniff(head: *mut u8, n: usize) -> i64 {
     }
 }
 
+// ---- choosing a file's profile, apart from parsing it (src/run/choose.rs)
+
+use crate::run::choose::{Choice, Chooser};
+
+/// A chooser of the profile of a file of `size` bytes whose first bytes are `head` (`SNIFF` of
+/// them, or `SNIFF_LATE` when those give no signature; `head`/`n` from `vz_alloc`, consumed).
+///
+/// # Safety
+/// `head` and `n` must come from `vz_alloc(n)`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_choose_new(head: *mut u8, n: usize, size: u64) -> *mut Chooser {
+    let head = unsafe { Vec::from_raw_parts(head, n, n) };
+    Box::into_raw(Box::new(Chooser::new(head, size)))
+}
+
+/// The chooser's next step (`Chooser::step`), as JSON at `vz_out()`, whose length this gives:
+/// `{"read": [[offset, length], ...]}`, the ranges to read and feed (`vz_choose_feed`);
+/// `{"chosen": name}`, the profile; or `{}`, when no profile's detector claims the file. Minus the
+/// length of an error's message.
+///
+/// # Safety
+/// `c` from `vz_choose_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_choose_step(c: *mut Chooser) -> i64 {
+    match unsafe { &mut *c }.step() {
+        Ok(Choice::Read(r)) => set_out(serde_json::json!({ "read": r }).to_string().into_bytes()) as i64,
+        Ok(Choice::Chosen(f)) => set_out(serde_json::json!({ "chosen": f.name() }).to_string().into_bytes()) as i64,
+        Ok(Choice::None) => set_out(b"{}".to_vec()) as i64,
+        Err(e) => err_out(e),
+    }
+}
+
+/// The bytes of a range the chooser asked for, from `offset` (`data`/`n` from `vz_alloc`,
+/// consumed).
+///
+/// # Safety
+/// `c` from `vz_choose_new`; `data`, `n` from `vz_alloc(n)`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_choose_feed(c: *mut Chooser, offset: u64, data: *mut u8, n: usize) {
+    let v = unsafe { Vec::from_raw_parts(data, n, n) };
+    unsafe { &mut *c }.feed(offset, v);
+}
+
+/// Drops a chooser.
+///
+/// # Safety
+/// `c` from `vz_choose_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_choose_free(c: *mut Chooser) {
+    drop(unsafe { Box::from_raw(c) });
+}
+
 /// A parser of the format named `format` (UTF-8 of `n` bytes, from `vz_alloc`, consumed) over
 /// a source of `size` bytes, or null for a name that is no format's.
 ///

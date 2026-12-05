@@ -253,7 +253,7 @@ class Run:
         the host starts over with a store run of `format`."""
     @property
     def format(self) -> str:
-        """The run's format: "tiff" becomes "ndpi" once its parser finds the file is NDPI."""
+        """The run's format: "hdf5" becomes "ims" once its parser finds the file is IMS."""
     def stats(self) -> str:
         """The planner's counts and model (JSON)."""
     def output(self, url: str, layouts: list[str] | None = None,
@@ -389,6 +389,18 @@ def crc32c(data: bytes, crc: int = 0) -> int:
     """CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C of
     the bytes it is the CRC-32C of followed by `data`."""
+class Chooser:
+    """The choice of a file's profile, apart from parsing it (spec/zarrify.md §1.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): from its first bytes
+    (`head`: 552 of them, or 65,600 when those give no signature) and what the profiles' detectors
+    read past them. The host loops `step()`: (ranges, None) the (offset, length) ranges to read
+    and `feed`, (None, name) the chosen profile, and (None, None) when no profile's detector
+    claims the file. A choice that needs more rounds of reads than the chooser allows is
+    `Rejected`."""
+    def __init__(self, head: bytes, size: int) -> None: ...
+    def step(self) -> tuple[list[tuple[int, int]] | None, str | None]: ...
+    def feed(self, offset: int, data: bytes) -> None: ...
+
 def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its
     profile's name."""

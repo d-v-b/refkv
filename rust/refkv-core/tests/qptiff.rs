@@ -1,4 +1,4 @@
-//! The QPTIFF profile (formats/qptiff/spec.md), read by the TIFF parser: QPTIFF found as
+//! The QPTIFF profile (formats/qptiff/spec.md), read by the TIFF parser: QPTIFF chosen as
 //! QPTIFF, the facts its descriptions give, and one test per rejected fixture.
 
 mod common;
@@ -14,12 +14,12 @@ macro_rules! reject {
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_qptiff.rs"));
 
-/// The TIFF parser reads a QPTIFF as QPTIFF (formats/qptiff/spec.md §7
+/// A QPTIFF is chosen as QPTIFF and read as QPTIFF's (formats/qptiff/spec.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>): each
 /// accepted QPTIFF fixture's facts name the profile, its channels and levels; a TIFF's and an
 /// NDPI's do not.
 #[test]
-fn the_tiff_parser_finds_qptiff() {
+fn a_qptiff_is_chosen_and_read_as_qptiff() {
     for (file, channels, levels) in [
         ("qptiff/qptiff_fl_uint8_lzw.qptiff", 3, 3),
         ("qptiff/qptiff_fl_uint16_lzw_bigtiff.qptiff", 2, 2),
@@ -63,4 +63,14 @@ fn qptiff_facts_read_the_descriptions() {
     assert_eq!(pads.len(), 3);
     assert!(pads.iter().all(|p| p["k"] == 1 && p["prefix"].as_u64().unwrap() > 0 && !p["tail"].as_array().unwrap().is_empty()));
     assert_eq!(facts["translation"], serde_json::json!([0, 484400.0, 88600.0]));
+}
+
+/// A run that names QPTIFF rejects a file the QPTIFF test does not claim (formats/qptiff/spec.md
+/// §7 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>), such
+/// as a TIFF, rather than reading it as TIFF's.
+#[test]
+fn a_run_named_qptiff_rejects_a_tiff() {
+    let data = std::fs::read(fixture("tiff/jpeg_gray.tif")).unwrap();
+    let e = refkv_core::run::run_bytes(refkv_core::run::Format::from_name("qptiff").unwrap(), &data).err().unwrap();
+    assert!(e.to_string().starts_with("not a QPTIFF file"), "{e}");
 }

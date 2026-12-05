@@ -237,8 +237,8 @@ zarrify(MrcSource("emd_1234.map"), layouts=[Image()])  # the image, without the 
 
 A named input skips sniffing, so the profile's parser reads the input and
 rejects it with its own message when the input is not in that format.
-`TiffSource` accepts the TIFF variant the parser finds (`ndpi`, `qptiff`).
-`NdpiSource` and `QptiffSource` reject a TIFF file that is not that variant.
+`TiffSource` reads a file as TIFF, even one that NDPI's or QPTIFF's detector
+matches. `NdpiSource` and `QptiffSource` reject a TIFF file that is not that variant.
 `OmeZarrStore` rejects a Zarr v2 store with no OME-NGFF 0.4 layout at its root,
 and `Zarr2Store` reads either kind. `layouts` lists the layouts the hierarchy
 holds. It must contain `Image()`, the convention's hierarchy at the root.

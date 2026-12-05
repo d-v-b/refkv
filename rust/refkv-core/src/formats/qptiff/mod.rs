@@ -1,23 +1,44 @@
 //! The QPTIFF profile (formats/qptiff/spec.md): an Akoya QPTIFF is a TIFF, which the TIFF
-//! parser reads (src/formats/tiff/) and finds to be QPTIFF; its projection is project.rs.
+//! parser reads as QPTIFF's (src/formats/tiff/); its projection is project.rs.
 
 use crate::formats::tiff::refine::{Claim, FirstIfd};
+use crate::formats::tiff::Refine as _;
 
 use crate::infra::fed::Word;
 use crate::infra::xml::{self, Ev};
 use crate::parsed::Refined;
 use serde::Serialize;
 
-/// The QPTIFF profile's file run: a TIFF the TIFF parser found to be an Akoya QPTIFF
-/// (formats/qptiff/spec.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>), as
-/// NDPI. Its files are not sniffed: they are TIFFs.
+/// The QPTIFF profile's file run (formats/qptiff/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>): its
+/// detector, which the chooser asks before TIFF's (the registry's `sniff` order), is the QPTIFF
+/// test, and its parser the TIFF parser fixed to QPTIFF, which rejects a file the test does not
+/// claim.
 pub struct Profile;
 
 impl crate::formats::File for Profile {
     type Description = crate::formats::tiff::description::Description;
+    /// The QPTIFF test ([`Refinement::claims_first_ifd`]) at the first IFD that a classic or
+    /// BigTIFF header, in either byte order, names. A file with no such header is not claimed.
+    fn probe(&self, p: &crate::formats::Probe<'_>) -> Claim {
+        let h = p.head;
+        let le = match h.get(..2) {
+            Some(b"II") => true,
+            Some(b"MM") => false,
+            _ => return Claim::No,
+        };
+        if h.len() < 8 {
+            return Claim::No;
+        }
+        let (big, offset) = match u16::at(h, 2, le) {
+            42 => (false, u32::at(h, 4, le) as u64),
+            43 if h.len() >= 16 && u16::at(h, 4, le) == 8 && u16::at(h, 6, le) == 0 => (true, u64::at(h, 8, le)),
+            _ => return Claim::No,
+        };
+        Refinement.claims_first_ifd(&FirstIfd { offset, le, big, size: p.size, fed: p.fed })
+    }
     fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
-        crate::parse::FileParser::of::<crate::formats::tiff::Tiff>(size)
+        crate::parse::FileParser::of::<crate::formats::tiff::refine::Named<Refinement>>(size)
     }
 }
 
@@ -128,6 +149,10 @@ const QPI_SOFTWARE: &[u8] = b"PerkinElmer-QPI";
 /// The QPTIFF refinement of TIFF (its registry `chosen_by` is `tiff`): a TIFF whose first IFD's
 /// Software starts with `PerkinElmer-QPI`, read as a TIFF with QPTIFF's table and source model.
 pub struct Refinement;
+
+impl crate::formats::tiff::refine::Name for Refinement {
+    const NAME: &'static str = "qptiff";
+}
 
 impl crate::formats::tiff::Refine for Refinement {
     /// The QPTIFF test (formats/qptiff/spec.md §7

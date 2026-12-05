@@ -523,8 +523,11 @@ says what to write in each, in order.
   repository's tooling and its tests.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
-H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A container's module
-defines in `refine.rs` the hooks it asks a refinement, the trait `Refine`, and the refinement's
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A refinement with a
+detector of its own (NDPI, QPTIFF) is chosen apart from parsing, by the chooser
+(`src/run/choose.rs`), and the container's parser reads it only in a run that names it; the
+container's parser still chooses the others. A container's module defines in `refine.rs` the
+hooks it asks a refinement, the trait `Refine`, and the refinement's
 module implements it as its `Refinement`. The core's `build.rs` lists each container's
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
 `refine.rs`; so the container's module imports no refinement, and a refinement imports its

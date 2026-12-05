@@ -13,6 +13,10 @@ export interface IrExports {
   vz_alloc(n: number): number;
   vz_out(): number;
   vz_sniff(head: number, n: number): bigint;
+  vz_choose_new(head: number, n: number, size: bigint): number;
+  vz_choose_step(c: number): bigint;
+  vz_choose_feed(c: number, offset: bigint, data: number, n: number): void;
+  vz_choose_free(c: number): void;
   vz_run_new(format: number, nf: number, size: bigint, remote: number, concurrency: number): bigint;
   vz_run_seed(p: number, offset: bigint, data: number, n: number): void;
   vz_run_observe(p: number, n: bigint, seconds: number): void;

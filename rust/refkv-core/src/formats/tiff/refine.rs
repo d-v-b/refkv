@@ -1,10 +1,11 @@
 //! What a refinement of TIFF adds to the TIFF parser (a profile whose registry `chosen_by` is
 //! `tiff`, such as NDPI or QPTIFF): its test of a file, and how the parser reads a file it claims.
-//! The parser asks the refinements of the table `crate::formats::refinements::TIFF`, each in turn,
-//! at two points of a file's first bytes: before it reads the header as TIFF's
-//! ([`Refine::claims_header`]), then at the first IFD the header names
-//! ([`Refine::claims_first_ifd`]). The first to claim the file is its profile; a file none claims
-//! is TIFF's. The tests never reject: a file that fails one is a TIFF.
+//! A refinement's test of a file looks at two points of its first bytes: before they are read as
+//! a TIFF header ([`Refine::claims_header`]), then at the first IFD the header names
+//! ([`Refine::claims_first_ifd`]). The refinement's detector (its `Profile`'s
+//! `crate::formats::File::probe`) is that test, which the chooser (`crate::run::choose`) asks
+//! before TIFF's; the parser of a run that names the refinement ([`Named`]) asks it too, and
+//! rejects a file it does not claim. The parser of a TIFF run asks no refinement.
 //!
 //! A refined file is read by the same rounds as a TIFF, with the refinement's tables and source
 //! model (`src/formats/<m>/schema.json`), in the IFD layout it names ([`Ifds`]), and has none of a
@@ -42,11 +43,7 @@ pub struct ViewIfd<'a> {
 }
 
 /// Where a refinement's test of a file stands: decided, or the ranges to read first.
-pub enum Claim {
-    Yes,
-    No,
-    Need(Vec<(u64, u64)>),
-}
+pub use crate::formats::Claim;
 
 /// A file's first bytes, before the parser reads them as a TIFF header: up to 16 of them
 /// (`head`), with whatever else the parser was given (`fed`).
@@ -154,14 +151,13 @@ pub type Kept = Box<dyn std::any::Any + Send + Sync>;
 pub trait Refine: Sync {
     /// Whether the file is the refinement's by its first bytes, before they are read as a TIFF
     /// header. A file it claims is read in its layout ([`Refine::ifds`]) and with its source model
-    /// from the header on (the header's checks too), and no refinement's test at the first IFD
-    /// runs.
+    /// from the header on (the header's checks too), and its test at the first IFD does not run.
     fn claims_header(&self, h: &Header<'_>) -> Claim {
         let _ = h;
         Claim::No
     }
-    /// Whether the file is the refinement's by its first IFD, once no refinement claimed its
-    /// header.
+    /// Whether the file is the refinement's by its first IFD, once its test at the header did
+    /// not claim it.
     fn claims_first_ifd(&self, f: &FirstIfd<'_>) -> Claim {
         let _ = f;
         Claim::No
@@ -265,5 +261,41 @@ mod tests {
         assert_eq!(combine(vec![5, 6], None), vec![5, 6]);
         assert_eq!(combine(vec![5, 6], Some(&[0, 1])), vec![5, 6 + (1 << 32)]);
         assert_eq!(combine(vec![5, u64::MAX - 1], Some(&[1 << 32, 1])), vec![u64::MAX, u64::MAX]);
+    }
+}
+
+/// The name of a refinement's profile, for the parser of a run that names it ([`Named`]).
+pub trait Name {
+    const NAME: &'static str;
+}
+
+/// The parser of a run that names the refinement `R`: the TIFF parser fixed to `R`
+/// (`Tiff::refinement_run`), which rejects a file `R` does not claim (its source model's
+/// `claimed`) and reads one it claims as `R`'s.
+pub struct Named<R: Name>(Res<Tiff>, std::marker::PhantomData<R>);
+
+impl<R: Name> crate::Parser for Named<R> {
+    type Description = super::description::Description;
+    fn new(size: u64) -> Self {
+        Named(Tiff::refinement_run(size, R::NAME), std::marker::PhantomData)
+    }
+    fn step(&mut self) -> Res<crate::parse::step::Step> {
+        match &mut self.0 {
+            Ok(t) => t.step(),
+            Err(e) => Err(e.clone()),
+        }
+    }
+    fn feed(&mut self, offset: u64, data: Vec<u8>) {
+        if let Ok(t) = &mut self.0 {
+            t.feed(offset, data);
+        }
+    }
+    fn finish(self) -> Res<crate::parsed::Parsed<Self::Description>> {
+        self.0?.finish()
+    }
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        if let Ok(t) = &mut self.0 {
+            crate::Parser::limits(t, limits);
+        }
     }
 }

@@ -756,10 +756,11 @@ The TIFF profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-tiff-pr
 
 **Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/tiff/profile.json](../../formats/tiff/profile.json)): bytes 0–3 of `H` are `49 49 2A 00`,
-`4D 4D 00 2A`, `49 49 2B 00` or `4D 4D 00 2B`. A file this signature chose is read by the NDPI
-profile instead when it passes that profile's detection test ([ndpi.md §7](../ndpi/spec.md#7-ndpi-profile)), and by the
-QPTIFF profile when it passes that one's ([qptiff.md §7](../qptiff/spec.md#7-qptiff-profile)); a VSI file, whose signature
-is tested first, is read by the VSI profile ([vsi.md §9](../vsi/spec.md#9-vsi-profile)).
+`4D 4D 00 2A`, `49 49 2B 00` or `4D 4D 00 2B`. The NDPI and QPTIFF detectors
+([ndpi.md §7](../ndpi/spec.md#7-ndpi-profile), [qptiff.md §7](../qptiff/spec.md#7-qptiff-profile)) and the VSI signature
+([vsi.md §9](../vsi/spec.md#9-vsi-profile)) are tested first, so a file one of them matches is that profile's. A file
+this signature chose, or named as `tiff` ([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)), is read as
+TIFF's alone.
 
 ### 7.1 Reading
 

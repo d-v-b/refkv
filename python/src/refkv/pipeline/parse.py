@@ -29,7 +29,7 @@ from refkv.host import choose_profile, hub_endpoint, hub_page, object_urls, open
 from refkv.host.beside import VsiFiles, scope_keys
 from refkv.host.inputs import is_store, local_path
 from refkv.host.planner import Transport, open_transport
-from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, sniffed
+from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, chosen
 from refkv.host.runs import parse_async as file_run_async
 from refkv.host.runs import parse_store_async as store_run_async
 from refkv.ir.output import Output
@@ -277,17 +277,19 @@ async def parse_async(location: str, options: Options, *,
     # the names, before the file is read when the profile is named (once: `layouts` may be an iterator)
     names = layout_names(layouts, fmt) if fmt is not None else None
     transport = await asyncio.to_thread(open_transport, location, policy, registry)
+    seeds = None
     if fmt is None:
-        fmt = await sniffed(transport)
-        if fmt is None:
+        choice = await chosen(transport)
+        if choice is None:
             raise Rejected(NOT_SUPPORTED)
+        fmt, seeds = choice
         names = layout_names(layouts, fmt)
     if fmt in BESIDE and fmt not in ON_DEMAND:
         return await parse_beside_async(fmt, location, transport, options, within)
     try:
         parsed = await file_run_async(location, url, transport=transport, connections=options.connections,
                                       byte_cost=options.byte_cost, fmt=fmt, chunking=options.chunking,
-                                      described=options.described, limits=options.limits)
+                                      described=options.described, limits=options.limits, seeds=seeds)
     except NamesSiblingsError as e:
         return await parse_beside_async(e.args[0], location, transport, options, within)
 
