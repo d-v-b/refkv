@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -519,7 +520,9 @@ where it is documented in depth. A name that is not here is private, whatever it
 may change in any release. So is a module this page has no section for: its <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, if it has
 one, lists what refkv’s own modules import from it. Each module here has an <code class="docutils literal notranslate"><span class="pre">__all__</span></code> that lists
 exactly the names its section lists: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/tests/test_public_api.py">python/tests/test_public_api.py</a>
-reads this page, checks both ways, and imports every name.</p>
+reads this page, checks both ways, and imports every name. The names of
+<code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code> are public but experimental: they can change in any release,
+with no deprecation period.</p>
 <p>A bullet that names a module followed by <code class="docutils literal notranslate"><span class="pre">.*</span></code> stands for every name of that module’s <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code> in a module’s name stands for the package of each format under <code class="docutils literal notranslate"><span class="pre">refkv.formats</span></code> that has
 that module: what is one name per format or per profile is found by discovery, not listed here.</p>
@@ -700,13 +703,13 @@ that module: what is one name per format or per profile is found by discovery, n
 <li><p><code class="docutils literal notranslate"><span class="pre">ZarrStore</span></code>: the read-only <code class="docutils literal notranslate"><span class="pre">zarr.abc.store.Store</span></code> both give (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/zarr/__init__.py">zarr/__init__.py</a>).</p></li>
 </ul>
 </section>
-<section id="refkv-virtualizarr">
-<span id="refkvvirtualizarr"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code><a class="headerlink" href="#refkv-virtualizarr" title="Link to this heading">¶</a></h2>
-<p>refkv as a VirtualiZarr parser, with the <code class="docutils literal notranslate"><span class="pre">virtualizarr</span></code> extra (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>).</p>
+<section id="refkv-experimental-virtualizarr">
+<span id="refkvexperimental_virtualizarr"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code><a class="headerlink" href="#refkv-experimental-virtualizarr" title="Link to this heading">¶</a></h2>
+<p>refkv as a VirtualiZarr parser, with the <code class="docutils literal notranslate"><span class="pre">virtualizarr</span></code> extra (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>). Experimental: its names, signatures and output can change in any release, with no deprecation period.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code>: a VirtualiZarr parser that zarrifies a file (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">manifest_store</span></code>: a reference store’s hierarchy as a VirtualiZarr <code class="docutils literal notranslate"><span class="pre">ManifestStore</span></code> (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">DEFAULT_LAYOUT</span></code>: the layout <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> writes by default, <code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code> (<a class="reference internal" href="layout-plugins.html#supported-layouts"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DEFAULT_LAYOUT</span></code>: the layout <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> writes by default, <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code> (<a class="reference internal" href="layout-plugins.html#an-experimental-layout"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
 </ul>
 </section>
 <section id="refkv-convert">
@@ -815,7 +818,7 @@ tiles from other files (<a class="reference internal" href="tiff-concat.html#how
 <li><p><code class="docutils literal notranslate"><span class="pre">console_scripts</span></code>: <code class="docutils literal notranslate"><span class="pre">refkv</span></code>, the command line, <code class="docutils literal notranslate"><span class="pre">refkv</span> <span class="pre">zarrify</span> <span class="pre">&lt;input&gt;</span> <span class="pre">&lt;out.vzip&gt;</span></code> (<a class="reference internal" href="zarrify/README.html#two-ways-to-run-it"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code>: the codecs refkv’s archives name that zarr-python and imagecodecs-zarr do not provide, which zarr loads by name (<a class="reference internal" href="zarrify/README.html#formats"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zarr.data_type</span></code>: the data types refkv’s archives name that zarr-python does not provide (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/zarr/dtypes.py">dtypes.py</a>).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code>: the layouts a call may name: refkv’s own <code class="docutils literal notranslate"><span class="pre">refkv.convention</span></code>, the supported <code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code>, the examples, and any plugin’s (<a class="reference internal" href="layout-plugins.html#a-plugin"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code>: the layouts a call may name: refkv’s own <code class="docutils literal notranslate"><span class="pre">refkv.convention</span></code>, the experimental <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code>, the examples, and any plugin’s (<a class="reference internal" href="layout-plugins.html#a-plugin"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
 </ul>
 </section>
 </section>
@@ -886,7 +889,7 @@ tiles from other files (<a class="reference internal" href="tiff-concat.html#how
 <li><a class="reference internal" href="#refkv-layouts-convention"><code class="docutils literal notranslate"><span class="pre">refkv.layouts.convention</span></code></a></li>
 <li><a class="reference internal" href="#refkv-routines"><code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code></a></li>
 <li><a class="reference internal" href="#refkv-zarr"><code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code></a></li>
-<li><a class="reference internal" href="#refkv-virtualizarr"><code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code></a></li>
+<li><a class="reference internal" href="#refkv-experimental-virtualizarr"><code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code></a></li>
 <li><a class="reference internal" href="#refkv-convert"><code class="docutils literal notranslate"><span class="pre">refkv.convert</span></code></a></li>
 <li><a class="reference internal" href="#refkv-policy"><code class="docutils literal notranslate"><span class="pre">refkv.policy</span></code></a></li>
 <li><a class="reference internal" href="#refkv-errors"><code class="docutils literal notranslate"><span class="pre">refkv.errors</span></code></a></li>

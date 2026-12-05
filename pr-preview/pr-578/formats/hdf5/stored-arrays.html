@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -550,7 +551,10 @@ than its bytes’, or has a compound member’s name that is not UTF-8, two comp
 name, a padding or character set the format reserves, or parts whose sizes disagree with the
 datatype’s. The type is the datatype’s declaration where h5py reads more into it: h5py’s
 datetimes (an opaque type it tags <code class="docutils literal notranslate"><span class="pre">NUMPY:&lt;M8…</span></code>) are <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, its booleans wider than a byte an
-<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>. A
+filter pipeline decodes to the datatype’s elements as HDF5 lays them out, so a filter the list
+has no name for, <code class="docutils literal notranslate"><span class="pre">source</span></code>, does too: this profile is one whose <code class="docutils literal notranslate"><span class="pre">source</span></code>
+<a class="reference internal" href="../../spec/stored-array.html#the-stored-type"><span class="std std-ref">stored-array.md §2.6</span></a> gives a type.</p></li>
 <li><p><strong>A chunked dataset</strong> whose chunk index and filter pipeline the parser read has the grid of its
 chunk shape, <code class="docutils literal notranslate"><span class="pre">Each</span></code> on every axis, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, and one chain: its filter pipeline’s codecs
 (<a class="reference internal" href="../../spec/stored-array.html#the-list"><span class="std std-ref">stored-array.md §3.2</span></a>), in the pipeline’s order. A filter the list has no name for, or whose

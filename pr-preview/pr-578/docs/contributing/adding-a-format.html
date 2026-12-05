@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Format documents" href="format-documents.html"><link rel="prev" title="Virtual datasets with xarray" href="../virtual-datasets.html">
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Format documents" href="format-documents.html"><link rel="prev" title="A Zarr array as a TIFF file" href="../zarr-to-tiff.html">
         <link rel="canonical" href="https://d-v-b.github.io/refkv/docs/contributing/adding-a-format.html">
 
     <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul class="current">
@@ -837,7 +838,7 @@ group it writes under the root (<code class="docutils literal notranslate"><span
 <p><strong>Virtual shards: consider them whenever units are small and many.</strong> See
 <a class="reference internal" href="../../spec/zarrify.html#virtual-shards"><span class="std std-ref">zarrify §2.1</span></a> and
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md#2-chunks-from-the-sources-own-units">TECHNIQUES §2</a>. A projection writes its
-array unsharded and calls <code class="docutils literal notranslate"><span class="pre">Out::shard(path,</span> <span class="pre">shape)</span></code>; the pass in <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/run/shard.rs</span></code> does the
+array unsharded and calls <code class="docutils literal notranslate"><span class="pre">Out::shard(path,</span> <span class="pre">shape)</span></code>; the pass in <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/project/shard.rs</span></code> does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.</p>
 <p>Use it when a file has many small units of one shape on a regular grid: frames, strips, small tiles.</p>
@@ -1073,7 +1074,7 @@ alone:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">routines.py</span></code>: its convention’s routines, each listed in its <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, which <code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code>
 and <code class="docutils literal notranslate"><span class="pre">refkv.build</span></code> export (a layout plugin’s tools: hierarchies, coding routines such as
 <code class="docutils literal notranslate"><span class="pre">tiff_codecs</span></code>); the routines several formats share are modules of <code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">virtualizarr.py</span></code>: its writer for the <code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code> layout, <code class="docutils literal notranslate"><span class="pre">write(parsed,</span> <span class="pre">token)</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">virtualizarr.py</span></code>: its writer for the <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code> layout, <code class="docutils literal notranslate"><span class="pre">write(parsed,</span> <span class="pre">token)</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">codecs.py</span></code>: a codec of its own (<a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hooks.py</span></code>: the functions by which it takes part in a step of shared code
 (<code class="docutils literal notranslate"><span class="pre">refkv._modules.format_hooks</span></code>), each named for the step, such as <code class="docutils literal notranslate"><span class="pre">store_profile</span></code> (a store’s
@@ -1229,7 +1230,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:</p>
 <ul class="simple">
 <li><p>a row in the table of root keys in
 <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>, and the keys in the rejection message
-<code class="docutils literal notranslate"><span class="pre">NOT_CHOSEN</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/run/store.rs</span></code>), which changes the reject tables’ entries of the
+<code class="docutils literal notranslate"><span class="pre">NOT_CHOSEN</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/mod.rs</span></code>), which changes the reject tables’ entries of the
 other store profiles;</p></li>
 <li><p>the usage text: <code class="docutils literal notranslate"><span class="pre">STORES</span></code> in <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/__main__.py</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">rust/refkv-cli/src/main.rs</span></code>;</p></li>
@@ -1600,14 +1601,14 @@ the source holds (<a class="reference internal" href="../../spec/stored-array.ht
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="../virtual-datasets.html">
+          <a class="prev-page" href="../zarr-to-tiff.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">Virtual datasets with xarray</div>
+                <div class="title">A Zarr array as a TIFF file</div>
                 
               </div>
             </a>

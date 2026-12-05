@@ -37,7 +37,10 @@ attribute's value is not described yet.
   name, a padding or character set the format reserves, or parts whose sizes disagree with the
   datatype's. The type is the datatype's declaration where h5py reads more into it: h5py's
   datetimes (an opaque type it tags `NUMPY:<M8…`) are `bytes`, its booleans wider than a byte an
-  `enum`, and its complex numbers (a compound of two floats named `r` and `i`) a `struct`.
+  `enum`, and its complex numbers (a compound of two floats named `r` and `i`) a `struct`. A
+  filter pipeline decodes to the datatype's elements as HDF5 lays them out, so a filter the list
+  has no name for, `source`, does too: this profile is one whose `source`
+  [stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type) gives a type.
 - **A chunked dataset** whose chunk index and filter pipeline the parser read has the grid of its
   chunk shape, `Each` on every axis, under `full`, and one chain: its filter pipeline's codecs
   ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)), in the pipeline's order. A filter the list has no name for, or whose

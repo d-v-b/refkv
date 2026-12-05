@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -541,11 +542,12 @@ python<span class="w"> </span>-m<span class="w"> </span>refkv.zarrify<span class
 <span class="s1">                                {"name": "x", "type": "space"}]}]}'</span>
 </pre></div>
 </div>
-<section id="supported-layouts">
-<h2>Supported layouts<a class="headerlink" href="#supported-layouts" title="Link to this heading">¶</a></h2>
-<p>Beside the examples, refkv supports one layout, which it keeps working from release to release:</p>
+<section id="an-experimental-layout">
+<h2>An experimental layout<a class="headerlink" href="#an-experimental-layout" title="Link to this heading">¶</a></h2>
+<p>Beside the examples, refkv has one experimental layout. It is not stable: its name, options and
+output can change in any release, with no deprecation period.</p>
 <ul class="simple">
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code></strong>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code></strong>
 (<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/python/src/refkv/layouts/virtualizarr">refkv.layouts.virtualizarr</a>, with each profile’s
 writer in its format’s package, <code class="docutils literal notranslate"><span class="pre">refkv.formats.&lt;m&gt;.virtualizarr</span></code>)
 presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file as
@@ -561,9 +563,9 @@ array its <code class="docutils literal notranslate"><span class="pre">_ARRAY_DI
 writes a NaN or infinite attribute as text (<code class="docutils literal notranslate"><span class="pre">&quot;NaN&quot;</span></code>) rather than the bare token zarr-python
 writes. Each profile’s module of the package lists where it keeps refkv’s presentation because
 VirtualiZarr’s is a defect, such as <code class="docutils literal notranslate"><span class="pre">phony_dim_&lt;axis&gt;</span></code> names that give one dimension two sizes
-(<code class="docutils literal notranslate"><span class="pre">virtualizarr/hdf5.py</span></code>).</p></li>
+(<code class="docutils literal notranslate"><span class="pre">refkv.formats.hdf5.virtualizarr</span></code>).</p></li>
 </ul>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>refkv.zarrify<span class="w"> </span>data.nc<span class="w"> </span>out.vzip<span class="w"> </span>--layout<span class="w"> </span>refkv.virtualizarr
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>refkv.zarrify<span class="w"> </span>data.nc<span class="w"> </span>out.vzip<span class="w"> </span>--layout<span class="w"> </span>refkv.experimental-virtualizarr
 </pre></div>
 </div>
 </section>
@@ -755,7 +757,7 @@ processes of different hash seeds and compare the outputs.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Writing a layout plugin</a><ul>
-<li><a class="reference internal" href="#supported-layouts">Supported layouts</a></li>
+<li><a class="reference internal" href="#an-experimental-layout">An experimental layout</a></li>
 <li><a class="reference internal" href="#a-plugin">A plugin</a></li>
 <li><a class="reference internal" href="#what-a-plugin-is-given">What a plugin is given</a></li>
 <li><a class="reference internal" href="#what-refkv-checks">What refkv checks</a></li>

@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -524,10 +525,8 @@ output’s hierarchy: refkv writes exactly the entries the plugin returns, once 
 every reference reads bytes of a source refkv opened, within it, and that the archive can hold
 the output. This document is not a convention: nothing it specifies is declared in an output, and
 an output a plugin wrote declares whatever the plugin wrote.</p>
-<p>Added 2026-11-06. The design and its reviews are in d-v-b/refkv#278 (design/proposals/profile-plugins.md).
-Changed 2026-11-20: a plugin is given the parsed inputs, not the built-in output (the <strong>base</strong> of
-this document’s first version), which it asks for where it wants it; and what refkv checks of a
-plugin’s output is the seal of <a class="reference internal" href="#sealing-the-output">§4</a>, for any number of inputs.</p>
+<p>Changes: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/changes/layout">changes/layout/</a>, one file per change.</p>
+<p>Added 2026-11-06. The design and its reviews are in d-v-b/refkv#278 (design/proposals/profile-plugins.md).</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.</p>
 <section id="plugins">

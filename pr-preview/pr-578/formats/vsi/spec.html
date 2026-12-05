@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -1488,8 +1489,9 @@ nor is an IFD image the layout cannot present
 <section id="the-pyramid">
 <span id="41-the-pyramid"></span><h3>4.1 The pyramid<a class="headerlink" href="#the-pyramid" title="Link to this heading">¶</a></h3>
 <p>A stack with a tile file is an image whose <strong>levels</strong> are the tile file’s:
-<code class="docutils literal notranslate"><span class="pre">L</span></code> levels, <code class="docutils literal notranslate"><span class="pre">L</span></code> being 1 past the greatest level coordinate among the tiles
-when <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> is set, else 1. Level 0 is <code class="docutils literal notranslate"><span class="pre">W</span> <span class="pre">×</span> <span class="pre">H</span></code> (<a class="reference internal" href="#stacks">§2.2</a>).
+<code class="docutils literal notranslate"><span class="pre">L</span></code> levels (at most 64, <a class="reference internal" href="#tiles-and-levels">§9.3</a>), <code class="docutils literal notranslate"><span class="pre">L</span></code> being 1 past the
+greatest level coordinate among the tiles when <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> is set, else 1.
+Level 0 is <code class="docutils literal notranslate"><span class="pre">W</span> <span class="pre">×</span> <span class="pre">H</span></code> (<a class="reference internal" href="#stacks">§2.2</a>).
 Level <code class="docutils literal notranslate"><span class="pre">l</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> is <code class="docutils literal notranslate"><span class="pre">w_l</span> <span class="pre">×</span> <span class="pre">h_l</span></code> from the level before, as Bio-Formats computes
 it: with <code class="docutils literal notranslate"><span class="pre">mx</span> <span class="pre">=</span> <span class="pre">tw</span> <span class="pre">×</span> <span class="pre">(1</span> <span class="pre">+</span> <span class="pre">max</span> <span class="pre">column</span> <span class="pre">coordinate</span> <span class="pre">at</span> <span class="pre">level</span> <span class="pre">l)</span></code> and <code class="docutils literal notranslate"><span class="pre">my</span></code> likewise
 for the rows, <code class="docutils literal notranslate"><span class="pre">w_l</span> <span class="pre">=</span> <span class="pre">floor(w_{l−1}</span> <span class="pre">/</span> <span class="pre">2)</span></code>, plus 1 when <code class="docutils literal notranslate"><span class="pre">w_{l−1}</span></code> is odd and
@@ -1572,7 +1574,7 @@ bytes (<a class="reference internal" href="#chunks">§9.4</a>, a <a class="refer
 <td><p>labels <code class="docutils literal notranslate"><span class="pre">R</span></code>, <code class="docutils literal notranslate"><span class="pre">G</span></code>, <code class="docutils literal notranslate"><span class="pre">B</span></code>, <code class="docutils literal notranslate"><span class="pre">A</span></code> with the colors <code class="docutils literal notranslate"><span class="pre">FF0000</span></code>, <code class="docutils literal notranslate"><span class="pre">00FF00</span></code>, <code class="docutils literal notranslate"><span class="pre">0000FF</span></code>, <code class="docutils literal notranslate"><span class="pre">FFFFFF</span></code>, or <code class="docutils literal notranslate"><span class="pre">B</span></code>, <code class="docutils literal notranslate"><span class="pre">G</span></code>, <code class="docutils literal notranslate"><span class="pre">R</span></code>, <code class="docutils literal notranslate"><span class="pre">A</span></code> with <code class="docutils literal notranslate"><span class="pre">0000FF</span></code>, <code class="docutils literal notranslate"><span class="pre">00FF00</span></code>, <code class="docutils literal notranslate"><span class="pre">FF0000</span></code>, <code class="docutils literal notranslate"><span class="pre">FFFFFF</span></code> for an uncompressed file whose <code class="docutils literal notranslate"><span class="pre">component_order</span></code> is 1 (its samples are stored blue first; the array keeps the stored order, and the labels say which is which)</p></td>
 </tr>
 <tr class="row-odd"><td><p>else</p></td>
-<td><p>one per channel <code class="docutils literal notranslate"><span class="pre">c</span></code> of the <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension</p></td>
+<td><p>one per channel <code class="docutils literal notranslate"><span class="pre">c</span></code> of the <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension (at most 1024, <a class="reference internal" href="#tiles-and-levels">§9.3</a>)</p></td>
 <td><p>the label is the channel’s name (<a class="reference internal" href="#stacks">§2.2</a>), or <code class="docutils literal notranslate"><span class="pre">C&lt;c&gt;</span></code> when the stack has no channel <code class="docutils literal notranslate"><span class="pre">c</span></code> or it has no name; the color the channel’s, or <code class="docutils literal notranslate"><span class="pre">FFFFFF</span></code></p></td>
 </tr>
 </tbody>
@@ -2584,7 +2586,9 @@ the per-plane values a dimension description holds are not applied (the
 <code class="docutils literal notranslate"><span class="pre">z</span></code> scale is the z step alone, <code class="docutils literal notranslate"><span class="pre">t</span></code> has none); the channel wavelengths are
 recorded, not expressed.</p></li>
 <li><p><strong>Dimensions the axes cannot hold.</strong> A <code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown
-dimension is accepted only when its size is 1 (<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
+dimension is accepted only when its size is 1, and samples per pixel only
+without several channels; refkv’s convention rejects the rest, which the
+parser reads (<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
 <li><p><strong>The IFD images it cannot present</strong> (<a class="reference internal" href="#ifd-images-that-are-not-presented">§4.4</a>): recorded with
 their reasons, their bytes in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s.</p></li>
 <li><p><strong>The thumbnails.</strong> Each stack’s coarse frame IFD (a small JPEG of the
@@ -2714,17 +2718,42 @@ says: the column, the row, the stack’s dimensions by coordinate, and the
 level last when <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> is set. Each dimension of the stack
 (<a class="reference internal" href="#stacks">the convention §2.2</a>) is checked: its size (the ETS header’s
 for its coordinate; 1 for a coordinate the records lack or the level’s) is
-at least 1, and its meaning is <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code>, or its size is 1 (a
-<code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown dimension of several values is rejected: the
-layout cannot place it). A stack with several samples per pixel and a <code class="docutils literal notranslate"><span class="pre">c</span></code>
-dimension of several channels is rejected.</p>
+at least 1, and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of more than 1024 channels is rejected.
+refkv’s convention, for an output of refkv’s, rejects a dimension whose
+meaning is not <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code> and whose size is more than 1 (a <code class="docutils literal notranslate"><span class="pre">lambda</span></code>,
+<code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown dimension of several values: the layout cannot place it),
+and a stack with several samples per pixel and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of several
+channels; the parser reads such a slide, whose IR and description it gives.</p>
 <p>Each tile is checked: its <code class="docutils literal notranslate"><span class="pre">size</span></code> is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,
-the row or the level, less than its dimension’s size; no earlier tile has
-the same coordinates; and an uncompressed tile has exactly
+the row or the level, less than its dimension’s size; its level is less than
+64; no earlier tile has the same coordinates; and an uncompressed tile has exactly
 <code class="docutils literal notranslate"><span class="pre">tw</span> <span class="pre">×</span> <span class="pre">th</span> <span class="pre">×</span> <span class="pre">channels</span> <span class="pre">×</span> <span class="pre">bytes</span></code> bytes. A compressed tile’s codestream is not
 read: the output does not depend on pixel data
 (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">§1.2</span></a>).</p>
+<p><strong>Limits.</strong> One 32-bit field, of a tile record or of the ETS header, declares
+any number of levels or channels, which the file need hold nothing more of, and
+each is an array or an entry of the documents. Exceeding one of these rejects the input:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>limit</p></th>
+<th class="head"><p>value</p></th>
+<th class="head"><p>bounds</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>levels of an image</p></td>
+<td><p>64</p></td>
+<td><p>its arrays, and its <code class="docutils literal notranslate"><span class="pre">multiscales</span></code> (a side of 2^31 pixels halves to 1 in 31 steps)</p></td>
+</tr>
+<tr class="row-odd"><td><p>channels of a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension</p></td>
+<td><p>1024</p></td>
+<td><p>the image’s <code class="docutils literal notranslate"><span class="pre">omero</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <p>The levels and their sizes are those of <a class="reference internal" href="#the-pyramid">the convention §4.1</a>;
 a tile outside its level is no chunk, and counted. A tile the directory
 lacks is no chunk: the array’s fill value stands for it.</p>

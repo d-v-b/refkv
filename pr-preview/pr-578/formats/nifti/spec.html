@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -1070,11 +1071,11 @@ offsets. Their types:</p>
 <td><p></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">C</span></code> are <code class="docutils literal notranslate"><span class="pre">dim[1]</span></code> to <code class="docutils literal notranslate"><span class="pre">dim[5]</span></code>, each 1 when its index is more than <code class="docutils literal notranslate"><span class="pre">n</span></code>;</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">C</span></code>, <code class="docutils literal notranslate"><span class="pre">P</span></code>, <code class="docutils literal notranslate"><span class="pre">Q</span></code> are <code class="docutils literal notranslate"><span class="pre">dim[1]</span></code> to <code class="docutils literal notranslate"><span class="pre">dim[7]</span></code>, each 1 when its index is more than <code class="docutils literal notranslate"><span class="pre">n</span></code>;</p></td>
 <td><p></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p>dimensions 6 and 7 have size 1. <code class="docutils literal notranslate"><span class="pre">v</span></code> is <code class="docutils literal notranslate"><span class="pre">vox_offset</span></code> as an integer.</p></td>
+<tr class="row-odd"><td><p>the layout holds <code class="docutils literal notranslate"><span class="pre">P</span></code> and <code class="docutils literal notranslate"><span class="pre">Q</span></code> only at 1 (<a class="reference internal" href="#header">§7.1</a>). <code class="docutils literal notranslate"><span class="pre">v</span></code> is <code class="docutils literal notranslate"><span class="pre">vox_offset</span></code> as an integer.</p></td>
 <td><p></p></td>
 <td><p></p></td>
 </tr>
@@ -1186,8 +1187,9 @@ offsets. Their types:</p>
 (red, green, blue and, for RGBA32, alpha) in consecutive bytes. COMPLEX64 and
 COMPLEX128 are the <strong>complex</strong> data types: a voxel is its real part, then its
 imaginary part, each a binary32 or a binary64 in the file’s byte order. The file’s
-voxel data is <code class="docutils literal notranslate"><span class="pre">X</span> <span class="pre">×</span> <span class="pre">Y</span> <span class="pre">×</span> <span class="pre">Z</span> <span class="pre">×</span> <span class="pre">T</span> <span class="pre">×</span> <span class="pre">C</span> <span class="pre">×</span> <span class="pre">b</span></code> bytes at offset <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code> varying
-fastest, then <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> and <code class="docutils literal notranslate"><span class="pre">k</span></code>, the index along dimension 5.</p>
+voxel data is <code class="docutils literal notranslate"><span class="pre">X</span> <span class="pre">×</span> <span class="pre">Y</span> <span class="pre">×</span> <span class="pre">Z</span> <span class="pre">×</span> <span class="pre">T</span> <span class="pre">×</span> <span class="pre">C</span> <span class="pre">×</span> <span class="pre">P</span> <span class="pre">×</span> <span class="pre">Q</span> <span class="pre">×</span> <span class="pre">b</span></code> bytes at offset <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code> varying
+fastest, then <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, the index along dimension 5, and the indices along
+dimensions 6 and 7.</p>
 </section>
 <section id="the-image">
 <span id="4-the-image"></span><h2>4. The image<a class="headerlink" href="#the-image" title="Link to this heading">¶</a></h2>
@@ -1667,23 +1669,25 @@ gives it.</p>
 <ul class="simple">
 <li><p><strong>Dimensions:</strong> <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">dim[0]</span></code> is from 1 to 7, and <code class="docutils literal notranslate"><span class="pre">dim[i]</span></code> is from 1 to
 2^53 − 1 for every <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">≤</span> <span class="pre">i</span> <span class="pre">≤</span> <span class="pre">n</span></code>. The values <code class="docutils literal notranslate"><span class="pre">dim[i]</span></code> for <code class="docutils literal notranslate"><span class="pre">i</span> <span class="pre">&gt;</span> <span class="pre">n</span></code> are not
-checked. If <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">≥</span> <span class="pre">6</span></code>, <code class="docutils literal notranslate"><span class="pre">dim[6]</span></code> MUST be 1, and if <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">7</span></code>, <code class="docutils literal notranslate"><span class="pre">dim[7]</span></code> MUST be
-1 (the layout has no axis for dimensions 6 and 7, so CIFTI-2 files, whose
-data runs along them, are rejected).</p></li>
+checked.</p></li>
 <li><p><strong>Data type:</strong> <code class="docutils literal notranslate"><span class="pre">datatype</span></code> is in the table of
 <a class="reference internal" href="#data-types">the convention §3</a>, and
 <code class="docutils literal notranslate"><span class="pre">bitpix</span></code> is 8 times its bytes per voxel <code class="docutils literal notranslate"><span class="pre">b</span></code>.</p></li>
-<li><p><strong>Color:</strong> a color data type has <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">≤</span> <span class="pre">4</span></code>.</p></li>
 <li><p><strong>Offset:</strong> <code class="docutils literal notranslate"><span class="pre">vox_offset</span></code> is an integer <code class="docutils literal notranslate"><span class="pre">v</span></code> with <code class="docutils literal notranslate"><span class="pre">L</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">≤</span> <span class="pre">v</span> <span class="pre">≤</span> <span class="pre">2^53</span> <span class="pre">−</span> <span class="pre">1</span></code>.
 For NIfTI-1, <code class="docutils literal notranslate"><span class="pre">vox_offset</span></code> is a binary32 number, which MUST be finite and
 have an integral value. (The voxel data never starts inside the header or
 its 4-byte extender. The NIfTI-1 standard’s advice that <code class="docutils literal notranslate"><span class="pre">vox_offset</span></code> be a
 multiple of 16 is not checked, and a <code class="docutils literal notranslate"><span class="pre">vox_offset</span></code> of 0, which some readers
 take to mean 352, is rejected.)</p></li>
-<li><p><strong>Data size:</strong> with <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">C</span></code> the sizes of the convention
-<a class="reference internal" href="#the-header">§2</a>, the size of the voxel data, <code class="docutils literal notranslate"><span class="pre">B</span> <span class="pre">=</span> <span class="pre">X</span> <span class="pre">×</span> <span class="pre">Y</span> <span class="pre">×</span> <span class="pre">Z</span> <span class="pre">×</span> <span class="pre">T</span> <span class="pre">×</span> <span class="pre">C</span> <span class="pre">×</span> <span class="pre">b</span></code> computed
-exactly, is at most 2^53 − 1, and <code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">+</span> <span class="pre">B</span></code> is at most the file’s size.</p></li>
+<li><p><strong>Data size:</strong> with <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">C</span></code>, <code class="docutils literal notranslate"><span class="pre">P</span></code>, <code class="docutils literal notranslate"><span class="pre">Q</span></code> the sizes of the convention
+<a class="reference internal" href="#the-header">§2</a>, the size of the voxel data, <code class="docutils literal notranslate"><span class="pre">B</span> <span class="pre">=</span> <span class="pre">X</span> <span class="pre">×</span> <span class="pre">Y</span> <span class="pre">×</span> <span class="pre">Z</span> <span class="pre">×</span> <span class="pre">T</span> <span class="pre">×</span> <span class="pre">C</span> <span class="pre">×</span> <span class="pre">P</span> <span class="pre">×</span> <span class="pre">Q</span> <span class="pre">×</span> <span class="pre">b</span></code>
+computed exactly, is at most 2^53 − 1, and <code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">+</span> <span class="pre">B</span></code> is at most the file’s size.</p></li>
 </ul>
+<p><strong>Rejected by the output.</strong> Two rejections are refkv’s convention’s, of the header the parser
+read, for an output of refkv’s: if <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">≥</span> <span class="pre">6</span></code>, <code class="docutils literal notranslate"><span class="pre">dim[6]</span></code> MUST be 1, and if <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">=</span> <span class="pre">7</span></code>, <code class="docutils literal notranslate"><span class="pre">dim[7]</span></code> MUST be
+1 (the layout has no axis for dimensions 6 and 7, so CIFTI-2 files, whose data runs along them,
+are rejected); and a color data type has <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">≤</span> <span class="pre">4</span></code>. An input that only these reject has
+an IR and a description.</p>
 <p>Every check applies whatever the other fields hold. No other field is
 checked: the values the layout uses (<a class="reference internal" href="#the-image">the convention §4</a>) only change the
 output as the convention says, and never reject the input. (A display

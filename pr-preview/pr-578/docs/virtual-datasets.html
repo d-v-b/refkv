@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Adding a file format" href="contributing/adding-a-format.html"><link rel="prev" title="A stack of TIFF files as one array" href="tiff-stack.html">
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="A Zarr array as a TIFF file" href="zarr-to-tiff.html"><link rel="prev" title="A stack of TIFF files as one array" href="tiff-stack.html">
         <link rel="canonical" href="https://d-v-b.github.io/refkv/docs/virtual-datasets.html">
 
     <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -525,7 +526,7 @@ from the file it came from: no data is copied.</p>
 </pre></div>
 </div>
 <p>The <code class="docutils literal notranslate"><span class="pre">virtualizarr</span></code> extra installs VirtualiZarr, which
-<code class="docutils literal notranslate"><span class="pre">refkv.ReferenceStore.from_virtualizarr</span></code> and <code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code> need, and with it xarray and
+<code class="docutils literal notranslate"><span class="pre">refkv.ReferenceStore.from_virtualizarr</span></code> and <code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code> need, and with it xarray and
 obspec_utils; the <code class="docutils literal notranslate"><span class="pre">zarr</span></code> extra, zarr-python, with which <code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code> opens
 a store for <code class="docutils literal notranslate"><span class="pre">xr.open_zarr</span></code>; and the <code class="docutils literal notranslate"><span class="pre">obstore</span></code> extra, obstore, whose <code class="docutils literal notranslate"><span class="pre">S3Store</span></code>
 reads the bucket. refkv itself imports neither xarray nor obstore. The rest are
@@ -647,8 +648,9 @@ float64 is cast to float32, which is exact
 </section>
 <section id="zarrifying-with-refkv-for-virtualizarr">
 <h2>Zarrifying with refkv, for VirtualiZarr<a class="headerlink" href="#zarrifying-with-refkv-for-virtualizarr" title="Link to this heading">¶</a></h2>
+<p>This is experimental: <code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code> and its layout can change in any release, with no deprecation period.</p>
 <p>VirtualiZarr builds a virtual dataset with a parser for the file’s format. refkv’s
-<code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr.RefkvParser</span></code> is one parser for every format refkv can zarrify
+<code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr.RefkvParser</span></code> is one parser for every format refkv can zarrify
 (<a class="reference internal" href="zarrify/README.html"><span class="std std-doc">the list</span></a>): it zarrifies the file, read through the registry
 VirtualiZarr gives it, and hands VirtualiZarr the result as a <code class="docutils literal notranslate"><span class="pre">ManifestStore</span></code>. The file is
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/docs/examples/refkv_parser.py">examples/refkv_parser.py</a>:</p>
@@ -668,7 +670,7 @@ VirtualiZarr gives it, and hands VirtualiZarr the result as a <code class="docut
 <span class="kn">from</span><span class="w"> </span><span class="nn">obspec_utils.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">ObjectStoreRegistry</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">obstore.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">LocalStore</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.virtualizarr</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefkvParser</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">refkv.experimental_virtualizarr</span><span class="w"> </span><span class="kn">import</span> <span class="n">RefkvParser</span>
 
 <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"temperature.nc"</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 <span class="n">expected</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">Dataset</span><span class="p">(</span>
@@ -692,7 +694,7 @@ VirtualiZarr gives it, and hands VirtualiZarr the result as a <code class="docut
 <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">virtual</span> <span class="pre">dataset's</span> <span class="pre">values</span> <span class="pre">equal</span> <span class="pre">the</span> <span class="pre">file's</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> takes <code class="docutils literal notranslate"><span class="pre">group=</span></code> and <code class="docutils literal notranslate"><span class="pre">skip_variables=</span></code>, as VirtualiZarr’s parsers do, <code class="docutils literal notranslate"><span class="pre">policy=</span></code>, the
 <code class="docutils literal notranslate"><span class="pre">refkv.Policy</span></code> refkv reads the file and its chunks under, and <code class="docutils literal notranslate"><span class="pre">layout=</span></code>, the
-<a class="reference internal" href="layout-plugins.html"><span class="std std-doc">layout plugin</span></a> to zarrify with. Its default is the <code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code>
+<a class="reference internal" href="layout-plugins.html"><span class="std std-doc">layout plugin</span></a> to zarrify with. Its default is the <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code>
 layout, which presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file
 as VirtualiZarr’s own parsers present it: the same array names, dimension names and attributes, without refkv’s
 declarations. A file of another format, which that layout does not read, or one the layout
@@ -702,7 +704,7 @@ read once: a layout and refkv’s own output are two projections of the one pars
 parser leaves out refkv’s <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which references the file’s bytes, not its data. Given an
 ENVI raster’s data file, as VirtualiZarr names it, the parser reads the <code class="docutils literal notranslate"><span class="pre">.hdr</span></code> header beside it,
 which is how refkv names the raster, found as <code class="docutils literal notranslate"><span class="pre">ENVIParser</span></code> finds it.</p>
-<p><code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr.manifest_store(store,</span> <span class="pre">registry)</span></code> is the conversion on its own: the
+<p><code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr.manifest_store(store,</span> <span class="pre">registry)</span></code> is the conversion on its own: the
 <code class="docutils literal notranslate"><span class="pre">ManifestStore</span></code> of any reference store, a <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> result or a saved archive <code class="docutils literal notranslate"><span class="pre">refkv.open</span></code>
 opened, with the same <code class="docutils literal notranslate"><span class="pre">group=</span></code> and <code class="docutils literal notranslate"><span class="pre">skip_variables=</span></code>. A manifest entry is one byte range, so a
 chunk that is one range of a file becomes an entry, and the rest is inlined into the manifest:
@@ -880,12 +882,12 @@ and <code class="docutils literal notranslate"><span class="pre">list</span></co
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="contributing/adding-a-format.html">
+          <a class="next-page" href="zarr-to-tiff.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">Adding a file format</div>
+                <div class="title">A Zarr array as a TIFF file</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>

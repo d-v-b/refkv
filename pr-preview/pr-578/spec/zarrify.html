@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -633,7 +634,7 @@ The table, rendered from the registry, lists them:</p>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="../formats/nrrd/spec.html#part-2-the-profile"><span class="std std-ref">NRRD</span></a></p></td>
 <td><p>file</p></td>
-<td><p>NRRD files (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>) and detached headers with one data file (<code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>), raw or gzip-encoded</p></td>
+<td><p>NRRD files (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>) and detached headers with one data file (<code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>), raw, gzip- or bzip2-encoded</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="../formats/ome-zarr/spec.html#part-2-the-profile"><span class="std std-ref">OME-Zarr</span></a></p></td>
 <td><p>store</p></td>
@@ -1960,9 +1961,10 @@ revisions of VIRTUALIZE.md, this document’s earlier name, which records its ch
 generated from the registry) adds a file, which <code class="docutils literal notranslate"><span class="pre">tools/changelog.py</span></code> checks. A
 <strong>profile revision</strong> is a profile’s document as of a change’s date: two zarrifiers conform to
 the same profile revision (<a class="reference internal" href="#output-and-equivalence">§1.1</a>) when they follow the document
-as of the same date. This document’s own changes, and those of
-<a class="reference internal" href="conventions.html"><span class="std std-doc">spec/conventions.md</span></a>, are recorded in the same form, in
-<code class="docutils literal notranslate"><span class="pre">spec/changes/zarrify/</span></code> and <code class="docutils literal notranslate"><span class="pre">spec/changes/conventions/</span></code>. <a class="reference internal" href="#introduction">§1</a> and <a class="reference internal" href="#the-zarr-layout">§2</a>
+as of the same date. This document’s own changes, and those of each other document directly in
+<code class="docutils literal notranslate"><span class="pre">spec/</span></code> that keeps a changelog, are recorded in the same form, each document’s in
+<code class="docutils literal notranslate"><span class="pre">spec/changes/&lt;name&gt;/</span></code> (the reference value type’s revisions are in
+<a class="reference internal" href="REVISIONS.html"><span class="std std-doc">REVISIONS.md</span></a>). <a class="reference internal" href="#introduction">§1</a> and <a class="reference internal" href="#the-zarr-layout">§2</a>
 apply to every profile, and to a store input’s in particular the store input rules of
 <a class="reference internal" href="#store-inputs">§1.4</a>–<a class="reference internal" href="#json-documents">§1.6</a>. The output has the convention’s layout
 for the input (<a class="reference internal" href="#the-zarr-layout">§2</a>); the profile says how the input is read, which inputs

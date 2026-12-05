@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -536,20 +537,21 @@ for a detached one the data file, another object of the store. For the raw encod
 is the array’s bytes, after the lines and bytes that <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> and <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> pass over, or,
 with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> of −1, those that end the file; bytes of the file after them are no part of
 the unit, as the NRRD definition says (pynrrd 1.1.3, which reads a file it is given by its path
-to its end, refuses one that has any). For the gzip encoding the element is the stream: from
-after the lines <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> passes over to the end of the file.</p></li>
-<li><p><strong>The chain</strong> is one: empty for the raw encoding; <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for the gzip encoding; and <code class="docutils literal notranslate"><span class="pre">skip</span></code>, then
-<code class="docutils literal notranslate"><span class="pre">gzip</span></code>, for the gzip encoding with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> above 0, which the NRRD definition counts within
-the inflated bytes. <code class="docutils literal notranslate"><span class="pre">skip</span></code>’s <code class="docutils literal notranslate"><span class="pre">length</span></code> is the descriptor of the <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> field, a range of the
-field’s line. (pynrrd 1.1.3 skips those inflated bytes too, but first seeks as many bytes into
-the file, so it reads no such file that follows the definition.)</p></li>
-<li><p><strong>The stream is not inflated</strong>, as the profile reads none of the data: the description is the
-same whatever the stream holds, and one that inflates to other than the skipped bytes and the
-array’s is not detected. The array’s bytes are the first the chain makes: the NRRD definition
-leaves what follows the data unread. (pynrrd 1.1.3 refuses a stream that inflates to more, and
-inflates the first member alone of a stream of several, which the <code class="docutils literal notranslate"><span class="pre">gunzip</span></code> program the NRRD
-definition names reads whole.)</p></li>
-<li><p><strong>No grid</strong> for no input: the profile rejects what it does not read (the text, hex and bzip2
+to its end, refuses one that has any). For the gzip and bzip2 encodings the element is the
+stream: from after the lines <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> passes over to the end of the file.</p></li>
+<li><p><strong>The chain</strong> is one: empty for the raw encoding; <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for the gzip encoding and <code class="docutils literal notranslate"><span class="pre">bzip2</span></code> for
+the bzip2 encoding; and <code class="docutils literal notranslate"><span class="pre">skip</span></code>, then <code class="docutils literal notranslate"><span class="pre">gzip</span></code> or <code class="docutils literal notranslate"><span class="pre">bzip2</span></code>, for either with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> above 0,
+which the NRRD definition counts within the decompressed bytes. <code class="docutils literal notranslate"><span class="pre">skip</span></code>’s <code class="docutils literal notranslate"><span class="pre">length</span></code> is the
+descriptor of the <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> field, a range of the field’s line. (pynrrd 1.1.3 skips those
+decompressed bytes too, but first seeks as many bytes into the file, so it reads no such file
+that follows the definition.)</p></li>
+<li><p><strong>The stream is not decompressed</strong>, as the profile reads none of the data: the description is
+the same whatever the stream holds, and one that decompresses to other than the skipped bytes
+and the array’s is not detected. The array’s bytes are the first the chain makes: the NRRD definition
+leaves what follows the data unread. (pynrrd 1.1.3 refuses a stream that decompresses to more,
+and decompresses the first gzip member or bzip2 stream alone of several, which the <code class="docutils literal notranslate"><span class="pre">gunzip</span></code> and
+<code class="docutils literal notranslate"><span class="pre">bunzip2</span></code> programs read whole.)</p></li>
+<li><p><strong>No grid</strong> for no input: the profile rejects what it does not read (the text and hex
 encodings, the type <code class="docutils literal notranslate"><span class="pre">block</span></code>, several data files), and builds no IR of it.</p></li>
 <li><p><strong>The grid</strong> is dense: NRRD has no fill value.</p></li>
 </ul>
