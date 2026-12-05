@@ -64,6 +64,8 @@ The Python package `refkv` stores a [VirtualiZarr](https://virtualizarr.readthed
 
 [python-api.md](python-api.md) lists every public name of the Python package, by module, each with a link to where it is documented.
 
+[manifest-audit.md](manifest-audit.md) audits inputs with DuckDB and polars, from no output at all: each input's manifest, one row per chunk with its place, its codecs and its bytes as ranges of the input's objects, and what a reader of every chunk fetches from each object ([examples/manifest_audit.py](examples/manifest_audit.py)).
+
 [build.md](build.md) builds an output from refkv's IR with `refkv.build`: an input read as `zarrify` reads it, values that name the bytes they read, and `seal`, which checks the output against the sources refkv opened.
 
-[layout-plugins.md](layout-plugins.md) writes the whole output yourself, in a Python package, from what refkv read: an OME-Zarr 0.6 image of a TIFF or an HDF5 file, a TIFF's every page, re-tiled HDF5 datasets, a Zarr v2 hierarchy for xarray; refkv ships these as examples ([refkv.layouts.examples](../python/src/refkv/layouts/examples/)). Its supported layout `refkv.virtualizarr` presents HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 and zipped Zarr v3 files as VirtualiZarr's parsers do.
+[layout-plugins.md](layout-plugins.md) writes the whole output yourself, in a Python package, from what refkv read: an OME-Zarr 0.6 image of a TIFF or an HDF5 file, a TIFF's every page, re-tiled HDF5 datasets, a Zarr v2 hierarchy for xarray; refkv ships these as examples ([refkv.layouts.examples](../python/src/refkv/layouts/examples/)). refkv also has one experimental layout, `refkv.experimental-virtualizarr`, which presents HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 and zipped Zarr v3 files as VirtualiZarr's parsers do.

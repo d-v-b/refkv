@@ -197,6 +197,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -1136,7 +1137,10 @@ reads its band files in ranges (their boxes, main headers and tile-part
 headers), with HTTP range requests, and a response that is not of the
 requested length is a failure (<a class="reference internal" href="../formats/safe/spec.html#objects-and-reading"><span class="std std-ref">safe.md §8.2</span></a>).
 The safetensors profile’s store form is another: it reads each shard’s header in ranges, in
-the same way (<a class="reference internal" href="../formats/safetensors/spec.html#reading-and-checks"><span class="std std-ref">safetensors.md §9.3</span></a>).</p>
+the same way (<a class="reference internal" href="../formats/safetensors/spec.html#reading-and-checks"><span class="std std-ref">safetensors.md §9.3</span></a>). So is
+the Zarr v3 profile, asked for its stored arrays in full (never by <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> alone): it reads the
+index of each shard of a sharded array in a range, for the array’s stored description, on which
+the output does not depend (<a class="reference internal" href="../formats/zarr3/spec.html#reading"><span class="std std-ref">zarr3.md §7.2</span></a>).</p>
 <p><strong>Object URLs.</strong> The <strong>base</strong> of the store is <code class="docutils literal notranslate"><span class="pre">U</span></code>, but for a Hub store
 (<a class="reference internal" href="#listing-a-store">§1.5</a>), whose base is the URL it gives its files at the
 pinned commit. The URL of the object with key <code class="docutils literal notranslate"><span class="pre">k</span></code> is the base followed by
@@ -1957,9 +1961,10 @@ revisions of VIRTUALIZE.md, this document’s earlier name, which records its ch
 generated from the registry) adds a file, which <code class="docutils literal notranslate"><span class="pre">tools/changelog.py</span></code> checks. A
 <strong>profile revision</strong> is a profile’s document as of a change’s date: two zarrifiers conform to
 the same profile revision (<a class="reference internal" href="#output-and-equivalence">§1.1</a>) when they follow the document
-as of the same date. This document’s own changes, and those of
-<a class="reference internal" href="conventions.html"><span class="std std-doc">spec/conventions.md</span></a>, are recorded in the same form, in
-<code class="docutils literal notranslate"><span class="pre">spec/changes/zarrify/</span></code> and <code class="docutils literal notranslate"><span class="pre">spec/changes/conventions/</span></code>. <a class="reference internal" href="#introduction">§1</a> and <a class="reference internal" href="#the-zarr-layout">§2</a>
+as of the same date. This document’s own changes, and those of each other document directly in
+<code class="docutils literal notranslate"><span class="pre">spec/</span></code> that keeps a changelog, are recorded in the same form, each document’s in
+<code class="docutils literal notranslate"><span class="pre">spec/changes/&lt;name&gt;/</span></code> (the reference value type’s revisions are in
+<a class="reference internal" href="REVISIONS.html"><span class="std std-doc">REVISIONS.md</span></a>). <a class="reference internal" href="#introduction">§1</a> and <a class="reference internal" href="#the-zarr-layout">§2</a>
 apply to every profile, and to a store input’s in particular the store input rules of
 <a class="reference internal" href="#store-inputs">§1.4</a>–<a class="reference internal" href="#json-documents">§1.6</a>. The output has the convention’s layout
 for the input (<a class="reference internal" href="#the-zarr-layout">§2</a>); the profile says how the input is read, which inputs

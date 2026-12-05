@@ -12,7 +12,12 @@ give them. Both are in the IR's terms (elements, members, places). `p.manifest()
 rows in the sources' terms ([spec/stored-array.md §4.3](../spec/stored-array.md#43-the-manifest)):
 one Arrow row per unit, with its array's path, coordinates, origin and shape, the codecs that decode
 it, and its bytes as ranges of objects by key. `p.object_source(key)` gives a key's index in
-`p.sources`. pyarrow (`pa.table`), polars (`pl.DataFrame`, not `pl.from_arrow`) and DuckDB read it.
+`p.sources`. `p.arrays()` ([§4.4](../spec/stored-array.md#44-the-arrays-table)) is its companion:
+one row per stored array, units or none, with its shape, axes, grid, fill value (the format's
+default, bytes, or a range of an object or of a stream it decodes), element size, stored type, and its object's key and name in the source's terms; it
+joins to the manifest on (`path`, `array_index`). pyarrow (`pa.table`), polars (`pl.DataFrame`, not
+`pl.from_arrow`) and DuckDB read both; [manifest-audit.md](manifest-audit.md) audits inputs with the
+manifest.
 
 ## Reading an input
 
@@ -150,7 +155,6 @@ bytes referenced where they lie.
 
 ```python
 from refkv.build import Written, read, seal, stored_array
-from refkv.formats.npy.routines import npy_array_type
 
 with read("weights.npz") as p:
     described = p.ir.stored_arrays().arrays
@@ -160,17 +164,20 @@ with read("weights.npz") as p:
         k = position[entry["stored"]]
         if "deflate" in entry or described[k].grid is None:
             continue                               # see below
-        t = npy_array_type(entry["header"])        # the header's declaration, as the profile reads it
-        array = stored_array(p, k, t["data_type"], endian=t["endian"],
-                             inner_shape=[t["trailing"]] if t["trailing"] else (),
-                             fill_value=t["fill_value"])
-        out |= array.entries(to=entry["path"])
+        out |= stored_array(p, k).entries(to=entry["path"])
     store = seal(out, [p])
 ```
 
-A description stops at the bytes of an element: the data type, its byte order and the fill value
-are what the source declares, which a profile's routine reads (`npy_array_type` for an NPY
-header), and the caller gives them. Nothing here asks for refkv's own output. A description may hold an
+Where a description gives the element's stored type, `stored_array` presents it as the Zarr data
+type refkv's convention does (`p.ir.presented_type(k)`), with its byte order, and takes the fill
+value from the description's grid: a number or truth value the source gives, else the type's
+zero, which is also what it takes where the source's fill is one the IR cannot express (the
+description's declarations hold it); a nonzero fill of another type, or a fill that is not one
+element's bytes, it refuses unless the caller passes `fill_value`. Where a description has no
+stored type, or one the convention presents no data type
+of, the caller gives the data type, its byte order and the fill value: what the source declares,
+which a profile's routine reads (`npy_array_type` for an NPY header, `stored_array(p, k,
+t["data_type"], endian=t["endian"], ...)`). Nothing here asks for refkv's own output. A description may hold an
 array whose path is `refkv_source`, where `source(p)` (below) puts the references to the input's
 bytes: a projection that adds those writes no array there, and `seal` does not check that. `p.description` is
 the profile's description of the input, where its parser returns one, and None where it does not

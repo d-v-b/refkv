@@ -197,6 +197,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -532,15 +533,16 @@ image’s <code class="docutils literal notranslate"><span class="pre">Z</span><
 column, which gives each tile’s scale, zero or blank value, has a second, the table’s rows (the
 <code class="docutils literal notranslate"><span class="pre">table</span></code> element), each tile’s values in its row, at the places the header’s <code class="docutils literal notranslate"><span class="pre">TFORMn</span></code> give the
 columns. A parameter given as a place of a card is the card’s 80 bytes, a range of the header’s
-element, and is the card’s value (FITS Standard 4.0 section 4.2), an integer or a string.</p></li>
+element, and is the card’s value (FITS Standard 4.0 section 4.2), an integer or a string; but
+a parameter of <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>, whose place is the value’s own bytes (below).</p></li>
 <li><p><strong>An image.</strong> <code class="docutils literal notranslate"><span class="pre">shape</span></code> is <code class="docutils literal notranslate"><span class="pre">NAXISn</span></code> to <code class="docutils literal notranslate"><span class="pre">NAXIS1</span></code>, the slowest first, and for two or more axes
 <code class="docutils literal notranslate"><span class="pre">axes</span></code> is their reverse, since the header lists <code class="docutils literal notranslate"><span class="pre">NAXIS1</span></code> first. <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is |<code class="docutils literal notranslate"><span class="pre">BITPIX</span></code>|. It
-is one unit in an empty chain: each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its length, or an empty <code class="docutils literal notranslate"><span class="pre">List</span></code> for an axis
+is one unit in one chain, empty or the value codec <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code> alone (below): each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its length, or an empty <code class="docutils literal notranslate"><span class="pre">List</span></code> for an axis
 of length 0, under <code class="docutils literal notranslate"><span class="pre">short</span></code>. Its row is the HDU’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, or, where the HDU’s data is
 longer than the image (an <code class="docutils literal notranslate"><span class="pre">IMAGE</span></code> extension whose <code class="docutils literal notranslate"><span class="pre">PCOUNT</span></code> is not 0, or whose <code class="docutils literal notranslate"><span class="pre">GCOUNT</span></code> is not
 1), the range of that element that holds the image, its first bytes, as astropy reads it; an
-image of no elements has no row. The elements are as stored, big-endian: <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> and <code class="docutils literal notranslate"><span class="pre">BZERO</span></code>
-are the profile’s.</p></li>
+image of no elements has no row. The elements are as stored, big-endian; <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> and <code class="docutils literal notranslate"><span class="pre">BZERO</span></code>
+are the chain’s value codec (below).</p></li>
 <li><p><strong>A table’s rows</strong> are an array of shape [<code class="docutils literal notranslate"><span class="pre">NAXIS2</span></code>], a row an element: <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is 8 ×
 <code class="docutils literal notranslate"><span class="pre">NAXIS1</span></code>. It is one unit, the <code class="docutils literal notranslate"><span class="pre">rows</span></code> element, in an empty chain, gridded as an image, with no
 row where the rows have no bytes. What a row’s bytes are (its columns’ fields, an ASCII
@@ -574,7 +576,8 @@ the parameters <code class="docutils literal notranslate"><span class="pre">BLOC
 (<a class="reference internal" href="spec.html#tile-compressed-images"><span class="std std-ref">fits.md §3.3</span></a>), each absent where the
 header has no such card; <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for <code class="docutils literal notranslate"><span class="pre">GZIP_1</span></code>; <code class="docutils literal notranslate"><span class="pre">shuffle</span></code>, then <code class="docutils literal notranslate"><span class="pre">gzip</span></code>, for <code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code>, the
 shuffle’s <code class="docutils literal notranslate"><span class="pre">element_size</span></code> a value, the bytes of an element (4 under quantization), for which
-the header has no card; and no codec for <code class="docutils literal notranslate"><span class="pre">NOCOMPRESS</span></code>.</p></li>
+the header has no card; and no codec for <code class="docutils literal notranslate"><span class="pre">NOCOMPRESS</span></code>. Each chain begins with the image’s
+value codec, where it has one (<code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>, below).</p></li>
 <li><p><strong>Quantization.</strong> A float image (<code class="docutils literal notranslate"><span class="pre">ZBITPIX</span></code> below 0) whose table has the columns <code class="docutils literal notranslate"><span class="pre">ZSCALE</span></code> and
 <code class="docutils literal notranslate"><span class="pre">ZZERO</span></code> is quantized (FITS Standard 4.0 section 10.2): its elements are the integers its
 tiles store, each 4 bytes, big-endian, two’s complement, which the codecs above code, and its
@@ -596,8 +599,9 @@ number it takes up the N after its own (after the last, the first) and goes on f
 floor(500 × N).</p></li>
 <li><p><strong>The second chain.</strong> A tile in <code class="docutils literal notranslate"><span class="pre">GZIP_COMPRESSED_DATA</span></code> is a gzip stream of its elements as
 an image stores them, never quantized. Where the table has that column, the image is not
-quantized and the first chain is not <code class="docutils literal notranslate"><span class="pre">gzip</span></code> alone, the description has a second chain,
-<code class="docutils literal notranslate"><span class="pre">gzip</span></code>, which those tiles’ rows name; where the first chain is <code class="docutils literal notranslate"><span class="pre">gzip</span></code> alone, they are in it.
+quantized and the first chain is not <code class="docutils literal notranslate"><span class="pre">gzip</span></code> alone (after its value codec), the description
+has a second chain, <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (after the same value codec), which those tiles’ rows name; where
+the first chain is that, they are in it.
 A quantized image has no second chain: such a tile holds its floats, not the integers of its
 other tiles (below).</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">source</span></code>.</strong> A <code class="docutils literal notranslate"><span class="pre">RICE_1</span></code> image whose <code class="docutils literal notranslate"><span class="pre">BYTEPIX</span></code> (4 where absent) is not the bytes of an
@@ -628,6 +632,27 @@ whose descriptors are then not where the parser read them.</p></li>
 it, since its bytes are in the elements of its tiles’ chunks.</p></li>
 </ul>
 </li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">scale_offset</span></code></strong> (<a class="reference internal" href="../../spec/stored-array.html#the-list"><span class="std std-ref">stored-array.md §3.2</span></a>). An
+image, and a tile-compressed image that is not quantized and whose first chain is not <code class="docutils literal notranslate"><span class="pre">source</span></code>,
+whose <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> or <code class="docutils literal notranslate"><span class="pre">BZERO</span></code> makes its values other than those it stores (FITS Standard 4.0
+section 4.4.2.5: <code class="docutils literal notranslate"><span class="pre">BZERO</span></code> + <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> × the stored value), has the value codec <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>
+first in each of its chains: its <code class="docutils literal notranslate"><span class="pre">slope</span></code> the place of <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code>’s value and its <code class="docutils literal notranslate"><span class="pre">intercept</span></code> of
+<code class="docutils literal notranslate"><span class="pre">BZERO</span></code>’s, each absent where the header has no such card. The place is the value’s own bytes in
+the card, from its first character to the space or <code class="docutils literal notranslate"><span class="pre">/</span></code> after its last. Its <code class="docutils literal notranslate"><span class="pre">output</span></code> is the
+integers of the other signedness where the cards’ numbers are, exactly, the standard’s
+convention for them (section 5.2.5), however the cards write them (<code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">1.0</span></code>, <code class="docutils literal notranslate"><span class="pre">3.2768E4</span></code>), as
+astropy reads them but for a card binary64 does not hold, whose number astropy rounds to it
+first and refkv reads exactly (<code class="docutils literal notranslate"><span class="pre">BSCALE</span> <span class="pre">=</span> <span class="pre">1.0000000000000000001</span></code>): with <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> absent or 1, a
+<code class="docutils literal notranslate"><span class="pre">BZERO</span></code> of 2^(n−1) on an image of 16, 32 or 64 bits, an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of those bits,
+big-endian; or of −128 on one of 8 bits, a signed 8-bit <code class="docutils literal notranslate"><span class="pre">int</span></code>. It is a big-endian <code class="docutils literal notranslate"><span class="pre">binary64</span></code>
+<code class="docutils literal notranslate"><span class="pre">float</span></code> otherwise. Where the numbers are exactly 1 and 0, or a card is no number or not a
+decimal the entry reads (a complex value, a string, a <code class="docutils literal notranslate"><span class="pre">HIERARCH</span></code> card, a number past
+<code class="docutils literal notranslate"><span class="pre">binary64</span></code>’s range), the chain has none, and the values are the profile’s to scale. A <code class="docutils literal notranslate"><span class="pre">BLANK</span></code>
+card is the profile’s: the value codec maps a blank pixel as any other. astropy computes the
+floats of an image of 8 or 16 bits, or of <code class="docutils literal notranslate"><span class="pre">binary32</span></code>, in <code class="docutils literal notranslate"><span class="pre">binary32</span></code>, <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code>, <code class="docutils literal notranslate"><span class="pre">BZERO</span></code> and each
+step rounded to it, so that its values may differ from the codec’s beyond their last bit (most
+where the sum cancels), and be infinite or NaN where a number or product passes <code class="docutils literal notranslate"><span class="pre">binary32</span></code>’s
+range and the codec’s is finite.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="../../spec/stored-array.html#the-stored-type"><span class="std std-ref">stored-array.md §2.6</span></a>) is
 given where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is and a reader can decode the elements, every number big-endian, as
 FITS stores them (FITS Standard 4.0, sections 5.2 and 5.3):</p>

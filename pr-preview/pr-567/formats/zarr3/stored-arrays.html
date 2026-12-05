@@ -197,6 +197,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/build.html">Building an output from the IR</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
@@ -560,8 +561,39 @@ but <code class="docutils literal notranslate"><span class="pre">bytes</span></c
 <code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.gzip</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.zstd</span></code>, <code class="docutils literal notranslate"><span class="pre">numcodecs.blosc</span></code>,
 <code class="docutils literal notranslate"><span class="pre">numcodecs.lzma</span></code> of <code class="docutils literal notranslate"><span class="pre">format</span></code> 1 or none, and <code class="docutils literal notranslate"><span class="pre">numcodecs.shuffle</span></code>), are those entries. Any other
 is <code class="docutils literal notranslate"><span class="pre">source</span></code>, with <code class="docutils literal notranslate"><span class="pre">format</span></code> <code class="docutils literal notranslate"><span class="pre">zarr3</span></code>, <code class="docutils literal notranslate"><span class="pre">id</span></code> the codec’s name, and <code class="docutils literal notranslate"><span class="pre">parameters</span></code> its configuration,
-where it has one: <code class="docutils literal notranslate"><span class="pre">crc32c</span></code>, <code class="docutils literal notranslate"><span class="pre">vlen-utf8</span></code>, and <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>, whose units are its shards. An
-array of no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> has a grid only where its chain begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p></li>
+where it has one: <code class="docutils literal notranslate"><span class="pre">crc32c</span></code>, <code class="docutils literal notranslate"><span class="pre">vlen-utf8</span></code>, and <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>, whose units are its shards
+where they are not its inner chunks (below). An array of no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> has a grid only where
+its chain begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>.</p></li>
+<li><p><strong>Inner chunks.</strong> Where the run is asked for its stored arrays in full
+(<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>, <strong>In full</strong>), an array whose one
+codec is <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> (no transpose before it, no codec after it), of a configuration read
+below, has as its units its inner chunks, where every shard’s index reads. Otherwise its units
+are its shards. Its grid’s axes are each <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the codec’s <code class="docutils literal notranslate"><span class="pre">chunk_shape</span></code>; its storage
+order is the one the inner codecs’ leading transposes give, as the document’s give it above; its
+chain is the inner codecs after those transposes, as above; and its fill value is as above. A
+unit is an inner chunk a shard holds within the array: listed, its row’s <code class="docutils literal notranslate"><span class="pre">ranges</span></code> that range of
+the shard’s object; zipped, its row’s <code class="docutils literal notranslate"><span class="pre">range</span></code> of the shard entry’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element.</p>
+<ul>
+<li><p><strong>The configurations read</strong>: every axis of the grid <code class="docutils literal notranslate"><span class="pre">Each</span></code> of a size its <code class="docutils literal notranslate"><span class="pre">chunk_shape</span></code>
+divides; <code class="docutils literal notranslate"><span class="pre">index_codecs</span></code> <code class="docutils literal notranslate"><span class="pre">bytes</span></code> with an <code class="docutils literal notranslate"><span class="pre">endian</span></code>, then perhaps <code class="docutils literal notranslate"><span class="pre">crc32c</span></code> (of no configuration
+or an empty one); <code class="docutils literal notranslate"><span class="pre">index_location</span></code> absent, <code class="docutils literal notranslate"><span class="pre">end</span></code> or <code class="docutils literal notranslate"><span class="pre">start</span></code>; an index of at most 2^24 bytes;
+and inner <code class="docutils literal notranslate"><span class="pre">codecs</span></code> a nonempty list of codecs each named, whose chain begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>
+where the array has no <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. zarr-python reads a transpose before <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>
+differently from how it writes one, so the units of such an array stay its shards.</p></li>
+<li><p><strong>A shard’s index</strong>, at its end or start, is an entry per inner chunk of the shard, in C order
+of the document’s axes, each the chunk’s offset and length in the shard, two unsigned
+integers of 8 bytes in the <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec’s order, both <code class="docutils literal notranslate"><span class="pre">2^64</span> <span class="pre">−</span> <span class="pre">1</span></code> for a chunk the shard does
+not hold; then, with <code class="docutils literal notranslate"><span class="pre">crc32c</span></code>, the CRC-32C of the entries, little-endian. It reads where the
+shard is at least as long, the checksum holds, and each entry is both <code class="docutils literal notranslate"><span class="pre">2^64</span> <span class="pre">−</span> <span class="pre">1</span></code> or a range
+within the shard’s bytes besides the index. A chunk of no bytes there is one the shard does not hold,
+as an empty object is a chunk the store does not; an entry of a chunk past the array’s end is
+not read.</p></li>
+<li><p><strong>The units stay the shards</strong> for an array with a shard whose index does not read, or,
+zipped, that the zip file compresses (which then has no grid, below), and for one whose
+shards’ indexes would take the store’s past 2^24 bytes together (about a million inner
+chunks), the arrays counted in path order.</p></li>
+</ul>
+</li>
 <li><p><strong>The fill value.</strong> The grid is sparse: a store may leave a chunk out. Its fill is <code class="docutils literal notranslate"><span class="pre">given</span></code>, a
 value, the bytes of the document’s <code class="docutils literal notranslate"><span class="pre">fill_value</span></code> for a core data type: a boolean; an integer in
 the type’s range; a float as a number (rounded to the type, never past its largest), <code class="docutils literal notranslate"><span class="pre">NaN</span></code>,

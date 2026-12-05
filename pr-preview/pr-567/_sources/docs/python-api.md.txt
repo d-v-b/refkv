@@ -5,7 +5,9 @@ where it is documented in depth. A name that is not here is private, whatever it
 may change in any release. So is a module this page has no section for: its `__all__`, if it has
 one, lists what refkv's own modules import from it. Each module here has an `__all__` that lists
 exactly the names its section lists: [python/tests/test_public_api.py](../python/tests/test_public_api.py)
-reads this page, checks both ways, and imports every name.
+reads this page, checks both ways, and imports every name. The names of
+`refkv.experimental_virtualizarr` are public but experimental: they can change in any release,
+with no deprecation period.
 
 A bullet that names a module followed by `.*` stands for every name of that module's `__all__`, and
 `<m>` in a module's name stands for the package of each format under `refkv.formats` that has
@@ -177,13 +179,13 @@ Reference stores read through zarr-python, with the `zarr` extra ([virtual-datas
 - `store`: a reference store as a read-only zarr store ([virtual-datasets.md](virtual-datasets.md#an-example-five-years-of-sea-surface-temperature)).
 - `ZarrStore`: the read-only `zarr.abc.store.Store` both give ([zarr/\_\_init\_\_.py](../python/src/refkv/zarr/__init__.py)).
 
-## `refkv.virtualizarr`
+## `refkv.experimental_virtualizarr`
 
-refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
+refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)). Experimental: its names, signatures and output can change in any release, with no deprecation period.
 
 - `RefkvParser`: a VirtualiZarr parser that zarrifies a file ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 - `manifest_store`: a reference store's hierarchy as a VirtualiZarr `ManifestStore` ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
-- `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.virtualizarr` ([layout-plugins.md](layout-plugins.md#supported-layouts)).
+- `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.experimental-virtualizarr` ([layout-plugins.md](layout-plugins.md#an-experimental-layout)).
 
 ## `refkv.convert`
 
@@ -265,6 +267,15 @@ URLs and local paths, as refkv names sources by them ([spec/refkv.md §5](../spe
 - `is_uri_reference`: whether a string is a URI reference ([spec/refkv.md §5](../spec/refkv.md#5-source-table)).
 - `is_url`: whether a location is a URL, not a local path ([uri.py](../python/src/refkv/uri.py)).
 
+## `refkv.formats.tiff.write`
+
+The start of a TIFF file, written: its header and IFDs, which a reference follows with strips and
+tiles from other files ([tiff-concat.md](tiff-concat.md#how-it-works)).
+
+- `head`: a classic TIFF's or BigTIFF's header and IFDs, each IFD followed by its values that do not fit in an entry ([write.py](../python/src/refkv/formats/tiff/write.py)).
+- `entry`: one IFD entry, its values packed in the file's byte order ([write.py](../python/src/refkv/formats/tiff/write.py)).
+- `Entry`: an IFD entry as `head` takes it: tag, field type, count and the values' bytes ([write.py](../python/src/refkv/formats/tiff/write.py)).
+
 ## Entry points
 
 The groups the distribution `refkv` declares entry points in ([python/pyproject.toml](../python/pyproject.toml)).
@@ -273,4 +284,4 @@ The groups the distribution `refkv` declares entry points in ([python/pyproject.
 - `console_scripts`: `refkv`, the command line, `refkv zarrify <input> <out.vzip>` ([zarrify/README.md](zarrify/README.md#two-ways-to-run-it)).
 - `zarr.codecs`: the codecs refkv's archives name that zarr-python and imagecodecs-zarr do not provide, which zarr loads by name ([zarrify/README.md](zarrify/README.md#formats)).
 - `zarr.data_type`: the data types refkv's archives name that zarr-python does not provide ([dtypes.py](../python/src/refkv/zarr/dtypes.py)).
-- `refkv.layouts`: the layouts a call may name: refkv's own `refkv.convention`, the supported `refkv.virtualizarr`, the examples, and any plugin's ([layout-plugins.md](layout-plugins.md#a-plugin)).
+- `refkv.layouts`: the layouts a call may name: refkv's own `refkv.convention`, the experimental `refkv.experimental-virtualizarr`, the examples, and any plugin's ([layout-plugins.md](layout-plugins.md#a-plugin)).
