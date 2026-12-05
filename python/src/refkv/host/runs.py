@@ -158,14 +158,15 @@ class FileParse:
 async def parse_async(location: str, url: str | None = None, policy: Policy | None = None,
                       transport: Transport | None = None, connections: int | None = None,
                       byte_cost: float | None = None, fmt: str | None = None,
-                      chunking: _core.Chunking | None = None) -> FileParse:
+                      chunking: _core.Chunking | None = None, described: bool = False) -> FileParse:
     """The source read through the read planner and parsed by the Rust parser of its format
     (`fmt`, else the one its first bytes give; a TIFF variant's file, rejected unless the TIFF
     parser finds that variant), with no output made of it: a `FileParse`. Raises
     `NamesSiblingsError` for a file that names siblings. `connections`: requests at a time to a
     remote source (default 8); `byte_cost`: seconds of wall time the planner charges a byte
     fetched (default 0.1 s per MB); `chunking`: how its projection cuts the source (default: the
-    convention's; `refkv._core.Chunking`)."""
+    convention's; `refkv._core.Chunking`); `described`: its stored arrays are described in full
+    (`refkv._core.Run.describe`)."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
         fmt = await sniffed(transport)
@@ -174,6 +175,8 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     named = fmt
     run = new_run("tiff" if fmt in TIFF_VARIANTS else fmt, transport, connections, byte_cost, chunking)
     run.defer_projection()
+    if described:
+        run.describe()
     await drive_async(run, transport, connections)
     fmt = run.format  # a TIFF the core found to be NDPI is "ndpi"
     if run.beside:
@@ -314,14 +317,15 @@ class StoreParse:
 
 
 async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence[str] | None = None,
-                            chunking: _core.Chunking | None = None) -> StoreParse:
+                            chunking: _core.Chunking | None = None, described: bool = False) -> StoreParse:
     """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
     `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
     which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
     its objects are read at most `store.workers` at a time. A rejection names `fmt`
     (`Rejected.format`), or the profile the run decided. `scope`, when given, is the input's
     scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
-    run's projection cuts the store's arrays (default: the convention's). The calls that
+    run's projection cuts the store's arrays (default: the convention's), and `described` whether its
+    stored arrays are described in full (`refkv._core.StoreRun.describe`). The calls that
     block (the core's, on a listing of millions of objects) run on a thread."""
 
     def start() -> _core.StoreRun:
@@ -334,6 +338,8 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
             if scope is not None:
                 run.scope(list(scope))
+            if described:
+                run.describe()
         except _core.Rejected as e:
             raise Rejected(str(e), format=fmt) from None
         return run

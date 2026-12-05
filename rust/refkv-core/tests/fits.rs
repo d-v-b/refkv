@@ -2,7 +2,9 @@
 
 mod common;
 
+use refkv_core::array::{Param, Place};
 use refkv_core::formats::fits::Fits;
+use serde_json::{json, Value as J};
 
 // FITS (formats/fits/spec.md §9.3
 // <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>): one per rejected
@@ -73,4 +75,86 @@ fn every_accepted_fixtures_hdus_name_their_descriptions() {
         arrays += named;
     }
     assert!(hdus >= 200 && arrays >= 200 && tiles >= 1000, "{hdus} HDUs, {arrays} arrays, {tiles} tiles");
+}
+
+/// A primary image of BITPIX `bitpix` and two pixels, with the cards `cards` (keyword, value)
+/// after its axes.
+fn image(bitpix: i64, cards: &[(&str, &str)]) -> Vec<u8> {
+    let mut header = String::new();
+    let mut card = |k: &str, v: &str| header.push_str(&format!("{:<80}", format!("{k:<8}= {v:>20}")));
+    card("SIMPLE", "T");
+    card("BITPIX", &bitpix.to_string());
+    card("NAXIS", "1");
+    card("NAXIS1", "2");
+    for (k, v) in cards {
+        card(k, v);
+    }
+    header.push_str(&format!("{:<80}", "END"));
+    let mut bytes = header.into_bytes();
+    bytes.resize(2880, b' ');
+    bytes.resize(2880 * 2, 0);
+    bytes
+}
+
+/// An image's `BSCALE` and `BZERO` are the value codec `scale_offset`, first in its chain
+/// (formats/fits/stored-arrays.md): the places of their values' own bytes, each absent with its
+/// card; to the integers of the other signedness where their numbers are, exactly, the standard's
+/// conventions for them, however the cards write them; to big-endian binary64 otherwise; and none
+/// where they are 1 and 0, absent, or not read.
+#[test]
+fn an_images_scale_is_its_value_codec() {
+    let uint = |bits: u64| json!({"kind": "int", "bits": bits, "signed": false, "order": "big"});
+    let float = json!({"kind": "float", "format": "binary64", "order": "big"});
+    // (BITPIX, cards, the output and the bytes of the slope's and the intercept's places, or no codec)
+    let cases: Vec<(i64, Vec<(&str, &str)>, Option<(J, Option<&str>, Option<&str>)>)> = vec![
+        (16, vec![], None),
+        (16, vec![("BSCALE", "1"), ("BZERO", "0")], None),
+        (16, vec![("BSCALE", "1.0"), ("BZERO", "0.0")], None),
+        (16, vec![("BZERO", "32768")], Some((uint(16), None, Some("32768")))),
+        (16, vec![("BSCALE", "1"), ("BZERO", "32768 / unsigned")], Some((uint(16), Some("1"), Some("32768")))),
+        (32, vec![("BZERO", "2147483648")], Some((uint(32), None, Some("2147483648")))),
+        (64, vec![("BZERO", "9223372036854775808")], Some((uint(64), None, Some("9223372036854775808")))),
+        (8, vec![("BZERO", "-128")], Some((json!({"kind": "int", "bits": 8, "signed": true, "order": null}), None, Some("-128")))),
+        (16, vec![("BSCALE", "1.0"), ("BZERO", "32768")], Some((uint(16), Some("1.0"), Some("32768")))),
+        (16, vec![("BZERO", "32768.")], Some((uint(16), None, Some("32768.")))),
+        (16, vec![("BZERO", "3.2768E4")], Some((uint(16), None, Some("3.2768E4")))),
+        (64, vec![("BSCALE", "1.0"), ("BZERO", "9223372036854775808.")], Some((uint(64), Some("1.0"), Some("9223372036854775808.")))),
+        (8, vec![("BZERO", "-1.28D2")], Some((json!({"kind": "int", "bits": 8, "signed": true, "order": null}), None, Some("-1.28D2")))),
+        (16, vec![("BSCALE", "1.0000000000000000001"), ("BZERO", "32768")], Some((float.clone(), Some("1.0000000000000000001"), Some("32768")))),
+        (16, vec![("BZERO", "32768.5")], Some((float.clone(), None, Some("32768.5")))),
+        (16, vec![("BZERO", "-32768")], Some((float.clone(), None, Some("-32768")))),
+        (8, vec![("BZERO", "128")], Some((float.clone(), None, Some("128")))),
+        (16, vec![("BSCALE", "0.5")], Some((float.clone(), Some("0.5"), None))),
+        (-32, vec![("BSCALE", "2.5E-1/ a scale"), ("BZERO", "1.5D2")], Some((float.clone(), Some("2.5E-1"), Some("1.5D2")))),
+        (16, vec![("BSCALE", "'2'"), ("BZERO", "3")], None),
+        (16, vec![("BSCALE", "(1, 2)")], None),
+        (16, vec![("BZERO", "T")], None),
+        (16, vec![("BZERO", "1E400")], None),
+        (16, vec![("BZERO", "10000000000000000000000000000000000000000")], Some((float.clone(), None, Some("10000000000000000000000000000000000000000")))),
+        (16, vec![("BZERO", "0E99999999999999999999")], None),
+    ];
+    for (bitpix, cards, want) in cases {
+        let at = format!("BITPIX {bitpix} {cards:?}");
+        let (ir, _) = refkv_core::parse_bytes::<Fits>(&image(bitpix, &cards)).unwrap_or_else(|e| panic!("{at}: {e}"));
+        let s = &ir.stored;
+        let a = &s.arrays[0];
+        let chain = &s.chains[a.chains[0] as usize];
+        let Some((output, slope, intercept)) = want else {
+            assert!(chain.is_empty(), "{at}: {chain:?}");
+            continue;
+        };
+        let [codec] = &chain[..] else { panic!("{at}: {chain:?}") };
+        assert_eq!(codec.name, "scale_offset", "{at}");
+        assert!(matches!(&codec.parameters["output"], Param::Value(v) if *v == output), "{at}: {:?}", codec.parameters);
+        let place = |name: &str| {
+            codec.parameters.get(name).map(|p| match p {
+                Param::Source(Place::Element { element, member: None, range: Some((o, n)) }) if *element == a.element => {
+                    std::str::from_utf8(&ir.value_bytes(*element).unwrap()[*o as usize..(o + n) as usize]).unwrap().to_string()
+                }
+                other => panic!("{at}: {other:?}"),
+            })
+        };
+        assert_eq!((place("slope").as_deref(), place("intercept").as_deref()), (slope, intercept), "{at}");
+        assert_eq!(codec.parameters.len(), 1 + usize::from(slope.is_some()) + usize::from(intercept.is_some()), "{at}");
+    }
 }

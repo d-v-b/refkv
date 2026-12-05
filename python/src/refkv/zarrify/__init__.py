@@ -325,8 +325,9 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
     resolver = Resolver(options.registry)
     # `layouts`, the built-in layout's option, is read by the parse, which checks it against the profile
     # before the run; a plugin's input is built from (`written` false), the built-in's written as it is
-    parse = await stage.parse_async(where, dataclasses.replace(options, registry=resolver), layouts=layouts,
-                                    written=planned is None)
+    # a plugin's input describes the stored arrays in full, which the built-in output does not need
+    staged = dataclasses.replace(options, registry=resolver, described=planned is not None)
+    parse = await stage.parse_async(where, staged, layouts=layouts, written=planned is None)
     if planned is not None:
         return await _laid_out(planned, parse, where, options, resolver)
     return await _built_in(parse, options.policy, resolver, _on_own_thread, convention)

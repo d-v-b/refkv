@@ -11,6 +11,12 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). A
 //! projection's checks are refkv's convention's (its plan's, by the profile's rules), and it
 //! reads nothing (the IR holds what it needs).
+//!
+//! Also the passes and routines of refkv's Zarr output that every projection shares: its shards
+//! (`shard`), its `refkv_source` node (`source`), the references and data types it writes (`refs`,
+//! `data_type`), the nodes of stored Zarr and HDF5 hierarchies, and the coding routines a layout
+//! plugin calls (`routines`). Like every projection, they use the parse side and `out`, and no run
+//! or host.
 
 use crate::error::Error;
 
@@ -20,6 +26,9 @@ pub mod data_type;
 pub mod geo;
 pub mod hdf5_nodes;
 pub mod refs;
+pub mod routines;
+pub mod shard;
+pub mod source;
 pub mod store;
 pub mod zarr2_nodes;
 pub mod zarr3_nodes;
@@ -81,7 +90,7 @@ fn with_ome_image(origin: Origin) -> crate::error::Res<&'static dyn AnyConventio
 /// caller declares it again for its own.
 pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
     let mut out = with_ome_image(origin)?.write(ir, description, "", copied, &Chunking::default())?;
-    crate::run::shard::apply_all(&mut out, !checksums)?;
+    crate::project::shard::apply_all(&mut out, !checksums)?;
     let mut nodes = Vec::new();
     for (key, bytes) in &out.entries {
         let Some(path) = key.strip_suffix("zarr.json").map(|p| p.trim_end_matches('/')) else { continue };

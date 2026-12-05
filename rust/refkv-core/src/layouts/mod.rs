@@ -16,9 +16,8 @@ use crate::error::{Error, Res};
 use crate::ir::Ir;
 use crate::out::{Chunking, Out, CONVENTION_KEY};
 use crate::parsed::{AnyDescription, Count};
+use crate::formats::{Format, StoreFormat};
 use crate::project::Copied;
-use crate::run::store::StoreFormat;
-use crate::run::Format;
 use serde_json::{json, Map, Value as J};
 
 /// refkv's convention of one format: its part of the layout [`Refkv`], which the format's projection
@@ -200,6 +199,10 @@ impl Layout for Refkv {
         input.origin.convention().write(input.ir, input.description, options.url, options.copied, &options.chunking)
     }
 }
+
+// `Format::convention` and `StoreFormat::convention`: each format's projection's convention, with the
+// checks that it reads its parser's description (build.rs)
+include!(concat!(env!("OUT_DIR"), "/conventions.rs"));
 
 // `BESIDE`: each layout of the registry (formats/<name>/profile.json, kind `layout`; build.rs)
 include!(concat!(env!("OUT_DIR"), "/layouts.rs"));

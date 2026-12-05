@@ -192,6 +192,11 @@
       "message": "stack 10002: coordinate 2 (phase) has 2 values, which the layout cannot place"
     },
     {
+      "test": "reject_channels",
+      "input": "vsi_reject_channels.vsi",
+      "message": "stack 10002 has 1025 channels, more than 1024"
+    },
+    {
       "test": "reject_samples_channels",
       "input": "vsi_reject_samples_channels.vsi",
       "message": "stack 10002: 3 samples per pixel and 2 channels"
@@ -205,6 +210,11 @@
       "test": "reject_tile_coordinate",
       "input": "vsi_reject_tile_coordinate.vsi",
       "message": "_vsi_reject_tile_coordinate_/stack10002/frame_t.ets: tile 6 has a coordinate outside the dimension sizes"
+    },
+    {
+      "test": "reject_tile_level",
+      "input": "vsi_reject_tile_level.vsi",
+      "message": "_vsi_reject_tile_level_/stack10002/frame_t.ets: tile 7 is of level 64, so its image has more than 64 levels"
     },
     {
       "test": "reject_tile_duplicate",

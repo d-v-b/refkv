@@ -21,7 +21,7 @@ use crate::rules::{self, Vars};
 use crate::expr::V;
 use crate::formats::zarr2::schema;
 use crate::infra::text::from_base64 as base64;
-use crate::zarr_stored::descr;
+use crate::formats::zarr_stored::descr;
 use crate::formats::zarr2::description::{Description, Document, Kind, Node, Read};
 use crate::project::zarr2::layer;
 use serde_json::{json, Map, Value as J};

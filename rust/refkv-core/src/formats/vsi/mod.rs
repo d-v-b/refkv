@@ -427,6 +427,7 @@ impl Vsi {
                     ("bytes", num(t.size as f64)),
                     ("size", num(file.size as f64)),
                     ("inside", flag(inside)),
+                    ("level", num(level_coord.map_or(0, |c| t.coords[c]) as f64)),
                     ("duplicate", flag(dup)),
                     ("raw", num(raw as f64)),
                 ]),
@@ -649,7 +650,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Vsi::new(ir, objects, keys)?))
 }

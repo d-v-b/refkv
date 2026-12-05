@@ -144,6 +144,15 @@ def test_the_empty_chain_has_no_codecs():
     assert zarr_codecs([]) == []
 
 
+def test_zarr_codecs_leave_out_the_value_codecs_a_chain_begins_with():
+    """The Zarr codecs of a chain that begins with a value codec are its other codecs': the chunks decode
+    to the elements the source stores."""
+    scale = Codec("scale_offset", {"intercept": ParamValue(32768),
+                                   "output": ParamValue({"kind": "int", "bits": 16, "signed": False, "order": "big"})})
+    assert zarr_codecs([scale]) == []
+    assert zarr_codecs([scale, Codec("gzip", {})]) == [{"name": "numcodecs.gzip", "configuration": {}}]
+
+
 def test_npy_array_type_refuses_a_descr_the_profile_does_not_present():
     with pytest.raises(NoCodec):
         npy_array_type("{'descr': '|O', 'fortran_order': False, 'shape': (2,), }")
@@ -994,7 +1003,6 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             built: dict[str, tuple[Array, bytes | None, StoredType | None]] = {}
             for k, a in enumerate(stored.arrays):
                 chain = stored.chains[a.chains[0]] if a.chains else ()
-                seen["sharded"] += any(c.parameters.get("id") == ParamValue("sharding_indexed") for c in chain)
                 seen["no grid"] += a.grid is None
                 seen["no item_bits"] += a.grid is not None and a.item_bits is None
                 if a.grid is None or a.item_bits is None:
@@ -1048,6 +1056,9 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
             assert got.shape == original.shape, at
             want = np.ascontiguousarray(values.astype(held)).tobytes()
             assert np.ascontiguousarray(got[...]).tobytes() == want, at
+            # a sharded array, its units its inner chunks
+            codecs: Any = original.metadata.to_dict().get("codecs", ())
+            seen["sharded"] += any(c["name"] == "sharding_indexed" for c in codecs)
             if given is not None:
                 assert np.asarray(original.metadata.fill_value).astype(held).tobytes() == given, at
             seen["fill"] += given is not None

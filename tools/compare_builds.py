@@ -89,7 +89,7 @@ def base_build(commit: str) -> Path:
         with tarfile.open(fileobj=io.BytesIO(files)) as tar:
             tar.extractall(top, filter="data")
         env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")}
-        subprocess.run(["uv", "sync", "-q", "--all-groups", "--locked"], cwd=top, env=env, check=True)
+        subprocess.run(["uv", "sync", "-q", "--locked"], cwd=top, env=env, check=True)
         done.touch()
     return top
 
