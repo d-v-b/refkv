@@ -80,9 +80,10 @@ fn checked(description: &Description) -> crate::error::Res<(crate::expr::Env, Ve
 }
 
 /// Refuses a file refkv's output cannot hold, whose parse the IR describes (formats/nd2/spec.md
-/// §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>): more than 1024
-/// components, two loops of one kind, more than 2^16 positions or 2^20 positions × components, or
-/// a scale or stage translation that is not finite, which OME-NGFF's axes and coordinate
+/// §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>): more than
+/// 1024 components, or two loops of one kind, which OME-NGFF's axes cannot hold; more than 2^16
+/// positions or 2^20 positions × components, whose images' documents and channels the output
+/// bounds; or a scale or stage translation that is not finite, which its coordinate
 /// transformations cannot hold.
 pub fn admit(description: &Description) -> crate::error::Res<()> {
     checked(description).map(drop)
@@ -195,5 +196,39 @@ mod tests {
         let none = Description { attributes, loops: Vec::new(), picture: None, chunks: Vec::new() };
         let p = plan(&none).unwrap();
         assert_eq!((p.calibrated, p.timed, p.stepped, p.labels), (false, false, false, vec!["C0".to_string(), "C1".into()]));
+    }
+
+    /// A calibrated image of one frame: calibration `cal`, aspect `aspect`, camera matrix entry
+    /// `ct22`, and a stage position `pos`.
+    fn calibrated(cal: f64, aspect: f64, ct22: f64, pos: Option<(f64, f64)>) -> Description {
+        let attributes = Attributes {
+            ui_width: 5, ui_height: 6, ui_width_bytes: 10, ui_comp: 1, ui_bpc_in_memory: 16, ui_bpc_significant: 16.0,
+            e_compression: 2, ui_tile_width: 0, ui_tile_height: 0,
+        };
+        let picture = Picture {
+            calibrated: true, calibration: Some(cal), aspect, ct11: 1.0, ct12: 0.0, ct21: 0.0, ct22,
+            x_pos: pos.map(|p| p.0), y_pos: pos.map(|p| p.1), planes: Planes { count: None, planes: None },
+        };
+        Description { attributes, loops: Vec::new(), picture: Some(picture), chunks: Vec::new() }
+    }
+
+    /// refkv's convention refuses a scale that is not finite (formats/nd2/spec.md §7.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>): `dCalibration ×
+    /// dAspect` past binary64.
+    #[test]
+    fn a_scale_that_is_not_finite_is_refused() {
+        assert!(admit(&calibrated(0.5, 2.0, 1.0, Some((3.0, 4.0)))).is_ok());
+        let m = admit(&calibrated(1e308, 10.0, 1.0, None)).unwrap_err().to_string();
+        assert_eq!(m, "a scale is not finite");
+        assert!(plan(&calibrated(1e308, 10.0, 1.0, None)).is_err());
+    }
+
+    /// refkv's convention refuses a stage translation that is not finite (formats/nd2/spec.md §7.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>): the camera
+    /// matrix's inverse of a stage position past binary64.
+    #[test]
+    fn a_stage_translation_that_is_not_finite_is_refused() {
+        let m = admit(&calibrated(1.0, 1.0, 10.0, Some((1e308, 0.0)))).unwrap_err().to_string();
+        assert_eq!(m, "a stage position is not finite");
     }
 }

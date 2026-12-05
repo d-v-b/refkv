@@ -860,7 +860,8 @@ within the message.
 A zarrifier MUST reject the input when a rule of [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes) fails for a structure that
 the convention's [§2](#2-the-source)–[§4](#4-output) read, and when the convention gives it no layout:
 wherever it says that the input is rejected, or that something MUST hold
-and it does not. It also rejects an input whose reads need more than 4096 rounds (each round
+and it does not, except the rejections by the output below, which refkv's convention makes. It
+also rejects an input whose reads need more than 4096 rounds (each round
 the reads that what was read so far calls for, all at once: `more than 4096 rounds of
 dependent reads`), and one past the references' budget
 ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). The walk of the source metadata

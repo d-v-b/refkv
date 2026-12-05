@@ -490,8 +490,8 @@ pub fn translations(env: &Env, loops: &[Loop]) -> (Option<Vec<(f64, f64)>>, bool
     (finite.then_some(out), finite)
 }
 
-/// Checks the schema's `convention_constraints` in order (formats/nd2/spec.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>), of `env` derived
+/// Checks the schema's `convention_constraints` in order (formats/nd2/spec.md §7.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>), of `env` derived
 /// from a description, with the convention's quantity `finite_translations` added: refkv's
 /// convention refuses what its output cannot hold.
 pub fn convention_check(env: &Env) -> Res<()> {

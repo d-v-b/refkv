@@ -1007,7 +1007,7 @@ start.
 The input is rejected when a check of [§1.2](../../spec/zarrify.md#12-input) (zip form) or [§1.4](../../spec/zarrify.md#14-store-inputs)–[§1.6](../../spec/zarrify.md#16-json-documents)
 (directory form), [§8.3](#83-band-files) or [§8.4](#84-the-zip-form) fails, and when the convention gives it no
 layout: wherever it says that the input is rejected, or that something MUST
-hold and it does not. In particular:
+hold and it does not, except the rejections by the output below. In particular:
 
 - a product in the format used before December 2016, which has no
   `MTD_MSIL1C.xml` or `MTD_MSIL2A.xml`, or image files in more than one
@@ -1078,7 +1078,7 @@ The SIZ segment of piece 1 is the band file's with these fields:
 | `YTOsiz` | `y0` |
 | `Csiz` and the component triples | unchanged |
 
-(`x0 + T` and `y0 + U` MUST be at most 2^32 − 1. `Rsiz` is 0 because a profile's
+(`x0 + T` and `y0 + U` MUST be at most 2^32 − 1, by an output, [§8.5](#85-rejection-and-limits). `Rsiz` is 0 because a profile's
 restrictions on the tile size may not hold for the new tiles. The file's own is kept in the
 segment `siz` of the source metadata.)
 
@@ -1086,7 +1086,7 @@ segment `siz` of the source metadata.)
 length is computed (first `2 + 14 × (a × b − 1)`, then with each `e_k`),
 and it MUST be at most 4096 bytes. The tails of all the chunks of a band
 file MUST be at most the band file's size `n` in all, which is checked
-before any chunk of it is made ([§8.5](#85-rejection-and-limits), by an output). (So an `e_k` above 2^32 − 15, whose `Psot`
+before any chunk of it is made. An output checks both ([§8.5](#85-rejection-and-limits)). (So an `e_k` above 2^32 − 15, whose `Psot`
 would not fit, is rejected, and the output's literals and data sources stay
 within the input's size.)
 

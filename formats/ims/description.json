@@ -122,7 +122,7 @@
           },
           "masked": {
             "$ref": "#/$defs/uint",
-            "description": "its allocated chunks whose filter mask is not 0"
+            "description": "the number of its allocated chunks whose filter mask is not 0"
           }
         },
         "required": [

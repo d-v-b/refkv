@@ -359,8 +359,8 @@ coordinates it is
 `x = u − uiWidth × sx_scale / 2` and `y = v − uiHeight × sy_scale / 2`,
 where `sx_scale` and `sy_scale` are the x and y scales, and 0 for the other
 axes. (Each expression is computed left to right, products before
-differences.) A scale, or a translation computed here, that is not finite rejects the input
-([§7.2](#72-rejection)). The position loop is the one in the flattened list ([§3](#3-metadata)):
+differences.) An output rejects the input where a scale, or a translation computed here, is not
+finite ([§7.2](#72-rejection)). The position loop is the one in the flattened list ([§3](#3-metadata)):
 when rule 3 replaces a loop, the replacing node's `Points` are used.
 
 **omero:** every image's `M` has
@@ -711,8 +711,8 @@ the file), not its data.
 The input is rejected when a rule of [§7.1](#71-chunks) or [§7.3](#73-frames) fails, and when the
 convention gives it no layout: wherever its [§2.2](#22-lite-variant) (for the chunks that its
 [§3](#3-metadata) reads), [§3](#3-metadata) or [§4](#4-the-image) says that the input is rejected, or that something
-MUST hold and it does not. The chunks that only the source metadata reads
-([the convention §5](#5-source-metadata)) never reject the input.
+MUST hold and it does not, except the rejections by the output below. The chunks that only the
+source metadata reads ([the convention §5](#5-source-metadata)) never reject the input.
 
 **Rejected by the output.** These rejections are refkv's convention's, of the description the
 parser returned ([§7.5](#75-the-description)), for an output of refkv's: `uiComp` more than 1024

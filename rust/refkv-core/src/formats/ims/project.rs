@@ -403,6 +403,31 @@ mod tests {
         }
     }
 
+    /// An image of one level and no datasets whose x extent runs from `lo` to `hi`.
+    fn extent(lo: f64, hi: f64) -> Description {
+        use crate::formats::ims::description::{Image, Info, Level};
+        let image = Image { ext_min: [Some(lo), None, None], ext_max: [Some(hi), None, None], unit: None, name: None };
+        Description {
+            levels: vec![Level { image_size: [1, 2, 2], chunk: [1, 2, 2], filters: Vec::new() }],
+            datatype: None,
+            times: 1,
+            channels: 1,
+            info: Info { image, channels: Vec::new(), time_points: None },
+            data: Vec::new(),
+            objects: 0,
+        }
+    }
+
+    /// refkv's convention refuses an extent that is infinite (formats/ims/spec.md §7.7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#77-rejection>): ExtMax − ExtMin
+    /// past binary64, of two finite numbers.
+    #[test]
+    fn an_infinite_extent_is_refused() {
+        assert!(admit(&extent(-3.0, 5.0)).is_ok());
+        let m = admit(&extent(-1e308, 1e308)).unwrap_err().to_string();
+        assert_eq!(m, "ExtMax0 - ExtMin0 is not finite");
+    }
+
     #[test]
     fn length_units() {
         assert_eq!(length_unit("\u{3bc}m"), Some("micrometer"));

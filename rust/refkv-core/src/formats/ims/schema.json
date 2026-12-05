@@ -1,7 +1,7 @@
 {
   "source_model": "ims",
   "version": 1,
-  "about": "The source model of an Imaris IMS file (HDF5; formats/ims/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#7-ims-profile>): the elements a parser emits, and the roles the Imaris layout's groups, attributes and datasets play, each with the constraints a file must meet to have the IMS convention's layout. The rules of the HDF5 subset (§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>–§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>: signatures, versions, sizes, addresses within the file, a chunked layout with a zero fill value, filter masks of 0, loops and duplicates) are the binary layer, checked by the HDF5 reader (`hdf5.rs`) where the profile reads each structure; a parser checks this schema while it parses, except the roles data_type, dataset, z_levels and extent, which refkv's convention checks of the parser's description, for an output of refkv's (rust/refkv-core/src/formats/ims/project.rs `admit`).",
+  "about": "The source model of an Imaris IMS file (HDF5; formats/ims/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#7-ims-profile>): the elements a parser emits, and the roles the Imaris layout's groups, attributes and datasets play, each with the constraints a file must meet to have the IMS convention's layout. The rules of the HDF5 subset (§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>–§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>: signatures, versions, sizes, addresses within the file, a chunked layout with a zero fill value, loops and duplicates) are the binary layer, checked by the HDF5 reader (`hdf5.rs`) where the profile reads each structure, which reads any filter mask (the role dataset refuses one that is not 0); a parser checks this schema while it parses, except the roles data_type, dataset, z_levels and extent, which refkv's convention checks of the parser's description, for an output of refkv's (rust/refkv-core/src/formats/ims/project.rs `admit`).",
   "limits": {
     "max_safe": 9007199254740991,
     "max_levels": 64,
@@ -108,7 +108,7 @@
     },
     "dataset": {
       "about": "a Data dataset of level r, as the datasets before it, which refkv's convention checks: one array per level holds every time point's and channel's (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)",
-      "given": {"level": "", "filters": "its filter identifiers", "pipeline": "they are a pipeline the profile presents", "same_type": "its data type is the first dataset's", "same_level": "its sizes, chunk shape and filters are its level's first dataset's", "masked": "its allocated chunks whose filter mask is not 0"},
+      "given": {"level": "", "filters": "its filter identifiers", "pipeline": "they are a pipeline the profile presents", "same_type": "its data type is the first dataset's", "same_level": "its sizes, chunk shape and filters are its level's first dataset's", "masked": "the number of its allocated chunks whose filter mask is not 0"},
       "constraints": [
         {"require": "pipeline", "message": "unsupported HDF5 filters {filters}"},
         {"require": "same_type", "message": "the datasets have different data types"},
