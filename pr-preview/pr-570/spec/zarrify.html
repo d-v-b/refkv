@@ -1960,9 +1960,10 @@ revisions of VIRTUALIZE.md, this document’s earlier name, which records its ch
 generated from the registry) adds a file, which <code class="docutils literal notranslate"><span class="pre">tools/changelog.py</span></code> checks. A
 <strong>profile revision</strong> is a profile’s document as of a change’s date: two zarrifiers conform to
 the same profile revision (<a class="reference internal" href="#output-and-equivalence">§1.1</a>) when they follow the document
-as of the same date. This document’s own changes, and those of
-<a class="reference internal" href="conventions.html"><span class="std std-doc">spec/conventions.md</span></a>, are recorded in the same form, in
-<code class="docutils literal notranslate"><span class="pre">spec/changes/zarrify/</span></code> and <code class="docutils literal notranslate"><span class="pre">spec/changes/conventions/</span></code>. <a class="reference internal" href="#introduction">§1</a> and <a class="reference internal" href="#the-zarr-layout">§2</a>
+as of the same date. This document’s own changes, and those of each other document directly in
+<code class="docutils literal notranslate"><span class="pre">spec/</span></code> that keeps a changelog, are recorded in the same form, each document’s in
+<code class="docutils literal notranslate"><span class="pre">spec/changes/&lt;name&gt;/</span></code> (the reference value type’s revisions are in
+<a class="reference internal" href="REVISIONS.html"><span class="std std-doc">REVISIONS.md</span></a>). <a class="reference internal" href="#introduction">§1</a> and <a class="reference internal" href="#the-zarr-layout">§2</a>
 apply to every profile, and to a store input’s in particular the store input rules of
 <a class="reference internal" href="#store-inputs">§1.4</a>–<a class="reference internal" href="#json-documents">§1.6</a>. The output has the convention’s layout
 for the input (<a class="reference internal" href="#the-zarr-layout">§2</a>); the profile says how the input is read, which inputs

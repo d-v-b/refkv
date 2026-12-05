@@ -517,26 +517,16 @@
 <p>A <strong>stored array</strong> is one structure that a source itself declares as an array, described as the
 source stores it, at the byte level: its shape, the size of its elements in bits and how they
 pack, how the source cuts it into units and whether it may leave a unit out, the codecs that
-decode a unit to the elements’ bytes, the fill value of a unit it leaves out, where the source
+decode a unit to the elements’ bytes and those that map the elements to the values the source
+declares, the fill value of a unit it leaves out, where the source
 declares what its elements are and, in the IR’s own types, what they are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>); projections and profiles read them, together
 with the source’s own declarations, and decide everything about the output, starting with its data
 type. This document is not a convention: nothing it specifies is written in an output.</p>
 <p>Version: 0 (draft) · Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/stored-array.json">stored-array.json</a></p>
+<p>Changes: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/changes/stored-array">changes/stored-array/</a>, one file per change.</p>
 <p>Added 2026-11-08. The design is design/proposals/ir-array-model.md (d-v-b/refkv#289); where the
-two differ, this document governs.
-Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).
-Changed 2026-12-03: a description gives what its elements are, in the IR’s own types
-(<a class="reference internal" href="#the-stored-type">§2.6</a>); an output’s data types stay its projection’s.
-Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
-zero or by spaces, and booleans over a signed byte (<a class="reference internal" href="#the-stored-type">§2.6</a>).
-Changed 2026-12-04: whether the integers a codec makes are signed is the source’s declaration,
-unless the codec’s entry gives their type; <code class="docutils literal notranslate"><span class="pre">jpeg</span></code>’s and <code class="docutils literal notranslate"><span class="pre">jpegls</span></code>’ entries no longer call their
-samples unsigned (<a class="reference internal" href="#the-stored-type">§2.6</a>, <a class="reference internal" href="#the-list">§3.2</a>).
-Changed 2026-12-04: the manifest resolves the chunk map into the sources’ terms
-(<a class="reference internal" href="#the-manifest">§4.3</a>).
-Changed 2026-12-04: a run may be asked for its stored arrays in full, and a parser may then read
-what only its descriptions need (<a class="reference internal" href="#in-the-ir">§6</a>, <strong>In full</strong>).</p>
+two differ, this document governs.</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.</p>
 <section id="stored-arrays">
@@ -606,16 +596,16 @@ geometry of a unit, a data type’s name among it.</p>
 <td><p>the codec parameters whose values differ from unit to unit, each a column of the chunk map (<a class="reference internal" href="#chains">§3.1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></p></td>
-<td><p>what the elements are as they come out of a chain, in the IR’s own types (<a class="reference internal" href="#the-stored-type">§2.6</a>); absent where the parser does not say, where the description fell back (<a class="reference internal" href="#in-the-ir">§6</a>), and always where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is absent</p></td>
+<td><p>what the elements are as decoding leaves them, before the value codecs a chain begins with (<a class="reference internal" href="#chains">§3.1</a>), in the IR’s own types (<a class="reference internal" href="#the-stored-type">§2.6</a>); absent where the parser does not say, where the description fell back (<a class="reference internal" href="#in-the-ir">§6</a>), and always where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is absent</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>A description stops at the elements as they come out of a chain. Its stored type, where it has
-one, says what they are: their primitive type, with its byte order and a structure’s members, and
+<p>A description stops at the elements as decoding leaves them, and at the value codecs its chains
+begin with (<a class="reference internal" href="#chains">§3.1</a>). Its stored type, where it has one, says what the elements are: their primitive type, with its byte order and a structure’s members, and
 the logical type the source declares over it (<a class="reference internal" href="#the-stored-type">§2.6</a>). How they are presented
 (the output’s data type, a string’s or a reference’s form) and what the values mean beyond their
-type (a scale, a blank, dimension names) are the profile’s: it reads them from the declarations,
+type (a scale no value codec gives, a blank, dimension names) are the profile’s: it reads them from the declarations,
 or, where a codec makes the elements, from the codec’s entry (<a class="reference internal" href="#the-list">§3.2</a>); and so is
 the type itself, where the description has none.</p>
 <section id="keys">
@@ -732,7 +722,9 @@ source stores it where the chain is empty or its codecs make no elements, and as
 makes them leaves them otherwise, in the byte order that codec’s entry gives
 (<a class="reference internal" href="#the-list">§3.2</a>). Whether the integers a codec makes are signed is the source’s
 declaration, unless the codec’s entry gives their type (as <code class="docutils literal notranslate"><span class="pre">lerc</span></code>’s does): the codec gives their
-bits, which are a signed integer’s where the source says so. It is
+bits, which are a signed integer’s where the source says so. A value codec
+(<a class="reference internal" href="#chains">§3.1</a>) does not change it: the stored type is that of the elements the value codec
+takes, and its <code class="docutils literal notranslate"><span class="pre">output</span></code> gives the type of the values it makes. It is
 the IR’s own model, which names no output’s data types: a <strong>primitive</strong> type, how an element’s
 bytes lie, and, over it, where the source says more, a <strong>logical</strong> type, what those bytes mean,
 as Arrow lays a logical type over a physical one. A projection maps it to its output’s data type.</p>
@@ -827,14 +819,22 @@ double). The format’s paragraph of <a class="reference internal" href="#the-fo
 <span id="31-chains"></span><h3>3.1 Chains<a class="headerlink" href="#chains" title="Link to this heading">¶</a></h3>
 <p>A chain lists every step the source encodes a unit with, in encoding order. Decoding runs it from
 last to first, on the unit’s bytes as its element or ranges give them (<a class="reference internal" href="#the-chunk-map">§4</a>),
-and ends with the elements’ bytes:</p>
+and its codecs but its value codecs (below) end with the elements’ bytes:</p>
 <ul class="simple">
 <li><p><strong>as the source stores them</strong>, in its byte order, packed as <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> and <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> say, with
 bits most significant first within a byte; or</p></li>
 <li><p><strong>as a codec makes them</strong>: a codec that makes the elements rather than restoring them (JPEG’s
 decoding, GRIB’s unpacking) states in its entry the bytes it makes.</p></li>
 </ul>
-<p>Every codec takes bytes to bytes. An array stored as is has one empty chain.</p>
+<p>Every codec takes bytes to bytes, but a value codec. An array stored as is has one empty chain.</p>
+<p><strong>Value codecs.</strong> A value codec (<code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>, the one of the list) maps each element the codecs
+after it leave, a number of the description’s stored type, to the value the source declares, of
+the type its <code class="docutils literal notranslate"><span class="pre">output</span></code> parameter gives. It comes first in a chain, before the codecs that take
+bytes, so that decoding runs it last, on the elements; a chain has at most one; and every chain of an array begins with value
+codecs of the same outputs, so that a unit’s values have one type whichever chain encodes it. A
+description whose chains begin with one has a stored type, an <code class="docutils literal notranslate"><span class="pre">int</span></code> or a <code class="docutils literal notranslate"><span class="pre">float</span></code>. A parser gives
+one only where the source declares a transform other than the identity (a FITS image of no
+<code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> and <code class="docutils literal notranslate"><span class="pre">BZERO</span></code>, or of 1 and 0, has none).</p>
 <p>The IR holds one table of distinct chains, and a description names its chains by their positions
 in it, each once. A unit’s chain is the description’s first, <code class="docutils literal notranslate"><span class="pre">chains[0]</span></code>, unless its row gives
 another position in the description’s <code class="docutils literal notranslate"><span class="pre">chains</span></code> (<a class="reference internal" href="#the-chunk-map">§4</a>); every chain of an array
@@ -967,224 +967,231 @@ which tools/tables.py writes into the table; the other cells are its prose.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code>: a value, from 1 to 7, the array’s <code class="docutils literal notranslate"><span class="pre">item_bits</span></code></p></td>
 <td><p>the elements packed most significant bit first, as <a class="reference internal" href="#chains">§3.1</a> packs them</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_fletcher32</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scale_offset</span></code></p></td>
+<td><p>the elements decoding leaves, numbers of the description’s stored type, an <code class="docutils literal notranslate"><span class="pre">int</span></code> or a <code class="docutils literal notranslate"><span class="pre">float</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">slope</span></code>, <code class="docutils literal notranslate"><span class="pre">intercept</span></code>, <code class="docutils literal notranslate"><span class="pre">output</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">slope</span></code>: <code class="docutils literal notranslate"><span class="pre">Float64</span></code>, <code class="docutils literal notranslate"><span class="pre">intercept</span></code>: <code class="docutils literal notranslate"><span class="pre">Float64</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">slope</span></code> and <code class="docutils literal notranslate"><span class="pre">intercept</span></code>: each a value, a finite number; a place of a decimal in ASCII, the place’s bytes all of it: an optional sign, then digits with a point among or after them, or a point and digits, then an optional exponent (<code class="docutils literal notranslate"><span class="pre">E</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span></code>, <code class="docutils literal notranslate"><span class="pre">D</span></code> or <code class="docutils literal notranslate"><span class="pre">d</span></code>, an optional sign and digits); or, where <code class="docutils literal notranslate"><span class="pre">output</span></code> is a <code class="docutils literal notranslate"><span class="pre">float</span></code>, a column; absent, 1 and 0. <code class="docutils literal notranslate"><span class="pre">output</span></code>: a value, a stored type (<a class="reference internal" href="#the-stored-type">§2.6</a>) of kind <code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code></p></td>
+<td><p>each element x as a number of <code class="docutils literal notranslate"><span class="pre">output</span></code>: of a <code class="docutils literal notranslate"><span class="pre">float</span></code>, <code class="docutils literal notranslate"><span class="pre">slope</span></code> × x + <code class="docutils literal notranslate"><span class="pre">intercept</span></code>, with x, <code class="docutils literal notranslate"><span class="pre">slope</span></code> and <code class="docutils literal notranslate"><span class="pre">intercept</span></code> as binary64 (each rounded to the nearest), the product and the sum each rounded to binary64, then the sum rounded to <code class="docutils literal notranslate"><span class="pre">output</span></code>’s format; of an <code class="docutils literal notranslate"><span class="pre">int</span></code>, where <code class="docutils literal notranslate"><span class="pre">slope</span></code> is 1, <code class="docutils literal notranslate"><span class="pre">intercept</span></code> an integer and the stored type an <code class="docutils literal notranslate"><span class="pre">int</span></code>, both of at most 64 bits, x + <code class="docutils literal notranslate"><span class="pre">intercept</span></code> exactly, which <code class="docutils literal notranslate"><span class="pre">output</span></code> holds for every x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_fletcher32</span></code></p></td>
 <td><p>bytes, then their Fletcher-32 checksum as HDF5 computes it (4 bytes)</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the bytes before the checksum</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_lz4</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_lz4</span></code></p></td>
 <td><p>the layout of HDF5’s LZ4 filter (32004): the decoded length (8 bytes, big-endian), a block size (4 bytes, big-endian), then each block as its stored length (4 bytes, big-endian) and an <a class="reference external" href="https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md">LZ4 block</a>, or the block’s bytes as they are where the stored length is the block’s own</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the blocks’ bytes, joined</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_szip</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_szip</span></code></p></td>
 <td><p>what HDF5’s SZIP filter (4) writes</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">options</span></code>, <code class="docutils literal notranslate"><span class="pre">pixels_per_block</span></code>, <code class="docutils literal notranslate"><span class="pre">bits_per_pixel</span></code>, <code class="docutils literal notranslate"><span class="pre">pixels_per_scanline</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">options</span></code>, <code class="docutils literal notranslate"><span class="pre">pixels_per_block</span></code>, <code class="docutils literal notranslate"><span class="pre">bits_per_pixel</span></code>, <code class="docutils literal notranslate"><span class="pre">pixels_per_scanline</span></code>: each a place of one value</p></td>
 <td><p>what the filter decodes it to</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_nbit</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_nbit</span></code></p></td>
 <td><p>what HDF5’s N-bit filter (5) writes</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">parameters</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">parameters</span></code>: a place of every value the filter has, which give the datatype it packs</p></td>
 <td><p>what the filter decodes it to</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_scaleoffset</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_scaleoffset</span></code></p></td>
 <td><p>what HDF5’s scale-offset filter (6) writes</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">parameters</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">parameters</span></code>: a place of every value the filter has</p></td>
 <td><p>what the filter decodes it to</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h5_bitshuffle</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h5_bitshuffle</span></code></p></td>
 <td><p>what HDF5’s bitshuffle filter (32008) writes (<a class="reference internal" href="../formats/hdf5/spec.html#the-codec-refkv-h5-bitshuffle"><span class="std std-ref">zarrify/hdf5.md §3.4</span></a>)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">element_size</span></code>, <code class="docutils literal notranslate"><span class="pre">block_size</span></code>, <code class="docutils literal notranslate"><span class="pre">compression</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">element_size</span></code>, and, where the filter gives them, <code class="docutils literal notranslate"><span class="pre">block_size</span></code> (0: the filter’s default) and <code class="docutils literal notranslate"><span class="pre">compression</span></code> (0: the blocks bare; 2: framed with LZ4): each a place of one value</p></td>
 <td><p>the elements’ bytes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">czi_zstd1</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">czi_zstd1</span></code></p></td>
 <td><p>the data of a CZI subblock of Compression 6, Zstd1 (<a class="reference internal" href="../formats/czi/spec.html#pixel-types-and-codecs"><span class="std std-ref">zarrify/czi.md §3.1</span></a>): a header, which is the byte <code class="docutils literal notranslate"><span class="pre">01</span></code>, or the bytes <code class="docutils literal notranslate"><span class="pre">03</span> <span class="pre">01</span></code> and a byte of flags; then a Zstandard frame (<a class="reference external" href="https://www.rfc-editor.org/rfc/rfc8878">RFC 8878</a>)</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the frame’s content; or, where the header has flags and their bit 0 is set (hi-lo packing), that content with its two halves put together: it holds the low bytes of its 16-bit values, then their high bytes, and decoding makes the values’ bytes, the low byte of each first</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">xz</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">xz</span></code></p></td>
 <td><p>an .xz stream</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the bytes it decompresses to</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tiff_lzw</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tiff_lzw</span></code></p></td>
 <td><p>one TIFF LZW stream (TIFF 6.0 §13: codes packed most significant bit first, with the early change every TIFF writer uses now); or, where its first byte is 0 and its second odd, one of the older form libtiff calls old-style and tells by those bytes (codes packed least significant bit first, the code’s width growing one code later)</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the stream’s bytes, up to the unit’s: decoding stops there, and reads no code after (<a class="reference internal" href="../formats/tiff/spec.html#data-types-and-codecs"><span class="std std-ref">zarrify/tiff.md §4.3</span></a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">packbits</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">packbits</span></code></p></td>
 <td><p>PackBits runs (TIFF 6.0 §9)</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the runs’ bytes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tiff_predictor</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tiff_predictor</span></code></p></td>
 <td><p>a unit’s rows, each differenced along its columns as TIFF’s Predictor says: 2, each sample less the same sample of the pixel before it, as unsigned integers of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits in the byte order <code class="docutils literal notranslate"><span class="pre">byte_order</span></code> gives, modulo 2^<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> (TIFF 6.0 §14); 3, the row’s samples’ most significant bytes, then their next and so on to their least, each byte less an earlier byte of that row of bytes, modulo 256 (Adobe’s <a class="reference external" href="http://chriscox.org/TIFFTN3d1.pdf">TIFF Technical Note 3</a>); that byte is as many places before it as a pixel has samples. A pixel’s samples are the unit’s last axis where <code class="docutils literal notranslate"><span class="pre">planar_configuration</span></code> is absent or 1 and the unit has three axes, else one</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">predictor</span></code>, <code class="docutils literal notranslate"><span class="pre">planar_configuration</span></code>, <code class="docutils literal notranslate"><span class="pre">byte_order</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">predictor</span></code>, and <code class="docutils literal notranslate"><span class="pre">planar_configuration</span></code> where the image has more than one sample and the field: each a place of a field’s one value; <code class="docutils literal notranslate"><span class="pre">byte_order</span></code>: a place of the file’s byte order mark</p></td>
 <td><p>the rows’ elements, summed back, in the file’s byte order</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ccitt_t6</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ccitt_t6</span></code></p></td>
 <td><p>one ITU-T T.6 (Group 4) stream of the unit’s rows</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>elements of 1 bit, 1 for a coded black run and 0 for a white one, most significant bit first, each row padded to a whole byte</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpegls</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpegls</span></code></p></td>
 <td><p>one JPEG-LS stream (ISO/IEC 14495-1), whichever its interleave mode</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the frame’s samples, each an integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, its stream’s precision and zeros above it, little-endian, a pixel’s components together in the frame’s order</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dicom_rle</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dicom_rle</span></code></p></td>
 <td><p>one frame of DICOM’s RLE (PS3.5 <a class="reference external" href="https://dicom.nema.org/medical/dicom/current/output/chtml/part05/chapter_G.html">Annex G</a>): a header of 16 unsigned 32-bit integers, little-endian, the number of segments and each one’s offset in the frame, then the segments, each the PackBits runs of one byte of every sample of one plane, a sample’s most significant byte first</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the frame’s samples, of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s samples a plane each, one after another: the unit’s first axis where it has three. The bytes a segment’s runs give past its plane’s are dropped</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg</span></code></p></td>
 <td><p>one JPEG stream (ISO/IEC 10918-1) of the sequential DCT-based, progressive DCT-based or lossless process, whose sample precision is at most <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, which is 8 or 16; with <code class="docutils literal notranslate"><span class="pre">tables</span></code>, an abbreviated stream whose tables <code class="docutils literal notranslate"><span class="pre">tables</span></code> holds</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tables</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tables</span></code>: a place of an abbreviated stream of tables alone (TIFF’s JPEGTables)</p></td>
 <td><p>the frame’s samples, each an integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, its stream’s precision and zeros above it, little-endian, a pixel’s components together in the frame’s order, every component at the frame’s size. Converting their color space is the profile’s, which reads how the source declares it</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg_restart_interval</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg_restart_interval</span></code></p></td>
 <td><p>the entropy-coded data of one restart interval of a baseline JPEG stream’s scan (ISO/IEC 10918-1), without the restart marker or EOI after it</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">header</span></code>: a place of the stream’s header</p></td>
 <td><p>the samples of the interval’s MCUs, one byte each, a pixel’s components together in the frame’s order, every component at the unit’s size: the frame header gives the whole stream’s size, and a unit’s is its grid’s. Converting their color space is the profile’s, as for <code class="docutils literal notranslate"><span class="pre">jpeg</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg2k</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg2k</span></code></p></td>
 <td><p>one JPEG 2000 codestream (ISO/IEC 15444-1), bare or in a JP2 file</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the image’s samples, of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s components together in the codestream’s order</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpegxl</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpegxl</span></code></p></td>
 <td><p>one JPEG XL codestream (ISO/IEC 18181-1), bare or in its container (18181-2)</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the image’s samples, of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s channels together</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpegxr</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpegxr</span></code></p></td>
 <td><p>one JPEG XR file (ITU-T T.832, in its container)</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the image’s samples, of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s channels together, in red, green, blue order whichever order its pixel format stores (<a class="reference internal" href="../formats/czi/spec.html#pixel-types-and-codecs"><span class="std std-ref">zarrify/czi.md §3.1</span></a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">webp</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">webp</span></code></p></td>
 <td><p>one WebP file</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the image’s samples, one byte each, a pixel’s red, green and blue together, with a fourth, alpha, where the unit’s last axis has four: 255 where the stream holds none</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg2k_tile</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">jpeg2k_tile</span></code></p></td>
 <td><p>the tile-parts of one tile of a JPEG 2000 codestream (ISO/IEC 15444-1), in the codestream’s order, each from its SOT marker to its end, without the main header before them or the EOC after</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">header</span></code>: a place of the codestream’s main header, its bytes before its first tile-part: from its SOC through the last marker segment before the first SOT</p></td>
 <td><p>the tile’s samples, of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian, a pixel’s components together in the codestream’s order: the tile is the one its SOT names, on the grid the header’s SIZ gives, and of the unit’s size</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lerc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lerc</span></code></p></td>
 <td><p>one LERC blob</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the blob’s values in its own data type, little-endian, a pixel’s bands together; a pixel its mask leaves out is as the LERC library decodes it</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eer</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">eer</span></code></p></td>
 <td><p>one frame of Electron Event Representation: run lengths of <code class="docutils literal notranslate"><span class="pre">skip_bits</span></code> bits, each with a sub-pixel position of <code class="docutils literal notranslate"><span class="pre">horizontal_bits</span></code> and <code class="docutils literal notranslate"><span class="pre">vertical_bits</span></code> bits</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">skip_bits</span></code>, <code class="docutils literal notranslate"><span class="pre">horizontal_bits</span></code>, <code class="docutils literal notranslate"><span class="pre">vertical_bits</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">skip_bits</span></code>, <code class="docutils literal notranslate"><span class="pre">horizontal_bits</span></code>, <code class="docutils literal notranslate"><span class="pre">vertical_bits</span></code>: each a value, or a place of a field’s one value; absent, 7, 2 and 2</p></td>
 <td><p>elements of 1 bit, 1 where an event lands on the pixel, most significant bit first, each row padded to a whole byte; the sub-pixel positions are not made</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">grib_complex</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">grib_complex</span></code></p></td>
 <td><p>the data of FM 92’s data template 7.2, or, with <code class="docutils literal notranslate"><span class="pre">differencing</span></code>, 7.3, every number the most significant bit first. With <code class="docutils literal notranslate"><span class="pre">differencing</span></code>: as many first values as its order, each an unsigned integer of its descriptors’ octets, then the overall minimum of the differences, of as many octets, its first bit its sign and the others its magnitude. Then each group’s reference, of <code class="docutils literal notranslate"><span class="pre">bits</span></code> bits; from the next whole octet, each group’s coded width; from the next whole octet, each group’s scaled length; from the next whole octet, the groups’ coded values, each of its group’s width, one after another</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code>, <code class="docutils literal notranslate"><span class="pre">groups</span></code>, <code class="docutils literal notranslate"><span class="pre">differencing</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code>: a place of one octet, an unsigned integer, at most 64 (section 5’s octet 20); <code class="docutils literal notranslate"><span class="pre">groups</span></code>: a place of section 5’s octets 22–47, of data representation template 5.2, of which the codec reads the missing value management (octet 23), the number of groups (32–35), the reference of the groups’ widths (36) and the bits of a coded width (37), the reference of the groups’ lengths (38–41), their increment (42), the last group’s length (43–46) and the bits of a scaled length (47), each an unsigned integer, big-endian; the missing value management is 0, none of the values missing; <code class="docutils literal notranslate"><span class="pre">differencing</span></code>: a place of section 5’s octets 48–49, of template 5.3: the order of the spatial differencing, 1 or 2, and the octets of each of its descriptors, at most 8</p></td>
 <td><p>the unit’s integers, each of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, 64, two’s complement, the most significant bit first. A group’s width is its coded width plus the widths’ reference; its length is its scaled length times the increment plus the lengths’ reference, and the last group’s is the one given. A value is its group’s reference plus its coded value. With <code class="docutils literal notranslate"><span class="pre">differencing</span></code>, the values are differences, summed back in order: the first ones, as many as the order, are the first values, and each after them is itself plus the overall minimum plus the value before it (order 1), or plus twice the value before it less the one before that (order 2), as ecCodes reads them</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">grib_png</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">grib_png</span></code></p></td>
 <td><p>a PNG file (<a class="reference external" href="https://www.w3.org/TR/png-3/">W3C PNG</a>), as FM 92’s data template 7.41 holds one: not interlaced, with no palette, of gray samples of 1, 2, 4, 8 or 16 bits, or of red, green and blue samples of 8 bits, with or without alpha, a pixel of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>the unit’s integers: the image’s pixels, row after row, each pixel’s bits as one unsigned integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits (a gray sample; red, green and blue, 24 bits; with alpha after them, 32), the most significant bit first, one after another, without the bits that end a row of the image on a whole octet, then the bits that fill the last octet</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">grib_ccsds</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">grib_ccsds</span></code></p></td>
 <td><p>one stream of CCSDS 121.0-B adaptive entropy coding, as <a class="reference external" href="https://gitlab.dkrz.de/k202009/libaec">libaec</a> writes it and FM 92’s data template 7.42 holds it: unsigned samples of <code class="docutils literal notranslate"><span class="pre">bits</span></code> bits, in blocks of <code class="docutils literal notranslate"><span class="pre">block_size</span></code> samples, <code class="docutils literal notranslate"><span class="pre">reference_sample_interval</span></code> blocks to an interval, with libaec’s options <code class="docutils literal notranslate"><span class="pre">flags</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code>, <code class="docutils literal notranslate"><span class="pre">flags</span></code>, <code class="docutils literal notranslate"><span class="pre">block_size</span></code>, <code class="docutils literal notranslate"><span class="pre">reference_sample_interval</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bits</span></code>: a place of one octet, from 1 to 32 (section 5’s octet 20); <code class="docutils literal notranslate"><span class="pre">flags</span></code>: a place of one octet, libaec’s flags (octet 22: 8, the samples are preprocessed; 16, the restricted set of code options; 32, each interval ends on a whole octet; 2 and 4 say how a decoder lays its samples out, and nothing of the stream); <code class="docutils literal notranslate"><span class="pre">block_size</span></code>: a place of one octet (octet 23); <code class="docutils literal notranslate"><span class="pre">reference_sample_interval</span></code>: a place of 2 octets (octets 24–25); each an unsigned integer, big-endian</p></td>
 <td><p>the unit’s integers, the stream’s first samples, each an unsigned integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, which is <code class="docutils literal notranslate"><span class="pre">bits</span></code>, the most significant bit first, one after another, then the bits that fill the last octet</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">h264</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">h264</span></code></p></td>
 <td><p>one access unit of an H.264 stream (ITU-T H.264), as ISO/IEC 14496-15 stores a sample: its NAL units, each after its length, of as many bytes as <code class="docutils literal notranslate"><span class="pre">setup</span></code> says</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code>, <code class="docutils literal notranslate"><span class="pre">plane</span></code>, <code class="docutils literal notranslate"><span class="pre">sync</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">sync</span></code>: <code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code>: a place of an AVCDecoderConfigurationRecord (an <code class="docutils literal notranslate"><span class="pre">avcC</span></code> box’s payload), which holds the parameter sets; <code class="docutils literal notranslate"><span class="pre">plane</span></code>: a value, 0, 1 or 2, the picture’s luma plane or one of its two chroma planes (Cb, then Cr); <code class="docutils literal notranslate"><span class="pre">sync</span></code>: 1 where a decoder may start at the unit, else 0</p></td>
 <td><p>plane <code class="docutils literal notranslate"><span class="pre">plane</span></code> of the access unit’s picture, at the plane’s own size: samples of 1 byte, or, of a bit depth above 8, of 2 bytes, little-endian. Its units are a stream (<a class="reference internal" href="#chains">§3.1</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hevc</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hevc</span></code></p></td>
 <td><p>one access unit of an HEVC stream (ITU-T H.265), stored as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code>, <code class="docutils literal notranslate"><span class="pre">plane</span></code>, <code class="docutils literal notranslate"><span class="pre">sync</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">sync</span></code>: <code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s, <code class="docutils literal notranslate"><span class="pre">setup</span></code> a place of an HEVCDecoderConfigurationRecord (an <code class="docutils literal notranslate"><span class="pre">hvcC</span></code> box’s payload)</p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">av1</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">av1</span></code></p></td>
 <td><p>one temporal unit of an AV1 stream, as <a class="reference external" href="https://aomediacodec.github.io/av1-isobmff/">AV1-ISOBMFF</a> stores a sample: its OBUs, each with its size</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code>, <code class="docutils literal notranslate"><span class="pre">plane</span></code>, <code class="docutils literal notranslate"><span class="pre">sync</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">sync</span></code>: <code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s, <code class="docutils literal notranslate"><span class="pre">setup</span></code> a place of an AV1CodecConfigurationRecord (an <code class="docutils literal notranslate"><span class="pre">av1C</span></code> box’s payload)</p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vp9</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">vp9</span></code></p></td>
 <td><p>one frame or superframe of a VP9 stream</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code>, <code class="docutils literal notranslate"><span class="pre">plane</span></code>, <code class="docutils literal notranslate"><span class="pre">sync</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">sync</span></code>: <code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s, <code class="docutils literal notranslate"><span class="pre">setup</span></code> a place of a VPCodecConfigurationRecord (a <code class="docutils literal notranslate"><span class="pre">vpcC</span></code> box’s payload)</p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">h264</span></code>’s</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flac</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flac</span></code></p></td>
 <td><p>one frame of a FLAC stream (<a class="reference external" href="https://www.rfc-editor.org/rfc/rfc9639#section-9">RFC 9639 §9</a>): its header, its subframes and its CRC-16</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">setup</span></code>: a place of the stream’s STREAMINFO block’s body, its 34 bytes (<a class="reference external" href="https://www.rfc-editor.org/rfc/rfc9639#section-8.2">RFC 9639 §8.2</a>), which gives the sample rate and the bit depth to a frame whose header refers to it</p></td>
 <td><p>the frame’s samples, its inter-channel samples in order and each one’s channels together, in the stream’s order of channels (a side or mid channel restored to the left and right ones); each sample a two’s-complement integer of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits, little-endian: the bytes of STREAMINFO’s MD5</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fits_rice</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fits_rice</span></code></p></td>
 <td><p>one unit’s stream of FITS’s Rice coding (<code class="docutils literal notranslate"><span class="pre">RICE_1</span></code>, FITS Standard 4.0 section 10.4.1, as cfitsio’s <code class="docutils literal notranslate"><span class="pre">fits_rcomp</span></code> writes it), its bits most significant first: a first value of <code class="docutils literal notranslate"><span class="pre">byte_pix</span></code> bytes; then the unit’s pixels in blocks of <code class="docutils literal notranslate"><span class="pre">block_size</span></code>, each block a code of 3, 4 or 5 bits (for a <code class="docutils literal notranslate"><span class="pre">byte_pix</span></code> of 1, 2 or 4) and its pixels’ differences, each pixel less the one before it (the first less the first value), a difference d mapped to 2d where it is not negative and to −2d − 1 where it is. A code of 0 has no more bits, every difference of its block 0; the highest code (7, 15 or 26) has each mapped difference in 8 × <code class="docutils literal notranslate"><span class="pre">byte_pix</span></code> bits; any other code c has each as its bits above its low c − 1 in unary (as many 0 bits, then a 1), then its low c − 1 bits</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">block_size</span></code>, <code class="docutils literal notranslate"><span class="pre">byte_pix</span></code></p></td>
 <td><p>none</p></td>
@@ -1308,8 +1315,8 @@ row’s chain and that do not skip its codec; null elsewhere.</p></li>
 <p>The <strong>manifest</strong> is the chunk map resolved into the terms of the sources. Each row says what its
 unit is, where its bytes are and what decodes them, with no element, run member, chain position or
 skip mask to look up. It has a row for each row of the chunk map, in the map’s order, and so says
-nothing of an array with no units, whose description (<a class="reference internal" href="#the-description">§2</a>) gives its shape,
-axes, grid and fill value. It crosses the Python binding as one Arrow record batch, as the map does
+nothing of an array with no units; the arrays table (<a class="reference internal" href="#the-arrays-table">§4.4</a>) gives each
+array’s shape, axes, grid and fill value. It crosses the Python binding as one Arrow record batch, as the map does
 (<a class="reference internal" href="#the-arrow-schema">§4.1</a>), of this schema:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1477,6 +1484,109 @@ lengths before it end and holds its own length. The rows of a dense grid’s uni
 the array; a sparse grid’s leave out the units the source does not hold
 (<a class="reference internal" href="#sparse-grids-and-the-fill-value">§2.4</a>).</p>
 </section>
+<section id="the-arrays-table">
+<span id="44-the-arrays-table"></span><h3>4.4 The arrays table<a class="headerlink" href="#the-arrays-table" title="Link to this heading">¶</a></h3>
+<p>The <strong>arrays table</strong> is the manifest’s companion: a row for each description
+(<a class="reference internal" href="#the-description">§2</a>), in the descriptions’ order, whether or not the array has units, with
+what assembling the array takes that the manifest’s rows do not carry. A reader joins it to the
+manifest on (<code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">array_index</span></code>), whose nulls are equal (DuckDB’s <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">not</span> <span class="pre">distinct</span> <span class="pre">from</span></code>), and
+needs no element, place or parameter to look up. It crosses the Python binding as one Arrow record
+batch, as the manifest does, of this schema:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Column</p></th>
+<th class="head"><p>Arrow type</p></th>
+<th class="head"><p>Null</p></th>
+<th class="head"><p>Contents</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Utf8View</span></code></p></td>
+<td><p>no</p></td>
+<td><p>the array’s path, as the manifest’s <code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">array_index</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s <code class="docutils literal notranslate"><span class="pre">index</span></code>, as the manifest’s <code class="docutils literal notranslate"><span class="pre">array_index</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">object</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Utf8View</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>in a store IR, the key of the nearest object above the array’s element, or the element itself where it is one, as the manifest’s parts name objects; null in a file IR, and for an element in no object</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Utf8View</span></code></p></td>
+<td><p>no</p></td>
+<td><p>the element’s path below that object (below the root, in a file IR), each full name the IR made from a text of the source, which ends in <code class="docutils literal notranslate"><span class="pre">~</span></code> and has a name index (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements">design/IR.md §1</a>), given as that text: <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> where the object itself declares the array</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shape</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">LargeList&lt;UInt64&gt;</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s <code class="docutils literal notranslate"><span class="pre">shape</span></code>, in storage order; null where the source declares no extent</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">axes</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">LargeList&lt;UInt64&gt;</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s <code class="docutils literal notranslate"><span class="pre">axes</span></code> (<a class="reference internal" href="#the-description">§2</a>): storage axis i’s position in the source’s list; null where the two orders are one</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s <code class="docutils literal notranslate"><span class="pre">item_bits</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pad_from</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">UInt64</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s <code class="docutils literal notranslate"><span class="pre">pad_from</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Utf8View</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s stored type (<a class="reference internal" href="#the-stored-type">§2.6</a>), as JSON text</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">grid</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Struct&lt;units:</span> <span class="pre">LargeList&lt;Struct&lt;length:</span> <span class="pre">UInt64,</span> <span class="pre">runs:</span> <span class="pre">LargeList&lt;Struct&lt;length:</span> <span class="pre">UInt64,</span> <span class="pre">count:</span> <span class="pre">UInt64&gt;&gt;&gt;&gt;,</span> <span class="pre">edge:</span> <span class="pre">Utf8View,</span> <span class="pre">sparse:</span> <span class="pre">Boolean&gt;</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>the array’s grid (<a class="reference internal" href="#the-grid">§2.3</a>), null where it has none: an axis’s <code class="docutils literal notranslate"><span class="pre">units</span></code> are <code class="docutils literal notranslate"><span class="pre">length</span></code> for <code class="docutils literal notranslate"><span class="pre">Each(length)</span></code>, or, for a <code class="docutils literal notranslate"><span class="pre">List</span></code> axis, <code class="docutils literal notranslate"><span class="pre">runs</span></code>, each <code class="docutils literal notranslate"><span class="pre">count</span></code> units of <code class="docutils literal notranslate"><span class="pre">length</span></code> (a single unit’s <code class="docutils literal notranslate"><span class="pre">count</span></code> 1), the other null; <code class="docutils literal notranslate"><span class="pre">edge</span></code> is <code class="docutils literal notranslate"><span class="pre">full</span></code> or <code class="docutils literal notranslate"><span class="pre">short</span></code>; <code class="docutils literal notranslate"><span class="pre">sparse</span></code> whether the source may leave a unit out (<a class="reference internal" href="#sparse-grids-and-the-fill-value">§2.4</a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fill</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Struct&lt;format_default:</span> <span class="pre">Boolean,</span> <span class="pre">value:</span> <span class="pre">BinaryView,</span> <span class="pre">place:</span> <span class="pre">Struct&lt;object:</span> <span class="pre">Utf8View,</span> <span class="pre">start:</span> <span class="pre">UInt64,</span> <span class="pre">length:</span> <span class="pre">UInt64,</span> <span class="pre">decoded_from:</span> <span class="pre">Struct&lt;…&gt;&gt;&gt;</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>a sparse grid’s fill value, as below; null where the grid is dense, and where its <code class="docutils literal notranslate"><span class="pre">fill</span></code> is absent (<a class="reference internal" href="#sparse-grids-and-the-fill-value">§2.4</a>: the source defines none, or one the IR cannot express, which the description’s declarations tell apart)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A fill is one of three, and so a value is never confused with a place:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">format_default</span></code> true: the source says its format’s default, which the format’s file of
+<a class="reference internal" href="#the-formats">§7</a> defines (HDF5’s is zeros; HDF4’s is netCDF’s default of the number type);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">value</span></code>, the element’s bytes, ceil(<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> / 8) of them, where the description gives them
+as a value (decoded from its base64);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">place</span></code>, the range of the bytes that hold them, resolved as the manifest resolves a codec’s
+place (<a class="reference internal" href="#the-manifest">§4.3</a>): <code class="docutils literal notranslate"><span class="pre">length</span></code> bytes from <code class="docutils literal notranslate"><span class="pre">start</span></code> of the object <code class="docutils literal notranslate"><span class="pre">object</span></code> (null: the
+parsed source of a file IR), or, for a place in a derived space, of what the stream
+<code class="docutils literal notranslate"><span class="pre">decoded_from</span></code> (the manifest’s <code class="docutils literal notranslate"><span class="pre">decoded_from</span></code> fields) decodes to, with <code class="docutils literal notranslate"><span class="pre">object</span></code> null.</p></li>
+</ul>
+<p>The fields of the other two are null, and <code class="docutils literal notranslate"><span class="pre">format_default</span></code> false.</p>
+<p>The schema’s metadata gives <code class="docutils literal notranslate"><span class="pre">refkv.arrays</span></code>, the schema’s version, <code class="docutils literal notranslate"><span class="pre">0</span></code>. No column’s or field’s name
+is a reserved word of SQL as DuckDB reads it. <code class="docutils literal notranslate"><span class="pre">name</span></code> is for a reader to show and to match against
+the source’s own names: it is not a key, since two arrays may have one name (an MP4 file’s two
+<code class="docutils literal notranslate"><span class="pre">trak</span></code> boxes), a name may hold <code class="docutils literal notranslate"><span class="pre">/</span></code> (a text the source gives), and a format whose source model
+numbers its structures names them so (an HDF5 object header is <code class="docutils literal notranslate"><span class="pre">objects/&lt;n&gt;</span></code>, not the link that
+names it; a TIFF’s directory <code class="docutils literal notranslate"><span class="pre">ifds/&lt;n&gt;</span></code>; a zip entry <code class="docutils literal notranslate"><span class="pre">entries/&lt;n&gt;</span></code>, not its file name). Text and
+bytes are views, as the manifest’s are: a stored type or key several arrays share is held once. An
+arrays table is charged at most 2^26 and sixteen for each byte of the input: 128 for each row, each
+text each time it is made (an element’s path and name once for the element, however many arrays it
+declares; a stored type once for each row; an object’s key, and a fill place’s key and transform,
+once for each distinct text), each fill value’s bytes, and eight for each value of its lists. One
+past that is refused, a budget error, so that however many arrays the descriptions hold, the table
+is bounded by the input: its memory, held and exported, is a constant multiple of its charge, not
+the charge itself.</p>
+</section>
 </section>
 <section id="checks">
 <span id="5-checks"></span><h2>5. Checks<a class="headerlink" href="#checks" title="Link to this heading">¶</a></h2>
@@ -1506,7 +1616,8 @@ table, and none twice. The chain table holds no chain twice, and every codec of 
 list (<a class="reference internal" href="#the-list">§3.2</a>), with only its entry’s parameters.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">axes</span></code>.</strong> When given, a permutation of the rank other than the identity.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> and the fill.</strong> <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is set when its grid’s fill is given,
-and when <code class="docutils literal notranslate"><span class="pre">grid</span></code> is, unless every chain of the array begins with <code class="docutils literal notranslate"><span class="pre">source</span></code>; it is at least 1. <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> is below the rank, given only when <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is set and
+and when <code class="docutils literal notranslate"><span class="pre">grid</span></code> is, unless every chain of the array begins with <code class="docutils literal notranslate"><span class="pre">source</span></code> after its value
+codecs; it is at least 1. <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> is below the rank, given only when <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is set and
 is not a multiple of 8. A given fill value is ceil(<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> / 8) bytes: a base64 string of
 that many, or a place of that length (a range’s or an extent’s length, else its element’s).</p></li>
 <li><p><strong>The stored type.</strong> Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, which is then set. An <code class="docutils literal notranslate"><span class="pre">int</span></code> has at least one
@@ -1515,6 +1626,16 @@ unique names and end within its size; an <code class="docutils literal notransla
 storage its row of <a class="reference internal" href="#the-stored-type">§2.6</a> allows, an <code class="docutils literal notranslate"><span class="pre">instant</span></code>’s or a <code class="docutils literal notranslate"><span class="pre">duration</span></code>’s unit
 is one of those listed there, and an <code class="docutils literal notranslate"><span class="pre">enum</span></code>’s members have unique names and values in its
 integer’s range; and every type it is made of is so too.</p></li>
+<li><p><strong>Value codecs.</strong> A chain of the table has at most one, before every other codec
+(<a class="reference internal" href="#chains">§3.1</a>). Its <code class="docutils literal notranslate"><span class="pre">output</span></code> is a stored type of kind <code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code> that passes the
+checks of a stored type below. Its <code class="docutils literal notranslate"><span class="pre">slope</span></code> and <code class="docutils literal notranslate"><span class="pre">intercept</span></code>, where given as values or as places
+whose bytes the IR holds, are finite numbers, a place’s a decimal of its entry’s form; and,
+where <code class="docutils literal notranslate"><span class="pre">output</span></code> is an <code class="docutils literal notranslate"><span class="pre">int</span></code>, they are 1 and an integer (a whole number in either form). A
+description’s chains begin with value codecs of the same outputs; where they have one, its
+stored type is an <code class="docutils literal notranslate"><span class="pre">int</span></code> or a <code class="docutils literal notranslate"><span class="pre">float</span></code>, and none of its unit parameters is a column of a value
+codec whose <code class="docutils literal notranslate"><span class="pre">output</span></code> is an <code class="docutils literal notranslate"><span class="pre">int</span></code>. Where that <code class="docutils literal notranslate"><span class="pre">output</span></code> is an <code class="docutils literal notranslate"><span class="pre">int</span></code>, the stored type is an <code class="docutils literal notranslate"><span class="pre">int</span></code>
+too, both of at most 64 bits, and each stored integer plus the intercept, where it is known so
+(0 where absent), is in the output’s range.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">unit_parameters</span></code>.</strong> None is listed twice. Each names a chain of the description, a codec of
 that chain that appears once there, a parameter the codec’s entry allows as a column, and no
 parameter the codec gives itself.</p></li>
@@ -1550,7 +1671,9 @@ not give it, or a <code class="docutils literal notranslate"><span class="pre">s
 identity;</p></li>
 <li><p>the first chain and no skips are written as null;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chain</span></code> is a position in the array’s <code class="docutils literal notranslate"><span class="pre">chains</span></code>, and <code class="docutils literal notranslate"><span class="pre">skips</span></code> names only codecs of the unit’s
-chain;</p></li>
+chain, and no value codec (<a class="reference internal" href="#chains">§3.1</a>), so that every unit’s values are of its value
+codecs’ outputs;</p></li>
+<li><p>a value codec’s parameter column holds a finite number on each row that sets it;</p></li>
 <li><p>each parameter column is set exactly on the rows whose array lists it for the row’s chain and
 that do not skip its codec;</p></li>
 <li><p>every <code class="docutils literal notranslate"><span class="pre">element</span></code> is an element of the IR;</p></li>
@@ -1576,7 +1699,7 @@ and <code class="docutils literal notranslate"><span class="pre">zarrify</span><
 what only its descriptions need, which no output does, as its format’s paragraph of
 <a class="reference internal" href="#the-formats">§7</a> says. Without it, a parser reads only what its output needs, and its
 descriptions may be coarser, as that paragraph says, but no less true.</p>
-<p><strong>Only two things change ids afterwards.</strong></p>
+<p><strong>Only three things change ids afterwards.</strong></p>
 <ul>
 <li><p><strong>A graft</strong> carries a file IR’s descriptions and rows into the store it joins, in order:</p>
 <ul class="simple">
@@ -1599,6 +1722,37 @@ the store.</p></li>
 <p><code class="docutils literal notranslate"><span class="pre">element</span></code>, every place’s element and the <code class="docutils literal notranslate"><span class="pre">element</span></code> column take their new ids; <code class="docutils literal notranslate"><span class="pre">array</span></code> takes the
 description’s new position, after the store’s; parameter columns of one name join; and the
 parsed source’s null key, in every place and in <code class="docutils literal notranslate"><span class="pre">ranges</span></code>, becomes the file’s key in the store.</p>
+</li>
+<li><p><strong>A file graft</strong> (after the file’s describe, before the parent’s) joins a file IR to a file IR not
+yet finished, the file’s root taking the place of one of its structs, as a file held in a range of
+its bytes is (an H5J channel’s MP4 file,
+<a class="reference internal" href="../formats/h5j/stored-arrays.html"><span class="std std-doc">formats/h5j/stored-arrays.md</span></a>). The graft charges the file’s
+elements but its root to the parent’s records and elements, and fails, before it adds any, where
+that would pass their limits; it gives them ids after the parent’s elements so far, their extents
+moved on by the file’s offset in the parent’s bytes (an element of no extent at 0 stays there).
+The parent’s parser joins each grafted file’s descriptions and rows to its own at its describe, in
+the order it joins them (an H5J file’s channels by number), before the steps of <strong>Built at
+finish</strong>, which then take them as its own and charge them to the parent’s limits:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">element</span></code>, every place’s element and the <code class="docutils literal notranslate"><span class="pre">element</span></code> column take the graft’s ids (the file’s
+root’s id becomes the struct’s); a range of the parsed source, in a place and in <code class="docutils literal notranslate"><span class="pre">ranges</span></code>, moves
+on by the file’s offset and stays the parsed source’s (its key stays null); a range of another
+object is unchanged;</p></li>
+<li><p>each of the file’s chains, its places renumbered so, is found in the chain table by its value,
+as a store graft’s are: a chain the table has (the parser’s own, or an earlier grafted file’s)
+keeps its position, and a new one is appended, in the order of the file’s table; each of the
+file’s descriptions names the positions its chains found. The renumbering is one to one, so
+the file’s chains stay distinct, and each description names each of its chains once;</p></li>
+<li><p>the file’s descriptions follow those joined before them, and its rows’ <code class="docutils literal notranslate"><span class="pre">array</span></code> moves on by
+their number; a row’s <code class="docutils literal notranslate"><span class="pre">coords</span></code>, <code class="docutils literal notranslate"><span class="pre">chain</span></code>, <code class="docutils literal notranslate"><span class="pre">member</span></code>, <code class="docutils literal notranslate"><span class="pre">range</span></code>, <code class="docutils literal notranslate"><span class="pre">skips</span></code> and parameter values are
+unchanged, and parameter columns of one name join. Describe then sorts them all by
+<code class="docutils literal notranslate"><span class="pre">(element,</span> <span class="pre">index)</span></code> and fits them to the parent’s limits, so an array that kept its rows in its
+file may fall back in the parent;</p></li>
+<li><p>a file marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> has no descriptions, chains or rows, so it adds none, and leaves no
+mark on the parent: a file IR’s mark is of its whole source, and the parent’s own description
+of the file’s bytes holds them (an H5J channel’s HDF5 dataset, whose row, where it keeps one, is
+the struct the file took the place of).</p></li>
+</ul>
 </li>
 <li><p><strong>An unfold</strong> of a run (a store’s own <code class="docutils literal notranslate"><span class="pre">check::finish</span></code> may unfold one) gives its members after the first new ids: each row’s and place’s element in
 member j’s subtree moves to member j’s copy, and <code class="docutils literal notranslate"><span class="pre">member</span></code> is cleared on every element that was
@@ -1921,15 +2075,16 @@ image’s <code class="docutils literal notranslate"><span class="pre">Z</span><
 column, which gives each tile’s scale, zero or blank value, has a second, the table’s rows (the
 <code class="docutils literal notranslate"><span class="pre">table</span></code> element), each tile’s values in its row, at the places the header’s <code class="docutils literal notranslate"><span class="pre">TFORMn</span></code> give the
 columns. A parameter given as a place of a card is the card’s 80 bytes, a range of the header’s
-element, and is the card’s value (FITS Standard 4.0 section 4.2), an integer or a string.</p></li>
+element, and is the card’s value (FITS Standard 4.0 section 4.2), an integer or a string; but
+a parameter of <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>, whose place is the value’s own bytes (below).</p></li>
 <li><p><strong>An image.</strong> <code class="docutils literal notranslate"><span class="pre">shape</span></code> is <code class="docutils literal notranslate"><span class="pre">NAXISn</span></code> to <code class="docutils literal notranslate"><span class="pre">NAXIS1</span></code>, the slowest first, and for two or more axes
 <code class="docutils literal notranslate"><span class="pre">axes</span></code> is their reverse, since the header lists <code class="docutils literal notranslate"><span class="pre">NAXIS1</span></code> first. <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is |<code class="docutils literal notranslate"><span class="pre">BITPIX</span></code>|. It
-is one unit in an empty chain: each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its length, or an empty <code class="docutils literal notranslate"><span class="pre">List</span></code> for an axis
+is one unit in one chain, empty or the value codec <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code> alone (below): each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its length, or an empty <code class="docutils literal notranslate"><span class="pre">List</span></code> for an axis
 of length 0, under <code class="docutils literal notranslate"><span class="pre">short</span></code>. Its row is the HDU’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, or, where the HDU’s data is
 longer than the image (an <code class="docutils literal notranslate"><span class="pre">IMAGE</span></code> extension whose <code class="docutils literal notranslate"><span class="pre">PCOUNT</span></code> is not 0, or whose <code class="docutils literal notranslate"><span class="pre">GCOUNT</span></code> is not
 1), the range of that element that holds the image, its first bytes, as astropy reads it; an
-image of no elements has no row. The elements are as stored, big-endian: <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> and <code class="docutils literal notranslate"><span class="pre">BZERO</span></code>
-are the profile’s.</p></li>
+image of no elements has no row. The elements are as stored, big-endian; <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> and <code class="docutils literal notranslate"><span class="pre">BZERO</span></code>
+are the chain’s value codec (below).</p></li>
 <li><p><strong>A table’s rows</strong> are an array of shape [<code class="docutils literal notranslate"><span class="pre">NAXIS2</span></code>], a row an element: <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is 8 ×
 <code class="docutils literal notranslate"><span class="pre">NAXIS1</span></code>. It is one unit, the <code class="docutils literal notranslate"><span class="pre">rows</span></code> element, in an empty chain, gridded as an image, with no
 row where the rows have no bytes. What a row’s bytes are (its columns’ fields, an ASCII
@@ -1963,7 +2118,8 @@ the parameters <code class="docutils literal notranslate"><span class="pre">BLOC
 (<a class="reference internal" href="../formats/fits/spec.html#tile-compressed-images"><span class="std std-ref">fits.md §3.3</span></a>), each absent where the
 header has no such card; <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for <code class="docutils literal notranslate"><span class="pre">GZIP_1</span></code>; <code class="docutils literal notranslate"><span class="pre">shuffle</span></code>, then <code class="docutils literal notranslate"><span class="pre">gzip</span></code>, for <code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code>, the
 shuffle’s <code class="docutils literal notranslate"><span class="pre">element_size</span></code> a value, the bytes of an element (4 under quantization), for which
-the header has no card; and no codec for <code class="docutils literal notranslate"><span class="pre">NOCOMPRESS</span></code>.</p></li>
+the header has no card; and no codec for <code class="docutils literal notranslate"><span class="pre">NOCOMPRESS</span></code>. Each chain begins with the image’s
+value codec, where it has one (<code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>, below).</p></li>
 <li><p><strong>Quantization.</strong> A float image (<code class="docutils literal notranslate"><span class="pre">ZBITPIX</span></code> below 0) whose table has the columns <code class="docutils literal notranslate"><span class="pre">ZSCALE</span></code> and
 <code class="docutils literal notranslate"><span class="pre">ZZERO</span></code> is quantized (FITS Standard 4.0 section 10.2): its elements are the integers its
 tiles store, each 4 bytes, big-endian, two’s complement, which the codecs above code, and its
@@ -1985,8 +2141,9 @@ number it takes up the N after its own (after the last, the first) and goes on f
 floor(500 × N).</p></li>
 <li><p><strong>The second chain.</strong> A tile in <code class="docutils literal notranslate"><span class="pre">GZIP_COMPRESSED_DATA</span></code> is a gzip stream of its elements as
 an image stores them, never quantized. Where the table has that column, the image is not
-quantized and the first chain is not <code class="docutils literal notranslate"><span class="pre">gzip</span></code> alone, the description has a second chain,
-<code class="docutils literal notranslate"><span class="pre">gzip</span></code>, which those tiles’ rows name; where the first chain is <code class="docutils literal notranslate"><span class="pre">gzip</span></code> alone, they are in it.
+quantized and the first chain is not <code class="docutils literal notranslate"><span class="pre">gzip</span></code> alone (after its value codec), the description
+has a second chain, <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (after the same value codec), which those tiles’ rows name; where
+the first chain is that, they are in it.
 A quantized image has no second chain: such a tile holds its floats, not the integers of its
 other tiles (below).</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">source</span></code>.</strong> A <code class="docutils literal notranslate"><span class="pre">RICE_1</span></code> image whose <code class="docutils literal notranslate"><span class="pre">BYTEPIX</span></code> (4 where absent) is not the bytes of an
@@ -2017,6 +2174,27 @@ whose descriptors are then not where the parser read them.</p></li>
 it, since its bytes are in the elements of its tiles’ chunks.</p></li>
 </ul>
 </li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">scale_offset</span></code></strong> (<a class="reference internal" href="#the-list">stored-array.md §3.2</a>). An
+image, and a tile-compressed image that is not quantized and whose first chain is not <code class="docutils literal notranslate"><span class="pre">source</span></code>,
+whose <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> or <code class="docutils literal notranslate"><span class="pre">BZERO</span></code> makes its values other than those it stores (FITS Standard 4.0
+section 4.4.2.5: <code class="docutils literal notranslate"><span class="pre">BZERO</span></code> + <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> × the stored value), has the value codec <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>
+first in each of its chains: its <code class="docutils literal notranslate"><span class="pre">slope</span></code> the place of <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code>’s value and its <code class="docutils literal notranslate"><span class="pre">intercept</span></code> of
+<code class="docutils literal notranslate"><span class="pre">BZERO</span></code>’s, each absent where the header has no such card. The place is the value’s own bytes in
+the card, from its first character to the space or <code class="docutils literal notranslate"><span class="pre">/</span></code> after its last. Its <code class="docutils literal notranslate"><span class="pre">output</span></code> is the
+integers of the other signedness where the cards’ numbers are, exactly, the standard’s
+convention for them (section 5.2.5), however the cards write them (<code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">1.0</span></code>, <code class="docutils literal notranslate"><span class="pre">3.2768E4</span></code>), as
+astropy reads them but for a card binary64 does not hold, whose number astropy rounds to it
+first and refkv reads exactly (<code class="docutils literal notranslate"><span class="pre">BSCALE</span> <span class="pre">=</span> <span class="pre">1.0000000000000000001</span></code>): with <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code> absent or 1, a
+<code class="docutils literal notranslate"><span class="pre">BZERO</span></code> of 2^(n−1) on an image of 16, 32 or 64 bits, an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of those bits,
+big-endian; or of −128 on one of 8 bits, a signed 8-bit <code class="docutils literal notranslate"><span class="pre">int</span></code>. It is a big-endian <code class="docutils literal notranslate"><span class="pre">binary64</span></code>
+<code class="docutils literal notranslate"><span class="pre">float</span></code> otherwise. Where the numbers are exactly 1 and 0, or a card is no number or not a
+decimal the entry reads (a complex value, a string, a <code class="docutils literal notranslate"><span class="pre">HIERARCH</span></code> card, a number past
+<code class="docutils literal notranslate"><span class="pre">binary64</span></code>’s range), the chain has none, and the values are the profile’s to scale. A <code class="docutils literal notranslate"><span class="pre">BLANK</span></code>
+card is the profile’s: the value codec maps a blank pixel as any other. astropy computes the
+floats of an image of 8 or 16 bits, or of <code class="docutils literal notranslate"><span class="pre">binary32</span></code>, in <code class="docutils literal notranslate"><span class="pre">binary32</span></code>, <code class="docutils literal notranslate"><span class="pre">BSCALE</span></code>, <code class="docutils literal notranslate"><span class="pre">BZERO</span></code> and each
+step rounded to it, so that its values may differ from the codec’s beyond their last bit (most
+where the sum cancels), and be infinite or NaN where a number or product passes <code class="docutils literal notranslate"><span class="pre">binary32</span></code>’s
+range and the codec’s is finite.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
 given where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is and a reader can decode the elements, every number big-endian, as
 FITS stores them (FITS Standard 4.0, sections 5.2 and 5.3):</p>
@@ -3270,6 +3448,7 @@ array’s, or has no shape as above, or is below a described array. A group decl
 <li><a class="reference internal" href="#the-arrow-schema">4.1 The Arrow schema</a></li>
 <li><a class="reference internal" href="#rows">4.2 Rows</a></li>
 <li><a class="reference internal" href="#the-manifest">4.3 The manifest</a></li>
+<li><a class="reference internal" href="#the-arrays-table">4.4 The arrays table</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#checks">5. Checks</a><ul>

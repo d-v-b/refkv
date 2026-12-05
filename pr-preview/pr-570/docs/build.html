@@ -526,8 +526,12 @@ give them. Both are in the IR’s terms (elements, members, places). <code class
 rows in the sources’ terms (<a class="reference internal" href="../spec/stored-array.html#the-manifest"><span class="std std-ref">spec/stored-array.md §4.3</span></a>):
 one Arrow row per unit, with its array’s path, coordinates, origin and shape, the codecs that decode
 it, and its bytes as ranges of objects by key. <code class="docutils literal notranslate"><span class="pre">p.object_source(key)</span></code> gives a key’s index in
-<code class="docutils literal notranslate"><span class="pre">p.sources</span></code>. pyarrow (<code class="docutils literal notranslate"><span class="pre">pa.table</span></code>), polars (<code class="docutils literal notranslate"><span class="pre">pl.DataFrame</span></code>, not <code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read it;
-<a class="reference internal" href="manifest-audit.html"><span class="std std-doc">manifest-audit.md</span></a> audits inputs with it.</p>
+<code class="docutils literal notranslate"><span class="pre">p.sources</span></code>. <code class="docutils literal notranslate"><span class="pre">p.arrays()</span></code> (<a class="reference internal" href="../spec/stored-array.html#the-arrays-table"><span class="std std-ref">§4.4</span></a>) is its companion:
+one row per stored array, units or none, with its shape, axes, grid, fill value (the format’s
+default, bytes, or a range of an object or of a stream it decodes), element size, stored type, and its object’s key and name in the source’s terms; it
+joins to the manifest on (<code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">array_index</span></code>). pyarrow (<code class="docutils literal notranslate"><span class="pre">pa.table</span></code>), polars (<code class="docutils literal notranslate"><span class="pre">pl.DataFrame</span></code>, not
+<code class="docutils literal notranslate"><span class="pre">pl.from_arrow</span></code>) and DuckDB read both; <a class="reference internal" href="manifest-audit.html"><span class="std std-doc">manifest-audit.md</span></a> audits inputs with the
+manifest.</p>
 <section id="reading-an-input">
 <h2>Reading an input<a class="headerlink" href="#reading-an-input" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">refkv.build.read(location)</span></code> reads a file or a store as <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> does, with the same sniffing,
