@@ -137,7 +137,11 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
     """The store of the hierarchy in the Icechunk `session` (or its store): its metadata
     documents and its inline and native chunks as bytes (copied: an Icechunk chunk is at no URL
     a reference may name, and `copy_below` refuses to refer to one), and each virtual chunk as a
-    reference to its URL. Icechunk does not give a virtual chunk's checksum, so none is pinned."""
+    reference to its URL.
+
+    What is lost: Icechunk's Python API does not give a virtual chunk's checksum (its ETag or last
+    modification time), so the store's references carry no pins, even where the repository's
+    chunks are checked."""
     _needs("icechunk", "from_icechunk")
     from zarr.core.buffer import default_buffer_prototype  # noqa: PLC0415 (zarr is the module's own)
 
@@ -157,13 +161,15 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
         async for coords, kinds, paths, offsets, lengths, inlined in ice.array_chunk_iterator(path or "/"):
             for i in range(len(kinds)):
                 parts = [str(int(c)) for c in coords[i]]
-                rest = ("c" + sep + sep.join(parts)) if name == "default" else (sep.join(parts) or "0")
+                # zarr's own keys: "c" alone for a 0-d array's chunk, and "0" in the v2 encoding
+                rest = sep.join(["c", *parts]) if name == "default" else (sep.join(parts) or "0")
                 key = f"{path}/{rest}" if path else rest
                 kind = int(kinds[i])
                 if kind == 2:
                     mapping[key] = (paths[i], int(offsets[i]), int(lengths[i]))
                 elif kind == 3:
-                    mapping[key] = bytes(inlined[i])
+                    if copied(key, data := bytes(inlined[i]), copy_below, problems):
+                        mapping[key] = data
                 else:
                     data = (await ice.get(key, proto)).to_bytes()
                     if copied(key, data, copy_below, problems):
@@ -192,7 +198,12 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     """Writes `store` as kerchunk's Parquet references at `path`, a directory that must not exist:
     its references as `to_kerchunk_json` gives them, which kerchunk lays out by each array's Zarr
     v2 metadata (`.zarray`), so a store of a Zarr v3 hierarchy is kerchunk's error. The directory
-    appears only once every file is written."""
+    appears only once every file is written.
+
+    Parquet holds less than kerchunk's JSON, so these are `UntranslatableError` too: a key that is
+    neither a metadata document nor a chunk inside its array's grid (kerchunk would put it in another
+    chunk's row, or drop it), and a key `.zmetadata`, the name of Parquet's own index. A reference
+    of no bytes at offset 0, which Parquet reads back as the whole object, is written as no bytes."""
     _needs("kerchunk", "to_kerchunk_parquet")
     from kerchunk.df import refs_to_dataframe  # noqa: PLC0415 (kerchunk is not refkv's dependency)
 
@@ -200,10 +211,55 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     if target.exists():
         raise FileExistsError(f"{target}: kerchunk Parquet references are written to a new directory")
     refs = to_kerchunk_json(store, copy_below=copy_below, drop=drop, exclude=exclude)
+    if problems := _parquet_problems(refs["refs"]):
+        raise UntranslatableError("kerchunk Parquet", problems)
+    refs["refs"] = {k: ("" if isinstance(v, list) and v[1:] == [0, 0] else v) for k, v in refs["refs"].items()}
     with tempfile.TemporaryDirectory(dir=target.parent, prefix=f".{target.name}.") as tmp:
         out = Path(tmp) / "refs"
         refs_to_dataframe(refs, str(out), record_size=record_size)
         shutil.move(str(out), str(target))
+
+
+_V2_DOCUMENTS = (".zarray", ".zattrs", ".zgroup")
+
+
+def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
+    """The keys of kerchunk references that kerchunk's Parquet layout would not hold as they are."""
+    arrays: dict[str, dict[str, Any]] = {}
+    for k, v in refs.items():
+        if k.rsplit("/", 1)[-1] == ".zarray" and isinstance(v, str):
+            try:
+                arrays[k[: -len(".zarray")].rstrip("/")] = json.loads(v)
+            except ValueError:
+                continue
+    problems: dict[str, str] = {}
+    for k in refs:
+        parent, _, last = k.rpartition("/")
+        if k == ".zmetadata":
+            problems[k] = "the name of kerchunk Parquet's own index"
+        elif last in _V2_DOCUMENTS:
+            continue
+        elif parent not in arrays:
+            problems[k] = "a key of no array's chunks, which kerchunk Parquet does not hold"
+        elif (why := _off_grid(last, arrays[parent])) is not None:
+            problems[k] = why
+    return problems
+
+
+def _off_grid(name: str, meta: dict[str, Any]) -> str | None:
+    """Why `name` is not the key of a chunk in the grid of the v2 array `meta`, or None."""
+    if meta.get("dimension_separator", ".") != ".":
+        return "a chunk of an array whose dimension_separator kerchunk Parquet does not read"
+    shape, chunks = meta.get("shape", []), meta.get("chunks", [])
+    grid = [-(-int(n) // max(int(c), 1)) for n, c in zip(shape, chunks, strict=False)]
+    parts = name.split(".")
+    if not grid:
+        return None if name == "0" else "not the key of a 0-d array's one chunk (0)"
+    if len(parts) != len(grid) or not all(p.isascii() and p.isdecimal() for p in parts):
+        return f"not the key of a chunk in the array's grid {grid}"
+    if any(int(p) >= g for p, g in zip(parts, grid, strict=True)):
+        return f"a chunk outside the array's grid {grid}"
+    return None
 
 
 def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = None) -> Unresolved:
@@ -214,7 +270,7 @@ def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = Non
     from fsspec.implementations.reference import LazyReferenceMapper  # noqa: PLC0415 (not refkv's dependency)
 
     mapper = LazyReferenceMapper(str(path))
-    refs = {k: mapper[k] for k in mapper}
+    refs = {k: mapper[k] for k in mapper if k != ".zmetadata"}  # Parquet's own index, not a key
     return parse_kerchunk_json({"version": 1, "refs": refs}, url=url)
 
 
