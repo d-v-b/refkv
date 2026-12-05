@@ -214,7 +214,7 @@ codec passes over. (VirtualiZarr's `ENVIParser` instead references the stream fr
 offset on; the two agree when the offset is 0, as it is in the files gzip makes of ENVI's.)
 
 A deflate stream has no index, so, as for NRRD's gzip encoding
-([nrrd.md §4.2](../nrrd/spec.md#42-the-gzip-encoding)), the layout keeps the stream as it is: **one chunk
+([nrrd.md §4.2](../nrrd/spec.md#42-compressed-encodings)), the layout keeps the stream as it is: **one chunk
 of the whole array**, a reference to the whole file, which Zarr's `gzip` codec decodes. A reader
 decompresses the whole stream to read any value. The profile does not decompress the stream, so a
 stream that does not inflate to the header offset and `B` bytes (a damaged file, or one whose

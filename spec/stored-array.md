@@ -311,7 +311,7 @@ which tools/tables.py writes into the table; the other cells are its prose.
 | `zlib` | a zlib stream ([RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)) | none | none | none | the bytes it inflates to |
 | `gzip` | a gzip stream ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)): one member, or several one after another | none | none | none | the bytes its members inflate to, joined |
 | `zstd` | a Zstandard frame ([RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)) | none | none | none | the frame's content |
-| `bzip2` | a bzip2 stream | none | none | none | the bytes it decompresses to |
+| `bzip2` | a bzip2 stream: one, or several one after another | none | none | none | the bytes its streams decompress to, joined |
 | `lzf` | one LZF block with no header; its decoded length is not stored | none | none | none | the block's bytes |
 | `blosc` | a Blosc 1 chunk, with its 16-byte header | none | none | none | the chunk's bytes |
 | `skip` | `length` bytes that a reader passes over, then the bytes its decoding makes | `length` | none | `length`: the count: a value, or a place that holds it as the source writes it in ASCII, decimal digits with a `+` before them allowed (the descriptor of NRRD's `byte skip`) | the bytes after the first `length` |

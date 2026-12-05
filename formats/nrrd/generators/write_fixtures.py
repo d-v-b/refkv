@@ -1,7 +1,7 @@
 """Writes synthetic NRRD inputs to formats/nrrd/fixtures/, covering the rules of the NRRD profile
 (formats/nrrd/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>):
 raw data in both byte orders and of every type, the type names' alternate forms, byte skip
-(and -1) and line skip, gzip, detached headers (`.nhdr`) with their data file beside them or in a
+(and -1) and line skip, gzip and bzip2, detached headers (`.nhdr`) with their data file beside them or in a
 directory below, orientation (axis-aligned, oblique), kinds (color, a list axis, time), key/value
 pairs and comments, chunking, and the inputs the profile rejects (`nrrd_reject_*`).
 
@@ -15,6 +15,7 @@ Usage: uv run python formats/nrrd/generators/write_fixtures.py
 
 from __future__ import annotations
 
+import bz2
 import gzip
 import math
 import re
@@ -62,6 +63,11 @@ def gz(data: bytes) -> bytes:
     return portable(gzip.compress(data, compresslevel=6, mtime=0))
 
 
+def bz(data: bytes) -> bytes:
+    """`data` as one bzip2 stream, of 900 KB blocks (`BZh9`)."""
+    return bz2.compress(data, compresslevel=9)
+
+
 def header(fields: list[str], magic: str = "NRRD0004", eol: str = "\n") -> bytes:
     """A header: the magic, the lines, and the blank line that ends it."""
     return (eol.join([magic, *fields]) + eol + eol).encode("utf-8")
@@ -78,7 +84,7 @@ def attached(name: str, sizes: list[int], type_: str = "uchar", *, endian: str =
     fields += [f"encoding: {encoding}", *extra]
     if data is None:
         data = values(sizes, np_type, "<" if endian == "little" else ">", seed)
-        data = gz(data) if encoding in ("gzip", "gz") else data
+        data = gz(data) if encoding in ("gzip", "gz") else bz(data) if encoding in ("bzip2", "bz2") else data
     content = header(fields, magic, eol) + prefix + data
     (OUT / f"{name}.nrrd").write_bytes(content[: len(content) - truncate])
 
@@ -106,7 +112,7 @@ def detached(name: str, sizes: list[int], type_: str, data_file: str, *, endian:
     raw = values(sizes, np_type, "<" if endian == "little" else ">")
     path = OUT / (write if write is not None else data_file)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(prefix + (gz(raw) if encoding == "gzip" else raw))
+    path.write_bytes(prefix + (gz(raw) if encoding == "gzip" else bz(raw) if encoding == "bzip2" else raw))
 
 
 def accepted() -> None:
@@ -162,6 +168,12 @@ def accepted() -> None:
     attached("nrrd_gz_rgb", [3, 5, 4], encoding="gz", extra=("kinds: RGB-color domain domain",))
     attached("nrrd_gzip_byte_skip", [6, 5], "short", encoding="gzip", extra=("byte skip: 4",),
              data=gz(b"skip" + values([6, 5], "i2", "<")))
+    # bzip2, both its names, and with a byte skip of the decompressed bytes
+    attached("nrrd_bzip2_3d", [6, 5, 4], "short", encoding="bzip2")
+    attached("nrrd_bz2_byte_skip", [6, 5], "short", encoding="bz2", extra=("byte skip: 4",),
+             data=bz(b"skip" + values([6, 5], "i2", "<")))
+    detached("nrrd_detached_bzip2", [5, 4, 3], "int", "nrrd_detached_bzip2.raw.bz2", encoding="bzip2",
+             extra=("line skip: 1",), prefix=b"skipped\n")
     detached("nrrd_detached_gzip", [5, 4, 3], "int", "./nrrd_detached_gzip_files/data.raw.gz", encoding="gzip",
              write="nrrd_detached_gzip_files/data.raw.gz", extra=("line skip: 1",), prefix=b"skipped\n")
     # detached raw, the header followed by a blank line and more
@@ -192,7 +204,8 @@ def accepted() -> None:
 def rejected() -> None:
     attached("nrrd_reject_ascii", [3, 2], encoding="ascii", data=b"1 2 3\n4 5 6\n")
     attached("nrrd_reject_hex", [3, 2], encoding="hex", data=b"010203040506\n")
-    attached("nrrd_reject_bzip2", [3, 2], encoding="bzip2", data=b"BZh9")
+    attached("nrrd_reject_bzip2_short", [3, 2], encoding="bzip2", data=b"BZh9")
+    attached("nrrd_reject_bzip2_byte_skip_back", [3, 2], encoding="bzip2", extra=("byte skip: -1",))
     attached("nrrd_reject_block", [3, 2], "uchar", extra=("block size: 4",), data=bytes(24))
     patch("nrrd_reject_block.nrrd", b"type: uchar", b"type: block")
     attached("nrrd_reject_type_unknown", [3, 2], "uchar", data=bytes(6))
@@ -208,6 +221,8 @@ def rejected() -> None:
     attached("nrrd_reject_truncated", [6, 5], "short", truncate=1)
     attached("nrrd_reject_gzip_byte_skip_back", [3, 2], encoding="gzip", extra=("byte skip: -1",))
     attached("nrrd_reject_gzip_not_gzip", [6, 5], encoding="gzip", data=bytes(40))
+    # a bzip2 stream of no block, its end-of-stream magic number where the first block's would be
+    attached("nrrd_reject_bzip2_not_bzip2", [6, 5], encoding="bzip2", data=bz(b""))
     attached("nrrd_reject_one_axis", [12])
     attached("nrrd_reject_kind_about", [3, 2, 2], extra=("kinds: domain domain about",))
     attached("nrrd_reject_two_channel_axes", [3, 2, 4, 5], extra=("kinds: RGB-color vector domain domain",))

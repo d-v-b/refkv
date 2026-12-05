@@ -1,8 +1,8 @@
 //! The stored array of a NRRD input (spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the one array
 //! its header declares, keyed by the header file's object, its data one unit, the `data` element
-//! of the data's file. Raw data is stored as is; gzip data is a gzip stream, after which a
-//! positive `byte skip` passes over its first inflated bytes.
+//! of the data's file. Raw data is stored as is; gzip or bzip2 data is a compressed stream, after
+//! which a positive `byte skip` passes over its first decompressed bytes.
 
 use crate::array::{Chain, ChunkMap, Codec, Grid, Param, Place, Row, Stored, StoredArray};
 use crate::ir::Res;
@@ -18,12 +18,12 @@ pub(super) struct Reached {
     pub sizes: Vec<u64>,
     /// the bytes of one element, by the `type` field
     pub item: u64,
-    /// whether the encoding is gzip (else raw)
-    pub gzip: bool,
-    /// of a gzip encoding with a positive `byte skip`: the field's line, and its descriptor's
+    /// the compressed encoding's codec, `gzip` or `bzip2` (none for raw data)
+    pub compression: Option<&'static str>,
+    /// of a compressed encoding with a positive `byte skip`: the field's line, and its descriptor's
     /// (offset, length) in the line
     pub skip: Option<(u32, (u64, u64))>,
-    /// the `data` element: the data's bytes, or the gzip stream
+    /// the `data` element: the data's bytes, or the compressed stream
     pub data: u32,
 }
 
@@ -39,8 +39,8 @@ pub(super) fn described(a: &Reached) -> Res<Stored> {
         let length = Param::Source(Place::Element { element: line, member: None, range: Some(within) });
         chain.push(Codec::new("skip", [("length", length)]));
     }
-    if a.gzip {
-        chain.push(Codec::named("gzip"));
+    if let Some(name) = a.compression {
+        chain.push(Codec::named(name));
     }
     let array = StoredArray {
         element: a.header,
@@ -66,18 +66,24 @@ mod tests {
     use super::*;
     use crate::array::{AxisUnits, Edge};
 
-    fn reached(gzip: bool, skip: Option<(u32, (u64, u64))>) -> Reached {
-        Reached { header: 1, declarations: vec![3, 5], sizes: vec![6, 5, 4], item: 2, gzip, skip, data: 9 }
+    fn reached(compression: Option<&'static str>, skip: Option<(u32, (u64, u64))>) -> Reached {
+        Reached { header: 1, declarations: vec![3, 5], sizes: vec![6, 5, 4], item: 2, compression, skip, data: 9 }
     }
 
     /// The array is its header's sizes, the last outermost, in one unit: raw data in an empty
-    /// chain, a gzip stream in `gzip`, and one whose first bytes a byte skip passes over in
-    /// `skip` (its length where the header writes it), then `gzip`.
+    /// chain, a gzip or bzip2 stream in its codec, and one whose first bytes a byte skip passes
+    /// over in `skip` (its length where the header writes it), then the codec.
     #[test]
     fn the_array_is_one_unit_of_the_encodings_chain() {
         let names = |c: &Chain| c.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
-        for (gzip, skip, want) in [(false, None, vec![]), (true, None, vec!["gzip"]), (true, Some((7, (11, 1))), vec!["skip", "gzip"])] {
-            let Stored { arrays, chains, map, .. } = described(&reached(gzip, skip)).unwrap();
+        for (compression, skip, want) in [
+            (None, None, vec![]),
+            (Some("gzip"), None, vec!["gzip"]),
+            (Some("bzip2"), None, vec!["bzip2"]),
+            (Some("gzip"), Some((7, (11, 1))), vec!["skip", "gzip"]),
+            (Some("bzip2"), Some((7, (11, 1))), vec!["skip", "bzip2"]),
+        ] {
+            let Stored { arrays, chains, map, .. } = described(&reached(compression, skip)).unwrap();
             let [a] = &arrays[..] else { panic!("{} arrays", arrays.len()) };
             assert_eq!((a.element, a.index), (1, None));
             assert_eq!(a.declarations, vec![Place::whole(3), Place::whole(5)]);

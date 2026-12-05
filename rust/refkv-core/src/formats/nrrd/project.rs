@@ -186,7 +186,9 @@ pub fn plan(a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     let stored_shape: Vec<u64> = sizes.iter().rev().copied().collect();
     let shape: Vec<u64> = axes.iter().map(|x| size_of(x).unwrap_or(1)).collect();
     let (start, length) = (a.data.offset, a.data.bytes);
-    let (grid, chunks) = if a.encoding == "gzip" {
+    // a compressed stream is one chunk (§4.2
+    // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#42-compressed-encodings>)
+    let (grid, chunks) = if a.encoding != "raw" {
         contiguous::whole_stream(&stored_shape, (start, length))
     } else {
         grid_chunks(start, &stored_shape, a.item, CHUNK_BYTES, chunking.copy_threshold).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?
@@ -250,9 +252,17 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
         codecs.push(json!({"name": "transpose", "configuration": {"order": order}}));
     }
     codecs.push(bytes_codec(item, endian));
-    if encoding == "gzip" {
-        // a byte skip of -1 is the raw encoding's only
-        codecs.extend(gzip_codecs(u64::try_from(a.byte_skip).unwrap_or(0), 1));
+    // a byte skip of -1 is the raw encoding's only
+    let skip = u64::try_from(a.byte_skip).unwrap_or(0);
+    match encoding {
+        "gzip" => codecs.extend(gzip_codecs(skip, 1)),
+        "bzip2" => {
+            if skip > 0 {
+                codecs.push(json!({"name": "refkv.skip", "configuration": {"length": skip}}));
+            }
+            codecs.push(json!({"name": "numcodecs.bz2", "configuration": {"level": 1}}));
+        }
+        _ => {}
     }
     let chunk_shape: Vec<u64> = axes.iter().map(|x| grid[pos(x)]).collect();
     out.json("0/zarr.json", &array_json(&shape, data_type, json!(chunk_shape), J::Array(codecs), &axes));

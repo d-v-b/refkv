@@ -45,7 +45,8 @@
     "encoding": {
       "enum": [
         "raw",
-        "gzip"
+        "gzip",
+        "bzip2"
       ]
     },
     "endian": {

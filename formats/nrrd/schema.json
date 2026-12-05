@@ -234,7 +234,8 @@
                 "encoding": {
                   "enum": [
                     "raw",
-                    "gzip"
+                    "gzip",
+                    "bzip2"
                   ]
                 },
                 "byte_order": {
