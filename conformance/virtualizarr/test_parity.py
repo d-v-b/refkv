@@ -627,11 +627,8 @@ KNOWN_GAPS: dict[tuple[str, str], Gap] = {
     **{(c, "dimension names"): Gap("VirtualiZarr defect: HDFParser names each axis without a dimension scale "
                                    "phony_dim_<axis>, which gives one name two sizes in a group; refkv numbers them "
                                    "across the file by size, as netCDF-4 does")
-       for c in ("HDF5 unnamed dimensions", "HDF5 links", "HDF5 drop_variables at the root")},
-    ("HDF5 links and references", ALL): Gap("Options: HDFParser(links_and_references=True), which writes links and "
-                                            "object references under the links_references and ref conventions, "
-                                            "where refkv writes its own _LINKS and _REFERENCE: refkv's HDFParser "
-                                            "does not take it yet", NotImplementedError),
+       for c in ("HDF5 unnamed dimensions", "HDF5 links", "HDF5 links and references",
+                 "HDF5 drop_variables at the root")},
     ("HDF5 file refkv reads as IMS", ALL): Gap("Parsers: an HDF5 file refkv's HDF5 reader assigns another profile "
                                              "by its content (chosen_by hdf5), which refkv's HDFParser refuses",
                                              Rejected),

@@ -33,8 +33,9 @@ class HDFParser:
       or group of the same name below it is kept, as in `HDFParser`.
     - `reader_factory`: taken, and not used: refkv reads the file with its own reader, through the
       store the registry gives for its URL.
-    - `links_and_references`: not taken yet (NotImplementedError when true): refkv presents a
-      dataset of object references by its own `_REFERENCE` convention.
+    - `links_and_references`: true for links and object references under the draft Links and
+      Object References convention, as in `HDFParser`: the layout's option of that name, whose
+      writer's docstring says how they are presented. Any value is read as true or false.
 
     A file refkv does not read as HDF5 is rejected (`refkv.errors.Rejected`): a file of another
     format, which `HDFParser` fails on, and an HDF5 file refkv reads as another profile by its content
@@ -50,10 +51,6 @@ class HDFParser:
         reader_factory: Callable[..., Any] = BlockStoreReader,
         links_and_references: bool = False,
     ) -> None:
-        if links_and_references:
-            raise NotImplementedError(
-                "refkv's HDFParser does not take links_and_references=True yet "
-                "(https://github.com/d-v-b/refkv/issues/271)")
         self.group = group
         self.drop_variables = drop_variables
         self.reader_factory = reader_factory
@@ -65,4 +62,5 @@ class HDFParser:
         from refkv.experimental_virtualizarr import _present  # noqa: PLC0415
 
         group = "/".join(name for name in (self.group or "").split("/") if name not in ("", ".")) or None
-        return _present(url, registry, "hdf5", group=group, drop=self.drop_variables or ())
+        options = {"links_and_references": bool(self.links_and_references)}
+        return _present(url, registry, "hdf5", group=group, drop=self.drop_variables or (), options=options)
