@@ -1,8 +1,11 @@
-"""refkv.experimental_virtualizarr: reference stores as VirtualiZarr manifest stores, and RefkvParser.
+"""refkv.experimental_virtualizarr: reference stores as VirtualiZarr manifest stores, RefkvParser,
+and the formats' drop-in parsers.
 
-conformance/virtualizarr compares RefkvParser with VirtualiZarr's own parsers."""
+conformance/virtualizarr compares refkv's parsers with VirtualiZarr's own."""
 
+import inspect
 import json
+from types import SimpleNamespace
 
 import h5py
 import numcodecs
@@ -10,6 +13,7 @@ import numpy as np
 import paths
 import pytest
 import tifffile
+import virtualizarr.parsers
 import xarray as xr
 import zarr
 from obspec_utils.registry import ObjectStoreRegistry
@@ -18,10 +22,11 @@ from virtualizarr import open_virtual_dataset
 from virtualizarr.parsers import HDFParser
 
 import refkv
+import refkv.experimental_virtualizarr
 import refkv.pipeline.parse
 from refkv import Concat, Policy, Range, ReferenceStore, Source
 from refkv.errors import ResolutionError
-from refkv.experimental_virtualizarr import RefkvParser, manifest_store
+from refkv.experimental_virtualizarr import RefkvParser, _drop_ins, _present, manifest_store
 from refkv.layouts import Layout, LayoutRejected
 from refkv.zarrify import Rejected, zarrify
 
@@ -296,6 +301,98 @@ def test_refkv_parser_gives_refkv_s_own_output_of_a_store_of_dicom_files(registr
     result = RefkvParser()(f"{series.as_uri()}/", registry)
     own = RefkvParser(layout=None)(f"{series.as_uri()}/", registry)
     assert set(result._group.groups) == set(own._group.groups) != set()
+
+
+def parameters(of):
+    """The parameters of the callable `of`, without their annotations: each one's name, kind and default."""
+    return [(p.name, p.kind, p.default) for p in inspect.signature(of).parameters.values()]
+
+
+@pytest.mark.parametrize("name", sorted(_drop_ins()))
+def test_a_drop_in_has_the_signature_of_virtualizarr_s_parser(name):
+    """Each format's drop-in parser takes what VirtualiZarr's parser of its name takes, in the same
+    order and with the same defaults, and is called as it is."""
+    ours, theirs = getattr(refkv.experimental_virtualizarr, name), getattr(virtualizarr.parsers, name)
+    assert parameters(ours) == parameters(theirs)
+    assert parameters(ours.__call__) == parameters(theirs.__call__)
+
+
+def test_present(tmp_path, registry):
+    """What a format's drop-in parser gives: the input as the refkv.experimental-virtualizarr layout
+    presents it, without refkv_source, from the group named, less the arrays and groups `drop`
+    names in that group and in no group below it."""
+    path = tmp_path / "twice.h5"
+    with h5py.File(path, "w") as f:
+        f.create_dataset("p", data=np.arange(4.0))
+        f.create_dataset("q", data=np.arange(3.0))
+        f.create_group("g").create_dataset("p", data=np.arange(2.0))
+        f.create_group("h").create_dataset("r", data=np.arange(5.0))
+
+    def tree(group):
+        return sorted(group.arrays), {k: tree(v) for k, v in group.groups.items()}
+
+    url = path.as_uri()
+    assert tree(_present(url, registry, "hdf5")._group) == (["p", "q"], {"g": (["p"], {}), "h": (["r"], {})})
+    assert tree(_present(url, registry, "hdf5", drop=["p", "h"])._group) == (["q"], {"g": (["p"], {})})
+    assert tree(_present(url, registry, "hdf5", group="g")._group) == (["p"], {})
+    assert tree(_present(url, registry, "hdf5", group="g", drop=["p"])._group) == ([], {})
+    np.testing.assert_array_equal(read(_present(url, registry, "hdf5"), "g/p"), np.arange(2.0))
+
+
+def test_present_rejects_an_input_of_another_format(tmp_path, registry):
+    path = tmp_path / "a.h5"
+    with h5py.File(path, "w") as f:
+        f.create_dataset("a", data=np.arange(4.0))
+    with pytest.raises(Rejected, match="a hdf5 input, not a fits one"):
+        _present(path.as_uri(), registry, "fits")
+
+
+def test_present_rejects_a_store_of_dicom_files(registry):
+    """A store of DICOM files keeps no IR, so no layout presents it."""
+    series = min(p for p in paths.of("dicom_series").fixtures.iterdir() if p.is_dir())
+    with pytest.raises(Rejected, match="not a hdf5 input"):
+        _present(f"{series.as_uri()}/", registry, "hdf5")
+
+
+def test_present_raises_the_layout_s_refusal(tmp_path, registry):
+    """An input the layout refuses (a FITS image with BSCALE = 0) is refused, where RefkvParser would
+    write it as refkv's own output."""
+    cards = ["SIMPLE  =                    T", "BITPIX  =                   16", "NAXIS   =                    1",
+             "NAXIS1  =                    2", "BSCALE  =                  0.0", "END"]
+    path = tmp_path / "zero.fits"
+    path.write_bytes("".join(c.ljust(80) for c in cards).ljust(2880).encode() + bytes(2880))
+    with pytest.raises(LayoutRejected, match="BSCALE = 0"):
+        _present(path.as_uri(), registry, "fits")
+
+
+@pytest.fixture
+def modules(monkeypatch):
+    """Sets the formats' `virtualizarr_parser` modules discovery finds: call it with them."""
+
+    def found(*named):
+        modules = {str(i): SimpleNamespace(__name__=f"m{i}", __all__=list(n), **n) for i, n in enumerate(named)}
+        monkeypatch.setattr(refkv.experimental_virtualizarr, "profile_modules", lambda _: modules)
+        _drop_ins.cache_clear()
+
+    yield found
+    _drop_ins.cache_clear()
+
+
+def test_two_formats_naming_one_drop_in_raises(modules):
+    modules({"Parser": 1}, {"Parser": 2})
+    with pytest.raises(ImportError, match=r"m1 names Parser, which refkv\.experimental_virtualizarr already has"):
+        _drop_ins()
+
+
+def test_a_drop_in_named_as_the_module_s_own_name_raises(modules):
+    modules({"RefkvParser": 1})
+    with pytest.raises(ImportError, match="m0 names RefkvParser"):
+        _drop_ins()
+
+
+def test_a_name_no_format_defines_raises():
+    with pytest.raises(AttributeError, match="has no attribute 'NoSuchParser'"):
+        refkv.experimental_virtualizarr.NoSuchParser  # noqa: B018 (the lookup is what is tested)
 
 
 def test_unsupported_input_without_header_raises(tmp_path, registry):
