@@ -893,8 +893,12 @@ impl PyStoreRun {
 /// data sources [bytes], lazy prefixes [str], summary JSON); a part is (offset,
 /// length) of source 0, (source, offset, length), bytes, or ("object", key, offset, length) of a
 /// store's object.
+///
+/// Failed where the output has a clash (`Out::clash`), a projection's mistake: every output
+/// given to Python is checked for one here.
 pub(crate) fn out_py<'py>(py: Python<'py>, o: &refkv_core::out::Out) -> PyResult<Bound<'py, PyAny>> {
     use refkv_core::out::Part;
+    let o = o.checked().map_err(refused)?;
     let entries = PyList::empty(py);
     for (k, v) in &o.entries {
         entries.append((k.as_str(), PyBytes::new(py, v)))?;
