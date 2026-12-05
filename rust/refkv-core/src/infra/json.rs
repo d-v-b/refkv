@@ -49,6 +49,14 @@ impl Within {
         Within { depth: self.depth.saturating_add(1), ..self }
     }
 
+    /// These bounds, but never below the defaults: those of a document refkv wrote of the
+    /// documents it read within these (a plan's text, which the projection reads back), whose
+    /// limits were the caller's when it read them. Lowered, they refuse no document refkv wrote;
+    /// raised, they bound it as they did what it was written of.
+    pub fn or_defaults(self) -> Within {
+        Within { bytes: self.bytes.max(MAX_DOCUMENT), depth: self.depth.max(MAX_DEPTH), ..self }
+    }
+
     /// The refusal of a document of `n` bytes, past `self.bytes`: `what` names it.
     pub fn too_long(&self, what: String) -> Error {
         if self.named { Error::over("json_bytes", what) } else { Error::Rejected(what) }
@@ -385,6 +393,31 @@ pub fn parse(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
         return Err(p.fail("extra data"));
     }
     Ok(Doc { value, members: p.members })
+}
+
+/// The error `e` of the store's document `key`, naming it: `<key>: <message>`, a budget's
+/// `budget: <key>: <what> (limit "<name>")` (`Error::over`).
+pub fn keyed(e: Error, key: &str) -> Error {
+    match e {
+        Error::Budget(m, limit) => match m.strip_prefix("budget: ") {
+            Some(what) => Error::Budget(format!("budget: {key}: {what}"), limit),
+            None => Error::Budget(format!("{key}: {m}"), limit),
+        },
+        e => e.context(|m| format!("{key}: {m}")),
+    }
+}
+
+/// What the error `e` says, without the words a budget's message puts around it
+/// (`Error::over`): the reason a store's description records for a document it does not read, or
+/// that does not parse, which `Error::over(limit, reason)` raises again for a budget's.
+pub fn reason(e: &Error) -> String {
+    match e {
+        Error::Budget(m, limit) => {
+            let what = m.strip_prefix("budget: ").and_then(|w| w.strip_suffix(&format!(" (limit \"{limit}\")")));
+            what.unwrap_or(m).to_string()
+        }
+        e => e.to_string(),
+    }
 }
 
 struct P<'a> {

@@ -135,7 +135,10 @@ Every directory that is a proper ancestor of an array or an explicit
 group, and is not one itself, is an **implicit group**. No other directory
 is a node.
 
-A node's documents are read as JSON ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)):
+A node's documents are read as JSON ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)),
+within the caller's limits `json_bytes` and `json_depth` (2^24 bytes and 256 unless the caller sets
+them, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): where a document past one rejects the input, it is refused as past
+that budget, naming it, as in `budget: .zarray: JSON nests more than 256 deep (limit "json_depth")`.
 
 | document | MUST be |
 |---|---|

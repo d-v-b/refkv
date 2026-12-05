@@ -1,0 +1,10 @@
+Changed 2026-12-05: a node's `.zarray`, `.zgroup` and `.zattrs` are read within the caller's limits
+`json_bytes` and `json_depth` ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits),
+[§2](../spec.md#2-nodes)), which were read at their defaults whatever the caller set. Where a
+document past one rejects the input (the root's, a group's, or one a refinement's test reads), it
+is a budget error naming the limit, Python's `BudgetExceeded`, in place of a rejection no caller
+could raise: the messages `<key>: JSON document of S bytes exceeds 16777216` and `<key>: JSON nests
+more than 256 deep` become `budget: <key>: JSON document of S bytes exceeds 16777216 (limit
+"json_bytes")` and `budget: <key>: JSON nests more than 256 deep (limit "json_depth")`. An array
+below the root whose document is past one is still not presented, with the reason as before
+([§3.4](../spec.md#34-arrays-that-are-not-presented)). No Zarr v2 input's output changes.

@@ -61,11 +61,14 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
     let mut arrays: HashMap<String, (Vec<u64>, String, bool)> = HashMap::new();
     let (mut groups, mut narrays) = (0u64, 0u64);
+    // the documents the plan holds as text, read back within the caller's limits, or the
+    // defaults where those are lower
+    let within = json::Within::of(ir.limits()).or_defaults();
     for n in &planned.nodes {
         let path = n.path.as_str();
         let s = match n.s.as_deref() {
             // S nests a document one level deeper than the document
-            Some(t) => Some(json::parse_within(t.as_bytes(), json::MAX_DEPTH + 1)?.value),
+            Some(t) => Some(json::parse(t.as_bytes(), &within.deeper())?.value),
             None => None,
         };
         let own = s.as_ref().map(Jv::text);
@@ -75,7 +78,7 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
             // the refinement's attributes come first, then the convention
             let mut a = Jv::obj(vec![]);
             for (name, value) in &n.written {
-                a.set(name, json::parse_within(value.as_bytes(), json::MAX_DEPTH + 1)?.value);
+                a.set(name, json::parse(value.as_bytes(), &within.deeper())?.value);
             }
             for (k, v) in attributes.members() {
                 a.set(&k.text, v.clone());
@@ -86,9 +89,9 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
             PlannedKind::Array { zarr, sep, grid, trailing } => {
                 narrays += 1;
                 arrays.insert(path.to_string(), (grid.clone(), sep.clone(), *trailing));
-                let mut d = json::parse_default(zarr.as_bytes())?.value;
+                let mut d = json::parse(zarr.as_bytes(), &within)?.value;
                 if let Some(names) = n.dims.as_deref() {
-                    d.set("dimension_names", json::parse_default(names.as_bytes())?.value);
+                    d.set("dimension_names", json::parse(names.as_bytes(), &within)?.value);
                 }
                 d.set("attributes", attributes);
                 d

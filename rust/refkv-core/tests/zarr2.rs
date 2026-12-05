@@ -13,6 +13,9 @@ use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::store::object_key;
 use refkv_core::project::store::v2_chunk;
+use refkv_core::error::Error;
+use refkv_core::limits::Limits;
+use refkv_core::out::Chunking;
 use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
@@ -141,6 +144,37 @@ fn documents_are_read_as_json_by_the_store_rules() {
     }
     let deep = format!("{}{}", "[".repeat(257), "]".repeat(257));
     assert!(json::parse(deep.as_bytes(), &json::Within::PLAIN).err().unwrap().to_string().contains("nests more than 256"));
+}
+
+/// A store's documents are read within the caller's limits `json_bytes` and `json_depth`: the
+/// root's or a group's past one refuses the store naming it, an array's below the root leaves the
+/// array out with the reason in the words it has without a budget's, and raised, the store reads
+/// as at the defaults.
+#[test]
+fn documents_are_read_within_the_callers_limits() {
+    let read = |files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]| -> refkv_core::error::Res<Out> {
+        let limits = Limits::new(set.iter().copied()).unwrap();
+        let mut r = StoreRun::with_limits(StoreFormat::Zarr2, listing(files), 4, Chunking::default(), &limits)?;
+        drive(&mut r, &files.values().collect::<Vec<_>>())?;
+        r.finish()?.output("https://data.test/s/", false)
+    };
+    let files = walk(&fixtures().join("zarr2_hierarchy"));
+    let mut deep = files.clone();
+    deep.insert("a/c/.zattrs".into(), br#"{"a": {"b": [1]}}"#.to_vec());
+    let at_defaults = read(&files, &[]).unwrap();
+    let reason = |out: &Out| String::from_utf8(out.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1.clone()).unwrap();
+    let raised = read(&files, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
+    assert_eq!((&raised.entries, &raised.refs), (&at_defaults.entries, &at_defaults.refs));
+    let left_out = read(&deep, &[("json_depth", 2)]).unwrap();
+    assert_eq!(left_out.summary["notPresented"], 1);
+    assert!(reason(&left_out).contains(r#""a/c/.zattrs: JSON nests more than 2 deep""#), "{}", reason(&left_out));
+    let cases: [(&[(&str, u64)], &str, &str); 2] = [
+        (&[("json_bytes", 21)], "json_bytes", ".zgroup: JSON document of 22 bytes exceeds 21"),
+        (&[("json_depth", 1)], "json_depth", "g/.zattrs: JSON nests more than 1 deep"),
+    ];
+    for (set, limit, what) in cases {
+        assert_eq!(read(&files, set).err(), Some(Error::over(limit, what)), "{set:?}");
+    }
 }
 
 #[test]

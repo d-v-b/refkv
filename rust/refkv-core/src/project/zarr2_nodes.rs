@@ -17,9 +17,8 @@ use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Jv};
 use crate::formats::npy::header::{self, Lit};
 use crate::project::data_type::{self, Dtype};
-use crate::rules::{self, Vars};
+use crate::rules::{self, Bound, Vars};
 use crate::expr::V;
-use crate::formats::zarr2::schema;
 use crate::infra::text::from_base64 as base64;
 use crate::formats::zarr_stored::descr;
 use crate::formats::zarr2::description::{Description, Document, Kind, Node, Read};
@@ -33,22 +32,30 @@ const MAX_SAFE: f64 = 9007199254740991.0;
 /// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
 const SOURCE_GROUP: &str = "refkv_source";
 
-/// A document of the description, parsed again: Ok(None) where the store has none, the reason
-/// where it is not read or does not parse.
-fn doc_of(d: Option<&Document>) -> Res<Option<Jv>> {
-    match d.map(|d| &d.read) {
-        None => Ok(None),
-        Some(Read::Unread(why) | Read::Error(why)) => Err(Error::rejected(why)),
-        Some(Read::Json(text)) => Ok(Some(json::parse_default(text.as_bytes())?.value)),
+/// A document of the description, parsed again `within` the caller's limits (or the defaults
+/// where those are lower: the parser read it within them): Ok(None) where the store has none, the
+/// reason where it is not read or does not parse (a budget's refusal, naming its limit, where the
+/// reason is one).
+fn doc_of(within: &json::Within, d: Option<&Document>) -> Res<Option<Jv>> {
+    let Some(d) = d else { return Ok(None) };
+    match &d.read {
+        Read::Unread(why) | Read::Error(why) => Err(match d.limit {
+            Some(limit) => Error::over(limit, why),
+            None => Error::rejected(why),
+        }),
+        Read::Json(text) => Ok(Some(json::parse(text.as_bytes(), within)?.value)),
     }
 }
 
-/// Why a document is not read, of the description (a document that is empty or too large).
-fn unread_of(d: Option<&Document>) -> Option<String> {
-    match d.map(|d| &d.read) {
-        Some(Read::Unread(why)) => Some(why.clone()),
-        _ => None,
-    }
+/// Why a document is not read, of the description (a document that is empty, or longer than the
+/// caller's `json_bytes`, a budget's refusal naming it).
+fn unread_of(d: Option<&Document>) -> Option<Error> {
+    let d = d?;
+    let Read::Unread(why) = &d.read else { return None };
+    Some(match d.limit {
+        Some(limit) => Error::over(limit, why),
+        None => Error::rejected(why),
+    })
 }
 
 /// A document's key, of the description (empty where the store has none).
@@ -57,27 +64,27 @@ fn key_of(d: Option<&Document>) -> &str {
 }
 
 /// The `.zattrs` check: an object.
-fn check_zattrs(key: &str, a: &Jv) -> Res<()> {
+fn check_zattrs(s: &Bound, key: &str, a: &Jv) -> Res<()> {
     let mut env = Vars::default();
     env.insert("key", rules::text(key));
     env.insert("object", rules::flag(matches!(a, Jv::Obj(_))));
-    schema().check("zattrs", &mut env)
+    s.check("zattrs", &mut env)
 }
 
 /// An array node and its attributes, or the reason it is not presented (§3.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>):
 /// a document not read first, then one that does not parse, then the checks.
-fn presented(shown: &str, node: &Node) -> Res<(Array, Option<Jv>)> {
+fn presented(s: &Bound, within: &json::Within, shown: &str, node: &Node) -> Res<(Array, Option<Jv>)> {
     let (d, a) = (node.document.as_ref(), node.attributes.as_ref());
-    if let Some(why) = unread_of(d).or_else(|| unread_of(a)) {
-        return Err(Error::Rejected(why));
+    if let Some(e) = unread_of(d).or_else(|| unread_of(a)) {
+        return Err(e);
     }
-    let doc = doc_of(d)?.ok_or_else(|| Error::internal("a node without its document"))?;
-    let attrs = doc_of(a)?;
+    let doc = doc_of(within, d)?.ok_or_else(|| Error::internal("a node without its document"))?;
+    let attrs = doc_of(within, a)?;
     if let Some(v) = &attrs {
-        check_zattrs(key_of(a), v)?;
+        check_zattrs(s, key_of(a), v)?;
     }
-    Ok((array(shown, &doc)?, attrs))
+    Ok((array(s, shown, &doc)?, attrs))
 }
 
 /// refkv's plan of a Zarr v2 store, which the hierarchy is written from
@@ -136,7 +143,9 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
             return Err(Error::rejected(format!("the node {p} is where the store's source metadata goes ({SOURCE_GROUP}/)")));
         }
     }
-    let s = schema();
+    // the source model's rules and the documents' bounds, under the caller's limits
+    let s = rules::bound("zarr2", ir.limits());
+    let within = json::Within::of(ir.limits()).or_defaults();
     // each node: its plan, its attributes (an explicit group's, for a refinement's layer) and M
     let mut found: Vec<(PlannedNode, Option<Jv>, Jv)> = Vec::new();
     let mut arrays: BTreeMap<String, layer::Array> = BTreeMap::new();
@@ -147,7 +156,7 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
         let path = n.path.clone();
         let shown = if path.is_empty() { "/" } else { path.as_str() };
         match n.kind {
-            Kind::Array => match presented(shown, n) {
+            Kind::Array => match presented(&s, &within, shown, n) {
                 Ok((a, attrs)) => {
                     let dims = a.grid.len();
                     let data_type = a.doc.get("data_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -157,13 +166,13 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
                 }
                 Err(reason) if path.is_empty() => return Err(reason),
                 Err(reason) => {
-                    left_out.insert(path, reason.to_string());
+                    left_out.insert(path, json::reason(&reason));
                 }
             },
             Kind::Group => {
                 let key = key_of(n.document.as_ref());
-                let doc = doc_of(n.document.as_ref())?.ok_or_else(|| Error::internal("a node without its document"))?;
-                let attrs = doc_of(n.attributes.as_ref())?;
+                let doc = doc_of(&within, n.document.as_ref())?.ok_or_else(|| Error::internal("a node without its document"))?;
+                let attrs = doc_of(&within, n.attributes.as_ref())?;
                 let mut env = Vars::default();
                 env.insert("key", rules::text(key));
                 env.insert("object", rules::flag(matches!(doc, Jv::Obj(_))));
@@ -171,7 +180,7 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
                 s.check("zgroup", &mut env)?;
                 let meta = Jv::Obj(doc.members().iter().filter(|(k, _)| k.text != "zarr_format").cloned().collect());
                 if let Some(a) = &attrs {
-                    check_zattrs(key_of(n.attributes.as_ref()), a)?;
+                    check_zattrs(&s, key_of(n.attributes.as_ref()), a)?;
                 }
                 found.push((PlannedNode { path, kind: PlannedKind::Group, s: None, written: Vec::new(), dims: None }, attrs, meta));
             }
@@ -359,8 +368,7 @@ fn other_fill(family: &str, t: &Dtype, fv: Option<&Jv>) -> Option<(Jv, bool)> {
 /// An array's filters' codecs (formats/zarr2/spec.md
 /// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#33-filters>), and the
 /// size and byte order of what their last gives the `bytes` codec.
-fn filters(path: &str, z: &Jv, t: &Dtype) -> Res<(Vec<Jv>, u64, Option<bool>)> {
-    let s = schema();
+fn filters(s: &Bound, path: &str, z: &Jv, t: &Dtype) -> Res<(Vec<Jv>, u64, Option<bool>)> {
     let (mut size, mut little) = (if t.trailing.is_some() { 1 } else { t.item }, t.little);
     let given = z.get("filters").filter(|f| **f != Jv::Null);
     let list = given.is_none_or(|f| matches!(f, Jv::Arr(a) if a.iter().all(|x| x.get("id").is_some_and(|i| i.as_str().is_some()))));
@@ -416,8 +424,7 @@ fn filters(path: &str, z: &Jv, t: &Dtype) -> Res<(Vec<Jv>, u64, Option<bool>)> {
 /// metadata `M` (formats/zarr2/spec.md
 /// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>,
 /// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>).
-pub fn array(path: &str, z: &Jv) -> Res<Array> {
-    let s = schema();
+pub fn array(s: &Bound, path: &str, z: &Jv) -> Res<Array> {
     let t = data_type(z);
     let mut env = Vars::default();
     env.insert("path", rules::text(path));
@@ -476,7 +483,7 @@ pub fn array(path: &str, z: &Jv) -> Res<Array> {
             f
         }
     };
-    let (filter_codecs, size, little) = filters(path, z, &t)?;
+    let (filter_codecs, size, little) = filters(s, path, z, &t)?;
     let mut codecs = Vec::new();
     if z.get("order").and_then(|v| v.as_str()) == Some("F") && n >= 2 {
         // an element's bytes stay the last axis
@@ -492,7 +499,7 @@ pub fn array(path: &str, z: &Jv) -> Res<Array> {
         });
     }
     // numcodecs' automatic shuffle goes by the element, and blosc's typesize by the bytes it is given
-    let (codec, extra) = compressor(path, z.get("compressor").filter(|v| **v != Jv::Null), size, if trailing.is_some() { t.item } else { size })?;
+    let (codec, extra) = compressor(s, path, z.get("compressor").filter(|v| **v != Jv::Null), size, if trailing.is_some() { t.item } else { size })?;
     codecs.extend(codec);
     // M (§4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>): the members §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays> does not
     // read, as written; null fill values; a float type's integer
@@ -540,8 +547,7 @@ fn got_fill(v: Option<(Jv, bool)>) -> Res<(Jv, bool)> {
 /// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>), and
 /// its members the codec does not carry. `b` is the size of what it compresses, `e` the size of
 /// the element numcodecs' automatic shuffle went by.
-fn compressor(path: &str, c: Option<&Jv>, b: u64, e: u64) -> Res<(Option<Jv>, Jv)> {
-    let s = schema();
+fn compressor(s: &Bound, path: &str, c: Option<&Jv>, b: u64, e: u64) -> Res<(Option<Jv>, Jv)> {
     let mut env = Vars::default();
     env.insert("path", rules::text(path));
     env.insert("compressor", c.map(|v| v.to_v()).unwrap_or(V::Absent));
