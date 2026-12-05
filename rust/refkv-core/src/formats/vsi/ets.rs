@@ -9,7 +9,7 @@
 use crate::infra::fed::Word;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res};
 use crate::rules::{self, Rules, num, text};
-use serde_json::{Value as J, json};
+use serde_json::json;
 
 pub const SIS_HEADER: u64 = 64;
 pub const ETS_HEADER: u64 = 228;
@@ -21,7 +21,7 @@ impl Default for Ets {
         Ets {
             version: 0, pixel_type: 0, channels: 0, colorspace: 0, compression: 0, quality: 0, tile_width: 0, tile_height: 0, tile_depth: 0,
             background: [0; 40], component_order: 0, use_pyramid: false, dimensions: 0, dimension_sizes: Vec::new(),
-            data_type: String::new(), bytes: 0, codec: String::new(),
+            bytes: 0, codec: String::new(),
         }
     }
 }
@@ -102,7 +102,7 @@ pub struct Ets {
     /// others), as the header lists them
     pub dimensions: i32,
     pub dimension_sizes: Vec<i32>,
-    pub data_type: String,
+    /// bytes per sample
     pub bytes: u64,
     pub codec: String,
 }
@@ -143,7 +143,6 @@ pub fn ets(rules: &Rules, key: &str, s: &Sis, h: &[u8]) -> Res<Ets> {
         ]),
     )?;
     let p = &rules.table("pixel_types")[e.pixel_type.to_string()];
-    e.data_type = p["dtype"].as_str().unwrap_or("uint8").to_string();
     e.bytes = p["bytes"].as_u64().unwrap_or(1);
     e.codec = rules.table("compressions")[e.compression.to_string()].as_str().unwrap_or("raw").to_string();
     Ok(e)
@@ -223,16 +222,3 @@ pub fn emit(ir: &mut Ir, o: u32, size: u64, head: &[u8], s: &Sis, eh: &[u8], e: 
     Ok((header, els))
 }
 
-/// The header's source metadata (§6.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>).
-pub fn header_json(key: &str, s: &Sis, e: &Ets, size: u64) -> J {
-    json!({
-        "key": key, "size": size, "version": s.version, "coordinates": s.coordinates, "tiles": s.tiles,
-        "ets_version": e.version, "pixel_type": e.pixel_type, "data_type": e.data_type, "samples": e.channels,
-        "colorspace": e.colorspace, "compression": e.compression, "codec": e.codec, "quality": e.quality,
-        "tile_width": e.tile_width, "tile_height": e.tile_height, "tile_depth": e.tile_depth,
-        "background": crate::infra::text::base64(&e.background), "component_order": e.component_order,
-        "use_pyramid": e.use_pyramid, "dimensions": e.dimensions,
-        "dimension_sizes": e.dimension_sizes[..(e.dimensions.clamp(0, 10) as usize)].to_vec(),
-    })
-}

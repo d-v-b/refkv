@@ -656,7 +656,8 @@ impl Planner<'_> {
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>), and level 0's
         // acquisition tags (§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
         let (data_type, samples, codec) = match format0.as_ref().and_then(crate::formats::ndpi::pixel_format) {
-            Some((t, s)) => (t, s, "imagecodecs_jpegxr"),
+            // `pixel_format`'s samples are unsigned integers of 8 or 16 bits
+            Some((bits, s)) => (if bits == 16 { "uint16" } else { "uint8" }, s, "imagecodecs_jpegxr"),
             None => ("uint8", 3, "imagecodecs_jpeg"),
         };
         let (mut own, label) = self.ndpi_acquisition(k0);
