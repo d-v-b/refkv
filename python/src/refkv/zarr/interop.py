@@ -9,7 +9,8 @@ that format's library refuses; refkv refuses only the values it cannot translate
 
 - `to_icechunk(store, session)`: the store's keys written into an Icechunk session, its references
   as virtual chunks, the bytes it holds as Icechunk's own; the session is not committed.
-- `from_icechunk(session)`: a session's hierarchy as a store, its virtual chunks as references.
+- `from_icechunk(session)`: a session's hierarchy as a store, its virtual chunks as references
+  (with `drop={"etag", "modified_not_after"}`: Icechunk's API does not give their checksums).
 - `to_kerchunk_parquet(store, path)`, `from_kerchunk_parquet(path)`: kerchunk's Parquet
   references, which hold Zarr v2 hierarchies only.
 """
@@ -147,8 +148,9 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
 
     Icechunk's Python API does not give a virtual chunk's checksum (its ETag or last modification
     time), so a reference made from one would carry no pin even where the repository checks the
-    chunk: every virtual chunk is `UntranslatableError` unless the caller drops both checks
-    (`drop={"etag", "modified_not_after"}`). A hierarchy of no virtual chunks needs no `drop`."""
+    chunk: an array of virtual chunks is `UntranslatableError` unless the caller drops both checks
+    (`drop={"etag", "modified_not_after"}`), even where its chunks have no checksum, since the API
+    does not say which do. A hierarchy of no virtual chunks needs no `drop`."""
     _needs("icechunk", "from_icechunk")
     from zarr.core.buffer import default_buffer_prototype  # noqa: PLC0415 (zarr is the module's own)
 
@@ -172,16 +174,17 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
             problems[doc] = str(e)
             continue
         async for coords, kinds, paths, offsets, lengths, inlined in ice.array_chunk_iterator(path or "/"):
+            if kept and (doc in problems or (kinds == 2).any()):  # one problem for the array; nothing read
+                problems[doc] = (f"an array of virtual chunks, whose checksums Icechunk's API does not give "
+                                 f"(drop={sorted(_UNREADABLE)} leaves them out)")
+                continue
             for i in range(len(kinds)):
                 parts = [str(int(c)) for c in coords[i]]
                 # zarr's own keys: "c" alone for a 0-d array's chunk, and "0" in the v2 encoding
                 rest = sep.join(["c", *parts]) if name == "default" else (sep.join(parts) or "0")
                 key = f"{path}/{rest}" if path else rest
                 kind = int(kinds[i])
-                if kind == 2 and kept:
-                    problems[key] = (f"a virtual chunk whose checksum Icechunk's API does not give "
-                                     f"(drop={sorted(_UNREADABLE)} leaves it out)")
-                elif kind == 2:
+                if kind == 2:
                     mapping[key] = (paths[i], int(offsets[i]), int(lengths[i]))
                 elif kind == 3:
                     if copied(key, data := bytes(inlined[i]), copy_below, problems):

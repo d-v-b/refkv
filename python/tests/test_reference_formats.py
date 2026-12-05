@@ -293,7 +293,8 @@ def test_icechunk_round_trips_a_zarrified_file():
     same(back, kept)
 
 
-@pytest.mark.parametrize("drop", [set(), {"etag"}])  # Icechunk's API gives neither check, so both are dropped
+# Icechunk's API gives neither check, so both are dropped
+@pytest.mark.parametrize("drop", [set(), {"etag"}, {"modified_not_after"}])
 def test_icechunk_import_refuses_virtual_chunks_whose_checksums_are_not_dropped(drop):
     fixture = paths.fixture("npy/npy_c_float64.npy")
     prefix = fixture.parent.as_uri() + "/"
@@ -302,7 +303,7 @@ def test_icechunk_import_refuses_virtual_chunks_whose_checksums_are_not_dropped(
     session = repo.writable_session("main")
     to_icechunk(store, session, drop={"size"}, exclude=("refkv_source/",))
     session.commit("refkv")
-    with pytest.raises(UntranslatableError, match="checksum Icechunk's API does not give"):
+    with pytest.raises(UntranslatableError, match="checksums Icechunk's API does not give"):
         from_icechunk(repo.readonly_session("main"), drop=drop)
 
 
