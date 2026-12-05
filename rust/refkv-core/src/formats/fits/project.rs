@@ -68,7 +68,7 @@ pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::e
 
 /// refkv's plan of HDU `h`, whose cards are `cards`.
 fn hdu_plan(ir: &Ir, h: &Hdu, cards: &[Card], stream: Option<&Stream>, threshold: usize) -> crate::error::Res<HduPlan> {
-    let row = row_of(h, cards);
+    let row = row_of(&rules::bound(PROFILE, ir.limits()), h, cards);
     let arrays = if h.compression.is_some() { Vec::new() } else { arrays(ir, h, row.as_ref().and_then(|r| r.as_ref().ok()).cloned(), threshold, stream)? };
     Ok(HduPlan { row, arrays })
 }
@@ -225,8 +225,8 @@ fn presented_row(row: Result<RowType, &'static str>, max_fields: u64, max_row: u
 /// A binary table's rows as a struct, or why they stay bytes (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>), from its
 /// header's `TFORMn` and `TTYPEn`; an ASCII table's stay bytes (`ascii`). None for an HDU that is
-/// no table, or a tile-compressed image's table.
-fn row_of(h: &Hdu, cards: &[Card]) -> Option<Result<RowStruct, &'static str>> {
+/// no table, or a tile-compressed image's table. `r` are the rules bound to the limits the parse kept.
+fn row_of(r: &rules::Bound, h: &Hdu, cards: &[Card]) -> Option<Result<RowStruct, &'static str>> {
     if h.kind != Kind::Table {
         return None;
     }
@@ -234,7 +234,6 @@ fn row_of(h: &Hdu, cards: &[Card]) -> Option<Result<RowStruct, &'static str>> {
         return Some(Err("ascii"));
     }
     let t = h.table.as_ref()?;
-    let r = rules::of(PROFILE);
     Some(presented_row(row_type(cards, &t.tform, t.row_bytes), r.limit("max_row_fields") as u64, r.limit("max_row_bytes") as u64))
 }
 

@@ -14,6 +14,12 @@
     "max_row_fields": 4096,
     "max_row_bytes": 1048576
   },
+  "budgets": {
+    "max_header": "the bytes of an HDU's header, which the parser scans for its END card and holds",
+    "max_hdus": "the HDUs, which the parser describes and holds",
+    "max_table": "the bytes of a tile-compressed image's table, which the parser reads whole and holds",
+    "max_stream": "the bytes of a compressed file, which the parser reads whole and holds"
+  },
   "tables": {
     "data_types": {
       "about": "BITPIX: bytes per value (FITS Standard 4.0, section 4.4.1.1)",
@@ -140,7 +146,9 @@
       "constraints": [
         {
           "require": "size <= max_stream",
-          "message": "a {method} file of {size} bytes, over the {max_stream} a reader would have to hold to read any of it"
+          "message": "a {method} file of {size} bytes, over the {max_stream} a reader would have to hold to read any of it",
+          "kind": "budget",
+          "limit": "max_stream"
         }
       ]
     },
@@ -185,9 +193,16 @@
         "hdu": "the HDU's index",
         "offset": "its first byte",
         "scanned": "the bytes scanned for an END card: to the end of the file, or max_header",
-        "found": "whether an END card was found"
+        "found": "whether an END card was found",
+        "capped": "whether max_header, not the end of the file, ended the scan: the file holds more whole cards from the HDU than max_header"
       },
       "constraints": [
+        {
+          "require": "found || !capped",
+          "message": "HDU {hdu}: no END card in the {scanned} bytes from {offset}",
+          "kind": "budget",
+          "limit": "max_header"
+        },
         {
           "require": "found",
           "message": "HDU {hdu}: no END card in the {scanned} bytes from {offset}"
@@ -416,7 +431,9 @@
       "constraints": [
         {
           "require": "count <= max_hdus",
-          "message": "more than {max_hdus} HDUs"
+          "message": "more than {max_hdus} HDUs",
+          "kind": "budget",
+          "limit": "max_hdus"
         }
       ]
     },
@@ -428,7 +445,9 @@
       "constraints": [
         {
           "require": "bytes <= max_table",
-          "message": "HDU {hdu}: a {bytes}-byte table is more than {max_table} bytes"
+          "message": "HDU {hdu}: a {bytes}-byte table is more than {max_table} bytes",
+          "kind": "budget",
+          "limit": "max_table"
         }
       ]
     },
