@@ -66,11 +66,13 @@ def test_envi_parser_without_a_header_raises(tmp_path, registry):
         ENVIParser()((tmp_path / "e.img").as_uri(), registry)
 
 
-@pytest.mark.parametrize("spelling", ["another directory", "percent-escapes", "dot segment"])
+@pytest.mark.parametrize("spelling", ["another directory", "percent-escapes", "dot segment", "a directory",
+                                      "the data file's directory", "a subdirectory"])
 def test_envi_parser_with_a_header_in_another_directory_raises(tmp_path, registry, spelling):
     """refkv finds a raster's data file beside its header, so a header elsewhere does not reach it,
     nor one whose URL spells the data file's directory otherwise than the data file's URL does, which
-    the read's scope would not take."""
+    the read's scope would not take; nor does a header that is a directory, nor a data file URL that
+    names the header's directory or a file below it."""
     directory = tmp_path / "my dir"
     directory.mkdir()
     url = raster(directory)
@@ -81,7 +83,15 @@ def test_envi_parser_with_a_header_in_another_directory_raises(tmp_path, registr
         header = (directory / "headers" / "e.hdr").as_uri()
     elif spelling == "percent-escapes":
         header = header.replace("my%20dir", "my dir")
-    else:
+    elif spelling == "dot segment":
         header = header.replace("/e.hdr", "/./e.hdr")
-    with pytest.raises(Rejected, match="is not in this header's directory"):
+    elif spelling == "a directory":
+        header = directory.as_uri()
+    elif spelling == "the data file's directory":
+        url = f"{directory.as_uri()}/"
+    else:
+        (directory / "sub").mkdir()
+        url = (directory / "sub" / "e.img").as_uri()
+        (directory / "e.img").rename(directory / "sub" / "e.img")
+    with pytest.raises(Rejected, match="is not a file in this header's directory"):
         ENVIParser(header_url=header)(url, registry)

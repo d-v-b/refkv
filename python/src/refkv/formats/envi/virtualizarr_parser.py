@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from refkv.errors import Failed, Rejected
+from refkv.errors import Rejected
 from refkv.experimental_virtualizarr import _present
 from refkv.formats.envi.hooks import virtualizarr_input
 from refkv.host.beside import scope_keys
@@ -52,13 +52,15 @@ class ENVIParser:
         header = self.header_url or virtualizarr_input(url, registry)
         if header is None:
             raise Rejected(f"{url}: no ENVI header beside it, named as ENVIParser looks for one")
-        try:  # the scope's own rule, so that this check and the read's agree on every spelling of a URL
-            scope_keys(header, url)
-        except Failed:  # refkv's bug, not the caller's
-            raise
+        # the scope's own rule, so that this check and the read's agree on every spelling of a URL; and
+        # the data file one key beside the header, which is all the profile's rules look for (§8.3)
+        try:
+            keys = scope_keys(header, url)
         except ValueError as e:
+            keys = [str(e)]
+        if keys is None or len(keys) != 1 or "/" in keys[0]:
             raise Rejected(f"{header}: refkv finds an ENVI raster's data file beside its header, and the data "
-                           f"file {url} is not in this header's directory: {e}") from None
+                           f"file {url} is not a file in this header's directory")
         # the data file at url is the one read beside the header: the profile probes others, and
         # the scope keeps it from opening them
         options = {"split_chunks_along_outer_axis": bool(self.split_chunks_along_outer_axis)}
