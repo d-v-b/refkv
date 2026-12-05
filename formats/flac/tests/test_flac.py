@@ -112,11 +112,17 @@ CASES = {
     "flac_bitwise_32": ({"bitsPerSample": 32}, {}),
     "flac_bitwise_uncommon": ({"sampleRate": 11025, "blockSize": 100}, {}),
     "flac_bitwise_streaminfo_codes": ({"sampleRate": 22050, "bitsPerSample": 16}, {}),
+    # a variable block size stream whose frames are of one block size (the last shorter): sharded as any other
+    "flac_bitwise_variable_equal": ({"blockSize": 64, "frames": 7, "samples": 400}, {}),
 }
+
+# the files whose frames are not of one block size: each frame's samples, and the rectilinear grid's lengths
+# along time
+LISTED = {"flac_bitwise_variable": ([64, 32, 32, 32, 100, 64, 76], [64, [32, 3], 100, 64, 76])}
 
 
 def test_every_accepted_fixture_has_a_case():
-    assert {p.stem for p in ACCEPTED} == set(CASES)
+    assert {p.stem for p in ACCEPTED} == set(CASES) | set(LISTED)
 
 
 @pytest.mark.parametrize("shard_frames", [None, 3])
@@ -196,6 +202,51 @@ def test_zarrifies_the_synthetic_files(tmp_path, shard_frames):
         assert setup[:8] == b"fLaC\x80\x00\x00\x22"
         assert len(setup) == 42
         assert set(root.attrs) == {"zarr_conventions", "refkv_zarrified"}
+
+
+def test_frames_of_different_block_sizes_are_a_rectilinear_grid(tmp_path):
+    """A stream whose frames are not of one block size (formats/flac/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the array,
+    unsharded, on a rectilinear grid of a chunk a frame, each a stream header and the frame's range;
+    its samples, whose MD5 is STREAMINFO's and which libsndfile's and ffmpeg's decodings give, read
+    whole and across frames."""
+    for name, (lengths, along) in LISTED.items():
+        path = paths.of("flac").fixtures / f"{name}.flac"
+        out, root, _ = zarrified(path, tmp_path)
+        meta = mapping(at(root.attrs, "refkv_zarrified", "flac"))
+        bits, channels = integer(meta["bits_per_sample"]), integer(meta["channels"])
+        summary = {"frames": len(lengths), "samples": sum(lengths), "blockSize": lengths[0], "shardFrames": None,
+                   "shards": None}
+        assert {**out.summary, **summary} == out.summary, name
+        assert "joinRanges" not in out.summary, name
+        doc = json.loads(out.bytes_entries["samples/zarr.json"])
+        assert doc["shape"] == [sum(lengths), channels], name
+        grid = {"name": "rectilinear", "configuration": {"kind": "inline", "chunk_shapes": [along, channels]}}
+        assert doc["chunk_grid"] == grid, name
+        assert [c["name"] for c in doc["codecs"]] == ["refkv.stream"], name
+        setup = base64.b64decode(doc["codecs"][0]["configuration"]["setup"])
+        assert (setup[:8], len(setup)) == (b"fLaC\x80\x00\x00\x22", 42), name
+        got = ndarray(root.get_array("samples")[...])
+        assert got.shape == (sum(lengths), channels), name
+        assert md5(got, bits) == at(meta, "streaminfo", "md5"), name
+        want, _ = soundfile.read(path, dtype="int32", always_2d=True)
+        assert np.array_equal(got, np.right_shift(want, 32 - bits)), name
+        assert np.array_equal(got, ffmpeg(path, bits)), name
+        assert np.array_equal(ndarray(root.get_array("samples")[90:200]), got[90:200]), name
+        data = path.read_bytes()
+        assert sorted(k for k in out.refs if k.startswith("samples/")) == sorted(
+            f"samples/c/{j}/0" for j in range(len(lengths))), name
+        for j, n in enumerate(lengths):
+            head, frame = out.refs[f"samples/c/{j}/0"]
+            assert isinstance(head, bytes)
+            assert isinstance(frame, tuple)
+            fo, fn = frame[-2:]
+            units, positions = stream_units(head + data[fo:fo + fn])
+            assert (positions, len(units[0])) == ([0], fn), name
+            context = av.CodecContext.create("flac", "r")
+            context.extradata = setup[8:]
+            decoded = context.decode(av.Packet(units[0])) + context.decode(None)
+            assert sum(f.samples for f in decoded) == n, (name, j)
 
 
 def test_a_read_of_a_few_samples_reads_their_frames(tmp_path):

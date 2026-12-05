@@ -2,21 +2,24 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#4-the-layout>, and the root's
 //! source metadata of §5
 //! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#5-source-metadata>) from a valid
-//! IR: one array of samples, sharded, each frame an inner chunk and each run of frames a shard
-//! (§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#82-shards>; the run
-//! shards the array as spec/zarrify.md §2.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards> says), and the
-//! pictures' data as arrays of bytes; from the parser's description of the file (§8.4
-//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>) and refkv's
-//! plan of it (`plan`).
+//! IR: one array of samples, each frame a chunk: sharded where the frames are of one block size,
+//! each frame an inner chunk and each run of frames a shard (§8.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#82-shards>; the run shards the
+//! array as spec/zarrify.md §2.1
+//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards> says), and on a
+//! `rectilinear` grid where they are not; and the pictures' data as arrays of bytes;
+//! from the parser's description of the file (§8.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>), the
+//! samples' stored array, and refkv's plan of it (`plan`).
 
 use crate::error::Error;
 
+use crate::array::{AxisUnits, Run};
 use crate::infra::text::base64;
 use crate::formats::flac::data_type;
 use crate::formats::flac::description::Description;
 use crate::ir::Ir;
-use crate::out::{array_json, blob_chunks, bytes_codec, declared_group, group_doc, stream_parts, Chunk, Chunking, Out};
+use crate::out::{array_json, blob_chunks, bytes_codec, declared_group, group_doc, rectilinear_array_json, stream_parts, Chunk, Chunking, Out};
 use crate::project::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
@@ -33,26 +36,67 @@ pub fn setup(streaminfo: &[u8]) -> Vec<u8> {
     b
 }
 
-/// refkv's plan of the file a description describes (formats/flac/spec.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>, §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#82-shards>): `shard_frames`,
-/// the frames of a shard (`chunking`'s, 512, or every frame when there are fewer), and `data_type`, the
-/// samples' Zarr data type, the smallest signed integer that holds STREAMINFO's bits. The plan is
-/// public data that belongs to refkv's convention, not to the IR.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// How the array's frames are its chunks (formats/flac/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Frames {
+    /// every frame but the last holds `block` samples and the last no more: each frame an inner
+    /// chunk of `block` samples, `shard_frames` frames a shard (§8.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#82-shards>: `chunking`'s, 512,
+    /// or every frame when there are fewer)
+    Sharded { block: u64, shard_frames: usize },
+    /// the frames are not of one block size: each frame a chunk of the `rectilinear` grid whose
+    /// lengths along time are `lengths` (each frame's, a run of `r > 1` equal lengths `L` as
+    /// `[L, r]`), unsharded
+    Listed { lengths: J },
+}
+
+/// refkv's plan of the file a description describes: its `frames`, and `data_type`, the samples'
+/// Zarr data type, the smallest signed integer that holds STREAMINFO's bits. The plan is public
+/// data that belongs to refkv's convention, not to the IR.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Plan {
-    pub shard_frames: usize,
+    pub frames: Frames,
     pub data_type: &'static str,
 }
 
-/// refkv's plan of the file the description describes.
-pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+/// refkv's plan of the file the description describes, whose samples' stored array has the time
+/// axis `time` (spec/stored-array.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>: a unit a frame).
+pub fn plan_of(description: &Description, time: &AxisUnits, chunking: &Chunking) -> crate::error::Res<Plan> {
     let count = description.frames;
     if count == 0 {
         return Err(Error::internal("the description has no frames"));
     }
+    let frames = match time {
+        AxisUnits::Each(block) => Frames::Sharded { block: *block, shard_frames: chunking.shard_frames.max(1).min(count) },
+        AxisUnits::List(runs) => Frames::Listed {
+            lengths: J::Array(runs.iter().map(|r| match r {
+                Run::One(n) => json!(n),
+                Run::Repeat(n, c) => json!([n, c]),
+            }).collect()),
+        },
+    };
     let bits = description.streaminfo.bits_per_sample;
-    Ok(Plan { shard_frames: chunking.shard_frames.max(1).min(count), data_type: data_type(bits) })
+    Ok(Plan { frames, data_type: data_type(bits) })
+}
+
+/// refkv's plan of the file the description and the IR describe: the time axis is that of the
+/// samples' stored array, which STREAMINFO keys. Where the stored arrays' budget left that array
+/// no grid (spec/stored-array.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>), a fixed block
+/// size stream's frames are of the first frame's block size, as the profile checked (§8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>); a variable
+/// one's are unknown, and the budget refuses it.
+pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let key = description.elements.streaminfo;
+    let time = ir.stored.arrays.iter().find(|a| a.element == key && a.index.is_none())
+        .and_then(|a| a.grid.as_ref()).and_then(|g| g.axes.first());
+    match time {
+        Some(time) => plan_of(description, time, chunking),
+        None if description.blocking_strategy == "fixed" => plan_of(description, &AxisUnits::Each(description.block_size), chunking),
+        None => Err(Error::budget("a variable block size stream whose frames' block sizes the stored arrays' budget did not keep")),
+    }
 }
 
 /// A member of the description as JSON, as the root's source metadata writes it.
@@ -61,7 +105,6 @@ fn json<T: serde::Serialize>(v: &T) -> crate::error::Res<J> {
 }
 
 pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error::Res<Out> {
-    let per = plan.shard_frames;
     let first = d.elements.frames as usize;
     let count = d.frames;
     let (block, samples) = (d.block_size, d.samples);
@@ -107,17 +150,26 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let streaminfo = ir.value_bytes(d.elements.streaminfo).ok_or_else(|| Error::internal("STREAMINFO is not held"))?;
     let dtype = plan.data_type;
     let codecs = json!([{"name": "refkv.stream", "configuration": {"format": "flac", "setup": base64(&setup(streaminfo))}}]);
-    let array = array_json(&[samples, channels], dtype, json!([block, channels]), codecs, &["time", "channel"]);
+    let axes = ["time", "channel"];
+    let array = match &plan.frames {
+        Frames::Sharded { block, .. } => array_json(&[samples, channels], dtype, json!([block, channels]), codecs, &axes),
+        Frames::Listed { lengths } => rectilinear_array_json(&[samples, channels], dtype, &json!([lengths, channels]), codecs, &axes),
+    };
     out.json(&format!("{ARRAY}/zarr.json"), &array);
     let mut refs = Refs::new(ir, out);
-    // each frame an inner chunk, a refkv.stream chunk of one frame; `per` frames a shard
-    // (spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>)
+    // each frame a chunk, or an inner chunk, a refkv.stream chunk of one frame; `per` frames a
+    // shard (spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>)
     for j in 0..count {
         let (o, len) = (ir.start[first + j], ir.len[first + j]);
         refs.chunk(format!("{ARRAY}/c/{j}/0"), stream_parts(&[(o, len, 0)]))?;
     }
-    refs.out.shard(ARRAY, &[per as u64, 1]);
-    let shards = count.div_ceil(per);
+    let sharded = match plan.frames {
+        Frames::Sharded { shard_frames: per, .. } => {
+            refs.out.shard(ARRAY, &[per as u64, 1]);
+            Some((per, count.div_ceil(per)))
+        }
+        Frames::Listed { .. } => None,
+    };
 
     // the pictures (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#42-the-pictures>)
     if elements.iter().any(Option::is_some) {
@@ -149,7 +201,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     out.summary = json!({
         "sampleRate": rate, "channels": channels, "bitsPerSample": bits, "blockSize": block, "frames": count,
         "samples": samples, "duration": if rate > 0 { json!(samples as f64 / rate as f64) } else { J::Null },
-        "shardFrames": per, "shards": shards, "pictures": d.pictures.len(), "tags": tags,
+        "shardFrames": sharded.map(|s| s.0), "shards": sharded.map(|s| s.1), "pictures": d.pictures.len(), "tags": tags,
     });
     Ok(out)
 }
@@ -160,8 +212,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description, chunking)
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -171,7 +223,9 @@ impl crate::layouts::Convention for Convention {
 
 #[cfg(test)]
 mod tests {
-    use super::{plan, Plan};
+    use super::{plan, plan_of, Frames, Plan};
+    use crate::ir::Ir;
+    use crate::array::{AxisUnits, Run};
     use crate::formats::flac::description::{Description, Elements, Streaminfo};
     use crate::out::DEFAULT_SHARD_FRAMES;
     use crate::out::Chunking;
@@ -183,26 +237,43 @@ mod tests {
             bits_per_sample: bits, total_samples: 0, md5: String::new(),
         };
         Description {
-            streaminfo, frames, block_size: 4096, samples: 0, blocks: Vec::new(), seek_table: None, vorbis_comment: None,
+            streaminfo, frames, block_size: 4096, blocking_strategy: "fixed", samples: 0, blocks: Vec::new(), seek_table: None, vorbis_comment: None,
             cuesheets: Vec::new(), pictures: Vec::new(), applications: Vec::new(), id3v2: Vec::new(), id3v1: None,
             elements: Elements { frames: 0, streaminfo: 0, id3v1: None, pictures: Vec::new() },
         }
     }
 
-    /// A shard holds 512 frames, or every frame when there are fewer; the data type is the smallest
-    /// signed integer that holds the samples' bits.
+    /// Frames of one block size: a shard holds 512 frames, or every frame when there are fewer;
+    /// frames not of one block size: their lengths, unsharded; the data type is the smallest signed
+    /// integer that holds the samples' bits.
     #[test]
-    fn the_plan_sizes_shards_and_picks_the_data_type() {
-        let cases = [(1000, 16, DEFAULT_SHARD_FRAMES, "int16"), (7, 8, 7, "int8"), (600, 12, DEFAULT_SHARD_FRAMES, "int16"),
-                     (3, 24, 3, "int32"), (512, 32, 512, "int32")];
-        for (frames, bits, shard, dtype) in cases {
-            let want = Plan { shard_frames: shard, data_type: dtype };
-            assert_eq!(plan(&described(frames, bits), &Chunking::default()).unwrap(), want, "{frames} {bits}");
+    fn the_plan_cuts_the_frames_and_picks_the_data_type() {
+        let each = AxisUnits::Each(4096);
+        let sharded = |shard_frames| Frames::Sharded { block: 4096, shard_frames };
+        let listed = AxisUnits::List(vec![Run::One(64), Run::Repeat(32, 3), Run::One(100)]);
+        let cases = [(1000, 16, &each, sharded(DEFAULT_SHARD_FRAMES), "int16"), (7, 8, &each, sharded(7), "int8"),
+                     (600, 12, &each, sharded(DEFAULT_SHARD_FRAMES), "int16"), (3, 24, &each, sharded(3), "int32"),
+                     (512, 32, &each, sharded(512), "int32"),
+                     (5, 16, &listed, Frames::Listed { lengths: serde_json::json!([64, [32, 3], 100]) }, "int16")];
+        for (frames, bits, time, want, dtype) in cases {
+            let want = Plan { frames: want, data_type: dtype };
+            assert_eq!(plan_of(&described(frames, bits), time, &Chunking::default()).unwrap(), want, "{frames} {bits}");
         }
+        // a fixed block size stream whose stored array has no grid (an IR of no stored arrays)
+        let want = Plan { frames: sharded(7), data_type: "int16" };
+        assert_eq!(plan(&Ir::new(100), &described(7, 16), &Chunking::default()).unwrap(), want);
+    }
+
+    #[test]
+    fn a_variable_stream_whose_stored_array_has_no_grid_has_no_plan() {
+        let d = super::Description { blocking_strategy: "variable", ..described(7, 16) };
+        let err = plan(&Ir::new(100), &d, &Chunking::default()).unwrap_err();
+        assert!(err.to_string().starts_with("budget: a variable block size stream"), "{err}");
     }
 
     #[test]
     fn a_description_of_no_frames_has_no_plan() {
-        assert!(plan(&described(0, 16), &Chunking::default()).unwrap_err().to_string().contains("no frames"));
+        let err = plan_of(&described(0, 16), &AxisUnits::Each(4096), &Chunking::default()).unwrap_err();
+        assert!(err.to_string().contains("no frames"));
     }
 }
