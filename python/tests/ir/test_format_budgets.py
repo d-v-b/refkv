@@ -53,6 +53,7 @@ CASES: dict[str, tuple[str, int]] = {
     "mp4.max_samples": ("mp4/mp4_hevc_gray12.mp4", 1),
     "ndpi.max_ifds": ("ndpi/edge_ndpi_focal_coarse.ndpi", 1),
     "ndpi.max_stream_read": ("ndpi/ndpi_jpegxr_cy5.ndpi", 8),
+    "netcdf3.header_bytes": ("netcdf3/netcdf3_classic.nc", 8),
     "qptiff.max_ifds": ("qptiff/qptiff_component_float32_strips.qptiff", 1),
     "qptiff.max_padding": ("qptiff/qptiff_component_float32_strips.qptiff", 0),
     "qptiff.max_tail_read": ("qptiff/qptiff_fl_uint8_lzw.qptiff", 1),

@@ -22,7 +22,7 @@ use crate::infra::fed::{Fed, Overlap};
 use crate::infra::number::{float_json, int_json, int_of};
 use crate::ir::{Form, Ir, NO_INDEX};
 use crate::parse::step::Step;
-use crate::rules::{self, Rules};
+use crate::rules::{self, Bound};
 use crate::parse::sans::Asked;
 use crate::infra::text::{hex, text_json, utf8_or_latin1};
 use serde_json::Value as J;
@@ -33,6 +33,9 @@ mod stored;
 use description::{Attribute, Description, Dimension, Elements, Text, Variable};
 
 const PROFILE: &str = "netcdf3";
+/// The budget of the header's bytes, which a caller raises (spec/zarrify.md §1.10
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
+const HEADER_BYTES: &str = "netcdf3.header_bytes";
 
 // The header's tags (formats/netcdf3/spec.md §7.2
 // <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>)
@@ -116,7 +119,7 @@ fn bad<T>(m: impl Into<String>) -> R<T> {
 }
 
 /// A big-endian reader of the header, over the file's first bytes `b`: a read past the file, or
-/// past the header's budget, rejects; one past `b` needs more of the file.
+/// past the header's budget (a budget error naming it), rejects; one past `b` needs more of the file.
 struct Rd<'a> {
     b: &'a [u8],
     p: u64,
@@ -132,7 +135,7 @@ impl<'a> Rd<'a> {
     fn bytes(&mut self, n: u64) -> R<&'a [u8]> {
         let end = self.p.checked_add(n).filter(|&e| e <= self.size).ok_or_else(|| Fail::Bad(Error::rejected("the header runs past the end of the file")))?;
         if end > self.budget {
-            return Err(Fail::Bad(Error::budget(format!("the header is more than {} bytes", self.budget))));
+            return Err(Fail::Bad(Error::over(HEADER_BYTES, format!("the header is more than {} bytes", self.budget))));
         }
         if end > self.b.len() as u64 {
             return Err(Fail::Need(end));
@@ -439,7 +442,7 @@ pub struct Netcdf3 {
     limits: crate::limits::Limits,
     size: u64,
     fed: Fed,
-    rules: &'static Rules,
+    rules: Bound,
     asked: Asked,
     /// the bytes from 0 asked for so far
     read: u64,
@@ -448,7 +451,7 @@ pub struct Netcdf3 {
 
 impl Netcdf3 {
     pub fn new(size: u64) -> Self {
-        Netcdf3 { size, limits: Default::default(), fed: Fed::new(Overlap::MergeNew), rules: rules::of(PROFILE), asked: Asked::default(), read: 0, found: None }
+        Netcdf3 { size, limits: Default::default(), fed: Fed::new(Overlap::MergeNew), rules: rules::defaults(PROFILE), asked: Asked::default(), read: 0, found: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -551,6 +554,7 @@ impl Netcdf3 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        self.rules = rules::bound(PROFILE, limits);
         Ok(())
     }
 }
@@ -574,6 +578,12 @@ impl crate::formats::File for Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The header's budget is one the source model names, which a caller sets.
+    #[test]
+    fn the_header_budget_is_the_model_s() {
+        assert!(crate::limits::Limits::new([(HEADER_BYTES, 1)]).is_ok());
+    }
 
     /// A file of fewer than 4 bytes, empty included, is not a netCDF3 file.
     #[test]
