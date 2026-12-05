@@ -42,11 +42,12 @@ from zarr.core.sync import sync
 
 import refkv._core
 import refkv.formats.hdf5.virtualizarr as hdf5_virtualizarr
+import refkv.layouts.virtualizarr
 import refkv.zarr
 from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
 from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
 from refkv.layouts.hierarchy import check
-from refkv.layouts.virtualizarr import VirtualiZarr, writers
+from refkv.layouts.virtualizarr import VirtualiZarr, defaults, writers
 from refkv.zarrify import zarrify
 
 # the FITS oracle's helpers are VirtualiZarr's private ones, of 2.8.0 on: refkv's floor, 2.7.3, which
@@ -610,6 +611,65 @@ def _layout_sources() -> list[Path]:
 def _own_module(name: str) -> bool:
     """Whether the module `name` is one of `OWN_MODULES` or within one."""
     return any(name == m or name.startswith(f"{m}.") for m in OWN_MODULES)
+
+
+@pytest.fixture
+def profiles(monkeypatch):
+    """Sets the layout's writers and their own options: call it with each profile's writer and
+    options."""
+
+    def found(**profiles):
+        monkeypatch.setattr(refkv.layouts.virtualizarr, "writers", lambda: {p: w for p, (w, _) in profiles.items()})
+        monkeypatch.setattr(refkv.layouts.virtualizarr, "own_options",
+                            lambda: {p: o for p, (_, o) in profiles.items()})
+        defaults.cache_clear()
+
+    yield found
+    defaults.cache_clear()
+
+
+def test_the_layout_s_own_options(profiles):
+    """Each profile's own options are the layout's, beside `nonfinite`: its default where not given,
+    the value given where it is of its default's type; and each profile's writer is given its own
+    alone, as keyword arguments."""
+    calls = []
+
+    def writer(name):
+        return lambda _parsed, token, **own: calls.append((name, token, own)) or Written({})
+
+    profiles(a=(writer("a"), {"split": True}), b=(writer("b"), {"split": True, "level": 3}), c=(writer("c"), {}))
+    layout = VirtualiZarr()
+    assert layout.options({}) == {"nonfinite": "token", "split": True, "level": 3}
+    options = layout.options({"split": False, "level": 5, "nonfinite": "text"})
+    assert options == {"nonfinite": "text", "split": False, "level": 5}
+    for name in ("a", "b", "c"):
+        layout.write([mock.Mock(profile=name)], options)
+    assert calls == [("a", False, {"split": False}), ("b", False, {"split": False, "level": 5}), ("c", False, {})]
+
+
+def test_an_own_option_of_another_type_than_its_default_raises(profiles):
+    profiles(a=(writers, {"split": True}))
+    with pytest.raises(ValueError, match="split is a bool, as its default True is, not 1"):
+        VirtualiZarr().options({"split": 1})
+
+
+def test_an_unknown_option_raises_naming_the_profiles_own(profiles):
+    profiles(a=(writers, {"split": True}))
+    with pytest.raises(ValueError, match=r"unknown options \['spilt'\]: .* takes nonfinite \(token or text\), split"):
+        VirtualiZarr().options({"spilt": True})
+
+
+def test_two_profiles_giving_an_option_two_defaults_raises(profiles):
+    profiles(a=(writers, {"split": True}), b=(writers, {"split": False}))
+    with pytest.raises(RuntimeError, match="the b writer gives the option split the default False, where the layout "
+                                           "has True"):
+        VirtualiZarr().options({})
+
+
+def test_a_profile_naming_nonfinite_raises(profiles):
+    profiles(a=(writers, {"nonfinite": "text"}))
+    with pytest.raises(RuntimeError, match="the a writer gives the option nonfinite"):
+        VirtualiZarr().options({})
 
 
 def test_the_layout_names_neither_project_nor_plan():

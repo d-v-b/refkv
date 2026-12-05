@@ -1,0 +1,70 @@
+"""refkv's drop-in for VirtualiZarr's ENVIParser (`refkv.formats.envi.virtualizarr_parser`), as
+`refkv.experimental_virtualizarr.ENVIParser`. conformance/virtualizarr compares it with
+VirtualiZarr's own on more files."""
+
+import gzip
+
+import numpy as np
+import pytest
+import virtualizarr.parsers
+import zarr
+from obspec_utils.registry import ObjectStoreRegistry
+from obstore.store import LocalStore
+
+from refkv.experimental_virtualizarr import ENVIParser
+from refkv.zarrify import Rejected
+
+
+@pytest.fixture
+def registry():
+    return ObjectStoreRegistry({"file://": LocalStore(prefix="/")})
+
+
+def raster(directory, interleave="bsq", compression=0):
+    """An ENVI raster of 2 bands of 3 lines of 4 samples, its data file `e.img` beside its header
+    `e.hdr`; the data file's URL."""
+    data = np.arange(24, dtype="<i2").tobytes()
+    (directory / "e.img").write_bytes(gzip.compress(data) if compression else data)
+    (directory / "e.hdr").write_text(
+        f"ENVI\nsamples = 4\nlines = 3\nbands = 2\nheader offset = 0\nfile type = ENVI Standard\ndata type = 2\n"
+        f"interleave = {interleave}\nbyte order = 0\nfile compression = {compression}\n")
+    return (directory / "e.img").as_uri()
+
+
+def test_envi_parser(tmp_path, registry):
+    """The drop-in presents a raster as VirtualiZarr's ENVIParser does, given the same options: its
+    array's name, shape, chunk grid, chunks' byte ranges and values, for each interleave, with a
+    chunk per index of the file's outermost axis or one for the whole array, its header found beside
+    the data file or named by `header_url`; and a gzip file as one chunk either way."""
+    for interleave in ("bsq", "bil", "bip"):
+        url = raster(tmp_path, interleave)
+        for options in ({}, {"split_chunks_along_outer_axis": False}, {"header_url": (tmp_path / "e.hdr").as_uri()}):
+            ours = ENVIParser(**options)(url, registry)
+            theirs = virtualizarr.parsers.ENVIParser(**options)(url, registry)
+            [(name, x)] = ours._group.arrays.items()
+            [(their_name, y)] = theirs._group.arrays.items()
+            assert name == their_name, options
+            assert (x.metadata.shape, x.metadata.chunk_grid) == (y.metadata.shape, y.metadata.chunk_grid), options
+            assert x.manifest.dict() == y.manifest.dict(), (interleave, options)
+            values = [zarr.open_array(s, path=name, mode="r", zarr_format=3)[...] for s in (ours, theirs)]
+            np.testing.assert_array_equal(*values, strict=True)
+    url = raster(tmp_path, compression=1)
+    for split in (True, False):
+        ours = ENVIParser(split_chunks_along_outer_axis=split)(url, registry)
+        [array] = ours._group.arrays.values()
+        assert array.manifest.shape_chunk_grid == (1, 1, 1)
+
+
+def test_envi_parser_without_a_header_raises(tmp_path, registry):
+    (tmp_path / "e.img").write_bytes(bytes(24))
+    with pytest.raises(Rejected, match="no ENVI header beside it"):
+        ENVIParser()((tmp_path / "e.img").as_uri(), registry)
+
+
+def test_envi_parser_with_a_header_in_another_directory_raises(tmp_path, registry):
+    """refkv finds a raster's data file beside its header, so a header elsewhere does not reach it."""
+    url = raster(tmp_path)
+    (tmp_path / "headers").mkdir()
+    (tmp_path / "e.hdr").rename(tmp_path / "headers" / "e.hdr")
+    with pytest.raises(Rejected, match="is not in the directory of the data file"):
+        ENVIParser(header_url=(tmp_path / "headers" / "e.hdr").as_uri())(url, registry)

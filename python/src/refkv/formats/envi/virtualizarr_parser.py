@@ -1,0 +1,59 @@
+"""refkv's drop-in for VirtualiZarr 2.8.0's `ENVIParser` (`virtualizarr/parsers/envi.py`):
+`refkv.experimental_virtualizarr.ENVIParser`, found there by discovery. It needs the
+`virtualizarr` extra, as that module does."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from refkv.errors import Rejected
+from refkv.experimental_virtualizarr import _present
+from refkv.formats.envi.hooks import virtualizarr_input
+
+if TYPE_CHECKING:
+    from obspec_utils.registry import ObjectStoreRegistry
+    from virtualizarr.manifests import ManifestStore
+
+__all__ = ["ENVIParser"]
+
+
+class ENVIParser:
+    """A VirtualiZarr parser of ENVI rasters, with the signature of VirtualiZarr's `ENVIParser`,
+    that zarrifies the raster with refkv and presents it with the layout
+    `refkv.experimental-virtualizarr` (whose ENVI writer's docstring, `refkv.formats.envi.virtualizarr`,
+    lists where the two presentations differ). As for `ENVIParser`, the raster is named by its data
+    file.
+
+    - `header_url`: the URL of the `.hdr` header; None for the header beside the data file that
+      `ENVIParser` finds, the data file's name with `.hdr` added, else with its extension replaced.
+      refkv reads a raster from its header, and finds the data file beside it by its own rules
+      (formats/envi/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>),
+      so a header that is not in the data file's directory, or whose name those rules do not lead
+      from to the data file, is rejected (`refkv.errors.Rejected`).
+    - `split_chunks_along_outer_axis`: true for a chunk per index of the outermost axis of the file,
+      false for the whole array as one chunk; a gzip file has one chunk either way.
+
+    A raster whose header is not found, which `ENVIParser` fails on, is rejected, as is one the
+    layout refuses (`refkv.layouts.LayoutRejected`).
+    """
+
+    def __init__(
+        self,
+        header_url: str | None = None,
+        split_chunks_along_outer_axis: bool = True,
+    ) -> None:
+        self.header_url = header_url
+        self.split_chunks_along_outer_axis = split_chunks_along_outer_axis
+
+    def __call__(self, url: str, registry: ObjectStoreRegistry[Any]) -> ManifestStore:
+        """The ManifestStore of the ENVI raster whose data file is at `url`, read through `registry`."""
+        header = self.header_url or virtualizarr_input(url, registry)
+        if header is None:
+            raise Rejected(f"{url}: no ENVI header beside it, named as ENVIParser looks for one")
+        if header.rpartition("/")[0] != url.rpartition("/")[0]:
+            raise Rejected(f"{header}: refkv finds an ENVI raster's data file beside its header, and this header "
+                           f"is not in the directory of the data file {url}")
+        # the data file at url is the one read beside the header: the profile probes others, and
+        # the scope keeps it from opening them
+        options = {"split_chunks_along_outer_axis": self.split_chunks_along_outer_axis}
+        return _present(header, registry, "envi", options=options, scope=url)
