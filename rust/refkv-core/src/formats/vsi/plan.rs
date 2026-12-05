@@ -467,6 +467,39 @@ fn fill_value(data_type: &str, b: &[u8]) -> J {
     }
 }
 
+/// Refuses the slides refkv's output cannot hold, which the parser reads (§9.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>): a stack
+/// with a tile file whose coordinates the image does not place (`placed`).
+pub fn admit(description: &Description) -> crate::error::Res<()> {
+    let rules = rules::of("vsi");
+    for sd in &description.stacks {
+        if let Some(f) = sd.tile_file {
+            let file = description.tile_files.get(f).ok_or_else(|| Error::internal(format!("no tile file {f}")))?;
+            placed(rules, &Stack::of(sd), file)?;
+        }
+    }
+    Ok(())
+}
+
+/// The image places the coordinates z, t and c, and samples or channels, not both (§9.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>): a stack
+/// it cannot place is refused (the roles `placed` and `image`), though the parser read it. x, y
+/// and the level have no size here.
+fn placed(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<()> {
+    let (sis, e) = (&f.sis, &f.ets);
+    let nc = (sis.coordinates as i64).max(0) as usize;
+    let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));
+    let sizes: Vec<i64> = e.dimension_sizes.iter().map(|&v| v as i64).collect();
+    let size_at = |c: usize| if c < 2 || Some(c) == level_coord { i64::MAX } else { coord_size(&sizes, c) };
+    let id = num(s.d.id as f64);
+    for (c, meaning) in &s.dims {
+        let size = if Some(*c) == level_coord || *c >= nc { 1 } else { size_at(*c) };
+        rules.check("placed", rules::env([("id", id.clone()), ("index", num(*c as f64)), ("meaning", rules::text(meaning)), ("size", num(size as f64))]))?;
+    }
+    let c_size = s.dims.iter().find(|d| d.1 == "c").map_or(1, |d| if d.0 < nc { size_at(d.0) } else { 1 });
+    rules.check("image", rules::env([("id", id), ("samples", num(e.channels as f64)), ("channels", num(c_size as f64))]))
+}
+
 /// A stack's pyramid from its tile file (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>).
 fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid> {
@@ -474,6 +507,7 @@ fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid>
     let nc = (sis.coordinates as i64).max(0) as usize;
     let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));
     let sizes: Vec<i64> = e.dimension_sizes.iter().map(|&v| v as i64).collect();
+    placed(rules, s, f)?;
     let coord_of = |m: &str| s.dims.iter().find(|d| d.1 == m && Some(d.0) != level_coord && d.0 < nc).map(|d| d.0);
     let (tc, cc, zc) = (coord_of("t"), coord_of("c"), coord_of("z"));
     let size_of = |c: Option<usize>| c.map_or(1, |c| coord_size(&sizes, c).max(1));

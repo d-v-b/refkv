@@ -1,7 +1,7 @@
 {
   "source_model": "nifti",
   "version": 1,
-  "about": "The source model of a NIfTI-1 or NIfTI-2 single file (formats/nifti/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md#elements>): the elements a parser emits, the table of data types, and the roles the file, its dimensions, its data type, its voxel offset and its voxel data play, each with the constraints a file must meet to have the NIfTI convention's layout (formats/nifti/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>). The parser checks them in this order; the extension chain never rejects; projections read a valid IR and check nothing.",
+  "about": "The source model of a NIfTI-1 or NIfTI-2 single file (formats/nifti/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md#elements>): the elements a parser emits, the table of data types, and the roles the file, its dimensions, its data type, its voxel offset and its voxel data play, each with the constraints a file must meet to have the NIfTI convention's layout (formats/nifti/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>). The parser checks them in this order, except the roles unused_dimensions and color, which refkv's convention checks of the header, for an output of refkv's (rust/refkv-core/src/formats/nifti/project.rs); the extension chain never rejects.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 16777216
@@ -58,19 +58,25 @@
         {"require": "size >= 1 && size <= max_safe", "message": "dim[{i}] = {shown} is not from 1 to 2^53 - 1"}
       ]
     },
+    "data_type": {
+      "given": {"code": "datatype", "bitpix": ""},
+      "derive": {"spec": "at(datatypes, code)", "named": "at(unsupported, code)"},
+      "constraints": [
+        {"require": "!present(named)", "message": "unsupported NIfTI datatype {code} ({named})"},
+        {"require": "present(spec)", "message": "unknown NIfTI datatype {code}"},
+        {"require": "bitpix == spec.bits", "message": "bitpix {bitpix} does not match datatype {code}"}
+      ]
+    },
     "unused_dimensions": {
       "given": {"d6": "the size of dimension 6 (1 beyond n)", "d7": "the size of dimension 7"},
       "constraints": [
         {"require": "d6 == 1 && d7 == 1", "message": "dimensions 6 and 7 must have size 1"}
       ]
     },
-    "data_type": {
-      "given": {"code": "datatype", "bitpix": "", "n": "dim[0]"},
-      "derive": {"spec": "at(datatypes, code)", "named": "at(unsupported, code)"},
+    "color": {
+      "given": {"code": "datatype", "n": "dim[0]"},
+      "derive": {"spec": "at(datatypes, code)"},
       "constraints": [
-        {"require": "!present(named)", "message": "unsupported NIfTI datatype {code} ({named})"},
-        {"require": "present(spec)", "message": "unknown NIfTI datatype {code}"},
-        {"require": "bitpix == spec.bits", "message": "bitpix {bitpix} does not match datatype {code}"},
         {"require": "spec.samples == 1 || n <= 4", "message": "color data with a fifth dimension"}
       ]
     },
@@ -82,7 +88,7 @@
       ]
     },
     "voxel_data": {
-      "given": {"total": "B = X Y Z T C b, exactly", "total_shown": "B in decimal", "vox": "v", "size": "the file's size"},
+      "given": {"total": "B = X Y Z T C P Q b, exactly", "total_shown": "B in decimal", "vox": "v", "size": "the file's size"},
       "constraints": [
         {"require": "total <= max_safe && vox + total <= size", "message": "the {total_shown}-byte voxel data at {vox} is outside the {size}-byte file"}
       ]

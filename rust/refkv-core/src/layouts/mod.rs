@@ -216,7 +216,9 @@ fn beside<'a>(origin: Origin, selected: Option<&'a [String]>) -> impl Iterator<I
 /// The source's ranges a run reads after its parser, of a parse every layout of it admits (else
 /// the first refusal): refkv's convention's, and those of each layout of the registry of its
 /// format, which any output of the run may hold. The run does not know which layouts an output
-/// will name, so a layout of the registry that refuses the parse refuses the run, named or not.
+/// will name, so a layout of the registry that refuses the parse refuses the run's output, named
+/// or not: a file run fails, and a store run keeps its parse and the refusal, which its output
+/// gives (`run::store::Read::refused`).
 pub fn reads(input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
     Refkv.admit(input, chunking)?;
     let mut ranges = Refkv.reads(input, chunking)?;

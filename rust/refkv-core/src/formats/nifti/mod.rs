@@ -149,10 +149,9 @@ pub(crate) fn check_header<'a>(rules: &Rules, got: &'a [u8], version: u8, size: 
         )?;
         sizes[i] = d;
     }
-    rules.check("unused_dimensions", rules::env([("d6", num(sizes[6] as f64)), ("d7", num(sizes[7] as f64))]))?;
     let code = h.get("datatype").i();
     let bitpix = h.get("bitpix").i();
-    rules.check("data_type", rules::env([("code", num(code as f64)), ("bitpix", num(bitpix as f64)), ("n", num(n as f64))]))?;
+    rules.check("data_type", rules::env([("code", num(code as f64)), ("bitpix", num(bitpix as f64))]))?;
     let spec = &rules.table("datatypes")[code.to_string()];
     let (bits, samples) = (spec["bits"].as_u64().unwrap_or(8), spec["samples"].as_u64().unwrap_or(1));
     let (vox, integral, shown) = match h.get("vox_offset") {
@@ -164,7 +163,7 @@ pub(crate) fn check_header<'a>(rules: &Rules, got: &'a [u8], version: u8, size: 
         "voxel_offset",
         rules::env([("vox", num(vox)), ("integral", flag(integral)), ("shown", text(&shown)), ("first", num(first(length) as f64))]),
     )?;
-    let total = sizes[1..6].iter().fold(bits as u128 / 8, |a, &s| a.saturating_mul(s as u128));
+    let total = sizes[1..8].iter().fold(bits as u128 / 8, |a, &s| a.saturating_mul(s as u128));
     let dims = sizes[1..=n as usize].iter().map(|&s| s as u64).collect();
     Ok(Checked { length, h, samples, vox: vox as u64, total, dims, bits })
 }

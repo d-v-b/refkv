@@ -1,7 +1,7 @@
 {
   "source_model": "nrrd",
   "version": 1,
-  "about": "The source model of a NRRD input (formats/nrrd/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements>): the header file and, for a detached header, its data file, each an object described in place; the tables of NRRD's types, encodings, fields, spaces and kinds; and the roles the header, its fields, the axes and the data play, with the constraints an input must meet to have the NRRD convention's layout (formats/nrrd/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>). The parser checks them in this order; the projection reads a valid IR and its facts and checks nothing.",
+  "about": "The source model of a NRRD input (formats/nrrd/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements>): the header file and, for a detached header, its data file, each an object described in place; the tables of NRRD's types, encodings, fields, spaces and kinds; and the roles the header, its fields, the axes and the data play, with the constraints an input must meet to have the NRRD convention's layout (formats/nrrd/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>). The parser checks them in this order, except the role axes, which refkv's convention checks of the description, for an output of refkv's (rust/refkv-core/src/formats/nrrd/project.rs).",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 16777216,

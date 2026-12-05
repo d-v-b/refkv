@@ -194,8 +194,8 @@ NIfTI-2:
 | `dim_info` | 524 | `u8` |
 | `unused_str` | 525 | `char[15]` |
 `n = dim[0]` is the number of dimensions. The **sizes** `X`, `Y`, `Z`, `T`,
-`C` are `dim[1]` to `dim[5]`, each 1 when its index is more than `n`;
-dimensions 6 and 7 have size 1. `v` is `vox_offset` as an integer.
+`C`, `P`, `Q` are `dim[1]` to `dim[7]`, each 1 when its index is more than `n`;
+the layout holds `P` and `Q` only at 1 ([§7.1](#71-header)). `v` is `vox_offset` as an integer.
 
 ## 3. Data types
 
@@ -220,8 +220,9 @@ RGB24 and RGBA32 are the **color** data types: each voxel is its samples
 (red, green, blue and, for RGBA32, alpha) in consecutive bytes. COMPLEX64 and
 COMPLEX128 are the **complex** data types: a voxel is its real part, then its
 imaginary part, each a binary32 or a binary64 in the file's byte order. The file's
-voxel data is `X × Y × Z × T × C × b` bytes at offset `v`, `x` varying
-fastest, then `y`, `z`, `t` and `k`, the index along dimension 5.
+voxel data is `X × Y × Z × T × C × P × Q × b` bytes at offset `v`, `x` varying
+fastest, then `y`, `z`, `t`, `k`, the index along dimension 5, and the indices along
+dimensions 6 and 7.
 
 ## 4. The image
 
@@ -503,22 +504,25 @@ gives it.
 
 - **Dimensions:** `n = dim[0]` is from 1 to 7, and `dim[i]` is from 1 to
   2^53 − 1 for every `1 ≤ i ≤ n`. The values `dim[i]` for `i > n` are not
-  checked. If `n ≥ 6`, `dim[6]` MUST be 1, and if `n = 7`, `dim[7]` MUST be
-  1 (the layout has no axis for dimensions 6 and 7, so CIFTI-2 files, whose
-  data runs along them, are rejected).
+  checked.
 - **Data type:** `datatype` is in the table of
   [the convention §3](#3-data-types), and
   `bitpix` is 8 times its bytes per voxel `b`.
-- **Color:** a color data type has `n ≤ 4`.
 - **Offset:** `vox_offset` is an integer `v` with `L + 4 ≤ v ≤ 2^53 − 1`.
   For NIfTI-1, `vox_offset` is a binary32 number, which MUST be finite and
   have an integral value. (The voxel data never starts inside the header or
   its 4-byte extender. The NIfTI-1 standard's advice that `vox_offset` be a
   multiple of 16 is not checked, and a `vox_offset` of 0, which some readers
   take to mean 352, is rejected.)
-- **Data size:** with `X`, `Y`, `Z`, `T`, `C` the sizes of the convention
-  [§2](#2-the-header), the size of the voxel data, `B = X × Y × Z × T × C × b` computed
-  exactly, is at most 2^53 − 1, and `v + B` is at most the file's size.
+- **Data size:** with `X`, `Y`, `Z`, `T`, `C`, `P`, `Q` the sizes of the convention
+  [§2](#2-the-header), the size of the voxel data, `B = X × Y × Z × T × C × P × Q × b`
+  computed exactly, is at most 2^53 − 1, and `v + B` is at most the file's size.
+
+**Rejected by the output.** Two rejections are refkv's convention's, of the header the parser
+read, for an output of refkv's: if `n ≥ 6`, `dim[6]` MUST be 1, and if `n = 7`, `dim[7]` MUST be
+1 (the layout has no axis for dimensions 6 and 7, so CIFTI-2 files, whose data runs along them,
+are rejected); and a color data type has `n ≤ 4`. An input that only these reject has
+an IR and a description.
 
 Every check applies whatever the other fields hold. No other field is
 checked: the values the layout uses ([the convention §4](#4-the-image)) only change the

@@ -863,7 +863,9 @@ or in the files' bytes.
   `z` scale is the z step alone, `t` has none); the channel wavelengths are
   recorded, not expressed.
 - **Dimensions the axes cannot hold.** A `lambda`, `phase` or unknown
-  dimension is accepted only when its size is 1 ([§9.3](#93-tiles-and-levels)).
+  dimension is accepted only when its size is 1, and samples per pixel only
+  without several channels; refkv's convention rejects the rest, which the
+  parser reads ([§9.3](#93-tiles-and-levels)).
 - **The IFD images it cannot present** ([§4.4](#44-ifd-images-that-are-not-presented)): recorded with
   their reasons, their bytes in the `.vsi` file's.
 - **The thumbnails.** Each stack's coarse frame IFD (a small JPEG of the
@@ -997,11 +999,12 @@ says: the column, the row, the stack's dimensions by coordinate, and the
 level last when `use_pyramid` is set. Each dimension of the stack
 ([the convention §2.2](#22-stacks)) is checked: its size (the ETS header's
 for its coordinate; 1 for a coordinate the records lack or the level's) is
-at least 1, and its meaning is `z`, `t` or `c`, or its size is 1 (a
-`lambda`, `phase` or unknown dimension of several values is rejected: the
-layout cannot place it). A `c` dimension of more than 1024 channels is
-rejected, and so is a stack with several samples per pixel and a `c` dimension
-of several channels.
+at least 1, and a `c` dimension of more than 1024 channels is rejected.
+refkv's convention, for an output of refkv's, rejects a dimension whose
+meaning is not `z`, `t` or `c` and whose size is more than 1 (a `lambda`,
+`phase` or unknown dimension of several values: the layout cannot place it),
+and a stack with several samples per pixel and a `c` dimension of several
+channels; the parser reads such a slide, whose IR and description it gives.
 
 Each tile is checked: its `size` is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,

@@ -199,8 +199,9 @@ matches it applies):
 | it has no kind (no `kinds`, or `???` or `none`), and the header has `space directions` and axis `i`'s is `none` | **channel** |
 | it has no kind, otherwise | **space** |
 
-The profile accepts 2 or 3 axes of the role space, at most one of time and at most one of
-channel ([§8.2](#82-the-fields)). The axes of the role space are, in the header's order, `x`,
+The convention accepts 2 or 3 axes of the role space, at most one of time and at most one of
+channel: it rejects any other header, whose IR and description the parser gives
+([§8.2](#82-the-fields)). The axes of the role space are, in the header's order, `x`,
 `y` and `z`; the axis of the role time is `t` and that of the role channel `c`. The array's
 axes are `t`, `c`, `z`, `y`, `x`, each only when present, in that order ([§11](#11-images)), and
 the root's source metadata records each header axis's image axis ([§5.1](#51-the-root)).
@@ -518,10 +519,12 @@ is not checked, unless it is required.
   vector of `d` numbers. `space units`: `d` quoted strings.
 - `spacings`: `n` numbers. `units`: `n` quoted strings. `kinds`: `n` kinds of the NRRD
   definition (in lower case: `domain`, `space`, `time`, `list`, ..., `???`, `none`).
-- The axes' roles ([§4.1](#41-the-array)): 2 or 3 of the role space, at most one of time and at
-  most one of channel.
 
-A value that is not as these require is rejected: `the <field> field "<descriptor>" ...`. `min`
+A value that is not as these require is rejected: `the <field> field "<descriptor>" ...`. The
+axes' roles ([§4.1](#41-the-array)) are not the parser's to check: refkv's convention rejects a
+header without 2 or 3 axes of the role space, at most one of time and at most one of channel, for
+an output of refkv's, as `the image needs 2 or 3 spatial axes, ...`, `the image has at most one
+time axis, ...` or `the image has at most one channel axis, ...`. `min`
 and `max` are read as numbers when they are ([§4.4](#44-channels)) and are never rejected; no
 other field is checked: `content`, `block size`, `old min`, `old max`, `number`, `sample units`,
 `thicknesses`, `axis mins`, `axis maxs`, `centers`, `labels` and `measurement frame`'s vectors
@@ -689,8 +692,8 @@ the projection apart from the description, with its count of `batches`, which th
 ([§8.6](#86-summary)).
 
 The parser still makes one decision of the output: the `data` element's form names the Zarr data
-type of [§3](#3-data-types-and-encodings) ([NRRD's source model](source-model.md#elements)). It checks the axes' roles
-([§8.2](#82-the-fields)), and the projection names the axes from them.
+type of [§3](#3-data-types-and-encodings) ([NRRD's source model](source-model.md#elements)). The projection checks the axes' roles
+([§8.2](#82-the-fields)) and names the axes from them.
 
 # Part 3. The convention's general rules
 

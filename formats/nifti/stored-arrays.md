@@ -12,8 +12,8 @@ reads them. The facts give its key: `declared_by` is the id of the element that 
   `datatype` and `bitpix`, and what else a profile reads of the voxels (`scl_slope`, `scl_inter`).
 - **`shape`** is `dim[n]` to `dim[1]`: the header lists its dimensions the fastest-varying first,
   so `axes` is `n − 1` down to 0 for an `n` of 2 or more, and absent for 1. Each of the
-  `n` dimensions is an axis, the sixth and the seventh too, which the parser accepts only at 1;
-  the values of `dim` past `dim[n]` are not read.
+  `n` dimensions is an axis, the sixth and the seventh too; the values of `dim` past `dim[n]`
+  are not read.
 - **`item_bits`** is the bits of a voxel of the header's `datatype`, which `bitpix` repeats (the
   parser refuses a header where the two differ). A voxel is one element: an RGB24 or RGBA32 voxel
   of 24 or 32 bits, a complex one of 64 or 128.
@@ -31,6 +31,5 @@ reads them. The facts give its key: `declared_by` is the id of the element that 
   parser inflates the start of the stream alone, and accepts the file only where the size its
   trailer records is `v` plus the voxels' bytes, modulo 2^32.
 - **No grid** for no file the parser accepts: it refuses one whose voxels it does not read as one
-  array (a `datatype` it has no size for, a dimension below 1, a sixth or seventh dimension above
-  1, voxels the file does not hold).
+  array (a `datatype` it has no size for, a dimension below 1, voxels the file does not hold).
 - **The grid** is dense: NIfTI has no fill value.
