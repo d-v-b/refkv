@@ -533,28 +533,6 @@ fn data_file(rules: &Rules, d: &[u8], header_key: &str) -> Res<String> {
     Ok(key.unwrap_or_default())
 }
 
-/// Each axis's place in the image (formats/nrrd/spec.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
-/// axis order (fastest first): `x`, `y` and `z` for the spatial axes in that order, `t` and `c`.
-pub fn axes(rules: &Rules, dimension: usize, kinds: Option<&[String]>, none_direction: impl Fn(usize) -> bool) -> Res<Vec<&'static str>> {
-    let roles: Vec<&str> = (0..dimension)
-        .map(|i| match kinds.and_then(|k| rules.entry("kinds", &k[i])).and_then(J::as_str).unwrap_or("unknown") {
-            "unknown" if none_direction(i) => "channel",
-            "unknown" => "space",
-            k => k,
-        })
-        .collect();
-    let count = |r: &str| roles.iter().filter(|x| **x == r).count() as f64;
-    rules.check("axes", rules::env([("spatial", num(count("space"))), ("times", num(count("time"))), ("channels", num(count("channel")))]))?;
-    let mut spatial = ["x", "y", "z"].into_iter();
-    roles.iter().map(|r| match *r {
-        "time" => Ok("t"),
-        "channel" => Ok("c"),
-        "space" => spatial.next().ok_or_else(|| Error::internal("more than 3 spatial axes")),
-        other => Err(Error::internal(format!("the role {other:?}"))),
-    }).collect()
-}
-
 // ---- the run (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#84-the-data>)
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -667,9 +645,6 @@ impl Nrrd {
         let blank = header_end(&self.head).is_some();
         self.rules.check("attached", rules::env([("detached", flag(h.field("data file").is_some())), ("blank", flag(blank))]))?;
         let f = fields(self.rules, &h, &self.keys[0].0)?;
-        // the axes' roles are checked here; the projection names the axes (§4.1
-        // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>)
-        axes(self.rules, f.dimension, f.kinds.as_deref(), |i| f.directions.as_ref().is_some_and(|d| d[i].is_none()))?;
         let probe = f.data_file.clone();
         self.base = if probe.is_some() { 0 } else { end as u64 };
         self.header = Some(h);
