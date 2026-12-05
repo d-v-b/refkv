@@ -36,7 +36,8 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
   presents nothing, nor does a link that would take the name of a group's member, or the root's
   `refkv_source`, or the name of another link of the group as the convention records it; a link
   whose name is not valid UTF-8, on which `HDFParser` fails, is presented by the name the HDF5
-  convention records for it (§11's `Name`);
+  convention records for it (`Name`, §11
+  <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#11-source-metadata-as-json>);
 - a node a link presents has its target's dimension names, where `HDFParser` names a copy's
   dimension scales by their path from the copy's group;
 - an input whose links would present or walk more than `COPIES` times what its own nodes and links
@@ -169,8 +170,9 @@ class _Budget:
             return
         self.left -= cost
         if self.left < 0:
-            raise Rejected(f"an HDF5 file whose links take more than {COPIES} times the work of presenting its "
-                           "own nodes and parsing its links to present, walk and resolve")
+            raise Rejected(f"an HDF5 file whose presentation, its links followed, takes more than {COPIES} times "
+                           "the work of presenting its own nodes and parsing its links' paths, and more than "
+                           f"{FLOOR} units")
 
 
 def _links(pr: Hdf5Hierarchy) -> dict[str, dict[str, str]]:

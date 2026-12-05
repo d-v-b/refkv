@@ -827,9 +827,15 @@ def test_a_link_presents_its_target_as_hdfparser_follows_it(tmp_path):
                  for at in ("again", "elsewhere") for name in ("b", "hard", "soft", "relative")}}
     assert sorted(arrays) == sorted({"a", "g/b", *copies})
     assert sorted(k for k, _ in root.groups()) == ["again", "elsewhere", "g", "h", "into", "k"]
-    assert [k for k, _ in root["k"].groups()] == ["sub"]
-    assert [k for k, _ in root["k/sub"].groups()] == []
-    assert [k for k, _ in root["into"].groups()] == []
+
+    def groups(at: str) -> list[str]:
+        group = root[at]
+        assert isinstance(group, zarr.Group), at
+        return [k for k, _ in group.groups()]
+
+    assert groups("k") == ["sub"]
+    assert groups("k/sub") == []
+    assert groups("into") == []
     assert [k for k in ("g", "h") if "_LINKS" in dict(root[k].attrs)] == []
     for copy, target in copies.items():
         assert np.asarray(arrays[copy][...]).tobytes() == np.asarray(arrays[target][...]).tobytes(), copy
