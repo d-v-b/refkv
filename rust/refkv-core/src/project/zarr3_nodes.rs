@@ -64,8 +64,9 @@ pub enum PlannedKind {
 
 /// The plan the hierarchy is written from (`src/formats/zarr3/project.rs`), of the store's
 /// description: each node presented, with what it writes of it and its chunk keys, and the nodes
-/// left out and why. A root that fails rejects the store.
-pub fn hierarchy(description: &Description) -> Res<Plan> {
+/// left out and why, its documents read within the caller's `limits`. A root that fails rejects
+/// the store (a budget's refusal naming its limit, where its reason is one).
+pub fn hierarchy(limits: &crate::limits::Limits, description: &Description) -> Res<Plan> {
     let form = description.form;
     let mut cands = Vec::new();
     let mut docs: HashMap<String, crate::error::Res<Vec<u8>>> = HashMap::new();
@@ -73,12 +74,15 @@ pub fn hierarchy(description: &Description) -> Res<Plan> {
         let path = c.path.clone();
         let doc = match &c.read {
             Read::Json(text) => Ok(text.as_bytes().to_vec()),
-            Read::Unread(why) | Read::Error(why) => Err(Error::rejected(why)),
+            Read::Unread(why) | Read::Error(why) => Err(match c.limit {
+                Some(limit) => Error::over(limit, why),
+                None => Error::rejected(why),
+            }),
         };
         docs.insert(path.clone(), doc);
         cands.push(path);
     }
-    let mut c = classify(&cands, &docs)?;
+    let mut c = classify(&cands, &docs, &crate::rules::bound(PROFILE, limits))?;
     if form == Form::Zip {
         // an array with a chunk that is not stored is left out: its chunks cannot be referenced
         let mut compressed: BTreeMap<String, String> = BTreeMap::new();
@@ -145,9 +149,12 @@ struct Classified {
 /// they were not read, as the source model does (`crate::formats::zarr3::nodes::walk`), and what the
 /// hierarchy writes of each node. A node where the hierarchy keeps the source metadata rejects the
 /// store.
-fn classify(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Classified> {
+fn classify(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &crate::rules::Bound) -> Res<Classified> {
     let mut presented = BTreeMap::new();
-    let left_out = walk(cands, docs, |p, document, array| {
+    // the documents the parser read within the caller's limits, read again within them, or the
+    // defaults where those are lower
+    let within = crate::infra::json::Within::of(rules.limits()).or_defaults();
+    let left_out = walk(cands, docs, rules, &within, |p, document, array| {
         let (doc, moved) = rewrite(&document);
         presented.insert(p.to_string(), (doc, moved, array));
     })?.left_out;

@@ -259,7 +259,8 @@ too.
 ### 3.3 Nodes that are not presented
 
 A node below the root whose `zarr.json` fails [§2](#2-nodes) or [§3](#3-arrays), is not JSON
-([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), or is too large or empty to read, is
+([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), or is too large (longer than the
+caller's limit `json_bytes`, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) or empty to read, is
 **not presented**: it has no `zarr.json`, and its reason, the rule it failed first, is in the
 root's source metadata ([`Zarr3Source`](#type-zarr3source)'s `not_presented`), in order of the
 nodes' paths. In the zip form, an array a chunk of which is compressed is not presented either
@@ -269,7 +270,9 @@ and its ancestors are groups. Its document is read, but for one too large to rea
 other object. Its objects are other objects, and they and its document are kept whole
 ([§5](#5-other-objects)), so the hierarchy keeps every byte of it.
 
-A root that fails is the whole store, and the input is rejected, with its reason.
+A root that fails is the whole store, and the input is rejected, with its reason; a root whose
+document is past the caller's `json_bytes` or `json_depth` is refused as past that budget, naming
+it, as in `budget: zarr.json: JSON nests more than 256 deep (limit "json_depth")`.
 
 <a id="type-zarr3notpresented"></a>**`Zarr3NotPresented`**, a node left out:
 
@@ -536,8 +539,11 @@ Then:
   - a node's `zarr.json` with method 8 (deflate), whose `cs` and `us` are each at most
     [§1.6](../../spec/zarrify.md#16-json-documents)'s limit, is read whole and inflated: the raw deflate
     stream MUST end exactly at `cs` bytes and give exactly `us` bytes, whose CRC-32 MUST be the
-    entry's, or the document cannot be read. The `us` of all of them together MUST be at most 2^27
-    (`the deflated documents are larger than 2^27 bytes together`), checked before any is read;
+    entry's, or the document cannot be read. The `us` of all of them together MUST be at most
+    the budget `zarr3.max_inflated`, 2^27 unless the caller raises it
+    ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), checked before any is read, or the input is
+    refused naming it (`budget: the deflated documents are larger than 2^27 bytes together (limit
+    "zarr3.max_inflated")`);
   - a node's `zarr.json` of any other method cannot be read (`zarr.json: the zip entry has the
     compression method <m>`, the path before `zarr.json`): the node is not presented
     ([§3.3](#33-nodes-that-are-not-presented)), and the root rejects the input;

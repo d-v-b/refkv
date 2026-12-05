@@ -79,6 +79,8 @@ CASES: dict[str, tuple[str, int]] = {
     "ims.max_datasets": ("ims/ims_latest_extensible.ims", 0),
     "ims.max_levels": ("ims/ims_latest_extensible.ims", 0),
     "ims.max_rounds": ("ims/ims_latest_long_names.ims", 1),
+    "json_bytes": ("zarr3/zarr3_hierarchy", 10),
+    "json_depth": ("zarr3/zarr3_hierarchy", 1),
     "lif.max_channels": ("lif/lif_2d_uint8.lif", 0),
     "lif.max_depth": ("lif/lif_xlef_tree.xlef", 1),
     "lif.max_dimensions": ("lif/lif_2d_uint8.lif", 1),
@@ -121,6 +123,7 @@ CASES: dict[str, tuple[str, int]] = {
     "vsi.max_levels": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
     "vsi.max_tiles": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
     "vsi.max_vsi": ("vsi/vsi_raw_gray_pyramid.vsi", 1024),
+    "zarr3.max_inflated": ("zarr3/zarr3_deflated_documents.zip", 1),
 }
 
 

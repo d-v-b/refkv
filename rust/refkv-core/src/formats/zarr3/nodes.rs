@@ -6,11 +6,11 @@
 //! that fails below the root left out and recorded. The parser holds the documents the walk
 //! reaches, and refkv's plan writes the nodes it finds (`crate::project::zarr3_nodes`).
 
-use super::{ancestors, doc_key, schema};
+use super::{ancestors, doc_key};
 use crate::error::Error;
 use crate::infra::json::{self, Jv};
 use crate::ir::Res;
-use crate::rules::{self, Vars};
+use crate::rules::{self, Bound, Vars};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_SAFE: i64 = 9007199254740991;
@@ -103,8 +103,7 @@ pub struct ArrayInfo {
 /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
 /// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#3-arrays>): an array's
 /// chunk keys, or None for a group.
-fn check(shown: &str, key: &str, d: &Jv) -> Res<Option<ArrayInfo>> {
-    let s = schema();
+fn check(s: &Bound, shown: &str, key: &str, d: &Jv) -> Res<Option<ArrayInfo>> {
     let mut env = Vars::default();
     env.insert("key", rules::text(key));
     env.insert("object", rules::flag(d.is_obj()));
@@ -163,9 +162,12 @@ pub struct Walk {
 /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
 /// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#33-nodes-that-are-not-presented>).
 /// Each node goes to `node` as it is found: its path, its document as parsed, and an array's chunk
-/// keys (None of a group). The walk keeps no parsed document itself. A root that fails rejects the
-/// store.
-pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, mut node: impl FnMut(&str, Jv, Option<ArrayInfo>)) -> Res<Walk> {
+/// keys (None of a group). The walk keeps no parsed document itself. Each document is read
+/// `within` the bounds given, and checked by the source model's `rules`. A root that fails rejects
+/// the store; a node left out is recorded with its reason in the words it has without a budget's
+/// (`json::reason`).
+pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &Bound, within: &json::Within,
+            mut node: impl FnMut(&str, Jv, Option<ArrayInfo>)) -> Res<Walk> {
     let mut w = Walk::default();
     // the arrays and the nodes left out: a candidate below one is not a node
     let mut closed: HashSet<&str> = HashSet::new();
@@ -177,10 +179,10 @@ pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
         let key = doc_key(p);
         let got = docs.get(p).cloned().unwrap_or_else(|| Err(Error::internal(format!("{key} was not read"))));
         let checked = got.and_then(|b| {
-            let d = json::parse_default(&b).map_err(|e| e.context(|m| format!("{key}: {m}")));
+            let d = json::parse(&b, within).map_err(|e| json::keyed(e, &key));
             w.held.insert(p.clone(), d.as_ref().map(|d| d.members.clone()).unwrap_or_default());
             let d = d?;
-            Ok((check(shown, &key, &d.value)?, d.value))
+            Ok((check(rules, shown, &key, &d.value)?, d.value))
         });
         match checked {
             Ok((array, d)) => {
@@ -192,7 +194,7 @@ pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
             Err(reason) if p.is_empty() => return Err(reason),
             Err(reason) => {
                 closed.insert(p);
-                w.left_out.insert(p.clone(), reason.to_string());
+                w.left_out.insert(p.clone(), json::reason(&reason));
             }
         }
     }
