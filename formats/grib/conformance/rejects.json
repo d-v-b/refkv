@@ -24,7 +24,7 @@
     {
       "test": "reject_padding",
       "input": "grib_reject_padding.grib2",
-      "message": "the bytes at byte 467 are not a GRIB message"
+      "message": "budget: the bytes at byte 467 are not a GRIB message (limit \"grib.max_padding\")"
     },
     {
       "test": "reject_section",

@@ -7,6 +7,10 @@
     "max_padding": 4096,
     "max_index": 16777216
   },
+  "budgets": {
+    "max_section": "the octets of a message's section 1 to 5, which the parser reads and holds whole",
+    "max_padding": "the bytes between messages, or after the last, which the parser reads looking for the next message"
+  },
   "elements": {
     "about": "The IR of a GRIB file, a store run's: the GRIB file is object 0, described in place, and an index beside it, when the run found one, is held. L is a message's length, n a section's.",
     "<file>/messages/<i>": {"kind": "struct", "extent": "(start, L): message i, i from 0, in the file's order"},
@@ -46,7 +50,7 @@
     "section_size": {
       "given": {"at": "the message's offset", "number": "a section's number (1 to 5)", "length": "its length"},
       "constraints": [
-        {"require": "length <= max_section", "message": "the section {number} of the GRIB message at byte {at} has {length} octets, more than the profile reads"}
+        {"require": "length <= max_section", "message": "the section {number} of the GRIB message at byte {at} has {length} octets, more than the profile reads", "kind": "budget", "limit": "max_section"}
       ]
     },
     "order": {
@@ -58,7 +62,7 @@
     "padding": {
       "given": {"at": "where a message was due", "length": "the bytes before the next message, or to the file's end", "found": "a message follows them, or the file ends within max_padding bytes"},
       "constraints": [
-        {"require": "found && length <= max_padding", "message": "the bytes at byte {at} are not a GRIB message"}
+        {"require": "found && length <= max_padding", "message": "the bytes at byte {at} are not a GRIB message", "kind": "budget", "limit": "max_padding"}
       ]
     },
     "messages": {

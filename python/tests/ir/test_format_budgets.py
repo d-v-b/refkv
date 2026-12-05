@@ -56,6 +56,7 @@ CASES: dict[str, tuple[str, int]] = {
     "czi.max_images": ("czi/czi_gray8_single.czi", 0),
     "czi.max_levels": ("czi/czi_gray8_single.czi", 0),
     "dicom.max_depth": ("dicom/dicom_explicit_sequences_mono8.dcm", 1),
+    "grib.max_section": ("grib/grib_simple.grib2", 1),
     "h5j.max_channels": ("h5j/h5j_8bit.h5j", 0),
     "hdf4.chunk_table_bytes": ("hdf4/hdf4_small.hdf", 1),
     "hdf4.header_bytes": ("hdf4/hdf4_methods.hdf", 1),
