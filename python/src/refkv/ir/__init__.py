@@ -15,7 +15,7 @@ import json
 from typing import Any
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
 
@@ -170,7 +170,7 @@ class Ir:
         try:
             return self._core.manifest()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
 
     def arrays(self) -> _core.ChunkMap:
         """The arrays table (spec/stored-array.md §4.4
@@ -184,7 +184,7 @@ class Ir:
         try:
             return self._core.arrays()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
 
     def at(self, path: str) -> int | None:
         """The index of the element at `path`, or None."""

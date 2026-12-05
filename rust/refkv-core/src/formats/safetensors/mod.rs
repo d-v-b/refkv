@@ -358,6 +358,13 @@ impl Safetensors {
     }
 }
 
+impl Safetensors {
+    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Safetensors, description::Description);
 
 /// The safetensors profile's file run (formats/safetensors/spec.md).

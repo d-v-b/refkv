@@ -447,6 +447,13 @@ fn py_float(v: f64) -> String {
     }
 }
 
+impl Nifti {
+    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Nifti, Description);
 
 /// The description of a file or a pair (formats/nifti/spec.md §7.6

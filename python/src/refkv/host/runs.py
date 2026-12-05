@@ -42,12 +42,12 @@ import asyncio
 import contextlib
 import json
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from refkv import _core, _sync
-from refkv.errors import Rejected
+from refkv.errors import Rejected, rejection
 from refkv.host.planner import Transport, drive_async, new_run, open_transport
 from refkv.host.stores import Store
 from refkv.ir import sniff
@@ -133,14 +133,14 @@ class FileParse:
         try:
             self._run.begin_projection()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
         await drive_async(self._run, self._transport, self._connections)
 
         def output() -> Output:
             try:
                 return from_rust(self._run.project(self.url, layouts, bool(checksums), written))
             except _core.Rejected as e:
-                raise Rejected(str(e)) from None
+                raise rejection(e) from None
 
         # the projection, and its output's conversion, on a thread: both grow with the chunks
         out = await asyncio.to_thread(output)
@@ -158,7 +158,8 @@ class FileParse:
 async def parse_async(location: str, url: str | None = None, policy: Policy | None = None,
                       transport: Transport | None = None, connections: int | None = None,
                       byte_cost: float | None = None, fmt: str | None = None,
-                      chunking: _core.Chunking | None = None, described: bool = False) -> FileParse:
+                      chunking: _core.Chunking | None = None, described: bool = False,
+                      limits: Mapping[str, int] | None = None) -> FileParse:
     """The source read through the read planner and parsed by the Rust parser of its format
     (`fmt`, else the one its first bytes give; a TIFF variant's file, rejected unless the TIFF
     parser finds that variant), with no output made of it: a `FileParse`. Raises
@@ -166,14 +167,14 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     remote source (default 8); `byte_cost`: seconds of wall time the planner charges a byte
     fetched (default 0.1 s per MB); `chunking`: how its projection cuts the source (default: the
     convention's; `refkv._core.Chunking`); `described`: its stored arrays are described in full
-    (`refkv._core.Run.describe`)."""
+    (`refkv._core.Run.describe`); `limits`: limits of its budget, by name (`refkv._core.Run`)."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
         fmt = await sniffed(transport)
         if fmt is None:
             raise Rejected("not a file of any supported format")
     named = fmt
-    run = new_run("tiff" if fmt in TIFF_VARIANTS else fmt, transport, connections, byte_cost, chunking)
+    run = new_run("tiff" if fmt in TIFF_VARIANTS else fmt, transport, connections, byte_cost, chunking, limits)
     run.defer_projection()
     if described:
         run.describe()
@@ -247,7 +248,7 @@ async def drive_store_async(run: _core.StoreRun, store: Store, workers: int | No
             try:
                 reqs = await loop.run_in_executor(pool, complete, results)
             except _core.Rejected as e:
-                raise Rejected(str(e), format=fmt) from None
+                raise rejection(e, fmt) from None
             if reqs is None:
                 return
             results = list(await asyncio.gather(*(loop.run_in_executor(pool, _fetch, store, key, spans)
@@ -286,7 +287,7 @@ class StoreParse:
         try:
             self.ir: _core.Ir = run.parse()
         except _core.Rejected as e:
-            raise Rejected(str(e), format=self.profile) from None
+            raise rejection(e, self.profile) from None
         # what makes the references to the store's objects, with the keys no reference names
         self.source: _core.SourceEntries = run.source()
         # the input as its format's own class gives it, for that format's routines
@@ -310,14 +311,15 @@ class StoreParse:
         try:
             t = self._run.project(self.url, bool(checksums) and written)
         except _core.Rejected as e:
-            raise Rejected(str(e), format=self.profile) from None
+            raise rejection(e, self.profile) from None
         out = from_rust(t, self.sizes)
         out.summary["listingRequests"] = self._listing_requests
         return out
 
 
 async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence[str] | None = None,
-                            chunking: _core.Chunking | None = None, described: bool = False) -> StoreParse:
+                            chunking: _core.Chunking | None = None, described: bool = False,
+                            limits: Mapping[str, int] | None = None) -> StoreParse:
     """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
     `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
     which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
@@ -325,7 +327,8 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     (`Rejected.format`), or the profile the run decided. `scope`, when given, is the input's
     scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
     run's projection cuts the store's arrays (default: the convention's), and `described` whether its
-    stored arrays are described in full (`refkv._core.StoreRun.describe`). The calls that
+    stored arrays are described in full (`refkv._core.StoreRun.describe`), and `limits` limits of its
+    budget, by name (`refkv._core.StoreRun`). The calls that
     block (the core's, on a listing of millions of objects) run on a thread."""
 
     def start() -> _core.StoreRun:
@@ -334,14 +337,14 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             # the rest itself, so that at most `store.workers` reads are in flight
             store._prefetch.drain()  # noqa: SLF001 (the store's reads)
         try:
-            run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking)
+            run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits)
             run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
             if scope is not None:
                 run.scope(list(scope))
             if described:
                 run.describe()
         except _core.Rejected as e:
-            raise Rejected(str(e), format=fmt) from None
+            raise rejection(e, fmt) from None
         return run
 
     run = await asyncio.to_thread(start)

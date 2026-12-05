@@ -33,6 +33,8 @@ struct Follower {
 }
 
 pub struct Hdf5Store {
+    /// the caller's limits (`StoreParser::limit`), on each file parser it runs
+    limits: crate::limits::Limits,
     ir: Ir,
     tree: Tree,
     keys: Vec<(String, u64)>,
@@ -46,6 +48,7 @@ impl Hdf5Store {
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<Hdf5Store> {
         let [(_, size)] = keys else { return Err(Error::internal("an HDF5 input lists its named file alone")) };
         Ok(Hdf5Store {
+            limits: Default::default(),
             ir,
             tree: Tree::default(),
             keys: keys.to_vec(),
@@ -67,6 +70,7 @@ impl Hdf5Store {
                 let mut parser = Hdf5::new(*size);
                 parser.refining(Refining::Stored);
                 parser.resolve(HashMap::new());
+                crate::Parser::limits(&mut parser, &self.limits);
                 self.followers.push(Follower { object, parser: Some(parser), done: false });
             }
         }
@@ -101,6 +105,11 @@ fn placed(description: &mut Description, map: &[u32], object: u32) {
 }
 
 impl StoreParser for Hdf5Store {
+    /// The caller's limits, on each file parser it runs (its own IR is the run's).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        crate::Parser::limits(&mut self.named, limits);
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             match self.stage {

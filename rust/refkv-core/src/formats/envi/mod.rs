@@ -500,6 +500,9 @@ impl Envi {
 }
 
 impl StoreParser for Envi {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         self.advance()
     }

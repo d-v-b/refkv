@@ -316,6 +316,9 @@ impl Zarr3Store {
 }
 
 impl StoreParser for Zarr3Store {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         if !self.asked && !self.docs.is_empty() {
             self.asked = true;
@@ -414,6 +417,8 @@ enum Phase {
 /// A zipped Zarr v3 store (formats/zarr3/spec.md
 /// §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#74-the-zip-form>).
 pub struct Zarr3Zip {
+    /// the caller's limits (`crate::Parser::limit`), on the IR it builds
+    limits: crate::limits::Limits,
     size: u64,
     phase: Phase,
     begun: bool,
@@ -446,7 +451,7 @@ fn ignored_key(k: &str) -> bool {
 impl Zarr3Zip {
     pub fn new(size: u64) -> Zarr3Zip {
         Zarr3Zip {
-            size, phase: Phase::Tail, begun: false, end: zip::End::default(), entries: Vec::new(), raw: HashMap::new(),
+            size, limits: Default::default(), phase: Phase::Tail, begun: false, end: zip::End::default(), entries: Vec::new(), raw: HashMap::new(),
             asked: Vec::new(), asking: HashSet::new(), got: HashMap::new(), objects: BTreeMap::new(), ignored: Vec::new(), superseded: 0,
             cands: Vec::new(), docs: HashMap::new(), reading: Vec::new(), described: false,
         }
@@ -737,7 +742,7 @@ impl Zarr3Zip {
     /// and data: a node's document read, as text (stored) or a derived element (deflated); any
     /// other object, its bytes as stored.
     fn emit(&self, held: &BTreeMap<String, Vec<(String, u64, u64)>>) -> Res<(Ir, HashMap<&str, (u32, Option<u32>)>)> {
-        let mut ir = Ir::new(self.size);
+        let mut ir = Ir::new(self.size).limited(&self.limits);
         let raw = zip::Records {
             tail: self.raw.get("tail").map_or(&[][..], Vec::as_slice),
             cd: self.raw.get("cd").map_or(&[][..], Vec::as_slice),
@@ -788,6 +793,9 @@ impl crate::Parser for Zarr3Zip {
     }
     fn describe_in_full(&mut self) {
         self.described = true;
+    }
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
     }
 }
 

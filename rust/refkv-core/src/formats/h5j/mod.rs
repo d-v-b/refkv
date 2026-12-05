@@ -198,7 +198,7 @@ impl Channels {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>): a contiguous
     /// dataset of one dimension of bytes is read as an MP4 file; any other is recorded with the
     /// reason ([`bytes_of`]).
-    pub fn new(file: &File) -> crate::error::Res<Channels> {
+    pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
         let rules = rules::of("h5j");
         let pad = pad(file);
         let mut list = Vec::new();
@@ -215,7 +215,11 @@ impl Channels {
             };
             let (offset, length) = bytes.unwrap_or((0, 0));
             list.push(Channel {
-                name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| Mp4::new(n)),
+                name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| {
+                    let mut p = Mp4::new(n);
+                    p.limits(limits);
+                    p
+                }),
                 pending: Vec::new(), parsed: None, unread,
             });
         }
@@ -364,12 +368,16 @@ impl crate::formats::hdf5::Refine for Refinement {
 #[derive(Default)]
 pub struct ReadChannels {
     channels: Option<Channels>,
+    limits: crate::limits::Limits,
 }
 
 impl Extension for ReadChannels {
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+    }
     fn read(&mut self, file: &File, store: &Fed, want: &mut Vec<(u64, u64)>) -> R<Option<Error>> {
         if self.channels.is_none() {
-            match Channels::new(file) {
+            match Channels::new(file, &self.limits) {
                 Ok(c) => self.channels = Some(c),
                 Err(m) => return Ok(Some(m)),
             }
@@ -419,6 +427,9 @@ impl crate::Parser for H5jParser {
     }
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         self.0.finish()
+    }
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        crate::Parser::limits(&mut self.0, limits)
     }
     fn chosen(&self) -> Option<&'static str> {
         crate::Parser::chosen(&self.0)

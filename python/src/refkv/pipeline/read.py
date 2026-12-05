@@ -818,7 +818,7 @@ async def parsed_async(parse: stage.Parse, location: str, options: Options, reso
         elif isinstance(run, StoreParse) and url is not None:
             # a file read as a store, its objects found beside it: read again as `read` opened them
             again = Options(profile=parse.fmt, policy=options.policy, registry=resolver, scope=options.scope,
-                            chunking=run.chunking)
+                            chunking=run.chunking, limits=options.limits)
             local = await stage.parse_async(location, again)
             there = local.parse
             local.close()  # read for where its objects lie, and their sizes

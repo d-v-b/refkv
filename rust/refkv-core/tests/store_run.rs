@@ -28,6 +28,7 @@ struct Fed {
 impl refkv_core::parsed::Description for Fed {}
 
 impl StoreParser for Asks {
+    fn limits(&mut self, _: &refkv_core::limits::Limits) {}
     fn step(&mut self) -> Res<StoreStep> {
         Ok(if self.batches.is_empty() { StoreStep::Done } else { StoreStep::Read(self.batches.remove(0)) })
     }

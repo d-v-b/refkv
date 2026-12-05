@@ -30,6 +30,7 @@
 //! **Budget.** Requests at most `2^20 + 4 × objects`, bytes at most `2^24 + 2 × Z` (Z the
 //! listed sizes' sum); a range outside its object is refused.
 
+use crate::limits::Limits;
 use crate::error::{Error, Res};
 use crate::ir::Ir;
 use crate::out::Chunking;
@@ -147,7 +148,14 @@ impl StoreRun {
     /// `new`, for a run whose layouts cut the store's arrays as `chunking` says: it reads the
     /// ranges they copy, and its output is cut so.
     pub fn with_chunking(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, chunking, crate::layouts::reads, &|ir, objects, keys| format.store().parser(ir, objects, keys))
+        Self::with_limits(format, keys, concurrency, chunking, &Limits::default())
+    }
+
+    /// `with_chunking`, for a caller that sets limits of the budget (`crate::limits`): the
+    /// listing's IR and each IR the parser builds have them, and a store that passes one is
+    /// refused naming it.
+    pub fn with_limits(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, limits: &Limits) -> Res<StoreRun> {
+        Self::build(format, keys, concurrency, chunking, limits, crate::layouts::reads, &|ir, objects, keys| format.store().parser(ir, objects, keys))
     }
 
     /// A run of the parser `make` gives (for the listing's IR, its objects and keys), as `format`,
@@ -156,15 +164,16 @@ impl StoreRun {
     #[allow(clippy::type_complexity)]
     pub fn with(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize,
                 make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, Chunking::default(), |_, _| Ok(Vec::new()), make)
+        Self::build(format, keys, concurrency, Chunking::default(), &Limits::default(), |_, _| Ok(Vec::new()), make)
     }
 
     #[allow(clippy::type_complexity)]
-    fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, reads: Reads,
+    fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, limits: &Limits, reads: Reads,
              make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
-        let mut ir = Ir::new_store();
+        let mut ir = Ir::new_store().limited(limits);
         let objects = ir.listing(&keys)?;
-        let parser = make(ir, objects.clone(), &keys)?;
+        let mut parser = make(ir, objects.clone(), &keys)?;
+        parser.limits(limits);
         let total: u64 = keys.iter().map(|k| k.1).fold(0u64, |a, b| a.saturating_add(b));
         Ok(StoreRun {
             format,
@@ -322,7 +331,7 @@ impl StoreRun {
                 let ranges = match self.layouts_read() {
                     Ok(ranges) => ranges,
                     // the parse stands, and its output gives the refusal
-                    Err(e @ (Error::Rejected(_) | Error::Budget(_))) => {
+                    Err(e @ (Error::Rejected(_) | Error::Budget(..))) => {
                         self.refused = Some(e);
                         Vec::new()
                     }
@@ -750,6 +759,7 @@ mod tests {
     struct Forgets(Option<Ir>);
 
     impl StoreParser for Forgets {
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             Ok(StoreStep::Done)
         }
@@ -779,6 +789,7 @@ mod tests {
     struct Chooses(Option<Ir>, &'static str);
 
     impl StoreParser for Chooses {
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             Ok(StoreStep::Done)
         }
@@ -815,6 +826,7 @@ mod tests {
     struct Counts(Option<Ir>, bool);
 
     impl StoreParser for Counts {
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             Ok(StoreStep::Done)
         }
@@ -835,7 +847,7 @@ mod tests {
     /// A run of `Counts` over the objects `a` (10 bytes) and `b` (20), whose layouts read `reads`.
     fn counted(reads: Reads, fails: bool) -> StoreRun {
         let keys = vec![("a".into(), 10), ("b".into(), 20)];
-        StoreRun::build(StoreFormat::Nrrd, keys, 1, Chunking::default(), reads, &|ir, _, _| Ok(Box::new(Counts(Some(ir), fails)))).unwrap()
+        StoreRun::build(StoreFormat::Nrrd, keys, 1, Chunking::default(), &Limits::default(), reads, &|ir, _, _| Ok(Box::new(Counts(Some(ir), fails)))).unwrap()
     }
 
     /// Once the parser is done, the run reads what the layouts ask by virtual offset, each range
@@ -910,6 +922,7 @@ mod tests {
     }
 
     impl StoreParser for Prober {
+        fn limits(&mut self, _: &crate::limits::Limits) {}
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             if self.next >= self.until.saturating_mul(self.batch) {
                 return Ok(StoreStep::Done);

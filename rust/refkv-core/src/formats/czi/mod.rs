@@ -1515,6 +1515,13 @@ impl Czi {
     }
 }
 
+impl Czi {
+    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Czi, description::Description);
 
 /// The CZI profile's file run (formats/czi/spec.md).

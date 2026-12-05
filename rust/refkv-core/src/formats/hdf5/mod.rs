@@ -735,12 +735,15 @@ pub struct H5 {
     /// profile's subset has none, formats/ims/spec.md §7.3
     /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>)
     pub symtab_soft: bool,
+    /// the caller's limits (`crate::Parser::limit`), on the IR the parse emits
+    pub limits: crate::limits::Limits,
 }
 
 impl H5 {
     pub fn new(size: u64) -> H5 {
         H5 {
             src: Src::new(size),
+            limits: crate::limits::Limits::default(),
             sb: None,
             headers: HashMap::new(),
             links: HashMap::new(),

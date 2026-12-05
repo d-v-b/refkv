@@ -1358,6 +1358,13 @@ impl Fits {
     }
 }
 
+impl Fits {
+    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Fits, Description);
 
 /// The FITS profile's file run (formats/fits/spec.md).

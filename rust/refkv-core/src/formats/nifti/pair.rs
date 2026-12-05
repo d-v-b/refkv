@@ -178,6 +178,9 @@ impl NiftiPair {
 }
 
 impl StoreParser for NiftiPair {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             let size = self.keys[0].1;

@@ -102,6 +102,8 @@ pub struct Band {
 }
 
 pub struct Safe {
+    /// the caller's limits (`crate::Parser::limit`), on the IR it builds
+    limits: crate::limits::Limits,
     rules: &'static Rules,
     store: bool,
     size: u64,
@@ -148,7 +150,7 @@ fn whole_key(o: usize, n: u64) -> (usize, u64, u64) {
 impl Safe {
     fn blank(store: bool, size: u64) -> Safe {
         Safe {
-            rules: rules::of("safe"), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
+            rules: rules::of("safe"), limits: Default::default(), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
             listed_dirs: Vec::new(), store_ignored: Vec::new(), end: zip::End::default(), entries: Vec::new(), zprod: None,
             deflated: Vec::new(), raw: HashMap::new(), objs: Vec::new(), by_key: HashMap::new(), markers: HashSet::new(),
             empty_dirs: Vec::new(), asked: Vec::new(), got: HashMap::new(), level: 0, product_obj: 0, tile_obj: 0, metadata: None,
@@ -504,7 +506,7 @@ impl Safe {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size) };
+        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size).limited(&self.limits) };
         let reached = if self.store { self.emit_store(&mut ir)? } else { self.emit_zip(&mut ir)? };
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
@@ -664,6 +666,10 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
 // ---- the directory form as a store parser
 
 impl StoreParser for Safe {
+    /// The caller's limits, on the IR it builds (`Safe::limit`).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        crate::Parser::limits(self, limits);
+    }
     fn step(&mut self) -> crate::error::Res<StoreStep> {
         let asked = self.advance()?;
         if asked.is_empty() {
@@ -686,6 +692,16 @@ impl StoreParser for Safe {
 
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         Safe::finish(*self).map(|p| (p.ir, Box::new(p.description) as Box<dyn crate::parsed::AnyDescription>))
+    }
+}
+
+impl Safe {
+    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        if let Some(ir) = self.ir.as_mut() {
+            ir.limit(limits);
+        }
     }
 }
 

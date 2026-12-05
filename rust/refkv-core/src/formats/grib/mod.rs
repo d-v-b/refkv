@@ -563,6 +563,9 @@ fn gaussian_json(r: &meta::GaussianRows) -> J {
 }
 
 impl StoreParser for Grib {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             self.asked.clear();

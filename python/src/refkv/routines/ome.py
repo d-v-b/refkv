@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.host.urls import object_url
 
 from ._hierarchy import _Hierarchy
@@ -35,7 +35,7 @@ class OmeImage(_Hierarchy):
             copied = list(zip(ranges, [got] if isinstance(got, bytes) else got, strict=True))
             nodes, out = image.image(copied, checksums=parsed.checksums)
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
         super().__init__(parsed, (nodes, out, []))
         named = image.named_key()
         self.url: str = parsed.url if named is None else object_url(parsed.url, named)

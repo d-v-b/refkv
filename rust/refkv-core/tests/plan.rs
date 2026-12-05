@@ -193,7 +193,7 @@ fn rejects_past_the_read_budget() {
         assert_eq!(r.len(), 1);
         p.take().unwrap();
     }
-    assert!(matches!(err, Some(Error::Budget(m)) if m.starts_with("budget: more than")));
+    assert!(matches!(err, Some(Error::Budget(m, _)) if m.starts_with("budget: more than")));
 }
 
 #[test]

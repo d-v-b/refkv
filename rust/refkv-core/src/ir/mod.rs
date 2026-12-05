@@ -211,9 +211,11 @@ impl Interner {
 
 /// The resource limits of one run (design/ARCHITECTURE.md §3.5
 /// <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#35-resources-and-io>): exceeding
-/// one rejects.
+/// one rejects, naming it where the caller may set it (`fixed`, [`crate::limits`]).
 #[derive(Clone, Debug)]
 pub struct Budget {
+    /// the limits the caller set, which keep their values as the store's objects are listed
+    pub fixed: crate::limits::Limits,
     pub records: u64,
     pub elements: u64,
     pub read: u64,
@@ -251,6 +253,7 @@ pub const SMALL_VALUE: u64 = 1 << 10;
 impl Budget {
     pub fn new(size: u64) -> Self {
         Budget {
+            fixed: crate::limits::Limits::default(),
             // physical rows: one per 4 bytes of the source, at most, past 2^22
             records: record_limit(size),
             // rows with every run expanded: the elements a source describes
@@ -293,15 +296,42 @@ impl Budget {
         }
     }
 
+    /// The caller's limits `l` in place of these (spent as they are), kept as the store's objects
+    /// are listed.
+    pub fn limit(&mut self, l: &crate::limits::Limits) {
+        for (name, value) in l.iter() {
+            *self.named(name) = value;
+        }
+        self.fixed = l.clone();
+    }
+
+    /// The limit of the caller's name `name` (`crate::limits::NAMES`).
+    fn named(&mut self, name: &str) -> &mut u64 {
+        match name {
+            "records" => &mut self.records,
+            "elements" => &mut self.elements,
+            "descriptions" => &mut self.descriptions,
+            _ => &mut self.rows,
+        }
+    }
+
+    /// The limit `name` raised by `by`, unless the caller set it.
+    pub fn grow(&mut self, name: &str, by: u64) {
+        if self.fixed.get(name).is_none() {
+            let limit = self.named(name);
+            *limit = limit.saturating_add(by);
+        }
+    }
+
     /// `d` entries of descriptions and `r` of the chunk map more, or the limit they would pass
     /// (and none spent).
-    fn describe(&mut self, d: u64, r: u64) -> Res<()> {
+    pub fn describe(&mut self, d: u64, r: u64) -> Res<()> {
         let (sd, sr) = (self.spent_descriptions.saturating_add(d), self.spent_rows.saturating_add(r));
         if sd > self.descriptions {
-            return Err(Error::budget(format!("more than {} entries of stored arrays", self.descriptions)));
+            return Err(Error::over("descriptions", format!("more than {} entries of stored arrays", self.descriptions)));
         }
         if sr > self.rows {
-            return Err(Error::budget(format!("more than {} chunk map entries", self.rows)));
+            return Err(Error::over("rows", format!("more than {} chunk map entries", self.rows)));
         }
         (self.spent_descriptions, self.spent_rows) = (sd, sr);
         Ok(())
@@ -378,6 +408,20 @@ impl Ir {
         ir
     }
 
+    /// This IR with the caller's limits `l` ([`Ir::limit`]).
+    pub fn limited(mut self, l: &crate::limits::Limits) -> Ir {
+        self.limit(l);
+        self
+    }
+
+    /// The caller's limits `l` in place of the budget's defaults ([`Budget::limit`]): a parser sets
+    /// them on each IR it builds, before it adds to it what a limit counts.
+    pub fn limit(&mut self, l: &crate::limits::Limits) {
+        if let Some(b) = self.budget.as_mut() {
+            b.limit(l);
+        }
+    }
+
     /// A store IR (design/IR.md §4
     /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the root, a struct
     /// named `""` with no extent, the store's root directory. [`Ir::listing`] adds the
@@ -411,17 +455,18 @@ impl Ir {
         if let Some(b) = self.budget.as_mut() {
             // by the difference, not to the new limit: a limit that was set apart from the totals
             // (a profile's own allowance, a test's) keeps what was added to it or taken from it
+            // a limit the caller set keeps its value
             let now = Budget::store(self.size, self.objects);
             for (limit, was, now) in [
-                (&mut b.records, was.records, now.records),
-                (&mut b.elements, was.elements, now.elements),
                 (&mut b.read, was.read, now.read),
                 (&mut b.reads, was.reads, now.reads),
-                (&mut b.descriptions, was.descriptions, now.descriptions),
-                (&mut b.rows, was.rows, now.rows),
             ] {
                 *limit = limit.saturating_add(now.saturating_sub(was));
             }
+            b.grow("records", now.records.saturating_sub(was.records));
+            b.grow("elements", now.elements.saturating_sub(was.elements));
+            b.grow("descriptions", now.descriptions.saturating_sub(was.descriptions));
+            b.grow("rows", now.rows.saturating_sub(was.rows));
         }
         self.add(OBJECT, parent, name, nidx, "", 0, Some((0, size)))
     }
@@ -576,10 +621,10 @@ impl Ir {
             b.spent_records += 1;
             b.spent_elements += 1;
             if b.spent_records > b.records {
-                return Err(Error::budget(format!("more than {} IR records", b.records)));
+                return Err(Error::over("records", format!("more than {} IR records", b.records)));
             }
             if b.spent_elements > b.elements {
-                return Err(Error::budget(format!("more than {} IR elements", b.elements)));
+                return Err(Error::over("elements", format!("more than {} IR elements", b.elements)));
             }
         }
         let i = self.kind.len() as u32;
@@ -867,10 +912,10 @@ impl Ir {
         let added = from.len().saturating_sub(1) as u64;
         if let Some(b) = self.budget.as_mut() {
             if b.spent_records.saturating_add(added) > b.records {
-                return Err(Error::budget(format!("more than {} IR records", b.records)));
+                return Err(Error::over("records", format!("more than {} IR records", b.records)));
             }
             if b.spent_elements.saturating_add(added) > b.elements {
-                return Err(Error::budget(format!("more than {} IR elements", b.elements)));
+                return Err(Error::over("elements", format!("more than {} IR elements", b.elements)));
             }
             if let Some(p) = &plan {
                 b.describe(p.weights.0, p.weights.1)?;
@@ -910,10 +955,10 @@ impl Ir {
         let added = from.len().saturating_sub(1) as u64;
         if let Some(b) = self.budget.as_mut() {
             if b.spent_records.saturating_add(added) > b.records {
-                return Err(Error::budget(format!("more than {} IR records", b.records)));
+                return Err(Error::over("records", format!("more than {} IR records", b.records)));
             }
             if b.spent_elements.saturating_add(added) > b.elements {
-                return Err(Error::budget(format!("more than {} IR elements", b.elements)));
+                return Err(Error::over("elements", format!("more than {} IR elements", b.elements)));
             }
             b.spent_records += added;
             b.spent_elements += added;

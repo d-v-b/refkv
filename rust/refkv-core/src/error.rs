@@ -19,8 +19,9 @@ pub enum Error {
     /// The input breaks a rule of its profile: the message is the rejection's.
     Rejected(String),
     /// The input passes one of its profile's limits (a budget of elements, reads, depth ...): a
-    /// rejection, its message `budget: ...`.
-    Budget(String),
+    /// rejection, its message `budget: ...`, and the name of the limit, where a caller may raise it
+    /// (`crate::limits::Limits`), to read the input in full.
+    Budget(String, Option<&'static str>),
     /// The input names a file outside its scope (spec/zarrify.md §1.9
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>,
     /// **Scope**): a rejection, its message `out of scope: the input names the file "<key>"`.
@@ -45,7 +46,19 @@ impl Error {
     }
     /// A limit of the profile passed: `budget: <what>`.
     pub fn budget(what: impl fmt::Display) -> Error {
-        Error::Budget(format!("budget: {what}"))
+        Error::Budget(format!("budget: {what}"), None)
+    }
+    /// The limit `limit` of the caller's (`crate::limits::NAMES`) passed: `budget: <what> (limit
+    /// "<limit>")`, which the caller reads the input past by raising that limit.
+    pub fn over(limit: &'static str, what: impl fmt::Display) -> Error {
+        Error::Budget(format!("budget: {what} (limit \"{limit}\")"), Some(limit))
+    }
+    /// The limit a caller may raise to read past this error: a `Budget`'s, where it names one.
+    pub fn limit(&self) -> Option<&'static str> {
+        match self {
+            Error::Budget(_, limit) => *limit,
+            _ => None,
+        }
     }
     /// A bug of refkv's: `internal: <what>`.
     pub fn internal(what: impl fmt::Display) -> Error {
@@ -53,7 +66,7 @@ impl Error {
     }
     /// Whether the error rejects the input, rather than being a failure of refkv's.
     pub fn is_rejection(&self) -> bool {
-        matches!(self, Error::Rejected(_) | Error::Budget(_) | Error::OutOfScope { .. })
+        matches!(self, Error::Rejected(_) | Error::Budget(..) | Error::OutOfScope { .. })
     }
     /// The same error, its message rewritten by `f` (a context put before it, such as the file it
     /// is about): its variant is kept. An `OutOfScope`, whose message names its file already, is
@@ -61,7 +74,7 @@ impl Error {
     pub fn context(self, f: impl FnOnce(&str) -> String) -> Error {
         match self {
             Error::Rejected(m) => Error::Rejected(f(&m)),
-            Error::Budget(m) => Error::Budget(f(&m)),
+            Error::Budget(m, limit) => Error::Budget(f(&m), limit),
             Error::Failed(m) => Error::Failed(f(&m)),
             Error::Internal(m) => Error::Internal(f(&m)),
             e @ Error::OutOfScope { .. } => e,
@@ -72,7 +85,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Rejected(m) | Error::Budget(m) | Error::Failed(m) | Error::Internal(m) => f.write_str(m),
+            Error::Rejected(m) | Error::Budget(m, _) | Error::Failed(m) | Error::Internal(m) => f.write_str(m),
             Error::OutOfScope { key } => write!(f, "out of scope: the input names the file \"{key}\""),
         }
     }
@@ -91,10 +104,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_message_keeps_its_words_and_its_variant_through_context() {
+    fn a_message_keeps_its_words_its_variant_and_its_limit_through_context() {
         let cases = [
             (Error::rejected("a short file"), "a short file", true),
             (Error::budget("objects more than 64 links deep"), "budget: objects more than 64 links deep", true),
+            (Error::over("rows", "more than 9 chunk map entries"), "budget: more than 9 chunk map entries (limit \"rows\")", true),
             (Error::OutOfScope { key: "a/b.raw".into() }, "out of scope: the input names the file \"a/b.raw\"", true),
             (Error::Failed("a payload over the limit".into()), "a payload over the limit", false),
             (Error::internal("no IR"), "internal: no IR", false),
@@ -105,6 +119,7 @@ mod tests {
             assert_eq!(std::mem::discriminant(&put), std::mem::discriminant(&e));
             let want = if matches!(e, Error::OutOfScope { .. }) { message.to_string() } else { format!("its MP4 file: {message}") };
             assert_eq!(put.to_string(), want);
+            assert_eq!(put.limit(), e.limit());
         }
     }
 }

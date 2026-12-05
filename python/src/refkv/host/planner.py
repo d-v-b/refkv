@@ -50,7 +50,7 @@ from urllib.parse import urljoin, urlparse
 from refkv import _core, _sync
 from refkv._narrow import integer
 from refkv._rules import DEFAULTS
-from refkv.errors import Rejected, ResolutionError
+from refkv.errors import ResolutionError, rejection
 from refkv.policy import Policy
 from refkv.reader import _POOL, Check, Resolver, _check_http_url, _connect, _proxy
 from refkv.reader import _send as reader_send
@@ -471,18 +471,19 @@ def concurrency(transport: Transport, connections: int | None = None) -> int:
 
 
 def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: float | None = None,
-            chunking: _core.Chunking | None = None) -> _core.Run:
+            chunking: _core.Chunking | None = None, limits: Mapping[str, int] | None = None) -> _core.Run:
     """A Rust run of format `fmt` over the transport, seeded with the bytes that opened
     it. `byte_cost`: seconds of wall time a byte fetched costs the planner (default:
     the core's, 0.1 s per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments.
-    `chunking`: how the run's projection cuts the source (default: the convention's)."""
+    `chunking`: how the run's projection cuts the source (default: the convention's); `limits`:
+    limits of its budget, by name (`refkv._core.Run`)."""
     amp = os.environ.get("REFKV_AMPLIFICATION")  # for experiments
     env_cost = os.environ.get("REFKV_BYTE_COST")
     if byte_cost is None and env_cost:
         byte_cost = float(env_cost) * 1e-6
     whole = os.environ.get("REFKV_WHOLE_BELOW")  # for experiments: the size read whole (bytes)
     run = _core.Run(fmt, transport.size, transport.remote, concurrency(transport, conc),
-                      float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking)
+                      float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking, limits)
     if os.environ.get("REFKV_MULTIRANGE") == "0":
         run.multirange = False
     o, head, dt = transport.head
@@ -518,7 +519,7 @@ async def drive_async(run: _core.Run, transport: Transport, conc: int | None = N
             try:
                 reqs = await loop.run_in_executor(pool, complete, results)
             except _core.Rejected as e:
-                raise Rejected(str(e)) from None
+                raise rejection(e) from None
             if reqs is None:
                 return
             results = list(await asyncio.gather(*(loop.run_in_executor(pool, transport.fetch, r) for r in reqs)))

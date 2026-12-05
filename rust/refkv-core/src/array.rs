@@ -2751,7 +2751,7 @@ mod tests {
         let (two, one) = (m.text(m.codecs[0]).len() as u64, m.text(m.codecs[1]).len() as u64);
         assert_eq!((m.codecs[1], m.texts.values.iter().filter(|t| t.starts_with('[')).count()), (m.codecs[2], 2));
         assert!(crate::manifest::manifest_within(&ir, two + 2 * one).is_ok());
-        assert!(matches!(crate::manifest::manifest_within(&ir, two + 2 * one - 1), Err(Error::Budget(_))));
+        assert!(matches!(crate::manifest::manifest_within(&ir, two + 2 * one - 1), Err(Error::Budget(..))));
     }
 
     /// The arrays table (spec/stored-array.md §4.4
@@ -2806,7 +2806,7 @@ mod tests {
         // paths and names: header, data and chunks, twice each; the fill's 2 bytes; 26 list values
         let made = 4 * ROW + 2 * (6 + 4 + 6) + 2 + 8 * 26;
         assert!(arrays_within(&ir, made).is_ok());
-        assert!(matches!(arrays_within(&ir, made - 1), Err(Error::Budget(_))));
+        assert!(matches!(arrays_within(&ir, made - 1), Err(Error::Budget(..))));
     }
 
     /// An array of 2000 listed runs keyed by `element`, of chains `chains`, with a declaration, its

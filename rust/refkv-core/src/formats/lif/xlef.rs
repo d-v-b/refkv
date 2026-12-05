@@ -108,6 +108,8 @@ enum Phase {
 }
 
 pub struct Xlef {
+    /// the caller's limits (`StoreParser::limit`), on each file parser it runs
+    limits: crate::limits::Limits,
     ir: Option<Ir>,
     rules: &'static Rules,
     tree: beside::Tree,
@@ -158,6 +160,7 @@ impl Xlef {
             return Err(Error::rejected(format!("a LAS X run starts from the named file alone, not {} objects", keys.len())));
         };
         let mut x = Xlef {
+            limits: Default::default(),
             ir: Some(ir),
             rules: rules::of("lif"),
             tree: beside::Tree::default(),
@@ -335,7 +338,7 @@ impl Xlef {
                     let offset = lif::integer(entry.offset.as_deref()).unwrap_or(0);
                     let size = self.keys[index].1;
                     self.lof_of.insert(index, self.lofs.len());
-                    self.lofs.push(Named { index, key, parser: Lif::in_set(size, offset), done: false, by: w.by });
+                    self.lofs.push(Named { index, key, parser: Lif::in_set(size, offset).limited(&self.limits), done: false, by: w.by });
                 }
             }
         }
@@ -477,6 +480,10 @@ impl Xlef {
 }
 
 impl StoreParser for Xlef {
+    /// The caller's limits, on each file parser it runs (its own IR is the run's).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             match self.phase {

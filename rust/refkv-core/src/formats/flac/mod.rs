@@ -835,6 +835,13 @@ pub fn data_type(bits: u64) -> &'static str {
     }
 }
 
+impl Flac {
+    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Flac, Description);
 
 /// The FLAC profile's file run (formats/flac/spec.md).

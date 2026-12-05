@@ -7,7 +7,7 @@
 # The parsers and the runs are used up by `finish()` (and a run by `output()`): any call after
 # it raises ValueError("finished").
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Literal, final
 
 # A decoded IR value (`Ir.value`).
@@ -27,6 +27,12 @@ type Out[P] = tuple[str, list[tuple[str, bytes]], list[tuple[str, list[P]]], lis
 
 class Rejected(Exception):  # noqa: N818 (the core's name)
     """A parser, a run or a projection rejected its input."""
+
+class BudgetExceeded(Rejected):
+    """The input passes a limit of the run's budget that the caller may set (`limits=` of `Run` and
+    `StoreRun`): `limit` is its name, which a run with that limit raised reads past."""
+
+    limit: str
 
 class SealRefused(ValueError):  # noqa: N818 (the core's name)
     """`seal` refuses an output: `args` are (code, key or None, message)."""
@@ -223,6 +229,7 @@ class Run:
         byte_cost: float | None = None,
         whole_below: int | None = None,
         chunking: Chunking | None = None,
+        limits: Mapping[str, int] | None = None,
     ) -> None: ...
     @property
     def chunking(self) -> Chunking:
@@ -306,7 +313,7 @@ class StoreRun:
     host's misuse of the run, or a payload over the limit only with its checksums)."""
 
     def __init__(self, format: str, listing: Sequence[tuple[str, int]], concurrency: int,  # noqa: A002 (the core's name)
-                 chunking: Chunking | None = None) -> None: ...
+                 chunking: Chunking | None = None, limits: Mapping[str, int] | None = None) -> None: ...
     @property
     def chunking(self) -> Chunking:
         """How the run's projection cuts the store's arrays, given at its start (default: the

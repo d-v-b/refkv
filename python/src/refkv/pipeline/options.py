@@ -71,6 +71,9 @@ class Options:
     - `store`: the input is a store, though its location does not say so (`zarrify_store`, a
       store class).
     - `chunking`: how refkv's convention cuts the source (default: the convention's).
+    - `limits`: limits of the run's budget, by name, in place of their defaults (spec/zarrify.md
+      §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): an input that
+      passes one is `refkv.errors.BudgetExceeded`, naming it, and is read with it raised.
     - `max_bytes`: the most `refkv.build.Parsed.bytes` reads from sources.
     - `described`: the run describes the input's stored arrays in full, reading what only that
       description needs (`refkv._core.Run.describe`): set by the stages that make a
@@ -88,6 +91,7 @@ class Options:
     max_objects: int | None = None
     store: bool = False
     chunking: Chunking | None = None
+    limits: Mapping[str, int] | None = field(default=None, compare=False)
     max_bytes: int = MAX_BYTES
     described: bool = False
 
@@ -103,6 +107,7 @@ class ZarrifyOptions(TypedDict, total=False):
     scope: Scope | None
     registry: Registry | None
     chunking: Chunking | None
+    limits: Mapping[str, int] | None
 
 
 class StoreOptions(TypedDict, total=False):
@@ -114,6 +119,7 @@ class StoreOptions(TypedDict, total=False):
     policy: Policy | None
     registry: Registry | None
     chunking: Chunking | None
+    limits: Mapping[str, int] | None
 
 
 class ReadOptions(TypedDict, total=False):
@@ -125,6 +131,7 @@ class ReadOptions(TypedDict, total=False):
     max_bytes: int
     scope: Scope | None
     chunking: Chunking | None
+    limits: Mapping[str, int] | None
 
 
 def keywords(call: str, accepted: frozenset[str], given: Mapping[str, object]) -> dict[str, Any]:
