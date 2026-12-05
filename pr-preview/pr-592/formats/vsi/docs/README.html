@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -710,8 +711,11 @@ tiles of a pixel type those formats do not hold.</p></li>
 <li><p>A stack whose tile file is missing (<code class="docutils literal notranslate"><span class="pre">stack</span> <span class="pre">10002</span> <span class="pre">(20x_BF_01)</span> <span class="pre">has</span> <span class="pre">no</span> <span class="pre">tile</span> <span class="pre">file:</span> <span class="pre">neither</span> <span class="pre">_&lt;name&gt;_/stack10002/frame_t.ets</span> <span class="pre">nor</span> <span class="pre">..._0.ets</span> <span class="pre">exists</span></code>): copy
 the <code class="docutils literal notranslate"><span class="pre">_&lt;name&gt;_</span></code> directory with the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file.</p></li>
 <li><p>A stack with several samples per pixel and several channels, or a
-dimension the layout cannot place (lambda, phase) with more than one
+dimension the layout cannot place (lambda, phase, a second z, t or c
+dimension, or a tile coordinate no dimension describes) with more than one
 value.</p></li>
+<li><p>A tile file that sets <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> with only the column and the row as
+coordinates.</p></li>
 <li><p>A <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file over 256 MB, and any file whose containers, fields, IFDs or
 tile directories are inconsistent (the profile lists every check).</p></li>
 </ul>

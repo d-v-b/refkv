@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -581,7 +582,7 @@ geometry of a unit, a data type’s name among it.</p>
 <td><p>the source’s own order of the axes, where it differs from storage order: <code class="docutils literal notranslate"><span class="pre">axes[i]</span></code> is storage axis i’s position in the source’s list (a Fortran-order NumPy array of shape (3, 4) has <code class="docutils literal notranslate"><span class="pre">shape</span></code> [4, 3] and <code class="docutils literal notranslate"><span class="pre">axes</span></code> [1, 0]); else absent, never the identity</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></p></td>
-<td><p>the bits of one element, decoded; absent for an array with no grid, and, of an array whose grid gives no fill, where its elements are those <code class="docutils literal notranslate"><span class="pre">source</span></code> makes (<a class="reference internal" href="#the-list">§3.2</a>) and the IR does not know their size</p></td>
+<td><p>the bits of one element, decoded, whether or not the array has a grid; absent where the IR does not know their size, such as where its elements are those <code class="docutils literal notranslate"><span class="pre">source</span></code> makes (<a class="reference internal" href="#the-list">§3.2</a>) and the source gives no size (its grid then gives no fill), or where readers of the source do not agree on it (the format’s file of <a class="reference internal" href="#the-formats">§7</a> says where)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pad_from</span></code></p></td>
 <td><p>for elements that are not whole bytes: the first axis from which the elements of a decoded unit pack unbroken, each run over this axis and those after it ending on a byte boundary; absent: the whole unit packs unbroken</p></td>
@@ -596,7 +597,7 @@ geometry of a unit, a data type’s name among it.</p>
 <td><p>the codec parameters whose values differ from unit to unit, each a column of the chunk map (<a class="reference internal" href="#chains">§3.1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></p></td>
-<td><p>what the elements are as decoding leaves them, before the value codecs a chain begins with (<a class="reference internal" href="#chains">§3.1</a>), in the IR’s own types (<a class="reference internal" href="#the-stored-type">§2.6</a>); absent where the parser does not say, where the description fell back (<a class="reference internal" href="#in-the-ir">§6</a>), and always where <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is absent</p></td>
+<td><p>what the elements are as decoding leaves them, before the value codecs a chain begins with (<a class="reference internal" href="#chains">§3.1</a>), in the IR’s own types (<a class="reference internal" href="#the-stored-type">§2.6</a>); absent where <a class="reference internal" href="#the-stored-type">§2.6</a>’s rule gives none, where the profile gives no stored types yet (<a class="reference internal" href="#the-stored-type">§2.6</a>), and where the description fell back (<a class="reference internal" href="#in-the-ir">§6</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -697,11 +698,10 @@ packs them.</p></li>
 <section id="the-json-form">
 <span id="25-the-json-form"></span><h3>2.5 The JSON form<a class="headerlink" href="#the-json-form" title="Link to this heading">¶</a></h3>
 <p>The descriptions cross the bindings as one JSON document,
-<code class="docutils literal notranslate"><span class="pre">{&quot;chains&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;arrays&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;undescribed&quot;:</span> <span class="pre">…}</span></code>: the chain table, each chain a list of codecs
-<code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">…,</span> <span class="pre">&quot;parameters&quot;:</span> <span class="pre">{name:</span> <span class="pre">parameter}}</span></code>; the descriptions in the IR’s order; and the mark of
-a source that kept no descriptions at all at the descriptions’ limit (<a class="reference internal" href="#in-the-ir">§6</a>), in a file
-IR <code class="docutils literal notranslate"><span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code>, in a store IR a list of the keys of the objects whose arrays kept none, empty
-where none is marked. A description has every member of <a class="reference internal" href="#the-description">§2</a>,
+<code class="docutils literal notranslate"><span class="pre">{&quot;chains&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;arrays&quot;:</span> <span class="pre">[...]}</span></code>: the chain table, each chain a list of codecs
+<code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">…,</span> <span class="pre">&quot;parameters&quot;:</span> <span class="pre">{name:</span> <span class="pre">parameter}}</span></code>, and the descriptions in the IR’s order. A source is
+described in full or refused (<a class="reference internal" href="#in-the-ir">§6</a>, <strong>Limits</strong>), so the document marks none as left
+undescribed. A description has every member of <a class="reference internal" href="#the-description">§2</a>,
 <code class="docutils literal notranslate"><span class="pre">null</span></code> where it is absent, and <code class="docutils literal notranslate"><span class="pre">path</span></code>, its element’s path in the IR (null for an element the IR
 does not hold, which no checked IR has); a description has no <code class="docutils literal notranslate"><span class="pre">fill</span></code>, which is its grid’s. A place is
 <code class="docutils literal notranslate"><span class="pre">{&quot;element&quot;:</span> <span class="pre">e,</span> <span class="pre">&quot;member&quot;:</span> <span class="pre">j,</span> <span class="pre">&quot;range&quot;:</span> <span class="pre">[offset,</span> <span class="pre">length]}</span></code> (<code class="docutils literal notranslate"><span class="pre">member</span></code> and <code class="docutils literal notranslate"><span class="pre">range</span></code> may be null) or
@@ -721,7 +721,8 @@ Integers are written exactly, at any size.</p>
 source stores it where the chain is empty or its codecs make no elements, and as the codec that
 makes them leaves them otherwise, in the byte order that codec’s entry gives
 (<a class="reference internal" href="#the-list">§3.2</a>). Whether the integers a codec makes are signed is the source’s
-declaration, unless the codec’s entry gives their type (as <code class="docutils literal notranslate"><span class="pre">lerc</span></code>’s does): the codec gives their
+declaration, unless the codec’s entry says they are of a type of its own (as <code class="docutils literal notranslate"><span class="pre">lerc</span></code>’s does, whose
+elements then have no stored type, below): the codec gives their
 bits, which are a signed integer’s where the source says so. A value codec
 (<a class="reference internal" href="#chains">§3.1</a>) does not change it: the stored type is that of the elements the value codec
 takes, and its <code class="docutils literal notranslate"><span class="pre">output</span></code> gives the type of the values it makes. It is
@@ -808,9 +809,24 @@ as Arrow lays a logical type over a physical one. A projection maps it to its ou
 <p>A unit is one of NumPy’s datetime units (<code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">M</span></code>, <code class="docutils literal notranslate"><span class="pre">W</span></code>, <code class="docutils literal notranslate"><span class="pre">D</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">m</span></code>, <code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">ms</span></code>, <code class="docutils literal notranslate"><span class="pre">us</span></code>, <code class="docutils literal notranslate"><span class="pre">ns</span></code>, <code class="docutils literal notranslate"><span class="pre">ps</span></code>,
 <code class="docutils literal notranslate"><span class="pre">fs</span></code>, <code class="docutils literal notranslate"><span class="pre">as</span></code>). A stored type is written as a JSON object of its <code class="docutils literal notranslate"><span class="pre">kind</span></code> and its members, a logical
 type’s <code class="docutils literal notranslate"><span class="pre">storage</span></code> and a member’s or an array’s type in the same form. Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>.</p>
-<p>A parser gives a stored type only where it knows the elements’: none where the source’s type is
-one the IR does not model, or whose layout depends on the machine that wrote it (a NumPy long
-double). The format’s paragraph of <a class="reference internal" href="#the-formats">§7</a> says which of its arrays have one.</p>
+<p>One rule says which arrays have a stored type, for every format alike. An array has one exactly
+where all of these hold, whether or not it has a grid or a unit, and whether or not a convention
+presents it:</p>
+<ul class="simple">
+<li><p>its <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given, and is the type’s bits;</p></li>
+<li><p>its source declares what its elements are, in a type the IR models: not where it declares a type
+the IR has no form of, one whose layout depends on the machine that wrote it (a NumPy long
+double), or one its declarations leave in doubt (a sample whose signedness the source does not
+give, or pixels whose type readers of the source do not agree on, as of a FITS tile-compressed
+image they quantize otherwise; readers that agree on the type and not on the values, as of
+JPEG 2000 chroma of half the width, leave no doubt about the type);</p></li>
+<li><p>the IR knows what decoding each codec of its chains leaves, its value codecs aside: every codec
+but <code class="docutils literal notranslate"><span class="pre">lerc</span></code>, whose elements are of the blob’s own data type, and <code class="docutils literal notranslate"><span class="pre">source</span></code>, whose elements are of
+a type the IR knows only where its profile’s file of <a class="reference internal" href="#the-formats">§7</a> says what the
+source’s encodings decode to (a Zarr array’s data type, an HDF5 dataset’s datatype).</p></li>
+</ul>
+<p>The format’s file of <a class="reference internal" href="#the-formats">§7</a> says what its arrays’ types are; a profile whose file does not say so yet
+gives none, and is to follow the rule once it does.</p>
 </section>
 </section>
 <section id="codecs">
@@ -902,7 +918,7 @@ which tools/tables.py writes into the table; the other cells are its prose.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">format</span></code>, <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters</span></code></p></td>
 <td><p>none</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">format</span></code>: the profile’s name; <code class="docutils literal notranslate"><span class="pre">id</span></code>: the source’s id for the encoding, as the source gives it; <code class="docutils literal notranslate"><span class="pre">name</span></code>: the source’s own name for the encoding, where it gives one (an HDF5 filter’s optional name); <code class="docutils literal notranslate"><span class="pre">parameters</span></code>: its parameters, as the source gives them (a value, or a place that holds them)</p></td>
-<td><p>what the source’s encoding decodes to, elements of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits where the description gives it, and of the size that encoding gives them otherwise; the profile maps it or leaves the array out</p></td>
+<td><p>what the source’s encoding decodes to, elements of <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits where the description gives it, and of the size that encoding gives them otherwise, of a type the IR knows only where the profile’s file of <a class="reference internal" href="#the-formats">§7</a> says what its encodings decode to (<a class="reference internal" href="#the-stored-type">§2.6</a>); the profile maps it or leaves the array out</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zlib</span></code></p></td>
 <td><p>a zlib stream (<a class="reference external" href="https://www.rfc-editor.org/rfc/rfc1950">RFC 1950</a>)</p></td>
@@ -926,11 +942,11 @@ which tools/tables.py writes into the table; the other cells are its prose.</p>
 <td><p>the frame’s content</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bzip2</span></code></p></td>
-<td><p>a bzip2 stream</p></td>
+<td><p>a bzip2 stream: one, or several one after another</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
 <td><p>none</p></td>
-<td><p>the bytes it decompresses to</p></td>
+<td><p>the bytes its streams decompress to, joined</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lzf</span></code></p></td>
 <td><p>one LZF block with no header; its decoded length is not stored</p></td>
@@ -1594,10 +1610,6 @@ the charge itself.</p>
 <code class="docutils literal notranslate"><span class="pre">check::finish</span></code> of a store after its grafts and unfolds (a file IR’s own <code class="docutils literal notranslate"><span class="pre">check::finish</span></code> runs
 before its descriptions are built, so has none to check). A description or a row they refuse is a
 bug in its parser: an internal error naming the array’s element.</p>
-<p>They also check the <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> mark (<a class="reference internal" href="#in-the-ir">§6</a>): a file IR lists no keys, and one
-marked <code class="docutils literal notranslate"><span class="pre">true</span></code> has no descriptions, chains or rows; a store IR is not marked <code class="docutils literal notranslate"><span class="pre">true</span></code> itself, and its
-list names its objects, once each, none of which holds a description’s key or a row’s <code class="docutils literal notranslate"><span class="pre">element</span></code>
-(another object’s rows may read its bytes).</p>
 <section id="each-description">
 <span id="51-each-description"></span><h3>5.1 Each description<a class="headerlink" href="#each-description" title="Link to this heading">¶</a></h3>
 <ul class="simple">
@@ -1620,7 +1632,8 @@ and when <code class="docutils literal notranslate"><span class="pre">grid</span
 codecs; it is at least 1. <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> is below the rank, given only when <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is set and
 is not a multiple of 8. A given fill value is ceil(<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> / 8) bytes: a base64 string of
 that many, or a place of that length (a range’s or an extent’s length, else its element’s).</p></li>
-<li><p><strong>The stored type.</strong> Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, which is then set. An <code class="docutils literal notranslate"><span class="pre">int</span></code> has at least one
+<li><p><strong>The stored type.</strong> Its bits are <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>, which is then set, and no codec of the array’s
+chains is one whose elements the IR knows no type of (<a class="reference internal" href="#the-stored-type">§2.6</a>). An <code class="docutils literal notranslate"><span class="pre">int</span></code> has at least one
 bit, and a byte order exactly when it has more than 8 of whole bytes; a <code class="docutils literal notranslate"><span class="pre">struct</span></code>’s members have
 unique names and end within its size; an <code class="docutils literal notranslate"><span class="pre">array</span></code> has at least one axis; a logical type is over a
 storage its row of <a class="reference internal" href="#the-stored-type">§2.6</a> allows, an <code class="docutils literal notranslate"><span class="pre">instant</span></code>’s or a <code class="docutils literal notranslate"><span class="pre">duration</span></code>’s unit
@@ -1686,11 +1699,11 @@ that do not skip its codec;</p></li>
 <p><strong>Built at finish.</strong> A parser keeps what it learns about its arrays to itself while it reads.
 When its IR is finished (after its last fold and rollback, and after <code class="docutils literal notranslate"><span class="pre">check::finish</span></code>), it builds a
 description for each array it reaches and the chunk map’s rows from the finished IR, and adds
-them to the IR, which, in order: sorts the descriptions by <code class="docutils literal notranslate"><span class="pre">(element,</span> <span class="pre">index)</span></code>, so that which
-arrays fall back follows from the source alone; fits the map to its limit (below); drops from the chain table the
-chains no description names, keeping the others’ order, and renumbers the descriptions’ positions
-in it; fits the descriptions to their limit (below), which falls back the same way and drops the
-chains it leaves unnamed; sorts the rows; and checks them (<a class="reference internal" href="#checks">§5</a>). Each
+them to the IR, which, in order: sorts the descriptions by <code class="docutils literal notranslate"><span class="pre">(element,</span> <span class="pre">index)</span></code>, so that their order
+follows from the source alone; drops from the chain table the chains no description names, keeping
+the others’ order, and renumbers the descriptions’ positions in it; charges the descriptions and
+the map to their limits (below), refusing the source where they pass one; sorts the rows; and
+checks them (<a class="reference internal" href="#checks">§5</a>). Each
 format’s projection reads them where its parser builds them, with the format’s description and the plan refkv’s convention
 makes from it (<a class="reference internal" href="#stored-arrays">§1</a>), and so may any layout, from the parsed input.</p>
 <p><strong>In full.</strong> A run may be asked, before it reads, for its stored arrays in full: a host’s
@@ -1703,20 +1716,16 @@ descriptions may be coarser, as that paragraph says, but no less true.</p>
 <ul>
 <li><p><strong>A graft</strong> carries a file IR’s descriptions and rows into the store it joins, in order:</p>
 <ul class="simple">
-<li><p>it fits the file’s arrays, in the file’s order, to the store’s chunk map limit as it stands
-then (below), which counts every object the store has listed, grafted or not; a graft does not
-grow it. A store has the 2^22 once, where each file had it, so an array that kept its rows in
-its file may fall back in the store, depending on what was grafted before it;</p></li>
-<li><p>it carries into the store’s chain table only the chains the file’s remaining descriptions
-name, each with its places’ element ids renumbered and then found in the table by its value:
+<li><p>it carries into the store’s chain table the chains the file’s descriptions name, each with its places’ element ids renumbered and then found in the table by its value:
 a chain the table has keeps its position, and a new one is appended, in the order the file’s
 descriptions first name them. The table’s existing chains and positions are untouched. Two
 chains of one array that the renumbering makes equal become one, which the array’s rows and
 unit parameters then name; the two give the same unit parameters, or the graft fails;</p></li>
-<li><p>it fits the file’s descriptions, last, to what remains of the store’s descriptions’ limit, as
-describe does (below): where even their fallen-back descriptions do not fit, the file joins the
-store with none, its key added to the store’s <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> list, as is the key of a file
-marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> at its own describe. A graft that fails on the IR’s room adds nothing to
+<li><p>it charges the file’s descriptions and rows to what remains of the store’s limits as they
+stand then (below), which count every object the store has listed, grafted or not; a graft
+does not grow them. A store has the 2^22 once, where each file had it, so a file within its own
+limits may pass the store’s, depending on what was grafted before it: the store is then
+refused, naming the limit. A graft that fails, on a limit or on the IR’s room, adds nothing to
 the store.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">element</span></code>, every place’s element and the <code class="docutils literal notranslate"><span class="pre">element</span></code> column take their new ids; <code class="docutils literal notranslate"><span class="pre">array</span></code> takes the
@@ -1746,12 +1755,10 @@ the file’s chains stay distinct, and each description names each of its chains
 <li><p>the file’s descriptions follow those joined before them, and its rows’ <code class="docutils literal notranslate"><span class="pre">array</span></code> moves on by
 their number; a row’s <code class="docutils literal notranslate"><span class="pre">coords</span></code>, <code class="docutils literal notranslate"><span class="pre">chain</span></code>, <code class="docutils literal notranslate"><span class="pre">member</span></code>, <code class="docutils literal notranslate"><span class="pre">range</span></code>, <code class="docutils literal notranslate"><span class="pre">skips</span></code> and parameter values are
 unchanged, and parameter columns of one name join. Describe then sorts them all by
-<code class="docutils literal notranslate"><span class="pre">(element,</span> <span class="pre">index)</span></code> and fits them to the parent’s limits, so an array that kept its rows in its
-file may fall back in the parent;</p></li>
-<li><p>a file marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> has no descriptions, chains or rows, so it adds none, and leaves no
-mark on the parent: a file IR’s mark is of its whole source, and the parent’s own description
-of the file’s bytes holds them (an H5J channel’s HDF5 dataset, whose row, where it keeps one, is
-the struct the file took the place of).</p></li>
+<code class="docutils literal notranslate"><span class="pre">(element,</span> <span class="pre">index)</span></code> and charges them to the parent’s limits, so a file within its own limits
+may pass the parent’s, which refuses the parent;</p></li>
+<li><p>a file that passes a limit of its own is refused, and so is its parent: a parser does not take
+such a file’s bytes as a part it leaves undescribed (an H5J channel’s MP4 file).</p></li>
 </ul>
 </li>
 <li><p><strong>An unfold</strong> of a run (a store’s own <code class="docutils literal notranslate"><span class="pre">check::finish</span></code> may unfold one) gives its members after the first new ids: each row’s and place’s element in
@@ -1769,46 +1776,32 @@ The descriptions’ limit is <code class="docutils literal notranslate"><span cl
 map’s <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span></code>. A store’s are <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> and <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>, for
 its <code class="docutils literal notranslate"><span class="pre">o</span></code> objects of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes in all: a file’s of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes, and 4 more for each object, as the limit
 of its records is (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>, <strong>Limits</strong>). The floor is of the total,
-not of each object’s size. A store’s limits grow as it lists its objects, and not when a file is
-grafted. Every unit in space 0 has at
+not of each object’s size. A store’s limits grow as it lists its objects, but those a caller set
+(<a class="reference internal" href="zarrify.html#limits"><span class="std std-ref">zarrify.md §1.10</span></a>), and not when a file is grafted. Every unit in space 0 has at
 least one byte of its own (an HDF5 chunk of an implicit index may be a single byte), or an index
 entry of several, so where no two units share bytes or index entries, a map fits where each row’s
 rank, plus the unit-parameter values it sets, is at most 3 for a unit held by an element of space 0
 (with or without a <code class="docutils literal notranslate"><span class="pre">range</span></code>), or at most 2 for a unit in <code class="docutils literal notranslate"><span class="pre">ranges</span></code> into the parsed source. Nothing
 else has that guarantee: a unit in a derived space can cost far less than a byte of the source; a
 unit in <code class="docutils literal notranslate"><span class="pre">ranges</span></code> into another object (an HDF5 external file) costs entries only the parsed source’s
-size pays for, so its array can fall back at any rank; and a source whose structures share bytes or
-index entries (two HDF5 object headers on one chunk index, TIFF IFDs sharing a StripOffsets array)
-can pass the limit.</p>
-<p>The chunk map’s limit never rejects a run, and never cuts an array’s rows short, which a profile
-would read as units the source does not hold. Arrays are tried in the order of the IR’s
-descriptions: a file IR’s, and a store parser’s own, are in <code class="docutils literal notranslate"><span class="pre">(element,</span> <span class="pre">index)</span></code> order, which describe
-sorts them into; in a store, each graft’s arrays
-keep their relative order and follow those already there, so a store’s arrays are in graft order
-(not in key order: a description keyed by a file’s root is keyed, in the store, by the file’s
-object element, whose id can be below the earlier grafts’ ids). One whose rows do not fit in what
-remains of the limit keeps none of them, and falls back: its description has no grid, no chains,
-no unit parameters and no stored type, and the map neither a row of it, nor a parameter column only its
-description listed, nor an object key only its rows named. Later arrays are still tried, and the
-run goes on. In a file IR, which arrays fall back follows from the source alone; in a store,
-from its files in graft order.</p>
-<p>The descriptions’ limit never rejects a run either. Where the descriptions and the chain table pass
-what remains of it, two passes follow the map’s fit. First every array is charged its fallen-back
-description’s cost; where that total passes the limit, the source keeps no descriptions, chains or
-rows at all and is marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code> (<a class="reference internal" href="#the-json-form">§2.5</a>), which a profile reads as a
-source to take as its bytes, never as one with no arrays. Otherwise, in the same order, each array
-keeps its full description (its grid, chains, unit parameters and stored type, and the chains it is the first
-kept description to name) while what remains allows, and falls back as at the map’s limit
-otherwise; an array that fell back at the map’s limit stays fallen back. A fallen-back array’s rows
-and the columns and chains only it named are dropped, so a later array that names a chain it shared
-pays for that chain. A store parser that describes its own objects’ arrays itself, not by graft,
-keys each of them in one of its objects, and where it keeps none lists the key of every object whose
-arrays it described.</p>
+size pays for, so its array can pass the limit at any rank; and a source whose structures share
+bytes or index entries (two HDF5 object headers on one chunk index, TIFF IFDs sharing a StripOffsets
+array) can pass it.</p>
+<p>A source whose descriptions or chunk map pass what remains of their limits is refused: a budget
+error naming the limit passed, <code class="docutils literal notranslate"><span class="pre">descriptions</span></code> or <code class="docutils literal notranslate"><span class="pre">rows</span></code> (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">chunk</span> <span class="pre">map</span> <span class="pre">entries</span> <span class="pre">(limit</span> <span class="pre">&quot;rows&quot;)</span></code>), which the caller handles by raising that limit
+(<a class="reference internal" href="zarrify.html#limits"><span class="std std-ref">zarrify.md §1.10</span></a>). Neither limit changes how a source is described: no array
+loses its grid, chains, unit parameters, stored type or rows to it, and no source is kept with some
+of its arrays described and not others, since a profile would read missing rows as units the source
+does not hold, and an output that reads the descriptions would change with the limit. A parser
+whose rows could take far more memory than the map holds (frames that share one chunk’s bytes, a
+row of the image each) checks them against what remains of the limit before it makes them, and is
+refused there as it would be at describe. A store parser that describes its own objects’ arrays
+itself, not by graft, keys each of them in one of its objects.</p>
 <p>As the map is built, a row holds about 93 bytes of memory, a coordinate 8 and a <code class="docutils literal notranslate"><span class="pre">ranges</span></code> item 24;
 the worst case, rank-1 rows of elements over a shared index at four entries per byte, is about 200
 bytes per byte of the source. A parameter column holds about 16 bytes a row, null or not, for every
-row of the map; the list allows few columns (a video codec’s <code class="docutils literal notranslate"><span class="pre">sync</span></code>). Descriptions a check refuses, and those a
-fallback drops, spend none of either limit.</p>
+row of the map; the list allows few columns (a video codec’s <code class="docutils literal notranslate"><span class="pre">sync</span></code>). Descriptions a check refuses,
+and those of a source a limit refuses, spend none of either limit.</p>
 <p><strong>Bindings.</strong> Python’s <code class="docutils literal notranslate"><span class="pre">refkv._core.Ir</span></code> gives the descriptions as the JSON document of
 <a class="reference internal" href="#the-json-form">§2.5</a> (<code class="docutils literal notranslate"><span class="pre">stored_arrays()</span></code>, read by <code class="docutils literal notranslate"><span class="pre">refkv.ir.stored</span></code>) and the chunk map as an
 object of the Arrow PyCapsule interface (<code class="docutils literal notranslate"><span class="pre">chunk_map()</span></code>); pyarrow, polars or nanoarrow read it
@@ -1944,9 +1937,9 @@ placing them in the total pixel matrix is the profile’s. <code class="docutils
 dimensions by tag, and lists them in no order.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is Bits Allocated.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
-given with the grid, where a reader can decode the samples: not for <code class="docutils literal notranslate"><span class="pre">source</span></code> (HTJ2K), and not
-where there is no grid (JPEG 2000 frames of <code class="docutils literal notranslate"><span class="pre">YBR_FULL_422</span></code>, or no room in the chunk map,
-<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>). A sample is an <code class="docutils literal notranslate"><span class="pre">int</span></code> of Bits
+given by that section’s rule, whether or not the array has a grid: not for <code class="docutils literal notranslate"><span class="pre">source</span></code> (HTJ2K). JPEG 2000 frames of
+<code class="docutils literal notranslate"><span class="pre">YBR_FULL_422</span></code>, which have no grid (decoders do not agree on their values), have the type the
+<code class="docutils literal notranslate"><span class="pre">jpeg2k</span></code> codec leaves, which they agree on. A sample is an <code class="docutils literal notranslate"><span class="pre">int</span></code> of Bits
 Allocated bits, signed where Pixel Representation (0028,0103) is 1; of more than 8 bits, in the transfer syntax’s byte order where it is native,
 and little-endian where a codec makes it, as the codec’s entry says
 (<a class="reference internal" href="#the-list">stored-array.md §3.2</a>). A sample of Bits Allocated 1
@@ -1996,7 +1989,7 @@ declarations are the Transfer Syntax UID’s element and its descriptor’s (<co
 in an empty chain, <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its entries under <code class="docutils literal notranslate"><span class="pre">short</span></code>: the range of the table’s element that
 holds the entries, after its header, the bytes of the value past them left out. Entries of one
 byte in a table of VR OW under Explicit VR Big Endian, whose 16-bit words that syntax swaps,
-have no grid. A table’s <code class="docutils literal notranslate"><span class="pre">stored_type</span></code>, where it has a grid, is an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of
+have no grid. A table’s <code class="docutils literal notranslate"><span class="pre">stored_type</span></code>, with a grid or not, is an unsigned <code class="docutils literal notranslate"><span class="pre">int</span></code> of
 <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> bits (PS3.3
 <a class="reference external" href="https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.3.html#sect_C.7.6.3.1.6">C.7.6.3.1.6</a>),
 of 16 bits in the transfer syntax’s byte order. The tables beside a segmented one are not
@@ -2018,8 +2011,9 @@ its header (with <code class="docutils literal notranslate"><span class="pre">me
 the frames. It has no grid otherwise, nor where its item’s byte order is not the transfer
 syntax’s, nor, under Explicit VR Big Endian, for Bits Allocated 1 or 8, whose bytes a VR of OW
 swaps. A value of undefined length, a fragment sequence the parser does not read as frames, has
-no grid. Its <code class="docutils literal notranslate"><span class="pre">stored_type</span></code> is the top-level one’s, read of its item’s attributes, where it has
-the grid of native frames and its Pixel Representation is 0 or 1; none otherwise.</p></li>
+no grid. Its <code class="docutils literal notranslate"><span class="pre">stored_type</span></code> is the top-level one’s, read of its item’s attributes, with a grid or
+not, where its Pixel Representation is 0 or 1 (none otherwise): native samples in its own byte
+order, and those of a value of undefined length as the transfer syntax’s codec leaves them.</p></li>
 <li><p><strong>The grid</strong> is dense: DICOM has no fill value, and Pixel Padding Value is a declaration.</p></li>
 </ul>
 </section>
@@ -2235,8 +2229,11 @@ overlaps another or has another’s name, or the table has no column, the rows a
 column’s <code class="docutils literal notranslate"><span class="pre">TFORMn</span></code> their type, which no stored type holds;</p></li>
 <li><p>a tile-compressed image’s, its pixels’ type by <code class="docutils literal notranslate"><span class="pre">ZBITPIX</span></code>, as an image’s, or a quantized
 image’s integers, a signed 32-bit <code class="docutils literal notranslate"><span class="pre">int</span></code>: what <code class="docutils literal notranslate"><span class="pre">fits_rice</span></code>, <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (after <code class="docutils literal notranslate"><span class="pre">shuffle</span></code> under
-<code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code>) and no codec make, each big-endian. An image whose first chain is <code class="docutils literal notranslate"><span class="pre">source</span></code> has none,
-since that codec’s entry gives no byte order, and nor has one with no grid.</p></li>
+<code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code>) and no codec make, each big-endian, with a grid or not. An image whose first chain
+is <code class="docutils literal notranslate"><span class="pre">source</span></code> has none, since that codec’s entry gives no byte order, and nor has one whose
+pixels’ type readers do not agree on: a quantized image with a tile in <code class="docutils literal notranslate"><span class="pre">GZIP_COMPRESSED_DATA</span></code>,
+which holds floats, and a float image with a <code class="docutils literal notranslate"><span class="pre">ZSCALE</span></code>, <code class="docutils literal notranslate"><span class="pre">ZZERO</span></code>, <code class="docutils literal notranslate"><span class="pre">ZBLANK</span></code> or <code class="docutils literal notranslate"><span class="pre">BLANK</span></code> card,
+whose pixels some readers dequantize from integers.</p></li>
 </ul>
 </li>
 <li><p><strong>The grid</strong> is dense, but a tile-compressed image’s, which is sparse, a table row whose
@@ -2259,9 +2256,13 @@ checks are STREAMINFO’s total where it records one, 0 meaning unknown
 (<a class="reference internal" href="../formats/flac/spec.html#id1"><span class="std std-ref">flac.md §8.1</span></a>), and STREAMINFO’s channels. A sample’s channels are together, last, as the codec makes them.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is the bit depth rounded up to whole bytes: 8, 16, 24 or 32. These are the bytes
 STREAMINFO’s MD5 is of (RFC 9639 §8.2): each sample little-endian, sign-extended.</p></li>
-<li><p><strong>The grid</strong> is the frames: <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the first frame’s block size, then <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the
-channels, under <code class="docutils literal notranslate"><span class="pre">short</span></code>. The profile accepts a stream of one block size, whose
-last frame alone may hold fewer samples. Each frame is a row, the element <code class="docutils literal notranslate"><span class="pre">frames/&lt;j&gt;</span></code>, whole.</p></li>
+<li><p><strong>The grid</strong> is the frames, then <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the channels, under <code class="docutils literal notranslate"><span class="pre">short</span></code>: along time <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the
+first frame’s block size where the frames are of one block size
+(<a class="reference internal" href="../formats/flac/spec.html#the-array"><span class="std std-ref">flac.md §4.1</span></a>: every frame but the last holds it and the last no more;
+every fixed block size stream, and a variable one whose frames are so), and otherwise the list of the frames’ block sizes, each run of two or
+more equal ones <code class="docutils literal notranslate"><span class="pre">[n,</span> <span class="pre">c]</span></code> (<a class="reference internal" href="#the-grid">stored-array.md §2.3</a>): a
+variable block size stream whose frames are not of one block size. Each frame is a
+row, the element <code class="docutils literal notranslate"><span class="pre">frames/&lt;j&gt;</span></code>, whole.</p></li>
 <li><p><strong>The chain</strong> is one, <code class="docutils literal notranslate"><span class="pre">flac</span></code>, its <code class="docutils literal notranslate"><span class="pre">setup</span></code> the STREAMINFO block. A frame decodes alone: FLAC has
 no state from frame to frame, so the codec is not a stream (<a class="reference internal" href="#chains">stored-array.md §3.1</a>).</p></li>
 <li><p><strong>The grid</strong> is dense: FLAC has no fill value.</p></li>
@@ -2373,10 +2374,9 @@ the profile zarrifies (<a class="reference internal" href="../formats/h5j/spec.h
 tracks described as MP4’s (<a class="reference internal" href="../formats/mp4/stored-arrays.html"><span class="std std-doc">mp4/stored-arrays.md</span></a>), keyed by each track’s <code class="docutils literal notranslate"><span class="pre">trak</span></code> box in that struct, every element and
 range renumbered to the H5J file’s IR and bytes: a track of 4:0:0 pictures is one array, the luma
 plane, in an <code class="docutils literal notranslate"><span class="pre">hevc</span></code> chain. A channel the profile records keeps its dataset’s description alone:
-its bytes, as an MP4 file, are not described. So does a channel whose MP4 file kept no
-descriptions at its own descriptions’ limit (marked <code class="docutils literal notranslate"><span class="pre">undescribed</span></code>, <a class="reference internal" href="#in-the-ir">stored-array.md §6</a>):
-the H5J file takes no mark of it, since its dataset’s description holds its bytes (within the H5J
-file’s own limits).</p>
+its bytes, as an MP4 file, are not described. An MP4 file that passes a limit of the IR’s budget
+(<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>) is not a channel the profile
+records: the H5J file is refused, naming the limit.</p>
 </section>
 <section id="hdf4-stored-arrays">
 <h3>HDF4: stored arrays<a class="headerlink" href="#hdf4-stored-arrays" title="Link to this heading">¶</a></h3>
@@ -2470,7 +2470,10 @@ than its bytes’, or has a compound member’s name that is not UTF-8, two comp
 name, a padding or character set the format reserves, or parts whose sizes disagree with the
 datatype’s. The type is the datatype’s declaration where h5py reads more into it: h5py’s
 datetimes (an opaque type it tags <code class="docutils literal notranslate"><span class="pre">NUMPY:&lt;M8…</span></code>) are <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, its booleans wider than a byte an
-<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">enum</span></code>, and its complex numbers (a compound of two floats named <code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>) a <code class="docutils literal notranslate"><span class="pre">struct</span></code>. A
+filter pipeline decodes to the datatype’s elements as HDF5 lays them out, so a filter the list
+has no name for, <code class="docutils literal notranslate"><span class="pre">source</span></code>, does too: this profile is one whose <code class="docutils literal notranslate"><span class="pre">source</span></code>
+<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a> gives a type.</p></li>
 <li><p><strong>A chunked dataset</strong> whose chunk index and filter pipeline the parser read has the grid of its
 chunk shape, <code class="docutils literal notranslate"><span class="pre">Each</span></code> on every axis, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, and one chain: its filter pipeline’s codecs
 (<a class="reference internal" href="#the-list">stored-array.md §3.2</a>), in the pipeline’s order. A filter the list has no name for, or whose
@@ -2745,9 +2748,11 @@ does.</p></li>
 header is no chunk header within the file; one whose header gives fewer bytes of data than the
 timestamp and <code class="docutils literal notranslate"><span class="pre">uiHeight</span></code> rows of <code class="docutils literal notranslate"><span class="pre">uiWidthBytes</span></code> (of compressed frames, no byte after the
 timestamp); and one whose rows’ samples, or whose stream, the file does not hold to their end.
-Its description keeps its shape and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. Below N the profile rejects such a file. An
-array whose rows would pass the chunk map’s limit (<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>) falls back before they
-are made: frames of padded rows that share their bytes have a row for each row of each.</p></li>
+Its description keeps its shape and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. Below N the profile rejects such a file.</p></li>
+<li><p><strong>The chunk map’s limit.</strong> A file whose rows would pass the chunk map’s limit
+(<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>) is refused, naming the limit
+<code class="docutils literal notranslate"><span class="pre">rows</span></code>, before they are made: frames of padded rows that share their bytes have a row for each row
+of each.</p></li>
 <li><p><strong>Where readers differ.</strong> A frame’s bytes follow its chunk’s name, of the length the chunk’s
 header gives, as the nd2 library’s chunk reader reads a chunk; nd2’s frame reader takes every
 frame’s name to be 4072 bytes, as NIS-Elements writes it, whatever the header says, and reads
@@ -2845,8 +2850,8 @@ one declaration: the header, whose <code class="docutils literal notranslate"><s
 <code class="docutils literal notranslate"><span class="pre">datatype</span></code> and <code class="docutils literal notranslate"><span class="pre">bitpix</span></code>, and what else a profile reads of the voxels (<code class="docutils literal notranslate"><span class="pre">scl_slope</span></code>, <code class="docutils literal notranslate"><span class="pre">scl_inter</span></code>).</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">shape</span></code></strong> is <code class="docutils literal notranslate"><span class="pre">dim[n]</span></code> to <code class="docutils literal notranslate"><span class="pre">dim[1]</span></code>: the header lists its dimensions the fastest-varying first,
 so <code class="docutils literal notranslate"><span class="pre">axes</span></code> is <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">−</span> <span class="pre">1</span></code> down to 0 for an <code class="docutils literal notranslate"><span class="pre">n</span></code> of 2 or more, and absent for 1. Each of the
-<code class="docutils literal notranslate"><span class="pre">n</span></code> dimensions is an axis, the sixth and the seventh too, which the parser accepts only at 1;
-the values of <code class="docutils literal notranslate"><span class="pre">dim</span></code> past <code class="docutils literal notranslate"><span class="pre">dim[n]</span></code> are not read.</p></li>
+<code class="docutils literal notranslate"><span class="pre">n</span></code> dimensions is an axis, the sixth and the seventh too; the values of <code class="docutils literal notranslate"><span class="pre">dim</span></code> past <code class="docutils literal notranslate"><span class="pre">dim[n]</span></code>
+are not read.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is the bits of a voxel of the header’s <code class="docutils literal notranslate"><span class="pre">datatype</span></code>, which <code class="docutils literal notranslate"><span class="pre">bitpix</span></code> repeats (the
 parser refuses a header where the two differ). A voxel is one element: an RGB24 or RGBA32 voxel
 of 24 or 32 bits, a complex one of 64 or 128.</p></li>
@@ -2864,8 +2869,7 @@ then the voxels, and <code class="docutils literal notranslate"><span class="pre
 parser inflates the start of the stream alone, and accepts the file only where the size its
 trailer records is <code class="docutils literal notranslate"><span class="pre">v</span></code> plus the voxels’ bytes, modulo 2^32.</p></li>
 <li><p><strong>No grid</strong> for no file the parser accepts: it refuses one whose voxels it does not read as one
-array (a <code class="docutils literal notranslate"><span class="pre">datatype</span></code> it has no size for, a dimension below 1, a sixth or seventh dimension above
-1, voxels the file does not hold).</p></li>
+array (a <code class="docutils literal notranslate"><span class="pre">datatype</span></code> it has no size for, a dimension below 1, voxels the file does not hold).</p></li>
 <li><p><strong>The grid</strong> is dense: NIfTI has no fill value.</p></li>
 </ul>
 </section>
@@ -2941,20 +2945,21 @@ for a detached one the data file, another object of the store. For the raw encod
 is the array’s bytes, after the lines and bytes that <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> and <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> pass over, or,
 with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> of −1, those that end the file; bytes of the file after them are no part of
 the unit, as the NRRD definition says (pynrrd 1.1.3, which reads a file it is given by its path
-to its end, refuses one that has any). For the gzip encoding the element is the stream: from
-after the lines <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> passes over to the end of the file.</p></li>
-<li><p><strong>The chain</strong> is one: empty for the raw encoding; <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for the gzip encoding; and <code class="docutils literal notranslate"><span class="pre">skip</span></code>, then
-<code class="docutils literal notranslate"><span class="pre">gzip</span></code>, for the gzip encoding with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> above 0, which the NRRD definition counts within
-the inflated bytes. <code class="docutils literal notranslate"><span class="pre">skip</span></code>’s <code class="docutils literal notranslate"><span class="pre">length</span></code> is the descriptor of the <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> field, a range of the
-field’s line. (pynrrd 1.1.3 skips those inflated bytes too, but first seeks as many bytes into
-the file, so it reads no such file that follows the definition.)</p></li>
-<li><p><strong>The stream is not inflated</strong>, as the profile reads none of the data: the description is the
-same whatever the stream holds, and one that inflates to other than the skipped bytes and the
-array’s is not detected. The array’s bytes are the first the chain makes: the NRRD definition
-leaves what follows the data unread. (pynrrd 1.1.3 refuses a stream that inflates to more, and
-inflates the first member alone of a stream of several, which the <code class="docutils literal notranslate"><span class="pre">gunzip</span></code> program the NRRD
-definition names reads whole.)</p></li>
-<li><p><strong>No grid</strong> for no input: the profile rejects what it does not read (the text, hex and bzip2
+to its end, refuses one that has any). For the gzip and bzip2 encodings the element is the
+stream: from after the lines <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> passes over to the end of the file.</p></li>
+<li><p><strong>The chain</strong> is one: empty for the raw encoding; <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for the gzip encoding and <code class="docutils literal notranslate"><span class="pre">bzip2</span></code> for
+the bzip2 encoding; and <code class="docutils literal notranslate"><span class="pre">skip</span></code>, then <code class="docutils literal notranslate"><span class="pre">gzip</span></code> or <code class="docutils literal notranslate"><span class="pre">bzip2</span></code>, for either with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> above 0,
+which the NRRD definition counts within the decompressed bytes. <code class="docutils literal notranslate"><span class="pre">skip</span></code>’s <code class="docutils literal notranslate"><span class="pre">length</span></code> is the
+descriptor of the <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> field, a range of the field’s line. (pynrrd 1.1.3 skips those
+decompressed bytes too, but first seeks as many bytes into the file, so it reads no such file
+that follows the definition.)</p></li>
+<li><p><strong>The stream is not decompressed</strong>, as the profile reads none of the data: the description is
+the same whatever the stream holds, and one that decompresses to other than the skipped bytes
+and the array’s is not detected. The array’s bytes are the first the chain makes: the NRRD definition
+leaves what follows the data unread. (pynrrd 1.1.3 refuses a stream that decompresses to more,
+and decompresses the first gzip member or bzip2 stream alone of several, which the <code class="docutils literal notranslate"><span class="pre">gunzip</span></code> and
+<code class="docutils literal notranslate"><span class="pre">bunzip2</span></code> programs read whole.)</p></li>
+<li><p><strong>No grid</strong> for no input: the profile rejects what it does not read (the text and hex
 encodings, the type <code class="docutils literal notranslate"><span class="pre">block</span></code>, several data files), and builds no IR of it.</p></li>
 <li><p><strong>The grid</strong> is dense: NRRD has no fill value.</p></li>
 </ul>
@@ -3060,12 +3065,12 @@ reads a tensor’s bytes and none of its elements, so this order rests on that s
 it is the order of PyTorch’s <code class="docutils literal notranslate"><span class="pre">float4_e2m1fn_x2</span></code>, which the library writes, and for the 6-bit
 types, of which no writer was found, the same order by analogy.</p></li>
 <li><p><strong>The grid</strong> is dense: safetensors has no fill value.</p></li>
-<li><p><strong>No grid</strong> for no tensor of a checked header, but at the descriptions’ limit’s fallback
-(<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>): the checks leave no tensor whose storage the IR does not model, and the
-chunk map’s limit has room for the row of any tensor that holds a byte. A header reaches the
-descriptions’ limit only where its tensors’ shapes have more than 2^23 axes in all, each a
-description’s entry and two bytes of the header: tensors then fall back, or the file keeps no
-descriptions.</p></li>
+<li><p><strong>No grid</strong> for no tensor of a checked header: the checks leave no tensor whose storage the IR
+does not model, and the chunk map’s limit has room for the row of any tensor that holds a byte.
+At its default, a header passes the descriptions’ limit
+(<a class="reference internal" href="#in-the-ir">stored-array.md §6</a>) only where its tensors’ shapes
+have more than 2^23 axes in all, each a description’s entry and two bytes of the header: the
+file is then refused, naming the limit <code class="docutils literal notranslate"><span class="pre">descriptions</span></code>.</p></li>
 </ul>
 </section>
 <section id="tiff-stored-arrays">
@@ -3098,7 +3103,7 @@ them in no order.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is BitsPerSample, where every sample has the same; absent otherwise. Where it
 is not a multiple of 8 and the image has a grid, <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> is the columns’ axis (1, or 2 with
 the samples first): a unit’s rows each end on a whole byte. An image the IR does not model (No
-grid, below) has none; one that falls back at the limits of <a class="reference internal" href="#in-the-ir">stored-array.md §6</a> keeps it.</p></li>
+grid, below) has none.</p></li>
 <li><p><strong>The grid.</strong> An IFD with TileWidth (322) and TileLength (323) is cut into tiles, <code class="docutils literal notranslate"><span class="pre">Each</span></code> of
 TileLength and of TileWidth, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, as libtiff and tifffile read it; its tables are
 TileOffsets (324) and TileByteCounts (325), or, where it has not both, StripOffsets (273) and
@@ -3235,8 +3240,10 @@ NumPy header’s <code class="docutils literal notranslate"><span class="pre">de
 for <code class="docutils literal notranslate"><span class="pre">|O</span></code>, an object array’s, and for any type of no size NumPy knows.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a>) is
 <code class="docutils literal notranslate"><span class="pre">dtype</span></code>’s, as a NumPy header’s <code class="docutils literal notranslate"><span class="pre">descr</span></code> is typed (<a class="reference internal" href="../formats/npy/stored-arrays.html"><span class="std std-doc">npy/stored-arrays.md</span></a>), wherever
-<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: Zarr v2’s <code class="docutils literal notranslate"><span class="pre">dtype</span></code> is the type of the elements its filters decode to, so a
-chain of filters does not change it. It is absent wherever a header’s would be, such as for a
+<code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is given: Zarr v2’s <code class="docutils literal notranslate"><span class="pre">dtype</span></code> is the type of the elements its filters decode to, laid
+out as NumPy lays <code class="docutils literal notranslate"><span class="pre">dtype</span></code> out, so a chain of filters does not change it, and a filter or
+compressor the list has no name for, <code class="docutils literal notranslate"><span class="pre">source</span></code>, decodes to those elements: this profile is one
+whose <code class="docutils literal notranslate"><span class="pre">source</span></code> <a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a> gives a type. It is absent wherever a header’s would be, such as for a
 type of the machine’s byte order (<code class="docutils literal notranslate"><span class="pre">=</span></code>, <code class="docutils literal notranslate"><span class="pre">|</span></code> or none on a type of more than one byte), a long double, or
 a datetime or timedelta of no unit.</p></li>
 <li><p><strong>The grid</strong> is the document’s <code class="docutils literal notranslate"><span class="pre">chunks</span></code>, each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its chunk length, under <code class="docutils literal notranslate"><span class="pre">full</span></code>: Zarr
@@ -3303,7 +3310,9 @@ transposes, or the first of a leading <code class="docutils literal notranslate"
 transposes. Such a number has none where that codec is <code class="docutils literal notranslate"><span class="pre">bytes</span></code> without <code class="docutils literal notranslate"><span class="pre">endian</span></code> of <code class="docutils literal notranslate"><span class="pre">little</span></code> or
 <code class="docutils literal notranslate"><span class="pre">big</span></code>, or another codec, whose order is its own. No element has one where a codec of <code class="docutils literal notranslate"><span class="pre">codecs</span></code>, or
 of a leading <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> codec’s inner codecs, is not one named: it could be one that
-changes the elements before they are laid out.</p></li>
+changes the elements before they are laid out. A codec the list has no name for, <code class="docutils literal notranslate"><span class="pre">source</span></code>,
+decodes to elements of the data type, in that order: this profile is one whose <code class="docutils literal notranslate"><span class="pre">source</span></code>
+<a class="reference internal" href="#the-stored-type">stored-array.md §2.6</a> gives a type.</p></li>
 <li><p><strong>The grid</strong> is the document’s <code class="docutils literal notranslate"><span class="pre">chunk_grid</span></code>, under <code class="docutils literal notranslate"><span class="pre">full</span></code>: <code class="docutils literal notranslate"><span class="pre">regular</span></code>, each axis <code class="docutils literal notranslate"><span class="pre">Each</span></code> of its
 <code class="docutils literal notranslate"><span class="pre">chunk_shape</span></code>; <code class="docutils literal notranslate"><span class="pre">rectilinear</span></code> of the <code class="docutils literal notranslate"><span class="pre">inline</span></code> kind, an axis given as one size <code class="docutils literal notranslate"><span class="pre">Each</span></code> of it, and an
 axis given as a list the chunks it needs to cover the axis (each run cut there), <code class="docutils literal notranslate"><span class="pre">Each</span></code> where

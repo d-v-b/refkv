@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -525,8 +526,8 @@ one declaration: the header, whose <code class="docutils literal notranslate"><s
 <code class="docutils literal notranslate"><span class="pre">datatype</span></code> and <code class="docutils literal notranslate"><span class="pre">bitpix</span></code>, and what else a profile reads of the voxels (<code class="docutils literal notranslate"><span class="pre">scl_slope</span></code>, <code class="docutils literal notranslate"><span class="pre">scl_inter</span></code>).</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">shape</span></code></strong> is <code class="docutils literal notranslate"><span class="pre">dim[n]</span></code> to <code class="docutils literal notranslate"><span class="pre">dim[1]</span></code>: the header lists its dimensions the fastest-varying first,
 so <code class="docutils literal notranslate"><span class="pre">axes</span></code> is <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">−</span> <span class="pre">1</span></code> down to 0 for an <code class="docutils literal notranslate"><span class="pre">n</span></code> of 2 or more, and absent for 1. Each of the
-<code class="docutils literal notranslate"><span class="pre">n</span></code> dimensions is an axis, the sixth and the seventh too, which the parser accepts only at 1;
-the values of <code class="docutils literal notranslate"><span class="pre">dim</span></code> past <code class="docutils literal notranslate"><span class="pre">dim[n]</span></code> are not read.</p></li>
+<code class="docutils literal notranslate"><span class="pre">n</span></code> dimensions is an axis, the sixth and the seventh too; the values of <code class="docutils literal notranslate"><span class="pre">dim</span></code> past <code class="docutils literal notranslate"><span class="pre">dim[n]</span></code>
+are not read.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is the bits of a voxel of the header’s <code class="docutils literal notranslate"><span class="pre">datatype</span></code>, which <code class="docutils literal notranslate"><span class="pre">bitpix</span></code> repeats (the
 parser refuses a header where the two differ). A voxel is one element: an RGB24 or RGBA32 voxel
 of 24 or 32 bits, a complex one of 64 or 128.</p></li>
@@ -544,8 +545,7 @@ then the voxels, and <code class="docutils literal notranslate"><span class="pre
 parser inflates the start of the stream alone, and accepts the file only where the size its
 trailer records is <code class="docutils literal notranslate"><span class="pre">v</span></code> plus the voxels’ bytes, modulo 2^32.</p></li>
 <li><p><strong>No grid</strong> for no file the parser accepts: it refuses one whose voxels it does not read as one
-array (a <code class="docutils literal notranslate"><span class="pre">datatype</span></code> it has no size for, a dimension below 1, a sixth or seventh dimension above
-1, voxels the file does not hold).</p></li>
+array (a <code class="docutils literal notranslate"><span class="pre">datatype</span></code> it has no size for, a dimension below 1, voxels the file does not hold).</p></li>
 <li><p><strong>The grid</strong> is dense: NIfTI has no fill value.</p></li>
 </ul>
 </section>

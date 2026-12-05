@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -560,7 +561,7 @@ who each one is for, what you get, and how to run it.</p>
 <td><p><a class="reference internal" href="../../formats/fits/spec.html#fits-profile"><span class="std std-ref">fits.md §9</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>FLAC</p></td>
-<td><p>FLAC audio files, as a sharded array of samples (<code class="docutils literal notranslate"><span class="pre">.flac</span></code>)</p></td>
+<td><p>FLAC audio files, as an array of samples (<code class="docutils literal notranslate"><span class="pre">.flac</span></code>)</p></td>
 <td><p><a class="reference internal" href="../../formats/flac/docs/README.html"><span class="std std-doc">flac</span></a></p></td>
 <td><p><a class="reference internal" href="../../formats/flac/spec.html#flac-profile"><span class="std std-ref">flac.md §8</span></a></p></td>
 </tr>
@@ -640,7 +641,7 @@ who each one is for, what you get, and how to run it.</p>
 <td><p><a class="reference internal" href="../../formats/npy/spec.html#numpy-profile"><span class="std std-ref">npy.md §8</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p>NRRD</p></td>
-<td><p>NRRD volumes, attached or detached, raw or gzip (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>, <code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>)</p></td>
+<td><p>NRRD volumes, attached or detached, raw, gzip or bzip2 (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>, <code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>)</p></td>
 <td><p><a class="reference internal" href="../../formats/nrrd/docs/README.html"><span class="std std-doc">nrrd</span></a></p></td>
 <td><p><a class="reference internal" href="../../formats/nrrd/spec.html#nrrd-profile"><span class="std std-ref">nrrd.md §8</span></a></p></td>
 </tr>
@@ -733,7 +734,7 @@ be measured again.</p>
 <section id="large-chunks">
 <h2>Large chunks<a class="headerlink" href="#large-chunks" title="Link to this heading">¶</a></h2>
 <p>A chunk is as large as the input makes it. Several formats give one chunk for a whole stream,
-strip, frame or shard: a gzipped NIfTI, MRC or NRRD file, a compressed <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member, an
+strip, frame or shard: a gzipped NIfTI or MRC file, a gzip or bzip2 NRRD file, a compressed <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member, an
 uncompressed TIFF strip kept whole, an ND2 frame, an HDF5 chunk, or a Zarr v3 shard read whole.
 A reader refuses a <code class="docutils literal notranslate"><span class="pre">get</span></code> of more bytes than its policy allows, 2 GiB by default
 (<a class="reference internal" href="../../spec/refkv.html#reader-policy"><span class="std std-ref">refkv §6.7</span></a> rule 5), so a chunk past that is read by
@@ -778,7 +779,12 @@ how many requests the read planner runs at a time (default 8), and how
 much wall time it charges for a megabyte read beyond those asked (default
 0.1 s);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--workers</span> <span class="pre">N</span></code>: how many of a store’s metadata documents are read at a time
-(default 16).</p></li>
+(default 16);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--limit</span> <span class="pre">NAME=N</span></code>: a limit of refkv’s budget in place of its default, repeated
+for several (<code class="docutils literal notranslate"><span class="pre">records</span></code>, <code class="docutils literal notranslate"><span class="pre">elements</span></code>, <code class="docutils literal notranslate"><span class="pre">descriptions</span></code>, <code class="docutils literal notranslate"><span class="pre">rows</span></code>;
+<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>). An input past a
+limit is rejected with a message naming it, and raising that limit reads it
+in full: no limit changes the output of an input within it.</p></li>
 </ul>
 <p>Every <code class="docutils literal notranslate"><span class="pre">url</span></code> source records the size of the object it names. The input
 file’s source also records its ETag when every response gave the same
@@ -850,10 +856,12 @@ writes; and <code class="docutils literal notranslate"><span class="pre">store.i
 <p><code class="docutils literal notranslate"><span class="pre">zarrify</span></code> takes the input’s local path or URL, and the command’s options as
 keyword arguments: <code class="docutils literal notranslate"><span class="pre">url</span></code> (the URL the archive names the source by),
 <code class="docutils literal notranslate"><span class="pre">checksums</span></code>, <code class="docutils literal notranslate"><span class="pre">policy</span></code>, <code class="docutils literal notranslate"><span class="pre">connections</span></code>, <code class="docutils literal notranslate"><span class="pre">byte_cost</span></code> (in seconds per byte, not
-per MB), <code class="docutils literal notranslate"><span class="pre">workers</span></code> and <code class="docutils literal notranslate"><span class="pre">scope</span></code>. Every one of these is a field of <code class="docutils literal notranslate"><span class="pre">Options</span></code>
+per MB), <code class="docutils literal notranslate"><span class="pre">workers</span></code>, <code class="docutils literal notranslate"><span class="pre">scope</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code> (a mapping such as <code class="docutils literal notranslate"><span class="pre">{&quot;rows&quot;:</span> <span class="pre">2**30}</span></code>).
+Every one of these is a field of <code class="docutils literal notranslate"><span class="pre">Options</span></code>
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/pipeline/options.py">refkv.pipeline.options</a>), which
 holds a call’s options for the pipeline. It raises <code class="docutils literal notranslate"><span class="pre">refkv.zarrify.Rejected</span></code> when no profile
-accepts the input, <code class="docutils literal notranslate"><span class="pre">refkv.errors.ResolutionError</span></code> when the reader policy
+accepts the input, <code class="docutils literal notranslate"><span class="pre">refkv.errors.BudgetExceeded</span></code> (a <code class="docutils literal notranslate"><span class="pre">Rejected</span></code>) when the input passes a
+limit, its <code class="docutils literal notranslate"><span class="pre">limit</span></code> the name to raise, <code class="docutils literal notranslate"><span class="pre">refkv.errors.ResolutionError</span></code> when the reader policy
 refuses the input or a source (such as a URL on a private host), and <code class="docutils literal notranslate"><span class="pre">OSError</span></code>
 when the input cannot be read (<code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> for a missing local file,
 an HTTP error status, or a host that cannot be reached). The store reads its sources under the <code class="docutils literal notranslate"><span class="pre">policy</span></code> it was

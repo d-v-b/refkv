@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -542,7 +543,7 @@ them in no order.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is BitsPerSample, where every sample has the same; absent otherwise. Where it
 is not a multiple of 8 and the image has a grid, <code class="docutils literal notranslate"><span class="pre">pad_from</span></code> is the columns’ axis (1, or 2 with
 the samples first): a unit’s rows each end on a whole byte. An image the IR does not model (No
-grid, below) has none; one that falls back at the limits of <a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a> keeps it.</p></li>
+grid, below) has none.</p></li>
 <li><p><strong>The grid.</strong> An IFD with TileWidth (322) and TileLength (323) is cut into tiles, <code class="docutils literal notranslate"><span class="pre">Each</span></code> of
 TileLength and of TileWidth, under <code class="docutils literal notranslate"><span class="pre">full</span></code>, as libtiff and tifffile read it; its tables are
 TileOffsets (324) and TileByteCounts (325), or, where it has not both, StripOffsets (273) and

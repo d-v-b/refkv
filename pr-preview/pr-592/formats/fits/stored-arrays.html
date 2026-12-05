@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -692,8 +693,11 @@ overlaps another or has another’s name, or the table has no column, the rows a
 column’s <code class="docutils literal notranslate"><span class="pre">TFORMn</span></code> their type, which no stored type holds;</p></li>
 <li><p>a tile-compressed image’s, its pixels’ type by <code class="docutils literal notranslate"><span class="pre">ZBITPIX</span></code>, as an image’s, or a quantized
 image’s integers, a signed 32-bit <code class="docutils literal notranslate"><span class="pre">int</span></code>: what <code class="docutils literal notranslate"><span class="pre">fits_rice</span></code>, <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (after <code class="docutils literal notranslate"><span class="pre">shuffle</span></code> under
-<code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code>) and no codec make, each big-endian. An image whose first chain is <code class="docutils literal notranslate"><span class="pre">source</span></code> has none,
-since that codec’s entry gives no byte order, and nor has one with no grid.</p></li>
+<code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code>) and no codec make, each big-endian, with a grid or not. An image whose first chain
+is <code class="docutils literal notranslate"><span class="pre">source</span></code> has none, since that codec’s entry gives no byte order, and nor has one whose
+pixels’ type readers do not agree on: a quantized image with a tile in <code class="docutils literal notranslate"><span class="pre">GZIP_COMPRESSED_DATA</span></code>,
+which holds floats, and a float image with a <code class="docutils literal notranslate"><span class="pre">ZSCALE</span></code>, <code class="docutils literal notranslate"><span class="pre">ZZERO</span></code>, <code class="docutils literal notranslate"><span class="pre">ZBLANK</span></code> or <code class="docutils literal notranslate"><span class="pre">BLANK</span></code> card,
+whose pixels some readers dequantize from integers.</p></li>
 </ul>
 </li>
 <li><p><strong>The grid</strong> is dense, but a tile-compressed image’s, which is sparse, a table row whose

@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -522,7 +523,7 @@ volumes.</p>
 <p>NRRD (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>, or a detached header <code class="docutils literal notranslate"><span class="pre">.nhdr</span></code> beside its data file) is Teem’s format, and the
 working format of 3D Slicer, ITK-SNAP and diffusion MRI tools; the IMPC’s embryo scans are
 shared as NRRD. A NRRD file is a short text header followed by one block of data, raw or
-compressed with gzip, so refkv reads the header and writes an archive whose chunks are ranges of
+compressed with gzip or bzip2, so refkv reads the header and writes an archive whose chunks are ranges of
 that block.</p>
 </section>
 <section id="what-you-get">
@@ -535,12 +536,13 @@ a <code class="docutils literal notranslate"><span class="pre">time</span></code
 <li><p><strong>Data types:</strong> every NRRD scalar type (<code class="docutils literal notranslate"><span class="pre">int8</span></code> to <code class="docutils literal notranslate"><span class="pre">uint64</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, <code class="docutils literal notranslate"><span class="pre">double</span></code>), by any of its
 names.</p></li>
 <li><p><strong>Chunks:</strong> raw data as the file stores it, cut into equal runs of at most 128 KiB, as for
-NIfTI. Gzip data is <strong>one chunk</strong> of the whole array: a gzip stream has no index to cut it by,
-so the chunk references the whole stream and the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> codec decompresses it. Nothing is
+NIfTI. Gzip and bzip2 data is <strong>one chunk</strong> of the whole array: neither stream has an index to
+cut it by, so the chunk references the whole stream and the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> or <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code> codec
+decompresses it. Nothing is
 copied, but reading any value decompresses the whole volume, and a stream of more than 2 GiB is
 past a reader’s default bytes per <code class="docutils literal notranslate"><span class="pre">get</span></code> (<a class="reference internal" href="../../../spec/refkv.html#reader-policy"><span class="std std-ref">refkv §6.7</span></a> rule 5): raise <code class="docutils literal notranslate"><span class="pre">max_get_bytes</span></code> to read it.</p></li>
 <li><p><strong>Codecs:</strong> <code class="docutils literal notranslate"><span class="pre">transpose</span></code> when the axes are stored in another order (a color axis fastest),
-<code class="docutils literal notranslate"><span class="pre">bytes</span></code> in the header’s byte order, and <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for gzip data.</p></li>
+<code class="docutils literal notranslate"><span class="pre">bytes</span></code> in the header’s byte order, and <code class="docutils literal notranslate"><span class="pre">gzip</span></code> for gzip data or <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code> for bzip2 data.</p></li>
 <li><p><strong>Scale and translation:</strong> from <code class="docutils literal notranslate"><span class="pre">space</span> <span class="pre">directions</span></code> and <code class="docutils literal notranslate"><span class="pre">space</span> <span class="pre">origin</span></code> when the directions are
 axis-aligned with a positive step; otherwise the directions’ lengths (a flipped or oblique
 volume is not rotated, and has no translation), or <code class="docutils literal notranslate"><span class="pre">spacings</span></code>. Units from <code class="docutils literal notranslate"><span class="pre">space</span> <span class="pre">units</span></code> or
@@ -597,16 +599,15 @@ so it runs on its own, with refkv from PyPI:</p>
 <ul class="simple">
 <li><p>Attached headers (<code class="docutils literal notranslate"><span class="pre">.nrrd</span></code>) and detached headers with one data file (<code class="docutils literal notranslate"><span class="pre">.nhdr</span></code>), magics
 <code class="docutils literal notranslate"><span class="pre">NRRD0001</span></code> to <code class="docutils literal notranslate"><span class="pre">NRRD0005</span></code>.</p></li>
-<li><p>The raw and gzip encodings, either byte order, <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code>, and <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> (including −1 for
-raw data at the end of its file; with gzip data, of the decompressed bytes, by a <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code>
-codec).</p></li>
+<li><p>The raw, gzip and bzip2 encodings, either byte order, <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code>, and <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> (including −1
+for raw data at the end of its file; with compressed data, of the decompressed bytes, by a
+<code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> codec).</p></li>
 </ul>
 <p>Rejected, each with a message that says why:</p>
 <ul class="simple">
 <li><p>The ascii (<code class="docutils literal notranslate"><span class="pre">text</span></code>, <code class="docutils literal notranslate"><span class="pre">txt</span></code>) and hex encodings: their values are text, which no chunk can
 reference as binary.</p></li>
-<li><p>The bzip2 encoding: no Zarr codec that both of refkv’s readers decode.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip:</span> <span class="pre">-1</span></code> with gzip data (it counts back from an end only decompressing can find).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip:</span> <span class="pre">-1</span></code> with gzip or bzip2 data (it counts back from an end only decompressing can find).</p></li>
 <li><p>Detached headers with several data files (<code class="docutils literal notranslate"><span class="pre">LIST</span></code>, or a <code class="docutils literal notranslate"><span class="pre">%d</span></code> pattern), a data file outside the
 header’s directory, or one that is missing.</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">block</span></code> type, and axes OME-NGFF cannot place: one spatial axis or more than three, or two

@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -964,7 +965,7 @@ file as that inflated file, so the header offset counts inflated bytes, which th
 codec passes over. (VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">ENVIParser</span></code> instead references the stream from the header
 offset on; the two agree when the offset is 0, as it is in the files gzip makes of ENVI’s.)</p>
 <p>A deflate stream has no index, so, as for NRRD’s gzip encoding
-(<a class="reference internal" href="../nrrd/spec.html#the-gzip-encoding"><span class="std std-ref">nrrd.md §4.2</span></a>), the layout keeps the stream as it is: <strong>one chunk
+(<a class="reference internal" href="../nrrd/spec.html#compressed-encodings"><span class="std std-ref">nrrd.md §4.2</span></a>), the layout keeps the stream as it is: <strong>one chunk
 of the whole array</strong>, a reference to the whole file, which Zarr’s <code class="docutils literal notranslate"><span class="pre">gzip</span></code> codec decodes. A reader
 decompresses the whole stream to read any value. The profile does not decompress the stream, so a
 stream that does not inflate to the header offset and <code class="docutils literal notranslate"><span class="pre">B</span></code> bytes (a damaged file, or one whose

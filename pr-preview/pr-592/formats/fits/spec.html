@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -824,7 +825,7 @@ a chunk of them needs a literal prefix (<a class="reference internal" href="#til
 carry: a compressed file with one is rejected (<a class="reference internal" href="#checks">§9.3</a>), and decompressing it first
 leaves a <code class="docutils literal notranslate"><span class="pre">.fz</span></code> file this layout reads well.</p>
 <p><strong>What it costs a reader.</strong> Reading any value of an array fetches the whole file and decodes it into
-memory, each time, as a gzip <a class="reference internal" href="../nrrd/spec.html#the-gzip-encoding"><span class="std std-ref">NRRD</span></a> and a deflated <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s reads do; and in a file of many HDUs, reading
+memory, each time, as a gzip <a class="reference internal" href="../nrrd/spec.html#compressed-encodings"><span class="std std-ref">NRRD</span></a> and a deflated <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s reads do; and in a file of many HDUs, reading
 each array does so again, since each chunk is the same stream. A reader that wants one chip of a
 large mosaic should decompress the file first. What the layout gives such a file is a Zarr
 hierarchy, its metadata in the archive without a read, and its values in any reader of Zarr.</p>

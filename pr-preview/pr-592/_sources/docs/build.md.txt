@@ -24,7 +24,7 @@ manifest.
 `refkv.build.read(location)` reads a file or a store as `zarrify` does, with the same sniffing,
 files beside it, pins, reader policy and object stores, and returns a `Parsed`. It parses and
 stops: it makes no output, and reads nothing that only an output needs. Its keywords `url`, `policy`,
-`registry`, `checksums`, `scope` and `chunking` are `zarrify`'s options of the same names, and
+`registry`, `checksums`, `scope`, `chunking` and `limits` are `zarrify`'s options of the same names, and
 `max_bytes`, its own, is described below. The pipeline holds a call's options as one `Options`
 ([refkv.pipeline.options](../python/src/refkv/pipeline/options.py)), with their defaults.
 

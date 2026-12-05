@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -549,12 +550,12 @@ reads a tensor’s bytes and none of its elements, so this order rests on that s
 it is the order of PyTorch’s <code class="docutils literal notranslate"><span class="pre">float4_e2m1fn_x2</span></code>, which the library writes, and for the 6-bit
 types, of which no writer was found, the same order by analogy.</p></li>
 <li><p><strong>The grid</strong> is dense: safetensors has no fill value.</p></li>
-<li><p><strong>No grid</strong> for no tensor of a checked header, but at the descriptions’ limit’s fallback
-(<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>): the checks leave no tensor whose storage the IR does not model, and the
-chunk map’s limit has room for the row of any tensor that holds a byte. A header reaches the
-descriptions’ limit only where its tensors’ shapes have more than 2^23 axes in all, each a
-description’s entry and two bytes of the header: tensors then fall back, or the file keeps no
-descriptions.</p></li>
+<li><p><strong>No grid</strong> for no tensor of a checked header: the checks leave no tensor whose storage the IR
+does not model, and the chunk map’s limit has room for the row of any tensor that holds a byte.
+At its default, a header passes the descriptions’ limit
+(<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>) only where its tensors’ shapes
+have more than 2^23 axes in all, each a description’s entry and two bytes of the header: the
+file is then refused, naming the limit <code class="docutils literal notranslate"><span class="pre">descriptions</span></code>.</p></li>
 </ul>
 </section>
 

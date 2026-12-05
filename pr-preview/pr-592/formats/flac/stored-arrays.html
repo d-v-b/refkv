@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -527,9 +528,13 @@ checks are STREAMINFO’s total where it records one, 0 meaning unknown
 (<a class="reference internal" href="spec.html#id1"><span class="std std-ref">flac.md §8.1</span></a>), and STREAMINFO’s channels. A sample’s channels are together, last, as the codec makes them.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is the bit depth rounded up to whole bytes: 8, 16, 24 or 32. These are the bytes
 STREAMINFO’s MD5 is of (RFC 9639 §8.2): each sample little-endian, sign-extended.</p></li>
-<li><p><strong>The grid</strong> is the frames: <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the first frame’s block size, then <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the
-channels, under <code class="docutils literal notranslate"><span class="pre">short</span></code>. The profile accepts a stream of one block size, whose
-last frame alone may hold fewer samples. Each frame is a row, the element <code class="docutils literal notranslate"><span class="pre">frames/&lt;j&gt;</span></code>, whole.</p></li>
+<li><p><strong>The grid</strong> is the frames, then <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the channels, under <code class="docutils literal notranslate"><span class="pre">short</span></code>: along time <code class="docutils literal notranslate"><span class="pre">Each</span></code> of the
+first frame’s block size where the frames are of one block size
+(<a class="reference internal" href="spec.html#the-array"><span class="std std-ref">flac.md §4.1</span></a>: every frame but the last holds it and the last no more;
+every fixed block size stream, and a variable one whose frames are so), and otherwise the list of the frames’ block sizes, each run of two or
+more equal ones <code class="docutils literal notranslate"><span class="pre">[n,</span> <span class="pre">c]</span></code> (<a class="reference internal" href="../../spec/stored-array.html#the-grid"><span class="std std-ref">stored-array.md §2.3</span></a>): a
+variable block size stream whose frames are not of one block size. Each frame is a
+row, the element <code class="docutils literal notranslate"><span class="pre">frames/&lt;j&gt;</span></code>, whole.</p></li>
 <li><p><strong>The chain</strong> is one, <code class="docutils literal notranslate"><span class="pre">flac</span></code>, its <code class="docutils literal notranslate"><span class="pre">setup</span></code> the STREAMINFO block. A frame decodes alone: FLAC has
 no state from frame to frame, so the codec is not a stream (<a class="reference internal" href="../../spec/stored-array.html#chains"><span class="std std-ref">stored-array.md §3.1</span></a>).</p></li>
 <li><p><strong>The grid</strong> is dense: FLAC has no fill value.</p></li>

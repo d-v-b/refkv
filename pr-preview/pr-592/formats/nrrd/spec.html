@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -588,8 +589,8 @@ or must be reordered.</p></li>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">0/c/&lt;coords&gt;</span></code></p></td>
 <td><p>chunk</p></td>
-<td><p><a class="reference internal" href="#type-nrrdchunk"><code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code></a> or <a class="reference internal" href="#type-nrrdgzipchunk"><code class="docutils literal notranslate"><span class="pre">NrrdGzipChunk</span></code></a></p></td>
-<td><p>every chunk of the array (<a class="reference internal" href="#chunks">§8.5</a>): an <code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code> for the raw encoding, the one <code class="docutils literal notranslate"><span class="pre">NrrdGzipChunk</span></code> for the gzip encoding</p></td>
+<td><p><a class="reference internal" href="#type-nrrdchunk"><code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code></a> or <a class="reference internal" href="#type-nrrdstreamchunk"><code class="docutils literal notranslate"><span class="pre">NrrdStreamChunk</span></code></a></p></td>
+<td><p>every chunk of the array (<a class="reference internal" href="#chunks">§8.5</a>): an <code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code> for the raw encoding, the one <code class="docutils literal notranslate"><span class="pre">NrrdStreamChunk</span></code> for the gzip or bzip2 encoding</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
 <td><p>object</p></td>
@@ -608,7 +609,7 @@ or must be reordered.</p></li>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;coords&gt;</span></code></p></td>
-<td><p>the chunk’s coordinates along the array’s axes, in decimal, one key segment each: <code class="docutils literal notranslate"><span class="pre">&lt;t&gt;/&lt;c&gt;/&lt;z&gt;/&lt;y&gt;/&lt;x&gt;</span></code>, each only for the axes present (so it stands for two to five segments); all 0 for the gzip encoding’s one chunk</p></td>
+<td><p>the chunk’s coordinates along the array’s axes, in decimal, one key segment each: <code class="docutils literal notranslate"><span class="pre">&lt;t&gt;/&lt;c&gt;/&lt;z&gt;/&lt;y&gt;/&lt;x&gt;</span></code>, each only for the axes present (so it stands for two to five segments); all 0 for the gzip or bzip2 encoding’s one chunk</p></td>
 </tr>
 </tbody>
 </table>
@@ -906,7 +907,7 @@ which axis 0 varies fastest and axis <code class="docutils literal notranslate">
 </tbody>
 </table>
 </div>
-<p>The layout has two <strong>encodings</strong>, from the <code class="docutils literal notranslate"><span class="pre">encoding</span></code> field’s descriptor in lower case (<code class="docutils literal notranslate"><span class="pre">B</span> <span class="pre">=</span> <span class="pre">b</span> <span class="pre">×</span> <span class="pre">s_0</span> <span class="pre">×</span> <span class="pre">…</span> <span class="pre">×</span> <span class="pre">s_{n−1}</span></code>, <code class="docutils literal notranslate"><span class="pre">s_i</span></code> the sizes):</p>
+<p>The layout has three <strong>encodings</strong>, from the <code class="docutils literal notranslate"><span class="pre">encoding</span></code> field’s descriptor in lower case (<code class="docutils literal notranslate"><span class="pre">B</span> <span class="pre">=</span> <span class="pre">b</span> <span class="pre">×</span> <span class="pre">s_0</span> <span class="pre">×</span> <span class="pre">…</span> <span class="pre">×</span> <span class="pre">s_{n−1}</span></code>, <code class="docutils literal notranslate"><span class="pre">s_i</span></code> the sizes):</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -923,6 +924,10 @@ which axis 0 varies fastest and axis <code class="docutils literal notranslate">
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gzip</span></code>, <code class="docutils literal notranslate"><span class="pre">gz</span></code></p></td>
 <td><p>gzip</p></td>
 <td><p>those bytes compressed into a gzip stream (RFC 1952), which runs to the end of its file</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bzip2</span></code>, <code class="docutils literal notranslate"><span class="pre">bz2</span></code></p></td>
+<td><p>bzip2</p></td>
+<td><p>those bytes compressed into a bzip2 stream, which runs to the end of its file</p></td>
 </tr>
 </tbody>
 </table>
@@ -966,8 +971,9 @@ matches it applies):</p>
 </tbody>
 </table>
 </div>
-<p>The profile accepts 2 or 3 axes of the role space, at most one of time and at most one of
-channel (<a class="reference internal" href="#the-fields">§8.2</a>). The axes of the role space are, in the header’s order, <code class="docutils literal notranslate"><span class="pre">x</span></code>,
+<p>The convention accepts 2 or 3 axes of the role space, at most one of time and at most one of
+channel: it rejects any other header, whose IR and description the parser gives
+(<a class="reference internal" href="#the-fields">§8.2</a>). The axes of the role space are, in the header’s order, <code class="docutils literal notranslate"><span class="pre">x</span></code>,
 <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">z</span></code>; the axis of the role time is <code class="docutils literal notranslate"><span class="pre">t</span></code> and that of the role channel <code class="docutils literal notranslate"><span class="pre">c</span></code>. The array’s
 axes are <code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code>, each only when present, in that order (<a class="reference internal" href="#images">§11</a>), and
 the root’s source metadata records each header axis’s image axis (<a class="reference internal" href="#the-root">§5.1</a>).</p>
@@ -1000,12 +1006,12 @@ axes are the array’s, in another order when the header’s axes are not in the
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chunk_grid</span></code></p></td>
 <td><p>object</p></td>
 <td><p>required</p></td>
-<td><p>regular. <strong>Chunk shape:</strong> for the raw encoding, <code class="docutils literal notranslate"><span class="pre">V</span></code> is cut as <a class="reference internal" href="#source-values-as-arrays">§14</a> cuts contiguous values, with the chunk limit <code class="docutils literal notranslate"><span class="pre">L</span> <span class="pre">=</span> <span class="pre">131072</span></code> (2^17) bytes, as the NIfTI convention cuts its voxels; the array’s chunk shape is that chunk shape, each axis’s size in the array’s axis order. For the gzip encoding, it is the array’s shape: one chunk (<a class="reference internal" href="#the-gzip-encoding">§4.2</a>)</p></td>
+<td><p>regular. <strong>Chunk shape:</strong> for the raw encoding, <code class="docutils literal notranslate"><span class="pre">V</span></code> is cut as <a class="reference internal" href="#source-values-as-arrays">§14</a> cuts contiguous values, with the chunk limit <code class="docutils literal notranslate"><span class="pre">L</span> <span class="pre">=</span> <span class="pre">131072</span></code> (2^17) bytes, as the NIfTI convention cuts its voxels; the array’s chunk shape is that chunk shape, each axis’s size in the array’s axis order. For the gzip and bzip2 encodings, it is the array’s shape: one chunk (<a class="reference internal" href="#compressed-encodings">§4.2</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">codecs</span></code></p></td>
 <td><p>array of object</p></td>
 <td><p>required</p></td>
-<td><p>the codecs below (<a class="reference internal" href="#arrays">§10</a>), in their order: <code class="docutils literal notranslate"><span class="pre">transpose</span></code>, <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> and <code class="docutils literal notranslate"><span class="pre">gzip</span></code> when their rows say, and always one <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec</p></td>
+<td><p>the codecs below (<a class="reference internal" href="#arrays">§10</a>), in their order: <code class="docutils literal notranslate"><span class="pre">transpose</span></code> when its row says, always one <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec, then <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code>, and <code class="docutils literal notranslate"><span class="pre">gzip</span></code> or <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code>, when their rows say</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dimension_names</span></code></p></td>
 <td><p>array of string</p></td>
@@ -1039,10 +1045,13 @@ axes are the array’s, in another order when the header’s axes are not in the
 <td><p>the data type is 1 byte</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">&quot;refkv.skip&quot;,</span> <span class="pre">&quot;configuration&quot;:</span> <span class="pre">{&quot;length&quot;:</span> <span class="pre">k}}</span></code></p></td>
-<td><p>the gzip encoding with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> <code class="docutils literal notranslate"><span class="pre">k</span></code> above 0: the NRRD definition skips those bytes in the decompressed data</p></td>
+<td><p>the gzip or bzip2 encoding with a <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> <code class="docutils literal notranslate"><span class="pre">k</span></code> above 0: the NRRD definition skips those bytes in the decompressed data</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">&quot;gzip&quot;,</span> <span class="pre">&quot;configuration&quot;:</span> <span class="pre">{&quot;level&quot;:</span> <span class="pre">1}}</span></code></p></td>
 <td><p>the gzip encoding: its level, which decoding ignores, is written as the <code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code> codec’s is</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">&quot;numcodecs.bz2&quot;,</span> <span class="pre">&quot;configuration&quot;:</span> <span class="pre">{&quot;level&quot;:</span> <span class="pre">1}}</span></code></p></td>
+<td><p>the bzip2 encoding: its level, which decoding ignores, is written as the gzip codec’s is</p></td>
 </tr>
 </tbody>
 </table>
@@ -1051,13 +1060,13 @@ axes are the array’s, in another order when the header’s axes are not in the
 chunk of <code class="docutils literal notranslate"><span class="pre">V</span></code> with the same coords along the same axes: for the raw encoding, the bytes that
 <a class="reference internal" href="#source-values-as-arrays">§14</a> gives it, in the order of <code class="docutils literal notranslate"><span class="pre">V</span></code>,
 which the transpose codec puts in the array’s order, an edge chunk along the cut axis followed
-by zero bytes up to the whole chunk (<a class="reference internal" href="#type-nrrdchunk"><code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code></a>); for the gzip encoding,
-the gzip stream (<a class="reference internal" href="#type-nrrdgzipchunk"><code class="docutils literal notranslate"><span class="pre">NrrdGzipChunk</span></code></a>).</p>
+by zero bytes up to the whole chunk (<a class="reference internal" href="#type-nrrdchunk"><code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code></a>); for the gzip or bzip2
+encoding, the compressed stream (<a class="reference internal" href="#type-nrrdstreamchunk"><code class="docutils literal notranslate"><span class="pre">NrrdStreamChunk</span></code></a>).</p>
 <p>The array holds the data’s values; nothing the header says about them (<code class="docutils literal notranslate"><span class="pre">min</span></code>, <code class="docutils literal notranslate"><span class="pre">max</span></code>, <code class="docutils literal notranslate"><span class="pre">old</span> <span class="pre">min</span></code>,
 <code class="docutils literal notranslate"><span class="pre">old</span> <span class="pre">max</span></code>, <code class="docutils literal notranslate"><span class="pre">sample</span> <span class="pre">units</span></code>) is applied. They are in the source metadata (<a class="reference internal" href="#source-metadata">§5</a>).</p>
 </section>
-<section id="the-gzip-encoding">
-<span id="42-the-gzip-encoding"></span><h3>4.2 The gzip encoding<a class="headerlink" href="#the-gzip-encoding" title="Link to this heading">¶</a></h3>
+<section id="compressed-encodings">
+<span id="42-compressed-encodings"></span><h3>4.2 Compressed encodings<a class="headerlink" href="#compressed-encodings" title="Link to this heading">¶</a></h3>
 <p>A gzip-encoded NRRD’s data is one deflate stream of the whole array, as the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> program
 writes it. A deflate stream has no index: its blocks start at bit offsets that only decoding
 finds, and each block may refer to the 32 KiB of output before it, so no part of the stream can
@@ -1075,10 +1084,11 @@ to a large volume should decompress it once and store it chunked. The profile do
 the stream, so a stream that does not decode to exactly <code class="docutils literal notranslate"><span class="pre">B</span></code> bytes (a damaged file, or one with
 other bytes after its gzip members, or whose <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> is wrong) is not detected: reading its
 chunk fails.</p>
-<p>The bzip2 encoding is rejected for the same reason and one more: bzip2’s blocks are independent,
-but they too start at bit offsets that only a scan of the compressed data finds, and Zarr v3 has
-no <code class="docutils literal notranslate"><span class="pre">bzip2</span></code> codec that both of refkv’s readers decode (zarr-python has none of its own; numcodecs’
-<code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code> has no counterpart in the browser).</p>
+<p>A bzip2-encoded NRRD’s data takes the same form, for a like reason: bzip2’s blocks decode
+independently, but they start at bit offsets that only a scan of the compressed data finds, so
+the layout could only cut the array at block boundaries by reading the data. Its one chunk is a
+reference to the stream, which zarr-python’s <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code> codec decodes (every stream, where
+the file holds several one after another), at the same cost in reads.</p>
 </section>
 <section id="scales-units-and-position">
 <span id="43-scales-units-and-position"></span><h3>4.3 Scales, units and position<a class="headerlink" href="#scales-units-and-position" title="Link to this heading">¶</a></h3>
@@ -1223,7 +1233,7 @@ their bytes, which the hierarchy references under <code class="docutils literal 
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code></p></td>
 <td><p>string</p></td>
 <td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;raw&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;gzip&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;raw&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;gzip&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bzip2&quot;</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">byte_order</span></code></p></td>
 <td><p>string</p></td>
@@ -1345,11 +1355,10 @@ whole, and the root’s <code class="docutils literal notranslate"><span class="
 <ul class="simple">
 <li><p><strong>Several data files.</strong> A detached header whose <code class="docutils literal notranslate"><span class="pre">data</span> <span class="pre">file</span></code> field is a list (<code class="docutils literal notranslate"><span class="pre">LIST</span></code>) or a
 pattern (<code class="docutils literal notranslate"><span class="pre">slice%03d.raw</span> <span class="pre">1</span> <span class="pre">60</span> <span class="pre">1</span></code>) splits the array across files, one slab per file, each with its
-own line and byte skips. Each could be a run of chunks of its own file, but a gzip slab is a
+own line and byte skips. Each could be a run of chunks of its own file, but a compressed slab is a
 chunk only when the slabs cut the array along chunk boundaries, and the profile’s store run
 would probe a file per slab; the profile reads one data file.</p></li>
-<li><p><strong>Text and hex data</strong>, which no chunk can reference as binary values, and <strong>bzip2</strong>
-(<a class="reference internal" href="#the-gzip-encoding">§4.2</a>).</p></li>
+<li><p><strong>Text and hex data</strong>, which no chunk can reference as binary values.</p></li>
 <li><p><strong>Block data</strong> (<code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">block</span></code>), opaque records of no data type.</p></li>
 <li><p><strong>Axes OME-NGFF cannot place</strong>: one spatial axis or more than three, two time axes, or two
 channel axes (a list axis beside a color axis, a matrix stored as two axes). Such inputs are
@@ -1406,15 +1415,15 @@ is not checked, unless it is required.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">dimension</span></code> is required, an integer from 1 to 16: <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">type</span></code> is required, in the table of <a class="reference internal" href="#data-types-and-encodings">§3</a> (in lower case); <code class="docutils literal notranslate"><span class="pre">block</span></code>
 is rejected: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">NRRD</span> <span class="pre">type</span> <span class="pre">block</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported:</span> <span class="pre">its</span> <span class="pre">blocks</span> <span class="pre">are</span> <span class="pre">opaque,</span> <span class="pre">of</span> <span class="pre">no</span> <span class="pre">data</span> <span class="pre">type</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code> is required, <code class="docutils literal notranslate"><span class="pre">raw</span></code>, <code class="docutils literal notranslate"><span class="pre">gz</span></code> or <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (in lower case). <code class="docutils literal notranslate"><span class="pre">ascii</span></code>, <code class="docutils literal notranslate"><span class="pre">text</span></code>, <code class="docutils literal notranslate"><span class="pre">txt</span></code> and <code class="docutils literal notranslate"><span class="pre">hex</span></code>
-are rejected (their values or bytes are text, which no chunk can reference as binary), and so
-are <code class="docutils literal notranslate"><span class="pre">bz2</span></code> and <code class="docutils literal notranslate"><span class="pre">bzip2</span></code> (<a class="reference internal" href="#the-gzip-encoding">§4.2</a>): <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">NRRD</span> <span class="pre">encoding</span> <span class="pre">&lt;e&gt;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported:</span> <span class="pre">&lt;why&gt;</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code> is required, <code class="docutils literal notranslate"><span class="pre">raw</span></code>, <code class="docutils literal notranslate"><span class="pre">gz</span></code>, <code class="docutils literal notranslate"><span class="pre">gzip</span></code>, <code class="docutils literal notranslate"><span class="pre">bz2</span></code> or <code class="docutils literal notranslate"><span class="pre">bzip2</span></code> (in lower case). <code class="docutils literal notranslate"><span class="pre">ascii</span></code>, <code class="docutils literal notranslate"><span class="pre">text</span></code>,
+<code class="docutils literal notranslate"><span class="pre">txt</span></code> and <code class="docutils literal notranslate"><span class="pre">hex</span></code> are rejected (their values or bytes are text, which no chunk can reference as
+binary): <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">NRRD</span> <span class="pre">encoding</span> <span class="pre">&lt;e&gt;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported:</span> <span class="pre">&lt;why&gt;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">endian</span></code>, when present, is <code class="docutils literal notranslate"><span class="pre">little</span></code> or <code class="docutils literal notranslate"><span class="pre">big</span></code> (in lower case); it is required when the data
 type is larger than 1 byte.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sizes</span></code> is required: <code class="docutils literal notranslate"><span class="pre">n</span></code> integers from 1 to 2^53 − 1.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span></code> is an integer from 0 to 2^53 − 1, and <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> from −1 to 2^53 − 1. With the
-gzip encoding, <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> MUST NOT be −1: it counts back from the data’s end, which only
-decompressing can find.</p></li>
+gzip or bzip2 encoding, <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> MUST NOT be −1: it counts back from the data’s end, which
+only decompressing can find.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">data</span> <span class="pre">file</span></code>: <a class="reference internal" href="#the-data-file">§8.3</a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">space</span></code> and <code class="docutils literal notranslate"><span class="pre">space</span> <span class="pre">dimension</span></code> are not both present. <code class="docutils literal notranslate"><span class="pre">space</span></code> is one of the NRRD definition’s
 spaces (in lower case: <code class="docutils literal notranslate"><span class="pre">right-anterior-superior</span></code> or <code class="docutils literal notranslate"><span class="pre">RAS</span></code>, …, <code class="docutils literal notranslate"><span class="pre">3D-left-handed-time</span></code>), whose
@@ -1423,10 +1432,11 @@ dimension is <code class="docutils literal notranslate"><span class="pre">d</spa
 vector of <code class="docutils literal notranslate"><span class="pre">d</span></code> numbers. <code class="docutils literal notranslate"><span class="pre">space</span> <span class="pre">units</span></code>: <code class="docutils literal notranslate"><span class="pre">d</span></code> quoted strings.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spacings</span></code>: <code class="docutils literal notranslate"><span class="pre">n</span></code> numbers. <code class="docutils literal notranslate"><span class="pre">units</span></code>: <code class="docutils literal notranslate"><span class="pre">n</span></code> quoted strings. <code class="docutils literal notranslate"><span class="pre">kinds</span></code>: <code class="docutils literal notranslate"><span class="pre">n</span></code> kinds of the NRRD
 definition (in lower case: <code class="docutils literal notranslate"><span class="pre">domain</span></code>, <code class="docutils literal notranslate"><span class="pre">space</span></code>, <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">list</span></code>, …, <code class="docutils literal notranslate"><span class="pre">???</span></code>, <code class="docutils literal notranslate"><span class="pre">none</span></code>).</p></li>
-<li><p>The axes’ roles (<a class="reference internal" href="#the-array">§4.1</a>): 2 or 3 of the role space, at most one of time and at
-most one of channel.</p></li>
 </ul>
-<p>A value that is not as these require is rejected: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">&lt;field&gt;</span> <span class="pre">field</span> <span class="pre">&quot;&lt;descriptor&gt;&quot;</span> <span class="pre">...</span></code>. <code class="docutils literal notranslate"><span class="pre">min</span></code>
+<p>A value that is not as these require is rejected: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">&lt;field&gt;</span> <span class="pre">field</span> <span class="pre">&quot;&lt;descriptor&gt;&quot;</span> <span class="pre">...</span></code>. The
+axes’ roles (<a class="reference internal" href="#the-array">§4.1</a>) are not the parser’s to check: refkv’s convention rejects a
+header without 2 or 3 axes of the role space, at most one of time and at most one of channel, for
+an output of refkv’s, as <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">image</span> <span class="pre">needs</span> <span class="pre">2</span> <span class="pre">or</span> <span class="pre">3</span> <span class="pre">spatial</span> <span class="pre">axes,</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">image</span> <span class="pre">has</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">one</span> <span class="pre">time</span> <span class="pre">axis,</span> <span class="pre">...</span></code> or <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">image</span> <span class="pre">has</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">one</span> <span class="pre">channel</span> <span class="pre">axis,</span> <span class="pre">...</span></code>. <code class="docutils literal notranslate"><span class="pre">min</span></code>
 and <code class="docutils literal notranslate"><span class="pre">max</span></code> are read as numbers when they are (<a class="reference internal" href="#channels">§4.4</a>) and are never rejected; no
 other field is checked: <code class="docutils literal notranslate"><span class="pre">content</span></code>, <code class="docutils literal notranslate"><span class="pre">block</span> <span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">old</span> <span class="pre">min</span></code>, <code class="docutils literal notranslate"><span class="pre">old</span> <span class="pre">max</span></code>, <code class="docutils literal notranslate"><span class="pre">number</span></code>, <code class="docutils literal notranslate"><span class="pre">sample</span> <span class="pre">units</span></code>,
 <code class="docutils literal notranslate"><span class="pre">thicknesses</span></code>, <code class="docutils literal notranslate"><span class="pre">axis</span> <span class="pre">mins</span></code>, <code class="docutils literal notranslate"><span class="pre">axis</span> <span class="pre">maxs</span></code>, <code class="docutils literal notranslate"><span class="pre">centers</span></code>, <code class="docutils literal notranslate"><span class="pre">labels</span></code> and <code class="docutils literal notranslate"><span class="pre">measurement</span> <span class="pre">frame</span></code>’s vectors
@@ -1461,17 +1471,22 @@ of 65536 bytes from the start, and the start moves past the <code class="docutil
 the file ends first (<code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip</span> <span class="pre">&lt;L&gt;</span> <span class="pre">passes</span> <span class="pre">the</span> <span class="pre">end</span> <span class="pre">of</span> <span class="pre">&lt;file&gt;</span></code>), or when 2^24 bytes are read first.</p>
 <p><strong>Byte skip.</strong> The data starts at <code class="docutils literal notranslate"><span class="pre">D</span></code>: the start plus <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code>, or, for <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> −1, at
 <code class="docutils literal notranslate"><span class="pre">size</span> <span class="pre">−</span> <span class="pre">B</span></code> of its file, <code class="docutils literal notranslate"><span class="pre">B</span></code> the raw data’s bytes (<a class="reference internal" href="#data-types-and-encodings">§3</a>), so that the
-data ends at the file’s end. For the gzip encoding, <code class="docutils literal notranslate"><span class="pre">D</span></code> is the start: <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code> counts bytes
-of the decompressed data, which the <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> codec passes over (<a class="reference internal" href="#the-array">§4.1</a>). The input is rejected unless all of these hold:</p>
+data ends at the file’s end. For the gzip and bzip2 encodings, <code class="docutils literal notranslate"><span class="pre">D</span></code> is the start: <code class="docutils literal notranslate"><span class="pre">byte</span> <span class="pre">skip</span></code>
+counts bytes of the decompressed data, which the <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> codec passes over (<a class="reference internal" href="#the-array">§4.1</a>). The input is rejected unless all of these hold:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">B</span></code> is at most 2^53 − 1;</p></li>
 <li><p>for the raw encoding, <code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">+</span> <span class="pre">B</span></code> is at most the file’s size;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">D</span></code> is at least the start (the data does not begin inside the header or the skipped lines);</p></li>
 <li><p>for the gzip encoding, the stream, the <code class="docutils literal notranslate"><span class="pre">size</span> <span class="pre">−</span> <span class="pre">D</span></code> bytes from <code class="docutils literal notranslate"><span class="pre">D</span></code> to the file’s end, is at
 least 18 bytes (a gzip member’s header and trailer), and its first three bytes are <code class="docutils literal notranslate"><span class="pre">1F</span> <span class="pre">8B</span> <span class="pre">08</span></code>
-(a gzip member of deflate data). The stream is not otherwise read: the output does not depend
-on the pixel data (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+(a gzip member of deflate data);</p></li>
+<li><p>for the bzip2 encoding, the stream is at least 10 bytes, and they are <code class="docutils literal notranslate"><span class="pre">BZh</span></code>, a digit from <code class="docutils literal notranslate"><span class="pre">1</span></code>
+to <code class="docutils literal notranslate"><span class="pre">9</span></code> (the block size) and <code class="docutils literal notranslate"><span class="pre">31</span> <span class="pre">41</span> <span class="pre">59</span> <span class="pre">26</span> <span class="pre">53</span> <span class="pre">59</span></code> (a block’s magic number: the array holds at
+least one value, so the stream has a first block). Data whose first bzip2 stream is empty, with
+the values in a stream after it, is rejected too, though <code class="docutils literal notranslate"><span class="pre">bunzip2</span></code> would decode it.</p></li>
 </ul>
+<p>The stream is not otherwise read: the output does not depend on the pixel data
+(<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p>
 <p>Bytes of the file after the data are not read, as the NRRD definition says.</p>
 </section>
 <section id="chunks">
@@ -1488,7 +1503,7 @@ range, it is instead the range <code class="docutils literal notranslate"><span 
 many zero bytes as the most padding any reference of the output holds. Where that section
 copies the chunk (when its reference, with the padding as a literal range, would not fit in a
 payload), the chunk is copied, with its padding (its bytes are read in the run’s last batch).</p></li>
-<li><p><strong>Gzip:</strong> the one chunk, <code class="docutils literal notranslate"><span class="pre">0/c/0/.../0</span></code>, is one range of the data’s file: <code class="docutils literal notranslate"><span class="pre">(D,</span> <span class="pre">size</span> <span class="pre">−</span> <span class="pre">D)</span></code>.</p></li>
+<li><p><strong>Gzip and bzip2:</strong> the one chunk, <code class="docutils literal notranslate"><span class="pre">0/c/0/.../0</span></code>, is one range of the data’s file: <code class="docutils literal notranslate"><span class="pre">(D,</span> <span class="pre">size</span> <span class="pre">−</span> <span class="pre">D)</span></code>.</p></li>
 </ul>
 <p><span id="type-nrrdchunk"></span><strong><code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code></strong>, a chunk of the raw encoding: the chunk of <code class="docutils literal notranslate"><span class="pre">V</span></code>
 that starts <code class="docutils literal notranslate"><span class="pre">o</span></code> bytes into the data and holds <code class="docutils literal notranslate"><span class="pre">l</span></code> of its bytes, padded with <code class="docutils literal notranslate"><span class="pre">p</span></code> zero bytes
@@ -1520,7 +1535,7 @@ and <code class="docutils literal notranslate"><span class="pre">p</span> <span 
 </div>
 <p>Where <a class="reference internal" href="#source-values-as-arrays">the convention §14</a> copies the chunk, it is
 instead <code class="docutils literal notranslate"><span class="pre">bytes</span></code>: the <code class="docutils literal notranslate"><span class="pre">l</span></code> bytes and the <code class="docutils literal notranslate"><span class="pre">p</span></code> zero bytes.</p>
-<p><span id="type-nrrdgzipchunk"></span><strong><code class="docutils literal notranslate"><span class="pre">NrrdGzipChunk</span></code></strong>, the gzip encoding’s one chunk,
+<p><span id="type-nrrdstreamchunk"></span><strong><code class="docutils literal notranslate"><span class="pre">NrrdStreamChunk</span></code></strong>, the gzip or bzip2 encoding’s one chunk,
 <code class="docutils literal notranslate"><span class="pre">0/c/0/.../0</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1535,7 +1550,7 @@ instead <code class="docutils literal notranslate"><span class="pre">bytes</span
 <tr class="row-even"><td><p>the stream</p></td>
 <td><p>source range <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">D,</span> <span class="pre">size</span> <span class="pre">−</span> <span class="pre">D)</span></code></p></td>
 <td><p>required</p></td>
-<td><p>the gzip stream, from <code class="docutils literal notranslate"><span class="pre">D</span></code> to the end of the data’s file (<code class="docutils literal notranslate"><span class="pre">size</span></code> its size), which the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> codec decodes (<a class="reference internal" href="#the-gzip-encoding">§4.2</a>)</p></td>
+<td><p>the compressed stream, from <code class="docutils literal notranslate"><span class="pre">D</span></code> to the end of the data’s file (<code class="docutils literal notranslate"><span class="pre">size</span></code> its size), which the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> or <code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code> codec decodes (<a class="reference internal" href="#compressed-encodings">§4.2</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1592,7 +1607,7 @@ members:</p>
 <td><p>the array’s data type</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;raw&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;gzip&quot;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;raw&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;gzip&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;bzip2&quot;</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">detached</span></code></p></td>
 <td><p>whether the data is in a data file</p></td>
@@ -1664,7 +1679,7 @@ the channels (<a class="reference internal" href="#channels">§4.4</a>), the chu
 <td><p>the bytes of a value of the type</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">encoding</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">raw</span></code> or <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (<code class="docutils literal notranslate"><span class="pre">gz</span></code> is <code class="docutils literal notranslate"><span class="pre">gzip</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">raw</span></code>, <code class="docutils literal notranslate"><span class="pre">gzip</span></code> or <code class="docutils literal notranslate"><span class="pre">bzip2</span></code> (<code class="docutils literal notranslate"><span class="pre">gz</span></code> is <code class="docutils literal notranslate"><span class="pre">gzip</span></code>, <code class="docutils literal notranslate"><span class="pre">bz2</span></code> is <code class="docutils literal notranslate"><span class="pre">bzip2</span></code>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">endian</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">little</span></code> or <code class="docutils literal notranslate"><span class="pre">big</span></code>, or null without an <code class="docutils literal notranslate"><span class="pre">endian</span></code> field</p></td>
@@ -1710,8 +1725,8 @@ edge chunks the projection copies (<a class="reference internal" href="#the-data
 the projection apart from the description, with its count of <code class="docutils literal notranslate"><span class="pre">batches</span></code>, which the summary holds
 (<a class="reference internal" href="#summary">§8.6</a>).</p>
 <p>The parser still makes one decision of the output: the <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s form names the Zarr data
-type of <a class="reference internal" href="#data-types-and-encodings">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements">NRRD’s source model</a>). It checks the axes’ roles
-(<a class="reference internal" href="#the-fields">§8.2</a>), and the projection names the axes from them.</p>
+type of <a class="reference internal" href="#data-types-and-encodings">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements">NRRD’s source model</a>). The projection checks the axes’ roles
+(<a class="reference internal" href="#the-fields">§8.2</a>) and names the axes from them.</p>
 </section>
 </section>
 </section>
@@ -1944,7 +1959,8 @@ is present.</p>
 (channel), <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code> (space). <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">x</span></code> are always present; <a class="reference internal" href="#the-array">§4.1</a> says when
 the others are.</p>
 <p><strong>Codec names.</strong> Every codec the convention names is one that a reader of Zarr v3 finds by its
-name: zarr-python’s own, or refkv’s own, which are named <code class="docutils literal notranslate"><span class="pre">refkv.&lt;codec&gt;</span></code>. This table lists them,
+name: zarr-python’s own (and its names for numcodecs’ codecs), or refkv’s own, which are named
+<code class="docutils literal notranslate"><span class="pre">refkv.&lt;codec&gt;</span></code>. This table lists them,
 one row per codec, by name:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1966,12 +1982,17 @@ one row per codec, by name:</p>
 <td><p>zarr-python</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">numcodecs.bz2</span></code></p></td>
+<td><p>zarr-python</p></td>
+<td><p>zarr-python</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code></p></td>
 <td><p>refkv</p></td>
 <td><p>refkv</p></td>
 <td><p><a class="reference internal" href="../npy/spec.html#the-refkv-skip-codec"><span class="std std-ref">npy §4.4</span></a></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transpose</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transpose</span></code></p></td>
 <td><p>zarr-python</p></td>
 <td><p>zarr-python</p></td>
 <td><p></p></td>

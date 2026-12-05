@@ -202,6 +202,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
 <ul>
@@ -1502,8 +1503,10 @@ and is no chunk (the count is recorded, <a class="reference internal" href="#the
 dimension’s size <code class="docutils literal notranslate"><span class="pre">C</span></code> is over 1 or the samples per pixel <code class="docutils literal notranslate"><span class="pre">S</span></code> are over 1;
 <code class="docutils literal notranslate"><span class="pre">z</span></code> when the <code class="docutils literal notranslate"><span class="pre">z</span></code> dimension’s size <code class="docutils literal notranslate"><span class="pre">Z</span></code> is over 1; then <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code>. (A
 dimension is the stack’s dimension of that meaning whose coordinate is a
-tile record’s and not the level’s; without one, its size is 1. A
-dimension of another meaning has the size 1, <a class="reference internal" href="#tiles-and-levels">§9.3</a>.)
+tile record’s and not the level’s, the first by coordinate when several have
+the meaning; without one, its size is 1. Any other dimension at a coordinate
+none of those is at, and a tile record’s coordinate that no dimension
+describes, has the size 1, <a class="reference internal" href="#tiles-and-levels">§9.3</a>.)
 <code class="docutils literal notranslate"><span class="pre">t</span></code> is <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code> <code class="docutils literal notranslate"><span class="pre">channel</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">x</span></code> <code class="docutils literal notranslate"><span class="pre">space</span></code>.</p>
 <p><strong>Arrays:</strong> one per level, at the path <code class="docutils literal notranslate"><span class="pre">l</span></code>.</p>
 <p><span id="type-vsilevelarray"></span><strong><code class="docutils literal notranslate"><span class="pre">VsiLevelArray</span></code></strong>, level <code class="docutils literal notranslate"><span class="pre">l</span></code>’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>: an
@@ -2585,7 +2588,11 @@ the per-plane values a dimension description holds are not applied (the
 <code class="docutils literal notranslate"><span class="pre">z</span></code> scale is the z step alone, <code class="docutils literal notranslate"><span class="pre">t</span></code> has none); the channel wavelengths are
 recorded, not expressed.</p></li>
 <li><p><strong>Dimensions the axes cannot hold.</strong> A <code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown
-dimension is accepted only when its size is 1 (<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
+dimension, a second <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension at a coordinate the image
+does not present, and a tile record’s coordinate that no dimension
+describes are accepted only when their size is 1, and samples per pixel only without several
+channels; refkv’s convention rejects the rest, which the parser reads
+(<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
 <li><p><strong>The IFD images it cannot present</strong> (<a class="reference internal" href="#ifd-images-that-are-not-presented">§4.4</a>): recorded with
 their reasons, their bytes in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s.</p></li>
 <li><p><strong>The thumbnails.</strong> Each stack’s coarse frame IFD (a small JPEG of the
@@ -2706,7 +2713,9 @@ those formats holds no other, and could not decode to the array’s data type),
 its tiles are not 1 to 65535 pixels on each side, its
 <code class="docutils literal notranslate"><span class="pre">tile_depth</span></code> is not 1, or its <code class="docutils literal notranslate"><span class="pre">dimensions</span></code> are 1 or more than
 <code class="docutils literal notranslate"><span class="pre">coordinates</span></code> (0, as a version 0x30003 header has, lists no sizes: every
-coordinate but the column, the row and the level then has the size 1).</p>
+coordinate but the column, the row and the level then has the size 1), or it
+sets <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> with 2 <code class="docutils literal notranslate"><span class="pre">coordinates</span></code>, the column and the row, which leaves
+none for the level.</p>
 </section>
 <section id="tiles-and-levels">
 <span id="93-tiles-and-levels"></span><h3>9.3 Tiles and levels<a class="headerlink" href="#tiles-and-levels" title="Link to this heading">¶</a></h3>
@@ -2715,11 +2724,19 @@ says: the column, the row, the stack’s dimensions by coordinate, and the
 level last when <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> is set. Each dimension of the stack
 (<a class="reference internal" href="#stacks">the convention §2.2</a>) is checked: its size (the ETS header’s
 for its coordinate; 1 for a coordinate the records lack or the level’s) is
-at least 1, and its meaning is <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code>, or its size is 1 (a
-<code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown dimension of several values is rejected: the
-layout cannot place it). A <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of more than 1024 channels is
-rejected, and so is a stack with several samples per pixel and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension
-of several channels.</p>
+at least 1, and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of more than 1024 channels is rejected.
+refkv’s convention, for an output of refkv’s, rejects a dimension whose
+meaning is not <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code> and whose size is more than 1 (a <code class="docutils literal notranslate"><span class="pre">lambda</span></code>,
+<code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown dimension of several values: the layout cannot place it);
+a <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> or <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of more than 1 value at a coordinate the image
+does not present (the image presents, of each meaning, the dimension
+<a class="reference internal" href="#the-pyramid">the convention §4.1</a> names, the first by coordinate whose
+coordinate is a tile record’s and not the level’s), and a tile record’s
+coordinate other than the column, the row and the level that no dimension
+describes and whose size is more than 1, since the tiles of its values would
+have the keys of one chunk; and a stack with several samples
+per pixel and a <code class="docutils literal notranslate"><span class="pre">c</span></code> dimension of several channels. The parser reads such a
+slide, whose IR and description it gives.</p>
 <p>Each tile is checked: its <code class="docutils literal notranslate"><span class="pre">size</span></code> is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,
 the row or the level, less than its dimension’s size; its level is less than
