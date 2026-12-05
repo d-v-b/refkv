@@ -13,7 +13,6 @@ use crate::error::Error;
 use super::description::{Descriptor, Hdu, Kind, Table};
 use super::{ascii_row_type, card, column_type, image_type, parse_card, parse_cards, row_type, shaped_row, str_of, tile_at, Card, Value, CARD};
 use crate::array::{decimal_integer, decimal_value, AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row, Stored, StoredArray};
-use crate::stored_type::FloatFormat;
 use crate::infra::fed::Word;
 use crate::ir::{Ir, Res};
 use crate::stored_type::{Order, StoredType};
@@ -27,12 +26,6 @@ struct Built {
 
 /// A heap's stored type: bytes, which the rows' descriptors give the types of.
 const HEAP: StoredType = StoredType::Bytes { size: 1 };
-
-/// `of`, where it is a type of no problem whose bits are `bits` (spec/stored-array.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>).
-fn typed(of: Option<StoredType>, bits: Option<u64>) -> Option<StoredType> {
-    of.filter(|t| bits.is_some() && t.bits() == bits && t.problem().is_none())
-}
 
 /// Whether a row of the binary table whose description is `t` is its columns' fields: every TFORMn one
 /// the parser reads, and their bytes NAXIS1 in all. Of any other table, readers do not agree on
@@ -109,9 +102,9 @@ fn scaling(header: u32, (cards, raw, count): (&[Card], &[u8], usize), bitpix: i6
     }
     let bits = bitpix.unsigned_abs();
     let output = match (bitpix, s, z) {
-        (16 | 32 | 64, Some(1), Some(z)) if z == 1i128 << (bits - 1) => StoredType::Int { bits, signed: false, order: Some(Order::Big) },
-        (8, Some(1), Some(-128)) => StoredType::Int { bits: 8, signed: true, order: None },
-        _ => StoredType::Float { format: FloatFormat::Binary64, order: Order::Big },
+        (16 | 32 | 64, Some(1), Some(z)) if z == 1i128 << (bits - 1) => StoredType::int(bits, false, Some(Order::Big))?,
+        (8, Some(1), Some(-128)) => StoredType::int(8, true, None)?,
+        _ => StoredType::float(64, Order::Big)?,
     };
     let (slope, zero) = (slope.map(|n| n.0), zero.map(|n| n.0));
     Some(Codec::new("scale_offset", [("slope", slope), ("intercept", zero), ("output", Some(Param::Value(output.to_json())))]))
@@ -130,7 +123,8 @@ impl Built {
         // the source lists its axes fastest first, NAXIS1 to NAXISn
         let axes = (rank >= 2).then(|| (0..rank as u32).rev().collect());
         let grid = bits.map(|_| Grid::whole(&shape));
-        let stored_type = typed(of, bits);
+        // stored as it is: no codec but the value codec, which does not change the type
+        let stored_type = crate::array::typed(of, bits, []);
         let chain = values.filter(|_| stored_type.is_some()).into_iter().collect();
         let chains = if grid.is_some() { vec![self.stored.chain(chain)] } else { Vec::new() };
         let described = grid.is_some();
@@ -261,14 +255,13 @@ impl Built {
         // the value codec of an image whose tiles hold its pixels as they are: a quantized image's
         // physical values are the floats its tiles' integers dequantize to, which no chain makes
         let values = (compressor.is_some() && !quantized).then(|| scaling(key, (cards, raw, records), zbitpix)).flatten();
-        if compressor.is_some() {
-            described.stored_type = typed(elements, described.item_bits);
-        }
-        let values: Chain = values.filter(|_| described.stored_type.is_some()).into_iter().collect();
-        let first = compressor.map(|c| [values.clone(), c].concat()).unwrap_or_else(|| {
+        let stores = compressor.unwrap_or_else(|| {
             let id = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
             vec![Codec::new("source", [("format", Some(Param::Value(json!("fits")))), ("id", Some(Param::Value(json!(id))))])]
         });
+        described.stored_type = crate::array::typed(elements, described.item_bits, [stores.as_slice()]);
+        let values: Chain = values.filter(|_| described.stored_type.is_some()).into_iter().collect();
+        let first = [values.clone(), stores].concat();
         // a tile in GZIP_COMPRESSED_DATA is a gzip stream of its elements, whatever the image's
         // compression; a quantized image has none (above)
         let fallback = [values, vec![gzip()]].concat();

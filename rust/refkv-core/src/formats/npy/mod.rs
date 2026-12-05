@@ -328,7 +328,8 @@ fn described(reached: &[Reached]) -> crate::error::Res<Stored> {
             chains: if presented { vec![0] } else { Vec::new() },
             grid,
             unit_parameters: Vec::new(),
-            stored_type: a.stored_type.clone().filter(|_| item_bits.is_some()),
+            // stored as is: no codec, whether or not presented
+            stored_type: crate::array::typed(a.stored_type.clone(), item_bits, []),
         });
     }
     let chains = if arrays.iter().any(|a| a.grid.is_some()) { vec![Vec::new()] } else { Vec::new() };

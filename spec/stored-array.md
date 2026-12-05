@@ -59,12 +59,12 @@ A description has these members (the Rust type `StoredArray` of `rust/refkv-core
 | `declarations` | the places where the source declares what the array's elements are, as the format's paragraph of [§7](#7-the-formats) lists them |
 | `shape` | the axes in storage order, the slowest-varying first; absent where the source declares no extent (an HDF5 null dataspace), which holds no element, unlike a scalar's empty shape (the JSON form writes `"shape": null`, the member present) |
 | `axes` | the source's own order of the axes, where it differs from storage order: `axes[i]` is storage axis i's position in the source's list (a Fortran-order NumPy array of shape (3, 4) has `shape` [4, 3] and `axes` [1, 0]); else absent, never the identity |
-| `item_bits` | the bits of one element, decoded; absent for an array with no grid, and, of an array whose grid gives no fill, where its elements are those `source` makes ([§3.2](#32-the-list)) and the IR does not know their size |
+| `item_bits` | the bits of one element, decoded, where the source declares their size, whether or not the array has a grid; absent otherwise, as where its elements are those `source` makes ([§3.2](#32-the-list)) and the IR does not know their size, which its grid may then give no fill for |
 | `pad_from` | for elements that are not whole bytes: the first axis from which the elements of a decoded unit pack unbroken, each run over this axis and those after it ending on a byte boundary; absent: the whole unit packs unbroken |
 | `grid` | how the source cuts the array into units ([§2.3](#23-the-grid)), and, where its layout may leave a unit out, the fill value ([§2.4](#24-sparse-grids-and-the-fill-value)); absent where the IR does not model the array's storage |
 | `chains` | the codec chains a unit may be encoded with, by position in the IR's chain table ([§3.1](#31-chains)) |
 | `unit_parameters` | the codec parameters whose values differ from unit to unit, each a column of the chunk map ([§3.1](#31-chains)) |
-| `stored_type` | what the elements are as decoding leaves them, before the value codecs a chain begins with ([§3.1](#31-chains)), in the IR's own types ([§2.6](#26-the-stored-type)); absent where the parser does not say, where the description fell back ([§6](#6-in-the-ir)), and always where `item_bits` is absent |
+| `stored_type` | what the elements are as decoding leaves them, before the value codecs a chain begins with ([§3.1](#31-chains)), in the IR's own types ([§2.6](#26-the-stored-type)); absent where [§2.6](#26-the-stored-type)'s rule gives none, and where the description fell back ([§6](#6-in-the-ir)) |
 
 A description stops at the elements as decoding leaves them, and at the value codecs its chains
 begin with ([§3.1](#31-chains)). Its stored type, where it has one, says what the elements are: their primitive type, with its byte order and a structure's members, and
@@ -222,9 +222,22 @@ A unit is one of NumPy's datetime units (`Y`, `M`, `W`, `D`, `h`, `m`, `s`, `ms`
 `fs`, `as`). A stored type is written as a JSON object of its `kind` and its members, a logical
 type's `storage` and a member's or an array's type in the same form. Its bits are `item_bits`.
 
-A parser gives a stored type only where it knows the elements': none where the source's type is
-one the IR does not model, or whose layout depends on the machine that wrote it (a NumPy long
-double). The format's paragraph of [§7](#7-the-formats) says which of its arrays have one.
+One rule says which arrays have a stored type, for every format alike. An array has one exactly
+where all of these hold, whether or not it has a grid or a unit, and whether or not a convention
+presents it:
+
+- its `item_bits` is given, and is the type's bits;
+- its source declares what its elements are, in a type the IR models: not where it declares a type
+  the IR has no form of, one whose layout depends on the machine that wrote it (a NumPy long
+  double), or one its declarations leave in doubt (a sample whose signedness the source does not
+  give, or pixels readers of the source do not agree on);
+- the IR knows what decoding each codec of its chains leaves, its value codecs aside: every codec
+  but `lerc`, whose elements are of the blob's own data type, and `source`, whose elements are of
+  a type the IR knows only where its profile's file of [§7](#7-the-formats) says what the
+  source's encodings decode to (a Zarr array's data type, an HDF5 dataset's datatype).
+
+A description that falls back ([§6](#6-in-the-ir)) has none. The format's file of
+[§7](#7-the-formats) says what its arrays' types are.
 
 ## 3. Codecs
 
@@ -307,7 +320,7 @@ which tools/tables.py writes into the table; the other cells are its prose.
 <!-- generated:codecs -->
 | Codec | Takes | Parameters | Columns | The parameters' values | Decoding makes |
 | --- | --- | --- | --- | --- | --- |
-| `source` | the bytes the source's encoding wrote, framed as the source frames them | `format`, `id`, `name`, `parameters` | none | `format`: the profile's name; `id`: the source's id for the encoding, as the source gives it; `name`: the source's own name for the encoding, where it gives one (an HDF5 filter's optional name); `parameters`: its parameters, as the source gives them (a value, or a place that holds them) | what the source's encoding decodes to, elements of `item_bits` bits where the description gives it, and of the size that encoding gives them otherwise; the profile maps it or leaves the array out |
+| `source` | the bytes the source's encoding wrote, framed as the source frames them | `format`, `id`, `name`, `parameters` | none | `format`: the profile's name; `id`: the source's id for the encoding, as the source gives it; `name`: the source's own name for the encoding, where it gives one (an HDF5 filter's optional name); `parameters`: its parameters, as the source gives them (a value, or a place that holds them) | what the source's encoding decodes to, elements of `item_bits` bits where the description gives it, and of the size that encoding gives them otherwise, of a type the IR knows only where the profile's file of [§7](#7-the-formats) says what its encodings decode to ([§2.6](#26-the-stored-type)); the profile maps it or leaves the array out |
 | `zlib` | a zlib stream ([RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)) | none | none | none | the bytes it inflates to |
 | `gzip` | a gzip stream ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)): one member, or several one after another | none | none | none | the bytes its members inflate to, joined |
 | `zstd` | a Zstandard frame ([RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)) | none | none | none | the frame's content |
@@ -591,7 +604,8 @@ list names its objects, once each, none of which holds a description's key or a 
   codecs; it is at least 1. `pad_from` is below the rank, given only when `item_bits` is set and
   is not a multiple of 8. A given fill value is ceil(`item_bits` / 8) bytes: a base64 string of
   that many, or a place of that length (a range's or an extent's length, else its element's).
-- **The stored type.** Its bits are `item_bits`, which is then set. An `int` has at least one
+- **The stored type.** Its bits are `item_bits`, which is then set, and no codec of the array's
+  chains is one whose elements the IR knows no type of ([§2.6](#26-the-stored-type)). An `int` has at least one
   bit, and a byte order exactly when it has more than 8 of whole bytes; a `struct`'s members have
   unique names and end within its size; an `array` has at least one axis; a logical type is over a
   storage its row of [§2.6](#26-the-stored-type) allows, an `instant`'s or a `duration`'s unit

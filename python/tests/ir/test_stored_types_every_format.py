@@ -3,21 +3,20 @@
 accepted input of the corpus, of every format, against one rule and its format's independent
 reader.
 
-The rule: an array has a stored type where its elements have a size (`item_bits`) and no codec
-of any of its chains makes elements of a type the IR does not know, unless its reader says the
-elements are of no type the IR models (objects, or a long double, whose layout is the
-machine's). The codecs of an unknown type are `source`, the source's own codec, and `lerc`,
-whose blob holds its own type, which no parser reads. The type is the reader's dtype of the
+The rule, §2.6's: an array has a stored type where its elements have a size (`item_bits`) and no
+codec of any of its chains makes elements of a type the IR does not know, unless its reader says
+the elements are of no type the IR models (objects, or a long double, whose layout is the
+machine's); whether it has a grid does not matter. The codecs of an unknown type are `lerc`,
+whose blob holds its own type, and `source`, the source's own codec, but of a profile whose file
+says what its encodings decode to (`SOURCES_DECLARE`). The type is the reader's dtype of the
 elements, integers of other than 8, 16, 32 or 64 bits compared as the reader unpacks them. Where
-the reader reads a type and no such codec is in the way, the IR gives the elements a size.
+the reader reads a type and no such codec is in the way, the IR gives the elements a size. Of an
+array its reader has no view of, only a type the rule does not allow is found: the rule's
+exception, what the reader says, cannot be read.
 
-The rule is the one d-v-b/refkv#459 settles for every format, and differs from the spec as it
-stands: the spec gives no type to a description with no grid (spec/stored-array.md §6
-<https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>) and lets a chain
-that begins with `source` have one, and `lerc`'s entry gives its own. The inputs of the formats
-already typed that differ are listed in `KNOWN`, by array, each with what is to settle; only
-whether such an array has a type is excused, the way its reason says, and its type, where it has
-one, is still the reader's.
+The arrays of the formats already typed that break the rule are listed in `KNOWN`, by array, each
+with what is to settle; only whether such an array has a type is excused, the way its reason says,
+and its type, where it has one, is still the reader's.
 
 Every array the rule types has its reader's view, or is listed in `LEFT_OUT` with why its reader
 has none. Every profile of the registry is in one of three lists: `READERS`, whose arrays are
@@ -52,11 +51,25 @@ from zarr.core.dtype import get_data_type_from_json
 
 from refkv.build import Parsed, read
 from refkv.errors import Rejected
-from refkv.ir.stored import IntType, StoredType
+from refkv.ir.stored import Codec, IntType, StoredType, Value
 from refkv.profiles import REGISTRY
 
-# the codecs whose elements are of a type the IR does not know
-UNKNOWN_OUTPUT = {"source", "lerc"}
+# the profiles whose `source` codec decodes to the elements their source declares (rust/refkv-core's
+# `array::SOURCES_DECLARE`, which each one's formats/<profile>/stored-arrays.md states)
+SOURCES_DECLARE = {"hdf5", "zarr2", "zarr3"}
+
+
+def unknown_output(c: Codec) -> bool:
+    """Whether decoding `c` leaves elements of a type the IR does not know: `lerc`'s, or `source`'s
+    but of a profile of `SOURCES_DECLARE`."""
+    match c.name:
+        case "lerc":
+            return True
+        case "source":
+            f = c.parameters.get("format")
+            return not (isinstance(f, Value) and f.value in SOURCES_DECLARE)
+        case _:
+            return False
 
 
 @dataclass(frozen=True)
@@ -279,43 +292,17 @@ UNTYPED = {
 # the formats whose types no reader here compares yet
 NO_ARRAYS = "no stored arrays yet"
 NO_READER = {
-    # typed by the HDF5 code, but nothing names an IMS array's dataset for h5py yet: the arrays
-    # table (d-v-b/refkv#561) gives each array its name in the source's terms
+    # typed by the HDF5 code, but nothing names an IMS array's dataset for h5py: the arrays table
+    # (d-v-b/refkv#561) gives an HDF5 object header, and the description's `data` numbers objects
+    # otherwise than the IR's `objects/<n>`
     "ims": "nothing names an IMS array's dataset yet",
     **dict.fromkeys(("mp3", "n5", "precomputed", "mrc-dataset"), NO_ARRAYS),
 }
-# the arrays of a format of `READERS` whose having a type differs from the rule today, by input and
-# array, with what is to settle
-NO_GRID = "an array of elements of a known size has a type, with a grid or without one"
-ZARR_SOURCE = (
-    "which of Zarr's own codecs, given as `source`, keep the elements' type is to be "
-    "stated in spec/stored-array.md section 3.2, and this rule is to follow it"
-)
-ZARR_UNKNOWN = "a codec of no known output, given as `source`: the Zarr parser keeps the dtype, and the rule gives none"
-# the way each reason's arrays break the rule: a type the rule does not allow, or none where it wants one
-WAY = {NO_GRID: "missing", ZARR_SOURCE: "forbidden", ZARR_UNKNOWN: "forbidden"}
-KNOWN: dict[str, dict[str, str]] = {
-    "dicom/dicom_j2k_ybr_422.dcm": {"dataset/7FE00010[None]": NO_GRID},
-    "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]": NO_GRID},
-    "zarr3/zarr3_left_out/": {"no_codecs/zarr.json[None]": NO_GRID},
-    "zarr2/zarr2_accepted_compressor_lz4/": {".zarray[None]": ZARR_SOURCE},
-    "zarr2/zarr2_codecs/": {
-        f"{a}/.zarray[None]": ZARR_SOURCE
-        for a in (
-            "fixedscaleoffset",
-            "fixedscaleoffset_be",
-            "fixedscaleoffset_f_zlib",
-            "fixedscaleoffset_u1_blosc",
-            "lz4",
-            "lz4_default",
-            "lz4_extra",
-            "quantize",
-            "quantize_then_fixedscaleoffset",
-        )
-    },
-    "zarr2/zarr2_left_out/": {"a/filtered/.zarray[None]": ZARR_SOURCE},
-    "zarr3/zarr3_codecs/": {"crc/zarr.json[None]": ZARR_SOURCE, "custom/zarr.json[None]": ZARR_UNKNOWN},
-}
+# the arrays of a format of `READERS` whose having a type differs from the rule, by input and
+# array, with what is to settle (none does); and the way each reason's arrays break the rule: a
+# type the rule does not allow ("forbidden"), or none where it wants one ("missing")
+WAY: dict[str, str] = {}
+KNOWN: dict[str, dict[str, str]] = {}
 # the arrays a reader has no view of, by input
 LEFT_OUT: dict[str, set[str]] = {
     "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]", "dataset/00880200[1]"},
@@ -404,7 +391,7 @@ def check(path: Path, parsed: Parsed) -> tuple[list[tuple[str, str, str]], dict[
     stored = parsed.ir.stored_arrays()
     for i, a in enumerate(stored.arrays):
         at = f"{parsed.ir.path(a.element)}[{a.index}]"
-        unknown = {c.name for chain in a.chains for c in stored.chains[chain]} & UNKNOWN_OUTPUT
+        unknown = {c.name for chain in a.chains for c in stored.chains[chain] if unknown_output(c)}
         view = expected.get(i, LeftOut("the reader has no view of it, and says not why")) if reader else None
         if isinstance(view, LeftOut):
             left_out[at] = view.why
@@ -414,7 +401,8 @@ def check(path: Path, parsed: Parsed) -> tuple[list[tuple[str, str, str]], dict[
         if view is not None and not unknown and a.item_bits is None:
             said.append((at, "size", f"{at}: the reader reads {view}, and the IR gives its elements no size"))
         has_type = a.item_bits is not None and not unknown
-        if has_type != (a.stored_type is not None) and (parsed.profile not in NO_READER or not has_type):
+        seen = parsed.profile not in NO_READER and at not in left_out
+        if has_type != (a.stored_type is not None) and (seen or not has_type):
             rule = f"{'one' if has_type else 'none'}"
             rule = f"{'no' if has_type else 'a'} stored type ({a.stored_type}), the rule says {rule}"
             said.append((at, "missing" if has_type else "forbidden", f"{at}: {rule}"))

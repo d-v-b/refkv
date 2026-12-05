@@ -280,10 +280,13 @@ def sample_type(im: Image, names: tuple[str, ...]) -> IntType | None:
     """The stored type of a Pixel Data's samples, by pydicom's reading of its attributes, in a
     chain of `names`: an integer of Bits Allocated, signed where Pixel Representation is 1, in the
     transfer syntax's byte order where native and in a codec's, little-endian, otherwise; None for
-    `source`, which names no decoding, where Pixel Representation is neither 0 nor 1, and for a
-    signed sample of 1 bit, which the profile does not read."""
+    `source`, which names no decoding, where Pixel Representation is neither 0 nor 1, for a
+    signed sample of 1 bit, which the profile does not read, and for a sample of another size than
+    1, 8, 16 or 32 bits, which it does not read either."""
     representation = im.number("PixelRepresentation")
-    if names == ("source",) or representation not in (0, 1) or im.bits is None or (im.bits, representation) == (1, 1):
+    if names == ("source",) or representation not in (0, 1) or im.bits not in (1, 8, 16, 32):
+        return None
+    if (im.bits, representation) == (1, 1):
         return None
     order = None if im.bits <= 8 else "big" if im.native and im.syntax == BIG else "little"
     return IntType(im.bits, representation == 1, order)
@@ -429,8 +432,11 @@ def check_described(d: Described, k: int, im: Image, top: bool, seen: Counter) -
     reason = no_grid(im, top)
     if reason is not None or a.grid is None:
         seen[f"no grid: {reason}"] += 1
-        if reason is None or a.grid is not None or a.chains or d.rows.get(k) or a.stored_type is not None:
-            said.append(f"a grid, chains, rows or a stored type for {reason}" if reason else "no grid")
+        if reason is None or a.grid is not None or a.chains or d.rows.get(k):
+            said.append(f"a grid, chains or rows for {reason}" if reason else "no grid")
+        elif a.stored_type != sample_type(im, ()):
+            # its samples' type, a grid or not
+            said.append(f"stored type {a.stored_type} with no grid, by pydicom's attributes {sample_type(im, ())}")
         return said
     assert im.shape is not None
     if im.native:
@@ -531,13 +537,14 @@ def check_palette(d: Described, ks: list[int], ds: Dataset, places: list[Held], 
         if declared != ["meta/00020010", f"dataset/{0x00281101 + c:08X}"] or a.fill is not None or a.axes is not None:
             said.append(f"table {c}: declarations {declared}, a fill value or axes")
         rows = d.rows.get(k, [])
-        if big and size == 1 and ds[0x00281201 + c].VR == "OW":
-            # 16-bit words, which Explicit VR Big Endian swaps: the entries are not in order
-            seen["no grid: a table's bytes in big-endian words"] += 1
-            if a.grid is not None or a.chains or rows or a.stored_type is not None:
-                said.append(f"table {c}: a grid, chains, rows or a stored type for bytes in big-endian words")
-            continue
         entry = IntType(8 * size, False, None if size == 1 else "big" if big else "little")
+        if big and size == 1 and ds[0x00281201 + c].VR == "OW":
+            # 16-bit words, which Explicit VR Big Endian swaps: the entries are not in order, and
+            # are still unsigned bytes
+            seen["no grid: a table's bytes in big-endian words"] += 1
+            if a.grid is not None or a.chains or rows or a.stored_type != entry:
+                said.append(f"table {c}: a grid, chains, rows or a type other than {entry} for big-endian words")
+            continue
         if a.stored_type != entry:
             said.append(f"table {c}: stored type {a.stored_type}, not {entry}")
             continue
@@ -873,11 +880,13 @@ def test_jpeg2k_frames_of_half_width_chroma_have_no_grid():
     """JPEG 2000 frames of `YBR_FULL_422` have chroma components of half the width: their samples
     are not an array of the image's shape, and decoders do not agree on what to make of them
     (OpenJPEG, through imagecodecs, upsamples and converts to RGB; pydicom's Pillow decoder gives
-    other values). The description keeps the shape and the sample size, and has no grid."""
+    other values). The description keeps the shape, the sample size and the samples' type, which no
+    grid changes, and has no grid."""
     path = paths.of("dicom").fixtures / "dicom_j2k_ybr_422.dcm"
     d = described(path)
     (a,) = d.stored.arrays
-    assert (a.shape, a.item_bits, a.grid, a.chains, d.rows, a.stored_type) == ((2, 240, 240, 3), 8, None, (), {}, None)
+    assert (a.shape, a.item_bits, a.grid, a.chains, d.rows) == ((2, 240, 240, 3), 8, None, (), {})
+    assert a.stored_type == IntType(8, False, None)
     ds = pydicom.dcmread(path)
     assert ds.PhotometricInterpretation == "YBR_FULL_422"
     frame = b"".join(next(generate_fragmented_frames(ds.PixelData, number_of_frames=2)))

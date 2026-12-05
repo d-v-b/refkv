@@ -189,6 +189,36 @@ pub fn decoding(chain: &[Codec]) -> &[Codec] {
     &chain[value_codecs(chain).len()..]
 }
 
+/// The profiles whose paragraph of spec/stored-array.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats> says what their
+/// encodings decode to: the elements the source declares, laid out as it lays them (a Zarr
+/// array's data type, an HDF5 dataset's datatype). Of the `source` codec of another, the IR knows
+/// no type of the elements.
+pub const SOURCES_DECLARE: &[&str] = &["hdf5", "zarr2", "zarr3"];
+
+/// Whether the IR knows what decoding `c` leaves (spec/stored-array.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): not of
+/// `lerc`, whose elements are of the blob's own data type, nor of `source`, but where its profile is
+/// one of [`SOURCES_DECLARE`].
+pub fn known_output(c: &Codec) -> bool {
+    match c.name.as_str() {
+        "lerc" => false,
+        "source" => matches!(c.parameters.get("format"), Some(Param::Value(J::String(f))) if SOURCES_DECLARE.contains(&f.as_str())),
+        _ => true,
+    }
+}
+
+/// The stored type an array has, of the type `t` its source declares for its elements, its
+/// `item_bits`, and its chains (spec/stored-array.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>): `t`
+/// where it is of `item_bits` bits, a type with no problem, and every codec of every chain one
+/// whose decoding the IR knows ([`known_output`]); whether the array has a grid does not matter.
+/// Every parser gives its arrays' types through it, and [`check`] refuses any other.
+pub fn typed<'a>(t: Option<StoredType>, item_bits: Option<u64>, chains: impl IntoIterator<Item = &'a [Codec]>) -> Option<StoredType> {
+    let t = t.filter(|t| item_bits.is_some() && t.bits() == item_bits && t.problem().is_none())?;
+    chains.into_iter().all(|c| decoding(c).iter().all(known_output)).then_some(t)
+}
+
 /// The value codecs a chain begins with.
 pub fn value_codecs(chain: &[Codec]) -> &[Codec] {
     let k = chain.iter().take_while(|c| VALUE_CODECS.contains(&c.name.as_str())).count();
@@ -860,7 +890,7 @@ impl StoredArray {
     /// description the descriptions' limit has none for (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): no grid,
     /// chains, unit parameters or stored type, and so no rows.
-    fn fall_back(&mut self) {
+    pub fn fall_back(&mut self) {
         self.grid = None;
         self.chains.clear();
         self.unit_parameters.clear();
@@ -1183,6 +1213,13 @@ impl Stored {
             v.extend(c.parameters.values_mut().filter_map(Param::places));
         }
         v
+    }
+
+    /// [`typed`] of an array whose chains are `chains`, positions in the chain table; None where
+    /// one is past it.
+    pub fn typed(&self, t: Option<StoredType>, item_bits: Option<u64>, chains: &[u32]) -> Option<StoredType> {
+        let chains: Vec<&[Codec]> = chains.iter().map(|&c| self.chains.get(c as usize).map(Vec::as_slice)).collect::<Option<_>>()?;
+        typed(t, item_bits, chains)
     }
 
     /// The position of `chain` in the chain table, added at its end where the table has no chain
@@ -1805,6 +1842,12 @@ impl StoredArray {
                 let bits = t.bits().map_or_else(|| "more than 2^64".to_string(), |b| b.to_string());
                 let item = self.item_bits.map_or_else(|| "absent".to_string(), |b| b.to_string());
                 return Err(Error::rejected(format!("its stored type is {bits} bits, its item_bits {item}")));
+            }
+        }
+        if self.stored_type.is_some() {
+            let unknown = self.chains.iter().filter_map(|&c| chains.get(c as usize)).flat_map(|c| decoding(c)).find(|c| !known_output(c));
+            if let Some(c) = unknown {
+                return Err(Error::rejected(format!("it has a stored type, and its chain's codec `{}` decodes to elements of no type the IR knows", c.name)));
             }
         }
         match (&self.grid, self.chains.is_empty()) {
@@ -3921,6 +3964,50 @@ mod tests {
         let t = crate::stored_type::StoredType::Bytes { size: bits / 8 + 1 };
         let want = format!("its stored type is {} bits, its item_bits {bits}", (bits / 8 + 1) * 8);
         assert!(refusal(|s| s.arrays[3].stored_type = Some(t)).contains(&want));
+    }
+
+    #[test]
+    fn refuses_a_stored_type_of_elements_a_codec_makes_of_no_known_type() {
+        let byte = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: None };
+        let unstated = |s: &mut Stored| {
+            s.chains.push(vec![codec("source", &[("format", Param::Value(json!("fits")))])]);
+            (s.arrays[3].chains, s.arrays[3].stored_type) = (vec![3], Some(byte));
+        };
+        assert!(refusal(unstated).contains("its chain's codec `source` decodes to elements of no type the IR knows"));
+    }
+
+    /// An array has the type its source declares where it is of `item_bits` bits, has no
+    /// problem, and every codec of every chain, after its value codecs, decodes to elements the IR
+    /// knows: not `lerc`, nor `source` but of a profile that says what its encodings decode to.
+    #[test]
+    fn typed_keeps_a_type_where_the_rule_gives_one() {
+        use crate::stored_type::{Order, StoredType};
+        let short = StoredType::Int { bits: 16, signed: true, order: Some(Order::Little) };
+        let problem = StoredType::Int { bits: 16, signed: true, order: None };
+        let source = |f: Option<&str>| codec("source", &f.map(|f| ("format", Param::Value(json!(f)))).into_iter().collect::<Vec<_>>());
+        let scale = codec("scale_offset", &[]);
+        let cases: Vec<(Option<StoredType>, Option<u64>, Vec<Vec<Codec>>, bool)> = vec![
+            (Some(short.clone()), Some(16), vec![], true),
+            (Some(short.clone()), Some(16), vec![vec![]], true),
+            (Some(short.clone()), Some(16), vec![vec![codec("zlib", &[])], vec![codec("shuffle", &[]), codec("gzip", &[])]], true),
+            (Some(short.clone()), Some(16), vec![vec![source(Some("hdf5"))]], true),
+            (Some(short.clone()), Some(16), vec![vec![source(Some("zarr2")), codec("zlib", &[])]], true),
+            (Some(short.clone()), Some(16), vec![vec![codec("zlib", &[]), source(Some("zarr3"))]], true),
+            (Some(short.clone()), Some(16), vec![vec![scale.clone(), codec("zlib", &[])]], true),
+            (None, Some(16), vec![], false),
+            (Some(short.clone()), None, vec![], false),
+            (Some(short.clone()), Some(8), vec![], false),
+            (Some(problem), Some(16), vec![], false),
+            (Some(short.clone()), Some(16), vec![vec![source(Some("dicom"))]], false),
+            (Some(short.clone()), Some(16), vec![vec![source(None)]], false),
+            (Some(short.clone()), Some(16), vec![vec![codec("lerc", &[])]], false),
+            (Some(short.clone()), Some(16), vec![vec![scale, source(Some("fits"))]], false),
+            (Some(short.clone()), Some(16), vec![vec![codec("zlib", &[])], vec![source(Some("tiff"))]], false),
+        ];
+        for (t, bits, chains, kept) in cases {
+            let want = if kept { t.clone() } else { None };
+            assert_eq!(typed(t, bits, chains.iter().map(Vec::as_slice)), want, "{bits:?} {chains:?}");
+        }
     }
 
     /// A stored type counts toward a full description's entries, each type it is made of, and a

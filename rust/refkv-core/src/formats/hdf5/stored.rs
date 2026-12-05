@@ -248,11 +248,11 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
         let size = (size > 0 && size <= u64::MAX / 8).then_some(size);
         // the elements' stored type: of the datatype the reader read (a committed one's, as
         // `datatype_place` gives), or, of a dataset it did not read, of its own message
-        let stored_type = match ds {
+        // (its filters decode to the datatype's layout: spec/stored-array.md §7's HDF5 paragraph)
+        let declared = match ds {
             Some(_) => h5.datatype(&h).ok().and_then(|(d, _)| super::types::parse(&d).ok()),
             None => one(&h, super::DATATYPE).filter(|(_, m)| m.flags & 2 == 0).and_then(|(_, m)| super::types::parse(&m.data).ok()),
         }
-        .filter(|d| size == Some(d.size))
         .and_then(|d| super::types::stored_type(&d));
         let (fill, undecoded) = fill_of(em.rec, base, &h, size);
         let mut a = StoredArray {
@@ -266,9 +266,10 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
             grid: None,
             chains: Vec::new(),
             unit_parameters: Vec::new(),
-            stored_type,
+            stored_type: None,
         };
         let Some(ds) = ds.filter(|_| size.is_some()) else {
+            a.stored_type = crate::array::typed(declared, a.item_bits, []);
             stored.arrays.push(a);
             continue;
         };
@@ -357,6 +358,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
                 stored.map.push(r)?;
             }
         }
+        a.stored_type = stored.typed(declared, a.item_bits, &a.chains);
         stored.arrays.push(a);
     }
     for &(file, ids, shift) in grafts {
