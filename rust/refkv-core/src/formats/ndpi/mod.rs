@@ -194,18 +194,19 @@ pub use crate::formats::tiff::stored::JPEGXR;
 pub const STREAM_READ: u64 = 1024;
 pub const MAX_STREAM_READ: u64 = 1 << 16;
 
-/// The data type and samples of a JPEG XR pixel format the NDPI profile reads, by its GUID
+/// The bits of each sample, all unsigned integers, and the samples of a JPEG XR pixel format the
+/// NDPI profile reads, by its GUID
 /// (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>):
 /// Gray8, Gray16, 24bppBGR, 24bppRGB and 48bppRGB.
-pub fn pixel_format(guid: &[u8; 16]) -> Option<(&'static str, u64)> {
+pub fn pixel_format(guid: &[u8; 16]) -> Option<(u64, u64)> {
     if guid[..15] != crate::infra::jpeg::WIC {
         return None;
     }
     Some(match guid[15] {
-        0x08 => ("uint8", 1),
-        0x0B => ("uint16", 1),
-        0x0C | 0x0D => ("uint8", 3),
-        0x15 => ("uint16", 3),
+        0x08 => (8, 1),
+        0x0B => (16, 1),
+        0x0C | 0x0D => (8, 3),
+        0x15 => (16, 3),
         _ => return None,
     })
 }
@@ -439,8 +440,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_jpegxr_stream_header_gives_the_pixels() {
-        for (last, want) in [(0x08, Some(("uint8", 1))), (0x0B, Some(("uint16", 1))), (0x0C, Some(("uint8", 3))),
-                             (0x0D, Some(("uint8", 3))), (0x15, Some(("uint16", 3))), (0x11, None)] {
+        for (last, want) in [(0x08, Some((8, 1))), (0x0B, Some((16, 1))), (0x0C, Some((8, 3))),
+                             (0x0D, Some((8, 3))), (0x15, Some((16, 3))), (0x11, None)] {
             let b = jxr(last, 896, 448);
             let (guid, w, h) = stream(&b, 1 << 20).unwrap().unwrap();
             assert_eq!((w, h, pixel_format(&guid)), (896, 448, want));
