@@ -9,7 +9,7 @@
 //! present chunk referencing its whole object, and every other object of a length referenced
 //! whole under `refkv_source/objects/`; after it, the run references every object no entry
 //! references whole, and records the empty objects' keys and the ignored keys the host recorded
-//! on `refkv_source`'s source metadata ([`crate::run::source::write`]).
+//! on `refkv_source`'s source metadata ([`crate::project::source::write`]).
 //! The IR's objects are the listing; the projection reads no object.
 
 /// What a refinement adds to refkv's convention (`layer.rs`, beside the parser's modules).

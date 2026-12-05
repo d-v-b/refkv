@@ -31,7 +31,7 @@ SCHEMA = json.loads(paths.of("nrrd").description.read_text())
 DECISIONS = {"data_type", "axes", "own", "orientation", "declared_by", "copy_threshold", "copied", "array"}
 # the encodings' names, as the profile reads them (formats/nrrd/spec.md §3
 # <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#3-data-types-and-encodings>)
-ENCODINGS = {"raw": "raw", "gzip": "gzip", "gz": "gzip"}
+ENCODINGS = {"raw": "raw", "gzip": "gzip", "gz": "gzip", "bzip2": "bzip2", "bz2": "bzip2"}
 pytestmark = pytest.mark.filterwarnings("ignore:Duplicate header field")
 
 

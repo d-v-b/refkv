@@ -12,7 +12,7 @@
 use crate::error::Error;
 
 use super::hdf5_nodes::{name_axes, node_name, nodes, Nodes};
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use super::{arr, contiguous, key, Copied, CopiedChunk};
 use crate::formats::hdf5::description::{Description, File, Store};
 use crate::parsed::AnyDescription;
@@ -571,7 +571,7 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
     Ok(out)
 }
 
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
+/// The projection of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_project(ir: &Ir, description: &Store, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
     project_store(ir, description, url)
 }

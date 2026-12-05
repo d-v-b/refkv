@@ -9,6 +9,7 @@ wheels/
 
 # Virtual environments
 .venv
+.venv-parity
 design/experiments/_bench/
 __pycache__/
 

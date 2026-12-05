@@ -408,8 +408,9 @@ nor is an IFD image the layout cannot present
 ### 4.1 The pyramid
 
 A stack with a tile file is an image whose **levels** are the tile file's:
-`L` levels, `L` being 1 past the greatest level coordinate among the tiles
-when `use_pyramid` is set, else 1. Level 0 is `W × H` ([§2.2](#22-stacks)).
+`L` levels (at most 64, [§9.3](#93-tiles-and-levels)), `L` being 1 past the
+greatest level coordinate among the tiles when `use_pyramid` is set, else 1.
+Level 0 is `W × H` ([§2.2](#22-stacks)).
 Level `l > 0` is `w_l × h_l` from the level before, as Bio-Formats computes
 it: with `mx = tw × (1 + max column coordinate at level l)` and `my` likewise
 for the rows, `w_l = floor(w_{l−1} / 2)`, plus 1 when `w_{l−1}` is odd and
@@ -452,7 +453,7 @@ bytes ([§9.4](#94-chunks), a [`VsiTileChunk`](#type-vsitilechunk)).
 | case | channels | `label` and `color` |
 |---|---|---|
 | `S > 1` | one per sample | labels `R`, `G`, `B`, `A` with the colors `FF0000`, `00FF00`, `0000FF`, `FFFFFF`, or `B`, `G`, `R`, `A` with `0000FF`, `00FF00`, `FF0000`, `FFFFFF` for an uncompressed file whose `component_order` is 1 (its samples are stored blue first; the array keeps the stored order, and the labels say which is which) |
-| else | one per channel `c` of the `c` dimension | the label is the channel's name ([§2.2](#22-stacks)), or `C<c>` when the stack has no channel `c` or it has no name; the color the channel's, or `FFFFFF` |
+| else | one per channel `c` of the `c` dimension (at most 1024, [§9.3](#93-tiles-and-levels)) | the label is the channel's name ([§2.2](#22-stacks)), or `C<c>` when the stack has no channel `c` or it has no name; the color the channel's, or `FFFFFF` |
 
 Each channel has `"active": true` and, for a data type of at most 32 bits, a
 `window`: `min` 0 and `max` the type's largest value (for a signed type, its
@@ -862,7 +863,9 @@ or in the files' bytes.
   `z` scale is the z step alone, `t` has none); the channel wavelengths are
   recorded, not expressed.
 - **Dimensions the axes cannot hold.** A `lambda`, `phase` or unknown
-  dimension is accepted only when its size is 1 ([§9.3](#93-tiles-and-levels)).
+  dimension is accepted only when its size is 1, and samples per pixel only
+  without several channels; refkv's convention rejects the rest, which the
+  parser reads ([§9.3](#93-tiles-and-levels)).
 - **The IFD images it cannot present** ([§4.4](#44-ifd-images-that-are-not-presented)): recorded with
   their reasons, their bytes in the `.vsi` file's.
 - **The thumbnails.** Each stack's coarse frame IFD (a small JPEG of the
@@ -996,18 +999,29 @@ says: the column, the row, the stack's dimensions by coordinate, and the
 level last when `use_pyramid` is set. Each dimension of the stack
 ([the convention §2.2](#22-stacks)) is checked: its size (the ETS header's
 for its coordinate; 1 for a coordinate the records lack or the level's) is
-at least 1, and its meaning is `z`, `t` or `c`, or its size is 1 (a
-`lambda`, `phase` or unknown dimension of several values is rejected: the
-layout cannot place it). A stack with several samples per pixel and a `c`
-dimension of several channels is rejected.
+at least 1, and a `c` dimension of more than 1024 channels is rejected.
+refkv's convention, for an output of refkv's, rejects a dimension whose
+meaning is not `z`, `t` or `c` and whose size is more than 1 (a `lambda`,
+`phase` or unknown dimension of several values: the layout cannot place it),
+and a stack with several samples per pixel and a `c` dimension of several
+channels; the parser reads such a slide, whose IR and description it gives.
 
 Each tile is checked: its `size` is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,
-the row or the level, less than its dimension's size; no earlier tile has
-the same coordinates; and an uncompressed tile has exactly
+the row or the level, less than its dimension's size; its level is less than
+64; no earlier tile has the same coordinates; and an uncompressed tile has exactly
 `tw × th × channels × bytes` bytes. A compressed tile's codestream is not
 read: the output does not depend on pixel data
 ([§1.2](../../spec/zarrify.md#12-input)).
+
+**Limits.** One 32-bit field, of a tile record or of the ETS header, declares
+any number of levels or channels, which the file need hold nothing more of, and
+each is an array or an entry of the documents. Exceeding one of these rejects the input:
+
+| limit | value | bounds |
+|---|---|---|
+| levels of an image | 64 | its arrays, and its `multiscales` (a side of 2^31 pixels halves to 1 in 31 steps) |
+| channels of a `c` dimension | 1024 | the image's `omero` |
 
 The levels and their sizes are those of [the convention §4.1](#41-the-pyramid);
 a tile outside its level is no chunk, and counted. A tile the directory

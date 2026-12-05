@@ -10,7 +10,7 @@
 /// refkv's plan of a source (`plan.rs`, beside the parser's modules).
 pub mod plan;
 use super::store::object_key;
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use super::key;
 use crate::formats::lif::description::{Description, File, SetDescription};
 use crate::project::lif::plan::{ImagePlan, Plan, SetPlan};

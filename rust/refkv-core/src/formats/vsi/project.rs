@@ -6,8 +6,8 @@
 //! chunks the tile file's tiles, and the macro image from the `.vsi` file's own IFD; the root
 //! carries the metadata tree as JSON and the IFD images it does not present. It reads the parser's
 //! description of the slide (§9.6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>),
-//! the IR's elements it names, and refkv's plan made from the description (`vsi::plan`); it checks
-//! only the archive's own limits.
+//! the IR's elements it names, and refkv's plan made from the description (`vsi::plan`), which
+//! refuses a slide the image cannot place (`admit`); it checks only the archive's own limits.
 
 /// refkv's plan of a source (`plan.rs`, beside the parser's modules).
 pub mod plan;
@@ -16,7 +16,7 @@ use crate::error::Error;
 use super::{along, image_axes, key, translation};
 use crate::formats::vsi::description::Description;
 use crate::project::vsi::plan::{Channel, Image, Plan, Source};
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declared_group, image_ome, transpose_codec, Out, Part, BGRA, RGBA};
 use crate::project::refs::Refs;
@@ -302,6 +302,9 @@ impl crate::layouts::Convention for StoreConvention {
     type Plan = crate::project::vsi::plan::Plan;
     fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::vsi::plan::Plan> {
         crate::project::vsi::plan::plan(description)
+    }
+    fn admit(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::project::vsi::plan::admit(description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

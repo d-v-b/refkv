@@ -9,7 +9,7 @@ volumes.
 NRRD (`.nrrd`, or a detached header `.nhdr` beside its data file) is Teem's format, and the
 working format of 3D Slicer, ITK-SNAP and diffusion MRI tools; the IMPC's embryo scans are
 shared as NRRD. A NRRD file is a short text header followed by one block of data, raw or
-compressed with gzip, so refkv reads the header and writes an archive whose chunks are ranges of
+compressed with gzip or bzip2, so refkv reads the header and writes an archive whose chunks are ranges of
 that block.
 
 ## What you get
@@ -22,12 +22,13 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
 - **Data types:** every NRRD scalar type (`int8` to `uint64`, `float`, `double`), by any of its
   names.
 - **Chunks:** raw data as the file stores it, cut into equal runs of at most 128 KiB, as for
-  NIfTI. Gzip data is **one chunk** of the whole array: a gzip stream has no index to cut it by,
-  so the chunk references the whole stream and the `gzip` codec decompresses it. Nothing is
+  NIfTI. Gzip and bzip2 data is **one chunk** of the whole array: neither stream has an index to
+  cut it by, so the chunk references the whole stream and the `gzip` or `numcodecs.bz2` codec
+  decompresses it. Nothing is
   copied, but reading any value decompresses the whole volume, and a stream of more than 2 GiB is
   past a reader's default bytes per `get` ([refkv §6.7](../../../spec/refkv.md#67-reader-policy) rule 5): raise `max_get_bytes` to read it.
 - **Codecs:** `transpose` when the axes are stored in another order (a color axis fastest),
-  `bytes` in the header's byte order, and `gzip` for gzip data.
+  `bytes` in the header's byte order, and `gzip` for gzip data or `numcodecs.bz2` for bzip2 data.
 - **Scale and translation:** from `space directions` and `space origin` when the directions are
   axis-aligned with a positive step; otherwise the directions' lengths (a flipped or oblique
   volume is not rotated, and has no translation), or `spacings`. Units from `space units` or
@@ -91,16 +92,15 @@ Supported:
 
 - Attached headers (`.nrrd`) and detached headers with one data file (`.nhdr`), magics
   `NRRD0001` to `NRRD0005`.
-- The raw and gzip encodings, either byte order, `line skip`, and `byte skip` (including −1 for
-  raw data at the end of its file; with gzip data, of the decompressed bytes, by a `refkv.skip`
-  codec).
+- The raw, gzip and bzip2 encodings, either byte order, `line skip`, and `byte skip` (including −1
+  for raw data at the end of its file; with compressed data, of the decompressed bytes, by a
+  `refkv.skip` codec).
 
 Rejected, each with a message that says why:
 
 - The ascii (`text`, `txt`) and hex encodings: their values are text, which no chunk can
   reference as binary.
-- The bzip2 encoding: no Zarr codec that both of refkv's readers decode.
-- `byte skip: -1` with gzip data (it counts back from an end only decompressing can find).
+- `byte skip: -1` with gzip or bzip2 data (it counts back from an end only decompressing can find).
 - Detached headers with several data files (`LIST`, or a `%d` pattern), a data file outside the
   header's directory, or one that is missing.
 - The `block` type, and axes OME-NGFF cannot place: one spatial axis or more than three, or two

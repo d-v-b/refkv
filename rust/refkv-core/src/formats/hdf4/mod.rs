@@ -221,6 +221,12 @@ pub fn numeric(code: u8) -> Option<(&'static str, u64, bool)> {
     })
 }
 
+/// Whether the numeric type codes `a` and `b` (hntdefs.h) are one number type: the same code, or
+/// `uchar8` (3) and `uint8` (21), both unsigned 8-bit integers.
+fn same_number_type(a: u8, b: u8) -> bool {
+    a == b || matches!((a, b), (3, 21) | (21, 3))
+}
+
 /// A Zarr fill value or attribute value of one number of `code` in `b`.
 pub fn number_json(code: u8, b: &[u8], big: bool) -> J {
     match code {
@@ -782,8 +788,8 @@ impl Hdf4 {
         let ntb = p.header(nt)?;
         desc.declarations.push(nt);
         let [_, code, _, class, ..] = ntb[..] else { return Ok(desc) };
-        // a dataset of text: its bytes, as `uint8`
-        let Some((_, item, _)) = (if code == 4 { Some(("uint8", 1, false)) } else { numeric(code) }) else { return Ok(desc) };
+        // a dataset of text: its bytes, one each
+        let Some(item) = (if code == 4 { Some(1) } else { numeric(code).map(|n| n.1) }) else { return Ok(desc) };
         desc.item = Some(item);
         let big = match class {
             _ if item == 1 => true,
@@ -877,8 +883,7 @@ impl Hdf4 {
     fn described_fill(p: &mut Pass, var: &Var, vhs: &BTreeMap<u16, Vh>, code: u8, item: u64, big: bool, desc: &mut Desc) -> R<()> {
         let Some((&r, vh)) = var.attrs.iter().find_map(|r| vhs.get(r).filter(|h| h.name == b"_FillValue").map(|h| (r, h))) else { return Ok(()) };
         let Some((c, b, raw)) = describe::attribute_raw(p, r, vh)? else { return Ok(()) };
-        let kind = |c: u8| numeric(c).map(|n| (n.0, n.1));
-        let read = if code == 4 { c == 4 } else { c == code || kind(c).is_some() && kind(c) == kind(code) };
+        let read = if code == 4 { c == 4 } else { same_number_type(c, code) };
         if !read || (raw.len() as u64) < item {
             return Ok(());
         }

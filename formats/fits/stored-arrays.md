@@ -19,15 +19,16 @@ decoded file's.
   column, which gives each tile's scale, zero or blank value, has a second, the table's rows (the
   `table` element), each tile's values in its row, at the places the header's `TFORMn` give the
   columns. A parameter given as a place of a card is the card's 80 bytes, a range of the header's
-  element, and is the card's value (FITS Standard 4.0 section 4.2), an integer or a string.
+  element, and is the card's value (FITS Standard 4.0 section 4.2), an integer or a string; but
+  a parameter of `scale_offset`, whose place is the value's own bytes (below).
 - **An image.** `shape` is `NAXISn` to `NAXIS1`, the slowest first, and for two or more axes
   `axes` is their reverse, since the header lists `NAXIS1` first. `item_bits` is |`BITPIX`|. It
-  is one unit in an empty chain: each axis `Each` of its length, or an empty `List` for an axis
+  is one unit in one chain, empty or the value codec `scale_offset` alone (below): each axis `Each` of its length, or an empty `List` for an axis
   of length 0, under `short`. Its row is the HDU's `data` element, or, where the HDU's data is
   longer than the image (an `IMAGE` extension whose `PCOUNT` is not 0, or whose `GCOUNT` is not
   1), the range of that element that holds the image, its first bytes, as astropy reads it; an
-  image of no elements has no row. The elements are as stored, big-endian: `BSCALE` and `BZERO`
-  are the profile's.
+  image of no elements has no row. The elements are as stored, big-endian; `BSCALE` and `BZERO`
+  are the chain's value codec (below).
 - **A table's rows** are an array of shape [`NAXIS2`], a row an element: `item_bits` is 8 ×
   `NAXIS1`. It is one unit, the `rows` element, in an empty chain, gridded as an image, with no
   row where the rows have no bytes. What a row's bytes are (its columns' fields, an ASCII
@@ -60,7 +61,8 @@ decoded file's.
     ([fits.md §3.3](spec.md#33-tile-compressed-images)), each absent where the
     header has no such card; `gzip` for `GZIP_1`; `shuffle`, then `gzip`, for `GZIP_2`, the
     shuffle's `element_size` a value, the bytes of an element (4 under quantization), for which
-    the header has no card; and no codec for `NOCOMPRESS`.
+    the header has no card; and no codec for `NOCOMPRESS`. Each chain begins with the image's
+    value codec, where it has one (`scale_offset`, below).
   - **Quantization.** A float image (`ZBITPIX` below 0) whose table has the columns `ZSCALE` and
     `ZZERO` is quantized (FITS Standard 4.0 section 10.2): its elements are the integers its
     tiles store, each 4 bytes, big-endian, two's complement, which the codecs above code, and its
@@ -82,8 +84,9 @@ decoded file's.
     floor(500 × N).
   - **The second chain.** A tile in `GZIP_COMPRESSED_DATA` is a gzip stream of its elements as
     an image stores them, never quantized. Where the table has that column, the image is not
-    quantized and the first chain is not `gzip` alone, the description has a second chain,
-    `gzip`, which those tiles' rows name; where the first chain is `gzip` alone, they are in it.
+    quantized and the first chain is not `gzip` alone (after its value codec), the description
+    has a second chain, `gzip` (after the same value codec), which those tiles' rows name; where
+    the first chain is that, they are in it.
     A quantized image has no second chain: such a tile holds its floats, not the integers of its
     other tiles (below).
   - **`source`.** A `RICE_1` image whose `BYTEPIX` (4 where absent) is not the bytes of an
@@ -112,6 +115,27 @@ decoded file's.
   - **Its table's rows and heap** are described as a binary table's: the rows one unit, the
     `table` element; the heap one unit, the range of the HDU's element (`hdus/<i>`) that holds
     it, since its bytes are in the elements of its tiles' chunks.
+- **`scale_offset`** ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)). An
+  image, and a tile-compressed image that is not quantized and whose first chain is not `source`,
+  whose `BSCALE` or `BZERO` makes its values other than those it stores (FITS Standard 4.0
+  section 4.4.2.5: `BZERO` + `BSCALE` × the stored value), has the value codec `scale_offset`
+  first in each of its chains: its `slope` the place of `BSCALE`'s value and its `intercept` of
+  `BZERO`'s, each absent where the header has no such card. The place is the value's own bytes in
+  the card, from its first character to the space or `/` after its last. Its `output` is the
+  integers of the other signedness where the cards' numbers are, exactly, the standard's
+  convention for them (section 5.2.5), however the cards write them (`1`, `1.0`, `3.2768E4`), as
+  astropy reads them but for a card binary64 does not hold, whose number astropy rounds to it
+  first and refkv reads exactly (`BSCALE = 1.0000000000000000001`): with `BSCALE` absent or 1, a
+  `BZERO` of 2^(n−1) on an image of 16, 32 or 64 bits, an unsigned `int` of those bits,
+  big-endian; or of −128 on one of 8 bits, a signed 8-bit `int`. It is a big-endian `binary64`
+  `float` otherwise. Where the numbers are exactly 1 and 0, or a card is no number or not a
+  decimal the entry reads (a complex value, a string, a `HIERARCH` card, a number past
+  `binary64`'s range), the chain has none, and the values are the profile's to scale. A `BLANK`
+  card is the profile's: the value codec maps a blank pixel as any other. astropy computes the
+  floats of an image of 8 or 16 bits, or of `binary32`, in `binary32`, `BSCALE`, `BZERO` and each
+  step rounded to it, so that its values may differ from the codec's beyond their last bit (most
+  where the sum cancels), and be infinite or NaN where a number or product passes `binary32`'s
+  range and the codec's is finite.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
   given where `item_bits` is and a reader can decode the elements, every number big-endian, as
   FITS stores them (FITS Standard 4.0, sections 5.2 and 5.3):
@@ -151,8 +175,11 @@ decoded file's.
     column's `TFORMn` their type, which no stored type holds;
   - a tile-compressed image's, its pixels' type by `ZBITPIX`, as an image's, or a quantized
     image's integers, a signed 32-bit `int`: what `fits_rice`, `gzip` (after `shuffle` under
-    `GZIP_2`) and no codec make, each big-endian. An image whose first chain is `source` has none,
-    since that codec's entry gives no byte order, and nor has one with no grid.
+    `GZIP_2`) and no codec make, each big-endian, with a grid or not. An image whose first chain
+    is `source` has none, since that codec's entry gives no byte order, and nor has one whose
+    pixels' type readers do not agree on: a quantized image with a tile in `GZIP_COMPRESSED_DATA`,
+    which holds floats, and a float image with a `ZSCALE`, `ZZERO`, `ZBLANK` or `BLANK` card,
+    whose pixels some readers dequantize from integers.
 - **The grid** is dense, but a tile-compressed image's, which is sparse, a table row whose
   descriptors are both empty leaving its tile out: FITS has no fill value. `BLANK`, the stored
   value of a pixel with none, is a declaration.

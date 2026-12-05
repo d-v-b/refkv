@@ -8,7 +8,7 @@
 use crate::error::Error;
 
 use crate::rules::Rules;
-use crate::stored_type::{Encoding, End, FloatFormat, Logical, Member, Order, StoredType};
+use crate::stored_type::{Encoding, End, Logical, Member, Order, StoredType};
 use serde_json::{json, Value as J};
 
 /// A Python literal of the header's subset.
@@ -290,17 +290,11 @@ fn order(c: char) -> crate::error::Res<Option<Order>> {
 /// A number's type from a type string's kind and size, as the table `types` admits it: `b1`, a
 /// boolean; `i`, `u`, integers; `f`, binary floats; `c`, complex numbers of two of them.
 fn number(kind: &str, size: u64, order: Option<Order>) -> Option<StoredType> {
-    let float = |bytes: u64| match bytes {
-        2 => Some(FloatFormat::Binary16),
-        4 => Some(FloatFormat::Binary32),
-        8 => Some(FloatFormat::Binary64),
-        _ => None,
-    };
     Some(match (kind, size) {
-        ("b", 1) => logical(Logical::Bool, StoredType::Int { bits: 8, signed: false, order: None }),
-        ("i" | "u", 1 | 2 | 4 | 8) => StoredType::Int { bits: size * 8, signed: kind == "i", order: if size > 1 { order } else { None } },
-        ("f", _) => StoredType::Float { format: float(size)?, order: order? },
-        ("c", _) => logical(Logical::Complex, StoredType::Array { shape: vec![2], of: Box::new(StoredType::Float { format: float(size / 2)?, order: order? }) }),
+        ("b", 1) => logical(Logical::Bool, StoredType::int(8, false, None)?),
+        ("i" | "u", 1 | 2 | 4 | 8) => StoredType::int(size * 8, kind == "i", order)?,
+        ("f", _) => StoredType::float(size * 8, order?)?,
+        ("c", _) => logical(Logical::Complex, StoredType::Array { shape: vec![2], of: Box::new(StoredType::float(size * 4, order?)?) }),
         _ => return None,
     })
 }

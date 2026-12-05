@@ -260,15 +260,27 @@ impl Build<'_> {
         units.checked_mul(1 + rank as u64).and_then(|w| w.checked_add(items)).is_some_and(|w| w <= self.room)
     }
 
-    /// Gives the array its grid, its one chain and its elements' stored type: a description
-    /// with no grid has none (spec/stored-array.md §6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>).
-    fn cut(&mut self, array: u32, grid: Grid, chain: Chain, of: Option<StoredType>) {
+    /// Gives the array its grid and its one chain.
+    fn cut(&mut self, array: u32, grid: Grid, chain: Chain) {
         let chain = self.stored.chain(chain);
         let a = &mut self.stored.arrays[array as usize];
         a.grid = Some(grid);
         a.chains = vec![chain];
-        a.stored_type = of;
+    }
+
+    /// Gives the array the stored type `of` of its samples, as `chain` (its own, or the one that
+    /// would decode it; none: stored as they are) leaves them, by the rule every format's arrays
+    /// follow ([`crate::array::typed`]): whether or not it has a grid.
+    fn typed(&mut self, array: u32, of: Option<StoredType>, chain: Option<&[Codec]>) {
+        let a = &mut self.stored.arrays[array as usize];
+        a.stored_type = crate::array::typed(of, a.item_bits, chain);
+    }
+
+    /// The array's description falls back, its rows never made: the chunk map has no room for
+    /// them (spec/stored-array.md §6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>).
+    fn fall_back(&mut self, array: u32) {
+        self.stored.arrays[array as usize].fall_back();
     }
 }
 
@@ -306,20 +318,23 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
     };
     let rank = frames.shape().len();
     let array = b.array(pixel, None, b.declarations(dataset, None), Some(frames.shape()), Some(img.bits_allocated));
-    let Some(chain) = chain_of(img) else { return Ok(()) };
     // native samples in the transfer syntax's byte order; a codec's, little-endian (its entry in
-    // spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>);
-    // none of `source`, which names no decoding
+    // spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>),
+    // where its frames are no array of the image's shape too (JPEG 2000 of YBR_FULL_422)
     let order = if native { order(img.enc.little) } else { Order::Little };
-    let of = sample_type(img.bits_allocated, img.signed, order).filter(|_| !chain.iter().any(|c| c.name == "source"));
+    let chain = chain_of(img);
+    let jpeg2k = [Codec::named("jpeg2k")];
+    b.typed(array, sample_type(img.bits_allocated, img.signed, order), Some(chain.as_deref().unwrap_or(&jpeg2k)));
+    let Some(chain) = chain else { return Ok(()) };
     // native frames: the units the parser cut them into; else a frame a unit, its fragments' data
     let ranges = if native { Vec::new() } else { frame_ranges(img, lay) };
     let units = if native { lay.stored } else { ranges.len() as u64 };
     let items = ranges.iter().filter(|r| r.len() > 1).map(|r| r.len() as u64).sum();
     if !b.fits(units, rank, items) {
+        b.fall_back(array);
         return Ok(());
     }
-    b.cut(array, frames.grid(if lay.stored == 1 { img.n } else { 1 }), chain, of);
+    b.cut(array, frames.grid(if lay.stored == 1 { img.n } else { 1 }), chain);
     let held = Held::new(ir, pixel, if native { "frames/" } else { "fragments/" });
     let fragments = lay.items.get(1..).unwrap_or(&[]);
     for u in 0..units {
@@ -357,17 +372,18 @@ fn palette(b: &mut Build, img: &Image, dataset: u32) -> Res<Option<Vec<u32>>> {
         let descriptor = ir.child(dataset, &tag_key(el.tag - 0x100));
         let places = b.syntax.into_iter().chain(descriptor).map(Place::whole).collect();
         let array = b.array(*e, None, places, Some(vec![p.entries]), Some(8 * p.cell));
-        // entries of one byte in 16-bit words, which Explicit VR Big Endian swaps
+        // an entry is unsigned (PS3.3 C.7.6.3.1.6), in the transfer syntax's byte order, stored as it is
+        b.typed(array, sample_type(8 * p.cell, false, order(img.enc.little)), None);
+        // entries of one byte in 16-bit words, which Explicit VR Big Endian swaps: no grid
         let swapped = p.cell == 1 && !img.enc.little && el.vr_is("OW");
         if swapped {
             continue;
         }
         if !b.fits(1, 1, 0) {
+            b.fall_back(array);
             continue;
         }
-        // an entry is unsigned (PS3.3 C.7.6.3.1.6), in the transfer syntax's byte order
-        let of = sample_type(8 * p.cell, false, order(img.enc.little));
-        b.cut(array, Grid::dense(vec![AxisUnits::Each(p.entries)], Edge::Short), Vec::new(), of);
+        b.cut(array, Grid::dense(vec![AxisUnits::Each(p.entries)], Edge::Short), Vec::new());
         b.stored.map.push(row(array, vec![0], named(ir, &b.roots, Some((*e, None)), (el.value, p.entries * p.cell))))?;
     }
     Ok(Some(tables.into_iter().map(|t| t.1).collect()))
@@ -446,26 +462,38 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
             _ => None,
         };
         let array = b.array(key, Some(index), b.declarations(ds, member), frames.as_ref().map(Frames::shape), bits);
-        // native frames, as the profile reads the top-level ones: of 1 bit (one sample), 8, 16 or
-        // 32; of one sample, or of three that are RGB or YBR_FULL; in the transfer syntax's byte
-        // order, where a sample of one byte or less is not in 16-bit words that order swaps
-        let (Some(frames), Some(bits), Some(h)) = (frames, bits, header(ir, e)) else { continue };
-        let photometric = attribute(ir, ds, 0x0028_0004, "CS").map(|(v, _)| first_string(v));
-        let colors = frames.samples == 1 || (frames.samples == 3 && matches!(photometric, Some(b"RGB" | b"YBR_FULL")));
-        let sized = matches!(bits, 8 | 16 | 32) || (bits == 1 && frames.samples == 1);
-        let ordered = h.little == img.enc.little && (h.little || bits >= 16);
-        let Some((together, bytes, units)) = cut(&frames, bits, ir.len[e as usize] - h.length).filter(|_| colors && sized && ordered) else { continue };
-        // its samples, signed where its own Pixel Representation is 1, in its byte order
+        // its samples, signed where its own Pixel Representation is 1 (of none, the IR does not
+        // know), whether or not it has a grid: native ones in their own byte order, stored as they
+        // are; encapsulated ones as the transfer syntax's codec leaves them, as the top-level
+        // Pixel Data's
         let signed = match unsigned(ir, ds, 0x0028_0103) {
             Some(0) => Some(false),
             Some(1) => Some(true),
             _ => None,
         };
+        let h = header(ir, e);
+        let (order, chain) = match &h {
+            Some(h) => (order(h.little), bits.map(native_chain)),
+            // as the top-level Pixel Data's: native in the transfer syntax's byte order
+            None => (if img.codec == "native" { order(img.enc.little) } else { Order::Little }, chain_of(img)),
+        };
+        let jpeg2k = [Codec::named("jpeg2k")];
+        let of = bits.zip(signed).and_then(|(bits, s)| sample_type(bits, s, order));
+        b.typed(array, of, Some(chain.as_deref().unwrap_or(&jpeg2k)));
+        // native frames, as the profile reads the top-level ones: of 1 bit (one sample), 8, 16 or
+        // 32; of one sample, or of three that are RGB or YBR_FULL; in the transfer syntax's byte
+        // order, where a sample of one byte or less is not in 16-bit words that order swaps
+        let (Some(frames), Some(bits), Some(h)) = (frames, bits, h) else { continue };
+        let photometric = attribute(ir, ds, 0x0028_0004, "CS").map(|(v, _)| first_string(v));
+        let colors = frames.samples == 1 || (frames.samples == 3 && matches!(photometric, Some(b"RGB" | b"YBR_FULL")));
+        let sized = matches!(bits, 8 | 16 | 32) || (bits == 1 && frames.samples == 1);
+        let ordered = h.little == img.enc.little && (h.little || bits >= 16);
+        let Some((together, bytes, units)) = cut(&frames, bits, ir.len[e as usize] - h.length).filter(|_| colors && sized && ordered) else { continue };
         if !b.fits(units, frames.shape().len(), 0) {
+            b.fall_back(array);
             continue;
         }
-        let of = signed.and_then(|s| sample_type(bits, s, order(h.little)));
-        b.cut(array, frames.grid(together), native_chain(bits), of);
+        b.cut(array, frames.grid(together), native_chain(bits));
         for u in 0..units {
             let range = Some((h.length + u * bytes, bytes));
             b.stored.map.push(Row { array, coords: frames.coords(u), element: Some(e), member, range, ..Row::default() })?;

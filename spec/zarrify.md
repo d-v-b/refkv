@@ -399,7 +399,10 @@ reads its band files in ranges (their boxes, main headers and tile-part
 headers), with HTTP range requests, and a response that is not of the
 requested length is a failure ([safe.md §8.2](../formats/safe/spec.md#82-objects-and-reading)).
 The safetensors profile's store form is another: it reads each shard's header in ranges, in
-the same way ([safetensors.md §9.3](../formats/safetensors/spec.md#93-reading-and-checks)).
+the same way ([safetensors.md §9.3](../formats/safetensors/spec.md#93-reading-and-checks)). So is
+the Zarr v3 profile, asked for its stored arrays in full (never by `zarrify` alone): it reads the
+index of each shard of a sharded array in a range, for the array's stored description, on which
+the output does not depend ([zarr3.md §7.2](../formats/zarr3/spec.md#72-reading)).
 
 **Object URLs.** The **base** of the store is `U`, but for a Hub store
 ([§1.5](#15-listing-a-store)), whose base is the URL it gives its files at the
@@ -1087,9 +1090,10 @@ revisions of VIRTUALIZE.md, this document's earlier name, which records its chan
 generated from the registry) adds a file, which `tools/changelog.py` checks. A
 **profile revision** is a profile's document as of a change's date: two zarrifiers conform to
 the same profile revision ([§1.1](#11-output-and-equivalence)) when they follow the document
-as of the same date. This document's own changes, and those of
-[spec/conventions.md](conventions.md), are recorded in the same form, in
-`spec/changes/zarrify/` and `spec/changes/conventions/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
+as of the same date. This document's own changes, and those of each other document directly in
+`spec/` that keeps a changelog, are recorded in the same form, each document's in
+`spec/changes/<name>/` (the reference value type's revisions are in
+[REVISIONS.md](REVISIONS.md)). [§1](#1-introduction) and [§2](#2-the-zarr-layout)
 apply to every profile, and to a store input's in particular the store input rules of
 [§1.4](#14-store-inputs)–[§1.6](#16-json-documents). The output has the convention's layout
 for the input ([§2](#2-the-zarr-layout)); the profile says how the input is read, which inputs

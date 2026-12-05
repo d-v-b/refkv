@@ -16,9 +16,8 @@ use crate::error::{Error, Res};
 use crate::ir::Ir;
 use crate::out::{Chunking, Out, CONVENTION_KEY};
 use crate::parsed::{AnyDescription, Count};
+use crate::formats::{Format, StoreFormat};
 use crate::project::Copied;
-use crate::run::store::StoreFormat;
-use crate::run::Format;
 use serde_json::{json, Map, Value as J};
 
 /// refkv's convention of one format: its part of the layout [`Refkv`], which the format's projection
@@ -201,6 +200,10 @@ impl Layout for Refkv {
     }
 }
 
+// `Format::convention` and `StoreFormat::convention`: each format's projection's convention, with the
+// checks that it reads its parser's description (build.rs)
+include!(concat!(env!("OUT_DIR"), "/conventions.rs"));
+
 // `BESIDE`: each layout of the registry (formats/<name>/profile.json, kind `layout`; build.rs)
 include!(concat!(env!("OUT_DIR"), "/layouts.rs"));
 
@@ -213,7 +216,9 @@ fn beside<'a>(origin: Origin, selected: Option<&'a [String]>) -> impl Iterator<I
 /// The source's ranges a run reads after its parser, of a parse every layout of it admits (else
 /// the first refusal): refkv's convention's, and those of each layout of the registry of its
 /// format, which any output of the run may hold. The run does not know which layouts an output
-/// will name, so a layout of the registry that refuses the parse refuses the run, named or not.
+/// will name, so a layout of the registry that refuses the parse refuses the run's output, named
+/// or not: a file run fails, and a store run keeps its parse and the refusal, which its output
+/// gives (`run::store::Read::refused`).
 pub fn reads(input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
     Refkv.admit(input, chunking)?;
     let mut ranges = Refkv.reads(input, chunking)?;

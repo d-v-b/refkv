@@ -11,7 +11,7 @@
 
 use crate::error::Error;
 
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use super::{along, contiguous, image_axes, n, Copied};
 use crate::infra::record::header_json;
 use crate::ir::Ir;
@@ -20,6 +20,7 @@ use crate::formats::nifti::header;
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, GZIP_LEVEL, RGBA};
 use crate::project::refs::Refs;
+use crate::rules::{self, num};
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/nifti/spec.md §4.1
@@ -77,7 +78,26 @@ pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::e
     Ok(Plan { axes, stored, shape, item, grid, chunks })
 }
 
+/// Refuses a header refkv's output cannot hold, whose parse the IR describes (formats/nifti/spec.md
+/// §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>): a sixth or
+/// seventh dimension of more than one, or colour data with a fifth dimension, which OME-NGFF's five
+/// axes do not hold.
+fn refuse(h: &Header) -> crate::error::Res<()> {
+    let dim: Vec<i64> = h.values("dim").iter().map(|x| x.i()).collect();
+    let size = |i: usize| if (i as i64) <= dim[0] { dim[i] } else { 1 };
+    let rules = crate::rules::of("nifti");
+    rules.check("unused_dimensions", rules::env([("d6", num(size(6) as f64)), ("d7", num(size(7) as f64))]))?;
+    rules.check("color", rules::env([("code", num(h.get("datatype").i() as f64)), ("n", num(dim[0] as f64))]))
+}
+
+/// Refuses an input refkv's output cannot hold (`refuse`), from its header alone.
+fn admit(ir: &Ir, description: &Description) -> crate::error::Res<()> {
+    let (raw, _) = parts(ir, description)?;
+    refuse(&header(raw, description.version))
+}
+
 fn cut(h: &Header, (vox, length): (u64, u64), gzipped: bool, chunking: &Chunking) -> crate::error::Res<Cut> {
+    refuse(h)?;
     let dim: Vec<i64> = h.values("dim").iter().map(|x| x.i()).collect();
     let nd = dim[0];
     let size = |i: usize| if (i as i64) <= nd { dim[i] as u64 } else { 1 };
@@ -293,7 +313,7 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
     Ok(out)
 }
 
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store): the output of a
+/// The projection of the profile's store run (`StoreFormat`; crate::formats): the output of a
 /// header-and-image pair (§7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), its
 /// store URL `url`: the single file's, of the image file's voxels, with the header file's URL as its
@@ -312,6 +332,9 @@ impl crate::layouts::Convention for Convention {
     fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(ir, description, chunking)
     }
+    fn admit(&self, ir: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        admit(ir, description)
+    }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, description, plan, url, copied)
@@ -329,6 +352,9 @@ impl crate::layouts::Convention for StoreConvention {
     type Plan = Plan;
     fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(ir, description, chunking)
+    }
+    fn admit(&self, ir: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        admit(ir, description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied,
                chunking: &Chunking) -> crate::error::Res<Out> {

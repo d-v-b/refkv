@@ -411,8 +411,6 @@ impl Vsi {
             let size = if Some(d.coord) == level_coord || d.coord >= nc { 1 } else { sizes[d.coord] };
             self.rules.check("dimension", rules::env([("id", num(s.id as f64)), ("index", num(d.coord as f64)), ("meaning", text(&d.meaning)), ("size", num(size as f64))]))?;
         }
-        let c_size = s.dims.iter().find(|d| d.meaning == "c").map_or(1, |d| sizes.get(d.coord).copied().unwrap_or(1));
-        self.rules.check("image", rules::env([("id", num(s.id as f64)), ("samples", num(e.channels as f64)), ("channels", num(c_size as f64))]))?;
         let raw = if e.compression == ets::RAW { e.tile_width as u64 * e.tile_height as u64 * e.channels as u64 * e.bytes } else { 0 };
         let mut seen: HashSet<&[i32]> = HashSet::with_capacity(file.tiles.len());
         for (k, t) in file.tiles.iter().enumerate() {
@@ -427,6 +425,7 @@ impl Vsi {
                     ("bytes", num(t.size as f64)),
                     ("size", num(file.size as f64)),
                     ("inside", flag(inside)),
+                    ("level", num(level_coord.map_or(0, |c| t.coords[c]) as f64)),
                     ("duplicate", flag(dup)),
                     ("raw", num(raw as f64)),
                 ]),
@@ -649,7 +648,7 @@ impl crate::formats::File for Profile {
     }
 }
 
-/// The parser of the profile's store run (`StoreFormat`; crate::run::store).
+/// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(Vsi::new(ir, objects, keys)?))
 }

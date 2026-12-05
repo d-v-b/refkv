@@ -49,11 +49,6 @@ pub const ID3V2_HEADER_TYPE: &str = id3::ID3V2_HEADER_TYPE;
 /// The ID3v1 tag (as the MP3 profile's).
 pub const ID3V1_TYPE: &str = id3::ID3V1_TYPE;
 
-/// The frames of a shard (formats/flac/spec.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the default of
-/// `out::Chunking::shard_frames`, which refkv's plan of a file reads (`project::flac::plan`).
-pub const DEFAULT_SHARD_FRAMES: usize = 512;
-
 /// The CRC-8 of a frame header (RFC 9639 §9.1.8): polynomial x^8 + x^2 + x + 1, initial 0.
 pub fn crc8(b: &[u8]) -> u8 {
     let mut c = 0u8;

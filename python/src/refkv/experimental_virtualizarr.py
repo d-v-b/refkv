@@ -1,5 +1,8 @@
 """Reference stores as VirtualiZarr manifest stores, and a VirtualiZarr parser that zarrifies.
 
+Experimental: refkv's emulation of VirtualiZarr is not stable. This module's names and
+signatures, and the output of its default layout, can change in any release, with no deprecation period.
+
 - `manifest_store(store, registry)`: the `virtualizarr.manifests.ManifestStore` that holds the
   hierarchy of a reference store (a `refkv.ReferenceStore`, or any store refkv opens, such as a
   `refkv.vzip.VZipStore`), its chunks read later through `registry`.
@@ -53,7 +56,7 @@ try:
     from virtualizarr.manifests.manifest import ChunkEntry
     from zarr.core.metadata import ArrayV2Metadata, ArrayV3Metadata
 except ImportError as e:
-    raise missing("virtualizarr", "VirtualiZarr manifest stores (refkv.virtualizarr)", e) from e
+    raise missing("virtualizarr", "VirtualiZarr manifest stores (refkv.experimental_virtualizarr)", e) from e
 
 import refkv.zarr
 
@@ -65,8 +68,8 @@ if TYPE_CHECKING:
 
 __all__ = ["DEFAULT_LAYOUT", "RefkvParser", "manifest_store"]
 
-DEFAULT_LAYOUT: Layout | None = Layout("refkv.virtualizarr")
-"""The layout `RefkvParser` zarrifies with when given none: `refkv.virtualizarr`
+DEFAULT_LAYOUT: Layout | None = Layout("refkv.experimental-virtualizarr")
+"""The layout `RefkvParser` zarrifies with when given none: `refkv.experimental-virtualizarr`
 (`refkv.layouts.virtualizarr`), which presents a file as VirtualiZarr's own parsers
 present it."""
 

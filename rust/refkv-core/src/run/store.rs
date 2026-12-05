@@ -9,7 +9,9 @@
 //!
 //! **The layouts' reads.** Once the parser is done, the run finishes its IR and description and
 //! asks the layouts what they copy or sample ([`crate::layouts::reads`]), as a file run does: those
-//! ranges, by virtual offset, are its last batch. A source a layout refuses is refused then.
+//! ranges, by virtual offset, are its last batch. A parse that refkv's convention or a layout
+//! refuses is still the run's parse, which `finish` gives: its output gives the refusal
+//! ([`Read::refused`]), so a host that only parses (`refkv.build.read`) reads it.
 //!
 //! **Batches.** A parser asks for a batch of reads at a time: (object, offset, length) ranges,
 //! a whole document being `(object, 0, size)`. A store format reads its documents in as few
@@ -41,58 +43,21 @@ use std::collections::HashMap;
 /// its requests concurrently).
 const SPANS_PER_REQUEST: usize = 16;
 
-// `StoreFormat`: one variant per profile of the registry with a store run (formats/<name>/profile.json; build.rs)
-include!(concat!(env!("OUT_DIR"), "/store_formats.rs"));
-
-/// How a store's keys choose a store format (the registry's `store_run.root_keys`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ChosenBy {
-    /// any one of these keys at the store's root (a key without `/`)
-    RootKeys(&'static [&'static str]),
-    /// a key, at any depth, that ends in this
-    Suffix(&'static str),
-}
-
-/// The rejection of a store whose keys choose no format (spec/zarrify.md §1.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>). It names the
-/// formats in another order than [`StoreFormat::CHOSEN`]'s, and SAFE by a shorter name than its
-/// title, so it is written out rather than built from the registry (#459 records building it);
-/// a test checks that it names every key that chooses a format.
-pub const NOT_CHOSEN: &str = "not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has no \
-zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors";
-
-impl StoreFormat {
-    /// The convention the mirror declares.
-    pub fn profile(self) -> &'static str {
-        self.name()
-    }
-
-    /// The format a store's keys choose (spec/zarrify.md §1.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the first of
-    /// [`StoreFormat::CHOSEN`] whose keys the store has; None for a store none chooses. A Zarr v2
-    /// store's run finds out whether it is OME-Zarr's (its summary's `format`).
-    pub fn choose<'a>(keys: impl IntoIterator<Item = &'a str>) -> Option<StoreFormat> {
-        let keys: Vec<&str> = keys.into_iter().collect();
-        let root: std::collections::HashSet<&str> = keys.iter().copied().filter(|k| !k.contains('/')).collect();
-        StoreFormat::CHOSEN
-            .iter()
-            .find(|(_, by)| match by {
-                ChosenBy::RootKeys(names) => names.iter().any(|n| root.contains(n)),
-                ChosenBy::Suffix(s) => keys.iter().any(|k| k.ends_with(s)),
-            })
-            .map(|&(f, _)| f)
-    }
-}
+// The formats of store runs, and how a store's keys choose one, are the input side's
+// (`crate::formats`); hosts name them here.
+pub use crate::formats::{ChosenBy, StoreFormat, NOT_CHOSEN};
 
 /// What a store run read for the layouts, apart from the IR and the description: the bytes of the
 /// ranges they copy or sample (`layouts::reads`), by (virtual offset, length); the parser's counts
 /// (`StoreParser::counts`), their `batches` with the layouts' batch; and the chunking the run read
-/// them for, which the layouts cut with.
+/// them for, which the layouts cut with; and the refusal of refkv's convention or a layout, if
+/// one refused the parse, which its output gives (`store_output`).
 #[derive(Clone, Debug, Default)]
 pub struct Read {
     pub copied: crate::project::Copied,
     pub counts: J,
     pub chunking: Chunking,
+    pub refused: Option<Error>,
 }
 
 /// One request: object `object` (its key `key`), the spans (start, end) to read of it.
@@ -167,6 +132,8 @@ pub struct StoreRun {
     /// the batch is the layouts': the virtual offset of each of its ranges, in the order asked
     copying: Option<Vec<u64>>,
     copied: crate::project::Copied,
+    /// the refusal of refkv's convention or a layout, when one refused the parse (`Read::refused`)
+    refused: Option<Error>,
 }
 
 impl StoreRun {
@@ -227,6 +194,7 @@ impl StoreRun {
             held: None,
             copying: None,
             copied: Default::default(),
+            refused: None,
         })
     }
 
@@ -262,6 +230,16 @@ impl StoreRun {
         self.scope.as_ref().is_none_or(|w| w.iter().any(|e| e == key || (e.ends_with('/') && key.starts_with(e.as_str()))))
     }
 
+    /// The caller wants the store's stored arrays described in full, before the first poll
+    /// (`StoreParser::describe_in_full`): the parser may read what only that description needs.
+    pub fn describe(&mut self) -> Res<()> {
+        if self.stats.batches > 0 || self.done {
+            return Err(Error::internal("the stored arrays asked for after the first poll"));
+        }
+        self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?.describe_in_full();
+        Ok(())
+    }
+
     /// The keys the listing ignores (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which are
     /// not objects of the IR, given before the first poll: `keys`, the relative keys of the
@@ -270,7 +248,7 @@ impl StoreRun {
     /// the folders before its first step ([`StoreParser::folders`]: a SAFE directory's empty
     /// `d/` objects are its directories); the description carries the recorded keys (`ignored`, in the
     /// order of their UTF-8 bytes) to the output, which records them on `refkv_source`'s source
-    /// metadata ([`crate::run::source::write`]).
+    /// metadata ([`crate::project::source::write`]).
     pub fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> Res<()> {
         if self.stats.batches > 0 || self.done {
             return Err(Error::internal("the ignored keys given after the first poll"));
@@ -341,7 +319,15 @@ impl StoreRun {
         match p.step()? {
             StoreStep::Done => {
                 self.held = Some(self.close());
-                let ranges = self.layouts_read()?;
+                let ranges = match self.layouts_read() {
+                    Ok(ranges) => ranges,
+                    // the parse stands, and its output gives the refusal
+                    Err(e @ (Error::Rejected(_) | Error::Budget(_))) => {
+                        self.refused = Some(e);
+                        Vec::new()
+                    }
+                    Err(e) => return Err(e),
+                };
                 if ranges.is_empty() {
                     self.done = true;
                     return Ok(None);
@@ -608,7 +594,7 @@ impl StoreRun {
         if !self.copied.is_empty() && let Some(n) = counts.get("batches").and_then(J::as_u64) {
             counts["batches"] = json!(n + 1);
         }
-        let read = Read { copied: self.copied, counts, chunking: self.chunking };
+        let read = Read { copied: self.copied, counts, chunking: self.chunking, refused: self.refused };
         Ok(StoreParsed { format: self.format, ir, description: Arc::from(description), profile, stats, read })
     }
 
@@ -702,9 +688,12 @@ impl StoreParsed {
 #[allow(clippy::too_many_arguments)]
 pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, stats: J, read: &Read, url: &str,
                     checksums: bool) -> Res<crate::out::Out> {
+    if let Some(e) = &read.refused {
+        return Err(e.clone());
+    }
     let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(format), ir, description };
     let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
-    crate::run::shard::refuse(&out)?;
+    crate::project::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
     if let Some(m) = summary.as_object_mut() {
         if let Some(c) = read.counts.as_object() {
@@ -721,7 +710,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
         }
     }
     out.summary = summary;
-    crate::run::source::write(&mut out, ir, &description.unlisted(), profile)?;
+    crate::project::source::write(&mut out, ir, &description.unlisted(), profile)?;
     let objects: std::collections::HashMap<String, u64> =
         ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     crate::run::seal::out(&mut out, None, &objects, checksums)?;
@@ -874,10 +863,26 @@ mod tests {
         assert_eq!((p.read.copied.len(), p.read.counts), (0, json!({"batches": 4})));
     }
 
+    /// A parse refkv's convention or a layout refuses (a rule, or a budget) is still the run's:
+    /// `finish` gives it, with nothing read for the layouts, and its output gives the refusal.
     #[test]
-    fn a_source_a_layout_refuses_is_refused_when_polled() {
-        let mut run = counted(|_, _| Err(Error::rejected("the layout refuses")), false);
-        assert_eq!(run.poll().err(), Some(Error::rejected("the layout refuses")));
+    fn a_parse_a_layout_refuses_is_finished_and_its_output_refuses() {
+        let runs = [
+            (counted(|_, _| Err(Error::rejected("the layout refuses")), false), Error::rejected("the layout refuses")),
+            (counted(|_, _| Err(Error::budget("the layout's limit")), false), Error::budget("the layout's limit")),
+        ];
+        for (mut run, refusal) in runs {
+            assert!(run.poll().unwrap().is_none());
+            let p = run.finish().unwrap();
+            assert_eq!((p.read.copied.len(), &p.read.refused), (0, &Some(refusal.clone())));
+            assert_eq!(p.output("s3://b/k/", false).err(), Some(refusal));
+        }
+    }
+
+    #[test]
+    fn a_layouts_bug_fails_the_poll() {
+        let mut run = counted(|_, _| Err(Error::internal("a bug")), false);
+        assert_eq!(run.poll().err(), Some(Error::internal("a bug")));
     }
 
     #[test]

@@ -27,7 +27,7 @@ SCHEMA = {"anyOf": [{
                      "description": "The comments, in order, each without its leading # and spaces"},
         "data_type": {"enum": ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64",
                                "float32", "float64"]},
-        "encoding": {"enum": ["raw", "gzip"]},
+        "encoding": {"enum": ["raw", "gzip", "bzip2"]},
         "byte_order": {"enum": ["little", "big"]},
         "axes": {"type": "array", "items": {"enum": ["t", "c", "z", "y", "x"]}, "minItems": 2, "maxItems": 5,
                  "description": "Each header axis's image axis, in the header's order (the fastest first)"},

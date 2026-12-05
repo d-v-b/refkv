@@ -17,7 +17,7 @@ default = []
 # Test-only C-ABI hooks of the wasm32 module (`wasm/build.sh test`); never in the shipped module.
 test-hooks = []
 # zarrs' typed Zarr v3 metadata (zarrs_metadata), the Rust counterpart of Python's zarr-metadata:
-# `routines::typed` gives the coding routines' codecs as its `MetadataV3`, and the core's tests
+# `project::routines::typed` gives the coding routines' codecs as its `MetadataV3`, and the core's tests
 # parse every array document refkv writes with it (`cargo test --features zarrs`)
 zarrs = ["dep:zarrs_metadata"]
 # The chunk map as an Arrow record batch (`array::arrow`; spec/stored-array.md §4.1

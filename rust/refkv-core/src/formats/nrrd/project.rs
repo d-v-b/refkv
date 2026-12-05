@@ -12,12 +12,12 @@
 use crate::error::Error;
 
 use super::{contiguous, image_axes, key, translation, Copied};
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};
 use crate::project::refs::Refs;
-use crate::rules;
+use crate::rules::{self, num, Rules};
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/nrrd/spec.md §4.1
@@ -126,12 +126,35 @@ fn placement(a: &Description, axes: &[&str]) -> (Map<String, J>, Map<String, J>,
     (scale, unit, translation, dirs.is_some().then_some(representable))
 }
 
+/// Each axis's place in the image (formats/nrrd/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
+/// axis order (fastest first): `x`, `y` and `z` for the spatial axes in that order, `t` and `c`. A
+/// header whose roles the image cannot hold is refused (the role `axes`), though its parse stands.
+fn axes(rules: &Rules, dimension: usize, kinds: Option<&[String]>, none_direction: impl Fn(usize) -> bool) -> crate::error::Res<Vec<&'static str>> {
+    let roles: Vec<&str> = (0..dimension)
+        .map(|i| match kinds.and_then(|k| rules.entry("kinds", &k[i])).and_then(J::as_str).unwrap_or("unknown") {
+            "unknown" if none_direction(i) => "channel",
+            "unknown" => "space",
+            k => k,
+        })
+        .collect();
+    let count = |r: &str| roles.iter().filter(|x| **x == r).count() as f64;
+    rules.check("axes", rules::env([("spatial", num(count("space"))), ("times", num(count("time"))), ("channels", num(count("channel")))]))?;
+    let mut spatial = ["x", "y", "z"].into_iter();
+    roles.iter().map(|r| match *r {
+        "time" => Ok("t"),
+        "channel" => Ok("c"),
+        "space" => spatial.next().ok_or_else(|| Error::internal("more than 3 spatial axes")),
+        other => Err(Error::internal(format!("the role {other:?}"))),
+    }).collect()
+}
+
 /// Each header axis's image axis (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
 /// order: its role from its kind, or, of an unknown kind, from whether its space direction is `none`.
 fn header_axes(d: &Description) -> crate::error::Res<Vec<&'static str>> {
     let none = |i: usize| d.directions.as_ref().is_some_and(|v| v.get(i).is_some_and(Option::is_none));
-    crate::formats::nrrd::axes(rules::of("nrrd"), d.dimension, d.kinds.as_deref(), none)
+    axes(rules::of("nrrd"), d.dimension, d.kinds.as_deref(), none)
 }
 
 /// The root's source metadata (§5.1
@@ -186,7 +209,9 @@ pub fn plan(a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     let stored_shape: Vec<u64> = sizes.iter().rev().copied().collect();
     let shape: Vec<u64> = axes.iter().map(|x| size_of(x).unwrap_or(1)).collect();
     let (start, length) = (a.data.offset, a.data.bytes);
-    let (grid, chunks) = if a.encoding == "gzip" {
+    // a compressed stream is one chunk (§4.2
+    // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#42-compressed-encodings>)
+    let (grid, chunks) = if a.encoding != "raw" {
         contiguous::whole_stream(&stored_shape, (start, length))
     } else {
         grid_chunks(start, &stored_shape, a.item, CHUNK_BYTES, chunking.copy_threshold).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?
@@ -250,9 +275,17 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
         codecs.push(json!({"name": "transpose", "configuration": {"order": order}}));
     }
     codecs.push(bytes_codec(item, endian));
-    if encoding == "gzip" {
-        // a byte skip of -1 is the raw encoding's only
-        codecs.extend(gzip_codecs(u64::try_from(a.byte_skip).unwrap_or(0), 1));
+    // a byte skip of -1 is the raw encoding's only
+    let skip = u64::try_from(a.byte_skip).unwrap_or(0);
+    match encoding {
+        "gzip" => codecs.extend(gzip_codecs(skip, 1)),
+        "bzip2" => {
+            if skip > 0 {
+                codecs.push(json!({"name": "refkv.skip", "configuration": {"length": skip}}));
+            }
+            codecs.push(json!({"name": "numcodecs.bz2", "configuration": {"level": 1}}));
+        }
+        _ => {}
     }
     let chunk_shape: Vec<u64> = axes.iter().map(|x| grid[pos(x)]).collect();
     out.json("0/zarr.json", &array_json(&shape, data_type, json!(chunk_shape), J::Array(codecs), &axes));
@@ -318,6 +351,9 @@ impl crate::layouts::Convention for StoreConvention {
     type Plan = Plan;
     fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(description, chunking)
+    }
+    fn admit(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        header_axes(description).map(drop)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied,
                chunking: &Chunking) -> crate::error::Res<Out> {

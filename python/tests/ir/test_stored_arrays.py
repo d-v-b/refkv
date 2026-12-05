@@ -8,11 +8,13 @@ import ast
 import contextlib
 import io
 import json
+import re
 import struct
 import warnings
 import zipfile
 from collections.abc import Generator
 from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +64,7 @@ from refkv.ir.stored import (
     UnitParameter,
     Value,
     read,
+    read_type,
 )
 
 SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
@@ -723,9 +726,15 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
         images: Astropy = stack.enter_context(fits.open(path, **unscaled))
         for a, key in keyed:
             at = f"{path.name}: {key}[{a.index}]"
-            first = [stored.chains[c][0].name for c in a.chains if stored.chains[c]]
-            if a.grid is None or "source" in first[:1]:
+            # the first decoding codec of each chain, after its value codecs
+            decoding = (tuple(k for k in stored.chains[n] if k.name != "scale_offset") for n in a.chains)
+            first = [c[0].name for c in decoding if c]
+            if "source" in first[:1]:
                 assert a.stored_type is None, at
+                continue
+            # an array of no grid has a type where its source leaves none in doubt, as with one
+            # (test_stored_types_every_format.py checks which have one); it is compared where it has
+            if a.grid is None and a.stored_type is None:
                 continue
             assert a.stored_type is not None, at
             got = numpy_dtype(a.stored_type)
@@ -746,8 +755,8 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
 @pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
 @pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
 def test_fits_stored_types_are_astropys(path):
-    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
-    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
+    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (its
+    chains, where it has a grid, are not the source's own codec) has a stored type, and that type is
     astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
     binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
     standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels
@@ -811,6 +820,175 @@ def test_fits_stored_types_of_files_no_fixture_holds_are_astropys(tmp_path):
     logical = EnumType((EnumMember("true", ord("T")), EnumMember("false", ord("F"))), IntType(8, False, None))
     assert row.members[3].type == logical
     assert row.members[2].type == ArrayType((2, 2), logical)
+
+
+def decimal(b: bytes) -> Fraction:
+    """The number a value codec's parameter place holds, as the `scale_offset` entry reads it
+    (spec/stored-array.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>):
+    a decimal in ASCII, the place's bytes all of it, its exponent marked E or D, exactly."""
+    text = b.decode("ascii")
+    assert re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([EeDd][+-]?\d+)?", text), b
+    return Fraction(re.sub("[Dd]", "e", text))
+
+
+def ref_bytes(parsed: Any, value: Any) -> bytes:
+    """The bytes of a unit's value or of a place: each range's, in order."""
+    parts = value.parts if hasattr(value, "parts") else (value,)
+    return b"".join(parsed.bytes((p.source, p.offset, p.length)) for p in parts)
+
+
+def scale_numbers(parsed: Any, codec: Codec) -> tuple[Fraction, Fraction]:
+    """A `scale_offset` codec's slope and intercept, exactly: each a value, or the decimal its place
+    holds; absent, 1 and 0."""
+
+    def number(name: str, default: int) -> Fraction:
+        p = codec.parameters.get(name)
+        if p is None:
+            return Fraction(default)
+        if isinstance(p, Value):
+            return Fraction(p.value)  # type: ignore[arg-type]
+        assert isinstance(p, Source)
+        return decimal(ref_bytes(parsed, parsed.place(p.place)))
+
+    return number("slope", 1), number("intercept", 0)
+
+
+def through_values(parsed: Any, chain: tuple[Codec, ...], values: np.ndarray) -> np.ndarray:
+    """`values`, the elements of a unit as its decoding codecs leave them, taken through the value
+    codecs that start `chain`, from the last to the first, as their entries say: `scale_offset`'s
+    `stored × slope + intercept`, to an `int` output exactly (its slope 1, its intercept an
+    integer), to a `float` output computed in binary64 and rounded to its format."""
+    for codec in reversed(chain):
+        if codec.name != "scale_offset":
+            continue
+        slope, intercept = scale_numbers(parsed, codec)
+        output = codec.parameters["output"]
+        assert isinstance(output, Value)
+        out = read_type(output.value)
+        dtype = numpy_dtype(out)
+        if isinstance(out, IntType):
+            assert slope == 1, codec
+            assert intercept.denominator == 1, codec
+            values = np.array([int(v) + int(intercept) for v in values.ravel()], dtype).reshape(values.shape)
+        else:
+            values = (values.astype("f8") * float(slope) + float(intercept)).astype(dtype)
+    return values
+
+
+def images_against_astropy(path: Path) -> tuple[int, int]:
+    """Each image of the FITS file at `path` against astropy's values, as
+    `test_fits_images_values_are_astropys` says; the number compared, and of those the number with
+    a value codec."""
+    compared = scaled = 0
+    with build_read(path) as parsed, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        stored = parsed.ir.stored_arrays()
+        # a tile-compressed image is a table here, its tiles test_fits_stored.py's
+        with fits.open(path, disable_image_compression=True) as hdus:
+            for k, a in enumerate(stored.arrays):
+                key = parsed.ir.path(a.element) or ""
+                at = f"{path.name}: {key}"
+                chain = stored.chains[a.chains[0]] if a.chains else ()
+                # an image's pixels, which a file in gzip or bzip2 holds in what its stream decodes to
+                if key.startswith("stream/") or a.index != 0 or a.stored_type is None:
+                    continue
+                hdu = hdus[int(key.split("/")[1])]
+                # astropy gives an image with a BLANK card floats, its undefined pixels NaN: no value
+                # codec of this change's
+                if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU)) or "BLANK" in hdu.header:
+                    continue
+                assert all(c.name == "scale_offset" for c in chain), at
+                want = hdu.data
+                units = list(parsed.ir.units(k))
+                if want is None or not units:
+                    continue
+                [unit] = units
+                stored_values = np.frombuffer(ref_bytes(parsed, parsed.unit(unit)), numpy_dtype(a.stored_type))
+                got = through_values(parsed, chain, stored_values.reshape(a.shape)).reshape(want.shape)
+                compared += 1
+                scaled += bool(chain)
+                if chain and (want.dtype.kind, want.dtype.itemsize) == ("f", 4):
+                    # astropy scales an image of 8 or 16 bits, or of binary32, in binary32, BSCALE,
+                    # BZERO and each step rounded to it: the codec's binary64 values are more precise.
+                    # The same steps on the IR's elements and numbers are astropy's values exactly;
+                    # and the test's binary64 model of the codec, from the numbers just checked, is
+                    # within those roundings of them wherever astropy's is finite (a NaN or infinite
+                    # pixel, or a scale or product past binary32, has no rounding to bound)
+                    assert (got.dtype.kind, got.dtype.itemsize) == ("f", 8), at
+                    [codec] = chain
+                    slope, intercept = scale_numbers(parsed, codec)
+                    x = stored_values.reshape(want.shape)
+                    theirs = x.astype("f4")
+                    if slope != 1:
+                        np.multiply(theirs, float(slope), theirs)
+                    if intercept != 0:
+                        theirs += float(intercept)
+                    np.testing.assert_array_equal(theirs, want, err_msg=at)
+                    product = np.abs(x.astype("f8") * float(slope))
+                    bound = 2.0**-22 * (product + abs(float(intercept)) + np.abs(want.astype("f8")))
+                    finite = np.isfinite(want)
+                    assert np.all(np.isfinite(got[finite])), at
+                    assert np.all(np.abs(got - want.astype("f8"))[finite] <= bound[finite]), at
+                else:
+                    assert (got.dtype.kind, got.dtype.itemsize) == (want.dtype.kind, want.dtype.itemsize), at
+                    np.testing.assert_array_equal(got, want, err_msg=at)
+    return compared, scaled
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+@pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
+def test_fits_images_values_are_astropys(path):
+    """The goal of the value codec `scale_offset` for FITS: from the IR alone, an image's elements,
+    read by its stored type and taken through its chain's value codecs, are the values astropy
+    gives it, scaled by `BSCALE` and `BZERO`: an integer of the other signedness where their
+    numbers are the standard's convention for unsigned integers (`BSCALE` 1 and `BZERO` 2^(n-1))
+    or for signed bytes (`BZERO` -128), and otherwise the same numbers, exactly where astropy
+    computes them in binary64; where it computes them in binary32, the IR's elements and numbers
+    are those it computes from. A tile-compressed image's tiles, which take decoding codecs first,
+    are formats/fits/tests/test_fits_stored.py's."""
+    images_against_astropy(path)
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+def test_the_fits_fixtures_hold_scaled_images():
+    """The goal test reaches images with a value codec: the four fixtures' (a scale and an offset,
+    unsigned integers of 16 and 32 bits, and an extension's unsigned integers)."""
+    reached = [images_against_astropy(path) for path in FITS]
+    assert sum(scaled for _, scaled in reached) == 4
+
+
+def fits_image(path: Path, bitpix: int, values: list[int] | list[float], cards: tuple[tuple[str, str], ...]) -> Path:
+    """A FITS file of one primary image of BITPIX `bitpix` holding `values`, with the cards `cards`
+    (each keyword and its value field as written) after its axes."""
+    header = [("SIMPLE", "T"), ("BITPIX", str(bitpix)), ("NAXIS", "1"), ("NAXIS1", str(len(values))), *cards]
+    text = "".join(f"{f'{k:<8}= {v:>20}':<80}" for k, v in header) + f"{'END':<80}"
+    dtype = {8: "u1", 16: ">i2", 32: ">i4", 64: ">i8", -32: ">f4", -64: ">f8"}[bitpix]
+    data = np.array(values, dtype).tobytes()
+    path.write_bytes(text.encode().ljust(2880, b" ") + data.ljust(2880, b"\0"))
+    return path
+
+
+@pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
+def test_fits_images_of_cards_no_fixture_holds_are_astropys(tmp_path):
+    """As `test_fits_images_values_are_astropys`, of cards the fixtures lack: the conventions
+    written as reals and in exponent form, of 16 and 64 bits, and signed bytes; a scale and an
+    offset that cancel, of 16 and 32 bits, and of floats of 32 bits; and of floats of 64 bits, an
+    exponent marked D. (astropy refuses signed bytes whose BZERO is written as a real: it takes
+    them as the convention's, then adds the real to them.)"""
+    small, large = [-32768, -1, 0, 1, 3, 32767], [-(2**63), -1, 0, 1, 3, 2**63 - 1]
+    cases: list[tuple[int, list[int] | list[float], tuple[tuple[str, str], ...]]] = [
+        (16, small, (("BSCALE", "1.0"), ("BZERO", "32768."))),
+        (16, small, (("BZERO", "3.2768E4"),)),
+        (64, large, (("BSCALE", "1.0"), ("BZERO", "9223372036854775808"))),
+        (8, [0, 1, 127, 128, 255], (("BZERO", "-128"),)),
+        (16, small, (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
+        (32, [-(2**31), -1, 0, 1, 3, 2**31 - 1], (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
+        (-64, [-1.5, 0.0, 0.1, 3.0, 1e300], (("BSCALE", "2.5"), ("BZERO", "1.5D0"))),
+        (-32, [-1.5, 0.0, 0.1, 3.0, 1e30], (("BSCALE", "0.1"), ("BZERO", "-0.3"))),
+    ]
+    for k, (bitpix, values, cards) in enumerate(cases):
+        path = fits_image(tmp_path / f"scaled_{k}.fits", bitpix, values, cards)
+        assert images_against_astropy(path) == (1, 1), (bitpix, cards)
 
 
 def tiled(tmp_path: Path, name: str, data: np.ndarray, kind: str, **cards: object) -> StoredArray:
@@ -879,6 +1057,20 @@ def test_zarr_stored_types_are_zarr_pythons(tmp_path, zarr_format, dtype, endian
         (d,) = parsed.ir.stored_arrays().arrays
     assert d.stored_type is not None
     assert numpy_dtype(d.stored_type) == want
+
+
+@pytest.mark.parametrize("dtype", [
+    [("a", "<i2", (2, 3)), ("b", "<f4")],
+    [("a", ">u4", 3)],
+    [("p", [("x", "<f8", (2,)), ("y", "|u1")], (2,))],
+], ids=["shape", "count", "nested"])
+def test_a_zarr2_subarray_field_has_its_stored_type(tmp_path, dtype):
+    """A struct field with a subarray shape, which zarr-python 2 wrote as a JSON list or integer (zarr-python 3
+    writes a subarray field as void bytes): the stored type is NumPy's dtype of the field list."""
+    as_json = json.loads(json.dumps(dtype))  # tuples as lists, as the `.zarray` holds them
+    t = zarr_stored_type(tmp_path, zarr2_document(as_json))
+    assert t is not None
+    assert numpy_dtype(t) == np.dtype(dtype)
 
 
 def zarr_stored_type(tmp_path: Path, document: dict) -> StoredType | None:
@@ -976,7 +1168,8 @@ def against_pydicom(path: Path) -> tuple[int, set[str]]:
             assert a.index is not None, at
             skipped.add(key)
             continue
-        if a.grid is None or "source" in first[:1]:
+        # whether or not it has a grid (no fixture's description falls back, which would have none)
+        if "source" in first[:1]:
             assert a.stored_type is None, at
             continue
         assert a.stored_type is not None, at
@@ -999,17 +1192,17 @@ def against_pydicom(path: Path) -> tuple[int, set[str]]:
 
 @pytest.mark.parametrize("path", DICOM, ids=[p.name for p in DICOM])
 def test_dicom_stored_types_are_pydicoms(path):
-    """The goal of the stored type for DICOM: from the IR alone, every array a reader can decode (it
-    has a grid, and its chain is not the source's own codec) has a stored type, and that type is
+    """The goal of the stored type for DICOM: from the IR alone, every array a reader can decode (its
+    chain, where it has a grid, is not the source's own codec) has a stored type, and that type is
     pydicom's dtype of the array, the values unscaled: the Pixel Data's samples, by Bits Allocated
     and Pixel Representation (`pydicom.pixels.utils.pixel_dtype`), 1-bit samples unpacked, in the
     transfer syntax's byte order, which is little-endian for every encapsulated one, as the codecs'
-    entries make their samples; a lookup table's entries, as `apply_color_lut` sizes them. An
-    array a reader cannot decode has none: HTJ2K frames, and JPEG 2000 frames of chroma of half the
-    width. pydicom refuses a lookup table whose value is not one or two bytes an entry; the IR
-    reads its first entries. formats/dicom/tests/test_dicom_stored.py decodes each unit by its
-    stored type, against pydicom's values, and compares the types of the Pixel Data of items, which
-    no fixture gives a grid."""
+    entries make their samples; a lookup table's entries, as `apply_color_lut` sizes them. An array
+    a reader cannot decode has none: HTJ2K frames. JPEG 2000 frames of chroma of half the width,
+    which have no grid, have the type of their samples. pydicom refuses a lookup table whose value
+    is not one or two bytes an entry; the IR reads its first entries.
+    formats/dicom/tests/test_dicom_stored.py decodes each unit by its stored type, against pydicom's
+    values, and compares the types of the Pixel Data of items."""
     typed, skipped = against_pydicom(path)
     assert skipped == NOT_COMPARED_HERE.get(path.name, set())
     assert (typed == 0) == (path.name in NO_DICOM_ARRAY_COMPARED)
@@ -1021,12 +1214,10 @@ NOT_COMPARED_HERE = {
     "dicom_reconstruction.dcm": {"dataset/00880200"},
 }
 # the fixtures of which no array is compared: those whose frames a reader cannot decode, HTJ2K's
-# and JPEG 2000 chroma of half the width
 NO_DICOM_ARRAY_COMPARED = {
     "dicom_htj2k_mono16_bot.dcm",
     "dicom_htj2k_rgb_ict.dcm",
     "dicom_htj2k_rgb_no_transform.dcm",
     "dicom_htj2k_rgb_rct.dcm",
     "dicom_htj2k_signed16.dcm",
-    "dicom_j2k_ybr_422.dcm",
 }
