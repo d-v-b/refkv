@@ -7,8 +7,8 @@
 //!
 //! **Batches.** The header file's first 64 KiB, then as much again each time, until a blank
 //! line ends the header or the file ends; for a detached header, the probe of its data file;
-//! the 64 KiB windows that hold the lines `line skip` passes over; the first bytes of a gzip
-//! stream; and a detached header's file whole when its first read did not hold it all. The schema
+//! the 64 KiB windows that hold the lines `line skip` passes over; the first bytes of a gzip or
+//! bzip2 stream; and a detached header's file whole when its first read did not hold it all. The schema
 //! (`src/formats/nrrd/schema.json`) is checked as the profile meets each role. The IR is emitted at
 //! the end, from what was read, and its array described (`nrrd/stored.rs`; spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>).
@@ -363,6 +363,19 @@ pub struct Fields {
     pub max: Option<f64>,
 }
 
+impl Fields {
+    /// The compressed stream's encoding, `gzip` or `bzip2` (formats/nrrd/spec.md §4.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#42-compressed-encodings>), or
+    /// none for raw data.
+    pub fn compression(&self) -> Option<&'static str> {
+        match self.encoding.as_str() {
+            "gzip" => Some("gzip"),
+            "bzip2" => Some("bzip2"),
+            _ => None,
+        }
+    }
+}
+
 /// The value check of a field: a problem rejects, naming the field and its descriptor.
 fn check_value(rules: &Rules, field: &str, d: &[u8], p: Option<String>) -> Res<()> {
     rules.check("value", rules::env([("field", text(field)), ("shown", text(&shown(d))), ("problem", problem(p))]))
@@ -677,15 +690,15 @@ impl Nrrd {
 
     /// The data's extent (formats/nrrd/spec.md §8.4
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#84-the-data>), checked: the
-    /// first bytes of a gzip stream to read.
+    /// first bytes of a compressed stream to read.
     fn place_data(&mut self) -> Res<Option<(usize, u64, u64)>> {
         let f = self.fields.as_ref().ok_or_else(|| Error::internal("no fields"))?;
         let (key, size) = self.keys[self.data].clone();
         let total = f.sizes.iter().fold(f.item as u128, |a, &s| a.saturating_mul(s as u128));
-        let gzip = f.encoding == "gzip";
-        // the gzip encoding's byte skip counts decompressed bytes (a `refkv.skip` codec passes them)
+        let compression = f.compression();
+        // a compressed encoding's byte skip counts decompressed bytes (a `refkv.skip` codec passes them)
         let start = match f.byte_skip {
-            _ if gzip => self.base,
+            _ if compression.is_some() => self.base,
             -1 => (size as u128).checked_sub(total).map_or(0, |s| s as u64),
             k => self.base + k as u64,
         };
@@ -694,8 +707,10 @@ impl Nrrd {
             ("size", num(size as f64)), ("key", text(&key)), ("base", num(self.base as f64)), ("encoding", text(&f.encoding)),
         ]))?;
         self.start = start;
-        self.length = if gzip { size - start } else { total as u64 };
-        Ok(gzip.then_some((self.data, start, 3)))
+        self.length = if compression.is_some() { size - start } else { total as u64 };
+        // the bytes `Phase::Data` checks: a gzip member's first three, a bzip2 stream's header and
+        // its first block's magic number
+        Ok(compression.map(|c| (self.data, start, if c == "gzip" { 3 } else { 10 })))
     }
 
     /// The stored array's shape, its slowest axis first (formats/nrrd/spec.md §4.1
@@ -734,7 +749,7 @@ impl Nrrd {
         if let Some(l) = f.little {
             codec.insert("endian".into(), json!(if l { "little" } else { "big" }));
         }
-        if f.encoding == "gzip" && f.byte_skip > 0 {
+        if f.compression().is_some() && f.byte_skip > 0 {
             codec.insert("skip".into(), json!(f.byte_skip));
         }
         // its type as the header's `type` names it, not an output's data type, which is its
@@ -767,8 +782,8 @@ impl Nrrd {
             declarations: ["type", "endian"].into_iter().filter_map(|f| line_of(f).map(|l| l.0)).collect(),
             sizes: f.sizes.clone(),
             item: f.item,
-            gzip: f.encoding == "gzip",
-            skip: line_of("byte skip").filter(|_| f.encoding == "gzip" && f.byte_skip > 0),
+            compression: f.compression(),
+            skip: line_of("byte skip").filter(|_| f.compression().is_some() && f.byte_skip > 0),
             data,
         };
         let stored = stored::described(&reached)?;
@@ -854,10 +869,14 @@ impl Nrrd {
                     }
                 }
                 Phase::Data => {
-                    if self.fields.as_ref().is_some_and(|f| f.encoding == "gzip") {
-                        let b = self.take_at(self.data, self.start).ok_or_else(|| Error::internal("the gzip header was not read"))?;
+                    if let Some(c) = self.fields.as_ref().and_then(Fields::compression) {
+                        let b = self.take_at(self.data, self.start).ok_or_else(|| Error::internal("the stream's first bytes were not read"))?;
                         let key = self.keys[self.data].0.clone();
-                        self.rules.check("gzip", rules::env([("ok", flag(b == [0x1f, 0x8b, 8])), ("start", num(self.start as f64)), ("key", text(&key))]))?;
+                        let ok = match c {
+                            "gzip" => b == [0x1f, 0x8b, 8],
+                            _ => matches!(b.as_slice(), [b'B', b'Z', b'h', b'1'..=b'9', 0x31, 0x41, 0x59, 0x26, 0x53, 0x59]),
+                        };
+                        self.rules.check(c, rules::env([("ok", flag(ok)), ("start", num(self.start as f64)), ("key", text(&key))]))?;
                     }
                     // a detached header file is held (formats/nrrd/source-model.md
                     // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#the-store-ir>):

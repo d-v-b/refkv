@@ -12,9 +12,19 @@
       "message": "the NRRD type block is not supported: its blocks are opaque, of no data type"
     },
     {
-      "test": "reject_bzip2",
-      "input": "nrrd_reject_bzip2.nrrd",
-      "message": "the NRRD encoding bzip2 is not supported: no Zarr v3 codec that both hosts read decodes bzip2"
+      "test": "reject_bzip2_byte_skip_back",
+      "input": "nrrd_reject_bzip2_byte_skip_back.nrrd",
+      "message": "byte skip -1 with the bzip2 encoding: it counts back from a data end that only decompressing can find"
+    },
+    {
+      "test": "reject_bzip2_not_bzip2",
+      "input": "nrrd_reject_bzip2_not_bzip2.nrrd",
+      "message": "the bzip2 data at 62 of nrrd_reject_bzip2_not_bzip2.nrrd does not start with a bzip2 stream's first block"
+    },
+    {
+      "test": "reject_bzip2_short",
+      "input": "nrrd_reject_bzip2_short.nrrd",
+      "message": "the bzip2 data at 62 of the 66-byte file nrrd_reject_bzip2_short.nrrd is shorter than a bzip2 stream's header and its first block's magic number"
     },
     {
       "test": "reject_detached_absolute",

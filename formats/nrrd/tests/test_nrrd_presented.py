@@ -7,10 +7,11 @@ profile wrote. Of the description the test derives
 
 - the array's shape and dimension names: the description's shape, its axes put in the image's order;
 - its codecs: a `transpose` where the stored order is not the image's, `bytes` in the byte order
-  the `endian` declaration gives, and the chain's `skip` and `gzip` as `refkv.skip` and `gzip`;
+  the `endian` declaration gives, and the chain's `skip`, `gzip` and `bzip2` as `refkv.skip`, `gzip`
+  and `numcodecs.bz2`;
 - its chunk shape and every chunk: for an empty chain, the one unit cut as the profile cuts
   contiguous values, each chunk a range of the unit's bytes, an edge chunk's padding a range of
-  the zero data source; for a gzip stream, one chunk, the unit;
+  the zero data source; for a compressed stream, one chunk, the unit;
 - the size of its data type, the description's `item_bits`.
 
 Two things are the profile's reading, and are not derived. Which image axis each header axis is
@@ -96,6 +97,8 @@ def check(inp: Described, seen: Counter) -> list[str]:
             codecs.append({"name": "refkv.skip", "configuration": {"length": int(inp.place(length.place))}})
         elif codec.name == "gzip":
             codecs.append({"name": "gzip", "configuration": {"level": 1}})
+        elif codec.name == "bzip2":
+            codecs.append({"name": "numcodecs.bz2", "configuration": {"level": 1}})
         else:
             return [*said, f"the codec {codec.name}, which the profile writes nothing of"]
     if doc["codecs"] != codecs:
@@ -109,7 +112,7 @@ def check(inp: Described, seen: Counter) -> list[str]:
     padding = 0
     want: dict[str, list[tuple]] = {}
     if chain:
-        seen["arrays of one chunk, a gzip stream"] += 1
+        seen["arrays of one chunk, a compressed stream"] += 1
         chunk = list(a.shape)
         want["/".join(["0", "c", *["0"] * rank])] = [("object", key, offset, length)]
     else:
@@ -171,14 +174,14 @@ def test_the_fixtures_hold_every_case_the_profile_is_compared_in():
     for path in FILES:
         seen += compared(path)[1]
     assert {k: v for k, v in seen.items() if v} == {
-        "arrays": 41,
+        "arrays": 44,
         "arrays stored in another order than the image's": 3,
         "arrays of one byte": 11,
-        "arrays of little-endian elements": 20,
+        "arrays of little-endian elements": 23,
         "arrays of big-endian elements": 10,
-        "arrays of a skip in the stream": 1,
-        "arrays of a data file": 3,
-        "arrays of one chunk, a gzip stream": 5,
+        "arrays of a skip in the stream": 2,
+        "arrays of a data file": 4,
+        "arrays of one chunk, a compressed stream": 8,
         "arrays cut into chunks": 36,
         "arrays of several chunks": 2,
         "chunks cut of raw data": 39,

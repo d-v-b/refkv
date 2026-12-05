@@ -14,6 +14,6 @@
   ],
   "reference": null,
   "source": "NRRD (Teem)",
-  "inputs": "NRRD files (`.nrrd`) and detached headers with one data file (`.nhdr`), raw or gzip-encoded",
-  "for": "NRRD volumes, attached or detached, raw or gzip (`.nrrd`, `.nhdr`)"
+  "inputs": "NRRD files (`.nrrd`) and detached headers with one data file (`.nhdr`), raw, gzip- or bzip2-encoded",
+  "for": "NRRD volumes, attached or detached, raw, gzip or bzip2 (`.nrrd`, `.nhdr`)"
 }

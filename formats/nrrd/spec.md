@@ -45,12 +45,12 @@ The hierarchy's entries ([docs/contributing/format-documents.md §5](../../docs/
 | `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nrrd"`, `version` the convention's version, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), for an attached or a detached header ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/nrrd` | attribute | [`NrrdRoot`](#type-nrrdroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`NrrdArray`](#type-nrrdarray) | the data's values ([§4.1](#41-the-array)) |
-| `0/c/<coords>` | chunk | [`NrrdChunk`](#type-nrrdchunk) or [`NrrdGzipChunk`](#type-nrrdgzipchunk) | every chunk of the array ([§8.5](#85-chunks)): an `NrrdChunk` for the raw encoding, the one `NrrdGzipChunk` for the gzip encoding |
+| `0/c/<coords>` | chunk | [`NrrdChunk`](#type-nrrdchunk) or [`NrrdStreamChunk`](#type-nrrdstreamchunk) | every chunk of the array ([§8.5](#85-chunks)): an `NrrdChunk` for the raw encoding, the one `NrrdStreamChunk` for the gzip or bzip2 encoding |
 | `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | each file read that no other entry references whole ([§15](#15-the-sources-bytes)): the header file (which holds the data for an attached header), and a detached header's data file unless its one chunk references it whole |
 
 | placeholder | value |
 |---|---|
-| `<coords>` | the chunk's coordinates along the array's axes, in decimal, one key segment each: `<t>/<c>/<z>/<y>/<x>`, each only for the axes present (so it stands for two to five segments); all 0 for the gzip encoding's one chunk |
+| `<coords>` | the chunk's coordinates along the array's axes, in decimal, one key segment each: `<t>/<c>/<z>/<y>/<x>`, each only for the axes present (so it stands for two to five segments); all 0 for the gzip or bzip2 encoding's one chunk |
 
 ## 1. Declaration
 
@@ -167,13 +167,14 @@ The `type` field's descriptor, in lower case, gives the data type:
 | `float` | `float32` | 4 |
 | `double` | `float64` | 8 |
 
-The layout has two **encodings**, from the `encoding` field's descriptor in lower case (`B = b
+The layout has three **encodings**, from the `encoding` field's descriptor in lower case (`B = b
 × s_0 × … × s_{n−1}`, `s_i` the sizes):
 
 | `encoding` | encoding | the data |
 |---|---|---|
 | `raw` | raw | the array's `B` bytes as they are in memory, in the byte order of the `endian` field |
 | `gzip`, `gz` | gzip | those bytes compressed into a gzip stream (RFC 1952), which runs to the end of its file |
+| `bzip2`, `bz2` | bzip2 | those bytes compressed into a bzip2 stream, which runs to the end of its file |
 
 The profile rejects the others ([§8.2](#82-the-fields)).
 
@@ -218,8 +219,8 @@ axes are the array's, in another order when the header's axes are not in the ord
 |---|---|---|---|
 | `shape` | array of integer | required | each axis's size, in the array's order |
 | `data_type` | string | required | from [§3](#3-data-types-and-encodings) |
-| `chunk_grid` | object | required | regular. **Chunk shape:** for the raw encoding, `V` is cut as [§14](#14-source-values-as-arrays) cuts contiguous values, with the chunk limit `L = 131072` (2^17) bytes, as the NIfTI convention cuts its voxels; the array's chunk shape is that chunk shape, each axis's size in the array's axis order. For the gzip encoding, it is the array's shape: one chunk ([§4.2](#42-the-gzip-encoding)) |
-| `codecs` | array of object | required | the codecs below ([§10](#10-arrays)), in their order: `transpose`, `refkv.skip` and `gzip` when their rows say, and always one `bytes` codec |
+| `chunk_grid` | object | required | regular. **Chunk shape:** for the raw encoding, `V` is cut as [§14](#14-source-values-as-arrays) cuts contiguous values, with the chunk limit `L = 131072` (2^17) bytes, as the NIfTI convention cuts its voxels; the array's chunk shape is that chunk shape, each axis's size in the array's axis order. For the gzip and bzip2 encodings, it is the array's shape: one chunk ([§4.2](#42-compressed-encodings)) |
+| `codecs` | array of object | required | the codecs below ([§10](#10-arrays)), in their order: `transpose` when its row says, always one `bytes` codec, then `refkv.skip`, and `gzip` or `numcodecs.bz2`, when their rows say |
 | `dimension_names` | array of string | required | the axes: `t`, `c`, `z`, `y`, `x`, each only when present (**Axes**, above) |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
@@ -230,20 +231,21 @@ Its codecs, in this order:
 | `{"name": "transpose", "configuration": {"order": [...]}}` | the axes of `V` are in another order than the array's: `order` is the index in the array's axes of each axis of `V`, in the order of `V` (`[1, 2, 0]` for an image whose axis 0 is a color axis, `c`, `y`, `x`) |
 | `{"name": "bytes", "configuration": {"endian": E}}` | the data type is larger than 1 byte: `E` is the `endian` field's (`"little"` or `"big"`) |
 | `{"name": "bytes"}` | the data type is 1 byte |
-| `{"name": "refkv.skip", "configuration": {"length": k}}` | the gzip encoding with a `byte skip` `k` above 0: the NRRD definition skips those bytes in the decompressed data |
+| `{"name": "refkv.skip", "configuration": {"length": k}}` | the gzip or bzip2 encoding with a `byte skip` `k` above 0: the NRRD definition skips those bytes in the decompressed data |
 | `{"name": "gzip", "configuration": {"level": 1}}` | the gzip encoding: its level, which decoding ignores, is written as the `numcodecs.zlib` codec's is |
+| `{"name": "numcodecs.bz2", "configuration": {"level": 1}}` | the bzip2 encoding: its level, which decoding ignores, is written as the gzip codec's is |
 
 **Chunks:** every chunk is present. The chunk with coords `q_a` along each axis `a` is the
 chunk of `V` with the same coords along the same axes: for the raw encoding, the bytes that
 [§14](#14-source-values-as-arrays) gives it, in the order of `V`,
 which the transpose codec puts in the array's order, an edge chunk along the cut axis followed
-by zero bytes up to the whole chunk ([`NrrdChunk`](#type-nrrdchunk)); for the gzip encoding,
-the gzip stream ([`NrrdGzipChunk`](#type-nrrdgzipchunk)).
+by zero bytes up to the whole chunk ([`NrrdChunk`](#type-nrrdchunk)); for the gzip or bzip2
+encoding, the compressed stream ([`NrrdStreamChunk`](#type-nrrdstreamchunk)).
 
 The array holds the data's values; nothing the header says about them (`min`, `max`, `old min`,
 `old max`, `sample units`) is applied. They are in the source metadata ([§5](#5-source-metadata)).
 
-### 4.2 The gzip encoding
+### 4.2 Compressed encodings
 
 A gzip-encoded NRRD's data is one deflate stream of the whole array, as the `gzip` program
 writes it. A deflate stream has no index: its blocks start at bit offsets that only decoding
@@ -264,10 +266,11 @@ the stream, so a stream that does not decode to exactly `B` bytes (a damaged fil
 other bytes after its gzip members, or whose `byte skip` is wrong) is not detected: reading its
 chunk fails.
 
-The bzip2 encoding is rejected for the same reason and one more: bzip2's blocks are independent,
-but they too start at bit offsets that only a scan of the compressed data finds, and Zarr v3 has
-no `bzip2` codec that both of refkv's readers decode (zarr-python has none of its own; numcodecs'
-`numcodecs.bz2` has no counterpart in the browser).
+A bzip2-encoded NRRD's data takes the same form, for a like reason: bzip2's blocks decode
+independently, but they start at bit offsets that only a scan of the compressed data finds, so
+the layout could only cut the array at block boundaries by reading the data. Its one chunk is a
+reference to the stream, which zarr-python's `numcodecs.bz2` codec decodes (every stream, where
+the file holds several one after another), at the same cost in reads.
 
 ### 4.3 Scales, units and position
 
@@ -340,7 +343,7 @@ their bytes, which the hierarchy references under `refkv_source/objects/`
 | `key_values` | object of [`Text`](#type-text) | required | one member per key/value pair, named by its key (unescaped, a [`Name`](#type-name), as [§13](#13-source-metadata-as-json) reads one), whose value is the pair's last value, unescaped, as a text value. Spaces around `:=` belong to the key and the value, as the NRRD definition says |
 | `comments` | array of [`Text`](#type-text) | required | the comments, in order, as text values |
 | `data_type` | string | required | the Zarr data type ([§3](#3-data-types-and-encodings)) |
-| `encoding` | string | required | `"raw"` or `"gzip"` |
+| `encoding` | string | required | `"raw"`, `"gzip"` or `"bzip2"` |
 | `byte_order` | string | optional | `"little"` or `"big"`, present when the header has an `endian` field |
 | `axes` | array of string | required | each header axis's image axis (`"x"`, `"y"`, `"z"`, `"t"` or `"c"`), in the header's order, the fastest first |
 | `data_file` | string | optional | a detached header's data file, its key ([§8.3](#83-the-data-file)); present for a detached header only |
@@ -434,11 +437,10 @@ whole, and the root's `source.url` is the header's.
 
 - **Several data files.** A detached header whose `data file` field is a list (`LIST`) or a
   pattern (`slice%03d.raw 1 60 1`) splits the array across files, one slab per file, each with its
-  own line and byte skips. Each could be a run of chunks of its own file, but a gzip slab is a
+  own line and byte skips. Each could be a run of chunks of its own file, but a compressed slab is a
   chunk only when the slabs cut the array along chunk boundaries, and the profile's store run
   would probe a file per slab; the profile reads one data file.
-- **Text and hex data**, which no chunk can reference as binary values, and **bzip2**
-  ([§4.2](#42-the-gzip-encoding)).
+- **Text and hex data**, which no chunk can reference as binary values.
 - **Block data** (`type: block`), opaque records of no data type.
 - **Axes OME-NGFF cannot place**: one spatial axis or more than three, two time axes, or two
   channel axes (a list axis beside a color axis, a matrix stored as two axes). Such inputs are
@@ -500,16 +502,15 @@ is not checked, unless it is required.
 - `dimension` is required, an integer from 1 to 16: `n`.
 - `type` is required, in the table of [§3](#3-data-types-and-encodings) (in lower case); `block`
   is rejected: `the NRRD type block is not supported: its blocks are opaque, of no data type`.
-- `encoding` is required, `raw`, `gz` or `gzip` (in lower case). `ascii`, `text`, `txt` and `hex`
-  are rejected (their values or bytes are text, which no chunk can reference as binary), and so
-  are `bz2` and `bzip2` ([§4.2](#42-the-gzip-encoding)): `the NRRD encoding <e> is not supported:
-  <why>`.
+- `encoding` is required, `raw`, `gz`, `gzip`, `bz2` or `bzip2` (in lower case). `ascii`, `text`,
+  `txt` and `hex` are rejected (their values or bytes are text, which no chunk can reference as
+  binary): `the NRRD encoding <e> is not supported: <why>`.
 - `endian`, when present, is `little` or `big` (in lower case); it is required when the data
   type is larger than 1 byte.
 - `sizes` is required: `n` integers from 1 to 2^53 − 1.
 - `line skip` is an integer from 0 to 2^53 − 1, and `byte skip` from −1 to 2^53 − 1. With the
-  gzip encoding, `byte skip` MUST NOT be −1: it counts back from the data's end, which only
-  decompressing can find.
+  gzip or bzip2 encoding, `byte skip` MUST NOT be −1: it counts back from the data's end, which
+  only decompressing can find.
 - `data file`: [§8.3](#83-the-data-file).
 - `space` and `space dimension` are not both present. `space` is one of the NRRD definition's
   spaces (in lower case: `right-anterior-superior` or `RAS`, ..., `3D-left-handed-time`), whose
@@ -562,16 +563,22 @@ the file ends first (`line skip <L> passes the end of <file>`), or when 2^24 byt
 
 **Byte skip.** The data starts at `D`: the start plus `byte skip`, or, for `byte skip` −1, at
 `size − B` of its file, `B` the raw data's bytes ([§3](#3-data-types-and-encodings)), so that the
-data ends at the file's end. For the gzip encoding, `D` is the start: `byte skip` counts bytes
-of the decompressed data, which the `refkv.skip` codec passes over ([§4.1](#41-the-array)). The input is rejected unless all of these hold:
+data ends at the file's end. For the gzip and bzip2 encodings, `D` is the start: `byte skip`
+counts bytes of the decompressed data, which the `refkv.skip` codec passes over ([§4.1](#41-the-array)). The input is rejected unless all of these hold:
 
 - `B` is at most 2^53 − 1;
 - for the raw encoding, `D + B` is at most the file's size;
 - `D` is at least the start (the data does not begin inside the header or the skipped lines);
 - for the gzip encoding, the stream, the `size − D` bytes from `D` to the file's end, is at
   least 18 bytes (a gzip member's header and trailer), and its first three bytes are `1F 8B 08`
-  (a gzip member of deflate data). The stream is not otherwise read: the output does not depend
-  on the pixel data ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+  (a gzip member of deflate data);
+- for the bzip2 encoding, the stream is at least 10 bytes, and they are `BZh`, a digit from `1`
+  to `9` (the block size) and `31 41 59 26 53 59` (a block's magic number: the array holds at
+  least one value, so the stream has a first block). Data whose first bzip2 stream is empty, with
+  the values in a stream after it, is rejected too, though `bunzip2` would decode it.
+
+The stream is not otherwise read: the output does not depend on the pixel data
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 
 Bytes of the file after the data are not read, as the NRRD definition says.
 
@@ -589,7 +596,7 @@ and references the data's file; the output copies no data, but an edge chunk bel
   many zero bytes as the most padding any reference of the output holds. Where that section
   copies the chunk (when its reference, with the padding as a literal range, would not fit in a
   payload), the chunk is copied, with its padding (its bytes are read in the run's last batch).
-- **Gzip:** the one chunk, `0/c/0/.../0`, is one range of the data's file: `(D, size − D)`.
+- **Gzip and bzip2:** the one chunk, `0/c/0/.../0`, is one range of the data's file: `(D, size − D)`.
 
 <a id="type-nrrdchunk"></a>**`NrrdChunk`**, a chunk of the raw encoding: the chunk of `V`
 that starts `o` bytes into the data and holds `l` of its bytes, padded with `p` zero bytes
@@ -605,12 +612,12 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 Where [the convention §14](#14-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
 
-<a id="type-nrrdgzipchunk"></a>**`NrrdGzipChunk`**, the gzip encoding's one chunk,
+<a id="type-nrrdstreamchunk"></a>**`NrrdStreamChunk`**, the gzip or bzip2 encoding's one chunk,
 `0/c/0/.../0`:
 
 | part | range | presence | value |
 |---|---|---|---|
-| the stream | source range `(0, D, size − D)` | required | the gzip stream, from `D` to the end of the data's file (`size` its size), which the `gzip` codec decodes ([§4.2](#42-the-gzip-encoding)) |
+| the stream | source range `(0, D, size − D)` | required | the compressed stream, from `D` to the end of the data's file (`size` its size), which the `gzip` or `numcodecs.bz2` codec decodes ([§4.2](#42-compressed-encodings)) |
 
 The source table is one url source per file some reference uses, its size pinned
 ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)): the data's file, which is the header
@@ -637,7 +644,7 @@ members:
 |---|---|
 | `sizes` | each axis's size, by the axis's name |
 | `dataType` | the array's data type |
-| `encoding` | `"raw"` or `"gzip"` |
+| `encoding` | `"raw"`, `"gzip"` or `"bzip2"` |
 | `detached` | whether the data is in a data file |
 | `dataFile` | the data's file's key |
 | `chunkShape` | the array's chunk shape |
@@ -670,7 +677,7 @@ It is a JSON object with these members:
 | `dimension`, `sizes`, `line_skip`, `byte_skip` | the fields' values as [§8.2](#82-the-fields) reads them: `n`, the sizes, and the skips (0 for a field the header lacks) |
 | `type` | the `type` field's descriptor, trimmed, in lower case: a name of [§3](#3-data-types-and-encodings)'s table |
 | `item` | the bytes of a value of the type |
-| `encoding` | `raw` or `gzip` (`gz` is `gzip`) |
+| `encoding` | `raw`, `gzip` or `bzip2` (`gz` is `gzip`, `bz2` is `bzip2`) |
 | `endian` | `little` or `big`, or null without an `endian` field |
 | `directions` | `space directions`' vectors, each an array of numbers or null for `none`; null without the field |
 | `origin`, `spacings` | `space origin`'s vector and `spacings`' numbers; null without the field |
@@ -819,13 +826,15 @@ is present.
 the others are.
 
 **Codec names.** Every codec the convention names is one that a reader of Zarr v3 finds by its
-name: zarr-python's own, or refkv's own, which are named `refkv.<codec>`. This table lists them,
+name: zarr-python's own (and its names for numcodecs' codecs), or refkv's own, which are named
+`refkv.<codec>`. This table lists them,
 one row per codec, by name:
 
 | codec | whose name | its Python package | specified in |
 |---|---|---|---|
 | `bytes` | zarr-python | zarr-python |  |
 | `gzip` | zarr-python | zarr-python |  |
+| `numcodecs.bz2` | zarr-python | zarr-python |  |
 | `refkv.skip` | refkv | refkv | [npy §4.4](../npy/spec.md#44-the-refkvskip-codec) |
 | `transpose` | zarr-python | zarr-python |  |
 
