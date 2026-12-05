@@ -223,24 +223,26 @@ def test_a_file_of_no_channel_to_present_is_the_hdf5_profiles(name, tmp_path):
     assert np.array_equal(ndarray(root.get_array("Channels/Channel_0")[...]), data)
 
 
-def test_more_channels_than_the_budget_are_the_hdf5_profiles_or_rejected(tmp_path):
+def test_more_channels_than_the_budget_are_refused(tmp_path):
     """A file of 1025 links Channel_<n> passes the budget of channels (formats/h5j/spec.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>): taken for an H5J
-    file, it is the HDF5 profile's; named as the H5J profile's input, it is rejected."""
+    file or named as the H5J profile's input, it is refused with the budget's error, naming the
+    limit; raised, it is the HDF5 profile's, as none of its channels holds video."""
     path = tmp_path / "many.h5"
     with h5py.File(path, "w", libver="earliest") as f:
         g = f.create_group("Channels")
         for n in range(1025):
             g.create_dataset(f"Channel_{n}", data=np.zeros(4, dtype=np.uint8))
     t = planner.open_transport(str(path))
-    run = planner.new_run("hdf5", t)
+    message = 'budget: more than 1024 channels (limit "h5j.max_channels")'
+    for fmt in ("hdf5", "h5j"):
+        run = planner.new_run(fmt, t)
+        with pytest.raises(BudgetExceeded, match=f"^{re.escape(message)}$") as e:
+            planner.drive(run, t)
+        assert e.value.limit == "h5j.max_channels", fmt
+    run = planner.new_run("hdf5", t, limits={"h5j.max_channels": 1025})
     planner.drive(run, t)
     assert run.format == "hdf5"
-    run = planner.new_run("h5j", t)
-    message = 'budget: more than 1024 channels (limit "h5j.max_channels")'
-    with pytest.raises(BudgetExceeded, match=f"^{re.escape(message)}$") as e:
-        planner.drive(run, t)
-    assert e.value.limit == "h5j.max_channels"
 
 
 def test_a_file_named_h5j_that_is_not_one_is_rejected():

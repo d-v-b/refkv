@@ -369,8 +369,9 @@ impl crate::formats::hdf5::Refine for Refinement {
 
 /// H5J's phase of the HDF5 parse, once the description is made: the channels it describes
 /// ([`Channels::new`]), each one's MP4 file read. The channels confirm the choice of the
-/// profile: too many channels, or none to present, make the file the HDF5 profile's
-/// (formats/h5j/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>).
+/// profile: none to present makes the file the HDF5 profile's; more than the budget of channels
+/// refuses it, naming the limit, which the caller raises (formats/h5j/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>).
 #[derive(Default)]
 pub struct ReadChannels {
     channels: Option<Channels>,
@@ -386,6 +387,9 @@ impl Extension for ReadChannels {
         if self.channels.is_none() {
             match Channels::new(file, &self.limits) {
                 Ok(c) => self.channels = Some(c),
+                // past a budget, the file's error, whichever profile took it, not a choice of the
+                // HDF5 profile's
+                Err(m @ Error::Budget(..)) => return Err(Fail::Bad(m)),
                 Err(m) => return Ok(Some(m)),
             }
         }

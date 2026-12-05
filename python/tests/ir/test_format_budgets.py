@@ -49,6 +49,7 @@ RESOURCE = [
 # each format's budget: an input of the format (a fixture key, `paths.fixture`) and a value of the
 # limit it passes
 CASES: dict[str, tuple[str, int]] = {
+    "h5j.max_channels": ("h5j/h5j_8bit.h5j", 0),
     "hdf4.chunk_table_bytes": ("hdf4/hdf4_small.hdf", 1),
     "hdf4.header_bytes": ("hdf4/hdf4_methods.hdf", 1),
     "hdf4.max_blocks": ("hdf4/hdf4_methods.hdf", 0),
