@@ -38,7 +38,7 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_frame_name_length.nd2", "plain": {"error": "Rejected", "message": "a frame's chunk header differs in name length from the first frame's"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_frame_short.nd2", "plain": {"error": "Rejected", "message": "a frame's chunk is too short for its pixels"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_header_lengths.nd2", "plain": {"error": "Rejected", "message": "a frame's chunk header differs in name length from the first frame's"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_inflate_limit.nd2", "plain": {"error": "Rejected", "message": "compressed LV data inflates to more than 67108864 bytes"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_inflate_limit.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: compressed LV data inflates to more than 67108864 bytes (limit \"nd2.inflate\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_itemvalid_on_time.nd2", "plain": {"error": "Rejected", "message": "pItemValid entry is not a flag"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_legacy.nd2", "plain": {"error": "Rejected", "message": "not a file of any supported format"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_level_short.nd2", "plain": {"error": "Rejected", "message": "LV level length outside the data"}}
@@ -51,18 +51,18 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_nan_period.nd2", "plain": {"error": "Rejected", "message": "dPeriod is not finite"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_negative_count.nd2", "plain": {"error": "Rejected", "message": "uiCount = -1 is not an integer from 0 to 2^53 - 1"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_nested_compression.nd2", "plain": {"error": "Rejected", "message": "compressed LV data inside compressed LV data"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_nesting_101.nd2", "plain": {"error": "Rejected", "message": "LV levels nested more than 100 deep"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_nesting_101.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: LV levels nested more than 100 deep (limit \"nd2.lv_depth\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_number_type.nd2", "plain": {"error": "Rejected", "message": "uiWidth is not a number"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_path_through_scalar.nd2", "plain": {"error": "Rejected", "message": "uLoopPars is not an object"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_pointer_number.nd2", "plain": {"error": "Rejected", "message": "uiWidth is not a number"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_position_channels.nd2", "plain": {"error": "Rejected", "message": "more than 2^16 positions, or more than 2^20 positions x components"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_positions.nd2", "plain": {"error": "Rejected", "message": "more than 2^16 positions, or more than 2^20 positions x components"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_profile_records.nd2", "plain": {"error": "Rejected", "message": "the profile's chunks hold more than 1048576 LV records and byte-array bytes"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_position_channels.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 2^16 positions, or more than 2^20 positions x components (limit \"nd2.position_channels\")"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_positions.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 2^16 positions, or more than 2^20 positions x components (limit \"nd2.positions\")"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_profile_records.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: the profile's chunks hold more than 1048576 LV records and byte-array bytes (limit \"nd2.profile_records\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_short_frame.nd2", "plain": {"error": "Rejected", "message": "a frame's chunk is too short for its pixels"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_skipped_bad_etype.nd2", "plain": {"error": "Rejected", "message": "unsupported experiment loop type 7"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_tiled.nd2", "plain": {"error": "Rejected", "message": "tiled ND2 frames are not supported"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_tiny.nd2", "plain": {"error": "Rejected", "message": "not an ND2 file (too short for its signature chunk)"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_too_many_components.nd2", "plain": {"error": "Rejected", "message": "image width and height must be at least 1, and components from 1 to 1024"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_too_many_components.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: image width and height must be at least 1, and components from 1 to 1024 (limit \"nd2.components\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_trailing_byte.nd2", "plain": {"error": "Rejected", "message": "truncated LV record"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_two_time_loops.nd2", "plain": {"error": "Rejected", "message": "repeated loop kinds"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_unused_calibration.nd2", "plain": {"error": "Rejected", "message": "dCalibration is not a number"}}

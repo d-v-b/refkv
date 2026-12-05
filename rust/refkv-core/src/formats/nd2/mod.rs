@@ -21,6 +21,7 @@ use crate::infra::xml;
 use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
 use crate::parse::step::Step;
+use crate::rules::{self, Bound};
 
 pub mod description;
 mod stored;
@@ -91,6 +92,8 @@ pub struct Nd2 {
     declaring: [(Option<u32>, Option<u32>); 3],
     pub requests: u64,
     pub requested: u64,
+    /// the model's rules, bound to the caller's limits (`Nd2::limits`)
+    rules: Bound,
 }
 
 /// `ImageDataSeq|<f>!` with f decimal without leading zeros, at most 20 digits: f.
@@ -160,7 +163,15 @@ impl Nd2 {
             declaring: [(None, None); 3],
             requests: 0,
             requested: 0,
+            rules: rules::defaults("nd2"),
         }
+    }
+
+    /// The levels of LV records a decode reads, and the bytes a profile chunk's compressed record
+    /// inflates to (the budgets `nd2.lv_depth` and `nd2.inflate`, at the caller's values; a raised
+    /// value past a u32's or u64's range saturates).
+    fn within(&self, inflate: Option<u64>, budget: Option<&'static str>) -> lv::Within {
+        lv::Within { inflate, budget, depth: self.rules.limit("lv_depth") as u32 }
     }
 
     /// The bytes of a requested range (or of part of one).
@@ -497,7 +508,9 @@ impl Nd2 {
     }
 
     fn profile_done(&mut self) -> crate::error::Res<Step> {
-        let mut room: i64 = schema::limit("profile_records") as i64;
+        let most = self.rules.limit("profile_records") as u64;
+        let mut room = i64::try_from(most).unwrap_or(i64::MAX);
+        let within = self.within(Some(self.rules.limit("inflate") as u64), Some("nd2.inflate"));
         for (i, name) in PROFILE.iter().enumerate() {
             let Some(&k) = self.index.get(*name) else {
                 continue;
@@ -505,17 +518,13 @@ impl Nd2 {
             let (_, n, d) = self.heads[k].unwrap();
             let start = self.chunks[k].1 + 16 + n as u64;
             let data = self.bytes(start, d)?;
-            let a = lv::decode(
-                data,
-                Some(schema::limit("inflate") as u64),
-                false,
-                Some(&mut room),
-            );
+            let a = lv::decode(data, within, false, Some(&mut room));
             match a.result {
                 Ok(dec) => self.profile[i] = Some(dec),
                 Err(lv::LvErr::TooLarge) => {
-                    return Err(Error::rejected("the profile's chunks hold more than 1048576 LV records and byte-array bytes"));
+                    return Err(Error::over("nd2.profile_records", format!("the profile's chunks hold more than {most} LV records and byte-array bytes")));
                 }
+                Err(lv::LvErr::Over(e)) => return Err(e),
                 Err(e) => return Err(Error::Rejected(e.message())),
             }
         }
@@ -525,6 +534,7 @@ impl Nd2 {
                 .map(|x| (x.records.as_slice(), x.bytes.as_slice()))
         }
         let facts = schema::check_nd2(
+            &self.rules,
             view(&self.profile[0]),
             view(&self.profile[1]),
             view(&self.profile[2]),
@@ -684,12 +694,7 @@ impl Nd2 {
             });
         }
         let mut room = schema::limit("source_room") as i64;
-        let a = lv::decode(
-            &data,
-            Some(budget - self.used - d),
-            !lv_named(name),
-            Some(&mut room),
-        );
+        let a = lv::decode(&data, self.within(Some(budget - self.used - d), None), !lv_named(name), Some(&mut room));
         self.used += d + a.inflated.unwrap_or(0);
         Ok(match a.result {
             Ok(dec) => (Some(Tree::Lv(dec)), true),
@@ -1015,6 +1020,13 @@ impl Nd2 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("nd2", limits);
+        // the IR's records grew by the profile's records at the model's value (`Nd2::new`): by
+        // those the caller allows more
+        let more = self.rules.limit("profile_records") - schema::limit("profile_records");
+        if let Some(b) = self.ir.budget.as_mut() {
+            b.grow("records", more.max(0.0) as u64);
+        }
         Ok(())
     }
 }

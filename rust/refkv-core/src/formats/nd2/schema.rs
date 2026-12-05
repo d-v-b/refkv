@@ -8,6 +8,7 @@ use crate::error::Error;
 use crate::expr::{self, Env, V};
 use crate::formats::nd2::description::{Attributes, Picture};
 use crate::formats::nd2::lv::{Node, Read, Rec, scalar_flag, scalar_number};
+use crate::rules::Bound;
 use serde_json::Value as J;
 use std::sync::OnceLock;
 
@@ -18,8 +19,41 @@ pub fn nd2() -> &'static J {
     S.get_or_init(|| serde_json::from_str(ND2_SCHEMA).expect("the ND2 schema is JSON"))
 }
 
+/// The schema's limit `name` at the model's value: for one no caller sets (not of its `budgets`). A
+/// budget's is the caller's, of the rules bound to its limits (`crate::rules::Bound::limit`).
 pub fn limit(name: &str) -> f64 {
     nd2()["limits"][name].as_f64().unwrap_or(f64::NAN)
+}
+
+/// A constraint's message, each `{name}` in it replaced by the value of `name` in `env` as a
+/// message shows it (`crate::rules::show`).
+fn message(msg: &str, env: &Env) -> String {
+    let mut out = String::new();
+    let mut rest = msg;
+    while let Some(a) = rest.find('{') {
+        let Some(b) = rest[a..].find('}') else { break };
+        out.push_str(&rest[..a]);
+        out.push_str(&crate::rules::show(env.get(&rest[a + 1..a + b]).unwrap_or(&V::Absent)));
+        rest = &rest[a + b + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The refusal of a file that fails the schema's constraint `c` in `env`: a budget's
+/// (`"kind": "budget"`) names its limit of the `rules`' budgets (`crate::error::Error::over`).
+fn refusal(c: &J, env: &Env, rules: &Bound) -> Error {
+    let m = message(c["message"].as_str().unwrap_or(""), env);
+    match c.get("limit").and_then(J::as_str) {
+        None => Error::Rejected(m),
+        Some(key) => {
+            let qualified = format!("{}.{key}", rules.profile());
+            match crate::rules::of(rules.profile()).budgets().find(|b| b.0 == qualified) {
+                Some((name, _)) => Error::over(name, m),
+                None => Error::internal(format!("the constraint's limit {key} is no budget")),
+            }
+        }
+    }
 }
 
 pub use crate::error::Res;
@@ -534,8 +568,10 @@ fn chunk_member<'a>(chunk: Option<(&'a [Rec], &'a [u8])>, member: &str) -> Optio
 
 /// Checks the schema on the three chunks the convention reads and on the placed
 /// frames' headers (`frames` lists every frame chunk ImageDataSeq|<f>! of the map;
-/// the placed ones are those below N).
+/// the placed ones are those below N), its expressions reading each budget at the caller's value
+/// (`rules`, bound to the caller's limits).
 pub fn check_nd2(
+    rules: &Bound,
     attributes: Option<(&[Rec], &[u8])>,
     experiment: Option<(&[Rec], &[u8])>,
     picture: Option<(&[Rec], &[u8])>,
@@ -545,6 +581,9 @@ pub fn check_nd2(
     let s = nd2();
     let objs = &s["objects"];
     let mut env = env_of(&[]);
+    for (k, _) in s["limits"].as_object().into_iter().flatten() {
+        env.insert(k.clone(), V::Num(rules.limit(k)));
+    }
     env.insert("size".into(), V::Num(size as f64));
     // attributes
     let a = &objs["attributes"];
@@ -641,7 +680,7 @@ pub fn check_nd2(
     env.insert("finite_translations".into(), V::Bool(finite));
     for c in s["constraints"].as_array().unwrap() {
         if !eval_str(c["require"].as_str().unwrap(), &env)?.truthy() {
-            return Err(Error::rejected(c["message"].as_str().unwrap()));
+            return Err(refusal(c, &env, rules));
         }
     }
     // the description (formats/nd2/spec.md §7.5
@@ -665,4 +704,41 @@ pub fn check_nd2(
         },
         loops,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A constraint of the schema's that holds the input to a limit (`"kind": "budget"`) names one
+    /// of the model's budgets, its message written without the `budget: ` its refusal adds; its
+    /// refusal names it, with the message shown at the caller's value.
+    #[test]
+    fn a_budget_constraint_names_a_budget_and_shows_the_callers_value() {
+        let names: Vec<&str> = crate::rules::of("nd2").budgets().map(|b| b.0).collect();
+        let budgets: Vec<&J> = nd2()["constraints"].as_array().unwrap().iter().filter(|c| c.get("kind").is_some()).collect();
+        assert!(!budgets.is_empty());
+        for c in budgets {
+            assert_eq!(c["kind"], "budget");
+            let key = c["limit"].as_str().unwrap();
+            assert!(names.contains(&format!("nd2.{key}").as_str()), "{key}");
+            assert!(!c["message"].as_str().unwrap().starts_with("budget:"));
+        }
+        let components = nd2()["constraints"].as_array().unwrap().iter().find(|c| c["limit"] == "components").unwrap();
+        let limits = crate::limits::Limits::new([("nd2.components", 2048)]).unwrap();
+        let rules = crate::rules::bound("nd2", &limits);
+        let env: Env = [("components".to_string(), V::Num(rules.limit("components")))].into();
+        assert_eq!(
+            refusal(components, &env, &rules),
+            Error::over("nd2.components", "image width and height must be at least 1, and components from 1 to 2048"),
+        );
+    }
+
+    /// A constraint naming a limit that is no budget of the model is a bug of the schema's.
+    #[test]
+    fn a_constraint_naming_no_budget_is_an_internal_error() {
+        let c = serde_json::json!({"require": "false", "message": "m", "kind": "budget", "limit": "chunk_magic"});
+        let e = refusal(&c, &Env::new(), &crate::rules::defaults("nd2"));
+        assert_eq!(e, Error::internal("the constraint's limit chunk_magic is no budget"));
+    }
 }

@@ -9,7 +9,6 @@ use crate::error::Error;
 use crate::infra::fed::Word;
 use crate::ir::*;
 
-pub const MAX_DEPTH: u32 = 100;
 pub const DEFLATE_RATIO: u64 = 1032;
 const QUIET_NAN: u64 = 0x7FF8000000000000;
 
@@ -48,12 +47,15 @@ pub enum LvErr {
     Rejected(String),
     TooLarge,
     Lossy(String),
+    /// past a budget the caller may raise (`crate::error::Error::Budget`)
+    Over(Error),
 }
 
 impl LvErr {
     pub fn message(&self) -> String {
         match self {
             LvErr::Rejected(m) | LvErr::Lossy(m) => m.clone(),
+            LvErr::Over(e) => e.to_string(),
             LvErr::TooLarge => {
                 "LV data with more records and byte-array bytes than its budget".into()
             }
@@ -110,6 +112,8 @@ struct P<'a> {
     exact: bool,
     room: Option<&'a mut i64>,
     records: u64,
+    /// the levels of records it reads (`Within::depth`)
+    depth: u32,
 }
 
 impl P<'_> {
@@ -131,8 +135,9 @@ impl P<'_> {
         count: Option<u32>,
         depth: u32,
     ) -> R<(Vec<Rec>, usize)> {
-        if depth > MAX_DEPTH {
-            return rej("LV levels nested more than 100 deep");
+        if depth > self.depth {
+            let most = self.depth;
+            return Err(LvErr::Over(Error::over("nd2.lv_depth", format!("LV levels nested more than {most} deep"))));
         }
         let d = self.d;
         let mut out = Vec::new();
@@ -288,11 +293,23 @@ pub struct Attempt {
     pub result: Result<Decoded, LvErr>,
 }
 
-pub fn inflate(data: &[u8], limit: Option<u64>) -> crate::error::Res<Vec<u8>> {
+/// What a decode may hold: the bytes a compressed record inflates to (`inflate`), with the budget
+/// that limit is where it is one (`budget`), and the levels of records it reads (`depth`, the budget
+/// `nd2.lv_depth`).
+#[derive(Clone, Copy, Debug)]
+pub struct Within {
+    pub inflate: Option<u64>,
+    pub budget: Option<&'static str>,
+    pub depth: u32,
+}
+
+/// What a compressed record's zlib stream inflates to, within `limit` bytes: past it, the record is
+/// refused, a budget's refusal where the limit is the `budget` named.
+pub fn inflate(data: &[u8], limit: Option<u64>, budget: Option<&'static str>) -> crate::error::Res<Vec<u8>> {
     use miniz_oxide::inflate::stream::{InflateState, inflate as step};
     use miniz_oxide::{DataFormat, MZFlush, MZStatus};
     let mut st = InflateState::new_boxed(DataFormat::Zlib);
-    let cap = limit.map(|l| l + 1).unwrap_or(u64::MAX);
+    let cap = limit.map(|l| l.saturating_add(1)).unwrap_or(u64::MAX);
     let mut out: Vec<u8> = Vec::new();
     let mut buf = vec![0u8; 1 << 16];
     let mut input = &data[12..];
@@ -301,9 +318,11 @@ pub fn inflate(data: &[u8], limit: Option<u64>) -> crate::error::Res<Vec<u8>> {
         input = &input[r.bytes_consumed..];
         out.extend_from_slice(&buf[..r.bytes_written]);
         if out.len() as u64 >= cap {
-            return Err(Error::rejected(format!("compressed LV data inflates to more than {} bytes",
-                limit.unwrap()
-            )));
+            let what = format!("compressed LV data inflates to more than {} bytes", limit.unwrap());
+            return Err(match budget {
+                Some(name) => Error::over(name, what),
+                None => Error::rejected(what),
+            });
         }
         match r.status {
             Ok(MZStatus::StreamEnd) => {
@@ -327,9 +346,11 @@ pub fn inflate(data: &[u8], limit: Option<u64>) -> crate::error::Res<Vec<u8>> {
     }
 }
 
-/// decode_lv of the convention: a compressed record inflates within `limit`; with
-/// `exact`, data its JSON would not keep is Lossy; `room` is shared and spent.
-pub fn decode(data: &[u8], limit: Option<u64>, exact: bool, room: Option<&mut i64>) -> Attempt {
+/// decode_lv of the convention: a compressed record inflates within `within`'s limit, and its
+/// records nest within its levels; with `exact`, data its JSON would not keep is Lossy; `room` is
+/// shared and spent.
+pub fn decode(data: &[u8], within: Within, exact: bool, room: Option<&mut i64>) -> Attempt {
+    let limit = within.inflate;
     let mut inflated = None;
     let (bytes, compressed) = if data.first() == Some(&76) {
         if data.len() < 12 {
@@ -338,7 +359,7 @@ pub fn decode(data: &[u8], limit: Option<u64>, exact: bool, room: Option<&mut i6
                 result: rej("truncated compressed LV record"),
             };
         }
-        match inflate(data, limit) {
+        match inflate(data, limit, within.budget) {
             Ok(inner) => {
                 inflated = Some(inner.len() as u64);
                 if inner.first() == Some(&0x4c) {
@@ -354,7 +375,10 @@ pub fn decode(data: &[u8], limit: Option<u64>, exact: bool, room: Option<&mut i6
                 inflated = Some(limit.map(|l| l.min(most)).unwrap_or(most));
                 return Attempt {
                     inflated,
-                    result: Err(LvErr::Rejected(m.to_string())),
+                    result: Err(match m {
+                        e @ Error::Budget(..) => LvErr::Over(e),
+                        e => LvErr::Rejected(e.to_string()),
+                    }),
                 };
             }
         }
@@ -366,6 +390,7 @@ pub fn decode(data: &[u8], limit: Option<u64>, exact: bool, room: Option<&mut i6
         exact,
         room,
         records: 0,
+        depth: within.depth,
     };
     let result = p
         .records(0, bytes.len(), None, 0)
