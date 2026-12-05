@@ -48,9 +48,6 @@ dev = [
     "zarr-n5>=0.3.1",
     "bioio-bioformats>=1.3.0",
     "astropy>=8.0",
-    # what the example of docs/manifest-audit.md queries the manifest with
-    "duckdb>=2.0.1",
-    "polars>=2.2.0",
     "ruff>=0.17.2",
     # HDF4: the HDF4 library's Python binding, the reference reader the HDF4 tests compare with, and
     # the HDF4 fixture generator's writer; only where it has wheels (Linux x86_64, macOS 26 arm64,
@@ -188,7 +185,12 @@ preset = "strict"
 project-excludes = ["conformance/zarrify/reference/**", "design/experiments/**"]
 # pynwb's and hdmf's signatures are made at run time by their `docval` decorator, which a type
 # checker cannot read: their objects are Any (the HDF5 fixtures' generator and tests)
-replace-imports-with-any = ["pynwb", "pynwb.*", "hdmf", "hdmf.*", "hdmf_zarr", "hdmf_zarr.*"]
+# DuckDB and polars: the example of docs/manifest-audit.md declares them in its own script
+# metadata, and refkv's environments do not install them; Any whether or not one is installed
+replace-imports-with-any = [
+    "pynwb", "pynwb.*", "hdmf", "hdmf.*", "hdmf_zarr", "hdmf_zarr.*",
+    "duckdb", "duckdb.*", "polars", "polars.*",
+]
 # virtual-tiff is in the tiff-parity group alone, which `uv sync` leaves out: the parity harness's
 # import of it is typed where it is installed, and Any where it is not
 ignore-missing-imports = ["virtual_tiff", "virtual_tiff.*"]
