@@ -69,10 +69,10 @@ fn contiguous_chunks(a: &J, threshold: usize) -> crate::error::Res<Option<(Vec<u
 }
 
 /// The source's ranges of the contiguous edge chunks the projection copies.
-pub fn reads(_ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn reads(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let threshold = chunking.copy_threshold;
     let mut out = Vec::new();
-    for node in &nodes(description.file()?)?.nodes {
+    for node in &nodes(description.file()?, ir.limits())?.nodes {
         if let Some((_, chunks)) = contiguous_chunks(&node["array"], threshold)? {
             out.extend(contiguous::copy_reads(&chunks));
         }
@@ -205,7 +205,7 @@ fn run_of(chunk: &Chunk, item: u64) -> (u64, u64, u64) {
 }
 
 pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let Nodes { nodes, summary } = nodes(description.file()?)?;
+    let Nodes { nodes, summary } = nodes(description.file()?, ir.limits())?;
     build(ir, &nodes, summary, url, url, copied, chunking.copy_threshold, None)
 }
 
@@ -217,11 +217,11 @@ pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied, c
 pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunking: &Chunking) -> crate::error::Res<(Vec<J>, Out, Vec<CopiedChunk>)> {
     let mut copies = Vec::new();
     let (nodes, out) = if store {
-        let (nodes, summary, named) = store_nodes(description.get()?)?;
+        let (nodes, summary, named) = store_nodes(description.get()?, ir.limits())?;
         let out = build(ir, &nodes, summary, "", &named, &Copied::new(), usize::MAX, Some(&mut copies))?;
         (nodes, out)
     } else {
-        let Nodes { nodes, summary } = nodes(description.get::<Description>()?.file()?)?;
+        let Nodes { nodes, summary } = nodes(description.get::<Description>()?.file()?, ir.limits())?;
         let out = build(ir, &nodes, summary, "", "", &Copied::new(), chunking.copy_threshold, Some(&mut copies))?;
         (nodes, out)
     };
@@ -291,14 +291,15 @@ fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Vec<J>, Vec<(String, Op
 /// `source.url` is the named file's object URL. A linked file whose hierarchy rejects it is not
 /// followed.
 pub fn project_store(ir: &Ir, description: &Store, url: &str) -> crate::error::Res<Out> {
-    let (nodes, summary, named_key) = store_nodes(description)?;
+    let (nodes, summary, named_key) = store_nodes(description, ir.limits())?;
     let named = object_url(url, &named_key);
     // no edge chunk is copied: the run's reads have ended, and its padding is the zero data source's
     build(ir, &nodes, summary, url, &named, &Copied::new(), usize::MAX, None)
 }
 
-/// The nodes of a store run's hierarchy (`project_store`), its summary, and the named file's key.
-fn store_nodes(description: &Store) -> crate::error::Res<(Vec<J>, J, String)> {
+/// The nodes of a store run's hierarchy (`project_store`), its summary, and the named file's key,
+/// under the caller's `limits`.
+fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::error::Res<(Vec<J>, J, String)> {
     let named_key = description.named_key.as_str();
     // a replacing refinement's description (an Imaris file's) has no objects of the hierarchy
     let empty = File { superblock: 0, user_block: 0, objects: Vec::new(), refined: None };
@@ -308,12 +309,12 @@ fn store_nodes(description: &Store) -> crate::error::Res<(Vec<J>, J, String)> {
             _ => empty,
         }
     }
-    let Nodes { nodes: mut named_nodes, mut summary } = nodes(file(description.files.get(named_key), &empty))?;
+    let Nodes { nodes: mut named_nodes, mut summary } = nodes(file(description.files.get(named_key), &empty), limits)?;
     let mut files: HashMap<&str, Vec<J>> = HashMap::new();
     files.insert(named_key, named_nodes.clone());
     for (key, d) in &description.files {
         if key != named_key {
-            if let Ok(n) = nodes(file(Some(d), &empty)) {
+            if let Ok(n) = nodes(file(Some(d), &empty), limits) {
                 files.insert(key, n.nodes);
             }
         }

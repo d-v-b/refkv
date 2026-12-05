@@ -110,9 +110,10 @@ pub struct Plan {
     pub summary: J,
 }
 
-/// refkv's plan of the image `d` describes.
-pub fn plan(d: &Description) -> Plan {
-    let rules = crate::rules::of("ims");
+/// refkv's plan of the image `d` describes, under the caller's `limits` (those the parse kept,
+/// `crate::ir::Ir::limits`).
+pub fn plan(d: &Description, limits: &crate::limits::Limits) -> Plan {
+    let rules = crate::rules::bound("ims", limits);
     let max_name = rules.limit("max_name") as usize;
     let level_info: Vec<Level> = d.levels.iter().map(|l| (l.image_size, l.chunk, l.filters.clone())).collect();
     let (levels, times, channels) = (level_info.len() as u64, d.times, d.channels);
@@ -305,8 +306,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = crate::formats::hdf5::description::Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        Ok(plan(own(description)?))
+    fn plan(&self, ir: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(plan(own(description)?, ir.limits()))
     }
     fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

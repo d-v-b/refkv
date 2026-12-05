@@ -37,7 +37,7 @@ use crate::formats::refinements::HDF5 as REFINEMENTS;
 use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
 use crate::parse::step::Step;
-use crate::rules::{self, num, Rules, Vars};
+use crate::rules::{self, num, Bound, Vars};
 use crate::infra::text::{hex, utf8_or_latin1};
 use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use serde_json::{json, Value as J};
@@ -62,6 +62,10 @@ const EXTERNAL: u8 = 64;
 /// The external data files message.
 const EXTERNAL_FILES: u16 = 0x07;
 
+/// The budget of the rounds of dependent reads, which a caller raises (spec/zarrify.md §1.10
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
+const MAX_ROUNDS: &str = "hdf5.max_rounds";
+
 /// The filters the parser itself undoes, to read strings, references and records.
 const READABLE: [u64; 3] = [DEFLATE, SHUFFLE, FLETCHER32];
 
@@ -74,7 +78,7 @@ pub struct Hdf5 {
     /// the siblings a store run found, with their sizes; None in a file run
     found: Option<HashMap<String, u64>>,
     h: H5,
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     /// which refinements' claims count (`Refining`)
     refining: Refining,
@@ -127,7 +131,7 @@ impl Hdf5 {
         h.symtab_soft = true;
         Hdf5 {
             h,
-            rules: rules::of("hdf5"),
+            rules: rules::defaults("hdf5"),
             phase: Phase::Sniff,
             refining: Refining::Any,
             replaced: None,
@@ -197,8 +201,8 @@ impl Hdf5 {
         self.h.src.store.feed(offset, data);
     }
 
-    fn check(&self, role: &str, mut env: Vars<'static>) -> R<()> {
-        self.rules.check(role, &mut env).map_err(Fail::Bad)
+    fn check(&self, role: &str, env: Vars<'static>) -> R<()> {
+        self.rules.check(role, env).map_err(Fail::Bad)
     }
 
     fn limit(&self, name: &str) -> u64 {
@@ -251,8 +255,8 @@ impl Hdf5 {
                         return Err(Error::internal("a round wants nothing"));
                     }
                     self.rounds += 1;
-                    if self.rounds as f64 > self.rules.limit("max_rounds") {
-                        return Err(Error::rejected(format!("more than {} rounds of dependent reads", self.rules.limit("max_rounds"))));
+                    if self.rounds > self.limit("max_rounds") {
+                        return Err(Error::over(MAX_ROUNDS, format!("more than {} rounds of dependent reads", self.limit("max_rounds"))));
                     }
                     want.sort_unstable();
                     want.dedup();
@@ -349,7 +353,6 @@ impl Hdf5 {
                 self.extension = Some(Visit::default());
             }
         }
-        let max_objects = self.limit("max_objects");
         let collections = self.limit("walk_collections") as usize;
         loop {
             let mut acc = Acc::default();
@@ -377,7 +380,7 @@ impl Hdf5 {
             }
             let objects = self.visited.len() as u64 + next.len() as u64;
             self.check("objects", rules::env([("objects", num(objects as f64)), ("depth", num(self.depth as f64)), ("more", rules::flag(!next.is_empty()))]))?;
-            if next.is_empty() || objects > max_objects {
+            if next.is_empty() {
                 break;
             }
             self.level = next.into_iter().collect();
@@ -1227,6 +1230,7 @@ impl crate::Parser for Hdf5 {
     /// The caller's limits on the IR the parse emits, and on a refinement's, before it begins.
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.h.limits = limits.clone();
+        self.rules = rules::bound("hdf5", limits);
         Ok(())
     }
     /// The refinement that replaced the parse, or that extends it; None for the HDF5 profile's own.
@@ -1250,5 +1254,14 @@ impl crate::formats::File for Profile {
     }
     fn parser(&self, size: u64) -> crate::parse::FileParser<Self::Description> {
         crate::parse::FileParser::of::<Hdf5>(size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The budget of rounds is one the source model names, which a caller sets.
+    #[test]
+    fn the_rounds_budget_is_the_model_s() {
+        assert!(crate::limits::Limits::new([(super::MAX_ROUNDS, 1)]).is_ok());
     }
 }

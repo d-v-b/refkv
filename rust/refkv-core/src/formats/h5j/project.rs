@@ -14,8 +14,10 @@ use crate::formats::hdf5::description::{Description, File};
 use crate::formats::mp4::coding::{pts_of, sync_of, Coding};
 use crate::formats::mp4::description::{Brand, Track};
 use crate::ir::Ir;
+use crate::limits::Limits;
 use crate::out::{declare, declared_group, full_window, group_doc, image_ome, omero_channel, omero_json, rectilinear_array_json, Chunking, Out};
 use crate::project::refs::Refs;
+use crate::rules::Bound;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
@@ -76,12 +78,13 @@ pub struct ChannelPlan {
 }
 
 /// refkv's plan of each channel that is a node of the HDF5 hierarchy's `nodes`, from the
-/// description's channels and the padding `/Channels` gives. `chunking` gives `chunk_frames`, and no
+/// description's channels and the padding `/Channels` gives, each channel's MP4 file's codings under
+/// the MP4 rules `mp4` (bound to the caller's limits). `chunking` gives `chunk_frames`, and no
 /// reason.
-fn channels(described: &[Channel], nodes: &[J], pad: &crate::error::Res<(u64, u64)>, chunking: &Chunking) -> Vec<ChannelPlan> {
+fn channels(described: &[Channel], nodes: &[J], pad: &crate::error::Res<(u64, u64)>, chunking: &Chunking, mp4: &Bound) -> Vec<ChannelPlan> {
     let attributes: HashMap<&str, &J> = nodes.iter().filter_map(|n| Some((n["path"].as_str()?, &n["attributes"]))).collect();
     described.iter().filter_map(|c| Some((c, (*attributes.get(c.path.as_str())?).clone()))).map(|(c, attributes)| {
-        let (reason, presented) = match coded(c, pad) {
+        let (reason, presented) = match coded(c, pad, mp4) {
             Err(r) => (Some(r), None),
             Ok((d, t, coding)) => (None, Some(Presented {
                 brand: d.brand.clone(), timescale: d.timescale, duration: d.duration, chunk_frames: chunking.chunk_frames.max(1) as u64,
@@ -104,21 +107,22 @@ pub struct Plan {
     pub pad: Option<(u64, u64)>,
 }
 
-/// refkv's plan of the H5J file `description` describes, from the HDF5 hierarchy's nodes.
-pub fn plan(description: &File, chunking: &Chunking) -> crate::error::Res<Plan> {
-    let nodes = super::hdf5_nodes::nodes(description)?.nodes;
-    plan_of(description, &nodes, chunking)
+/// refkv's plan of the H5J file `description` describes, from the HDF5 hierarchy's nodes, under the
+/// caller's `limits` (those the parse kept, `crate::ir::Ir::limits`).
+pub fn plan(description: &File, chunking: &Chunking, limits: &Limits) -> crate::error::Res<Plan> {
+    let nodes = super::hdf5_nodes::nodes(description, limits)?.nodes;
+    plan_of(description, &nodes, chunking, limits)
 }
 
 /// `plan`, of the HDF5 hierarchy's `nodes` of the file.
-pub fn plan_of(description: &File, nodes: &[J], chunking: &Chunking) -> crate::error::Res<Plan> {
+pub fn plan_of(description: &File, nodes: &[J], chunking: &Chunking, limits: &Limits) -> crate::error::Res<Plan> {
     let group = attributes(nodes, crate::formats::h5j::GROUP);
     let pad = crate::formats::h5j::pad(description);
     let described = crate::formats::h5j::own(description)?.map_or(&[][..], |h| h.channels.as_slice());
     Ok(Plan {
         root: attributes(nodes, "").clone(),
         channels_attributes: group.clone(),
-        channels: channels(described, nodes, &pad, chunking),
+        channels: channels(described, nodes, &pad, chunking, &crate::rules::bound("mp4", limits)),
         pad: pad.ok(),
     })
 }
@@ -212,8 +216,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description.file()?, chunking)
+    fn plan(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description.file()?, chunking, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

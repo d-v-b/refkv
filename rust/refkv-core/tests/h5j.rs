@@ -36,7 +36,7 @@ fn a_channel_s_mp4_file_takes_the_place_of_its_data() {
                 assert!(ir.start[first] >= c.offset && ir.start[first] < c.offset + c.length, "{name}: a sample outside its channel");
             }
         }
-        let planned = refkv_core::project::h5j::plan(file, &Default::default()).unwrap();
+        let planned = refkv_core::project::h5j::plan(file, &Default::default(), ir.limits()).unwrap();
         let got: Vec<&str> = planned.channels.iter().filter(|c| c.reason.is_none()).map(|c| c.name.as_str()).collect();
         assert_eq!(got, presented, "{name}");
         for c in planned.channels.iter().filter(|c| c.reason.is_none()) {

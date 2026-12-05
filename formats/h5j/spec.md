@@ -292,6 +292,11 @@ these holds, checked in this order; the first that holds is its **reason** ([§5
 - `/Channels`'s `pad_right` or `pad_bottom` is not one integer of at least 0;
 - `pad_right` is not less than `W`, or `pad_bottom` not less than `H`.
 
+A channel's MP4 file past a budget of the MP4 profile ([mp4.md §8.1](../mp4/spec.md#81-boxes)) is
+no channel's reason: the input is refused with that budget's error, which names its limit, and
+which the caller raises to read the channel
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)).
+
 ### 8.3 Checks
 
 In this order, after the HDF5 profile's checks that its parser makes, and before those that its
@@ -300,7 +305,9 @@ data outside the file). A file the HDF5 profile took for an H5J file
 ([§8.1](#81-choosing-the-profile)) that fails one is the HDF5 profile's instead; a file named as the
 H5J profile's input is rejected with the message.
 
-1. **Channels:** at most 1024: `budget: more than 1024 channels`.
+1. **Channels:** at most 1024, the budget `h5j.max_channels`, which a caller raises
+   ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): `budget: more than 1024 channels
+   (limit "h5j.max_channels")`.
 2. **A channel:** the profile zarrifies at least one ([§8.2](#82-channels)): the message names each
    channel's reason, joined by `; `:
    `no channel can be zarrified: Channel_0: its pictures are 4:2:0, not 4:0:0 (monochrome)`.

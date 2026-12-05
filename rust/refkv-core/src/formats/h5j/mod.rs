@@ -24,7 +24,7 @@ use crate::formats::mp4::coding::{check_tracks, codings, Coding};
 use crate::formats::mp4::description::{Description as Mp4Description, Track};
 use crate::formats::mp4::Mp4;
 use crate::parse::step::Step;
-use crate::rules::{self, num, text, Rules};
+use crate::rules::{self, num, text, Bound};
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -78,7 +78,8 @@ struct Channel {
 /// The channels of an H5J file, read from the HDF5 description's objects, and their MP4 files' parses.
 pub struct Channels {
     list: Vec<Channel>,
-    rules: &'static Rules,
+    /// the profile's rules, bound to the caller's limits
+    rules: Bound,
     /// the padding `/Channels` gives (right, bottom), when its attributes give it
     pad: crate::error::Res<(u64, u64)>,
 }
@@ -166,18 +167,16 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
 
 /// What a channel holds: its MP4 file's description, that file's one track and its coding, 4:0:0
 /// video larger than the padding `pad`; or why it holds none (formats/h5j/spec.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
-pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). `mp4` are the MP4
+/// profile's rules, bound to the caller's limits.
+pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
     let d = match (&c.unread, &c.mp4) {
         (Some(r), _) => return Err(r.clone()),
         (None, Some(d)) => d,
         (None, None) => return Err("its MP4 file was not read".into()),
     };
-    // MIGRATION (the H5J profile's conversion): the MP4 rules at the model's limits, which name no
-    // budget the codings read; bound to the caller's limits once H5J passes them here
-    let mp4 = rules::defaults("mp4");
-    let mut codings = codings(d, &mp4);
-    check_tracks(d, &codings, &mp4).map_err(|e| format!("its MP4 file: {e}"))?;
+    let mut codings = codings(d, mp4);
+    check_tracks(d, &codings, mp4).map_err(|e| format!("its MP4 file: {e}"))?;
     let [track] = d.tracks.as_slice() else {
         return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
     };
@@ -202,7 +201,7 @@ impl Channels {
     /// dataset of one dimension of bytes is read as an MP4 file; any other is recorded with the
     /// reason ([`bytes_of`]).
     pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
-        let rules = rules::of("h5j");
+        let rules = rules::bound("h5j", limits);
         let pad = pad(file);
         let mut list = Vec::new();
         for o in &file.objects {
@@ -330,7 +329,8 @@ impl Channels {
     /// None.
     pub fn none_presented(&self) -> Option<Error> {
         let described = self.described(|_, e| Ok(e)).ok()?;
-        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad).err()?))).collect();
+        let mp4 = rules::bound("mp4", self.rules.limits());
+        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad, &mp4).err()?))).collect();
         let presented = described.len() - reasons.len();
         self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
     }

@@ -15,7 +15,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(common::fixture(concat!("hdf5/", $input))).unwrap();
-            let got = refkv_core::parse_typed::<Hdf5>(&data).and_then(|p| refkv_core::project::hdf5_nodes::nodes(p.description.file()?).map(|_| ()));
+            let got = refkv_core::parse_typed::<Hdf5>(&data).and_then(|p| refkv_core::project::hdf5_nodes::nodes(p.description.file()?, p.ir.limits()).map(|_| ()));
             match got {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
@@ -161,7 +161,7 @@ fn the_string_budget_passes_at_the_same_dataset_whatever_the_rounds() {
     assert_eq!(rounds, whole);
     let read: Vec<&str> = rounds.iter().filter(|s| s.1).map(|s| s.0.as_str()).collect();
     assert_eq!(read, ["[\"ascii\"]", "[\"chunked\"]"]);
-    assert!(rounds.iter().filter(|s| !s.1).all(|s| s.2.as_deref() == Some("budget: more than 1048576 strings")), "{rounds:?}");
+    assert!(rounds.iter().filter(|s| !s.1).all(|s| s.2.as_deref() == Some("budget: more than 1048576 strings (limit \"hdf5.max_strings\")")), "{rounds:?}");
     assert!(rounds.len() > 2, "{rounds:?}");
 }
 

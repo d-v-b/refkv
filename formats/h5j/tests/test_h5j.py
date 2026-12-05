@@ -20,6 +20,7 @@ from ir_helpers import zarrified as shared_zarrified
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
 from refkv.build import read
+from refkv.errors import BudgetExceeded
 from refkv.host import planner
 
 FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
@@ -236,8 +237,10 @@ def test_more_channels_than_the_budget_are_the_hdf5_profiles_or_rejected(tmp_pat
     planner.drive(run, t)
     assert run.format == "hdf5"
     run = planner.new_run("h5j", t)
-    with pytest.raises(planner.Rejected, match=r"^budget: more than 1024 channels$"):
+    message = 'budget: more than 1024 channels (limit "h5j.max_channels")'
+    with pytest.raises(BudgetExceeded, match=f"^{re.escape(message)}$") as e:
         planner.drive(run, t)
+    assert e.value.limit == "h5j.max_channels"
 
 
 def test_a_file_named_h5j_that_is_not_one_is_rejected():

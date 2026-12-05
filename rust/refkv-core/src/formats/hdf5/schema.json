@@ -18,7 +18,8 @@
     "max_objects": "the objects the walk from the root reaches",
     "walk_depth": "how many links deep the walk from the root goes",
     "max_storage_bytes": "the bytes of a dataset of strings or references read to describe it",
-    "max_strings": "the strings of a dataset of strings read to describe it"
+    "max_strings": "the strings of a dataset of strings read to describe it",
+    "max_rounds": "the rounds of dependent reads the parser asks for"
   },
   "tables": {},
   "elements": {

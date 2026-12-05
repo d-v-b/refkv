@@ -17,6 +17,11 @@
     "walk_collections": 4096,
     "max_rounds": 4096
   },
+  "budgets": {
+    "max_levels": "the resolution levels the parser reads",
+    "max_datasets": "the datasets of every level, time point and channel, which the parser reads",
+    "max_rounds": "the rounds of dependent reads the parser asks for"
+  },
   "tables": {
     "image_filters": {"about": "the filters an image dataset may have: none, or deflate (1)", "none": [], "deflate": [1]}
   },
@@ -54,7 +59,7 @@
     },
     "levels": {
       "given": {"levels": "consecutive links ResolutionLevel 0, 1, ..., counted to max_levels + 1"},
-      "constraints": [{"require": "levels <= max_levels", "message": "more than {max_levels} resolution levels"}]
+      "constraints": [{"require": "levels <= max_levels", "message": "more than {max_levels} resolution levels", "kind": "budget", "limit": "max_levels"}]
     },
     "times": {
       "given": {"times": "consecutive links TimePoint 0, 1, ... of ResolutionLevel 0"},
@@ -67,7 +72,7 @@
     "datasets": {
       "given": {"levels": "", "times": "", "channels": ""},
       "derive": {"datasets": "levels * times * channels"},
-      "constraints": [{"require": "datasets <= max_datasets", "message": "more than {max_datasets} datasets"}]
+      "constraints": [{"require": "datasets <= max_datasets", "message": "more than {max_datasets} datasets", "kind": "budget", "limit": "max_datasets"}]
     },
     "link": {
       "about": "a link the layout requires",

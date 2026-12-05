@@ -588,15 +588,18 @@ chunk index, and the storage of a presented dataset of strings, references or re
   past its message`).
 - **Data:** a contiguous dataset's data lies within the file.
 - **Rounds:** the run reads in rounds, each round the reads that what was read so far calls for,
-  all at once; an input that needs more than 4096 rounds is rejected (`more than 4096 rounds of
-  dependent reads`).
-- **Budgets:** at most 131072 objects (`budget: more than 131072 objects`); no object more than
-  64 links deep (`budget: objects more than 64 links deep`); a dataset of strings, references
-  or records of at most 2^26 bytes (`budget: a dataset of strings or references of more than
-  67108864 bytes`); at most 2^20 strings presented in all, and a presented dataset of strings
-  within the first 2^20 strings of the string datasets whose elements the profile decodes, in
-  canonical order, presented or not ([§8.7](#87-the-description)), as the profile reads no more
-  (`budget: more than 1048576 strings`); the references
+  all at once; an input that needs more than 4096 rounds is rejected, the budget `hdf5.max_rounds`
+  (`budget: more than 4096 rounds of dependent reads (limit "hdf5.max_rounds")`).
+- **Budgets**, each named `hdf5.<key>`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), its message ending ` (limit
+  "hdf5.<key>")`: at most 131072 objects (`hdf5.max_objects`; `budget: more than 131072
+  objects`); no object more than 64 links deep (`hdf5.walk_depth`; `budget: objects more than 64
+  links deep`); a dataset of strings, references or records of at most 2^26 bytes
+  (`hdf5.max_storage_bytes`; `budget: a dataset of strings or references of more than 67108864
+  bytes`); at most 2^20 strings presented in all, and a presented dataset of strings within the
+  first 2^20 strings of the string datasets whose elements the profile decodes, in canonical
+  order, presented or not ([§8.7](#87-the-description)), as the profile reads no more
+  (`hdf5.max_strings`; `budget: more than 1048576 strings`); the references
   ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 
 These limits bound what is read without rejecting: the walk reads at most 4096 of the global

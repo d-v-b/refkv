@@ -27,7 +27,7 @@ use crate::formats::hdf5::refine::{Reading, Replacement};
 use crate::parsed::Refined;
 use crate::ir::{Ir, NO_INDEX};
 use crate::parse::step::Step;
-use crate::rules::{self, flag, num, text, Rules, Vars};
+use crate::rules::{self, flag, num, text, Bound, Vars};
 use crate::expr::V;
 use crate::infra::text::{is_decimal, utf8_or_latin1};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -37,6 +37,10 @@ pub mod description;
 use description::{Channel, Data, Datatype, Description, Image as ImageInfo, Info, Level as LevelInfo, TimePoints};
 
 pub(crate) const WS: &[char] = &[' ', '\t', '\r', '\n'];
+
+/// The budget of the rounds of dependent reads, which a caller raises (spec/zarrify.md §1.10
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
+const MAX_ROUNDS: &str = "ims.max_rounds";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
@@ -60,7 +64,7 @@ struct Image {
 
 pub struct Ims {
     h: H5,
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     rounds: u64,
     requests: u64,
@@ -200,7 +204,7 @@ impl Ims {
     pub fn new(size: u64) -> Self {
         Ims {
             h: H5::new(size),
-            rules: rules::of("ims"),
+            rules: rules::defaults("ims"),
             phase: Phase::Layout,
             rounds: 0,
             requests: 0,
@@ -221,8 +225,13 @@ impl Ims {
         self.h.src.store.feed(offset, data);
     }
 
-    fn check(&self, role: &str, mut env: Vars<'static>) -> R<()> {
-        self.rules.check(role, &mut env).map_err(Fail::Bad)
+    fn check(&self, role: &str, env: Vars<'static>) -> R<()> {
+        self.rules.check(role, env).map_err(Fail::Bad)
+    }
+
+    /// The profile's limit `name`, the caller's where it is a budget the caller set.
+    fn limit(&self, name: &str) -> u64 {
+        self.rules.limit(name) as u64
     }
 
     pub fn step(&mut self) -> crate::error::Res<Step> {
@@ -249,8 +258,8 @@ impl Ims {
                         return Err(Error::internal("a round wants nothing"));
                     }
                     self.rounds += 1;
-                    if self.rounds as f64 > self.rules.limit("max_rounds") {
-                        return Err(Error::rejected(format!("more than {} rounds of dependent reads", self.rules.limit("max_rounds"))));
+                    if self.rounds > self.limit("max_rounds") {
+                        return Err(Error::over(MAX_ROUNDS, format!("more than {} rounds of dependent reads", self.limit("max_rounds"))));
                     }
                     want.sort_unstable();
                     want.dedup();
@@ -352,8 +361,8 @@ impl Ims {
         self.check("imaris", rules::env([("dataset", flag(root.has("DataSet")))]))?;
         let (_, dataset) = self.opened(&root, "DataSet")?;
         self.check("imaris", rules::env([("dataset", flag(true)), ("level0", flag(dataset.has("ResolutionLevel 0")))]))?;
-        let mut levels = 0u64;
-        while levels <= 64 && dataset.has(&format!("ResolutionLevel {levels}")) {
+        let (mut levels, max_levels) = (0u64, self.limit("max_levels"));
+        while levels <= max_levels && dataset.has(&format!("ResolutionLevel {levels}")) {
             levels += 1;
         }
         self.check("levels", rules::env([("levels", num(levels as f64))]))?;
@@ -532,7 +541,7 @@ impl Ims {
         let mut acc = Acc::default();
         let image = acc.take(self.meta_group(meta.as_deref(), "Image"));
         let mut groups = Vec::new();
-        if channels <= self.rules.limit("max_channels") as u64 {
+        if channels <= self.limit("max_channels") {
             for c in 0..channels {
                 let g = self.meta_group(meta.as_deref(), &format!("Channel {c}"));
                 groups.push(acc.take(g));
@@ -628,7 +637,7 @@ impl Ims {
             return self.optional_text(attrs, "ColorTable");
         }
         let Some(links) = links.filter(|l| l.has("ColorTable")) else { return Ok(None) };
-        let max = self.rules.limit("max_color_table") as u128;
+        let max = self.limit("max_color_table") as u128;
         let r = (|| -> R<Option<String>> {
             let at = self.h.follow(links, b"ColorTable")?;
             self.core.insert(at);
@@ -679,15 +688,16 @@ impl Ims {
                 self.extension = Some(Visit::default());
             }
         }
-        let budget = self.rules.limit("walk_objects") as u64 + self.rules.limit("walk_per_image") as u64 * self.images;
-        let max_depth = self.rules.limit("walk_depth") as u64;
+        let budget = self.limit("walk_objects").saturating_add(self.limit("walk_per_image").saturating_mul(self.images));
+        let max_depth = self.limit("walk_depth");
+        let collections = self.limit("walk_collections") as usize;
         loop {
             let mut acc = Acc::default();
             for at in self.level.clone() {
                 if self.visited.contains_key(&at) {
                     continue;
                 }
-                if let Some(v) = acc.take(visit(&mut self.h, at, self.rules.limit("walk_collections") as usize)) {
+                if let Some(v) = acc.take(visit(&mut self.h, at, collections)) {
                     self.visited.insert(at, v);
                 }
             }
@@ -725,7 +735,7 @@ impl Ims {
         }
         let size = self.h.size();
         let must: HashSet<u64> = self.image_sets.iter().map(|im| im.at).collect();
-        let room = self.room.unwrap_or(self.rules.limit("walk_elements") as u64 + size / self.rules.limit("walk_bytes_per_element") as u64);
+        let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
         let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
@@ -855,6 +865,7 @@ impl crate::Parser for Ims {
     }
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.h.limits = limits.clone();
+        self.rules = rules::bound("ims", limits);
         Ok(())
     }
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Self::Description>> {
@@ -880,6 +891,12 @@ impl crate::formats::File for Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The budget of rounds is one the source model names, which a caller sets.
+    #[test]
+    fn the_rounds_budget_is_the_model_s() {
+        assert!(crate::limits::Limits::new([(MAX_ROUNDS, 1)]).is_ok());
+    }
 
     #[test]
     fn pipelines_are_shuffle_then_a_compressor_then_a_checksum() {

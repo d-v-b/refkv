@@ -50,7 +50,7 @@
     {
       "test": "hdf5_reject_too_deep",
       "input": "hdf5_reject_too_deep.h5",
-      "message": "budget: objects more than 64 links deep"
+      "message": "budget: objects more than 64 links deep (limit \"hdf5.walk_depth\")"
     },
     {
       "test": "hdf5_reject_truncated",
