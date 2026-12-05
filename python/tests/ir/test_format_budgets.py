@@ -102,6 +102,7 @@ CASES: dict[str, tuple[str, int]] = {
     "nifti.max_header": ("nifti/nifti_pair_n1_le_int16.hdr", 1),
     "nrrd.max_header": ("nrrd/nrrd_raw_uint8_2d.nrrd", 8),
     "nrrd.max_skip": ("nrrd/nrrd_line_skip.nrrd", 1),
+    "precomputed.max_channels": ("precomputed/precomputed_jpeg_rgb", 2),
     "qptiff.max_ifds": ("qptiff/qptiff_component_float32_strips.qptiff", 1),
     "qptiff.max_padding": ("qptiff/qptiff_component_float32_strips.qptiff", 0),
     "qptiff.max_tail_read": ("qptiff/qptiff_fl_uint8_lzw.qptiff", 1),
