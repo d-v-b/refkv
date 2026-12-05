@@ -6,7 +6,8 @@
 //! data; (4) every chunk's 16-byte header, in one batch; (5) the three chunks the
 //! convention reads, and `CustomDataVar|CustomDataV2_0!`; (6) the chunks the
 //! source metadata decodes, within its budget. The schema (`src/formats/nd2/schema.json`) is
-//! checked after round 5: a file that fails is rejected there, and nowhere else.
+//! checked after round 5: a file that fails is rejected there, and nowhere else in the parser. Its
+//! `convention_constraints` are refkv's convention's, which its plan checks (`plan::admit`).
 
 use crate::error::Error;
 

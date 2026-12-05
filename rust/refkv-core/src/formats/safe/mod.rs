@@ -405,34 +405,22 @@ impl Safe {
         Ok(())
     }
 
-    /// Each band's resolution and band name, and its chunks' empty tiles, checked (§2.5
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>, §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>).
+    /// Each band's resolution, checked, and its band name (§2.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>). refkv's
+    /// convention checks the band names and the chunks' empty tiles (`project::admit`).
     fn finish_bands(&mut self) -> crate::error::Res<()> {
         let geo = self.geo.as_ref().unwrap();
-        let mut names: HashSet<(u64, String)> = HashSet::new();
         let images = std::mem::take(&mut self.images);
         for (k, image) in images.into_iter().enumerate() {
             let cs = self.readers[k].cs.take().ok_or_else(|| Error::internal("a band file not read"))?;
             let found: Vec<u64> = geo.sizes.iter().filter(|s| s.1 == cs.height && s.2 == cs.width).map(|s| s.0).collect();
             let r = found.first().copied().unwrap_or(0);
-            let (name, ascii) = product::band_name(&image.basename, r);
+            let name = product::band_name(&image.basename, r);
             let short_key: String = image.key.chars().take(200).collect();
-            let short_name: String = name.chars().take(40).collect();
-            let short_base: String = image.basename.chars().take(100).collect();
-            let twice = found.len() == 1 && ascii && !names.insert((r, name.clone()));
             self.rules.check("band", &mut rules::env([("key", text(&short_key)), ("w", num(cs.width as f64)), ("h", num(cs.height as f64)),
-                ("matches", num(found.len() as f64)), ("name", text(&format!("{short_name:?}"))), ("plain", text(&short_name)), ("basename", text(&format!("{short_base:?}"))),
-                ("ascii", flag(ascii)), ("twice", flag(twice)), ("r", num(r as f64))]))?;
+                ("matches", num(found.len() as f64))]))?;
             let o = self.by_key[&image.key];
             self.bands.push(Band { image, obj: o, cs, resolution: r, name });
-        }
-        for b in &self.bands {
-            let mut total = 0u64;
-            for t in 0..b.cs.tiles.len() as u64 {
-                total = total.saturating_add(jp2::tail_length(&b.cs, t)?);
-            }
-            let short: String = b.image.key.chars().take(200).collect();
-            self.rules.check("tails", &mut rules::env([("key", text(&short)), ("total", num(total as f64)), ("n", num(b.cs.n as f64))]))?;
         }
         Ok(())
     }

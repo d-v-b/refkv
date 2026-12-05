@@ -1,7 +1,7 @@
 {
   "source_model": "nd2",
   "version": 1,
-  "about": "The source model of a Nikon ND2 file (format 3+): the elements a parser emits, the members of its lite-variant metadata it reads and checks, the quantities it derives, and the constraints a file must meet to have the ND2 convention's layout. A parser checks this schema while it parses; projections read a valid IR and check nothing. Kinds of members are those of formats/nd2/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>: number, integer, color, flag, string, object, list, and members (an object or a list, read as its member values).",
+  "about": "The source model of a Nikon ND2 file (format 3+): the elements a parser emits, the members of its lite-variant metadata it reads and checks, the quantities it derives, and the constraints a file must meet to have the ND2 convention's layout. A parser checks this schema while it parses, except its convention_constraints, which refkv's convention checks of the parser's description, for an output of refkv's. Kinds of members are those of formats/nd2/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>: number, integer, color, flag, string, object, list, and members (an object or a list, read as its member values).",
   "limits": {
     "max_safe": 9007199254740991,
     "chunk_magic": 180276954,
@@ -229,7 +229,7 @@
   },
   "constraints": [
     {
-      "require": "uiWidth >= 1 && uiHeight >= 1 && uiComp >= 1 && uiComp <= components",
+      "require": "uiWidth >= 1 && uiHeight >= 1 && uiComp >= 1",
       "message": "image width and height must be at least 1, and components from 1 to 1024"
     },
     {
@@ -246,11 +246,6 @@
     {
       "require": "!compressed || uiWidthBytes == R",
       "message": "compressed frames with padded rows are not supported"
-    },
-    {"require": "loops_distinct", "message": "repeated loop kinds"},
-    {
-      "require": "P <= positions && P * uiComp <= position_channels",
-      "message": "more than 2^16 positions, or more than 2^20 positions x components"
     },
     {"require": "N <= max_safe", "message": "more than 2^53 - 1 frames"},
     {
@@ -272,6 +267,18 @@
     {
       "require": "placed.count == 0 || placed.max_pixels_end <= size",
       "message": "a frame's pixels lie outside the file"
+    }
+  ],
+  "about_convention_constraints": "The constraints refkv's convention checks of the parser's description, for an output of refkv's (rust/refkv-core/src/formats/nd2/plan.rs `admit`), in order, with the quantities above derived from the description's members and loops.",
+  "convention_constraints": [
+    {
+      "require": "uiComp <= components",
+      "message": "image width and height must be at least 1, and components from 1 to 1024"
+    },
+    {"require": "loops_distinct", "message": "repeated loop kinds"},
+    {
+      "require": "P <= positions && P * uiComp <= position_channels",
+      "message": "more than 2^16 positions, or more than 2^20 positions x components"
     },
     {
       "require": "finite(scale_y) && finite(scale_x) && finite(scale_z) && finite(scale_t)",
@@ -279,5 +286,5 @@
     },
     {"require": "finite_translations", "message": "a stage position is not finite"}
   ],
-  "about_builtins": "Quantities the checker computes by name: loops (the flattening above, from the experiment), loops_product (the product of their counts), loops_distinct (no two loops of one kind), p_count, t_scale, z_scale (the position loop's count, the time loop's period, the z loop's step; absent without the loop), placed.* (over the placed frames, the frames f < N the chunk map names: count, unreadable (headers that are not an ND2 chunk header within the file, or at an offset or with a length past max_safe), min_name, max_name, min_data, max_pixels_end), finite_translations (each image's stage translation, formats/nd2/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>, is finite), size (the file's)."
+  "about_builtins": "Quantities the checker computes by name: loops (the flattening above, from the experiment), loops_product (the product of their counts), loops_distinct (no two loops of one kind), p_count, t_scale, z_scale (the position loop's count, the time loop's period, the z loop's step; absent without the loop), placed.* (over the placed frames, the frames f < N the chunk map names: count, unreadable (headers that are not an ND2 chunk header within the file, or at an offset or with a length past max_safe), min_name, max_name, min_data, max_pixels_end), size (the file's); and, for the convention's constraints, finite_translations (each image's stage translation, formats/nd2/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>, is finite)."
 }
