@@ -108,6 +108,13 @@ fn placed(description: &mut Description, map: &[u32], object: u32) {
 }
 
 impl StoreParser for Hdf5Store {
+    /// A store run of the HDF5 profile its caller named reads the named file as HDF5's
+    /// (`Refining::Named`); a file a link names is still left out when a replacing refinement
+    /// claims it (formats/hdf5/spec.md §8.6
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>).
+    fn named(&mut self) {
+        self.named.refining(Refining::Named);
+    }
     /// The caller's limits, on each file parser it runs (its own IR is the run's).
     fn limits(&mut self, limits: &crate::limits::Limits) {
         self.limits = limits.clone();

@@ -56,6 +56,8 @@ from refkv.build import NoIrError, apply, project, read, seal
 from refkv.errors import BudgetExceeded, ResolutionError
 from refkv.layouts import Layout, LayoutRejected, plan
 from refkv.pb import parts
+from refkv.pipeline.options import Options
+from refkv.pipeline.read import read_options_async
 from refkv.profiles import SOURCE_NODE
 from refkv.uri import resolve as resolve_uri
 from refkv.zarrify import Rejected, zarrify
@@ -199,8 +201,11 @@ def _present(
 ) -> ManifestStore:
     """The ManifestStore of the input at `url`, read through `registry`, as the layout
     `refkv.experimental-virtualizarr` presents it with `options`: what a format's drop-in parser
-    gives. `profile` is the format's, and an input of another is rejected, as VirtualiZarr's parser
-    of the format fails on it; so is one the layout refuses (`LayoutRejected`), which `RefkvParser`
+    gives. The input is read by the format's profile `profile`, named (spec/zarrify.md §1.7
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>): an
+    input of a specialization of it (an Imaris file of HDF5) is read as the format's, as
+    VirtualiZarr's parser of the format reads it, and an input of another format is rejected, as
+    that parser fails on it; so is one the layout refuses (`LayoutRejected`), which `RefkvParser`
     would write as refkv's own output instead.
 
     - `group`: the group to use as the ManifestStore's root, as for `RefkvParser`.
@@ -212,13 +217,7 @@ def _present(
     wrote; so the layout refuses an input for what is outside the group, or dropped, too.
     """
     planned = plan(Layout(_LAYOUT, options))
-    try:
-        parsed = read(url, registry=registry, scope=scope)
-    except NoIrError as e:  # a store of DICOM files
-        raise Rejected(f"{url}: not a {profile} input: {e}") from e
-    with parsed:
-        if parsed.profile != profile:
-            raise Rejected(f"{url}: read as the {parsed.profile} profile, not {profile}")
+    with _sync.run(read_options_async(url, Options(profile=profile, registry=registry, scope=scope))) as parsed:
         store = apply(planned, [parsed], info={"format": parsed.profile, "elements": len(parsed.ir)})
     source = frozenset() if group else frozenset({SOURCE_NODE})
     return _sync.run(_manifest_store(store, registry, group, set(), source, frozenset(drop)))
