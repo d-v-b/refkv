@@ -43,11 +43,9 @@ pub fn write(out: &mut Out, ir: &Ir, unlisted: &Unlisted, profile: &str) -> Res<
             if size == 0 {
                 empty.push(key);
             } else if !whole.contains(&(key.clone(), size)) {
-                let at = object_key(&key);
-                if out.reference(&at).is_some() {
-                    return Err(Error::internal(format!("{at} is taken by another reference")));
-                }
-                out.refs(&at, vec![Part::Obj(key, 0, size)]);
+                // a key another reference has is a clash (`Out::clash`), refused where the output
+                // leaves the core
+                out.refs(&object_key(&key), vec![Part::Obj(key, 0, size)]);
             }
         }
     } else {

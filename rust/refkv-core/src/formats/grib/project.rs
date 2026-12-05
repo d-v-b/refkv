@@ -362,7 +362,7 @@ fn values_array(out: &mut Out, path: &str, dims: &[&str], shape: &[u64], values:
     doc["attributes"] = attributes;
     out.json(&format!("{path}/zarr.json"), &doc);
     let raw: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-    out.bytes(&format!("{path}/c/{}", vec!["0"; shape.len()].join("/")), crate::out::gzip(&raw));
+    out.chunk(&format!("{path}/c/{}", vec!["0"; shape.len()].join("/")), crate::out::gzip(&raw));
 }
 
 /// A coordinate of a reduced grid: float64 values over `point`, little-endian and deflated, in
@@ -376,7 +376,7 @@ fn point_array(out: &mut Out, path: &str, values: &[f64], units: &str, standard:
     out.json(&format!("{path}/zarr.json"), &doc);
     for (q, chunk) in values.chunks(c).enumerate() {
         let raw: Vec<u8> = chunk.iter().flat_map(|v| v.to_le_bytes()).collect();
-        out.bytes(&format!("{path}/c/{q}"), crate::out::gzip(&raw));
+        out.chunk(&format!("{path}/c/{q}"), crate::out::gzip(&raw));
     }
 }
 

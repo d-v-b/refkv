@@ -311,9 +311,9 @@ pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied
             Chunk::Copy(o, len, pad) => {
                 let mut b = copied.get(&(base + o, len)).ok_or_else(|| Error::internal("a copied chunk's bytes were not read"))?.clone();
                 b.resize(b.len() + pad as usize, 0);
-                refs.out.bytes(&k, b);
+                refs.out.chunk(&k, b);
             }
-            Chunk::Bytes(b) => refs.out.bytes(&k, b),
+            Chunk::Bytes(b) => refs.out.chunk(&k, b),
         }
     }
     let mut out = refs.out;

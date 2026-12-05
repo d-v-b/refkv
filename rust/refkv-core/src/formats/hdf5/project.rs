@@ -546,7 +546,7 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
                 let Some((_, chunks)) = grid_chunks(0, &shape, REFERENCE_ITEM, CHUNK_BYTES, usize::MAX) else { continue };
                 for (c, chunk) in chunks {
                     let (k, m, pad) = run_of(&chunk, REFERENCE_ITEM);
-                    refs.out.bytes(&chunk_key(path, &c), vlen_utf8(&paths[k as usize..(k + m) as usize], pad));
+                    refs.out.chunk(&chunk_key(path, &c), vlen_utf8(&paths[k as usize..(k + m) as usize], pad));
                     count += 1;
                 }
             }
@@ -558,7 +558,7 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
                     let (k, m, pad) = run_of(&chunk, item);
                     let mut b = bytes[(k * item) as usize..((k + m) * item) as usize].to_vec();
                     b.resize(b.len() + (pad * item) as usize, 0);
-                    refs.out.bytes(&chunk_key(path, &c), b);
+                    refs.out.chunk(&chunk_key(path, &c), b);
                     count += 1;
                 }
             }

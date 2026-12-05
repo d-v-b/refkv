@@ -170,9 +170,9 @@ pub fn emit(refs: &mut Refs, chunks: Vec<(Vec<u64>, Chunk)>, copied: &Copied,
         };
         let (last, before) = keys.split_last().unwrap_or((first, &[]));
         for k in before {
-            refs.out.bytes(k, bytes.clone());
+            refs.out.chunk(k, bytes.clone());
         }
-        refs.out.bytes(last, bytes);
+        refs.out.chunk(last, bytes);
     }
     Ok(())
 }
