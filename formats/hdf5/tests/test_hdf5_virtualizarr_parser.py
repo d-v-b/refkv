@@ -195,7 +195,8 @@ def test_hdf_parser_dimension_names(tmp_path, registry):
     """The drop-in names each array's axes as VirtualiZarr's HDFParser does, at the file's root and
     of a group, with and without `links_and_references`."""
     url = dimensioned(tmp_path).as_uri()
-    for options in ({}, {"group": "g"}, {"links_and_references": True}):
+    combinations: list[dict[str, Any]] = [{}, {"group": "g"}, {"links_and_references": True}]
+    for options in combinations:
         theirs = virtualizarr.parsers.HDFParser(**options)(url, registry)
         ours = HDFParser(**options)(url, registry)
         assert dimension_names(ours._group) == dimension_names(theirs._group), options

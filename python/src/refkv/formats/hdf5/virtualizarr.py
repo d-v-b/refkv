@@ -538,7 +538,7 @@ def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
         axes: list[Axis] = []
         for n in range(len(dims)):
             if listed is None:
-                attached = []
+                attached: list[int] = []
             elif isinstance(scales, list) and len(scales) == len(dims) and isinstance(scales[n], list):
                 attached = scales[n]
             else:
