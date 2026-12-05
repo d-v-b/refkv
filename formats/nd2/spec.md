@@ -183,7 +183,7 @@ required):
 | `uiWidth` | integer | required | at least 1 |
 | `uiHeight` | integer | required | at least 1 |
 | `uiWidthBytes` | integer | required | |
-| `uiComp` | integer | required | the components per pixel: at least 1 and at most 1024 |
+| `uiComp` | integer | required | the components per pixel: at least 1, and at most 1024 for an output ([§7.2](#72-rejection)) |
 | `uiBpcInMemory` | integer | required | 8, 16, 32, which give `uint8`, `uint16`, `float32`; other values are rejected |
 | `uiBpcSignificant` | number | required | |
 | `eCompression` | integer | 2 | 2 is uncompressed and 0 is lossless (zlib); any other value (1 is lossy) is rejected |
@@ -250,7 +250,7 @@ second position loop is visited, so the second is dropped whatever its
 count.
 
 Two loops of the same kind (two time loops, for example) in the final list
-are rejected.
+are rejected by an output ([§7.2](#72-rejection)).
 
 **Picture metadata** (chunk `ImageMetadataSeqLV|0!`, member
 `SLxPictureMetadata`; if the chunk or the member is absent there are no
@@ -359,7 +359,8 @@ coordinates it is
 `x = u − uiWidth × sx_scale / 2` and `y = v − uiHeight × sy_scale / 2`,
 where `sx_scale` and `sy_scale` are the x and y scales, and 0 for the other
 axes. (Each expression is computed left to right, products before
-differences.) The position loop is the one in the flattened list ([§3](#3-metadata)):
+differences.) A scale, or a translation computed here, that is not finite rejects the input
+([§7.2](#72-rejection)). The position loop is the one in the flattened list ([§3](#3-metadata)):
 when rule 3 replaces a loop, the replacing node's `Points` are used.
 
 **omero:** every image's `M` has
@@ -713,6 +714,12 @@ convention gives it no layout: wherever its [§2.2](#22-lite-variant) (for the c
 MUST hold and it does not. The chunks that only the source metadata reads
 ([the convention §5](#5-source-metadata)) never reject the input.
 
+**Rejected by the output.** These rejections are refkv's convention's, of the description the
+parser returned ([§7.5](#75-the-description)), for an output of refkv's: `uiComp` more than 1024
+([§3](#3-metadata)); two loops of one kind in the flattened list ([§3](#3-metadata)); more than
+2^16 positions, or more than 2^20 positions × components ([§7.3](#73-frames)); and a scale or
+stage translation that is not finite ([§4.3](#43-output)). An input that only these reject has an IR and a description.
+
 ### 7.3 Frames
 
 Frame `f` ([the convention §4.1](#41-frames)) is
@@ -761,7 +768,7 @@ The output's source table is source 0 alone: the profile defines no data sources
 ([the convention §4.3](#43-output)), whether or not
 any frame is placed at it, and its `omero` lists every component. The number
 of positions `P` (the position loop's count, 1 without one) MUST be at most
-2^16, and `P × uiComp` at most 2^20, else the input is rejected.
+2^16, and `P × uiComp` at most 2^20, else an output rejects the input ([§7.2](#72-rejection)).
 
 ### 7.4 Chunk references
 
@@ -785,8 +792,9 @@ scales, units and stage translations, and the channels are refkv's **plan** of t
 the description alone by the function the convention's projection calls, with the schema's own
 derived quantities (`derive` in the source model, `rust/refkv-core/src/formats/nd2/schema.json`);
 the projection makes the rest. A layout that wants another image makes its own from the description.
-The parser still checks the file with the same quantities ([§7.2](#72-rejection)), so a description
-it returns has a plan. The description is a JSON object:
+The parser checks the file with the same quantities ([§7.2](#72-rejection)), except the rejections
+by the output, which the plan checks first; so a description the parser returns has a plan, or one
+of those rejections. The description is a JSON object:
 
 | member | value |
 |---|---|

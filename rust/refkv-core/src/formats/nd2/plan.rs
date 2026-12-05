@@ -3,7 +3,8 @@
 //! refkv's convention, made from the parser's description (§7.5
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>) alone, by the
 //! schema's own derived quantities (`src/formats/nd2/schema.json`'s `derive`). The parser checked the file with
-//! the same quantities, so a plan of a description it returned does not fail.
+//! the same quantities; refkv's convention checks what only its output needs (the schema's
+//! `convention_constraints`, [`admit`]) before it plans.
 
 use crate::error::Error;
 
@@ -60,8 +61,9 @@ fn members<T: serde::Serialize>(v: &T) -> crate::error::Res<Vec<(String, V)>> {
     Ok(j.as_object().into_iter().flatten().map(|(k, x)| (k.clone(), V::from_json(x))).collect())
 }
 
-/// refkv's plan of the file the description describes.
-pub fn plan(description: &Description) -> crate::error::Res<Plan> {
+/// The schema's environment of a description, its derived quantities with it, and its loops as the
+/// schema reads them, once refkv's convention admits it ([`admit`]).
+fn checked(description: &Description) -> crate::error::Res<(crate::expr::Env, Vec<Loop>)> {
     let loops: Vec<Loop> = description.loops.iter().map(|l| l.schema()).collect();
     let picture = match &description.picture {
         None => schema::picture_defaults()?,
@@ -71,6 +73,24 @@ pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     env.extend(picture);
     schema::loop_env(&mut env, &loops);
     schema::derive(&mut env)?;
+    let (_, finite) = schema::translations(&env, &loops);
+    env.insert("finite_translations".into(), V::Bool(finite));
+    schema::convention_check(&env)?;
+    Ok((env, loops))
+}
+
+/// Refuses a file refkv's output cannot hold, whose parse the IR describes (formats/nd2/spec.md
+/// §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>): more than 1024
+/// components, two loops of one kind, more than 2^16 positions or 2^20 positions × components, or
+/// a scale or stage translation that is not finite, which OME-NGFF's axes and coordinate
+/// transformations cannot hold.
+pub fn admit(description: &Description) -> crate::error::Res<()> {
+    checked(description).map(drop)
+}
+
+/// refkv's plan of the file the description describes, once it admits it ([`admit`]).
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
+    let (env, loops) = checked(description)?;
     let get = |k: &str| env.get(k).and_then(|v| v.num());
     let num = |k: &str| get(k).unwrap_or(0.0);
     let bits = num("uiBpcInMemory") as u64;

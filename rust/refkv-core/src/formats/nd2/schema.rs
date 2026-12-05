@@ -490,6 +490,19 @@ pub fn translations(env: &Env, loops: &[Loop]) -> (Option<Vec<(f64, f64)>>, bool
     (finite.then_some(out), finite)
 }
 
+/// Checks the schema's `convention_constraints` in order (formats/nd2/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>), of `env` derived
+/// from a description, with the convention's quantity `finite_translations` added: refkv's
+/// convention refuses what its output cannot hold.
+pub fn convention_check(env: &Env) -> Res<()> {
+    for c in nd2()["convention_constraints"].as_array().unwrap() {
+        if !eval_str(c["require"].as_str().unwrap(), env)?.truthy() {
+            return Err(Error::rejected(c["message"].as_str().unwrap()));
+        }
+    }
+    Ok(())
+}
+
 /// The environment of the schema's expressions: its limits, then `members`.
 pub fn env(members: &[(String, V)]) -> Env {
     env_of(members)
@@ -637,8 +650,6 @@ pub fn check_nd2(
         ("max_pixels_end".into(), V::Num(placed.5 as f64)),
     ]);
     env.insert("placed".into(), pl);
-    let (_, finite) = translations(&env, &loops);
-    env.insert("finite_translations".into(), V::Bool(finite));
     for c in s["constraints"].as_array().unwrap() {
         if !eval_str(c["require"].as_str().unwrap(), &env)?.truthy() {
             return Err(Error::rejected(c["message"].as_str().unwrap()));
