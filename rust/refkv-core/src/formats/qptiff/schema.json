@@ -9,7 +9,13 @@
     "max_tries": 10000,
     "max_decode": 65536,
     "eager_decode": 16777216,
-    "max_padding": 4194304
+    "max_padding": 4194304,
+    "max_tail_read": 16777216
+  },
+  "budgets": {
+    "max_ifds": "the IFDs the parser reads and holds",
+    "max_padding": "the zero bytes a short last strip of a level is padded with to its chunk",
+    "max_tail_read": "the bytes of a short last LZW strip read for its tail"
   },
   "tables": {
     "kinds": {
@@ -135,7 +141,7 @@
         {"require": "!chain || offset <= max_safe", "message": "IFD offset too large"},
         {"require": "offset >= header_size", "message": "IFD offset {offset} is inside the header"},
         {"require": "!seen", "message": "IFD offset {offset} read twice"},
-        {"require": "read < max_ifds", "message": "too many IFDs"},
+        {"require": "read < max_ifds", "message": "too many IFDs", "kind": "budget", "limit": "max_ifds"},
         {"require": "count_within", "message": "the IFD at {offset} is not within the file"},
         {"require": "within", "message": "the IFD at {offset} is not within the file"}
       ]
@@ -371,8 +377,8 @@
       "given": {"level": "", "compression": "", "kept": "the level is padded, and kept", "zeros": "the most zero bytes a strip of the level is padded with", "read": "(LZW) the most bytes of a last strip read for its tail: its byte count, at most 3 × its decoded size + 64"},
       "constraints": [
         {"require": "kept || level > 0", "message": "the channels are strips of compression {compression} whose last strip is short, which cannot be padded"},
-        {"require": "zeros <= max_padding", "message": "level {level} pads its last strip with {zeros} zero bytes, more than {max_padding}"},
-        {"require": "!present(read) || read <= eager_decode", "message": "level {level}'s last LZW strip would be read up to {read} bytes for its tail, more than {eager_decode}"}
+        {"require": "zeros <= max_padding", "message": "level {level} pads its last strip with {zeros} zero bytes, more than {max_padding}", "kind": "budget", "limit": "max_padding"},
+        {"require": "!present(read) || read <= max_tail_read", "message": "level {level}'s last LZW strip would be read up to {read} bytes for its tail, more than {max_tail_read}", "kind": "budget", "limit": "max_tail_read"}
       ]
     },
     "images": {

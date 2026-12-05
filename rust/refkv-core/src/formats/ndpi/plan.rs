@@ -223,11 +223,12 @@ pub enum NdpiPlane {
 /// refkv's plan of the NDPI image a description describes (NDPI's own, `describe.rs`): its
 /// levels, each with its planes' chunks and the IFDs that declare them, its axes, its pixels' data
 /// type and codec, its scales, units and translation, and its root's source metadata. An error
-/// for an input the convention rejects, with the profile's message.
-pub fn plan(description: &Description) -> crate::error::Res<NdpiPlan> {
+/// for an input the convention rejects, with the profile's message, or past a budget of the
+/// caller's `limits` (those the parse kept, `crate::ir::Ir::limits`).
+pub fn plan(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<NdpiPlan> {
     let Description::Refined(r) = description else { return Err(Error::internal("an NDPI's plan of a description that is not NDPI's")) };
     let file = r.description.get::<NdpiFile>()?;
-    let mut s = Src::of(description, Some(&crate::formats::ndpi::Refinement), rules::of("ndpi"))?;
+    let mut s = Src::of(description, Some(&crate::formats::ndpi::Refinement), rules::bound("ndpi", limits))?;
     // an NDPI's tree is its main chain, every IFD of its description
     s.chain = (0..s.ifds.len()).collect();
     done(Planner { s, file }.derive())
@@ -495,6 +496,7 @@ impl Planner<'_> {
                 };
                 let first = self.ndpi_first(k).filter(|x| x.1 > 0);
                 let header = if first.is_some() { self.ndpi_stream(k) } else { None };
+                let past = matches!(self.stream(k), Some(Stream::Jpegxr { past_limit: true, .. }));
                 let format = header.map(|x| x.0);
                 if li == 0 {
                     format0 = format;
@@ -504,6 +506,7 @@ impl Planner<'_> {
                     "jpegxr",
                     rules::env([
                         ("stream", flag(first.is_some())),
+                        ("past", flag(first.is_some() && past)),
                         ("header", flag(header.is_some())),
                         ("format", text(&format.as_ref().map(crate::formats::ndpi::hex).unwrap_or_default())),
                         ("supported", flag(format.as_ref().and_then(crate::formats::ndpi::pixel_format).is_some())),
@@ -572,9 +575,9 @@ impl Planner<'_> {
                     let Some(hb) = self.jpeg_header(k) else {
                         return Err(Stop::Reject(Error::internal("a strip header the description does not hold passed the checks")));
                     };
-                    let hd = crate::formats::ndpi::header(&hb, self.s.rules)?;
+                    let hd = crate::formats::ndpi::header(&hb, &self.s.rules)?;
                     let (before, after) = (piece(&mut pieces, &hb[..hd.sof.0]), piece(&mut pieces, &hb[hd.sof.1..]));
-                    Some(Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.s.rules)?)
+                    Some(Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, &self.s.rules)?)
                 }
             };
             let high = if added { self.ent_facts(k, 65432) } else { None };
@@ -601,7 +604,7 @@ impl Planner<'_> {
                         planes.push((g, before, after));
                     }
                 }
-                Grid::one_height(&mut planes, self.s.rules)?;
+                Grid::one_height(&mut planes, &self.s.rules)?;
                 for (i, (g, _, _)) in at.into_iter().zip(planes) {
                     grids[i] = Some(g);
                 }

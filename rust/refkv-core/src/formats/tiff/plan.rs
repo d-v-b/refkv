@@ -29,7 +29,8 @@ use crate::formats::tiff::{
     Loaded, Mm, Ome, Stop, Typed, Vals,
 };
 use crate::infra::xml;
-use crate::rules::{self, flag, int, num, text, Rules};
+use crate::limits::Limits;
+use crate::rules::{self, flag, int, num, text, Bound};
 use serde_json::Value as J;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::parsed::Refined;
@@ -338,16 +339,17 @@ pub struct SetKeys {
 /// tiles or strips and the IFDs that declare them, its sizes and axes, its data type's and codecs'
 /// fields, its strips' joins, pads and shards, its scales, units and translation, and its
 /// channels' names and colors. An error for an input the convention rejects, with the profile's
-/// message.
-pub fn plan_tiff(description: &Description) -> crate::error::Res<TiffPlan> {
-    done(Src::of(description, None, rules::of("tiff"))?.derive())
+/// message, or past a budget of the caller's `limits` (those the parse kept,
+/// `crate::ir::Ir::limits`).
+pub fn plan_tiff(description: &Description, limits: &Limits) -> crate::error::Res<TiffPlan> {
+    done(Src::of(description, None, rules::bound("tiff", limits))?.derive())
 }
 
 /// refkv's plan of an image across files (formats/tiff/spec.md §7.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), as
 /// `plan_tiff`'s: the named file's image, its planes in the files the named file's parser found.
-pub fn plan_set(description: &FileSet) -> crate::error::Res<TiffPlan> {
-    done(Src::of_set(description)?.derive())
+pub fn plan_set(description: &FileSet, limits: &Limits) -> crate::error::Res<TiffPlan> {
+    done(Src::of_set(description, limits)?.derive())
 }
 
 /// A plan made, or the rejection of the input it was made of.
@@ -514,7 +516,8 @@ impl<'a> PIfd<'a> {
 /// refinements' plans (`src/formats/<m>/plan.rs`), which make it with their own tables and source
 /// model.
 pub(crate) struct Src<'a> {
-    pub rules: &'static Rules,
+    /// the profile's source model, bound to the caller's limits
+    pub rules: Bound,
     pub le: bool,
     pub big: bool,
     pub size: u64,
@@ -537,8 +540,8 @@ pub(crate) struct Src<'a> {
 
 impl<'a> Src<'a> {
     /// The file `d` describes, read with the tables of `refinement` (None: TIFF's) and the source
-    /// model `rules`.
-    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn crate::formats::tiff::Refine>, rules: &'static Rules) -> crate::error::Res<Src<'a>> {
+    /// model `rules`, bound to the caller's limits.
+    pub(crate) fn of(d: &'a Description, refinement: Option<&'static dyn crate::formats::tiff::Refine>, rules: Bound) -> crate::error::Res<Src<'a>> {
         let (ifds, tiff, le, big, size): (Vec<PIfd<'a>>, _, _, _, _) = match d {
             Description::Tiff(t) => (t.ifds.iter().map(PIfd::of_tiff).collect(), Some(&**t), t.byte_order, t.bigtiff, t.size),
             Description::Refined(r) => {
@@ -561,13 +564,14 @@ impl<'a> Src<'a> {
         })
     }
 
-    /// The image across files `s` describes, as TIFF's: its named file's, with the other files.
-    pub fn of_set(s: &'a FileSet) -> crate::error::Res<Src<'a>> {
-        let tiff = rules::of("tiff");
-        let mut src = Src::of(&s.named, None, tiff)?;
+    /// The image across files `s` describes, as TIFF's: its named file's, with the other files,
+    /// under the caller's `limits`.
+    pub fn of_set(s: &'a FileSet, limits: &Limits) -> crate::error::Res<Src<'a>> {
+        let tiff = rules::bound("tiff", limits);
+        let mut src = Src::of(&s.named, None, tiff.clone())?;
         src.named = Some(s.named_key.clone());
         for f in &s.files {
-            src.siblings.push((f.key.clone(), Src::of(&f.description, None, tiff)?));
+            src.siblings.push((f.key.clone(), Src::of(&f.description, None, tiff.clone())?));
         }
         Ok(src)
     }
@@ -1012,7 +1016,7 @@ impl Src<'_> {
         let size_z = match (&mm_stack, &imagej) {
             (Some(s), _) => s.sizes.2,
             (None, Some(ij)) => ij.sizes.2,
-            _ => int_attr(self.rules, px, "SizeZ", 1, 1)?,
+            _ => int_attr(&self.rules, px, "SizeZ", 1, 1)?,
         };
         // an EER file's frames, without OME-XML: the main-chain IFDs of IFD 0's size and format
         // (formats/tiff/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>)
@@ -1021,12 +1025,12 @@ impl Src<'_> {
             (Some(s), _, _) => s.sizes.0,
             (None, Some(f), _) => f.len() as u64,
             (None, None, Some(ij)) => ij.sizes.0,
-            _ => int_attr(self.rules, px, "SizeT", 1, 1)?,
+            _ => int_attr(&self.rules, px, "SizeT", 1, 1)?,
         };
         let mut size_c = match (&mm_stack, &imagej) {
             (Some(s), _) => s.sizes.1.max(if spp > 1 { spp } else { 1 }),
             (None, Some(ij)) => ij.sizes.1.max(if spp > 1 { spp } else { 1 }),
-            _ => int_attr(self.rules, px, "SizeC", spp, 1)?,
+            _ => int_attr(&self.rules, px, "SizeC", spp, 1)?,
         };
         let order = get(px, "DimensionOrder").unwrap_or("XYZCT").to_string();
         if ome.is_some() || (spp > 1 && size_c != spp) {
@@ -1089,17 +1093,17 @@ impl Src<'_> {
                 for (entry, (a, _)) in entries.iter().enumerate() {
                     let file = tiff_data_file.as_ref().map_or(0, |f| f.get(entry).copied().unwrap_or(0));
                     let mut pos = [0u64; 3]; // Z, C, T
-                    pos[0] = int_attr(self.rules, a, "FirstZ", 0, 0)?;
-                    pos[1] = int_attr(self.rules, a, "FirstC", 0, 0)?;
-                    pos[2] = int_attr(self.rules, a, "FirstT", 0, 0)?;
+                    pos[0] = int_attr(&self.rules, a, "FirstZ", 0, 0)?;
+                    pos[1] = int_attr(&self.rules, a, "FirstC", 0, 0)?;
+                    pos[2] = int_attr(&self.rules, a, "FirstT", 0, 0)?;
                     let inside = pos[0] < size_z && pos[1] < plane_c && pos[2] < size_t;
                     self.rules.check(
                         "tiff_data",
                         rules::env([("inside", flag(inside)), ("total", num(0.0)), ("bound", num(bound as f64))]),
                     )?;
-                    let mut ifd = int_attr(self.rules, a, "IFD", 0, 0)? as i128;
+                    let mut ifd = int_attr(&self.rules, a, "IFD", 0, 0)? as i128;
                     let dflt = if entries.len() == 1 && get(a, "IFD").is_none() { count as u64 } else { 1 };
-                    let n = int_attr(self.rules, a, "PlaneCount", dflt, 1)? as u128;
+                    let n = int_attr(&self.rules, a, "PlaneCount", dflt, 1)? as u128;
                     let idx = |d: u8| match d {
                         b'Z' => 0,
                         b'C' => 1,

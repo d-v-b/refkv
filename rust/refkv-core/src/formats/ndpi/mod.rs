@@ -20,7 +20,7 @@ use crate::formats::tiff::Tiff;
 use crate::infra::fed::Word;
 use crate::ir::Ir;
 use crate::parsed::Refined;
-use crate::rules::{self, flag, num, text, Res, Rules};
+use crate::rules::{self, flag, num, text, Bound, Res};
 
 pub(crate) mod describe;
 pub mod description;
@@ -41,7 +41,7 @@ pub struct Header {
 
 /// Reads and checks a strip's header (the `jpeg_segment` and `jpeg_header` roles): SOI, then
 /// marker segments to SOS, which ends the header; one SOF0, baseline only, a DRI of 4 bytes.
-pub fn header(h: &[u8], rules: &Rules) -> Res<Header> {
+pub fn header(h: &[u8], rules: &Bound) -> Res<Header> {
     let soi = h.len() >= 2 && h[..2] == [0xFF, 0xD8];
     let start = |done: bool, has_sof0: bool, restart: u64, sof0_ok: bool, sampling: bool| {
         rules.check(
@@ -190,9 +190,9 @@ pub fn frame(b: &[u8]) -> Scan {
 
 /// Hamamatsu's Compression for JPEG XR (tifffile's `JPEGXR_NDPI`).
 pub use crate::formats::tiff::stored::JPEGXR;
-/// The first bytes of a JPEG XR level's first stream read for its header, and the most read.
+/// The first bytes of a JPEG XR level's first stream read for its header (the most read is the
+/// budget `max_stream_read` of the source model, which a caller raises).
 pub const STREAM_READ: u64 = 1024;
-pub const MAX_STREAM_READ: u64 = 1 << 16;
 
 /// The bits of each sample, all unsigned integers, and the samples of a JPEG XR pixel format the
 /// NDPI profile reads, by its GUID
@@ -219,15 +219,29 @@ pub fn hex(guid: &[u8; 16]) -> String {
 /// A JPEG XR stream's header: its pixel format's GUID, its width and its height.
 pub type Stream = ([u8; 16], u64, u64);
 
+/// What the first bytes of a JPEG XR stream say of its header (`stream`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum XrScan {
+    /// its pixel format, width and height; None when there is none to read (another start, a
+    /// missing or malformed entry, or bytes past the stream's end)
+    Read(Option<Stream>),
+    /// the header continues past them: its first `n` bytes are needed
+    Need(u64),
+    /// the header continues past the most bytes read for it, a budget's
+    Past,
+}
+
 /// What the first bytes `b` of a JPEG XR stream of `n` bytes say of its header (formats/ndpi/spec.md
-/// §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): its pixel
-/// format, width and height; None when there is none to read within `MAX_STREAM_READ` bytes;
-/// Err the bytes from the start to read next.
-pub fn stream(b: &[u8], n: u64) -> Result<Option<Stream>, u64> {
-    let cap = n.min(MAX_STREAM_READ);
-    match crate::infra::jpeg::jpegxr_header(&crate::infra::jpeg::Head { have: b, bound: cap }) {
-        Ok(h) => Ok(h),
-        Err(k) => Err(cap.min(k.max(2 * b.len() as u64))),
+/// §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), of which at
+/// most `most` are read (the budget `max_stream_read`): `Need` the bytes from the start to read
+/// next, at least twice as many as `b` up to `most` and the stream's end.
+pub fn stream(b: &[u8], n: u64, most: u64) -> XrScan {
+    let cap = n.min(most);
+    let have = &b[..b.len().min(usize::try_from(cap).unwrap_or(usize::MAX))];
+    match crate::infra::jpeg::jpegxr_header(&crate::infra::jpeg::Head { have, bound: n }) {
+        Ok(h) => XrScan::Read(h),
+        Err(k) if k > cap => XrScan::Past,
+        Err(k) => XrScan::Need(cap.min(k.max(2 * b.len() as u64))),
     }
 }
 
@@ -310,7 +324,7 @@ pub(crate) mod tests {
     }
 
     fn rejects(h: &[u8], msg: &str) {
-        assert_eq!(header(h, crate::rules::of("ndpi")), Err(crate::error::Error::rejected(msg)));
+        assert_eq!(header(h, &crate::rules::defaults("ndpi")), Err(crate::error::Error::rejected(msg)));
     }
 
     #[test]
@@ -323,7 +337,7 @@ pub(crate) mod tests {
             (&[0x11][..], 8, 8),
         ] {
             let h = jpeg(factors, 4);
-            let got = header(&h, crate::rules::of("ndpi")).unwrap();
+            let got = header(&h, &crate::rules::defaults("ndpi")).unwrap();
             assert_eq!((got.sof.0, got.mw, got.mh, got.restart), (2, mw, mh, 4));
             assert_eq!(&h[got.sof.0..got.sof.0 + 2], &[0xFF, 0xC0]);
         }
@@ -443,18 +457,23 @@ pub(crate) mod tests {
         for (last, want) in [(0x08, Some((8, 1))), (0x0B, Some((16, 1))), (0x0C, Some((8, 3))),
                              (0x0D, Some((8, 3))), (0x15, Some((16, 3))), (0x11, None)] {
             let b = jxr(last, 896, 448);
-            let (guid, w, h) = stream(&b, 1 << 20).unwrap().unwrap();
+            let XrScan::Read(Some((guid, w, h))) = stream(&b, 1 << 20, 1 << 16) else { panic!("{last}") };
             assert_eq!((w, h, pixel_format(&guid)), (896, 448, want));
             assert!(hex(&guid).ends_with(&format!("{last:02X}")));
         }
         // the header continues past the bytes read: at least twice as many next, up to the stream
         let b = jxr(0x0B, 8, 8);
-        assert_eq!(stream(&b[..16], 1 << 20), Err(32));
-        assert_eq!(stream(&b[..16], 30), Err(30));
+        assert_eq!(stream(&b[..16], 1 << 20, 1 << 16), XrScan::Need(32));
+        assert_eq!(stream(&b[..16], 30, 1 << 16), XrScan::Need(30));
         // not a JPEG XR container, a size of 0, or a header past the stream's end: none
-        assert_eq!(stream(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0], 8), Ok(None));
-        assert_eq!(stream(&jxr(0x0B, 0, 8), 1 << 20), Ok(None));
-        assert_eq!(stream(&b[..20], 20), Ok(None));
+        assert_eq!(stream(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0], 8, 1 << 16), XrScan::Read(None));
+        assert_eq!(stream(&jxr(0x0B, 0, 8), 1 << 20, 1 << 16), XrScan::Read(None));
+        assert_eq!(stream(&b[..20], 20, 1 << 16), XrScan::Read(None));
+        // a header past the most bytes read for it, within the stream: past the budget, whatever
+        // more of the stream is here; raised, the header is read
+        assert_eq!(stream(&b, 1 << 20, 16), XrScan::Past);
+        assert_eq!(stream(&b[..16], 1 << 20, 16), XrScan::Past);
+        assert!(matches!(stream(&b, 1 << 20, 1 << 62), XrScan::Read(Some(_))));
     }
 
     #[test]

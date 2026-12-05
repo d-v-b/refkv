@@ -32,7 +32,7 @@ use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
 use crate::formats::refinements::TIFF as REFINEMENTS;
-use crate::rules::{self, Rules, flag, int, num, text};
+use crate::rules::{self, Bound, flag, int, num, text};
 use crate::parse::sans;
 use crate::infra::lzw;
 use crate::infra::xml::{self, Ev};
@@ -352,7 +352,9 @@ pub struct Tiff {
     phase: Phase,
     fed: Fed,
     pub ir: Ir,
-    rules: &'static Rules,
+    /// the source model the file is read with (its refinement's, once one claims it), bound to
+    /// the caller's limits
+    rules: Bound,
     le: bool,
     big: bool,
     hs: u64,
@@ -460,7 +462,7 @@ impl Tiff {
             phase: Phase::Start,
             fed: Fed::default(),
             ir: Ir::new(size),
-            rules: rules::of("tiff"),
+            rules: rules::defaults("tiff"),
             le: true,
             big: false,
             hs: 8,
@@ -860,7 +862,7 @@ impl Tiff {
     /// in the IFD layout it names.
     fn refine(&mut self, i: usize, name: &str) -> Res<()> {
         self.refined = Some(i);
-        self.rules = rules::of(name);
+        self.rules = rules::bound(name, self.rules.limits());
         self.high = match REFINEMENTS[i].1.ifds() {
             refine::Ifds::Tiff => None,
             refine::Ifds::HighWords(h) => Some(h),
@@ -1295,7 +1297,7 @@ fn decoded_attrs(t: &xml::TagRef, x: &str) -> Vec<(String, String)> {
 /// no tree. A Plane's TheZ, TheC and TheT are read as integers in order until
 /// one is not 0 or one Plane is at (0, 0, 0): the first that is not an integer
 /// rejects.
-fn read_ome(x: &str, rules: &Rules) -> Res<Option<Ome>> {
+fn read_ome(x: &str, rules: &Bound) -> Res<Option<Ome>> {
     let mut ome = Ome::default();
     let mut is_ome = false;
     let mut image_seen = false;
@@ -1431,7 +1433,7 @@ fn read_ome(x: &str, rules: &Rules) -> Res<Option<Ome>> {
 }
 
 /// An OME-XML attribute read as an integer (the schema's `integer_attribute`).
-pub(crate) fn int_attr(rules: &Rules, attrs: &[(String, String)], key: &str, default: u64, minimum: u64) -> Res<u64> {
+pub(crate) fn int_attr(rules: &Bound, attrs: &[(String, String)], key: &str, default: u64, minimum: u64) -> Res<u64> {
     let Some(v) = get(attrs, key) else {
         return Ok(default);
     };
@@ -1692,7 +1694,7 @@ impl Tiff {
             _ => None,
         };
         let ome = match description.as_deref() {
-            Some(t) => read_ome(t, self.rules)?,
+            Some(t) => read_ome(t, &self.rules)?,
             None => None,
         };
         if let Some(o) = &ome {
@@ -1755,7 +1757,7 @@ impl Tiff {
         let mut ome = None;
         if let Some(Loaded::Bytes(d)) = m0.get(&270) {
             if let Ok(t) = std::str::from_utf8(d.split(|&c| c == 0).next().unwrap_or(&[])) {
-                ome = read_ome(t, self.rules)?;
+                ome = read_ome(t, &self.rules)?;
             }
         }
         let mm = if ome.is_none() { self.micromanager()? } else { None };
@@ -2333,9 +2335,10 @@ impl Tiff {
         self.size
     }
 
-    /// The source model the file is read with: its refinement's, or TIFF's.
-    pub(crate) fn rules(&self) -> &'static Rules {
-        self.rules
+    /// The source model the file is read with, its refinement's or TIFF's, bound to the caller's
+    /// limits.
+    pub(crate) fn rules(&self) -> &Bound {
+        &self.rules
     }
 
     /// The main chain's IFDs, by index.
@@ -2404,6 +2407,8 @@ impl crate::Parser for Tiff {
     }
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        // the profile the file is read with so far: TIFF's, or the refinement's that claimed it
+        self.rules = rules::bound(self.rules.profile(), limits);
         Ok(())
     }
     fn chosen(&self) -> Option<&'static str> {

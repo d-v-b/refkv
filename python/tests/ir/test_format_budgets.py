@@ -51,6 +51,15 @@ RESOURCE = [
 CASES: dict[str, tuple[str, int]] = {
     "mp4.max_moov": ("mp4/mp4_hevc_gray12.mp4", 1024),
     "mp4.max_samples": ("mp4/mp4_hevc_gray12.mp4", 1),
+    "ndpi.max_ifds": ("ndpi/edge_ndpi_focal_coarse.ndpi", 1),
+    "ndpi.max_stream_read": ("ndpi/ndpi_jpegxr_cy5.ndpi", 8),
+    "qptiff.max_ifds": ("qptiff/qptiff_component_float32_strips.qptiff", 1),
+    "qptiff.max_padding": ("qptiff/qptiff_component_float32_strips.qptiff", 0),
+    "qptiff.max_tail_read": ("qptiff/qptiff_fl_uint8_lzw.qptiff", 1),
+    "tiff.max_ifds": ("tiff/eer_v2_frames.tif", 1),
+    "tiff.max_padding": ("tiff/bilevel_lzw_strips_short.tif", 0),
+    "tiff.max_planes": ("tiff/eer_v2_frames.tif", 1),
+    "tiff.max_tail_read": ("tiff/bilevel_lzw_strips_short.tif", 1),
 }
 
 

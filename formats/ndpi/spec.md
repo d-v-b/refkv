@@ -435,7 +435,8 @@ chain is read for the layout: an NDPI's SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
 never reject the input
 ([formats/ndpi/source-model.md](source-model.md#which-ifds)). The limits and checks
-of [tiff.md §7.1](../tiff/spec.md#71-reading) apply, with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
+of [tiff.md §7.1](../tiff/spec.md#71-reading) apply (its 100000 IFDs being the budget
+`ndpi.max_ifds` of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image ([the convention §3](#3-levels)); of a
 scalar tag, its first value, of McuStarts, McuStartsHighBytes,
@@ -574,8 +575,9 @@ read.
 §3](#3-levels)) is the bytes `S` of its strip, or of its first tile whose
 byte count is above 0. Its **header** is read from the first bytes of `S`:
 `min(len(S), 1024)` of them, then, while the header continues past the `n`
-bytes read and the `k` bytes it needs are at most `c = min(len(S), 2^16)`,
-`min(c, max(k, 2 × n))` of them. The header is the container of
+bytes read and the `k` bytes it needs are at most `c = min(len(S), M)`,
+`min(c, max(k, 2 × n))` of them, where `M` is 2^16 (65536), a budget, `ndpi.max_stream_read`, which
+a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). The header is the container of
 [the CZI profile §7.4](../czi/spec.md#74-codec-headers), **JPEG XR**: `S` starts
 with `49 49 BC 01`, the `u32` at byte 4 is the offset of the image
 directory, and of its first entries with tags `BC01` (PixelFormat),
@@ -585,9 +587,11 @@ of type 3 or 4, count 1 and at least 1. The pixel format is the GUID: the
 common prefix `24 C3 DD 6F 03 4E FE 4B B1 85 3D 77 76 8D C9` and the last
 byte of [the convention §3](#3-levels). The input is rejected when a level
 has no first stream, when the header is not there to read (another start, a
-missing or malformed entry, or bytes past `c`), when its pixel format is
+missing or malformed entry, or bytes past `len(S)`), when its pixel format is
 another, or is not the first image's, and when its ImageWidth and ImageHeight are not
-TileWidth and TileLength (tiled) or `W` and `H` (one strip).
+TileWidth and TileLength (tiled) or `W` and `H` (one strip). A header that continues past `c`
+bytes, within `S`, refuses the input with a budget error naming `ndpi.max_stream_read`, and the
+message of a header not there to read.
 
 **Chunks of a JPEG XR level.** Chunk `<level>/c/0/<row>/<column>` (with `<k>/` before `<row>` when
 there is a `z` axis) is the single range of tile `j = row × ceil(W / TileWidth) + column`, or, for a level
@@ -627,7 +631,7 @@ An IFD whose Magnification is above 0, an image, also has:
 | `elements` | the IR's elements of McuStarts and McuStartsHighBytes: each `value`, `type` and `high` (its high word's element, where its value has it), or null |
 | `focal_offset` | tag 65424's first value in nanometers, where of its field types, within the file and at most 2^53 - 1 from 0; else null |
 | `acquisition` | its acquisition tags as [§5](#5-source-metadata) writes them, by name |
-| `jpegxr` | of a JPEG XR image: `first`, its first stream's `[offset, length]` (its strip, or its first tile of a byte or more), and `header`, its `pixel_format` (hexadecimal), `width` and `height`, or null where it does not read |
+| `jpegxr` | of a JPEG XR image: `first`, its first stream's `[offset, length]` (its strip, or its first tile of a byte or more), and `header`, its `pixel_format` (hexadecimal), `width` and `height`, or null where it does not read; and `past_limit`, true, only where the header continues past the `M` bytes read for it (**JPEG XR streams**) |
 | `jpeg_header` | of a JPEG strip McuStarts locates: its bytes before the first interval, in base64, or null where outside the strip or the file |
 | `jpeg_frame` | of a JPEG strip without McuStarts: its frame header's `at`, `height`, `width`, `mcu_width` and `mcu_height`, or null where none is found |
 

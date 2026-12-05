@@ -228,8 +228,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = crate::project::tiff::plan::TiffPlan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
-        crate::project::tiff::plan::plan_tiff(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
+        crate::project::tiff::plan::plan_tiff(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -249,8 +249,8 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = crate::formats::tiff::description::FileSet;
     type Plan = crate::project::tiff::plan::TiffPlan;
-    fn plan(&self, _: &Ir, description: &crate::formats::tiff::description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
-        crate::project::tiff::plan::plan_set(description)
+    fn plan(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<crate::project::tiff::plan::TiffPlan> {
+        crate::project::tiff::plan::plan_set(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &crate::formats::tiff::description::FileSet, url: &str, copied: &Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

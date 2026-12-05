@@ -44,12 +44,12 @@ impl Tiff {
     /// continued with zero rows to RowsPerStrip rows (`lzw::scan`, `lzw::tail`): for each IFD in
     /// strips of compression 5 whose last strip of a sample plane holds fewer rows than the others,
     /// that strip, read to at most 3 × its decoded size + 64 bytes. A strip whose zeros would
-    /// pass `max_padding`, whose read would pass `eager_decode`, of no bytes or outside the file is
+    /// pass `max_padding`, whose read would pass `max_tail_read`, of no bytes or outside the file is
     /// left out, and so are the strips past the file's size in reads, in tree order. Asks for the
     /// bytes not read yet.
     fn lzw_tails(&self, tree: &[usize], vals: &HashMap<usize, Vals>) -> Got<Vec<d::LzwTail>> {
         let bytes = |x: u128| u64::try_from(x).unwrap_or(u64::MAX);
-        let (max_padding, eager) = (self.rules.limit("max_padding") as u64, self.rules.limit("eager_decode") as u64);
+        let (max_padding, eager) = (self.rules.limit("max_padding") as u64, self.rules.limit("max_tail_read") as u64);
         let mut need = Vec::new();
         let mut out = Vec::new();
         let mut read_total: u128 = 0;
@@ -167,7 +167,7 @@ impl Tiff {
         }
         let description = self.chain.first().and_then(|&i0| text_of(i0));
         let ome = match description.as_deref() {
-            Some(t) => read_ome(t, self.rules)?,
+            Some(t) => read_ome(t, &self.rules)?,
             None => None,
         };
         let described_ome = ome.as_ref().map(|o| d::Ome {

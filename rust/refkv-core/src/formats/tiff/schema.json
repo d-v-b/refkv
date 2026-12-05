@@ -10,7 +10,14 @@
     "max_tries": 10000,
     "max_decode": 65536,
     "eager_decode": 16777216,
-    "max_padding": 4194304
+    "max_padding": 4194304,
+    "max_tail_read": 16777216
+  },
+  "budgets": {
+    "max_ifds": "the IFDs the parser reads and holds",
+    "max_planes": "the planes an OME-XML or ImageJ description gives, which the profile maps one by one",
+    "max_padding": "the zero bytes a short last strip of a level is padded with to its chunk",
+    "max_tail_read": "the bytes of a short last LZW strip read for its tail"
   },
   "tables": {
     "kinds": {
@@ -163,7 +170,7 @@
         {"require": "!chain || offset <= max_safe", "message": "IFD offset too large"},
         {"require": "offset >= header_size", "message": "IFD offset {offset} is inside the header"},
         {"require": "!seen", "message": "IFD offset {offset} read twice"},
-        {"require": "read < max_ifds", "message": "too many IFDs"},
+        {"require": "read < max_ifds", "message": "too many IFDs", "kind": "budget", "limit": "max_ifds"},
         {"require": "count_within", "message": "the IFD at {offset} is not within the file"},
         {"require": "within", "message": "the IFD at {offset} is not within the file"}
       ]
@@ -272,7 +279,7 @@
       "about": "the planes the OME-XML describes",
       "given": {"planes": "SizeT × channels per plane × SizeZ"},
       "constraints": [
-        {"require": "planes <= max_planes", "message": "{planes} planes is more than {max_planes}"}
+        {"require": "planes <= max_planes", "message": "{planes} planes is more than {max_planes}", "kind": "budget", "limit": "max_planes"}
       ]
     },
     "set_name": {
@@ -439,7 +446,7 @@
         "within": "images × the strips' bytes, from the first strip, end within the file"
       },
       "constraints": [
-        {"require": "images <= max_planes", "message": "{images} planes is more than {max_planes}"},
+        {"require": "images <= max_planes", "message": "{images} planes is more than {max_planes}", "kind": "budget", "limit": "max_planes"},
         {"require": "product == images", "message": "an ImageJ description of {images} images whose frames, channels and slices make {product}"},
         {"require": "spp == 1 || channels == 1", "message": "an ImageJ hyperstack of {channels} channels of {spp} samples each is not supported"},
         {"require": "ifds == 1 || ifds == images", "message": "an ImageJ description of {images} images in a file of {ifds} IFDs"},
@@ -536,8 +543,8 @@
       "about": "a level in strips whose last strip is short, after it is padded (uncompressed, LZW) or found unpaddable (another compression), whose chunks are then a rectilinear grid's (formats/tiff/spec.md §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>)",
       "given": {"level": "", "compression": "", "kept": "the level is padded", "zeros": "the most zero bytes a strip of the level is padded with", "read": "(LZW) the most bytes of a last strip read for its tail: its byte count, at most 3 × its decoded size + 64"},
       "constraints": [
-        {"require": "zeros <= max_padding", "message": "level {level} pads its last strip with {zeros} zero bytes, more than {max_padding}"},
-        {"require": "!present(read) || read <= eager_decode", "message": "level {level}'s last LZW strip would be read up to {read} bytes for its tail, more than {eager_decode}"}
+        {"require": "zeros <= max_padding", "message": "level {level} pads its last strip with {zeros} zero bytes, more than {max_padding}", "kind": "budget", "limit": "max_padding"},
+        {"require": "!present(read) || read <= max_tail_read", "message": "level {level}'s last LZW strip would be read up to {read} bytes for its tail, more than {max_tail_read}", "kind": "budget", "limit": "max_tail_read"}
       ]
     },
     "images": {

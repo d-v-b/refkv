@@ -78,7 +78,7 @@ fn jpegxr_pixels(t: &Tiff, k: usize, f: &Ifd) -> Option<(u64, u64)> {
     } else {
         (t.first(f, 273)?, t.first(f, 279)?, (w, t.first(f, 278).unwrap_or(u32::MAX as u64).min(h)))
     };
-    let (guid, width, height) = stream(t, at, length).ok()??;
+    let (guid, width, height) = stream(t, at, length).ok()?.0?;
     let (bits, samples) = super::pixel_format(&guid)?;
     ((width, height) == unit).then_some((samples, bits))
 }
