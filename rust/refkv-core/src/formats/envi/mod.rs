@@ -16,7 +16,7 @@ use crate::error::Error;
 
 use crate::expr::V;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
 use serde_json::{Map, Value as J, json};
@@ -107,7 +107,7 @@ impl Header {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#2-the-header>): the magic
 /// first, then fields, comments and lines that are neither, a value in braces running on to the
 /// line that closes it.
-pub fn parse(rules: &Rules, b: &[u8]) -> Res<Header> {
+pub fn parse(rules: &Bound, b: &[u8]) -> Res<Header> {
     let mut h = Header::default();
     let mut open: Option<usize> = None; // the field whose braced value runs on
     for (k, (start, n, t)) in lines(b).enumerate() {
@@ -215,12 +215,12 @@ pub fn stored_axes(interleave: &str) -> [&'static str; 3] {
 }
 
 /// The value check of a field: a problem rejects, naming the field and its value.
-fn check_value(rules: &Rules, field: &str, d: &[u8], p: Option<String>) -> Res<()> {
+fn check_value(rules: &Bound, field: &str, d: &[u8], p: Option<String>) -> Res<()> {
     rules.check("value", rules::env([("field", text(field)), ("shown", text(&shown(d))), ("problem", problem(p))]))
 }
 
 /// The value of a field the header must have.
-fn required<'a>(rules: &Rules, h: &'a Header, field: &str) -> Res<&'a [u8]> {
+fn required<'a>(rules: &Bound, h: &'a Header, field: &str) -> Res<&'a [u8]> {
     let d = h.field(field);
     rules.check("required", rules::env([("field", text(field)), ("present", flag(d.is_some()))]))?;
     Ok(d.unwrap_or_default())
@@ -228,7 +228,7 @@ fn required<'a>(rules: &Rules, h: &'a Header, field: &str) -> Res<&'a [u8]> {
 
 /// The fields the layout reads, each checked, in this order (formats/envi/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#82-the-fields>).
-pub fn fields(rules: &Rules, h: &Header) -> Res<Fields> {
+pub fn fields(rules: &Bound, h: &Header) -> Res<Fields> {
     let max_safe = rules.limit("max_safe") as i64;
     if let Some(d) = h.field("file type") {
         rules.check("file_type", rules::env([("shown", text(&shown(d))), ("ok", flag(d.eq_ignore_ascii_case(b"ENVI Standard")))]))?;
@@ -279,7 +279,7 @@ pub fn fields(rules: &Rules, h: &Header) -> Res<Fields> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>): the
 /// header's key less `.hdr`, then that followed by each extension of the schema's table, in
 /// capitals when the header's `.HDR` is. None when the key does not end in `.hdr`.
-pub fn data_keys(rules: &Rules, header_key: &str) -> Option<Vec<String>> {
+pub fn data_keys(rules: &Bound, header_key: &str) -> Option<Vec<String>> {
     let n = header_key.len();
     let suffix = header_key.get(n.checked_sub(4)?..)?;
     if n <= 4 || !suffix.eq_ignore_ascii_case(".hdr") || header_key.ends_with("/.hdr") {
@@ -305,7 +305,7 @@ enum Phase {
 }
 
 pub struct Envi {
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     ir: Option<Ir>,
     keys: Vec<(String, u64)>,
@@ -331,7 +331,7 @@ impl Envi {
             return Err(Error::rejected(format!("an ENVI run starts from the header file alone, not {} objects", keys.len())));
         }
         Ok(Envi {
-            rules: rules::of("envi"),
+            rules: rules::defaults("envi"),
             phase: Phase::Head,
             ir: Some(ir),
             keys: keys.to_vec(),
@@ -350,8 +350,8 @@ impl Envi {
 
     /// The header file, read whole: its header and fields, checked.
     fn read_header(&mut self) -> Res<()> {
-        let h = parse(self.rules, &self.head)?;
-        let f = fields(self.rules, &h)?;
+        let h = parse(&self.rules, &self.head)?;
+        let f = fields(&self.rules, &h)?;
         self.header = Some(h);
         self.fields = Some(f);
         Ok(())
@@ -451,7 +451,7 @@ impl Envi {
                         self.head = b;
                     } else {
                         let key = self.keys[0].0.clone();
-                        let candidates = data_keys(self.rules, &key);
+                        let candidates = data_keys(&self.rules, &key);
                         self.rules.check("header_name", rules::env([("key", text(&key)), ("ok", flag(candidates.is_some()))]))?;
                         self.candidates = candidates.unwrap_or_default();
                         let max = self.rules.limit("max_header") as u64;
@@ -500,8 +500,12 @@ impl Envi {
 }
 
 impl StoreParser for Envi {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
+    /// The caller's limits, which its rules are bound to; its IR is the run's, which the run
+    /// limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("envi", limits);
+        Ok(())
+    }
     fn step(&mut self) -> Res<StoreStep> {
         self.advance()
     }
@@ -595,8 +599,8 @@ mod tests {
     /// its last value; comments are kept; lines that are neither are not fields.
     #[test]
     fn the_header_is_fields_comments_and_braced_values() {
-        let rules = rules::of("envi");
-        let h = parse(rules, b"ENVI\r\nDescription = {a,\r\n  b}\r\n; note\r\nnot a field\r\nsamples=3\r\nSAMPLES = 4\r\n").unwrap();
+        let rules = rules::defaults("envi");
+        let h = parse(&rules, b"ENVI\r\nDescription = {a,\r\n  b}\r\n; note\r\nnot a field\r\nsamples=3\r\nSAMPLES = 4\r\n").unwrap();
         assert_eq!(h.fields, vec![("description".to_string(), b"{a,\n  b}".to_vec()), ("samples".to_string(), b"4".to_vec())]);
         assert_eq!(h.comments, vec![b"note".to_vec()]);
         assert_eq!(h.place("samples"), Some((6, Some((10, 1)))));
@@ -608,7 +612,7 @@ mod tests {
     /// `.HDR`; none for a key that does not end in `.hdr`.
     #[test]
     fn the_data_file_is_probed_by_the_headers_name() {
-        let rules = rules::of("envi");
+        let rules = &rules::defaults("envi");
         let k = data_keys(rules, "scene.img.hdr").unwrap();
         assert_eq!(k[0], "scene.img");
         assert_eq!(k[1], "scene.img.img");
