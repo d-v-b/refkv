@@ -1055,6 +1055,20 @@ def test_zarr_stored_types_are_zarr_pythons(tmp_path, zarr_format, dtype, endian
     assert numpy_dtype(d.stored_type) == want
 
 
+@pytest.mark.parametrize("dtype", [
+    [("a", "<i2", (2, 3)), ("b", "<f4")],
+    [("a", ">u4", 3)],
+    [("p", [("x", "<f8", (2,)), ("y", "|u1")], (2,))],
+], ids=["shape", "count", "nested"])
+def test_a_zarr2_subarray_field_has_its_stored_type(tmp_path, dtype):
+    """A struct field with a subarray shape, which zarr-python 2 wrote as a JSON list or integer (zarr-python 3
+    writes a subarray field as void bytes): the stored type is NumPy's dtype of the field list."""
+    as_json = json.loads(json.dumps(dtype))  # tuples as lists, as the `.zarray` holds them
+    t = zarr_stored_type(tmp_path, zarr2_document(as_json))
+    assert t is not None
+    assert numpy_dtype(t) == np.dtype(dtype)
+
+
 def zarr_stored_type(tmp_path: Path, document: dict) -> StoredType | None:
     """The stored type of the one array of a store whose root is an array of `document`: a Zarr v3
     `zarr.json` where it has a `node_type`, else a Zarr v2 `.zarray`. The array has `item_bits` (but
