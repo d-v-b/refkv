@@ -117,8 +117,10 @@ pub fn plan(d: &Description) -> Plan {
 }
 
 /// The projection of the product the description `d` describes, through refkv's plan of it
-/// ([`plan`]).
-pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<Out> {
+/// ([`plan`]), each chunk's tail at most the budget `safe.max_tail` of the caller's `limits`
+/// (the parse's).
+pub fn project(d: &Description, planned: &Plan, url: &str, limits: &crate::limits::Limits) -> crate::error::Res<Out> {
+    let max_tail = crate::rules::bound(PROFILE, limits).limit("max_tail") as u64;
     let mut out = Out::new(url);
     let store = d.form == Form::Store;
     let l2a = d.level == "L2A";
@@ -184,7 +186,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
         let base = b.base;
         let (nx, _) = cs.grid();
         for t in 0..cs.tiles.len() as u64 {
-            let (head, sot, (o, len), tail, padded) = jp2::chunk_parts(cs, t)?;
+            let (head, sot, (o, len), tail, padded) = jp2::chunk_parts(cs, t, max_tail)?;
             let body = if store { Part::Obj(key.clone(), o, len) } else { Part::Src(base + o, len) };
             let tail = if padded { Pre::Shared(tail) } else { Pre::Part(Part::Lit(tail)) };
             let parts = vec![Pre::Part(Part::Lit(head)), Pre::Shared(cs.rest.clone()), Pre::Part(Part::Lit(sot)), Pre::Part(body), tail];
@@ -240,7 +242,7 @@ impl crate::layouts::Convention for Convention {
     }
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        project(description, &plan, url)
+        project(description, &plan, url, ir.limits())
     }
 }
 
@@ -256,6 +258,6 @@ impl crate::layouts::Convention for StoreConvention {
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        project(description, &plan, url)
+        project(description, &plan, url, ir.limits())
     }
 }

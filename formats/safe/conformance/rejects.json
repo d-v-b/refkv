@@ -150,7 +150,7 @@
     {
       "test": "safe_reject_tail_too_long",
       "input": "safe_reject_tail_too_long",
-      "message": "the empty tiles of a chunk of tile 15 would take more than 4096 bytes"
+      "message": "budget: the empty tiles of a chunk of tile 15 would take more than 4096 bytes (limit \"safe.max_tail\")"
     },
     {
       "test": "safe_reject_tails_over_band_size",
@@ -210,7 +210,7 @@
     {
       "test": "safe_reject_xml_too_deep",
       "input": "safe_reject_xml_too_deep",
-      "message": "MTD_MSIL1C.xml is not well formed: elements nest more than 256 deep at 12649"
+      "message": "budget: MTD_MSIL1C.xml is not well formed: elements nest more than 256 deep at 12649 (limit \"safe.max_xml_depth\")"
     },
     {
       "test": "safe_reject_xml_unclosed_tile_metadata",
@@ -250,7 +250,7 @@
     {
       "test": "safe_reject_zip_deflated_too_large",
       "input": "safe_reject_zip_deflated_too_large.SAFE.zip",
-      "message": "the deflated XML document MTD_MSIL1C.xml is larger than 2^26 bytes"
+      "message": "budget: the deflated XML document MTD_MSIL1C.xml is larger than 2^26 bytes (limit \"safe.max_deflated\")"
     },
     {
       "test": "safe_reject_zip_dotdot",
@@ -270,7 +270,7 @@
     {
       "test": "safe_reject_zip_inflated_total",
       "input": "safe_reject_zip_inflated_total.SAFE.zip",
-      "message": "the deflated XML documents are larger than 2^27 bytes together"
+      "message": "budget: the deflated XML documents are larger than 2^27 bytes together (limit \"safe.max_inflated\")"
     },
     {
       "test": "safe_reject_zip_no_eocd",

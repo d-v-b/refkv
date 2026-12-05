@@ -5,10 +5,11 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#21-objects>). Elements,
 //! attributes, character data, the five entities and character references, and comments;
 //! anything else (CDATA, processing instructions, a DOCTYPE) is not in the subset, nor is
-//! nesting deeper than 256.
+//! nesting deeper than 256, or than a limit the caller sets ([`parse_within`]).
 
 use crate::error::Error;
 
+/// How deep elements nest at most, unless the caller sets a limit ([`parse_within`]).
 pub const MAX_DEPTH: usize = 256;
 
 #[derive(Debug, Default, Clone)]
@@ -42,7 +43,10 @@ struct Xml<'a> {
     b: &'a [u8],
     pos: usize,
     what: &'a str,
-    depth: usize,
+    depth: u64,
+    /// how deep elements may nest, and the caller's limit that sets it, if any
+    max_depth: u64,
+    limit: Option<&'static str>,
 }
 
 type R<T> = crate::error::Res<T>;
@@ -154,8 +158,12 @@ impl<'a> Xml<'a> {
             return self.fail("expected an element");
         }
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            return self.fail(&format!("elements nest more than {MAX_DEPTH} deep"));
+        if self.depth > self.max_depth {
+            let why = format!("{} is not well formed: elements nest more than {} deep at {}", self.what, self.max_depth, self.pos);
+            return Err(match self.limit {
+                Some(limit) => Error::over(limit, why),
+                None => Error::Rejected(why),
+            });
         }
         let el = self.element_body()?;
         self.depth -= 1;
@@ -261,7 +269,13 @@ impl<'a> Xml<'a> {
 
 /// The root element of a document in the subset, or the rejection (naming `what`).
 pub fn parse(s: &str, what: &str) -> crate::error::Res<Element> {
-    Xml { s, b: s.as_bytes(), pos: 0, what, depth: 0 }.document()
+    Xml { s, b: s.as_bytes(), pos: 0, what, depth: 0, max_depth: MAX_DEPTH as u64, limit: None }.document()
+}
+
+/// [`parse`], its elements nesting at most `max_depth` deep, the value of the caller's limit
+/// `limit`: a document nesting deeper is refused naming it.
+pub fn parse_within(s: &str, what: &str, max_depth: u64, limit: &'static str) -> crate::error::Res<Element> {
+    Xml { s, b: s.as_bytes(), pos: 0, what, depth: 0, max_depth, limit: Some(limit) }.document()
 }
 
 impl Element {
@@ -324,9 +338,23 @@ mod tests {
     }
 
     #[test]
-    fn rejects_deep_nesting() {
-        let s = "<a>".repeat(257) + &"</a>".repeat(257);
-        assert!(parse(&s, "d").unwrap_err().to_string().contains("nest more than 256"));
+    fn nesting_is_bounded_by_the_caller_s_limit() {
+        let (deep, shallow) = ("<a>".repeat(257) + &"</a>".repeat(257), "<a><a/></a>");
+        let cases: [(&str, Option<u64>, Option<Error>); 6] = [
+            (&deep, None, Some(Error::rejected("d is not well formed: elements nest more than 256 deep at 768"))),
+            (&deep, Some(256), Some(Error::over("x.depth", "d is not well formed: elements nest more than 256 deep at 768"))),
+            (&deep, Some(257), None),
+            (shallow, Some(1), Some(Error::over("x.depth", "d is not well formed: elements nest more than 1 deep at 3"))),
+            (shallow, Some(2), None),
+            (shallow, None, None),
+        ];
+        for (s, most, want) in cases {
+            let got = match most {
+                None => parse(s, "d"),
+                Some(m) => parse_within(s, "d", m, "x.depth"),
+            };
+            assert_eq!(got.err(), want, "{most:?}");
+        }
     }
 
     #[test]

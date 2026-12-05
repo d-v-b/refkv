@@ -10,7 +10,19 @@
     "max_precision": 16,
     "max_deflated": 67108864,
     "max_inflated": 134217728,
-    "max_held_xml": 65536
+    "max_held_xml": 65536,
+    "max_boxes": 1024,
+    "max_tail": 4096,
+    "max_xml_depth": 256
+  },
+  "budgets": {
+    "max_xml": "the bytes of the product and tile metadata, which the parser reads and holds whole",
+    "max_rest": "the bytes of a band file's main header after its SIZ segment, which the parser reads and the output copies",
+    "max_deflated": "the bytes a deflated XML document of the zip form inflates to, which the parser holds",
+    "max_inflated": "the bytes the deflated XML documents of the zip form inflate to, together",
+    "max_boxes": "the boxes of a band file the parser reads before its jp2c box",
+    "max_tail": "the bytes of the empty tiles and EOC that end a chunk of a band file, which the output holds",
+    "max_xml_depth": "how deep the elements of the product and tile metadata nest, which the parser reads as a tree"
   },
   "tables": {},
   "elements": {
@@ -80,7 +92,7 @@
       "constraints": [
         {
           "require": "size <= max_xml",
-          "message": "{what} is larger than 2^24 bytes"
+          "message": "{what} is larger than 2^24 bytes", "kind": "budget", "limit": "max_xml"
         }
       ]
     },
@@ -349,7 +361,7 @@
         },
         {
           "require": "rest <= max_rest",
-          "message": "a band file's main header is more than 65536 bytes"
+          "message": "a band file's main header is more than {max_rest} bytes", "kind": "budget", "limit": "max_rest"
         },
         {
           "require": "tiles <= max_tiles",
@@ -492,7 +504,7 @@
         },
         {
           "require": "method != 8 || size <= max_deflated",
-          "message": "the deflated XML document {key} is larger than 2^26 bytes"
+          "message": "the deflated XML document {key} is larger than 2^26 bytes", "kind": "budget", "limit": "max_deflated"
         },
         {
           "require": "method == 0 || method == 8",
@@ -507,7 +519,7 @@
       "constraints": [
         {
           "require": "total <= max_inflated",
-          "message": "the deflated XML documents are larger than 2^27 bytes together"
+          "message": "the deflated XML documents are larger than 2^27 bytes together", "kind": "budget", "limit": "max_inflated"
         }
       ]
     }

@@ -165,14 +165,52 @@ fn a_band_file_whose_main_header_passes_64_kib_is_refused_near_the_bound() {
     }
     f.extend_from_slice(&[0xFF, 0x90]);
     let mut r = BandReader::new(f.len() as u64);
-    let rules = refkv_core::rules::of("safe");
+    let rules = refkv_core::rules::defaults("safe");
     let e = loop {
-        match r.step(rules) {
+        match r.step(&rules) {
             Ok(Some((o, n))) => r.feed(o, f[o as usize..(o + n) as usize].to_vec()),
             Ok(None) => panic!("accepted"),
             Err(e) => break e,
         }
     };
-    assert_eq!(e, Error::rejected("a band file's main header is more than 65536 bytes"));
+    assert_eq!(e, Error::over("safe.max_rest", "a band file's main header is more than 65536 bytes"));
     assert!(r.bytes <= 3 << 16, "{} bytes read of {}", r.bytes, f.len());
+}
+
+/// A one-component codestream of `width` × `height` in square tiles of `tile`, of `layers` layers
+/// and one coding, whose tiles 0 and 1 are 14 bytes.
+fn codestream(width: u64, height: u64, tile: u64, layers: u64, coding: refkv_core::formats::safe::jp2::Coding) -> refkv_core::formats::safe::jp2::Codestream {
+    refkv_core::formats::safe::jp2::Codestream {
+        n: 1 << 20, siz: vec![0; 43], width, height, tile_w: tile, tile_h: tile, components: 1, precision: 8, layers,
+        coding: vec![coding], tiles: vec![(0, 14), (14, 14)], ..Default::default()
+    }
+}
+
+#[test]
+fn a_chunk_s_tail_is_bounded_by_the_budget() {
+    use refkv_core::formats::safe::jp2::{chunk_parts, tail_length};
+    // a 17 × 16 image in tiles of 16: the chunk of tile 1 has 15 empty tiles of 300 packets, a
+    // tail of 2 + 15 × (14 + 300) = 4712 bytes
+    let cs = codestream(17, 16, 16, 300, (0, vec![(15, 15)]));
+    let over = |most: u64| Error::over("safe.max_tail", format!("the empty tiles of a chunk of tile 1 would take more than {most} bytes"));
+    for (most, want) in [(4096, Err(over(4096))), (4711, Err(over(4711))), (4712, Ok(4712)), (1 << 62, Ok(4712))] {
+        assert_eq!(tail_length(&cs, 1, most), want, "{most}");
+    }
+    assert_eq!(chunk_parts(&cs, 1, 4712).unwrap().3.len(), 4712);
+}
+
+#[test]
+fn a_chunk_of_more_than_65535_tiles_is_rejected_whatever_the_budget() {
+    // the chunk of tile 1 of a (2^20 + 1)-pixel-wide image in tiles of 2^20 is 1 pixel wide: 2^20 tiles
+    let cs = codestream((1 << 20) + 1, 1 << 20, 1 << 20, 1, (0, vec![(15, 15)]));
+    let want = Error::rejected("a chunk of tile 1 would have 1048576 tiles, more than 65535");
+    assert_eq!(refkv_core::formats::safe::jp2::tail_length(&cs, 1, 1 << 62), Err(want));
+}
+
+#[test]
+fn an_empty_tile_whose_psot_passes_2_32_is_rejected_whatever_the_budget() {
+    // the chunk of tile 1 has one empty tile of 65535 × 2^19 × 2^20 packets
+    let cs = codestream(3 << 19, 1 << 20, 1 << 20, 65535, (0, vec![(0, 0)]));
+    let want = Error::rejected("the empty tile 1 of a chunk of tile 1 would have a Psot above 2^32 − 1");
+    assert_eq!(refkv_core::formats::safe::jp2::tail_length(&cs, 1, 1 << 62), Err(want));
 }

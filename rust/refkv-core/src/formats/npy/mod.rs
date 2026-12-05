@@ -453,7 +453,7 @@ impl Npy {
             Phase::ZipTail => {
                 let t = n.min(zip::MAX_TAIL);
                 self.tail = self.got(n - t, t)?;
-                self.end = zip::eocd(rules::of("npy"), &self.tail, n)?;
+                self.end = zip::eocd(&self.rules, &self.tail, n)?;
                 match self.end.zip64 {
                     Some((loc, _)) => {
                         self.phase = Phase::ZipLocator;
@@ -474,14 +474,14 @@ impl Npy {
             Phase::ZipRecord => {
                 let rec = self.end.zip64.map_or(0, |z| z.1);
                 let b = self.got(rec, 56)?;
-                zip::zip64_record(rules::of("npy"), &b, &mut self.end, rec)?;
+                zip::zip64_record(&self.rules, &b, &mut self.end, rec)?;
                 self.record = Some(b);
                 self.ask_cd()?
             }
             Phase::ZipCd => {
                 let (o, len) = (self.end.cd_offset, self.end.cd_size);
                 self.cd = if len == 0 { Vec::new() } else { self.got(o, len)? };
-                self.entries = zip::central_directory(rules::of("npy"), &self.cd, &self.end)?;
+                self.entries = zip::central_directory(&self.rules, &self.cd, &self.end)?;
                 self.members()?
             }
             Phase::ZipLocal => {

@@ -13,10 +13,13 @@ use crate::error::Error;
 
 use crate::infra::fed::{Fed, Word, uint};
 use crate::infra::text::hex;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 
-pub const MAX_BOXES: usize = 1024;
-pub const MAX_TAIL: u64 = 1 << 12;
+/// The budgets of a band file's boxes before its codestream, its main header rest and a chunk's
+/// tail: limits a caller may raise (`safe.<key>`, the source model's `budgets`).
+pub(crate) const BOXES: &str = "safe.max_boxes";
+pub(crate) const REST: &str = "safe.max_rest";
+pub(crate) const TAIL: &str = "safe.max_tail";
 const BLOCK: u64 = 1 << 16;
 const SMALL_TILE: u64 = 1 << 14;
 const SOC: u16 = 0xFF4F;
@@ -113,11 +116,12 @@ impl Cache<'_> {
     }
 }
 
-/// The boxes, up to and including the `jp2c` box, which must end at the end of the file.
-fn boxes(c: &Cache) -> W<Vec<Jp2Box>> {
+/// The boxes, up to and including the `jp2c` box, which must end at the end of the file and be
+/// within the first `max_boxes`.
+fn boxes(c: &Cache, max_boxes: u64) -> W<Vec<Jp2Box>> {
     let (n, mut o) = (c.n, 0u64);
     let mut out = Vec::new();
-    for i in 0..MAX_BOXES {
+    for i in 0..max_boxes {
         if o + 8 > n {
             return Err(Need::Reject(Error::rejected("a band file is not a JP2 file: its boxes end without a jp2c box")));
         }
@@ -161,11 +165,11 @@ fn boxes(c: &Cache) -> W<Vec<Jp2Box>> {
         }
         o += length;
     }
-    Err(Need::Reject(Error::Rejected(format!("a band file has no jp2c box in its first {MAX_BOXES} boxes"))))
+    Err(Need::Reject(Error::over(BOXES, format!("a band file has no jp2c box in its first {max_boxes} boxes"))))
 }
 
 /// (N, [(PPx_r, PPy_r)]) from the SPcod/SPcoc fields at `at`.
-fn coding(rules: &Rules, seg: &[u8], at: usize, scod: u64, what: &str) -> W<Coding> {
+fn coding(rules: &Bound, seg: &[u8], at: usize, scod: u64, what: &str) -> W<Coding> {
     let levels = seg[at] as u64;
     rules.check("levels", &mut rules::env([("what", text(what)), ("levels", num(levels as f64))]))?;
     let pp = if scod & 1 == 1 {
@@ -177,7 +181,7 @@ fn coding(rules: &Rules, seg: &[u8], at: usize, scod: u64, what: &str) -> W<Codi
 }
 
 /// The SIZ segment and the main header rest of the codestream at c0.
-fn main_header(rules: &Rules, c: &Cache, boxes: Vec<Jp2Box>, c0: u64) -> W<Codestream> {
+fn main_header(rules: &Bound, c: &Cache, boxes: Vec<Jp2Box>, c0: u64) -> W<Codestream> {
     let c1 = c.n;
     if c0 + 4 > c1 || uint(c.get(c0, 2)?, 0, 2, false) != SOC as u64 {
         return Err(Need::Reject(Error::rejected("a band file's codestream does not start with SOC")));
@@ -215,7 +219,7 @@ fn main_header(rules: &Rules, c: &Cache, boxes: Vec<Jp2Box>, c0: u64) -> W<Codes
     loop {
         // the rest's bound, before reading on: a long run of segments is refused at 64 KiB
         if pos - rest_at > max_rest {
-            return Err(Need::Reject(Error::Rejected(format!("a band file's main header is more than {max_rest} bytes"))));
+            return Err(Need::Reject(Error::over(REST, format!("a band file's main header is more than {max_rest} bytes"))));
         }
         if pos + 2 > c1 {
             return Err(Need::Reject(Error::rejected("a band file's main header has no SOT")));
@@ -308,13 +312,13 @@ impl BandReader {
     }
 
     /// The next read, None when the walk is done, or the rejection.
-    pub fn step(&mut self, rules: &Rules) -> crate::error::Res<Option<(u64, u64)>> {
+    pub fn step(&mut self, rules: &Bound) -> crate::error::Res<Option<(u64, u64)>> {
         loop {
             match self.phase {
                 Phase::Done => return Ok(None),
                 Phase::Header => {
                     let c = Cache { fed: &self.fed, n: self.n };
-                    let got = boxes(&c).and_then(|b| {
+                    let got = boxes(&c, rules.limit("max_boxes") as u64).and_then(|b| {
                         let last = b.last().unwrap();
                         let c0 = last.at + last.header;
                         main_header(rules, &c, b, c0)
@@ -398,13 +402,18 @@ fn area(cs: &Codestream, t: u64) -> Option<(u64, u64, u64, u64, u64, u64)> {
 }
 
 /// [e_1, …, e_{a×b−1}], the empty packets of the empty tiles of the chunk of tile t, once
-/// their tail, of 2 + Σ (14 + e_k) bytes, is known to be at most MAX_TAIL; else the rejection.
-pub fn tail_packets(cs: &Codestream, t: u64) -> crate::error::Res<Vec<u64>> {
+/// their tail, of 2 + Σ (14 + e_k) bytes, is known to be at most `max_tail` (the budget
+/// `safe.max_tail`) and their tile-parts' fields to hold their values; else the refusal.
+pub fn tail_packets(cs: &Codestream, t: u64, max_tail: u64) -> crate::error::Res<Vec<u64>> {
     let (x0, y0, w, h, a, b) = area(cs, t).ok_or_else(|| Error::rejected("a chunk's image area reaches beyond 2^32 − 1"))?;
     let (tw, th) = (cs.tile_w, cs.tile_h);
-    let too_long = || Error::Rejected(format!("the empty tiles of a chunk of tile {t} would take more than {MAX_TAIL} bytes"));
-    if (a * b - 1).saturating_mul(14).saturating_add(2) > MAX_TAIL {
+    let too_long = || Error::over(TAIL, format!("the empty tiles of a chunk of tile {t} would take more than {max_tail} bytes"));
+    if (a * b - 1).saturating_mul(14).saturating_add(2) > max_tail {
         return Err(too_long());
+    }
+    // a codestream has at most 65535 tiles (Isot is 0 to 65534)
+    if a * b > 65535 {
+        return Err(Error::rejected(format!("a chunk of tile {t} would have {} tiles, more than 65535", a * b)));
     }
     let mut out = Vec::new();
     let mut length = 2u64;
@@ -412,25 +421,29 @@ pub fn tail_packets(cs: &Codestream, t: u64) -> crate::error::Res<Vec<u64>> {
         let (i, j) = (k % a, k / a);
         let e = empty_packets(cs, x0 + i * w, (x0 + (i + 1) * w).min(x0 + tw), y0 + j * h, (y0 + (j + 1) * h).min(y0 + th));
         length = length.saturating_add(14).saturating_add(e);
-        if length > MAX_TAIL {
+        if length > max_tail {
             return Err(too_long());
+        }
+        // its Psot, 14 + e_k, is a u32
+        if e > 0xFFFF_FFFF - 14 {
+            return Err(Error::rejected(format!("the empty tile {k} of a chunk of tile {t} would have a Psot above 2^32 − 1")));
         }
         out.push(e);
     }
     Ok(out)
 }
 
-/// The length of the chunk of tile t's empty tiles and EOC.
-pub fn tail_length(cs: &Codestream, t: u64) -> crate::error::Res<u64> {
-    Ok(2 + tail_packets(cs, t)?.iter().map(|e| 14 + e).sum::<u64>())
+/// The length of the chunk of tile t's empty tiles and EOC ([`tail_packets`]).
+pub fn tail_length(cs: &Codestream, t: u64, max_tail: u64) -> crate::error::Res<u64> {
+    Ok(2 + tail_packets(cs, t, max_tail)?.iter().map(|e| 14 + e).sum::<u64>())
 }
 
 /// The chunk of tile t (§8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>):
 /// (SOC + SIZ', SOT, (offset, length) of the body in the band file, the empty tiles and
-/// EOC, whether it has empty tiles).
-pub fn chunk_parts(cs: &Codestream, t: u64) -> crate::error::Res<ChunkParts> {
+/// EOC, whether it has empty tiles), its tail at most `max_tail` bytes ([`tail_packets`]).
+pub fn chunk_parts(cs: &Codestream, t: u64, max_tail: u64) -> crate::error::Res<ChunkParts> {
     let (x0, y0, w, h, a, b) = area(cs, t).ok_or_else(|| Error::rejected("a chunk's image area reaches beyond 2^32 − 1"))?;
-    let packets = tail_packets(cs, t)?;
+    let packets = tail_packets(cs, t, max_tail)?;
     let mut siz = cs.siz.clone();
     siz[4..6].copy_from_slice(&0u16.to_be_bytes());
     for (k, v) in [x0 + cs.tile_w, y0 + cs.tile_h, x0, y0, w, h, x0, y0].iter().enumerate() {

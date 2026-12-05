@@ -6,10 +6,11 @@
 
 use crate::error::Error;
 use crate::infra::xmltree::{self, Element};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::infra::text::is_strict_decimal;
 
-pub const MAX_XML: u64 = 1 << 24;
+/// The budget of how deep the metadata's elements nest (`safe.max_xml_depth`), a limit a caller may raise.
+pub(crate) const XML_DEPTH: &str = "safe.max_xml_depth";
 const WS: &[char] = &[' ', '\t', '\r', '\n'];
 const GRANULE: &str = "General_Info/Product_Info/Product_Organisation/Granule_List/Granule";
 
@@ -97,19 +98,20 @@ fn is_positive(t: &str) -> bool {
 }
 
 /// A product's metadata document: UTF-8 and in the XML subset (§2.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#21-objects>).
-pub fn parse_document(data: &[u8], what: &str) -> crate::error::Res<Element> {
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#21-objects>), its elements
+/// nesting at most as deep as the budget `safe.max_xml_depth`.
+pub fn parse_document(rules: &Bound, data: &[u8], what: &str) -> crate::error::Res<Element> {
     if data.starts_with(b"\xef\xbb\xbf") {
         return Err(Error::rejected(format!("{what} starts with a byte order mark")));
     }
     let s = std::str::from_utf8(data).map_err(|_| Error::Rejected(format!("{what} is not UTF-8")))?;
-    xmltree::parse(s, what)
+    xmltree::parse_within(s, what, rules.limit("max_xml_depth") as u64, XML_DEPTH)
 }
 
 /// The key of a product's metadata and the level (§2.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#22-the-product-metadata>):
 /// index into [`LEVELS`].
-pub fn product_level(rules: &Rules, has: &dyn Fn(&str) -> bool) -> crate::error::Res<usize> {
+pub fn product_level(rules: &Bound, has: &dyn Fn(&str) -> bool) -> crate::error::Res<usize> {
     let found: Vec<usize> = (0..2).filter(|&k| has(LEVELS[k].0)).collect();
     rules.check("product", &mut rules::env([("metadata", num(found.len() as f64)), ("manifest", flag(has("manifest.safe")))]))?;
     Ok(found[0])
@@ -127,7 +129,7 @@ pub struct Image {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#22-the-product-metadata>, §2.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#23-image-files>): the bands,
 /// and the granule directory `<g>`.
-pub fn images(rules: &Rules, root: &Element, level: usize, has: &dyn Fn(&str) -> bool) -> crate::error::Res<(Vec<Image>, String)> {
+pub fn images(rules: &Bound, root: &Element, level: usize, has: &dyn Fn(&str) -> bool) -> crate::error::Res<(Vec<Image>, String)> {
     let (key, _, root_name, _) = LEVELS[level];
     rules.check("root_element", &mut rules::env([("what", text(key)), ("found", text(local(&root.name))), ("expected", text(root_name))]))?;
     let files: Vec<&Element> = path(root, GRANULE).into_iter().flat_map(|g| kids(g, "IMAGE_FILE")).collect();
@@ -170,7 +172,7 @@ pub struct Geocoding {
     pub cs_code: Option<String>,
 }
 
-fn u32_text(rules: &Rules, t: &str, what: &str) -> crate::error::Res<u64> {
+fn u32_text(rules: &Bound, t: &str, what: &str) -> crate::error::Res<u64> {
     let ok = is_positive(t) && t.len() <= 10 && t.parse::<u64>().is_ok_and(|v| v <= 0xFFFF_FFFF);
     let short: String = t.chars().take(40).collect();
     rules.check("u32_text", &mut rules::env([("what", text(what)), ("t", text(&format!("{short:?}"))), ("ok", flag(ok))]))?;
@@ -178,7 +180,7 @@ fn u32_text(rules: &Rules, t: &str, what: &str) -> crate::error::Res<u64> {
 }
 
 /// The tile geocoding (§2.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#24-the-tile-geocoding>).
-pub fn geocoding(rules: &Rules, tile: &Element) -> crate::error::Res<Geocoding> {
+pub fn geocoding(rules: &Bound, tile: &Element) -> crate::error::Res<Geocoding> {
     let tg = one(path(tile, "Geometric_Info/Tile_Geocoding"), "MTD_TL.xml: Geometric_Info/Tile_Geocoding")?;
     let code = layout_text(one(kids(tg, "HORIZONTAL_CS_CODE"), "Tile_Geocoding/HORIZONTAL_CS_CODE")?, "HORIZONTAL_CS_CODE")?;
     let epsg = code.strip_prefix("EPSG:").is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()));

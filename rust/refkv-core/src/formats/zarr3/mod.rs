@@ -492,7 +492,7 @@ impl Zarr3Zip {
 
     fn advance(&mut self) -> Res<()> {
         let n = self.size;
-        let s = schema();
+        let s = &rules::bound(PROFILE, &self.limits);
         match self.phase {
             Phase::Tail if !self.begun => {
                 self.begun = true;
