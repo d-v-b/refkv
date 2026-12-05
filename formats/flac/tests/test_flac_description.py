@@ -110,16 +110,20 @@ def test_the_description_is_what_ffmpeg_and_libsndfile_read(path):
             o, n, k = demuxed[-1]
             demuxed[-1] = (o, n - 128, k)
         assert [(o, n) for o, n, _ in demuxed] == frames
-        # each frame's samples, as ffmpeg decodes them: every frame but the last the block size
-        # (PyAV before 18 decodes no last frame an ID3v1 tag's bytes come with, which bounds the total)
+        # each frame's samples, as ffmpeg decodes them: the first frame's the block size, and in a
+        # fixed block size stream (the blocking strategy bit 0, RFC 9639 §9.1) every frame's but
+        # the last (PyAV before 18 decodes no last frame an ID3v1 tag's bytes come with, which
+        # bounds the total)
         counts = [k for _, _, k in demuxed]
         whole = [k for k in counts[:-1] if k is not None]
         assert len(whole) == len(counts) - 1, "ffmpeg decodes every frame but the last"
-        assert all(k == d["block_size"] for k in whole)
+        fixed = (data[frames[0][0] + 1] & 1) == 0
+        assert d["blocking_strategy"] == ("fixed" if fixed else "variable")
+        assert all(k == d["block_size"] for k in (whole if fixed else whole[:1]))
         last = counts[-1]
         if last is None:
             assert d["id3v1"] is not None
-            assert sum(whole) < d["samples"] <= sum(whole) + d["block_size"]
+            assert sum(whole) < d["samples"] <= sum(whole) + (d["block_size"] if fixed else 65535)
         else:
             assert d["samples"] == sum(whole) + last
             assert len(counts) > 1 or last == d["block_size"]
@@ -150,6 +154,7 @@ def test_the_fixtures_reach_every_case():
     for path in FILES:
         d, _, pictures = described(path)
         seen[str(d["streaminfo"]["bits_per_sample"])] += 1
+        seen["variable"] += d["blocking_strategy"] == "variable"
         seen["unknown_total"] += d["streaminfo"]["total_samples"] == 0
         for k in ("seek_table", "vorbis_comment", "id3v1"):
             seen[k] += d[k] is not None
@@ -157,7 +162,7 @@ def test_the_fixtures_reach_every_case():
             seen[k] += len(d[k]) > 0
         seen["empty_picture"] += None in pictures
     for case in ("8", "16", "24", "32", "unknown_total", "seek_table", "vorbis_comment", "id3v1", "cuesheets",
-                 "pictures", "applications", "id3v2", "empty_picture"):
+                 "pictures", "applications", "id3v2", "empty_picture", "variable"):
         assert seen[case], case
 
 

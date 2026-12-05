@@ -62,6 +62,9 @@
       "type": "integer",
       "minimum": 1
     },
+    "blocking_strategy": {
+      "enum": ["fixed", "variable"]
+    },
     "samples": {
       "$ref": "#/$defs/uint"
     },
@@ -334,6 +337,7 @@
     "streaminfo",
     "frames",
     "block_size",
+    "blocking_strategy",
     "samples",
     "blocks",
     "seek_table",

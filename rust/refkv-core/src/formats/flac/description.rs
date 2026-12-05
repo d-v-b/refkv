@@ -15,6 +15,8 @@ pub struct Description {
     pub frames: usize,
     /// the first frame's block size
     pub block_size: u64,
+    /// the frames' blocking strategy, the first frame's: "fixed" or "variable"
+    pub blocking_strategy: &'static str,
     pub samples: u64,
     pub blocks: Vec<Block>,
     pub seek_table: Option<SeekTable>,

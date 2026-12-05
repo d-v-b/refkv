@@ -21,7 +21,11 @@ block of samples coded on its own. refkv reads the file once, finds every
 frame by its CRCs, and writes an archive in which the array is **sharded**:
 each frame is an inner chunk of a Zarr shard of up to 512 frames, and the
 shard's index, which refkv computes, tells a reader where each frame is. A
-reader of a few seconds reads the index and those frames, nothing else; the
+reader of a few seconds reads the index and those frames, nothing else. (A
+variable block size stream whose frames are not **of one block size**,
+every frame but the last holding the first frame's block size and the last
+no more, is instead a chunk a frame, on a rectilinear grid, unsharded; a
+reader reads those frames' chunks.) The
 `refkv.stream` codec decodes a frame when it is read.
 
 ## What you get
@@ -37,8 +41,13 @@ pictures, the group `pictures`.
   --show-md5sum` prints it.
 - **Chunks:** one frame each (4096 samples for most encoders), in shards of
   up to 512 frames (`sharding_indexed`, with a CRC-32C'd index), the last
-  frame usually shorter.
-- **Codecs:** `refkv.stream` inside `sharding_indexed`; zarr finds it
+  frame usually shorter. A variable block size stream whose frames are not
+  of one block size is unsharded, on the zarr-extensions `rectilinear`
+  grid, one chunk a frame: zarr-python reads it once
+  `zarr.config.set({"array.rectilinear_chunks": True})` is set, as
+  importing `refkv.zarr` does.
+- **Codecs:** `refkv.stream` inside `sharding_indexed` (alone, on the
+  rectilinear grid); zarr finds it
   through refkv's entry points, and it decodes with ffmpeg's FLAC decoder through
   PyAV (the `media` extra).
 - **Pictures:** `pictures/<i>`, the `i`-th PICTURE block's data as bytes
@@ -123,22 +132,24 @@ offers the archive for download; the page does not display audio.
 
 Supported:
 
-- Fixed block size streams (what libFLAC and ffmpeg write), 1 to 8
-  channels, 4 to 32 bits per sample, any sample rate, every channel
-  decorrelation, frames whose headers defer to STREAMINFO, uncommon block
-  sizes and sample rates; all 59 fixed block size files of the IETF
-  decoder testbench decode to their MD5.
+- Fixed block size streams (what libFLAC and ffmpeg write), and variable
+  block size streams, whose frames, when they are not of one block size,
+  are the chunks of a rectilinear grid, unsharded; 1 to 8 channels, 4 to
+  32 bits per sample, any sample rate, every channel decorrelation, frames
+  whose headers defer to STREAMINFO, uncommon block sizes and sample rates; all 59 fixed block size files of the IETF
+  decoder testbench decode to their MD5, as do its three variable block
+  size files that set the blocking strategy bit (24 to 26).
 - Every metadata block type, reserved ones kept opaque; ID3v2 tags before
   `fLaC` and an ID3v1 tag at the end.
 
 Rejected:
 
-- A variable block size stream (`a variable block size (the frame at 8264)
-  is not supported: only a fixed block size stream is`): Zarr's grids are
-  regular, and its frames do not fall on one.
-- A stream whose frames change the sample rate, channel count or bit depth,
-  are numbered out of order, or hold fewer samples than the first before the
-  last.
+- A stream whose frames change the blocking strategy, the sample rate,
+  channel count or bit depth, or are numbered wrongly (as an old Flake
+  encoder's variable block size stream is, numbered by sample with the
+  blocking strategy bit 0: the testbench's file 27); a
+  fixed block size stream whose frames hold more samples than the first, or
+  fewer before the last.
 - A corrupt or truncated stream: a frame whose CRC-16 fails, a header whose
   CRC-8 fails, a stream cut inside a frame or at a frame's end (when
   STREAMINFO gives the total), junk after the last frame.
@@ -155,9 +166,11 @@ Rejected:
   blocks past the first 64 KiB windows. The 3.4 MB file above takes two
   requests and under a second over HTTPS.
 - Reading samples is one request of the frames that hold them, after the
-  shard's index (at most 8 KB) is read once.
+  shard's index (at most 8 KB) is read once (on the rectilinear grid, one
+  request per frame, with no index).
 - The archive has one entry per 512 frames, each at most about 21 KB (a
-  4-byte header and a range per frame, and 16 bytes of index per frame).
+  4-byte header and a range per frame, and 16 bytes of index per frame), or
+  on the rectilinear grid one entry per frame.
 - zarr-python's sharding codec merges the byte ranges of a read whose gaps
   are under 1 MiB (`array.sharding_coalesce_max_gap_bytes`); frames are
   contiguous, so a read of a run of samples asks for no bytes it does not
@@ -171,7 +184,9 @@ back through `python/src/refkv`, zarr-python's sharding codec and the
 `refkv.stream` codec, and checks the samples against STREAMINFO's MD5,
 libsndfile's decoding of the whole file (through soundfile, for 8, 16 and
 24 bits) and ffmpeg's (through PyAV); it also checks that a read of a few
-samples reads only their frames.
+samples reads only their frames. A variable block size stream whose frames
+are not of one block size is read back unsharded, on its rectilinear grid,
+whole and across frames, and checked the same way.
 
 - Profile: [formats/flac/spec.md](../../../formats/flac/spec.md#part-2-the-profile)
 - Shards: [spec/zarrify.md §2.1](../../../spec/zarrify.md#21-virtual-shards)

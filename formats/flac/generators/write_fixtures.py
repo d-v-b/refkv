@@ -9,7 +9,7 @@ The audio is a deterministic signal (tones and seeded noise). Most files' frames
 encoder's (LPC and fixed subframes, Rice-coded residuals, stereo decorrelation); their metadata is
 written here, around ffmpeg's STREAMINFO block (whose MD5 and total ffmpeg fills in). The rest are
 written here bit for bit (`frame`: verbatim subframes), for what ffmpeg's encoder cannot make: 8,
-12 and 32 bits, uncommon codes, a variable block size, frames that break the stream's rules.
+12 and 32 bits, uncommon codes, variable block sizes, frames that break the stream's rules.
 
 `just fixtures` does not run this generator (it needs ffmpeg, whose encoder's output may differ
 from version to version, as the MP3 and MP4 generators do): `just fixtures-of flac` does.
@@ -290,6 +290,17 @@ def bitwise(samples: np.ndarray, block: int, bits: int, rate: int, *blocks: tupl
     return flac(info, frames, *blocks)
 
 
+def variable(samples: np.ndarray, lengths: list[int], bits: int, rate: int) -> bytes:
+    """A whole file of frames of the variable blocking strategy, of `lengths` samples, each
+    numbered by its first sample (RFC 9639 §9.1.5), with its STREAMINFO block (MD5 included)."""
+    starts = np.cumsum([0, *lengths])
+    frames = b"".join(frame(samples[a:a + n], bits, int(a), rate=rate, variable=True)
+                      for a, n in zip(starts[:-1], lengths, strict=True))
+    inner = lengths[:-1] or lengths
+    info = streaminfo(min(inner), max(lengths), rate, samples.shape[1], bits, len(samples), md5(samples, bits))
+    return flac(info, frames)
+
+
 def write(name: str, data: bytes) -> None:
     (OUT / name).write_bytes(data)
     print(f"{name}: {len(data)} bytes")
@@ -349,6 +360,10 @@ def main() -> None:
     write("flac_bitwise_uncommon.flac", bitwise(signal(11025, 0.05, 1, 16, 11), 100, 16, 11025))
     write("flac_bitwise_streaminfo_codes.flac", bitwise(signal(22050, 0.05, 2, 16, 12), 256, 16, 22050,
                                                          rate_code=0, bits_code=0))
+    # a variable block size: frames of different lengths, and of one length
+    v = signal(8000, 0.05, 2, 16, 14)
+    write("flac_bitwise_variable.flac", variable(v, [64, 32, 32, 32, 100, 64, 76], 16, 8000))
+    write("flac_bitwise_variable_equal.flac", variable(v, [64] * 6 + [16], 16, 8000))
 
     # rejected
     info, frames = split(mono16)
@@ -376,7 +391,10 @@ def main() -> None:
     write("edge_reject_flac_picture.flac", flac(info, frames, (PICTURE, art[:-5])))
     write("edge_reject_flac_id3v2_outside.flac", b"ID3\x04\x00\x00" + syncsafe(100000) + good[:50])
     s = signal(8000, 0.05, 1, 16, 13)
-    write("edge_reject_flac_variable_block_size.flac", bitwise(s, 64, 16, 8000, variable=True))
+    # a variable block size stream numbered by frame, not by sample
+    write("edge_reject_flac_variable_frame_numbers.flac", bitwise(s, 64, 16, 8000, variable=True))
+    changed = frame(s[:64], 16, 0, rate=8000) + frame(s[64:128], 16, 64, rate=8000, variable=True)
+    write("edge_reject_flac_blocking_strategy_change.flac", flac(streaminfo(64, 64, 8000, 1, 16, 128), changed))
     two = frame(s[:64], 16, 0, rate=8000) + frame(s[64:128], 16, 1, rate=16000) + frame(s[128:192], 16, 2, rate=8000)
     write("edge_reject_flac_sample_rate_change.flac", flac(streaminfo(64, 64, 8000, 1, 16, 192), two))
     short = frame(s[:64], 16, 0, rate=8000) + frame(s[64:96], 16, 1, rate=8000) + frame(s[96:160], 16, 2, rate=8000)

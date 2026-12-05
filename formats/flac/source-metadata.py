@@ -21,7 +21,8 @@ SCHEMA = {"anyOf": [
             "channels": {"type": "integer", "minimum": 1, "maximum": 8},
             "bits_per_sample": {"type": "integer", "minimum": 4, "maximum": 32},
             "block_size": {"type": "integer", "minimum": 1, "maximum": 65535,
-                           "description": "The first frame's block size: every frame's but the last's"},
+                           "description": ("The first frame's block size: in a fixed block size stream, every frame's"
+                                           " but the last's")},
             "frames": {"type": "integer", "minimum": 1},
             "samples": {"type": "integer", "minimum": 1, "description": "The samples per channel the frames hold"},
             "duration": {"type": ["number", "null"],

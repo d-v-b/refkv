@@ -87,16 +87,17 @@
       ]
     },
     "frame": {
-      "given": {"at": "a frame's offset", "variable": "its blocking strategy bit", "same": "whether its sample rate, channel count and bit depth are STREAMINFO's", "what": "the first that is not", "from": "STREAMINFO's value", "to": "the frame's", "index": "the frame's index", "number": "its coded number", "samples": "its block size", "block": "the first frame's block size"},
+      "given": {"at": "a frame's offset", "variable": "its blocking strategy bit: a variable block size stream", "strategy": "its blocking strategy, fixed or variable", "first": "the first frame's", "kept": "whether they are the same", "same": "whether its sample rate, channel count and bit depth are STREAMINFO's", "what": "the first that is not", "from": "STREAMINFO's value", "to": "the frame's", "index": "the frame's index", "start": "the samples per channel of the frames before it: its first sample's number", "number": "its coded number: in a fixed block size stream a frame number, in a variable one a sample number", "samples": "its block size", "block": "the first frame's block size"},
       "constraints": [
-        {"require": "!variable", "message": "a variable block size (the frame at {at}) is not supported: only a fixed block size stream is"},
+        {"require": "kept", "message": "the frame at {at} changes the blocking strategy from {first} to {strategy}"},
         {"require": "same", "message": "the frame at {at} changes the {what} from {from} to {to}"},
-        {"require": "number == index", "message": "the frame at {at} is numbered {number}, not {index}"},
-        {"require": "samples <= block", "message": "the frame at {at} holds {samples} samples, more than the first frame's {block}"}
+        {"require": "variable || number == index", "message": "the frame at {at} is numbered {number}, not {index}"},
+        {"require": "!variable || number == start", "message": "the frame at {at} starts at sample {number}, not {start}"},
+        {"require": "variable || samples <= block", "message": "the frame at {at} holds {samples} samples, more than the first frame's {block}"}
       ]
     },
     "short": {
-      "given": {"at": "a frame that another follows", "samples": "its block size", "block": "the first frame's"},
+      "given": {"at": "a frame that another follows, in a fixed block size stream", "samples": "its block size", "block": "the first frame's"},
       "constraints": [
         {"require": "samples == block", "message": "the frame at {at} holds {samples} samples, not the first frame's {block}: only the last frame may hold fewer"}
       ]
