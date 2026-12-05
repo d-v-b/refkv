@@ -194,11 +194,11 @@ def _chunk_key_encoding(meta: dict[str, Any]) -> tuple[str, str]:
         raise ValueError(f"an array whose chunk_key_encoding is {given!r}")  # noqa: TRY004 - a bad document
     enc: dict[str, Any] = {"name": given} if isinstance(given, str) else given
     name = enc.get("name", "default")
-    if not isinstance(enc.get("configuration") or {}, dict):
+    if not isinstance(enc.get("configuration", {}), dict):
         raise ValueError(f"an array whose chunk_key_encoding is {given!r}")  # noqa: TRY004 - a bad document
     if name not in ("default", "v2"):
         raise ValueError(f"an array of the chunk key encoding {name!r}, whose keys refkv does not write yet")
-    sep = (enc.get("configuration") or {}).get("separator", "/" if name == "default" else ".")
+    sep = enc.get("configuration", {}).get("separator", "/" if name == "default" else ".")
     return name, sep
 
 
@@ -221,7 +221,9 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     refused, and the references written are read back before the directory appears: a value read
     back as another (two arrays whose paths one file system takes for one directory, such as `U` and
     `u` where case is ignored, or one name in two Unicode normalizations on macOS) is an error too.
-    Metadata documents are held parsed, so they read back as equivalent JSON, written anew."""
+    An array named `.zmetadata` in any case is refused wherever written, as the index's own file
+    would be its directory where case is ignored. Metadata documents are held parsed, so they read
+    back as equivalent JSON, written anew."""
     _needs("kerchunk", "to_kerchunk_parquet")
     from kerchunk.df import refs_to_dataframe  # noqa: PLC0415 (kerchunk is not refkv's dependency)
 
@@ -332,7 +334,13 @@ def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = Non
             continue
         field = k.rsplit("/", 1)[0]
         grid = [-(-int(n) // max(int(c), 1)) for n, c in zip(doc["shape"], doc["chunks"], strict=False)]
-        for place in itertools.product(*(range(g) for g in grid)):
+        written: dict[int, bool] = {}  # by record: a file holds each `record_size` chunks, in C order
+        for i, place in enumerate(itertools.product(*(range(g) for g in grid))):
+            record = i // mapper.record_size
+            if record not in written:
+                written[record] = mapper.fs.exists(mapper.url.format(field=field, record=record))
+            if not written[record]:  # no chunk of the record was written
+                continue
             key = f"{field}/{'.'.join(map(str, place)) or '0'}"
             try:
                 v = mapper[key]
