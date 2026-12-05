@@ -563,9 +563,11 @@ does.</p></li>
 header is no chunk header within the file; one whose header gives fewer bytes of data than the
 timestamp and <code class="docutils literal notranslate"><span class="pre">uiHeight</span></code> rows of <code class="docutils literal notranslate"><span class="pre">uiWidthBytes</span></code> (of compressed frames, no byte after the
 timestamp); and one whose rows’ samples, or whose stream, the file does not hold to their end.
-Its description keeps its shape and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. Below N the profile rejects such a file. An
-array whose rows would pass the chunk map’s limit (<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>) falls back before they
-are made: frames of padded rows that share their bytes have a row for each row of each.</p></li>
+Its description keeps its shape and <code class="docutils literal notranslate"><span class="pre">item_bits</span></code>. Below N the profile rejects such a file.</p></li>
+<li><p><strong>The chunk map’s limit.</strong> A file whose rows would pass the chunk map’s limit
+(<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>) is refused, naming the limit
+<code class="docutils literal notranslate"><span class="pre">rows</span></code>, before they are made: frames of padded rows that share their bytes have a row for each row
+of each.</p></li>
 <li><p><strong>Where readers differ.</strong> A frame’s bytes follow its chunk’s name, of the length the chunk’s
 header gives, as the nd2 library’s chunk reader reads a chunk; nd2’s frame reader takes every
 frame’s name to be 4072 bytes, as NIS-Elements writes it, whatever the header says, and reads

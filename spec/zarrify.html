@@ -948,10 +948,11 @@ implementation MAY also fail, rather than reject, when an input exceeds a
 resource limit that it states (<a class="reference internal" href="#appendix-a-conformance">Appendix A</a>); a failure is not an output, so it does
 not affect equivalence.</p>
 <p><strong>Budgets.</strong> A source of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes is rejected when refkv’s parse of it would describe more than
-<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> structures, counting a repeated structure once (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span></code>), or more than <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">Z</span></code> counting each repeat (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">M</span> <span class="pre">IR</span> <span class="pre">elements</span></code>), <code class="docutils literal notranslate"><span class="pre">N</span></code>
-and <code class="docutils literal notranslate"><span class="pre">M</span></code> in decimal; for a store, or a file read as a store, of <code class="docutils literal notranslate"><span class="pre">o</span></code> objects of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes in all,
-<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> and <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>. These bound what a small
-input makes refkv do; how refkv counts is its own (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>, <strong>Limits</strong>).</p>
+<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> structures, counting a repeated structure once (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span> <span class="pre">(limit</span> <span class="pre">&quot;records&quot;)</span></code>), or more than <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">Z</span></code> counting each repeat (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">M</span> <span class="pre">IR</span> <span class="pre">elements</span> <span class="pre">(limit</span> <span class="pre">&quot;elements&quot;)</span></code>), <code class="docutils literal notranslate"><span class="pre">N</span></code> and <code class="docutils literal notranslate"><span class="pre">M</span></code> in decimal; for a store, or a file read as a store, of
+<code class="docutils literal notranslate"><span class="pre">o</span></code> objects of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes in all, <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> and
+<code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>. These bound what a small input makes refkv do; how refkv counts
+is its own (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>, <strong>Limits</strong>). A caller may set these limits, and those
+of the stored arrays, in place of their defaults (<a class="reference internal" href="#limits">§1.10</a>).</p>
 <p><strong>Reader policy.</strong> A zarrifier reads a remote input under a reader policy
 (<a class="reference internal" href="refkv.html#reader-policy"><span class="std std-ref">spec/refkv.md §6.7</span></a>) that the application chooses,
 applied to every request it makes for the input: a file’s, and a store’s
@@ -1706,6 +1707,57 @@ the ones its listing gives.</p>
 </table>
 </div>
 </section>
+<section id="limits">
+<span id="110-limits"></span><h3>1.10 Limits<a class="headerlink" href="#limits" title="Link to this heading">¶</a></h3>
+<p>Four limits of refkv’s budget have names, and a caller may set any of them in place of its
+default, for a file or a store alike (Python’s <code class="docutils literal notranslate"><span class="pre">limits={&quot;rows&quot;:</span> <span class="pre">2**30}</span></code> on <code class="docutils literal notranslate"><span class="pre">zarrify</span></code>,
+<code class="docutils literal notranslate"><span class="pre">zarrify_store</span></code>, <code class="docutils literal notranslate"><span class="pre">read</span></code>, <code class="docutils literal notranslate"><span class="pre">read_source</span></code>, <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> and the runs; <code class="docutils literal notranslate"><span class="pre">refkv</span> <span class="pre">zarrify</span> <span class="pre">--limit</span> <span class="pre">rows=1073741824</span></code>). The Rust CLI and the
+browser binding read with the defaults for now.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>name</p></th>
+<th class="head"><p>what it counts</p></th>
+<th class="head"><p>default, for a source of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes (a store: <code class="docutils literal notranslate"><span class="pre">o</span></code> objects of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes in all)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">records</span></code></p></td>
+<td><p>the IR’s structures, a repeated one once (<a class="reference internal" href="#input">§1.2</a>, <strong>Budgets</strong>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> (<code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
+<td><p>the IR’s structures, each repeat counted</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">Z</span></code> (a store: <code class="docutils literal notranslate"><span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">descriptions</span></code></p></td>
+<td><p>the stored arrays’ descriptions’ entries (<a class="reference internal" href="stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>, <strong>Limits</strong>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> (<code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rows</span></code></p></td>
+<td><p>the chunk map’s entries (the same section)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span></code> (<code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A format may raise a default for its own sources where its profile needs more (ND2’s <code class="docutils literal notranslate"><span class="pre">records</span></code>
+by what its decode limits allow); a limit the caller sets is that value, raised by nothing.</p>
+<p>A limit is a whole number from 0 to 2^64 − 1; a name refkv has not is refused before anything is
+read (<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">limit</span> <span class="pre">&quot;x&quot;:</span> <span class="pre">refkv's</span> <span class="pre">limits</span> <span class="pre">are</span> <span class="pre">records,</span> <span class="pre">elements,</span> <span class="pre">descriptions,</span> <span class="pre">rows</span></code>). A store’s limits
+the caller sets do not grow as it lists its objects; their defaults do.</p>
+<p>An input that passes a limit is rejected, a budget error naming it: <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">&lt;what&gt;</span> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>, Python’s <code class="docutils literal notranslate"><span class="pre">refkv.errors.BudgetExceeded</span></code> (a <code class="docutils literal notranslate"><span class="pre">Rejected</span></code>, its <code class="docutils literal notranslate"><span class="pre">limit</span></code> the name). None of
+these four limits changes the output of an input within it: refkv describes an input in full or
+rejects it, and never leaves out an array, a row or an object to stay within one of them, so an
+input read with one raised past what it needs has the output it has with no limit in the way.
+Raising a limit lets refkv use the memory and time it bounds; a host that reads untrusted inputs
+keeps the defaults. Other limits (a format’s own, a store’s objects, a run’s requests and bytes,
+and the bytes of the manifest and the arrays table a host may ask an IR for,
+<a class="reference internal" href="stored-array.html#the-chunk-map"><span class="std std-ref">stored-array.md §4</span></a>) are not set this way yet. Passing one is
+a rejection that names no limit, which a caller cannot raise; a few of a format’s own mark a part
+of the description unread in place of refusing the source (an HDF5 dataset whose storage or strings
+pass theirs), which the output rejects only where it presents that part.</p>
+</section>
 </section>
 <section id="the-zarr-layout">
 <span id="2-the-zarr-layout"></span><h2>2. The Zarr layout<a class="headerlink" href="#the-zarr-layout" title="Link to this heading">¶</a></h2>
@@ -2115,6 +2167,7 @@ implementation rounds (revisions 1 to 4); every profile added since
 <li><a class="reference internal" href="#named-inputs-and-layouts">1.7 Named inputs and layouts</a></li>
 <li><a class="reference internal" href="#files-read-as-stores">1.8 Files read as stores</a></li>
 <li><a class="reference internal" href="#sources-beside-the-input">1.9 Sources beside the input</a></li>
+<li><a class="reference internal" href="#limits">1.10 Limits</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#the-zarr-layout">2. The Zarr layout</a><ul>

@@ -547,9 +547,7 @@ placing them in the total pixel matrix is the profile’s. <code class="docutils
 dimensions by tag, and lists them in no order.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">item_bits</span></code></strong> is Bits Allocated.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">stored_type</span></code></strong> (<a class="reference internal" href="../../spec/stored-array.html#the-stored-type"><span class="std std-ref">stored-array.md §2.6</span></a>) is
-given by that section’s rule, whether or not the array has a grid: not for <code class="docutils literal notranslate"><span class="pre">source</span></code> (HTJ2K), nor for a
-description that falls back for want of room in the chunk map
-(<a class="reference internal" href="../../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array.md §6</span></a>). JPEG 2000 frames of
+given by that section’s rule, whether or not the array has a grid: not for <code class="docutils literal notranslate"><span class="pre">source</span></code> (HTJ2K). JPEG 2000 frames of
 <code class="docutils literal notranslate"><span class="pre">YBR_FULL_422</span></code>, which have no grid (decoders do not agree on their values), have the type the
 <code class="docutils literal notranslate"><span class="pre">jpeg2k</span></code> codec leaves, which they agree on. A sample is an <code class="docutils literal notranslate"><span class="pre">int</span></code> of Bits
 Allocated bits, signed where Pixel Representation (0028,0103) is 1; of more than 8 bits, in the transfer syntax’s byte order where it is native,
