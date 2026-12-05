@@ -707,7 +707,7 @@ which is how refkv names the raster, found as <code class="docutils literal notr
 same name in <code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code>, which takes the same options and presents the file with the
 <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code> layout. Import it from <code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code> in place of
 <code class="docutils literal notranslate"><span class="pre">virtualizarr.parsers</span></code>, and pass it the options VirtualiZarr’s takes. Each is defined by its format’s
-package and found by discovery, and <code class="docutils literal notranslate"><span class="pre">dir(refkv.experimental_virtualizarr)</span></code> lists them.</p>
+package and found by discovery, and the module’s <code class="docutils literal notranslate"><span class="pre">__all__</span></code> and <code class="docutils literal notranslate"><span class="pre">dir(refkv.experimental_virtualizarr)</span></code> list them.</p>
 <p>A drop-in’s options mean what VirtualiZarr’s do: VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">drop_variables</span></code> names the nodes of the
 group read, not of the groups below it, where <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code>’s <code class="docutils literal notranslate"><span class="pre">skip_variables</span></code> names arrays at every level.
 Each drop-in’s docstring says which of VirtualiZarr’s options it does not take yet, or takes without using,
