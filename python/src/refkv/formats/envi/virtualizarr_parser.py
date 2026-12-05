@@ -7,7 +7,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from refkv.errors import Rejected
-from refkv.experimental_virtualizarr import _present
 from refkv.formats.envi.hooks import virtualizarr_input
 from refkv.host.beside import scope_keys
 
@@ -49,6 +48,9 @@ class ENVIParser:
 
     def __call__(self, url: str, registry: ObjectStoreRegistry[Any]) -> ManifestStore:
         """The ManifestStore of the ENVI raster whose data file is at `url`, read through `registry`."""
+        # a format's package imports refkv.build and refkv.zarrify, which find it by discovery, only when called
+        from refkv.experimental_virtualizarr import _present  # noqa: PLC0415
+
         header = self.header_url or virtualizarr_input(url, registry)
         if header is None:
             raise Rejected(f"{url}: no ENVI header beside it, named as ENVIParser looks for one")
