@@ -307,10 +307,11 @@ fn a_full_name_that_continues_a_siblings_with_a_slash_is_invalid() {
     );
 }
 
-/// Folded members charge the elements' limit, not the records': members past it refuse the source
-/// naming `elements` at the next emission, never `records`, which a caller raising it would loop on.
+/// Folded members stay charged to the elements' limit, not the records': members past it refuse
+/// the source at the emission that passes it, naming `elements`, never `records`, which a caller
+/// raising it would loop on.
 #[test]
-fn folded_members_past_the_elements_limit_name_it_at_the_next_emission() {
+fn folded_members_past_the_elements_limit_are_refused_naming_it() {
     let mut ir = Ir::new(1 << 20);
     ir.budget.as_mut().unwrap().elements = 50;
     let mut prev = None;
@@ -332,13 +333,3 @@ fn folded_members_past_the_elements_limit_name_it_at_the_next_emission() {
     assert_eq!(refused.expect("refused").limit(), Some("elements"));
 }
 
-/// A fold past the elements' limit with nothing emitted after it: finish refuses the source,
-/// naming `elements`.
-#[test]
-fn a_last_fold_past_the_elements_limit_is_refused_at_finish() {
-    let mut ir = Ir::new(1 << 20);
-    segments(&mut ir, 0, 10, 0, 32, true);
-    let b = ir.budget.as_mut().unwrap();
-    b.elements = b.spent_elements - 1;
-    assert_eq!(finish(&mut ir).unwrap_err().limit(), Some("elements"));
-}

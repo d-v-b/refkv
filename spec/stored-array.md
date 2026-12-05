@@ -753,7 +753,7 @@ array) can pass it.
 A source whose descriptions or chunk map pass what remains of their limits is refused: a budget
 error naming the limit passed, `descriptions` or `rows` (`budget: more than N chunk map entries
 (limit "rows")`), which the caller handles by raising that limit
-([zarrify.md §1.10](zarrify.md#110-limits)). No limit changes how a source is described: no array
+([zarrify.md §1.10](zarrify.md#110-limits)). Neither limit changes how a source is described: no array
 loses its grid, chains, unit parameters, stored type or rows to it, and no source is kept with some
 of its arrays described and not others, since a profile would read missing rows as units the source
 does not hold, and an output that reads the descriptions would change with the limit. A parser

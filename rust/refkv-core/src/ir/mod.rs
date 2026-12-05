@@ -1226,8 +1226,8 @@ impl Ir {
             Err(k) => self.runs.insert(k, (prev, 2, new_stride)),
         }
         if let Some(b) = self.budget.as_mut() {
-            // past the elements' limit, the next emission (`Ir::add`) or `check::finish` refuses
-            // the source, naming it
+            // the member stays charged to the elements' limit: the rollback refunded its `size`
+            // records and elements, and only the records stay refunded
             b.spent_elements += size as u64;
         }
         true

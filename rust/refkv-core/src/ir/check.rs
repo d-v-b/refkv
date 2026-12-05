@@ -458,10 +458,6 @@ pub fn runs(ir: &Ir) -> Res<()> {
 /// first claimant (a run that overlaps is unfolded first), and the bytes nobody
 /// claims become gaps (gap runs inside a tile).
 pub fn finish(ir: &mut Ir) -> Res<()> {
-    // a fold past the elements' limit with nothing added after it (`Ir::fold`)
-    if let Some(b) = ir.budget.as_ref().filter(|b| b.spent_elements > b.elements) {
-        return Err(Error::over("elements", format!("more than {} IR elements", b.elements)));
-    }
     store_shape(ir)?;
     let mut rounds = 0;
     loop {

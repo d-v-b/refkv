@@ -942,14 +942,16 @@ read (`no limit "x": refkv's limits are records, elements, descriptions, rows`).
 the caller sets do not grow as it lists its objects; their defaults do.
 
 An input that passes a limit is rejected, a budget error naming it: `budget: <what> (limit
-"<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). No limit
-changes the output of an input within it: refkv describes an input in full or rejects it, and never
-leaves out an array, a row or an object to stay within a limit, so an input read with a limit raised
-past what it needs has the output it has with no limit in the way. Raising a limit lets refkv use the
-memory and time it bounds; a host that reads untrusted inputs keeps the defaults. Other limits
-(a format's own, a store's objects, a run's requests and bytes, and the bytes of the manifest and
-the arrays table a host may ask an IR for, [stored-array.md §4](stored-array.md#4-the-chunk-map))
-are not set this way yet: passing one is a rejection that names no limit.
+"<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). None of
+these four limits changes the output of an input within it: refkv describes an input in full or
+rejects it, and never leaves out an array, a row or an object to stay within one of them, so an
+input read with one raised past what it needs has the output it has with no limit in the way.
+Raising a limit lets refkv use the memory and time it bounds; a host that reads untrusted inputs
+keeps the defaults. Other limits (a format's own, a store's objects, a run's requests and bytes,
+and the bytes of the manifest and the arrays table a host may ask an IR for,
+[stored-array.md §4](stored-array.md#4-the-chunk-map)) are not set this way yet. Passing one is
+mostly a rejection that names no limit, but a few of a format's own still leave a part out in
+place of rejecting (an HDF5 dataset whose storage or strings pass theirs is marked unread).
 
 ## 2. The Zarr layout
 
