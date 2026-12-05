@@ -187,8 +187,21 @@ def endian(codecs: list) -> str | None:
     """The byte order a Zarr v3 array's elements are laid out in, from the codecs as its `zarr.json`
     lists them: the `endian` of the first codec after the leading transposes where it is `bytes`,
     or a sharded array's inner one's; none where another codec comes first, an array-to-array
-    one that gives the elements its own order."""
-    named = [(c, {}) if isinstance(c, str) else (c["name"], c.get("configuration") or {}) for c in codecs]
+    one that gives the elements its own order, or where an entry is not a codec's, as refkv gives
+    no type there."""
+    if not isinstance(codecs, list):
+        return None
+    named = []
+    for c in codecs:
+        if isinstance(c, str):
+            named.append((c, {}))
+        elif isinstance(c, dict) and isinstance(c.get("name"), str):
+            config = c.get("configuration") or {}
+            if not isinstance(config, dict):
+                return None
+            named.append((c["name"], config))
+        else:
+            return None
     rest = [c for k, c in enumerate(named) if any(n != "transpose" for n, _ in named[: k + 1])]
     match rest[:1]:
         case [("sharding_indexed", config)]:
@@ -316,8 +329,8 @@ LEFT_OUT: dict[str, set[str]] = {
     "fits/fits_comp_hand_absent_tile.fits": {"hdus/1/header[0]"},
     "fits/fits_comp_hand_no_ztile.fits": {"hdus/1/header[0]"},
 }
-# of those, the arrays whose source leaves their elements' type in doubt, the rule's exception
-# that their reader would tell, by input and array, with why: they have none
+# the arrays whose source leaves their elements' type in doubt, the rule's exception that their
+# reader would tell or has no view of, by input and array, with why: they have none
 DOUBTED: dict[str, dict[str, str]] = {
     "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]": "no Pixel Representation gives the samples' sign"},
 }
@@ -343,12 +356,12 @@ INPUTS = [k for k in inputs() if not rejected(k)]
 
 def test_the_lists_name_inputs_and_profiles():
     """Every profile of the registry is in one of `READERS`, `NO_READER` and `UNTYPED`, and
-    `KNOWN` and `LEFT_OUT` name inputs of the corpus, so that a profile added, or an input or
+    `KNOWN`, `LEFT_OUT` and `DOUBTED` name inputs of the corpus, so that a profile added, or an input or
     profile renamed, leaves no entry behind."""
     lists = [set(READERS), set(NO_READER), set(UNTYPED)]
     assert sorted(p for names in lists for p in names) == sorted(str(e["name"]) for e in REGISTRY)
     assert set(KNOWN) | set(LEFT_OUT) <= set(INPUTS)
-    assert all(set(arrays) <= LEFT_OUT.get(key, set()) for key, arrays in DOUBTED.items())
+    assert set(DOUBTED) <= set(INPUTS)
 
 
 @pytest.mark.filterwarnings(PYTHON2)
