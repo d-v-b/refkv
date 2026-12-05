@@ -294,8 +294,8 @@ pub struct Plan {
     pub chunk_frames: u64,
 }
 
-/// refkv's plan of the file `description` describes; an error, the profile's, when it zarrifies
-/// no track.
+/// refkv's plan of the file `description` describes; an error, refkv's convention's
+/// (`check_tracks`), when it zarrifies no track.
 pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     let codings = codings(description);
     check_tracks(description, &codings)?;

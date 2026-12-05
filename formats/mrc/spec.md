@@ -705,7 +705,7 @@ from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes ev
 The parser decides no data type of an output: the `data` element's form gives the mode, not a
 data type of [§3](#3-data-types) ([formats/mrc/source-model.md](source-model.md)). The rejection of
 a gzipped file of a packed mode is an output's, and refkv's convention makes it of the description
-([§8.4](#84-gzipped-files)). The trailer's check ([§8.4](#84-gzipped-files)) is still the parser's.
+([§8.4](#84-gzipped-files)). The trailer's check ([§8.4](#84-gzipped-files)) is the parser's.
 
 # Part 3. The convention's general rules
 

@@ -627,8 +627,8 @@ impl Npy {
             Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
-        // of the output's decisions: a data type, a chunk, a codec, and leaving out a member at
-        // `refkv_source` or of a name that is no node name are the plan's
+        // of the output's data types, chunks or codecs, and leaves no member out for its path:
+        // those are the plan's
         // (src/formats/npy/project.rs), from the header's text and the stored arrays
         self.facts = Some(Description { own, arrays });
         Ok(Step::Done)

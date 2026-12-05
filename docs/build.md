@@ -166,7 +166,7 @@ with read("weights.npz") as p:
             continue                               # see below
         path = entry["path"]
         if not path or "/" in path or path in (".", "..", "zarr.json", "refkv_source") or path.startswith("__"):
-            continue                               # not a node name: see below
+            continue                               # a path refkv's output leaves out: see below
         out |= stored_array(p, k).entries(to=path)
     store = seal(out, [p])
 ```
@@ -181,11 +181,11 @@ stored type, or one the convention presents no data type
 of, the caller gives the data type, its byte order and the fill value: what the source declares,
 which a profile's routine reads (`npy_array_type` for an NPY header, `stored_array(p, k,
 t["data_type"], endian=t["endian"], ...)`). Nothing here asks for refkv's own output. A description may hold an
-array whose path is not one an output can hold, which refkv's own output leaves out: one at
+array at a path refkv's own output leaves out: one at
 `refkv_source`, where `source(p)` (below) puts the references to the input's bytes, and one whose
 path is not a Zarr node name (empty, `.` or `..`, holding a `/`, starting with `__`, or
 `zarr.json`), as a NumPy archive's member may be named. A projection checks a path before it
-writes an array there, as the example does: `seal` does not check it. `p.description` is
+writes an array there, as the example does: `seal` checks no node names. `p.description` is
 the profile's description of the input, where its parser returns one, and None where it does not
 yet. Each profile that returns one specifies it in its own document, in the section of Part 2
 titled "The description" (`formats/<profile>/spec.md`), and
