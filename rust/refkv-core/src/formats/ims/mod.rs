@@ -4,7 +4,9 @@
 //!
 //! 1. **The layout** (formats/ims/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>): the groups, attributes and datasets the
 //!    convention reads, in its order, every rejection of the profile checked here (the HDF5
-//!    subset by the reader, the Imaris layout by `src/formats/ims/schema.json`'s roles). Its outcome is the
+//!    subset by the reader, the Imaris layout by `src/formats/ims/schema.json`'s roles) but those
+//!    refkv's convention makes for its output (`crate::project::ims::admit`: the roles data_type,
+//!    dataset, z_levels and extent, which a chunk's filter mask is among). Its outcome is the
 //!    description of the file (formats/ims/spec.md §7.10
 //!    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>), from
 //!    which refkv's plan (`crate::project::ims::plan`) makes the output's decisions.
@@ -300,7 +302,8 @@ impl Ims {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>): its
     /// class, size, sign and byte order.
     fn datatype_description(dt: &hdf5::Datatype) -> Datatype {
-        Datatype { class: dt.cls, size: dt.size, signed: dt.cls == 0 && dt.bits & 8 != 0, byte_order: if dt.bits & 1 != 0 { "big" } else { "little" } }
+        let order = if dt.bits & 1 != 0 { "big" } else { "little" };
+        Datatype { class: dt.cls, size: dt.size, signed: dt.cls == 0 && dt.bits & 8 != 0, byte_order: (dt.cls <= 1).then_some(order) }
     }
 
     /// Checks a Data dataset's datatype (formats/ims/spec.md §2.2

@@ -821,7 +821,7 @@ without filters, the size MUST equal the byte count; the size MUST be at least
   whose records are from `13 + 8k` to `20 + 8k` bytes. A record is the
   chunk's address (8 bytes, which MUST be defined); with filters, its size
   (a length of the record's size minus `12 + 8k` bytes) and filter mask (4
-  bytes, which MUST be 0); then its `k` coordinates (8 bytes each), each
+  bytes, which an output requires to be 0, [§7.7](#77-rejection)); then its `k` coordinates (8 bytes each), each
   less than the grid's chunk count along its dimension.
 
 ### 7.6 Attributes
@@ -948,7 +948,7 @@ It is a JSON object with these members:
 | member | value |
 |---|---|
 | `levels` | each level `r`, in order, of its first dataset: `image_size`, its `(Zr, Yr, Xr)`; `chunk`, its chunk shape (z, y, x); and `filters`, its filter ids in pipeline order |
-| `datatype` | the first dataset's datatype: `class`, `size` in bytes, `signed` (bit 3 of a fixed-point datatype's bit fields) and `byte_order` (`little` or `big`, by bit 0) |
+| `datatype` | the first dataset's datatype: `class`, `size` in bytes, `signed` (bit 3 of a fixed-point datatype's bit fields) and `byte_order` (`little` or `big`, by bit 0, of a fixed- or floating-point datatype; null for another class) |
 | `times`, `channels` | `T` and `C` |
 | `data` | each dataset `(r, t, c)`, in the order read: `level`, `time` and `channel`; `chunks`, the id of the IR element whose members are its chunks, null when it has none allocated; `grid`, its chunk grid's size (z, y, x); `object`, the id of its object's IR element, which keys its stored array, null when the IR has none; its `datatype`, `image_size`, `chunk` and `filters`, as `levels` and `datatype` give them; and `masked`, the number of its allocated chunks whose filter mask is not 0 |
 | `info` | the metadata's attributes as [§3](#3-metadata) reads them: `image`, of `Image`, `ext_min` and `ext_max` (each axis's decimal or null), `unit` and `name` (text or null); `channels`, of each `Channel c` (none when `C` is more than 64): `name`, `color_mode`, `color_table_length` (text or null), `color` (3 decimals or null), `color_range` (2 decimals or null), and `color_table`, the color table's text, null when it is absent or was not read (the base color decides the color first, or `ColorTableLength` is not an integer); `time_points`, when `T > 1`, `first` and `last`, the texts of `TimePoint1` and `TimePoint<T>`, else null |

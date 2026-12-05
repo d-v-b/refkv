@@ -1078,7 +1078,7 @@ The SIZ segment of piece 1 is the band file's with these fields:
 | `YTOsiz` | `y0` |
 | `Csiz` and the component triples | unchanged |
 
-(`x0 + T` and `y0 + U` MUST be at most 2^32 − 1, by an output, [§8.5](#85-rejection-and-limits). `Rsiz` is 0 because a profile's
+(`x0 + T` and `y0 + U` MUST be at most 2^32 − 1, a rule of an output's ([§8.5](#85-rejection-and-limits)). `Rsiz` is 0 because a profile's
 restrictions on the tile size may not hold for the new tiles. The file's own is kept in the
 segment `siz` of the source metadata.)
 

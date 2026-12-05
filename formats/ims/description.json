@@ -374,8 +374,10 @@
         "byte_order": {
           "enum": [
             "little",
-            "big"
-          ]
+            "big",
+            null
+          ],
+          "description": "of a fixed- or floating-point datatype (class 0 or 1); null for another class"
         }
       },
       "required": [

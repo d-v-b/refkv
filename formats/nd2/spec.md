@@ -708,11 +708,12 @@ the file), not its data.
 
 ### 7.2 Rejection
 
-The input is rejected when a rule of [§7.1](#71-chunks) or [§7.3](#73-frames) fails, and when the
-convention gives it no layout: wherever its [§2.2](#22-lite-variant) (for the chunks that its
-[§3](#3-metadata) reads), [§3](#3-metadata) or [§4](#4-the-image) says that the input is rejected, or that something
-MUST hold and it does not, except the rejections by the output below. The chunks that only the
-source metadata reads ([the convention §5](#5-source-metadata)) never reject the input.
+Except the rejections by the output below, the input is rejected when a rule of
+[§7.1](#71-chunks) or [§7.3](#73-frames) fails, and when the convention gives it no layout:
+wherever its [§2.2](#22-lite-variant) (for the chunks that its [§3](#3-metadata) reads),
+[§3](#3-metadata) or [§4](#4-the-image) says that the input is rejected, or that something MUST hold
+and it does not. The chunks that only the source metadata reads
+([the convention §5](#5-source-metadata)) never reject the input.
 
 **Rejected by the output.** These rejections are refkv's convention's, of the description the
 parser returned ([§7.5](#75-the-description)), for an output of refkv's: `uiComp` more than 1024

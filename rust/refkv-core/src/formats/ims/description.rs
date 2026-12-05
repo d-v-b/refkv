@@ -33,13 +33,15 @@ pub struct Level {
     pub filters: Vec<u64>,
 }
 
-/// A Data dataset's datatype: its class, size, sign and byte order.
+/// A Data dataset's datatype: its class, size, sign (of a fixed-point datatype; else false) and
+/// byte order (of a fixed- or floating-point datatype; else None, as other classes' bit fields
+/// mean other things).
 #[derive(Clone, Debug, Serialize)]
 pub struct Datatype {
     pub class: u8,
     pub size: u64,
     pub signed: bool,
-    pub byte_order: &'static str,
+    pub byte_order: Option<&'static str>,
 }
 
 /// The metadata groups' attributes the plan reads, as text, or as the numbers they write.

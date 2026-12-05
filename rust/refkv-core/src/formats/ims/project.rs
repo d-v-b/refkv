@@ -51,7 +51,7 @@ fn jf(x: f64) -> J {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>).
 fn data_type(dt: Option<&Datatype>) -> (String, Option<String>, Option<(i64, i64)>) {
     let bits = 8 * dt.map_or(0, |d| d.size);
-    let order = dt.map_or("little", |d| d.byte_order).to_string();
+    let order = dt.and_then(|d| d.byte_order).unwrap_or("little").to_string();
     if dt.map_or(0, |d| d.class) != 0 {
         return ("float32".into(), Some(order), None);
     }
