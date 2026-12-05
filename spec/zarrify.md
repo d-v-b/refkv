@@ -698,8 +698,8 @@ binary64 value.
 ### 1.7 Named inputs and layouts
 
 A zarrifier MAY be told, with its input, the input's profile, and the layouts its output
-holds, or a plugin layout in their place. None changes what a profile accepts; the first two do
-not change what it writes for a layout.
+holds, or a plugin layout in their place. None changes a profile's rules: naming a profile changes
+which profile reads the input, and the first two do not change what it writes for a layout.
 
 - **A named profile.** The input is read by the named profile without the test that would
   otherwise choose one: a file's signature or detector ([§1.2](#12-input)) or a store's root keys

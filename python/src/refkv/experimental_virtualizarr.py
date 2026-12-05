@@ -217,9 +217,9 @@ def _present(
     The whole input is read and presented, and `group` and `drop` then choose from what the layout
     wrote; so the layout refuses an input for what is outside the group, or dropped, too.
     """
-    if is_store(url):  # which a file profile, named, would open as a file
-        raise Rejected(f"{url}: a store, not a {profile} file")
     planned = plan(Layout(_LAYOUT, options))
+    if is_store(url):  # which a file profile, named, would open as a file
+        raise Rejected(f"{url}: a store, not a file of the {profile} profile")
     with _sync.run(read_options_async(url, Options(profile=profile, registry=registry, scope=scope))) as parsed:
         store = apply(planned, [parsed], info={"format": parsed.profile, "elements": len(parsed.ir)})
     source = frozenset() if group else frozenset({SOURCE_NODE})

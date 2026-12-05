@@ -219,9 +219,10 @@ the profile".
   container's refinements from the registry, so the container's module imports none of
   them, and the build fails for a container without a `refine.rs`. A run that names the
   container reads the input as the container's alone
-  ([zarrify §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)): the container's parser turns
-  its refinements off in `Parser::named` (`StoreParser::named` for a store parser), which the host
-  calls before the first step of a run whose profile its caller named. Where a refinement adds to
+  ([zarrify §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)). A container whose parser
+  tests its refinements unasked (HDF5, Zarr v2) turns them off in `Parser::named`
+  (`StoreParser::named` for a store parser), which the host calls before the first step of a run
+  whose profile its caller named; TIFF's asks only the one a run names. Where a refinement adds to
   the container's convention, as OME-Zarr adds its layer to Zarr v2's, those hooks are the
   container's `layer.rs`, declared by its `project.rs`, and the refinement's `project.rs`
   implements them as its `Refinement`: the refinement's `mod.rs` keeps only what its parser

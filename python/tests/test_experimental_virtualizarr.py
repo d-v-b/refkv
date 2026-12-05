@@ -366,7 +366,7 @@ def test_present_rejects_a_store(registry):
     """A store given to a file format's drop-in is rejected, as no file of the format."""
     store = paths.fixture("zarr2/zarr2_hierarchy")
     for url in (f"{store.as_uri()}/", store.as_uri()):
-        with pytest.raises(Rejected, match="a store, not a hdf5 file"):
+        with pytest.raises(Rejected, match="a store, not a file of the hdf5 profile"):
             _present(url, registry, "hdf5")
 
 
