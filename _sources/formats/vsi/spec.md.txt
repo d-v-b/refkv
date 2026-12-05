@@ -423,8 +423,10 @@ and is no chunk (the count is recorded, [§6.1](#61-the-root)).
 dimension's size `C` is over 1 or the samples per pixel `S` are over 1;
 `z` when the `z` dimension's size `Z` is over 1; then `y`, `x`. (A
 dimension is the stack's dimension of that meaning whose coordinate is a
-tile record's and not the level's; without one, its size is 1. A
-dimension of another meaning has the size 1, [§9.3](#93-tiles-and-levels).)
+tile record's and not the level's, the first by coordinate when several have
+the meaning; without one, its size is 1. Any other dimension at a coordinate
+none of those is at, and a tile record's coordinate that no dimension
+describes, has the size 1, [§9.3](#93-tiles-and-levels).)
 `t` is `time`, `c` `channel`, `z`, `y` and `x` `space`.
 
 **Arrays:** one per level, at the path `l`.
@@ -863,9 +865,11 @@ or in the files' bytes.
   `z` scale is the z step alone, `t` has none); the channel wavelengths are
   recorded, not expressed.
 - **Dimensions the axes cannot hold.** A `lambda`, `phase` or unknown
-  dimension is accepted only when its size is 1, and samples per pixel only
-  without several channels; refkv's convention rejects the rest, which the
-  parser reads ([§9.3](#93-tiles-and-levels)).
+  dimension, a second `z`, `t` or `c` dimension at a coordinate the image
+  does not present, and a tile record's coordinate that no dimension
+  describes are accepted only when their size is 1, and samples per pixel only without several
+  channels; refkv's convention rejects the rest, which the parser reads
+  ([§9.3](#93-tiles-and-levels)).
 - **The IFD images it cannot present** ([§4.4](#44-ifd-images-that-are-not-presented)): recorded with
   their reasons, their bytes in the `.vsi` file's.
 - **The thumbnails.** Each stack's coarse frame IFD (a small JPEG of the
@@ -990,7 +994,9 @@ those formats holds no other, and could not decode to the array's data type),
 its tiles are not 1 to 65535 pixels on each side, its
 `tile_depth` is not 1, or its `dimensions` are 1 or more than
 `coordinates` (0, as a version 0x30003 header has, lists no sizes: every
-coordinate but the column, the row and the level then has the size 1).
+coordinate but the column, the row and the level then has the size 1), or it
+sets `use_pyramid` with 2 `coordinates`, the column and the row, which leaves
+none for the level.
 
 ### 9.3 Tiles and levels
 
@@ -1002,9 +1008,16 @@ for its coordinate; 1 for a coordinate the records lack or the level's) is
 at least 1, and a `c` dimension of more than 1024 channels is rejected.
 refkv's convention, for an output of refkv's, rejects a dimension whose
 meaning is not `z`, `t` or `c` and whose size is more than 1 (a `lambda`,
-`phase` or unknown dimension of several values: the layout cannot place it),
-and a stack with several samples per pixel and a `c` dimension of several
-channels; the parser reads such a slide, whose IR and description it gives.
+`phase` or unknown dimension of several values: the layout cannot place it);
+a `z`, `t` or `c` dimension of more than 1 value at a coordinate the image
+does not present (the image presents, of each meaning, the dimension
+[the convention §4.1](#41-the-pyramid) names, the first by coordinate whose
+coordinate is a tile record's and not the level's), and a tile record's
+coordinate other than the column, the row and the level that no dimension
+describes and whose size is more than 1, since the tiles of its values would
+have the keys of one chunk; and a stack with several samples
+per pixel and a `c` dimension of several channels. The parser reads such a
+slide, whose IR and description it gives.
 
 Each tile is checked: its `size` is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,

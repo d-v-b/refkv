@@ -50,7 +50,10 @@ output can change in any release, with no deprecation period.
   array its `_ARRAY_DIMENSIONS` as `dimension_names`, and writes no refkv declarations and no
   `refkv_source`. It runs without the `layouts` extra. Its option `{"nonfinite": "text"}`
   writes a NaN or infinite attribute as text (`"NaN"`) rather than the bare token zarr-python
-  writes. Each profile's module of the package lists where it keeps refkv's presentation because
+  writes. A profile's module may add options of its own (`OPTIONS`), its VirtualiZarr parser's
+  options that change what it presents, under that parser's names; an option of one profile
+  changes nothing for another's inputs, and each module's docstring says what its options do.
+  Each profile's module of the package lists where it keeps refkv's presentation because
   VirtualiZarr's is a defect, such as `phony_dim_<axis>` names that give one dimension two sizes
   (`refkv.formats.hdf5.virtualizarr`).
 

@@ -561,7 +561,10 @@ refkv’s own layout’s; it drops what <code class="docutils literal notranslat
 array its <code class="docutils literal notranslate"><span class="pre">_ARRAY_DIMENSIONS</span></code> as <code class="docutils literal notranslate"><span class="pre">dimension_names</span></code>, and writes no refkv declarations and no
 <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>. It runs without the <code class="docutils literal notranslate"><span class="pre">layouts</span></code> extra. Its option <code class="docutils literal notranslate"><span class="pre">{&quot;nonfinite&quot;:</span> <span class="pre">&quot;text&quot;}</span></code>
 writes a NaN or infinite attribute as text (<code class="docutils literal notranslate"><span class="pre">&quot;NaN&quot;</span></code>) rather than the bare token zarr-python
-writes. Each profile’s module of the package lists where it keeps refkv’s presentation because
+writes. A profile’s module may add options of its own (<code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code>), its VirtualiZarr parser’s
+options that change what it presents, under that parser’s names; an option of one profile
+changes nothing for another’s inputs, and each module’s docstring says what its options do.
+Each profile’s module of the package lists where it keeps refkv’s presentation because
 VirtualiZarr’s is a defect, such as <code class="docutils literal notranslate"><span class="pre">phony_dim_&lt;axis&gt;</span></code> names that give one dimension two sizes
 (<code class="docutils literal notranslate"><span class="pre">refkv.formats.hdf5.virtualizarr</span></code>).</p></li>
 </ul>
