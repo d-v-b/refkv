@@ -73,8 +73,9 @@ of them (`_LINKS`, `_DTYPE`, `_REFERENCE_FIELDS`, `_REFERENCE`, and a group's `e
   presented elsewhere, and its external links (type 64) are its attribute `links_references`,
   `{"links": {name: {"ref": {"node": path}}}}`, the path relative to the group (a relative soft
   link's as written), with the file of an external link as `uri`, resolved against the input's
-  URL and percent-encoded (where `HDFParser` writes the URL it was given and the name as they
-  are); a node an external link presents (an input read as a store, §8.6
+  URL and percent-encoded, its dot segments removed (where `HDFParser` writes the URL it was given
+  and the name as they are, and joins them as text, which an input at the root of a bucket or
+  host makes another); a node an external link presents (an input read as a store, §8.6
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>) is not presented;
 - a dataset of object references has its targets' paths relative to it, a null reference the
   empty string, and `links_references: {"references": true}`; a compound's reference members are
@@ -103,10 +104,9 @@ whose chunks are those of refkv's own output at the keys of a grid without its t
 bytes."""
 
 import base64
-import posixpath
 import struct
 from collections.abc import Mapping
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote
 
@@ -118,7 +118,7 @@ from refkv.pipeline.convention import filled
 from refkv.pipeline.read import Parsed
 from refkv.pipeline.values import Written
 from refkv.profiles import SOURCE_NODE
-from refkv.uri import is_url
+from refkv.uri import file_uri, is_url
 from refkv.uri import resolve as resolve_uri
 
 # the attributes HDFParser hides (virtualizarr/parsers/hdf/hdf.py, _extract_attrs)
@@ -252,21 +252,16 @@ def _ref(value: object, path: str) -> object:
 
 
 def _external(base: str, filename: str) -> str:
-    """Where an external link's file is: as given when it is a URL, else beside the input at
-    `base` (`Hdf5Hierarchy.url`: a URL, or a local file's absolute path percent-encoded), as
-    `HDFParser` resolves it against the URL it is given (`_resolve_external`), percent-encoded."""
-    base = base if is_url(base) else resolve_uri("file:///", base)
+    """Where an external link's file is, as `HDFParser` resolves it against the URL it is given
+    (`_resolve_external`): a name with `://` as it is; else the name, percent-encoded, as a `file:`
+    URL when absolute, else beside the input at `base` (`Hdf5Hierarchy.url`: a URL, or a local
+    file's path percent-encoded, relative to the working directory or not), resolved as RFC 3986
+    resolves a reference (`refkv.uri.resolve`), its dot segments removed."""
     if "://" in filename:
         return filename
-    filename = quote(filename, safe="/")
-    if filename.startswith("/"):
-        return f"file://{filename}"
-    directory = base.rpartition("/")[0]
-    scheme, sep, rest = directory.partition("://")
-    if not sep:
-        return posixpath.normpath(posixpath.join(directory, filename))
-    root, slash, below = rest.partition("/")
-    return f"{scheme}://{root}{slash}{posixpath.normpath(posixpath.join(below, filename))}"
+    if not is_url(base):
+        base = resolve_uri(file_uri(Path.cwd()).rstrip("/") + "/", base)
+    return resolve_uri("file:///" if filename.startswith("/") else base, quote(filename, safe="/"))
 
 
 def _group_links(pr: Hdf5Hierarchy, path: str, links: Mapping[str, str]) -> dict[str, Any]:

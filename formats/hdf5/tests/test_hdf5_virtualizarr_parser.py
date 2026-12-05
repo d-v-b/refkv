@@ -14,6 +14,7 @@ from obstore.store import LocalStore
 from virtualizarr import open_virtual_dataset
 
 from refkv.experimental_virtualizarr import HDFParser
+from refkv.formats.hdf5.virtualizarr import _external
 
 
 @pytest.fixture
@@ -88,7 +89,7 @@ def nodes(store, group, at=""):
     return out
 
 
-def test_hdf_parser_links_and_references(tmp_path, registry):
+def test_hdf_parser_links_and_references(tmp_path, registry, monkeypatch):
     """With `links_and_references`, the drop-in presents links and object references as VirtualiZarr's
     HDFParser does: soft links (absolute, relative, to nothing), a second hard link and an external link
     recorded in their group's attributes; datasets of references and a compound's reference member as
@@ -106,6 +107,22 @@ def test_hdf_parser_links_and_references(tmp_path, registry):
     directory = tmp_path / "my dir"
     directory.mkdir()
     url = linked(directory).as_uri()
-    for given in (url, url.replace("%20", " ")):
+    monkeypatch.chdir(tmp_path)
+    for given in (url, url.replace("%20", " "), "my dir/linked.h5"):
         links = HDFParser(links_and_references=True)(given, registry)._group.metadata.attributes["links_references"]
         assert links["links"]["ext"] == {"ref": {"uri": (directory / "other.h5").as_uri(), "node": "/x"}}, given
+
+
+def test_external_link_file():
+    """An external link's file, as the HDF5 writer names it (`_external`): a name relative to the
+    input's directory, or absolute, percent-encoded and resolved as RFC 3986 resolves a reference, at
+    the root of a bucket too; a URL as it is."""
+    for base, name, uri in [("s3://bkt/d/a.h5", "o b.h5", "s3://bkt/d/o%20b.h5"),
+                            ("s3://bkt/a.h5", "o.h5", "s3://bkt/o.h5"),
+                            ("s3://bkt/a.h5", "../up.h5", "s3://bkt/up.h5"),
+                            ("https://host.example/a.h5", "sub/./x.h5", "https://host.example/sub/x.h5"),
+                            ("s3://bkt/d/a.h5", "/x/../y z.h5", "file:///y%20z.h5"),
+                            ("/data/my%20dir/a.h5", "a:é%.h5", "file:///data/my%20dir/a%3A%C3%A9%25.h5"),
+                            ("/data/a.h5", "../../o.h5", "file:///o.h5"),
+                            ("/data/a.h5", "s3://b/k.h5", "s3://b/k.h5")]:
+        assert _external(base, name) == uri, (base, name)
