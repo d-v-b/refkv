@@ -418,3 +418,10 @@ def test_kerchunk_parquet_refuses_a_key_of_a_dot_dot_segment(blob, tmp_path):
     refs = {**V2, "../x/.zarray": V2["a/.zarray"], "../x/0": [kerchunk_url(url), 0, 1]}
     with pytest.raises(UntranslatableError, match="segment"):
         to_kerchunk_parquet(from_kerchunk_json(refs, policy=policy), tmp_path / "refs.parq")
+
+
+def test_kerchunk_parquet_refuses_a_path_with_braces(blob, tmp_path):
+    pytest.importorskip("kerchunk")
+    _url, policy = blob
+    with pytest.raises(ValueError, match="misreads"):
+        to_kerchunk_parquet(from_kerchunk_json(V2, policy=policy), tmp_path / "refs{x}.parq")

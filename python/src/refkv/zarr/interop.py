@@ -228,6 +228,7 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     from kerchunk.df import refs_to_dataframe  # noqa: PLC0415 (kerchunk is not refkv's dependency)
 
     target = Path(path)
+    _check_braces(target)
     if target.exists():
         raise FileExistsError(f"{target}: kerchunk Parquet references are written to a new directory")
     refs = to_kerchunk_json(store, copy_below=copy_below, drop=drop, exclude=exclude)
@@ -243,6 +244,11 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
 
 
 _V2_DOCUMENTS = (".zarray", ".zattrs", ".zgroup")
+
+
+def _check_braces(path: Path) -> None:
+    if "{" in str(path) or "}" in str(path):  # fsspec fills its record files' path in as a template
+        raise ValueError(f"{path}: kerchunk Parquet references at a path with `{{` or `}}`, which fsspec misreads")
 
 
 def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
@@ -324,6 +330,7 @@ def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = Non
     _needs("fsspec", "from_kerchunk_parquet")
     from fsspec.implementations.reference import LazyReferenceMapper  # noqa: PLC0415 (not refkv's dependency)
 
+    _check_braces(Path(path))
     mapper = LazyReferenceMapper(str(path))
     # the metadata documents, from Parquet's own index (`.zmetadata`, not a key), and each array's
     # chunks by their place in its grid (fsspec's listing fails on a nested group); a row with no
