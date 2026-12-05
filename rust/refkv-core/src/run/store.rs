@@ -9,7 +9,9 @@
 //!
 //! **The layouts' reads.** Once the parser is done, the run finishes its IR and description and
 //! asks the layouts what they copy or sample ([`crate::layouts::reads`]), as a file run does: those
-//! ranges, by virtual offset, are its last batch. A source a layout refuses is refused then.
+//! ranges, by virtual offset, are its last batch. A parse that refkv's convention or a layout
+//! refuses is still the run's parse, which `finish` gives: its output gives the refusal
+//! ([`Read::refused`]), so a host that only parses (`refkv.build.read`) reads it.
 //!
 //! **Batches.** A parser asks for a batch of reads at a time: (object, offset, length) ranges,
 //! a whole document being `(object, 0, size)`. A store format reads its documents in as few
@@ -48,12 +50,14 @@ pub use crate::formats::{ChosenBy, StoreFormat, NOT_CHOSEN};
 /// What a store run read for the layouts, apart from the IR and the description: the bytes of the
 /// ranges they copy or sample (`layouts::reads`), by (virtual offset, length); the parser's counts
 /// (`StoreParser::counts`), their `batches` with the layouts' batch; and the chunking the run read
-/// them for, which the layouts cut with.
+/// them for, which the layouts cut with; and the refusal of refkv's convention or a layout, if
+/// one refused the parse, which its output gives (`store_output`).
 #[derive(Clone, Debug, Default)]
 pub struct Read {
     pub copied: crate::project::Copied,
     pub counts: J,
     pub chunking: Chunking,
+    pub refused: Option<Error>,
 }
 
 /// One request: object `object` (its key `key`), the spans (start, end) to read of it.
@@ -128,6 +132,8 @@ pub struct StoreRun {
     /// the batch is the layouts': the virtual offset of each of its ranges, in the order asked
     copying: Option<Vec<u64>>,
     copied: crate::project::Copied,
+    /// the refusal of refkv's convention or a layout, when one refused the parse (`Read::refused`)
+    refused: Option<Error>,
 }
 
 impl StoreRun {
@@ -188,6 +194,7 @@ impl StoreRun {
             held: None,
             copying: None,
             copied: Default::default(),
+            refused: None,
         })
     }
 
@@ -312,7 +319,15 @@ impl StoreRun {
         match p.step()? {
             StoreStep::Done => {
                 self.held = Some(self.close());
-                let ranges = self.layouts_read()?;
+                let ranges = match self.layouts_read() {
+                    Ok(ranges) => ranges,
+                    // the parse stands, and its output gives the refusal
+                    Err(e @ (Error::Rejected(_) | Error::Budget(_))) => {
+                        self.refused = Some(e);
+                        Vec::new()
+                    }
+                    Err(e) => return Err(e),
+                };
                 if ranges.is_empty() {
                     self.done = true;
                     return Ok(None);
@@ -579,7 +594,7 @@ impl StoreRun {
         if !self.copied.is_empty() && let Some(n) = counts.get("batches").and_then(J::as_u64) {
             counts["batches"] = json!(n + 1);
         }
-        let read = Read { copied: self.copied, counts, chunking: self.chunking };
+        let read = Read { copied: self.copied, counts, chunking: self.chunking, refused: self.refused };
         Ok(StoreParsed { format: self.format, ir, description: Arc::from(description), profile, stats, read })
     }
 
@@ -673,6 +688,9 @@ impl StoreParsed {
 #[allow(clippy::too_many_arguments)]
 pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, stats: J, read: &Read, url: &str,
                     checksums: bool) -> Res<crate::out::Out> {
+    if let Some(e) = &read.refused {
+        return Err(e.clone());
+    }
     let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(format), ir, description };
     let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
     crate::project::shard::refuse(&out)?;
@@ -845,10 +863,26 @@ mod tests {
         assert_eq!((p.read.copied.len(), p.read.counts), (0, json!({"batches": 4})));
     }
 
+    /// A parse refkv's convention or a layout refuses (a rule, or a budget) is still the run's:
+    /// `finish` gives it, with nothing read for the layouts, and its output gives the refusal.
     #[test]
-    fn a_source_a_layout_refuses_is_refused_when_polled() {
-        let mut run = counted(|_, _| Err(Error::rejected("the layout refuses")), false);
-        assert_eq!(run.poll().err(), Some(Error::rejected("the layout refuses")));
+    fn a_parse_a_layout_refuses_is_finished_and_its_output_refuses() {
+        let runs = [
+            (counted(|_, _| Err(Error::rejected("the layout refuses")), false), Error::rejected("the layout refuses")),
+            (counted(|_, _| Err(Error::budget("the layout's limit")), false), Error::budget("the layout's limit")),
+        ];
+        for (mut run, refusal) in runs {
+            assert!(run.poll().unwrap().is_none());
+            let p = run.finish().unwrap();
+            assert_eq!((p.read.copied.len(), &p.read.refused), (0, &Some(refusal.clone())));
+            assert_eq!(p.output("s3://b/k/", false).err(), Some(refusal));
+        }
+    }
+
+    #[test]
+    fn a_layouts_bug_fails_the_poll() {
+        let mut run = counted(|_, _| Err(Error::internal("a bug")), false);
+        assert_eq!(run.poll().err(), Some(Error::internal("a bug")));
     }
 
     #[test]
