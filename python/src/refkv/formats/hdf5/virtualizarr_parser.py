@@ -14,8 +14,6 @@ try:
 except ImportError as e:
     raise missing("virtualizarr", "refkv's drop-in HDFParser (refkv.experimental_virtualizarr)", e) from e
 
-from refkv.experimental_virtualizarr import _present
-
 if TYPE_CHECKING:
     from obspec_utils.registry import ObjectStoreRegistry
     from virtualizarr.manifests import ManifestStore
@@ -63,5 +61,8 @@ class HDFParser:
 
     def __call__(self, url: str, registry: ObjectStoreRegistry[Any]) -> ManifestStore:
         """The ManifestStore of the HDF5 or netCDF-4 file at `url`, read through `registry`."""
+        # a format's package imports refkv.build and refkv.zarrify, which find it by discovery, only when called
+        from refkv.experimental_virtualizarr import _present  # noqa: PLC0415
+
         group = "/".join(name for name in (self.group or "").split("/") if name not in ("", ".")) or None
         return _present(url, registry, "hdf5", group=group, drop=self.drop_variables or ())
