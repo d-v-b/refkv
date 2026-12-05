@@ -15,6 +15,7 @@ import pytest
 from outputs import zarrified
 
 from refkv import _core
+from refkv.build import read
 from refkv.errors import BudgetExceeded
 
 # the IR's own limits, which python/tests/ir/test_budget_errors.py covers
@@ -133,6 +134,13 @@ CASES: dict[str, tuple[str, int]] = {
     "zarr3.max_inflated": ("zarr3/zarr3_deflated_documents.zip", 1),
 }
 
+# refkv's limits of the tables a parse result makes on request (`Parsed.manifest()`,
+# `Parsed.arrays()`), which no zarrified output makes: an input and a value of the limit it passes
+TABLE_CASES: dict[str, tuple[str, int]] = {
+    "arrays": ("npy/npy_c_float64.npy", 0),
+    "manifest": ("npy/npy_c_float64.npy", 0),
+}
+
 
 def named(message: str) -> str | None:
     """The limit a budget's message names (`budget: <what> (limit "<name>")`), if it names one."""
@@ -169,7 +177,8 @@ def test_a_budget_rejection_names_the_limit_the_caller_raises(test):
 
 def test_every_format_limit_has_a_case():
     """Each budget of a format has an input below that passes it at a value of the limit."""
-    assert set(CASES) == set(_core.LIMITS) - IR
+    assert set(CASES) | set(TABLE_CASES) == set(_core.LIMITS) - IR
+    assert not set(CASES) & set(TABLE_CASES)
     assert set(_core.LIMITS) - IR, "no format names a budget"
 
 
@@ -183,3 +192,20 @@ def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(limit):
         output(path, limits={limit: low})
     assert e.value.limit == limit
     assert output(path, limits={limit: 2**62}) == output(path)
+
+
+@pytest.mark.parametrize("limit", sorted(TABLE_CASES))
+def test_a_table_limit_passed_is_an_error_and_raised_reads_in_full(limit):
+    """At the case's value the parse result's table passes the limit, `BudgetExceeded` naming it;
+    raised, the table is the one it is at the defaults."""
+    pa = pytest.importorskip("pyarrow")
+    key, low = TABLE_CASES[limit]
+    path = str(paths.fixture(key))
+
+    def table(**opts):
+        return pa.table(getattr(read(path, **opts), limit)())
+
+    with pytest.raises(BudgetExceeded) as e:
+        table(limits={limit: low})
+    assert e.value.limit == limit
+    assert table(limits={limit: 2**62}).equals(table())
