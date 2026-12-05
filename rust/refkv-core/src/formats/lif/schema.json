@@ -11,10 +11,17 @@
     "max_extent": 2147483648,
     "max_series": 65536,
     "max_document": 134217728,
-    "max_documents": 268435456
+    "max_documents": 268435456,
+    "max_depth": 16
   },
   "budgets": {
-    "max_documents": "the bytes of the documents an XLEF names, together"
+    "max_xml": "the bytes of the XML header, or of a LOF's XML, which the parser reads and holds whole",
+    "max_dimensions": "the DimensionDescription elements of an image",
+    "max_channels": "the ChannelDescription elements of an image",
+    "max_series": "the fields of an image, and the series of the input, which the output lists",
+    "max_document": "the bytes of a document an XLEF names, which the parser reads and holds whole",
+    "max_documents": "the bytes of the documents an XLEF names, together",
+    "max_depth": "the levels of documents that name documents, the named file being level 1"
   },
   "elements": {
     "about": "The IR of a LIF, LOF or LIFEXT file. n is the XML header's length in bytes (twice its characters), i a memory block's index in file order, H its fixed part (18 bytes for a LIF file of version 1, 22 for any other, 9 for a LOF's), m its ID's length in bytes, D its data's size, and x a LOF's XML's length in bytes.",
@@ -44,7 +51,7 @@
       "constraints": [
         {"require": "test == 112 && magic == 42", "message": "not a LIF file: the header block's test value is {test} and its magic byte {magic}, not 112 and 42"},
         {"require": "head + 2 * chars <= size", "message": "the XML header of {chars} characters runs past the end of the {size}-byte file"},
-        {"require": "2 * chars <= max_xml", "message": "the XML header of {chars} characters is longer than 2^27 bytes"}
+        {"require": "2 * chars <= max_xml", "message": "the XML header of {chars} characters is longer than 2^27 bytes", "kind": "budget", "limit": "max_xml"}
       ]
     },
     "xml": {
@@ -71,7 +78,7 @@
       "constraints": [
         {"require": "test == 112 && magic == 42", "message": "the LOF's XML block's test value is {test} and its magic byte {magic}, not 112 and 42"},
         {"require": "at + head + 2 * chars <= size", "message": "the LOF's XML of {chars} characters runs past the end of the {size}-byte file"},
-        {"require": "2 * chars <= max_xml", "message": "the LOF's XML of {chars} characters is longer than 2^27 bytes"}
+        {"require": "2 * chars <= max_xml", "message": "the LOF's XML of {chars} characters is longer than 2^27 bytes", "kind": "budget", "limit": "max_xml"}
       ]
     },
     "object_images": {
@@ -85,7 +92,7 @@
       "about": "a LAS X document, before it is read whole (formats/lif/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>)",
       "given": {"key": "its key", "size": "its size", "total": "the size of the documents so far"},
       "constraints": [
-        {"require": "size <= max_document", "message": "the document \"{key}\" of {size} bytes is longer than 2^27 bytes"},
+        {"require": "size <= max_document", "message": "the document \"{key}\" of {size} bytes is longer than 2^27 bytes", "kind": "budget", "limit": "max_document"},
         {"require": "total <= max_documents", "message": "the documents are more than 2^28 bytes", "kind": "budget", "limit": "max_documents"}
       ]
     },
@@ -168,8 +175,10 @@
       "given": {"k": "its index", "name": "its Name", "memory": "it has a Memory element with a MemoryBlockID", "dimensions": "its DimensionDescription elements", "channels": "its ChannelDescription elements"},
       "constraints": [
         {"require": "memory", "message": "image {k} ({name}) has no Memory element with a MemoryBlockID"},
-        {"require": "dimensions >= 1 && dimensions <= max_dimensions", "message": "image {k} ({name}) has {dimensions} DimensionDescription elements, not 1 to 16"},
-        {"require": "channels >= 1 && channels <= max_channels", "message": "image {k} ({name}) has {channels} ChannelDescription elements, not 1 to 1024"}
+        {"require": "dimensions >= 1", "message": "image {k} ({name}) has {dimensions} DimensionDescription elements, not 1 to {max_dimensions}"},
+        {"require": "dimensions <= max_dimensions", "message": "image {k} ({name}) has {dimensions} DimensionDescription elements, not 1 to {max_dimensions}", "kind": "budget", "limit": "max_dimensions"},
+        {"require": "channels >= 1", "message": "image {k} ({name}) has {channels} ChannelDescription elements, not 1 to {max_channels}"},
+        {"require": "channels <= max_channels", "message": "image {k} ({name}) has {channels} ChannelDescription elements, not 1 to {max_channels}", "kind": "budget", "limit": "max_channels"}
       ]
     },
     "dimension": {
@@ -194,7 +203,7 @@
     },
     "layout": {
       "about": "an image's layout (formats/lif/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>)",
-      "given": {"k": "", "name": "", "x": "it has a dimension of DimID 1", "repeated": "a DimID two dimensions of more than one element have", "types": "the channels' distinct (DataType, bytes) pairs", "distinct": "no two channels have one BytesInc", "offsets": "the channels' BytesInc, ascending", "x_bytes_inc": "X's BytesInc", "arranged": "the channels are planar or interleaved", "rows_overlap": "Y has more than one element and a BytesInc below a row's bytes", "row": "a row's bytes", "y_bytes_inc": "Y's BytesInc", "extent": "the largest of the array's shape", "fields": "the fields", "planes": "the chunks of one row band: times, channels (1 when interleaved), depths and fields", "references": "2^22 + 4 x the file's size, the references a run makes at most"},
+      "given": {"k": "", "name": "", "x": "it has a dimension of DimID 1", "repeated": "a DimID two dimensions of more than one element have", "types": "the channels' distinct (DataType, bytes) pairs", "distinct": "no two channels have one BytesInc", "offsets": "the channels' BytesInc, ascending", "x_bytes_inc": "X's BytesInc", "arranged": "the channels are planar or interleaved", "rows_overlap": "Y has more than one element and a BytesInc below a row's bytes", "row": "a row's bytes", "y_bytes_inc": "Y's BytesInc", "extent": "the largest of the array's shape", "fields": "the fields"},
       "constraints": [
         {"require": "x", "message": "image {k} ({name}) has no X dimension (DimID 1)"},
         {"require": "!present(repeated)", "message": "image {k} ({name}) has two dimensions of DimID {repeated} with more than one element"},
@@ -203,8 +212,7 @@
         {"require": "arranged", "message": "image {k} ({name}): channels at BytesInc {offsets} with an X BytesInc of {x_bytes_inc} are neither planar nor interleaved"},
         {"require": "!rows_overlap", "message": "image {k} ({name}): rows of {row} bytes, {y_bytes_inc} bytes apart, overlap"},
         {"require": "extent <= max_extent", "message": "image {k} ({name}) has an array extent of {extent}, more than 2^31"},
-        {"require": "fields <= max_series", "message": "image {k} ({name}) has {fields} fields, more than 65536"},
-        {"require": "planes <= references", "message": "image {k} ({name}) has {planes} planes, more than the {references} references the file may have"}
+        {"require": "fields <= max_series", "message": "image {k} ({name}) has {fields} fields, more than {max_series}", "kind": "budget", "limit": "max_series"}
       ]
     },
     "memory": {
@@ -220,7 +228,7 @@
     "series": {
       "given": {"count": "the series so far"},
       "constraints": [
-        {"require": "count <= max_series", "message": "the file has more than 65536 series"}
+        {"require": "count <= max_series", "message": "the file has more than {max_series} series", "kind": "budget", "limit": "max_series"}
       ]
     }
   }

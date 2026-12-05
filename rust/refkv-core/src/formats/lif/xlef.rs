@@ -21,7 +21,7 @@ use crate::ir::{Ir, Res, NO_INDEX};
 use crate::formats::lif::{self, Lif, Tree};
 use crate::formats::lif::description::{self as described, Description, Entry, Lof, Reference, SetDescription};
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use serde_json::{Map, Value as J};
 use std::collections::{HashMap, HashSet};
@@ -108,10 +108,12 @@ enum Phase {
 }
 
 pub struct Xlef {
-    /// the caller's limits (`StoreParser::limits`), on each file parser it runs
-    limits: crate::limits::Limits,
     ir: Option<Ir>,
-    rules: &'static Rules,
+    /// the profile's rules, bound to the caller's limits (`StoreParser::limits`), which it passes on
+    /// to each file parser it runs
+    rules: Bound,
+    /// whether the named document was held to the limits on what is read whole (`Xlef::charge`)
+    charged: bool,
     tree: beside::Tree,
     /// each object's key, size and element, by its index in the listing
     keys: Vec<(String, u64)>,
@@ -147,10 +149,20 @@ fn dir_of(key: &str) -> &str {
     key.rfind('/').map_or("", |k| &key[..k])
 }
 
-/// The rejection of documents that name documents too deep (formats/lif/spec.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>).
-pub(crate) fn depth() -> Error {
-    Error::budget(format!("documents name documents more than {} levels deep", beside::MAX_DEPTH))
+/// The budget of the levels of documents that name documents, which a caller raises
+/// (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
+pub(crate) const DEPTH: &str = "lif.max_depth";
+
+/// The levels of documents that name documents the rules allow, the named file being level 1: the
+/// budget `lif.max_depth` (`DEPTH`).
+pub(crate) fn most_levels(rules: &Bound) -> f64 {
+    rules.limit("max_depth")
+}
+
+/// The refusal of documents that name documents deeper than `rules` allow (formats/lif/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>), a budget's.
+pub(crate) fn depth(rules: &Bound) -> Error {
+    Error::over(DEPTH, format!("documents name documents more than {} levels deep", most_levels(rules) as u64))
 }
 
 impl Xlef {
@@ -160,9 +172,9 @@ impl Xlef {
             return Err(Error::rejected(format!("a LAS X run starts from the named file alone, not {} objects", keys.len())));
         };
         let mut x = Xlef {
-            limits: Default::default(),
             ir: Some(ir),
-            rules: rules::of("lif"),
+            rules: rules::defaults("lif"),
+            charged: false,
             tree: beside::Tree::default(),
             keys: keys.to_vec(),
             elems: objects,
@@ -185,7 +197,6 @@ impl Xlef {
             ignored: Vec::new(),
             finished: None,
         };
-        x.charge(0)?;
         x.unread.push((0, 1));
         Ok(x)
     }
@@ -239,7 +250,7 @@ impl Xlef {
                 .collect()
         });
         let at = self.docs.len();
-        let rules = self.rules;
+        let rules = &self.rules;
         let dir = dir_of(&key);
         let written = |file: &str, what: &str| -> Res<String> {
             let k = beside::written_key(file.as_bytes(), dir, LEICA);
@@ -297,8 +308,8 @@ impl Xlef {
         let mut out = Vec::new();
         for w in &self.wanted {
             if self.known(&w.key).is_none() && seen.insert(w.key.as_str()) {
-                if w.role == Role::Document && w.level > beside::MAX_DEPTH {
-                    return Err(depth());
+                if w.role == Role::Document && w.level as f64 > most_levels(&self.rules) {
+                    return Err(depth(&self.rules));
                 }
                 out.push(w.key.clone());
             }
@@ -317,8 +328,8 @@ impl Xlef {
             }
             match w.role {
                 Role::Document if before.is_none() => {
-                    if w.level > beside::MAX_DEPTH {
-                        return Err(depth());
+                    if w.level as f64 > most_levels(&self.rules) {
+                        return Err(depth(&self.rules));
                     }
                     self.charge(index)?;
                     self.unread.push((index, w.level));
@@ -338,7 +349,7 @@ impl Xlef {
                     let offset = lif::integer(entry.offset.as_deref()).unwrap_or(0);
                     let size = self.keys[index].1;
                     self.lof_of.insert(index, self.lofs.len());
-                    self.lofs.push(Named { index, key, parser: Lif::in_set(size, offset).limited(&self.limits)?, done: false, by: w.by });
+                    self.lofs.push(Named { index, key, parser: Lif::in_set(size, offset).limited(self.rules.limits())?, done: false, by: w.by });
                 }
             }
         }
@@ -480,12 +491,18 @@ impl Xlef {
 }
 
 impl StoreParser for Xlef {
-    /// The caller's limits, on each file parser it runs (its own IR is the run's).
+    /// The caller's limits, on the profile's rules and each file parser it runs (its own IR is the
+    /// run's).
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
-        self.limits = limits.clone();
+        self.rules = rules::bound("lif", limits);
         Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
+        // the named document, before it is read, against the caller's limits
+        if !self.charged {
+            self.charged = true;
+            self.charge(0)?;
+        }
         loop {
             match self.phase {
                 Phase::Documents => {
@@ -580,6 +597,12 @@ impl StoreParser for Xlef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The depth's budget is one the source model names, which a caller sets.
+    #[test]
+    fn the_depth_budget_is_the_model_s() {
+        assert!(crate::limits::Limits::new([(DEPTH, 1)]).is_ok());
+    }
 
     #[test]
     fn the_signature_is_a_document_of_las_x() {

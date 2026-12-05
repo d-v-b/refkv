@@ -16,7 +16,7 @@ use crate::error::Error;
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans;
 use crate::infra::xml::{self, Ev, TagRef};
 use serde_json::{Map, Value as J, json};
@@ -268,7 +268,7 @@ pub struct Lif {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     /// the XML header's characters
     chars: u64,
     head: Vec<u8>,
@@ -308,7 +308,7 @@ impl Lif {
             phase: Phase::Start,
             fed: Fed::default(),
             ir: Ir::new(size),
-            rules: rules::of("lif"),
+            rules: rules::defaults("lif"),
             chars: 0,
             head: Vec::new(),
             xml: Vec::new(),
@@ -759,6 +759,7 @@ impl Lif {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("lif", limits);
         Ok(())
     }
 
