@@ -127,6 +127,11 @@ pub fn chosen(t: &Transport) -> Result<Option<(Format, Seeds)>, Fail> {
     if Format::sniff(&first).is_none() && want < t.size() {
         first = head(t.size().min(SNIFF_LATE as u64))?;
     }
+    // the detectors read every byte the transport holds already
+    let (held, _) = t.head();
+    if held.len() > first.len() {
+        first = held.to_vec();
+    }
     let mut c = Chooser::new(first, t.size());
     let mut seeds = Seeds::new();
     loop {

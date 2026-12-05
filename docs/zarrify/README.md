@@ -91,8 +91,8 @@ references the source's bytes ([below](#the-sources-metadata-and-where-it-came-f
 The command prints a one-line JSON summary. It exits with status 3 if the
 profile rejects the input, and with status 1 if the reader policy refuses the
 source, or a source the archive would name, such as a `--url` on a private
-host (below); it then writes no archive. The format is chosen by the file's first bytes, or for a
-store by the objects at its root. Options:
+host (below); it then writes no archive. The format is chosen by the file's bytes (its signature, or a
+detector that reads a little more), or for a store by the objects at its root. Options:
 
 - `--url <url>`: the URL to record as the source, for a local file or
   directory that will be served from that URL (a local directory needs it,

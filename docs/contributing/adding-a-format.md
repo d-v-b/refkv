@@ -211,7 +211,8 @@ the profile".
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
   it, as HDF5 chooses IMS and H5J. A store profile that no root keys choose names
   one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
-  The profile is then a refinement of that profile's container: the container's module
+  The profile is then a refinement of that profile's container, as a detector's profile
+  that names a `chosen_by` is: the container's module
   defines in `refine.rs` the hooks it asks each refinement, by the trait `Refine`, and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of

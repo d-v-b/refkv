@@ -192,8 +192,9 @@ and NumPy ([npy.md §8](../formats/npy/spec.md#8-numpy-profile)) profiles do for
 for a profile that defines none, the table is source 0 alone.
 
 **Choosing the profile.** The file's profile is chosen before it is read, and apart from that
-reading: the chosen profile reads the file alone, rejects a file it does not accept, and never
-chooses another profile. `H` is the file's first `min(552, size)` bytes. Each file profile's
+reading: a profile its signature or detector chooses reads the file alone, rejects a file it does
+not accept, and does not hand it to another profile but for one that neither chooses (`chosen_by`,
+below). `H` is the file's first `min(552, size)` bytes. Each file profile's
 document states its **signature**, a test on `H` (a test that needs a byte beyond `H` does not
 match), or its **detector**, a test of the file that may read ranges past `H`, each named by the
 bytes read before it; and its registry entry (`formats/<name>/profile.json`) their precedence,
@@ -701,7 +702,7 @@ holds, or a plugin layout in their place. None changes what a profile accepts; t
 not change what it writes for a layout.
 
 - **A named profile.** The input is read by the named profile without the test that would
-  otherwise choose one: a file's signature ([§1.2](#12-input)) or a store's root keys
+  otherwise choose one: a file's signature or detector ([§1.2](#12-input)) or a store's root keys
   ([§1.4](#14-store-inputs)). An input that is not the profile's format is rejected by the
   profile's own rules. A file named as a TIFF variant's (`ndpi`, `qptiff`) is rejected unless
   the variant's detector matches it; a file named as `tiff` is read as TIFF, whichever variant's

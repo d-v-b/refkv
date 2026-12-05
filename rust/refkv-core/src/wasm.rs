@@ -279,8 +279,8 @@ pub extern "C" fn vz_failed() -> u32 {
 }
 
 /// A run of the format named `format` (UTF-8 of `nf` bytes, from `vz_alloc`, consumed: a name of
-/// `Format::from_name`, such as `tiff`; a TIFF run becomes an NDPI one when its parser finds the
-/// file is NDPI: the output's summary names the format) over a source of `size` bytes, remote or
+/// `Format::from_name`, such as `tiff`; an HDF5 run becomes an IMS one when its parser finds the
+/// file is IMS: the output's summary names the format) over a source of `size` bytes, remote or
 /// not, read by the host at most `concurrency` requests at a time: the run (a pointer, positive),
 /// or minus the length of an error's message at `vz_out()` for a name that is no format's (a
 /// failure of the host's: `vz_failed`).

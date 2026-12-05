@@ -499,8 +499,8 @@ says what to write in each, in order.
   headers of coded streams, TIFF's LZW, ID3 tags, the replayed reads of HDF5 and HDF4, a CRC-32C,
   the URL of a store's object), `src/parse/` (what a parser is, of a file or a store, and the names
   of sources beside the input), `src/formats/mod.rs` (the generated `Format` and `StoreFormat`,
-  which name each format's parser, and sniffing), `src/run/` (a run: the parser driven by the read
-  planner, store runs, seal), `src/project/` (the projections' shared helpers, and the passes and
+  which name each format's parser, and sniffing), `src/run/` (a run: the profile's choice, the
+  parser driven by the read planner, store runs, seal), `src/project/` (the projections' shared helpers, and the passes and
   routines of refkv's Zarr output: its shards, its `refkv_source` node, the coding routines),
   `src/layouts/` (the layouts, and `Format::convention`, which names each format's convention in its
   projection), and `src/host/` (the hosts' rules that do no I/O: input names, URLs, listings, the

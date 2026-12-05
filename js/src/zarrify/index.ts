@@ -1,11 +1,11 @@
-// Zarrifying an image file by the profile its first bytes select
+// Zarrifying an image file by the profile the core's chooser gives by its bytes
 // (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>),
 // or a store by the profile its root keys select (§1.4
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>); the formats are
 // those of docs/zarrify/README.md (the registry, formats/<name>/profile.json). Every one is
-// zarrified by the Rust core (ir/, rust/refkv-core), which may decide the profile itself (its
-// TIFF parser finds NDPI; its Zarr v2 store format finds OME-Zarr 0.4); store.ts holds the store
-// machinery.
+// zarrified by the Rust core (ir/, rust/refkv-core), whose runs may still decide between a
+// container and a refinement with no detector (its Zarr v2 store format finds OME-Zarr 0.4);
+// store.ts holds the store machinery.
 
 import { blockReader, type ByteReader, ImageError } from "./common.ts";
 import { type IrFormat, NamesSiblings, rejection, type Seed, zarrifyIr } from "./ir/run.ts";
@@ -119,7 +119,7 @@ async function zarrifyWith(url: string, input: Input, pins: PinOptions): Promise
   // a VSI file is read with its tile files, and a NRRD header with its data file, as a store
   // (ir/vsi.ts): its sources are the files some reference uses, their sizes pinned, not source 0
   // alone
-  const choice = await irChoose(input.read, input.size);
+  const choice = await irChoose(input.read, input.size, input.source.head);
   if (choice === undefined) throw new ImageError(NOT_SUPPORTED);
   const format = choice.format;
   const asStore = async (beside: BesideFormat): Promise<ImageDesc> => {
@@ -167,13 +167,18 @@ export async function irFormat(head: Uint8Array): Promise<IrFormat | undefined> 
  * The profile of a file, chosen apart from parsing it by the Rust core's chooser (§1.2
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): by its first bytes, 552
  * of them and, only when those give no signature, 65,600, and by what the profiles' detectors
- * read past them, which the profile's run is seeded with. Undefined when no profile's detector
- * claims the file.
+ * read past them, which the profile's run is seeded with. The detectors read every byte of `held`,
+ * what the source holds already. Undefined when no profile's detector claims the file.
  */
-export async function irChoose(read: ByteReader, size: number): Promise<{ format: IrFormat; seeds: Seed[] } | undefined> {
+export async function irChoose(
+  read: ByteReader,
+  size: number,
+  held?: { offset: number; data: Uint8Array },
+): Promise<{ format: IrFormat; seeds: Seed[] } | undefined> {
   const w = await ir();
   let head = await read(0, Math.min(552, size));
   if ((await irFormat(head)) === undefined && size > 552) head = await read(0, Math.min(65600, size));
+  if (held !== undefined && held.offset === 0 && held.data.length > head.length) head = held.data;
   const c = w.vz_choose_new(put(w, head), head.length, BigInt(size));
   const seeds: Seed[] = [];
   try {
@@ -183,9 +188,8 @@ export async function irChoose(read: ByteReader, size: number): Promise<{ format
       const step = JSON.parse(new TextDecoder().decode(out(w, r))) as { read?: [number, number][]; chosen?: IrFormat };
       if (step.read === undefined) return step.chosen === undefined ? undefined : { format: step.chosen, seeds };
       for (const [offset, n] of step.read) {
-        const start = performance.now();
         const data = await read(offset, n);
-        seeds.push({ offset, data, seconds: (performance.now() - start) / 1000 });
+        seeds.push({ offset, data });
         w.vz_choose_feed(c, BigInt(offset), put(w, data), data.length);
       }
     }

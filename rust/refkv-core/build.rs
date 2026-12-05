@@ -46,7 +46,8 @@ struct Entry {
     title: String,
     kind: String,
     sniff: Option<i64>,
-    /// the profile whose reading chooses this one (a refinement of that profile's container)
+    /// the container this profile refines, whose parser reads it (and chooses it, for a profile
+    /// with no signature or detector)
     chosen_by: Option<String>,
     store_run: Option<StoreRun>,
     path: PathBuf,
@@ -209,8 +210,8 @@ fn layers(all: &[Entry], src: &Path) -> String {
 /// `Refinement`, which implements that trait; and `chosen_by`, every profile's container.
 fn refinements(all: &[Entry], src: &Path) -> String {
     let mut text = String::from(
-        "/// The profile whose reading chooses the profile `name` (the registry's `chosen_by`): the\n\
-         /// container that `name` refines; None for a profile that refines none.\n\
+        "/// The container the profile `name` refines (the registry's `chosen_by`), whose parser reads\n\
+         /// it; None for a profile that refines none.\n\
          pub fn chosen_by(name: &str) -> Option<&'static str> {\n    match name {\n",
     );
     for e in all {

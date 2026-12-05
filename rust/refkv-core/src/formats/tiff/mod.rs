@@ -180,9 +180,9 @@ impl Ifd {
 enum Phase {
     Start,
     Header,
-    /// the refinements' tests at the header, from the one of this index on
+    /// the named refinement's test at the header (its index in `REFINEMENTS`)
     ClaimHeader(usize),
-    /// their tests at the first IFD, from the one of this index on
+    /// its test at the first IFD, once its test at the header did not claim the file
     ClaimFirstIfd(usize),
     Chain,
     ChainValues,

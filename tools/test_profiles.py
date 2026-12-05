@@ -43,7 +43,7 @@ def test_the_registry_is_validated():
                          ({"kind": "store", "suffixes": []}, "signature"), ({"suffixes": []}, "suffixes"),
                          ({"uuid": "x"}, "not a UUID"), ({"name": "Tiff"}, "not a profile name"),
                          ({"name": "zarr-2"}, "join to one class name"),
-                         ({"name": "tiff", "chosen_by": "tiff"}, "and not itself"),
+                         ({"name": "tiff", "chosen_by": "tiff"}, "no profile names itself"),
                          ({"sniff": None}, "names the profile that chooses it"),
                          ({"sniff": None, "chosen_by": "ndpi"}, "not a profile with a signature"),
                          ({"sniff": None, "chosen_by": "zarr2"}, "not a profile with a signature"),

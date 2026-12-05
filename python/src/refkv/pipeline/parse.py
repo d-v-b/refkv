@@ -2,7 +2,7 @@
 `refkv.zarrify` and `refkv.build.read` both read their inputs (spec/zarrify.md
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md>).
 
-`parse_async` reads a file by its first bytes (or by the file profile it is given), or a store
+`parse_async` reads a file by the profile its bytes choose (or by the file profile it is given), or a store
 (`parse_store_async`) by its root's keys; a file whose profile reads the files beside it is a store
 run over them (`parse_beside_async`). The core's run (`refkv.host.runs`) holds the IR; the built-in
 output is made of it when asked for (`Parse.output_async`). Each is given the call's options as one
@@ -234,7 +234,7 @@ async def parse_beside_async(fmt: str, location: str, transport: Transport, opti
 
 async def parse_async(location: str, options: Options, *,
                       layouts: Iterable[Image | Dataset] | None = None, written: bool = True) -> Parse:
-    """The parse (`Parse`) of the file at `location`, by its first bytes, or of
+    """The parse (`Parse`) of the file at `location`, by the profile its bytes choose, or of
     the store at `location` (a URL ending in `/`, or a directory, or any location with `store`:
     `parse_store_async`), with `options`; for the file at `location`
     by the file profile `profile`, when given, its first bytes untested (§1.7

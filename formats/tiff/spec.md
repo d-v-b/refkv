@@ -765,8 +765,8 @@ TIFF's alone.
 ### 7.1 Reading
 
 The input is a TIFF (magic 42) or BigTIFF (magic 43, offset size 8 and
-reserved word 0), in either byte order. An NDPI file is read with the changes given in the NDPI profile ([ndpi.md §7](../ndpi/spec.md#7-ndpi-profile),
-[ndpi.md](../ndpi/spec.md#part-2-the-profile)).
+reserved word 0), in either byte order. The NDPI profile reads its files as below, with the changes it gives
+([ndpi.md §7](../ndpi/spec.md#7-ndpi-profile), [ndpi.md](../ndpi/spec.md#part-2-the-profile)); this profile makes none of them.
 
 - **IFDs:** the zarrifier reads the chain of image file directories (IFDs)
   from the header (the **main chain**, which ends at a next-IFD offset of 0;

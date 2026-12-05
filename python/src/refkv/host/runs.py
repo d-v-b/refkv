@@ -74,6 +74,9 @@ async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
     first = await head(want)
     if sniff(first) is None and want < transport.size:
         first = await head(min(65600, transport.size))
+    held = transport.head[1] or b""
+    if transport.head[0] == 0 and len(held) > len(first):
+        first = held  # the detectors read every byte the transport holds already
     chooser = _core.Chooser(first, transport.size)
     seeds: Seeds = []
     while True:

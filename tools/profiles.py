@@ -124,8 +124,8 @@ def validate(entries: list[dict]) -> list[dict]:
             raise ValueError(f"{e['name']}: a profile with no signature, detector or root keys names the profile "
                              "that chooses it")
         if e["chosen_by"] is not None and (e["kind"] == "layout" or chosen_by_keys(e) or e["chosen_by"] == e["name"]):
-            raise ValueError(f"{e['name']}: only a file profile names the container whose parser reads it, "
-                             "and not itself")
+            raise ValueError(f"{e['name']}: a layout or a profile with root keys names no container, and no "
+                             "profile names itself")
         if e["media"] not in MEDIA or (e["media"] is not None and e["kind"] == "layout"):
             raise ValueError(f"{e['name']}: media {e['media']!r} is not one of {MEDIA}, or is a layout's")
         if bool(e["suffixes"]) != (e["kind"] in ("file", "both")):

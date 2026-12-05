@@ -104,8 +104,9 @@ impl StoreFormat {
 pub mod zarr_stored;
 
 /// The format families: each container's refinements (the profiles whose registry `chosen_by`
-/// names it), which its parser reads by the hooks its module's `refine.rs` defines (and asks
-/// whether the input is theirs, where the refinement has no detector of its own); so its module
+/// names it), which its parser reads by the hooks its module's `refine.rs` defines: in a run that
+/// names a refinement with a detector of its own, or, for one with none, once it found the input to
+/// be theirs; so its module
 /// imports no refinement, while a refinement imports its container (build.rs).
 pub mod refinements {
     include!(concat!(env!("OUT_DIR"), "/refinements.rs"));

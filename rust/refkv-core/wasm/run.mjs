@@ -12,13 +12,28 @@ const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {});
 const w = instance.exports;
 const text = (n) => new TextDecoder().decode(new Uint8Array(w.memory.buffer, w.vz_out(), n));
 
-// The format's name, by the file's first bytes (`vz_sniff`, the core's `Format::sniff`); a file
-// of no format is tried as CZI, whose parser rejects it.
-function format(fd) {
-  const head = new Uint8Array(65600);
+// The format's name, chosen by the core's chooser (`vz_choose_*`, src/run/choose.rs) from the
+// file's first bytes and what its detectors read; a file of no format is tried as CZI, whose parser
+// rejects it.
+function format(fd, size) {
+  const head = new Uint8Array(Math.min(65600, size));
   const n = readSync(fd, head, 0, head.length, 0);
-  const r = Number(w.vz_sniff(put(head.subarray(0, n)), n));
-  return r > 0 ? text(r) : "czi";
+  const c = w.vz_choose_new(put(head.subarray(0, n)), n, BigInt(size));
+  try {
+    for (;;) {
+      const r = Number(w.vz_choose_step(c));
+      if (r < 0) return "czi";
+      const step = JSON.parse(text(r));
+      if (step.read === undefined) return step.chosen ?? "czi";
+      for (const [o, len] of step.read) {
+        const ptr = w.vz_alloc(len);
+        readSync(fd, new Uint8Array(w.memory.buffer, ptr, len), 0, len, o);
+        w.vz_choose_feed(c, BigInt(o), ptr, len);
+      }
+    }
+  } finally {
+    w.vz_choose_free(c);
+  }
 }
 
 function put(bytes) {
@@ -31,9 +46,10 @@ for (const file of args) {
   const fd = openSync(file, "r");
   const size = fstatSync(fd).size;
   const t0 = performance.now();
-  const name = new TextEncoder().encode(format(fd));
+  const chosen = format(fd, size);
+  const name = new TextEncoder().encode(chosen);
   const p = w.vz_new(put(name), name.length, BigInt(size));
-  if (p === 0) throw new Error(`${file}: no parser for ${format(fd)}`);
+  if (p === 0) throw new Error(`${file}: no parser for ${chosen}`);
   let rounds = 0, ranges = 0, bytes = 0, out = null;
   for (;;) {
     const r = Number(w.vz_step(p));

@@ -45,11 +45,10 @@ export class NamesSiblings extends Error {
 }
 
 /** Bytes read before a run, which it is seeded with: what choosing its profile read (`irChoose`
- * in ../index.ts), at `offset`, in `seconds`. */
+ * in ../index.ts), at `offset`. Their timing is not observed: a read may have come from a cache. */
 export interface Seed {
   offset: number;
   data: Uint8Array;
-  seconds: number;
 }
 
 /** Zarrifies `source` (the file at `url`) as `format`, whose parser rejects a file that is not
@@ -77,10 +76,7 @@ export async function zarrifyIr(
       w.vz_run_seed(p, BigInt(head.offset), put(w, head.data), head.data.length);
       w.vz_run_observe(p, BigInt(head.data.length), head.seconds);
     }
-    for (const s of options.seeds ?? []) {
-      w.vz_run_seed(p, BigInt(s.offset), put(w, s.data), s.data.length);
-      w.vz_run_observe(p, BigInt(s.data.length), s.seconds);
-    }
+    for (const s of options.seeds ?? []) w.vz_run_seed(p, BigInt(s.offset), put(w, s.data), s.data.length);
     for (;;) {
       options.signal?.throwIfAborted();
       const r = Number(w.vz_run_poll(p));

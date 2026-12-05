@@ -3,10 +3,11 @@
 //! place in the registry's `sniff` order has a detector ([`crate::formats::File::probe`]), a cheap
 //! test of the file's own structure, and the first, in that order, to claim the file is its
 //! profile; else the first whose late signature its head is (`detect_late`), else, of a gzip
-//! member, the first whose signature what it inflates to is (`detect_gzipped`). A detector may ask
-//! for more of the file's bytes, a round at a time; the late and gzipped signatures read only the
-//! head the host gave. Once chosen, the profile's parser reads the file as that profile's alone: no
-//! parser chooses another profile, and a file its parser rejects is rejected, not tried as another.
+//! member, the first whose signature what it inflates to is (`detect_gzipped`). A detector reads
+//! every byte the host holds, and may ask for more of the file's, a round at a time; the late and
+//! gzipped signatures read only the head the host gave. Once chosen, the profile's parser reads the file, and a file it rejects is
+//! rejected, not tried as another profile; the parser chooses no other profile but a refinement with
+//! no detector of its own (`Parser::chosen`: HDF5's of IMS and H5J).
 //!
 //! The chooser is sans-IO, as a parser is: [`Chooser::step`] gives the ranges to read or the
 //! choice, and [`Chooser::feed`] takes what was read.
@@ -43,8 +44,10 @@ pub struct Chooser {
 }
 
 impl Chooser {
-    /// The choice for a file of `size` bytes whose first bytes are `head` (`SNIFF` of them, or
-    /// `SNIFF_LATE` when those give no signature, as a host reads them).
+    /// The choice for a file of `size` bytes whose first bytes are `head`: at least `SNIFF` of
+    /// them, or `SNIFF_LATE` when those give no signature, as a host reads them, or all it holds,
+    /// when more. The detectors read every one of them without asking; a signature sees its own
+    /// length of them (`SNIFF`; a late signature `SNIFF_LATE`).
     pub fn new(head: Vec<u8>, size: u64) -> Chooser {
         let mut fed = Fed::default();
         if !head.is_empty() {
@@ -81,12 +84,13 @@ impl Chooser {
                 }
             }
         }
-        let late = Format::SNIFFED.iter().copied().find(|f| f.file().detect_late(&self.head));
+        let late = &self.head[..self.head.len().min(crate::formats::SNIFF_LATE)];
+        let late_format = Format::SNIFFED.iter().copied().find(|f| f.file().detect_late(late));
         let gzipped = || {
-            let inflated = crate::infra::gz::start(&self.head, SNIFF as u64)?;
+            let inflated = crate::infra::gz::start(late, SNIFF as u64)?;
             Format::SNIFFED.iter().copied().find(|f| f.file().detect_gzipped(&inflated))
         };
-        Ok(late.or_else(gzipped).map_or(Choice::None, Choice::Chosen))
+        Ok(late_format.or_else(gzipped).map_or(Choice::None, Choice::Chosen))
     }
 
     /// The bytes of a range the chooser asked for.
