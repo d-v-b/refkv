@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import posixpath
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 from refkv.errors import Rejected
 from refkv.experimental_virtualizarr import _present
@@ -29,9 +31,10 @@ class ENVIParser:
       refkv reads a raster from its header, and finds the data file beside it by its own rules
       (formats/envi/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>),
       so a header that is not in the data file's directory, or whose name those rules do not lead
-      from to the data file, is rejected (`refkv.errors.Rejected`).
+      from to the data file (`meta.hdr` for `scene.dat`), is rejected (`refkv.errors.Rejected`).
     - `split_chunks_along_outer_axis`: true for a chunk per index of the outermost axis of the file,
-      false for the whole array as one chunk; a gzip file has one chunk either way.
+      false for the whole array as one chunk; a gzip file has one chunk either way. Any value is
+      read as true or false, as `ENVIParser` reads it.
 
     A raster whose header is not found, which `ENVIParser` fails on, is rejected, as is one the
     layout refuses (`refkv.layouts.LayoutRejected`).
@@ -50,10 +53,16 @@ class ENVIParser:
         header = self.header_url or virtualizarr_input(url, registry)
         if header is None:
             raise Rejected(f"{url}: no ENVI header beside it, named as ENVIParser looks for one")
-        if header.rpartition("/")[0] != url.rpartition("/")[0]:
+        if _directory(header) != _directory(url):
             raise Rejected(f"{header}: refkv finds an ENVI raster's data file beside its header, and this header "
                            f"is not in the directory of the data file {url}")
         # the data file at url is the one read beside the header: the profile probes others, and
         # the scope keeps it from opening them
-        options = {"split_chunks_along_outer_axis": self.split_chunks_along_outer_axis}
+        options = {"split_chunks_along_outer_axis": bool(self.split_chunks_along_outer_axis)}
         return _present(header, registry, "envi", options=options, scope=url)
+
+
+def _directory(url: str) -> str:
+    """The directory of the object at `url`, its percent-encoding decoded and its `.` and `..`
+    names resolved, so that two spellings of one directory compare equal."""
+    return posixpath.dirname(posixpath.normpath(unquote(url)))

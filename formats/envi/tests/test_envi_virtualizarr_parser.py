@@ -20,14 +20,14 @@ def registry():
     return ObjectStoreRegistry({"file://": LocalStore(prefix="/")})
 
 
-def raster(directory, interleave="bsq", compression=0):
-    """An ENVI raster of 2 bands of 3 lines of 4 samples, its data file `e.img` beside its header
-    `e.hdr`; the data file's URL."""
-    data = np.arange(24, dtype="<i2").tobytes()
+def raster(directory, interleave="bsq", compression=0, offset=0, order=0):
+    """An ENVI raster of 2 bands of 3 lines of 4 samples, `offset` bytes after the start of its data
+    file `e.img`, in byte order `order`, beside its header `e.hdr`; the data file's URL."""
+    data = bytes(offset) + np.arange(24, dtype=">i2" if order else "<i2").tobytes()
     (directory / "e.img").write_bytes(gzip.compress(data) if compression else data)
     (directory / "e.hdr").write_text(
-        f"ENVI\nsamples = 4\nlines = 3\nbands = 2\nheader offset = 0\nfile type = ENVI Standard\ndata type = 2\n"
-        f"interleave = {interleave}\nbyte order = 0\nfile compression = {compression}\n")
+        f"ENVI\nsamples = 4\nlines = 3\nbands = 2\nheader offset = {offset}\nfile type = ENVI Standard\n"
+        f"data type = 2\ninterleave = {interleave}\nbyte order = {order}\nfile compression = {compression}\n")
     return (directory / "e.img").as_uri()
 
 
@@ -35,10 +35,13 @@ def test_envi_parser(tmp_path, registry):
     """The drop-in presents a raster as VirtualiZarr's ENVIParser does, given the same options: its
     array's name, shape, chunk grid, chunks' byte ranges and values, for each interleave, with a
     chunk per index of the file's outermost axis or one for the whole array, its header found beside
-    the data file or named by `header_url`; and a gzip file as one chunk either way."""
-    for interleave in ("bsq", "bil", "bip"):
-        url = raster(tmp_path, interleave)
-        for options in ({}, {"split_chunks_along_outer_axis": False}, {"header_url": (tmp_path / "e.hdr").as_uri()}):
+    the data file or named by `header_url`, after a header offset or not, in either byte order; a
+    false option of another type than bool as False; and a gzip file as one chunk either way."""
+    falsy: dict[str, object] = {"split_chunks_along_outer_axis": 0}
+    for interleave, offset, order in (("bsq", 0, 0), ("bil", 0, 0), ("bip", 0, 0), ("bil", 7, 1)):
+        url = raster(tmp_path, interleave, offset=offset, order=order)
+        for options in ({}, {"split_chunks_along_outer_axis": False}, falsy,
+                        {"header_url": (tmp_path / "e.hdr").as_uri()}):
             ours = ENVIParser(**options)(url, registry)
             theirs = virtualizarr.parsers.ENVIParser(**options)(url, registry)
             [(name, x)] = ours._group.arrays.items()
@@ -53,6 +56,8 @@ def test_envi_parser(tmp_path, registry):
         ours = ENVIParser(split_chunks_along_outer_axis=split)(url, registry)
         [array] = ours._group.arrays.values()
         assert array.manifest.shape_chunk_grid == (1, 1, 1)
+        np.testing.assert_array_equal(zarr.open_array(ours, path="e", mode="r", zarr_format=3)[...].ravel(),
+                                      np.arange(24, dtype="<i2"), strict=True)
 
 
 def test_envi_parser_without_a_header_raises(tmp_path, registry):

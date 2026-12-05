@@ -638,9 +638,9 @@ KNOWN_GAPS: dict[tuple[str, str], Gap] = {
     **{("HDF5 external storage", a): Gap("VirtualiZarr defect: HDFParser reads a dataset in external storage as its "
                                          "fill value; refkv references the external file")
        for a in ("byte ranges", "values")},
-    ("ENVI header elsewhere", ALL): Gap("Options: ENVIParser(header_url=...) of a header in another directory: "
-                                        "refkv reads a raster from its header, and finds the data file beside it",
-                                        Rejected),
+    ("ENVI header elsewhere", ALL): Gap("Options: ENVIParser(header_url=...) of a header in another directory, or "
+                                        "not named after the data file: refkv reads a raster from its header, and "
+                                        "finds the data file beside it by its name", Rejected),
     **{(c, "fill value"): Gap("VirtualiZarr defect: HDF4Parser gives a dataset of no fill value the fill 0, where "
                               "HDF4 reads an unwritten element as its type's default fill (-32767, 129)")
        for c in ("HDF4", "HDF4 skip_variables")},
