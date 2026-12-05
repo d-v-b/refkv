@@ -135,7 +135,8 @@ def dimensioned(directory):
     """An HDF5 file of each way HDFParser names an axis: by a dimension scale in the dataset's
     group, above it, beside it in a group whose name starts with the dataset's group's name, or
     below another group, or of a second hard link; by the dataset's own path, a dimension scale's
-    (as h5py tells one by its `CLASS`: empty too, not padded with NULs); `phony_dim_<axis>`, of a
+    (as h5py tells one by its `CLASS`: empty too, not padded with NULs nor of another length), but
+    for an axis with one scale of its own, one with two of its own too; `phony_dim_<axis>`, of a
     dataset with no scale and of an axis with none beside one with one, and of a fixed-length string
     dataset; and of each, presented again by a soft link in
     another group, a dimension scale by the link's name, or by a hard link."""
@@ -162,14 +163,23 @@ def dimensioned(directory):
         h["scale"] = h5py.SoftLink("/g/y")
         f["a_x"] = x  # a second hard link, before /x in byte order, by which HDF5 names the scale
         h["v_hard"] = v
-        for name, raw, padding in (("empty", b"", h5py.h5t.STR_NULLTERM),
-                                   ("padded", b"DIMENSION_SCALE", h5py.h5t.STR_NULLPAD)):
-            d = f.create_dataset(name, data=np.arange(3.0))
+        x2 = f.create_dataset("x2", data=np.arange(3.0))
+        x2.make_scale("x2")
+        s = f.create_dataset("s", data=np.zeros((3, 3, 3)))  # its scales attached before it is a scale
+        s.dims[0].attach_scale(x)
+        s.dims[1].attach_scale(x)
+        s.dims[1].attach_scale(x2)
+        for d, raw, padding, size in ((f.create_dataset("empty", data=np.arange(3.0)), b"", h5py.h5t.STR_NULLTERM, 16),
+                                      (f.create_dataset("padded", data=np.arange(3.0)), b"DIMENSION_SCALE",
+                                       h5py.h5t.STR_NULLPAD, 16),
+                                      (f.create_dataset("long", data=np.arange(3.0)), b"DIMENSION_SCALE",
+                                       h5py.h5t.STR_NULLTERM, 32),
+                                      (s, b"DIMENSION_SCALE", h5py.h5t.STR_NULLTERM, 16)):
             kind = h5py.h5t.C_S1.copy()
-            kind.set_size(16)
+            kind.set_size(size)
             kind.set_strpad(padding)
             h5py.h5a.create(d.id, b"CLASS", kind, h5py.h5s.create(h5py.h5s.SCALAR)).write(
-                np.array(raw, dtype="S16"), mtype=kind)
+                np.array(raw, dtype=f"S{size}"), mtype=kind)
     return path
 
 

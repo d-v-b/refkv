@@ -47,14 +47,15 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
   whose name is not valid UTF-8, on which `HDFParser` fails, is presented by the name the HDF5
   convention records for it (`Name`, §11
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#11-source-metadata-as-json>);
-- an axis `DIMENSION_LIST` attaches more than one dimension scale to, on which `HDFParser` fails,
-  has the name the HDF5 convention gives it (its first scale's link name, §3
+- an axis `DIMENSION_LIST` attaches more than one dimension scale to, of a dataset that is not
+  itself one, on which `HDFParser` fails, has the name the HDF5 convention gives it (its first scale's link name, §3
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>), as does an axis whose
   `DIMENSION_LIST` does not read, is not one entry an axis (which `HDFParser` reads as far as it
   goes), or attaches a scale no path reaches or one whose path is not valid UTF-8, a dataset whose
   own path is not, and an array an external link presents (§8.6
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>);
-- a dimension scale of more than one hard link is named by its canonical path (names in byte
+- a dimension scale of more than one path (it, or a group above it, has more than one hard link)
+  is named by its canonical path (names in byte
   order, §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>), where h5py
   names it by HDF5's search of the file, which takes a group's links in the order the group stores
   them: by name in a group of the original format, as the canonical path does, but by creation
@@ -514,7 +515,8 @@ def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
     its named file's): the path from `/` of the one dimension scale its `DIMENSION_LIST` attaches to
     the axis; `""` for an axis of a dataset that is itself a dimension scale (`_scale`); the axis's
     place, for `phony_dim_<n>`, where the list attaches none; None where the HDF5 convention's name
-    is kept: an axis the list attaches more than one scale to (on which `HDFParser` fails), whose
+    is kept: an axis the list attaches more than one scale to of a dataset that is not a scale (on
+    which `HDFParser` fails), whose
     scales do not read, of a list that is not one entry an axis, or whose scale no path of valid
     UTF-8 reaches, and one `_scale` cannot tell of. A dataset whose own path is not valid UTF-8 has
     none."""
