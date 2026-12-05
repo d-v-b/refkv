@@ -3,6 +3,7 @@
 VirtualiZarr's own on more files."""
 
 import gzip
+from typing import Any
 
 import numpy as np
 import pytest
@@ -37,11 +38,12 @@ def test_envi_parser(tmp_path, registry):
     chunk per index of the file's outermost axis or one for the whole array, its header found beside
     the data file or named by `header_url`, after a header offset or not, in either byte order; a
     false option of another type than bool as False; and a gzip file as one chunk either way."""
-    falsy: dict[str, object] = {"split_chunks_along_outer_axis": 0}
     for interleave, offset, order in (("bsq", 0, 0), ("bil", 0, 0), ("bip", 0, 0), ("bil", 7, 1)):
         url = raster(tmp_path, interleave, offset=offset, order=order)
-        for options in ({}, {"split_chunks_along_outer_axis": False}, falsy,
-                        {"header_url": (tmp_path / "e.hdr").as_uri()}):
+        combinations: list[dict[str, Any]] = [{}, {"split_chunks_along_outer_axis": False},
+                                              {"split_chunks_along_outer_axis": 0},
+                                              {"header_url": (tmp_path / "e.hdr").as_uri()}]
+        for options in combinations:
             ours = ENVIParser(**options)(url, registry)
             theirs = virtualizarr.parsers.ENVIParser(**options)(url, registry)
             [(name, x)] = ours._group.arrays.items()
@@ -49,15 +51,16 @@ def test_envi_parser(tmp_path, registry):
             assert name == their_name, options
             assert (x.metadata.shape, x.metadata.chunk_grid) == (y.metadata.shape, y.metadata.chunk_grid), options
             assert x.manifest.dict() == y.manifest.dict(), (interleave, options)
-            values = [zarr.open_array(s, path=name, mode="r", zarr_format=3)[...] for s in (ours, theirs)]
-            np.testing.assert_array_equal(*values, strict=True)
+            mine, their = (np.asarray(zarr.open_array(s, path=name, mode="r", zarr_format=3)[...])
+                           for s in (ours, theirs))
+            np.testing.assert_array_equal(mine, their, strict=True)
     url = raster(tmp_path, compression=1)
     for split in (True, False):
         ours = ENVIParser(split_chunks_along_outer_axis=split)(url, registry)
         [array] = ours._group.arrays.values()
         assert array.manifest.shape_chunk_grid == (1, 1, 1)
-        np.testing.assert_array_equal(zarr.open_array(ours, path="e", mode="r", zarr_format=3)[...].ravel(),
-                                      np.arange(24, dtype="<i2"), strict=True)
+        values = np.asarray(zarr.open_array(ours, path="e", mode="r", zarr_format=3)[...])
+        np.testing.assert_array_equal(values.ravel(), np.arange(24, dtype="<i2"), strict=True)
 
 
 def test_envi_parser_without_a_header_raises(tmp_path, registry):
@@ -93,5 +96,5 @@ def test_envi_parser_with_a_header_in_another_directory_raises(tmp_path, registr
         (directory / "sub").mkdir()
         url = (directory / "sub" / "e.img").as_uri()
         (directory / "e.img").rename(directory / "sub" / "e.img")
-    with pytest.raises(Rejected, match="is not a file in this header's directory"):
+    with pytest.raises(Rejected, match="refkv finds an ENVI raster's data file beside its header"):
         ENVIParser(header_url=header)(url, registry)

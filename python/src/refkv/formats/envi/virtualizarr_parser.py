@@ -53,14 +53,17 @@ class ENVIParser:
         if header is None:
             raise Rejected(f"{url}: no ENVI header beside it, named as ENVIParser looks for one")
         # the scope's own rule, so that this check and the read's agree on every spelling of a URL; and
-        # the data file one key beside the header, which is all the profile's rules look for (§8.3)
+        # the data file one key beside the header, which is all the profile's rules look for (envi.md §8.3
+        # <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>)
+        beside = f"{header}: refkv finds an ENVI raster's data file beside its header, and the data file {url}"
         try:
             keys = scope_keys(header, url)
         except ValueError as e:
-            keys = [str(e)]
-        if keys is None or len(keys) != 1 or "/" in keys[0]:
-            raise Rejected(f"{header}: refkv finds an ENVI raster's data file beside its header, and the data "
-                           f"file {url} is not a file in this header's directory")
+            raise Rejected(f"{beside} is not a file in this header's directory: {e}") from None
+        if keys is None:
+            raise Rejected(f"{beside} names the header's directory, not a file in it")
+        if len(keys) != 1 or "/" in keys[0]:
+            raise Rejected(f"{beside} is not a file in this header's directory, but {keys}")
         # the data file at url is the one read beside the header: the profile probes others, and
         # the scope keeps it from opening them
         options = {"split_chunks_along_outer_axis": bool(self.split_chunks_along_outer_axis)}
