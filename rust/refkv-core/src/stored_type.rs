@@ -17,6 +17,11 @@ pub enum Order {
 }
 
 impl Order {
+    /// Little-endian where `little`, else big-endian.
+    pub fn from_little(little: bool) -> Order {
+        if little { Order::Little } else { Order::Big }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Order::Little => "little",
@@ -37,6 +42,16 @@ pub enum FloatFormat {
 }
 
 impl FloatFormat {
+    /// The format of `bits` bits; None for a width the IR models no float of.
+    pub fn from_bits(bits: u64) -> Option<FloatFormat> {
+        match bits {
+            16 => Some(FloatFormat::Binary16),
+            32 => Some(FloatFormat::Binary32),
+            64 => Some(FloatFormat::Binary64),
+            _ => None,
+        }
+    }
+
     pub fn bits(self) -> u64 {
         match self {
             FloatFormat::Binary16 => 16,
@@ -155,6 +170,20 @@ pub enum StoredType {
 }
 
 impl StoredType {
+    /// An integer of `bits` bits, its bytes in `order` where it is of more than 8 bits of whole
+    /// bytes, which have one, and with no order otherwise; None where it needs an order and `order`
+    /// is None.
+    pub fn int(bits: u64, signed: bool, order: Option<Order>) -> Option<StoredType> {
+        let ordered = bits > 8 && bits % 8 == 0;
+        Some(StoredType::Int { bits, signed, order: if ordered { Some(order?) } else { None } })
+    }
+
+    /// A float of `bits` bits, its bytes in `order`; None for a width [`FloatFormat::from_bits`]
+    /// has no format of.
+    pub fn float(bits: u64, order: Order) -> Option<StoredType> {
+        Some(StoredType::Float { format: FloatFormat::from_bits(bits)?, order })
+    }
+
     /// The bits of one element; None past 2^64.
     pub fn bits(&self) -> Option<u64> {
         match self {
@@ -452,6 +481,27 @@ mod tests {
     fn a_string_of_an_encoding_over_a_storage_it_does_not_take_is_a_problem() {
         let t = over(Logical::String { encoding: Some(Encoding::Utf8), end: End::NullPadded }, StoredType::Array { shape: vec![2], of: Box::new(int(32, false, Some(Order::Little))) });
         assert_eq!(t.problem().unwrap(), "a string over array");
+    }
+
+    #[test]
+    fn the_constructors_give_an_order_where_a_type_has_one() {
+        let (le, be) = (Some(Order::Little), Some(Order::Big));
+        let ints = [
+            ((8, false, be), Some(StoredType::Int { bits: 8, signed: false, order: None })),
+            ((1, false, None), Some(StoredType::Int { bits: 1, signed: false, order: None })),
+            ((12, true, le), Some(StoredType::Int { bits: 12, signed: true, order: None })),
+            ((16, true, le), Some(StoredType::Int { bits: 16, signed: true, order: le })),
+            ((64, false, be), Some(StoredType::Int { bits: 64, signed: false, order: be })),
+            ((32, true, None), None),
+        ];
+        for ((bits, signed, order), want) in ints {
+            assert_eq!(StoredType::int(bits, signed, order), want, "{bits} {signed} {order:?}");
+        }
+        assert_eq!(StoredType::float(32, Order::Big), Some(StoredType::Float { format: FloatFormat::Binary32, order: Order::Big }));
+        assert_eq!(StoredType::float(24, Order::Big), None);
+        let formats: Vec<Option<u64>> = [16, 32, 64, 80, 8].iter().map(|&b| FloatFormat::from_bits(b).map(FloatFormat::bits)).collect();
+        assert_eq!(formats, [Some(16), Some(32), Some(64), None, None]);
+        assert_eq!((Order::from_little(true), Order::from_little(false)), (Order::Little, Order::Big));
     }
 
     #[test]

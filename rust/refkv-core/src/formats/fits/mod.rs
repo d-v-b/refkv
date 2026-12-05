@@ -377,14 +377,12 @@ pub fn tile_at(shape: &[u64], tile: &[u64], r: u64) -> (Vec<u64>, Vec<u64>) {
 /// as FITS stores every number (FITS Standard 4.0, sections 5.2 and 5.3): 8, an unsigned byte; 16, 32 and
 /// 64, signed integers; -32 and -64, IEEE binary32 and binary64. None for any other.
 pub fn image_type(bitpix: i64) -> Option<StoredType> {
-    let big = Some(Order::Big);
-    Some(match bitpix {
-        8 => StoredType::Int { bits: 8, signed: false, order: None },
-        16 | 32 | 64 => StoredType::Int { bits: bitpix as u64, signed: true, order: big },
-        -32 => StoredType::Float { format: FloatFormat::Binary32, order: Order::Big },
-        -64 => StoredType::Float { format: FloatFormat::Binary64, order: Order::Big },
-        _ => return None,
-    })
+    match bitpix {
+        8 => StoredType::int(8, false, None),
+        16 | 32 | 64 => StoredType::int(bitpix as u64, true, Some(Order::Big)),
+        -32 | -64 => StoredType::float(bitpix.unsigned_abs(), Order::Big),
+        _ => None,
+    }
 }
 
 /// The stored type of a binary table column's field, from its `TFORMn`, `rTa` (§4.1

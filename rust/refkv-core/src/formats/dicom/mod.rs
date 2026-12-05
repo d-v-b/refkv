@@ -287,8 +287,7 @@ pub struct Palette {
 pub fn sample_type(bits: u64, signed: bool, order: Order) -> Option<StoredType> {
     match (bits, signed) {
         (1, true) => None,
-        (1 | 8, _) => Some(StoredType::Int { bits, signed, order: None }),
-        (16 | 32, _) => Some(StoredType::Int { bits, signed, order: Some(order) }),
+        (1 | 8 | 16 | 32, _) => StoredType::int(bits, signed, Some(order)),
         _ => None,
     }
 }

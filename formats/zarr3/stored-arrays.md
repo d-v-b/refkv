@@ -33,7 +33,9 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   transposes. Such a number has none where that codec is `bytes` without `endian` of `little` or
   `big`, or another codec, whose order is its own. No element has one where a codec of `codecs`, or
   of a leading `sharding_indexed` codec's inner codecs, is not one named: it could be one that
-  changes the elements before they are laid out.
+  changes the elements before they are laid out. A codec the list has no name for, `source`,
+  decodes to elements of the data type, in that order: this profile is one whose `source`
+  [stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type) gives a type.
 - **The grid** is the document's `chunk_grid`, under `full`: `regular`, each axis `Each` of its
   `chunk_shape`; `rectilinear` of the `inline` kind, an axis given as one size `Each` of it, and an
   axis given as a list the chunks it needs to cover the axis (each run cut there), `Each` where
