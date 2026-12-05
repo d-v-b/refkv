@@ -36,6 +36,12 @@ pub trait StoreParser: Send + Sync {
     /// type, which holds only what the parser kept. Whatever it keeps, the run gives the
     /// description a host sees its `ignored`, and `refkv_source` records them (`Listed`).
     fn ignored(&mut self, _keys: &[String]) {}
+    /// The caller wants the IR's stored arrays described in full, told before the first step
+    /// (`StoreRun::describe`): the parser may then read what only that description needs, which no
+    /// output does (spec/stored-array.md §6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>, "In full").
+    /// Without it, the parser reads only what its output needs.
+    fn describe_in_full(&mut self) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
     /// description"), which its layouts read: its format's `formats::Store::Description`.

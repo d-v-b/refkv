@@ -41,7 +41,7 @@ impl PyFits {
     /// JSON, each `[keyword, value, comment]`. ValueError for no HDU `index`.
     fn cards(&self, py: Python<'_>, index: u64) -> PyResult<String> {
         let cards = py.detach(|| self.description.get().and_then(|d| refkv_core::project::fits::hdu_cards(&self.ir, d, index))).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        Ok(refkv_core::out::to_text(&cards))
+        Ok(refkv_core::infra::json::to_text(&cards))
     }
 }
 

@@ -133,7 +133,7 @@ pub fn assert_source_referenced(out: &refkv_core::out::Out, ir: &refkv_core::ir:
     use refkv_core::out::Part;
     if !ir.store {
         let want = if ir.size > 0 { Some(vec![Part::Src(0, ir.size)]) } else { None };
-        assert_eq!(out.reference(refkv_core::run::source::FILE).map(|p| p.to_vec()), want, "the file's reference");
+        assert_eq!(out.reference(refkv_core::project::source::FILE).map(|p| p.to_vec()), want, "the file's reference");
         assert!(!out.refs.iter().any(|r| r.0.starts_with("refkv_source/objects/")), "a file's output has no objects");
         let root = out.entries.iter().find(|e| e.0 == "zarr.json").map(|e| serde_json::from_slice::<serde_json::Value>(&e.1).unwrap());
         let size = root.as_ref().map(|r| r["attributes"]["refkv_zarrified"]["source"]["size"].clone());

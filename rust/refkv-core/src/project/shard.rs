@@ -7,26 +7,14 @@
 //! (`run::output`).
 
 use crate::error::Error;
-
-use crate::out::{payload_size, to_text, Out, Part, MAX_PAYLOAD};
+use crate::infra::crc::crc32c;
+use crate::infra::json::to_text;
+use crate::out::{payload_size, Out, Part, MAX_PAYLOAD};
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
 
 /// The index entry of an inner chunk a shard does not hold (the sharding codec's).
 pub const EMPTY: u64 = u64::MAX;
-
-/// The CRC-32C (Castagnoli, reflected; RFC 3720 §B.4) of `b`, as the `crc32c` codec appends it:
-/// bitwise, over an index of at most a few KiB a shard, so that the core keeps to its two
-/// dependencies (the CLI's `crc32c` crate checksums the sources' ranges, which are large).
-pub fn crc32c(b: &[u8]) -> u32 {
-    !b.iter().fold(!0u32, |mut c, &x| {
-        c ^= x as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ 0x82F6_3B78 } else { c >> 1 };
-        }
-        c
-    })
-}
 
 /// The bytes a range describes.
 fn size(p: &Part) -> u64 {
@@ -222,12 +210,6 @@ pub fn refuse(out: &Out) -> crate::error::Res<()> {
 mod tests {
     use super::*;
     use crate::out::array_json;
-
-    #[test]
-    fn crc32c_is_castagnolis() {
-        assert_eq!(crc32c(b"123456789"), 0xE306_9283);
-        assert_eq!(crc32c(b""), 0);
-    }
 
     fn index(entries: &[(u64, u64)]) -> Part {
         let mut b = Vec::new();

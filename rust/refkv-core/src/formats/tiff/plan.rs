@@ -25,7 +25,7 @@ use crate::formats::tiff::refine::ViewIfd;
 use crate::formats::tiff::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
 use crate::expr::V;
 use crate::formats::tiff::{
-    eer_bits, first_int, get, int_attr, is_used, jpeg_prefix, row_size, strips_hold_their_rows, unsigned, Fmt, Got, ImageJ,
+    eer_bits, first_int, get, int_attr, is_used, jpeg_frame, row_size, strips_hold_their_rows, unsigned, Got, ImageJ,
     Loaded, Mm, Ome, Stop, Typed, Vals,
 };
 use crate::infra::xml;
@@ -36,6 +36,26 @@ use crate::parsed::Refined;
 use serde::{Serialize, Serializer};
 
 // ---- the plan's limits and helpers, which the parser does not use
+
+/// An IFD's sample format (`fmt`): bits per sample, samples per pixel, sample format, planar
+/// configuration, compression, predictor and photometric interpretation.
+pub(crate) type Fmt = (u64, u64, u64, u64, u64, u64, Option<u64>);
+
+/// An IFD's JPEG prefix (formats/tiff/spec.md §7.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe marker
+/// for 3 samples, then JPEGTables without its SOI and EOI; whether the IFD has JPEGTables, and
+/// whether they are well formed (the `plane` role). Empty when the compression is not JPEG.
+pub(crate) fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec<u8>, bool, bool) {
+    if !jpeg {
+        return (Vec::new(), false, true);
+    }
+    let tables = match m.get(&347) {
+        Some(Loaded::Bytes(t)) => Some(t.as_slice()),
+        _ => None,
+    };
+    let (prefix, tables_ok) = jpeg_frame(spp, photometric == Some(2), tables);
+    (prefix, tables.is_some(), tables_ok)
+}
 
 /// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).

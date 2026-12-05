@@ -324,7 +324,7 @@ group it writes under the root (`node`), the formats it is of (`of`), and `admit
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
 [TECHNIQUES §2](../../design/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
-array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/run/shard.rs` does the
+array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/project/shard.rs` does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.
 
@@ -722,7 +722,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:
 
 - a row in the table of root keys in
   [zarrify §1.4](../../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
-  `NOT_CHOSEN` (`rust/refkv-core/src/run/store.rs`), which changes the reject tables' entries of the
+  `NOT_CHOSEN` (`rust/refkv-core/src/formats/mod.rs`), which changes the reject tables' entries of the
   other store profiles;
 - the usage text: `STORES` in `python/src/refkv/zarrify/__main__.py`, and
   `rust/refkv-cli/src/main.rs`;

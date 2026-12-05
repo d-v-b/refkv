@@ -132,7 +132,7 @@ impl crate::layouts::Convention for Convention {
 mod tests {
     use super::{plan, Plan};
     use crate::formats::mp3::description::{Description, Elements};
-    use crate::formats::mp3::DEFAULT_CHUNK_FRAMES;
+    use crate::out::DEFAULT_CHUNK_FRAMES;
     use crate::out::Chunking;
 
     /// A description of `frames` audio frames of `version`, each with `main` bytes of main data.

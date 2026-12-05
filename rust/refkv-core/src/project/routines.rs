@@ -2,8 +2,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): a format's coding parameters as
 //! the Zarr codecs and data type its profile writes, each by the function the profile itself
 //! calls, so that a plugin and refkv cannot disagree. `call` takes a routine's name and its
-//! parameters as JSON, and gives its result as JSON; it also gives the host rules (`crate::host`)
-//! by their names, so that each host reaches every rule through this one entry point.
+//! parameters as JSON, and gives its result as JSON. The hosts reach the routines and the host rules
+//! through one entry point, `crate::host::routine`, which names no routine of its own.
 
 use crate::error::Error;
 
@@ -116,13 +116,7 @@ pub fn call(name: &str, p: &J) -> R<J> {
             let level = u8::try_from(level).ok().filter(|l| *l <= 9).map_or_else(|| bad("level is 0 to 9"), Ok)?;
             Ok(J::Array(crate::out::gzip_codecs(uint(p, "skip")?, level)))
         }
-        _ => match crate::host::call(name, p) {
-            Some(r) => r.map_err(|e| match e {
-                crate::host::Fail::Rejected(m) => Refused::Rejected(m),
-                crate::host::Fail::Usage(m) | crate::host::Fail::Bad(m) => Refused::Bad(m),
-            }),
-            None => bad(format!("no routine {name}")),
-        },
+        _ => bad(format!("no routine {name}")),
     }
 }
 
@@ -315,22 +309,6 @@ pub mod typed {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn host_rules_by_name() {
-        assert_eq!(call("object_url", &json!({"store_url": "http://h/", "key": "a b"})).unwrap(), json!("http://h/a%20b"));
-    }
-
-    #[test]
-    fn gives_a_host_rule_rejection_as_one() {
-        assert!(matches!(call("check_store_url", &json!({"url": "ftp://h/"})), Err(Refused::Rejected(_))));
-    }
-
-    #[test]
-    fn gives_a_host_rule_usage_error_as_bad() {
-        let scope = json!({"location": "https://h/a/x", "scope": ["https://e/"]});
-        assert!(matches!(call("scope_keys", &scope), Err(Refused::Bad(_))));
-    }
 
     #[test]
     fn refuses_an_unknown_name() {

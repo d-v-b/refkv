@@ -30,7 +30,6 @@ use crate::parse::step::Step;
 use crate::rules::{self, flag, num, text, Rules, Vars};
 use crate::expr::V;
 use crate::infra::text::{is_decimal, utf8_or_latin1};
-use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc as Rc;
 
@@ -177,24 +176,6 @@ pub fn timestamp(s: Option<&str>) -> Option<(i64, f64)> {
     Some((days(y, mo, d) * 86400 + h * 3600 + mi * 60 + sec, format!("0.{frac}").parse().unwrap()))
 }
 
-/// The length unit of a `Unit` text (conventions §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#5-units>).
-pub(crate) fn length_unit(s: &str) -> Option<&'static str> {
-    Some(match s {
-        "\u{b5}m" | "\u{3bc}m" | "um" => "micrometer",
-        "nm" => "nanometer",
-        "mm" => "millimeter",
-        "cm" => "centimeter",
-        "m" => "meter",
-        "\u{c5}" | "\u{212b}" => "angstrom",
-        "pm" => "picometer",
-        "in" => "inch",
-        "ft" => "foot",
-        _ => return None,
-    })
-}
-
-/// A JSON number: an integer when it is one (as Python writes an int), else a float.
 /// A level's image size, chunk shape and filters.
 type Level = ([u64; 3], [u64; 3], Vec<u64>);
 
@@ -213,10 +194,6 @@ fn pipeline_ok(filters: &[u64]) -> bool {
         rest = &rest[1..];
     }
     rest.is_empty()
-}
-
-pub(crate) fn jf(x: f64) -> J {
-    json!(x)
 }
 
 impl Ims {
@@ -929,8 +906,6 @@ mod tests {
         assert_eq!(decode_text(&[0xb5, b'm']), "\u{b5}m");
         assert_eq!(unit_rgb(Some(&[0.0, 0.5, 1.0])).as_deref(), Some("0080FF"));
         assert_eq!(unit_rgb(Some(&[0.0, 1.5, 1.0])), None);
-        assert_eq!(length_unit("\u{3bc}m"), Some("micrometer"));
-        assert_eq!(length_unit("s"), None);
     }
 
     #[test]

@@ -191,7 +191,7 @@ fn documents_pass_through_with_the_declaration() {
     // of refkv_source, only the whole file: the zip form keeps no objects
     let size = data.len() as u64;
     assert_eq!(refs(&z).into_iter().filter(|(k, _)| k.starts_with("refkv_source/")).collect::<Vec<_>>(),
-               [(refkv_core::run::source::FILE, &[Part::Src(0, size)][..])]);
+               [(refkv_core::project::source::FILE, &[Part::Src(0, size)][..])]);
     // the rectilinear grid's chunks, and not the one beyond it
     let rect = refs(&run("zarr3_rectilinear").unwrap()).keys().map(|k| k.to_string()).collect::<Vec<_>>();
     assert!(rect.contains(&"r/c/2/1".into()) && rect.contains(&"refkv_source/objects/r/c/3/0".into()), "{rect:?}");

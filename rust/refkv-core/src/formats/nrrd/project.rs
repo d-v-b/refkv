@@ -12,7 +12,7 @@
 use crate::error::Error;
 
 use super::{contiguous, image_axes, key, translation, Copied};
-use crate::host::urls::object_url;
+use crate::infra::url::object_url;
 use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};

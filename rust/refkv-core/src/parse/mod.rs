@@ -23,6 +23,12 @@ pub trait Parser {
     fn step(&mut self) -> crate::error::Res<Step>;
     fn feed(&mut self, offset: u64, data: Vec<u8>);
     fn finish(self) -> crate::error::Res<Parsed<Self::Description>>;
+    /// The caller wants the IR's stored arrays described in full, told before the first step: the
+    /// parser may then read what only that description needs, which no output does
+    /// (spec/stored-array.md §6
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>, "In full").
+    /// Without it, the parser reads only what its output needs.
+    fn describe_in_full(&mut self) {}
     /// The profile of the format's family the parser chose the file to be, once it is done: the
     /// container's own, or a refinement of it (a profile whose registry `chosen_by` is the
     /// container), from its table (`crate::formats::refinements`; a TIFF is TIFF's, NDPI's or
@@ -91,6 +97,7 @@ trait Parse: Send + Sync {
     fn feed(&mut self, o: u64, b: Vec<u8>);
     fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed>;
     fn chosen(&self) -> Option<&'static str>;
+    fn describe_in_full(&mut self);
 }
 
 impl<P: Parser + Send + Sync> Parse for P {
@@ -105,6 +112,9 @@ impl<P: Parser + Send + Sync> Parse for P {
     }
     fn chosen(&self) -> Option<&'static str> {
         Parser::chosen(self)
+    }
+    fn describe_in_full(&mut self) {
+        Parser::describe_in_full(self)
     }
 }
 
@@ -142,6 +152,7 @@ impl Parse for Refused {
     fn chosen(&self) -> Option<&'static str> {
         None
     }
+    fn describe_in_full(&mut self) {}
 }
 
 impl AnyParser {
@@ -157,5 +168,9 @@ impl AnyParser {
     /// The profile of its format's family the parser chose the file to be (`Parser::chosen`).
     pub fn chosen(&self) -> Option<&'static str> {
         self.0.chosen()
+    }
+    /// The caller wants the stored arrays described in full (`Parser::describe_in_full`).
+    pub fn describe_in_full(&mut self) {
+        self.0.describe_in_full()
     }
 }

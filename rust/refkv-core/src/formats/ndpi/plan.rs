@@ -12,7 +12,7 @@
 pub mod grid;
 
 use crate::formats::ndpi::description::{EntryElements, McuStarts, NdpiFile, Stream, TileTables};
-use crate::formats::ndpi::NVals;
+use crate::formats::ndpi::describe::NVals;
 use grid::{piece, Grid, Planned};
 use crate::error::Error;
 use crate::expr::V;
@@ -22,7 +22,144 @@ use crate::formats::tiff::{Got, Stop, Typed, MAX_SAFE};
 use crate::rules::{self, flag, int, num, text};
 use serde::Serialize;
 use serde_json::{json, Value as J};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+// ---- the choice of levels and focal planes (formats/ndpi/spec.md §3
+// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
+
+/// How an image is cut into chunks, but for the chunk height a McuStarts grid chooses: the
+/// planes of one level must be cut alike to be one array.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    /// by restart intervals, of `restart` MCUs of `mw` × `mh` pixels
+    Intervals { restart: u64, mw: u64, mh: u64 },
+    /// into chunks of a fixed height and width: tiles, or the whole image
+    Fixed(u64, u64),
+}
+
+/// What the focal plane rule reads of an image, a main-chain IFD of positive Magnification.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Image {
+    pub magnification: f64,
+    pub width: u64,
+    pub height: u64,
+    pub cut: Cut,
+    /// its strip's frame can be given its size, or it has no frame to give it to
+    pub framed: bool,
+    /// its focal offset, in nanometers: None when absent, unreadable, or not read
+    pub offset: Option<i64>,
+}
+
+/// The levels the images make (formats/ndpi/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Levels {
+    /// each level's planes, indexes into the images, by ascending focal offset
+    pub levels: Vec<Vec<usize>>,
+    /// the focal offsets of every level's planes, when a level had more than one plane
+    pub offsets: Option<Vec<i64>>,
+    /// the images in no level, by index, each with its reason
+    pub left_out: Vec<(usize, &'static str)>,
+}
+
+/// The planes of a Magnification's images `group`: those that can be one array, by ascending
+/// offset. An image that is no plane is added to `left_out`.
+fn planes(images: &[Image], group: &[usize], left_out: &mut Vec<(usize, &'static str)>) -> Vec<usize> {
+    let first = &images[group[0]];
+    let mut cut = None;
+    let mut planes = Vec::with_capacity(group.len());
+    for &i in group {
+        let im = &images[i];
+        let why = if !im.framed {
+            Some("frame")
+        } else if (im.width, im.height) != (first.width, first.height) {
+            Some("size")
+        } else if *cut.get_or_insert(im.cut) != im.cut {
+            Some("chunks")
+        } else {
+            None
+        };
+        match why {
+            Some(why) => left_out.push((i, why)),
+            None => planes.push(i),
+        }
+    }
+    // without any offset there is nothing to order them by: the first is the level
+    let keep = if planes.iter().any(|&i| images[i].offset.is_some()) { None } else { planes.first().copied() };
+    planes.retain(|&i| {
+        let kept = images[i].offset.is_some() || keep == Some(i);
+        if !kept {
+            left_out.push((i, "no_offset"));
+        }
+        kept
+    });
+    planes.sort_by_key(|&i| images[i].offset); // stable: the first in the chain leads its equals
+    let mut seen = None;
+    planes.retain(|&i| {
+        let duplicate = seen == Some(images[i].offset);
+        seen = Some(images[i].offset);
+        if duplicate {
+            left_out.push((i, "duplicate"));
+        }
+        !duplicate
+    });
+    planes
+}
+
+/// The focal plane rule (formats/ndpi/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>): the images of one
+/// Magnification are one level, in order of the Magnification's first image. When a level has
+/// more than one plane, every level must have the same offsets for `z` to be one axis: the
+/// offsets kept are those whose levels hold the most pixels (of equals, the earliest level's),
+/// and the other levels are left out.
+pub fn levels(images: &[Image]) -> Levels {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut of: HashMap<u64, usize> = HashMap::new();
+    for (i, im) in images.iter().enumerate() {
+        let g = *of.entry(im.magnification.to_bits()).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[g].push(i);
+    }
+    let mut left_out = Vec::new();
+    let mut levels: Vec<Vec<usize>> = groups.iter().map(|g| planes(images, g, &mut left_out)).filter(|p| !p.is_empty()).collect();
+    let mut offsets = None;
+    if levels.iter().any(|l| l.len() > 1) {
+        let set = |l: &[usize]| l.iter().map(|&i| images[i].offset).collect::<Vec<_>>();
+        let mut pixels: HashMap<Vec<Option<i64>>, u128> = HashMap::new();
+        for l in &levels {
+            let im = &images[l[0]];
+            *pixels.entry(set(l)).or_default() += im.width as u128 * im.height as u128 * l.len() as u128;
+        }
+        let mut best: Option<(Vec<Option<i64>>, u128)> = None;
+        for l in &levels {
+            let s = set(l);
+            let p = pixels[&s];
+            if best.as_ref().is_none_or(|b| p > b.1) {
+                best = Some((s, p));
+            }
+        }
+        let best = best.map(|b| b.0).unwrap_or_default();
+        levels.retain(|l| {
+            let same = set(l) == best;
+            if !same {
+                left_out.extend(l.iter().map(|&i| (i, "offsets")));
+            }
+            same
+        });
+        let kept: Vec<i64> = best.into_iter().flatten().collect();
+        offsets = (!kept.is_empty()).then_some(kept);
+    }
+    left_out.sort_unstable();
+    Levels { levels, offsets, left_out }
+}
+
+/// The step between `offsets` (at least two, ascending) when they are evenly spaced.
+pub fn even_step(offsets: &[i64]) -> Option<i64> {
+    let step = offsets.get(1)?.checked_sub(*offsets.first()?)?;
+    offsets.windows(2).all(|w| w[1].checked_sub(w[0]) == Some(step)).then_some(step)
+}
 
 /// refkv's plan of an NDPI image (formats/ndpi/spec.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
@@ -325,14 +462,14 @@ impl Planner<'_> {
         // its grid, and what the focal plane rule reads of it
         let mut out: Vec<Option<NdpiPlane>> = Vec::new();
         let mut grids: Vec<Option<Grid>> = Vec::new();
-        let mut images: Vec<crate::formats::ndpi::Image> = Vec::new();
+        let mut images: Vec<Image> = Vec::new();
         // the pixel format of level 0's first JPEG XR stream (formats/ndpi/spec.md §3
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
         let mut format0: Option<[u8; 16]> = None;
         for (li, &(k, mag, w, h, compression, tiled)) in levels.iter().enumerate() {
             let m = vals(k);
             let offset = if repeated { self.ndpi_focal(k) } else { None };
-            let image = |cut: crate::formats::ndpi::Cut, framed: bool| crate::formats::ndpi::Image { magnification: mag, width: w, height: h, cut, framed, offset };
+            let image = |cut: Cut, framed: bool| Image { magnification: mag, width: w, height: h, cut, framed, offset };
             let (s0, n) = (Self::nint(m, 273).unwrap_or(0), Self::nint(m, 279).unwrap_or(0));
             if compression == crate::formats::ndpi::JPEGXR {
                 // a JPEG XR level: its tiles, or its strip, each a chunk
@@ -381,7 +518,7 @@ impl Planner<'_> {
                 let tiles_ifd = tiled.then_some(k);
                 out.push(Some(NdpiPlane::Jpegxr { tw: cw, th: ch, strip: s0, length: n, tiles_ifd, tiles: tiles_ifd.map(|k| self.s.ifds[k].tiles) }));
                 grids.push(None);
-                images.push(image(crate::formats::ndpi::Cut::Fixed(ch, cw), true));
+                images.push(image(Cut::Fixed(ch, cw), true));
                 continue;
             }
             let within = (s0 as u128 + n as u128) <= self.s.size as u128;
@@ -423,7 +560,7 @@ impl Planner<'_> {
                     if !covers {
                         out.push(None);
                         grids.push(None);
-                        images.push(image(crate::formats::ndpi::Cut::Fixed(h, w), false));
+                        images.push(image(Cut::Fixed(h, w), false));
                         continue;
                     }
                     frame = Some(f.at);
@@ -441,7 +578,7 @@ impl Planner<'_> {
                 }
             };
             let high = if added { self.ent_facts(k, 65432) } else { None };
-            let cut = grid.as_ref().map_or(crate::formats::ndpi::Cut::Fixed(h, w), |g| crate::formats::ndpi::Cut::Intervals { restart: g.h.restart, mw: g.h.mw, mh: g.h.mh });
+            let cut = grid.as_ref().map_or(Cut::Fixed(h, w), |g| Cut::Intervals { restart: g.h.restart, mw: g.h.mw, mh: g.h.mh });
             out.push(Some(NdpiPlane::Jpeg { strip: s0, length: n, starts: self.ent_facts(k, 65426), high, grid: None, frame }));
             grids.push(grid);
             images.push(image(cut, true));
@@ -451,7 +588,7 @@ impl Planner<'_> {
         // choose from, the data sources are numbered again by the first use of those kept, and a
         // level's planes get one chunk height (§7
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
-        let chosen = crate::formats::ndpi::levels(&images);
+        let chosen = self::levels(&images);
         if repeated {
             let mut pieces: Vec<Vec<u8>> = Vec::new();
             for level in &chosen.levels {
@@ -474,7 +611,7 @@ impl Planner<'_> {
         let stacked = offsets.len() > 1;
         // `z`'s scale and position, when its planes are evenly spaced (§4
         // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
-        let step = if stacked { crate::formats::ndpi::even_step(offsets) } else { None };
+        let step = if stacked { even_step(offsets) } else { None };
         if step.is_some() {
             units.insert("z".to_string(), "micrometer".to_string());
         }
@@ -486,7 +623,7 @@ impl Planner<'_> {
             let planes: Vec<NdpiPlane> = level
                 .iter()
                 .map(|&i| {
-                    // an image of a level has a plane: `crate::formats::ndpi::levels` leaves out those that have none
+                    // an image of a level has a plane: `levels` leaves out those that have none
                     let mut p = out[i].take().ok_or_else(|| Stop::Reject(Error::internal("an NDPI level's image has no plane")))?;
                     if let (Some(g), NdpiPlane::Jpeg { grid, .. }) = (&grids[i], &mut p) {
                         *grid = Some(g.planned());
@@ -566,4 +703,72 @@ impl Planner<'_> {
         })
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An image of Magnification `m`, `w` × `w`, its chunk the whole image, at focal offset `o`.
+    fn image(m: f64, w: u64, o: Option<i64>) -> Image {
+        Image { magnification: m, width: w, height: w, cut: Cut::Fixed(w, w), framed: true, offset: o }
+    }
+
+    #[test]
+    fn images_make_levels() {
+        let (a, b, big, same) = (image(20.0, 64, Some(0)), image(5.0, 16, Some(0)), image(5.0, 40, None), image(5.0, 64, None));
+        let at = |im: Image, o: i64| Image { offset: Some(o), ..im };
+        // (images, levels, offsets, left out)
+        type Case = (Vec<Image>, Vec<Vec<usize>>, Option<Vec<i64>>, Vec<(usize, &'static str)>);
+        let cases: Vec<Case> = vec![
+            // one image per Magnification: no axis, whatever the offsets, read or not
+            (vec![a, at(b, 700)], vec![vec![0], vec![1]], None, vec![]),
+            (vec![image(20.0, 64, None), image(5.0, 16, None)], vec![vec![0], vec![1]], None, vec![]),
+            // planes in the chain's order, each with all its levels, ordered by offset
+            (vec![at(a, 100), at(b, 100), at(a, -100), at(b, -100), at(a, 0), at(b, 0)],
+             vec![vec![2, 4, 0], vec![3, 5, 1]], Some(vec![-100, 0, 100]), vec![]),
+            // a coarse level with fewer planes is left out
+            (vec![at(a, -1), at(a, 1), at(b, 0)], vec![vec![0, 1]], Some(vec![-1, 1]), vec![(2, "offsets")]),
+            // the offsets with the most pixels win: one plane, so no axis, its levels kept
+            (vec![at(a, 0), at(b, -1), at(b, 0), at(b, 1), image(1.0, 4, Some(0))], vec![vec![0], vec![4]], Some(vec![0]),
+             vec![(1, "offsets"), (2, "offsets"), (3, "offsets")]),
+            // even over the first image's, when a coarser level's planes hold more pixels
+            (vec![at(a, 0), at(big, -1), at(big, 0), at(big, 1)], vec![vec![1, 2, 3]], Some(vec![-1, 0, 1]), vec![(0, "offsets")]),
+            // of equal pixels, the earliest level's offsets
+            (vec![at(a, 0), at(a, 1), at(same, 2), at(same, 3)], vec![vec![0, 1]], Some(vec![0, 1]),
+             vec![(2, "offsets"), (3, "offsets")]),
+            // a plane of another size, or cut otherwise, is left out, and the level is one plane
+            (vec![a, image(20.0, 32, Some(1))], vec![vec![0]], None, vec![(1, "size")]),
+            (vec![a, Image { cut: Cut::Intervals { restart: 4, mw: 16, mh: 16 }, offset: Some(1), ..a }], vec![vec![0]], None,
+             vec![(1, "chunks")]),
+            // a plane whose frame cannot be given its size is left out
+            (vec![a, Image { framed: false, offset: Some(1), ..a }], vec![vec![0]], None, vec![(1, "frame")]),
+            // and it still gives the level its size, so the levels keep decreasing
+            (vec![Image { framed: false, ..a }, image(20.0, 32, Some(1))], vec![], None, vec![(0, "frame"), (1, "size")]),
+            // no offset: the ones with one are the planes; of none, the first is the level
+            (vec![at(a, 1), image(20.0, 64, None), at(a, 2)], vec![vec![0, 2]], Some(vec![1, 2]), vec![(1, "no_offset")]),
+            (vec![image(20.0, 64, None), image(20.0, 64, None)], vec![vec![0]], None, vec![(1, "no_offset")]),
+            // an offset used twice: the first in the chain
+            (vec![at(a, 1), at(a, 2), at(a, 1)], vec![vec![0, 1]], Some(vec![1, 2]), vec![(2, "duplicate")]),
+        ];
+        for (images, want_levels, want_offsets, want_left_out) in cases {
+            let got = levels(&images);
+            assert_eq!(got.levels, want_levels, "{images:?}");
+            assert_eq!(got.offsets, want_offsets, "{images:?}");
+            assert_eq!(got.left_out, want_left_out, "{images:?}");
+        }
+    }
+
+    #[test]
+    fn even_offsets_have_a_step() {
+        for (offsets, want) in [
+            (&[-100i64, 0, 100][..], Some(100)),
+            (&[5, 7][..], Some(2)),
+            (&[-1000, 0, 3000][..], None),
+            (&[0][..], None),
+            (&[i64::MIN, 0, i64::MAX][..], None),
+        ] {
+            assert_eq!(even_step(offsets), want, "{offsets:?}");
+        }
+    }
 }
