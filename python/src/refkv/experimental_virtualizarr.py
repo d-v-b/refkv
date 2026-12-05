@@ -15,10 +15,11 @@ signatures, and the output of its default layout, can change in any release, wit
   `refkv.experimental-virtualizarr` layout. Each is its format's: the class its format's package
   defines in a `virtualizarr_parser` module (`refkv.formats.<m>.virtualizarr_parser`), naming it in
   that module's `__all__`, found by discovery the first time one is asked for. Its docstring says
-  which of VirtualiZarr's options it takes otherwise, or not yet. Discovery fails loudly: a format's
-  module that does not import (its error), one whose `__all__` names a class it does not define, or
-  two that name one class (ImportError) raise at any lookup of a name this module does not have,
-  `getattr(module, name, None)` included.
+  which of VirtualiZarr's options it takes otherwise, or not yet. `dir()` of this module lists them.
+  Discovery fails loudly, at any lookup of a name this module does not have, `getattr(module, name,
+  None)` included: a format's module that does not import raises its own error, and ImportError is
+  raised for an `__all__` that names a class its module does not define, or a name another format's
+  module or this module already has.
 
 A manifest entry is one byte range of one object, so the conversion maps each chunk as follows:
 
@@ -211,17 +212,14 @@ def _present(
             raise Rejected(f"{url}: read as the {parsed.profile} profile, not {profile}")
         store = apply(planned, [parsed], info={"format": parsed.profile, "elements": len(parsed.ir)})
     source = frozenset() if group else frozenset({SOURCE_NODE})
-    try:
-        return _sync.run(_manifest_store(store, registry, group, set(), source, frozenset(drop)))
-    except (GroupNotFoundError, ContainsArrayError):  # zarr's, naming refkv's store: the caller's group
-        raise ValueError(f"{url}: {group!r} is not a group of the input") from None
+    return _sync.run(_manifest_store(store, registry, group, set(), source, frozenset(drop)))
 
 
 @functools.cache
 def _drop_ins() -> Mapping[str, Any]:
     """Each format's drop-in parsers, by name: the classes each format's `virtualizarr_parser`
     module (`refkv._modules.profile_modules`) names in its `__all__`. A name another format's
-    module, or this module, already has is an ImportError."""
+    module, or this module, already has is an ImportError, as is one the module does not define."""
     found: dict[str, Any] = {}
     for module in profile_modules("virtualizarr_parser").values():
         for name in module.__all__:
@@ -278,9 +276,15 @@ async def _manifest_store(
     drop: frozenset[str] = frozenset(),
 ) -> ManifestStore:
     """`manifest_store`, leaving out the groups `skip_groups` of the root, and its arrays and
-    groups `drop`."""
+    groups `drop`. A `group` the store does not have, or an array's path, is a ValueError naming it."""
     urls: dict[int, str | None] = {}
-    root = await _manifest_group(refkv.zarr.store(store), store, registry, group, skip, urls, skip_groups, drop)
+    zarr_store = refkv.zarr.store(store)
+    if group:
+        try:
+            await zarr.api.asynchronous.open_group(store=zarr_store, path=group, mode="r")
+        except (GroupNotFoundError, ContainsArrayError):  # zarr's, which name refkv's store, not the group
+            raise ValueError(f"{group!r} is not a group of the input") from None
+    root = await _manifest_group(zarr_store, store, registry, group, skip, urls, skip_groups, drop)
     return ManifestStore(group=root, registry=registry)
 
 

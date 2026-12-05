@@ -348,13 +348,18 @@ def test_present_rejects_an_input_of_another_format(tmp_path, registry):
 
 
 @pytest.mark.parametrize("group", ["missing", "p"])
-def test_present_raises_for_a_group_the_input_does_not_have(tmp_path, registry, group):
-    """A group the input does not have, or an array's path, raises a ValueError naming the group."""
+@pytest.mark.parametrize("entry", ["_present", "RefkvParser", "manifest_store"])
+def test_a_group_the_input_does_not_have_raises(tmp_path, registry, group, entry):
+    """A group the input does not have, or an array's path, raises a ValueError naming the group,
+    from each way in: zarr's own error names refkv's internal store."""
     path = tmp_path / "a.h5"
     with h5py.File(path, "w") as f:
         f.create_dataset("p", data=np.arange(4.0))
+    calls = {"_present": lambda: _present(path.as_uri(), registry, "hdf5", group=group),
+             "RefkvParser": lambda: RefkvParser(group=group)(path.as_uri(), registry),
+             "manifest_store": lambda: manifest_store(zarrify(str(path)), registry, group=group)}
     with pytest.raises(ValueError, match=f"'{group}' is not a group of the input"):
-        _present(path.as_uri(), registry, "hdf5", group=group)
+        calls[entry]()
 
 
 def test_present_rejects_a_store_of_dicom_files(registry):
