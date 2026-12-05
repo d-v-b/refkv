@@ -254,11 +254,11 @@ def _ref(value: object, path: str) -> object:
 
 def _external(base: str, filename: str) -> str:
     """Where an external link's file is, as `HDFParser` resolves it against the URL it is given
-    (`_resolve_external`): an absolute name, normalized and percent-encoded, as a `file:` URL; else
-    a name with `://` as it is; else the name, percent-encoded, beside the input at `base`
-    (`Hdf5Hierarchy.url`: a URL, or a local file's path percent-encoded, relative to the working
-    directory or not), resolved as RFC 3986 resolves a reference (`refkv.uri.resolve`), its dot
-    segments removed."""
+    (`_resolve_external`): an absolute name, normalized and percent-encoded, as a `file:` URL (even
+    one that holds `://`, which `HDFParser` keeps as it is); else a name with `://` as it is; else
+    the name, percent-encoded, beside the input at `base` (`Hdf5Hierarchy.url`: a URL, or a local
+    file's path percent-encoded, relative to the working directory or not), resolved as RFC 3986
+    resolves a reference (`refkv.uri.resolve`), its dot segments removed."""
     if filename.startswith("/"):  # an absolute path, `//` and all, as POSIX reads it: no host
         return resolve_uri("file:///", quote(posixpath.normpath("/" + filename.lstrip("/")), safe="/"))
     if "://" in filename:
