@@ -1,0 +1,102 @@
+"""A format's budget that an input passes is an error naming the limit, `BudgetExceeded`, which the
+caller handles by raising that limit (spec/zarrify.md §1.10
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): a limit a valid input can
+pass has a name, `<profile>.<name>`, beside the IR's own (`records`, `elements`, `descriptions`,
+`rows`). A limit the format's own specification sets (FITS's 999 axes, NDPI's 65535-pixel sides)
+is no budget: an input past it is invalid, a plain rejection.
+
+The rejection tables (formats/<dir>/conformance/rejects.json) say which inputs pass a budget: a
+message starting `budget: ` names its limit, and each input that passes a resource limit is one."""
+
+import json
+
+import paths
+import pytest
+from outputs import zarrified
+
+from refkv import _core
+from refkv.errors import BudgetExceeded
+
+# the IR's own limits, which python/tests/ir/test_budget_errors.py covers
+IR = {"records", "elements", "descriptions", "rows"}
+
+TABLES = paths.each("rejects")
+REJECTS = {case["test"]: (paths.of(d).fixtures, case) for d, t in TABLES.items()
+           for case in json.loads(t.read_text())["cases"]}
+
+# rejected inputs that pass a limit a valid input can pass too (a resource's, not the format's):
+# each is a budget's refusal, naming its limit
+RESOURCE = [
+    "hdf5_reject_too_deep",
+    "edge_reject_lif_xlef_depth",
+    "nd2_reject_inflate_limit",
+    "nd2_reject_profile_records",
+    "nd2_reject_too_many_components",
+    "nd2_reject_position_channels",
+    "reject_container_count",
+    "reject_container_depth",
+    "reject_ifd_count",
+    "reject_channels",
+    "safe_reject_zip_deflated_too_large",
+    "safe_reject_zip_inflated_total",
+    "tiff_edge_reject_plane_limit",
+    "edge_reject_lif_planes",
+    "n5_reject_json_too_deep",
+    "safe_reject_xml_too_deep",
+    "dicom_reject_depth",
+]
+
+# each format's budget: an input of the format (a fixture key, `paths.fixture`) and a value of the
+# limit it passes
+CASES: dict[str, tuple[str, int]] = {}
+
+
+def named(message: str) -> str | None:
+    """The limit a budget's message names (`budget: <what> (limit "<name>")`), if it names one."""
+    _, sep, tail = message.rpartition('(limit "')
+    return tail.removesuffix('")') if sep and tail.endswith('")') else None
+
+
+def output(path, **options) -> tuple[dict, dict]:
+    _, out = zarrified(str(path), **options)
+    return out.bytes_entries, out.refs
+
+
+def test_each_resource_rejection_is_a_budget_naming_its_limit():
+    """The table's message of each input past a resource's limit is a budget's, naming a limit
+    refkv has."""
+    wrong = {t: REJECTS[t][1]["message"] for t in RESOURCE
+             if not REJECTS[t][1]["message"].startswith("budget: ")
+             or named(REJECTS[t][1]["message"]) not in _core.LIMITS}
+    assert wrong == {}
+
+
+@pytest.mark.parametrize("test", sorted(t for t, (_, c) in REJECTS.items() if c["message"].startswith("budget: ")))
+def test_a_budget_rejection_names_the_limit_the_caller_raises(test):
+    """Each table's budget message names a limit refkv has, and reading the input refuses it as
+    `BudgetExceeded` with that limit (the inputs are not read with it raised: they are made to pass
+    it by far)."""
+    directory, case = REJECTS[test]
+    limit = named(case["message"])
+    assert limit in _core.LIMITS, case["message"]
+    with pytest.raises(BudgetExceeded) as e:
+        output(directory / case["input"])
+    assert e.value.limit == limit
+
+
+def test_every_format_limit_has_a_case():
+    """Each budget of a format has an input below that passes it at a value of the limit."""
+    assert set(CASES) == set(_core.LIMITS) - IR
+    assert set(_core.LIMITS) - IR, "no format names a budget"
+
+
+@pytest.mark.parametrize("limit", sorted(CASES))
+def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(limit):
+    """At the case's value the input passes the limit, `BudgetExceeded` naming it; raised, the input's
+    output is the one it has at the defaults."""
+    key, low = CASES[limit]
+    path = paths.fixture(key)
+    with pytest.raises(BudgetExceeded) as e:
+        output(path, limits={limit: low})
+    assert e.value.limit == limit
+    assert output(path, limits={limit: 2**62}) == output(path)
