@@ -29,7 +29,7 @@ use crate::infra::gz::inflate_prefix;
 use crate::ir::transform::Transform;
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, int, num, text};
+use crate::rules::{self, Bound, flag, int, num, text};
 use crate::parse::sans::{self, Asked};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use description::{Description, Own, PresentedArray};
@@ -95,7 +95,7 @@ enum Read {
 /// its offsets those of the inflated stream, whose data must end it; or the compressed bytes it
 /// needs next. A stream that ends or breaks before its header does, or whose header ends past
 /// `max_inflated_header`, is the reason `header`.
-fn read_deflated(rules: &Rules, fed: &Fed, e: &zip::Entry) -> crate::error::Res<Read> {
+fn read_deflated(rules: &Bound, fed: &Fed, e: &zip::Entry) -> crate::error::Res<Read> {
     let have = fed.reach(e.ds).min(e.ds + e.cs) - e.ds;
     let compressed = fed.get(e.ds, have).unwrap_or(&[]);
     let mut want = 12;
@@ -127,7 +127,7 @@ fn read_deflated(rules: &Rules, fed: &Fed, e: &zip::Entry) -> crate::error::Res<
 
 /// Reads the NPY array at `base` of a file or member ending at `limit` from `fed`, checking
 /// each role: a failed check is the array's reason (`strict`: the input's rejection).
-fn read(rules: &Rules, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate::error::Res<Read> {
+fn read(rules: &Bound, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate::error::Res<Read> {
     let mut a = Array { base, ..Array::default() };
     let size = limit - base;
     let first = size.min(12);
@@ -172,7 +172,7 @@ fn read(rules: &Rules, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate:
         return Ok(Read::Done(a));
     }
     let h = parsed.unwrap();
-    let t = header::dtype(rules, &h.descr);
+    let t = header::dtype(rules::of("npy"), &h.descr);
     a.header = Some(h.clone());
     let problem = t.as_ref().err().map_or(V::Absent, |e| text(&e.to_string()));
     let r = rules.check("data_type", rules::env([("shown", text(&h.descr.repr())), ("problem", problem)]));
@@ -358,14 +358,15 @@ fn member_path(name: &str) -> Result<String, &'static str> {
 /// The check that a `.npz` archive has a presented member, one with a path, which names each
 /// other's reason (formats/npy/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the parser's, of
-/// the members as the source has them, and refkv's plan's, of those it presents.
-pub(crate) fn check_presented(members: &[description::Member]) -> crate::error::Res<()> {
+/// the members as the source has them, and refkv's plan's, of those it presents, against the `rules`
+/// bound to the caller's limits.
+pub(crate) fn check_presented(rules: &Bound, members: &[description::Member]) -> crate::error::Res<()> {
     let count = members.iter().filter(|m| m.path.is_some()).count();
     let reasons: Vec<String> = members.iter().filter_map(|m| {
         let short: String = m.name.chars().take(200).collect();
         m.reason.map(|r| format!("{short} ({r})"))
     }).collect();
-    rules::of("npy").check("arrays", rules::env([("count", num(count as f64)), ("reasons", text(&reasons.join(", ")))]))
+    rules.check("arrays", rules::env([("count", num(count as f64)), ("reasons", text(&reasons.join(", ")))]))
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -387,7 +388,7 @@ pub struct Npy {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     asked: Asked,
     facts: Option<Description>,
     array: Option<Array>,
@@ -405,7 +406,7 @@ pub struct Npy {
 impl Npy {
     pub fn new(size: u64) -> Self {
         Npy {
-            size, phase: Phase::Start, fed: Fed::new(Overlap::MergeKeep), ir: Ir::new(size), rules: rules::of("npy"),
+            size, phase: Phase::Start, fed: Fed::new(Overlap::MergeKeep), ir: Ir::new(size), rules: rules::defaults("npy"),
             asked: Asked::default(), facts: None, array: None, end: zip::End::default(), entries: Vec::new(),
             members: Vec::new(), tail: Vec::new(), cd: Vec::new(), record: None, locator: None, reached: Vec::new(),
         }
@@ -442,7 +443,7 @@ impl Npy {
                 let t = n.min(zip::MAX_TAIL);
                 vec![(n - t, t)]
             }
-            Phase::NpyRest => match read(self.rules, &self.fed, 0, n, true)? {
+            Phase::NpyRest => match read(&self.rules, &self.fed, 0, n, true)? {
                 Read::Need(o, len) => vec![(o, len)],
                 Read::Done(a) => {
                     self.array = Some(a);
@@ -452,7 +453,7 @@ impl Npy {
             Phase::ZipTail => {
                 let t = n.min(zip::MAX_TAIL);
                 self.tail = self.got(n - t, t)?;
-                self.end = zip::eocd(self.rules, &self.tail, n)?;
+                self.end = zip::eocd(rules::of("npy"), &self.tail, n)?;
                 match self.end.zip64 {
                     Some((loc, _)) => {
                         self.phase = Phase::ZipLocator;
@@ -473,14 +474,14 @@ impl Npy {
             Phase::ZipRecord => {
                 let rec = self.end.zip64.map_or(0, |z| z.1);
                 let b = self.got(rec, 56)?;
-                zip::zip64_record(self.rules, &b, &mut self.end, rec)?;
+                zip::zip64_record(rules::of("npy"), &b, &mut self.end, rec)?;
                 self.record = Some(b);
                 self.ask_cd()?
             }
             Phase::ZipCd => {
                 let (o, len) = (self.end.cd_offset, self.end.cd_size);
                 self.cd = if len == 0 { Vec::new() } else { self.got(o, len)? };
-                self.entries = zip::central_directory(self.rules, &self.cd, &self.end)?;
+                self.entries = zip::central_directory(rules::of("npy"), &self.cd, &self.end)?;
                 self.members()?
             }
             Phase::ZipLocal => {
@@ -502,7 +503,7 @@ impl Npy {
                     if !m.pending {
                         continue;
                     }
-                    let r = if e.method == 8 { read_deflated(self.rules, &self.fed, e)? } else { read(self.rules, &self.fed, e.ds, e.ds + e.cs, false)? };
+                    let r = if e.method == 8 { read_deflated(&self.rules, &self.fed, e)? } else { read(&self.rules, &self.fed, e.ds, e.ds + e.cs, false)? };
                     match r {
                         Read::Need(o, len) => need.push((o, len)),
                         Read::Done(a) => {
@@ -625,7 +626,7 @@ impl Npy {
                 j.header = m.array.as_ref().and_then(Array::header_json);
                 members.push(j);
             }
-            check_presented(&members)?;
+            check_presented(&self.rules, &members)?;
             Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
@@ -649,6 +650,7 @@ impl Npy {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("npy", limits);
         Ok(())
     }
 }

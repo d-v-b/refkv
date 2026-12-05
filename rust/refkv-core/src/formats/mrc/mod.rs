@@ -27,7 +27,7 @@ use crate::infra::gz;
 use crate::ir::*;
 use crate::parse::step::Step;
 use crate::infra::record::{Field, Header};
-use crate::rules::{self, Rules, num, text};
+use crate::rules::{self, Bound, num, text};
 use crate::parse::sans;
 use serde_json::json;
 
@@ -119,7 +119,7 @@ pub struct Mrc {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     /// a gzipped file's reads
     gzip: Option<gz::Reader>,
     facts: Option<Description>,
@@ -129,7 +129,7 @@ pub struct Mrc {
 
 impl Mrc {
     pub fn new(size: u64) -> Self {
-        Mrc { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mrc"), gzip: None, facts: None, reached: None }
+        Mrc { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::defaults("mrc"), gzip: None, facts: None, reached: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -286,6 +286,7 @@ impl Mrc {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("mrc", limits);
         Ok(())
     }
 }

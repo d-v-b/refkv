@@ -89,11 +89,11 @@ impl Described {
 /// is the `data` element beside the header, or, for an array of no elements, nothing at the
 /// header's end.
 fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error::Res<Presented> {
-    let rules = rules::of("npy");
+    let rules = rules::bound("npy", ir.limits());
     let path = a.path.as_str();
     let text = a.header.as_deref().ok_or_else(|| Error::internal("a presented array without its header's text"))?;
     let header = header::parse(text, rules.limit("max_rank") as usize)?;
-    let dtype = data_type::of(&header::dtype(rules, &header.descr)?)?;
+    let dtype = data_type::of(&header::dtype(rules::of("npy"), &header.descr)?)?;
     let key = a.stored.ok_or_else(|| Error::internal("a presented array without its description's key"))?;
     let &k = described.position.get(&key).ok_or_else(|| Error::internal("a presented array without a description"))?;
     let array = &ir.stored.arrays[k];
@@ -208,7 +208,7 @@ fn own(description: &Description) -> Cow<'_, Own> {
 /// array but one at `refkv_source` (`own`). An archive of no other is rejected.
 pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     if let Own::Npz { members } = own(description).as_ref() {
-        check_presented(members)?;
+        check_presented(&rules::bound("npy", ir.limits()), members)?;
     }
     let described = Described::of(ir);
     let arrays = description.arrays.iter().filter(|a| a.path != SOURCE_NODE).map(|a| {
