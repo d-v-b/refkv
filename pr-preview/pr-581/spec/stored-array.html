@@ -524,29 +524,9 @@ declares what its elements are and, in the IR’s own types, what they are, and 
 with the source’s own declarations, and decide everything about the output, starting with its data
 type. This document is not a convention: nothing it specifies is written in an output.</p>
 <p>Version: 0 (draft) · Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/stored-array.json">stored-array.json</a></p>
+<p>Changes: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/changes/stored-array">changes/stored-array/</a>, one file per change.</p>
 <p>Added 2026-11-08. The design is design/proposals/ir-array-model.md (d-v-b/refkv#289); where the
-two differ, this document governs.
-Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).
-Changed 2026-12-03: a description gives what its elements are, in the IR’s own types
-(<a class="reference internal" href="#the-stored-type">§2.6</a>); an output’s data types stay its projection’s.
-Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
-zero or by spaces, and booleans over a signed byte (<a class="reference internal" href="#the-stored-type">§2.6</a>).
-Changed 2026-12-04: whether the integers a codec makes are signed is the source’s declaration,
-unless the codec’s entry gives their type; <code class="docutils literal notranslate"><span class="pre">jpeg</span></code>’s and <code class="docutils literal notranslate"><span class="pre">jpegls</span></code>’ entries no longer call their
-samples unsigned (<a class="reference internal" href="#the-stored-type">§2.6</a>, <a class="reference internal" href="#the-list">§3.2</a>).
-Changed 2026-12-04: the manifest resolves the chunk map into the sources’ terms
-(<a class="reference internal" href="#the-manifest">§4.3</a>), and the arrays table gives each array’s own facts beside it
-(<a class="reference internal" href="#the-arrays-table">§4.4</a>).
-Changed 2026-12-04: a chain may begin with a value codec, <code class="docutils literal notranslate"><span class="pre">scale_offset</span></code>, which maps each element
-to the value the source declares; the stored type stays that of the elements before it
-(<a class="reference internal" href="#the-description">§2</a>, <a class="reference internal" href="#the-stored-type">§2.6</a>, <a class="reference internal" href="#chains">§3.1</a>, <a class="reference internal" href="#the-list">§3.2</a>,
-<a class="reference internal" href="#each-description">§5.1</a>, <a class="reference internal" href="#id1">§5.2</a>).
-Changed 2026-12-04: a run may be asked for its stored arrays in full, and a parser may then read
-what only its descriptions need (<a class="reference internal" href="#in-the-ir">§6</a>, <strong>In full</strong>).
-Changed 2026-12-04: <a class="reference internal" href="#in-the-ir">§6</a> gives what a file grafted into a file (an H5J channel’s
-MP4 file) does to its ids, descriptions and rows; its chains are found in the table by value.
-Before, they were appended, so that two equal ones failed the parse unless a fallback dropped
-one.</p>
+two differ, this document governs.</p>
 <p>The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.</p>
 <section id="stored-arrays">

@@ -12,29 +12,10 @@ type. This document is not a convention: nothing it specifies is written in an o
 
 Version: 0 (draft) · Schema: [stored-array.json](stored-array.json)
 
+Changes: [changes/stored-array/](changes/stored-array/), one file per change.
+
 Added 2026-11-08. The design is design/proposals/ir-array-model.md (d-v-b/refkv#289); where the
 two differ, this document governs.
-Changed 2026-11-22: every projection reads the descriptions (d-v-b/refkv#378).
-Changed 2026-12-03: a description gives what its elements are, in the IR's own types
-([§2.6](#26-the-stored-type)); an output's data types stay its projection's.
-Changed 2026-12-03: the stored type has enumerations, ASCII and UTF-8 strings, strings ended by a
-zero or by spaces, and booleans over a signed byte ([§2.6](#26-the-stored-type)).
-Changed 2026-12-04: whether the integers a codec makes are signed is the source's declaration,
-unless the codec's entry gives their type; `jpeg`'s and `jpegls`' entries no longer call their
-samples unsigned ([§2.6](#26-the-stored-type), [§3.2](#32-the-list)).
-Changed 2026-12-04: the manifest resolves the chunk map into the sources' terms
-([§4.3](#43-the-manifest)), and the arrays table gives each array's own facts beside it
-([§4.4](#44-the-arrays-table)).
-Changed 2026-12-04: a chain may begin with a value codec, `scale_offset`, which maps each element
-to the value the source declares; the stored type stays that of the elements before it
-([§2](#2-the-description), [§2.6](#26-the-stored-type), [§3.1](#31-chains), [§3.2](#32-the-list),
-[§5.1](#51-each-description), [§5.2](#52-the-chunk-map)).
-Changed 2026-12-04: a run may be asked for its stored arrays in full, and a parser may then read
-what only its descriptions need ([§6](#6-in-the-ir), **In full**).
-Changed 2026-12-04: [§6](#6-in-the-ir) gives what a file grafted into a file (an H5J channel's
-MP4 file) does to its ids, descriptions and rows; its chains are found in the table by value.
-Before, they were appended, so that two equal ones failed the parse unless a fallback dropped
-one.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
 RFC 2119.
