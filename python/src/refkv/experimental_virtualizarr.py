@@ -15,7 +15,8 @@ signatures, and the output of its default layout, can change in any release, wit
   `refkv.experimental-virtualizarr` layout. Each is its format's: the class its format's package
   defines in a `virtualizarr_parser` module (`refkv.formats.<m>.virtualizarr_parser`), naming it in
   that module's `__all__`, found by discovery the first time one is asked for. Its docstring says
-  which of VirtualiZarr's options it takes otherwise, or not yet. `dir()` of this module lists them.
+  which of VirtualiZarr's options it takes otherwise, or not yet. This module's `__all__` and
+  `dir()` list them.
   Discovery fails loudly, at any lookup of a name this module does not have, `getattr(module, name,
   None)` included: a format's module that does not import raises its own error, and ImportError is
   raised for an `__all__` that names a class its module does not define, or a name another format's
@@ -78,7 +79,8 @@ if TYPE_CHECKING:
     from refkv.policy import Policy
     from refkv.reader import ReferenceReader
 
-__all__ = ["DEFAULT_LAYOUT", "RefkvParser", "manifest_store"]
+_OWN = ("DEFAULT_LAYOUT", "RefkvParser", "manifest_store")
+"""This module's own public names; its `__all__` (`__getattr__`) adds the drop-in parsers."""
 
 _LAYOUT = "refkv.experimental-virtualizarr"
 """The layout that presents a file as VirtualiZarr's own parsers present it."""
@@ -234,7 +236,10 @@ def _drop_ins() -> Mapping[str, Any]:
 
 
 def __getattr__(name: str) -> Any:  # noqa: ANN401 (a format's class, which only discovery knows)
-    """A format's drop-in parser (`_drop_ins`), by VirtualiZarr's name for its parser."""
+    """A format's drop-in parser (`_drop_ins`), by VirtualiZarr's name for its parser; and
+    `__all__`, this module's own names and the drop-ins', which only discovery knows."""
+    if name == "__all__":
+        return [*_OWN, *_drop_ins()]
     parser = None if name.startswith("__") else _drop_ins().get(name)
     if parser is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
