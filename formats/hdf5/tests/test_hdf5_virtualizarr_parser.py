@@ -124,5 +124,6 @@ def test_external_link_file():
                             ("s3://bkt/d/a.h5", "/x/../y z.h5", "file:///y%20z.h5"),
                             ("/data/my%20dir/a.h5", "a:é%.h5", "file:///data/my%20dir/a%3A%C3%A9%25.h5"),
                             ("/data/a.h5", "../../o.h5", "file:///o.h5"),
+                            ("/data/a.h5", "//srv/o.h5", "file:///srv/o.h5"),
                             ("/data/a.h5", "s3://b/k.h5", "s3://b/k.h5")]:
         assert _external(base, name) == uri, (base, name)

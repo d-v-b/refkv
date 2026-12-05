@@ -261,7 +261,9 @@ def _external(base: str, filename: str) -> str:
         return filename
     if not is_url(base):
         base = resolve_uri(file_uri(Path.cwd()).rstrip("/") + "/", base)
-    return resolve_uri("file:///" if filename.startswith("/") else base, quote(filename, safe="/"))
+    if filename.startswith("/"):  # an absolute path, `//` and all, as POSIX reads it: no host
+        return resolve_uri("file:///", quote("/" + filename.lstrip("/"), safe="/"))
+    return resolve_uri(base, quote(filename, safe="/"))
 
 
 def _group_links(pr: Hdf5Hierarchy, path: str, links: Mapping[str, str]) -> dict[str, Any]:
