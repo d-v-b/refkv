@@ -18,8 +18,8 @@ A chunk is a tile as it is only where TIFF can hold its bytes: an array of two a
 whose first is cut into chunks of one, each plane a page; chunks uncompressed, or compressed with
 zlib or Zstandard alone (TIFF's compressions 8 and 50000); chunk sides that are multiples of 16; and
 elements that are integers or floats, in the byte order the store holds them in. A sharded Zarr v3
-array's inner chunks are tiles, where refkv describes them, which it does where every shard's index
-reads. Anything else is refused with a ValueError.
+array's inner chunks are tiles, where refkv describes them, as formats/zarr3/stored-arrays.md says it
+does. Anything else is refused with a ValueError.
 
 Run with `uv run docs/examples/zarr_to_tiff.py [STORE [ARRAY]]`, ARRAY the array's path in the store
 where it holds several. Without STORE, it first writes three stores to ./zarr_to_tiff/: a Zarr v2

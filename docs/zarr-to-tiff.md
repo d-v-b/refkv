@@ -35,10 +35,10 @@ TIFF files, see [tiff-stack.md](tiff-stack.md).
   index, and a sharded Zarr v3 array's units, in the description and the
   manifest, are its inner chunks: each a row, a range of its shard's object,
   and a tile. The example knows nothing of Zarr's sharding codec. Where refkv
-  keeps the units whole shards instead (where a shard's index does not read,
-  as [the Zarr v3 stored arrays](../formats/zarr3/stored-arrays.md) say), their
-  chain is the `sharding_indexed` codec, which the example refuses as it
-  refuses any codec TIFF has no compression for.
+  keeps the units whole shards instead ([the Zarr v3 stored
+  arrays](../formats/zarr3/stored-arrays.md) say when: a shard whose index
+  does not read, for one), their chain is the `sharding_indexed` codec, which
+  the example refuses as it refuses any codec TIFF has no compression for.
 - **Chunks the store leaves out.** A Zarr store need not write a chunk that is
   all fill value. The example writes one tile of the fill value, encoded as
   the other tiles are, into the literal bytes, and points every missing
@@ -130,8 +130,8 @@ A chunk is a tile as it is only where TIFF can hold its bytes: an array of two a
 whose first is cut into chunks of one, each plane a page; chunks uncompressed, or compressed with
 zlib or Zstandard alone (TIFF's compressions 8 and 50000); chunk sides that are multiples of 16; and
 elements that are integers or floats, in the byte order the store holds them in. A sharded Zarr v3
-array's inner chunks are tiles, where refkv describes them, which it does where every shard's index
-reads. Anything else is refused with a ValueError.
+array's inner chunks are tiles, where refkv describes them, as formats/zarr3/stored-arrays.md says it
+does. Anything else is refused with a ValueError.
 
 Run with `uv run docs/examples/zarr_to_tiff.py [STORE [ARRAY]]`, ARRAY the array's path in the store
 where it holds several. Without STORE, it first writes three stores to ./zarr_to_tiff/: a Zarr v2

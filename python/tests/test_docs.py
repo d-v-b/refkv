@@ -335,7 +335,7 @@ def _zarr_tiff(path, array, **options):
     with read(str(path)) as parsed:
         (a,) = parsed.ir.stored_arrays().arrays
         held = example["chunks_of"](parsed, a)
-    grid = [-(-n // c) for n, c in zip(array.shape, options["chunks"], strict=True)]
+    grid = [-(-n // c) for n, c in zip(array.shape, example["unit_shape"](a), strict=True)]  # tiles, not shards
     left_out = math.prod(grid) - len(held)
     policy = refkv.Policy(prefixes=(path.parent.as_uri() + "/",))
     data = refkv.open(str(path.with_suffix(".vzip")), policy=policy).get("a.tif")
@@ -444,7 +444,9 @@ def test_zarr_to_tiff_reads_a_shard_index_of_big_endian_offsets(tmp_path):
     path = tmp_path / "a.zarr"
     sharding = ShardingCodec(chunk_shape=(16, 16), index_codecs=[BytesCodec(endian="big"), Crc32cCodec()])
     array = np.arange(32 * 32, dtype="u1").reshape(32, 32)
-    got, _, _ = _zarr_tiff(path, array, chunks=(32, 32), zarr_format=3, serializer=sharding, compressors=None)
+    array[:16, :16] = 0  # all fill: the shard leaves the inner chunk out
+    got, _, left_out = _zarr_tiff(path, array, chunks=(32, 32), zarr_format=3, serializer=sharding, compressors=None)
+    assert left_out == 1
     assert got.tobytes() == array.tobytes()
 
 
