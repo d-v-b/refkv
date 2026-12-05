@@ -98,7 +98,7 @@ fn the_chooser_reads_the_first_bytes_it_needs_past_those_held() {
         let (reads, got) = driven(data, held);
         assert_eq!(got, want, "held {held}");
         assert_eq!(reads.first().copied(), first, "held {held}");
-        assert!(reads.iter().all(|&(o, n)| o + n > held as u64), "held {held}: {reads:?} reads held bytes");
+        assert!(reads.iter().all(|&(o, _)| o >= held as u64), "held {held}: {reads:?} reads held bytes");
         if data.len() == none.len() && held < 552 {
             assert_eq!(reads.len(), 2, "held {held}: {reads:?}");
         }

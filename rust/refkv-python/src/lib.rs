@@ -1034,8 +1034,9 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
 
 /// The choice of a file's profile, apart from parsing it (`refkv_core::run::choose::Chooser`;
 /// spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>):
-/// from its first bytes (`head`: 552 of them, or 65,600 when those give no signature, or all the
-/// host holds when more) and what the profiles' detectors read past them. The host loops `step()`, (ranges, None) the
+/// from the file's first bytes the host holds already (`held`, maybe none) and what the chooser
+/// asks for: the rest of its first 552 bytes, of its first 65,600 when no detector claims the
+/// file, and what the profiles' detectors read. The host loops `step()`, (ranges, None) the
 /// (offset, length) ranges to read and `feed`, (None, name) the chosen profile, and (None, None)
 /// when no profile's detector claims the file.
 #[pyclass(name = "Chooser", module = "refkv._core")]
