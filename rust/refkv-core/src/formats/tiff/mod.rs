@@ -17,9 +17,10 @@
 //!
 //! **Refinements** (`refine.rs`): the profiles whose registry `chosen_by` is `tiff`, such as
 //! QPTIFF (formats/qptiff/spec.md) and NDPI (formats/ndpi/spec.md), each its module's
-//! `Refinement`, which the parser asks at the header and at the first IFD whether the file is
-//! theirs (the table `crate::formats::refinements::TIFF`). A file one claims is read by the same
-//! rounds, with the refinement's tables and source model, in the IFD layout it names: TIFF's, or
+//! `Refinement` (the table `crate::formats::refinements::TIFF`). The parser of a run that names
+//! one ([`refine::Named`]) asks it at the header and at the first IFD whether the file is its own,
+//! and rejects a file it does not claim; the parser of a TIFF run asks none. A refined file is read
+//! by the same rounds, with the refinement's tables and source model, in the IFD layout it names: TIFF's, or
 //! the layout with high words NDPI writes (`refine::Ifds::HighWords`), whose extension points are
 //! the IFD layout (`ifd_len`, `next_of`, `ifd`: a u64 next-IFD offset, then a u32 high word per
 //! entry, which extends the entry's value field, `Ent::high`), the checks of the chain
@@ -179,9 +180,9 @@ impl Ifd {
 enum Phase {
     Start,
     Header,
-    /// the refinements' tests at the header, from the one of this index on
+    /// the named refinement's test at the header (its index in `REFINEMENTS`)
     ClaimHeader(usize),
-    /// their tests at the first IFD, from the one of this index on
+    /// its test at the first IFD, once its test at the header did not claim the file
     ClaimFirstIfd(usize),
     Chain,
     ChainValues,
@@ -390,7 +391,10 @@ pub struct Tiff {
     data_keys: HashMap<String, u32>,
     /// what the parse asked for
     pub asked: sans::Asked,
-    /// the refinement that claimed the file (its index in `REFINEMENTS`), if one did
+    /// the refinement whose run this is (its index in `REFINEMENTS`), which tests the file at
+    /// the header and the first IFD, if the run names one
+    named: Option<usize>,
+    /// the refinement that claimed the file (its index in `REFINEMENTS`), once it has
     refined: Option<usize>,
     /// the file's IFDs are in the layout with high words its refinement names
     /// (`refine::Ifds::HighWords`)
@@ -489,6 +493,7 @@ impl Tiff {
             made: Vec::new(),
             data_keys: HashMap::new(),
             asked: sans::Asked::default(),
+            named: None,
             refined: None,
             high: None,
             head: Vec::new(),
@@ -592,19 +597,25 @@ impl Tiff {
                     let n = 16.min(self.size);
                     self.head = self.fed.get(0, n).ok_or_else(|| Error::internal("no header"))?.to_vec();
                     self.fed.clear();
-                    self.phase = Phase::ClaimHeader(0);
+                    match self.named {
+                        Some(i) => self.phase = Phase::ClaimHeader(i),
+                        None => {
+                            let h = std::mem::take(&mut self.head);
+                            self.header(&h)?;
+                            self.phase = Phase::Chain;
+                        }
+                    }
                 }
                 Phase::ClaimHeader(i) => {
-                    // each refinement's test at the header, before it is read as TIFF's
-                    let Some(&(name, r)) = REFINEMENTS.get(i) else {
-                        let h = std::mem::take(&mut self.head);
-                        self.header(&h)?;
-                        self.phase = Phase::ClaimFirstIfd(0);
-                        continue;
-                    };
+                    // the named refinement's test at the header, before it is read as TIFF's
+                    let (name, r) = REFINEMENTS[i];
                     let probe = refine::Header { head: &self.head, size: self.size, fed: &self.fed };
                     match r.claims_header(&probe) {
-                        refine::Claim::No => self.phase = Phase::ClaimHeader(i + 1),
+                        refine::Claim::No => {
+                            let h = std::mem::take(&mut self.head);
+                            self.header(&h)?;
+                            self.phase = Phase::ClaimFirstIfd(i);
+                        }
                         refine::Claim::Need(want) => return Ok(self.ask(want)),
                         refine::Claim::Yes => {
                             let h = std::mem::take(&mut self.head);
@@ -618,14 +629,15 @@ impl Tiff {
                     }
                 }
                 Phase::ClaimFirstIfd(i) => {
-                    // then each one's test at the first IFD of the header as TIFF's
-                    let Some(&(name, r)) = REFINEMENTS.get(i) else {
-                        self.phase = Phase::Chain;
-                        continue;
-                    };
+                    // then its test at the first IFD of the header as TIFF's; a file it does not
+                    // claim is not its profile's (its source model's `claimed`)
+                    let (name, r) = REFINEMENTS[i];
                     let probe = refine::FirstIfd { offset: self.next, le: self.le, big: self.big, size: self.size, fed: &self.fed };
                     match r.claims_first_ifd(&probe) {
-                        refine::Claim::No => self.phase = Phase::ClaimFirstIfd(i + 1),
+                        refine::Claim::No => {
+                            rules::of(name).check("claimed", rules::env([("claimed", flag(false))]))?;
+                            return Err(Error::internal(format!("{name}'s source model has no `claimed` rejection")));
+                        }
                         refine::Claim::Need(want) => return Ok(self.ask(want)),
                         refine::Claim::Yes => {
                             self.refine(i, name)?;
@@ -1507,6 +1519,16 @@ pub(crate) fn first_int(m: &Vals, tag: u16) -> Option<u64> {
 // ---- an image across files (formats/tiff/spec.md §7.4
 // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>)
 impl Tiff {
+    /// The parser of a run of the refinement `name` (one of `REFINEMENTS`), which rejects a file
+    /// the refinement does not claim.
+    pub fn refinement_run(size: u64, name: &str) -> Res<Tiff> {
+        let mut t = Tiff::new(size);
+        t.named = Some(
+            REFINEMENTS.iter().position(|r| r.0 == name).ok_or_else(|| Error::internal(format!("{name} is no refinement of TIFF")))?,
+        );
+        Ok(t)
+    }
+
     /// The parser of the named file of a store run, at `key`.
     pub fn named(size: u64, key: &str) -> Tiff {
         let mut t = Tiff::new(size);
@@ -2405,13 +2427,11 @@ impl crate::Parser for Tiff {
     fn limits(&mut self, limits: &crate::limits::Limits) {
         self.ir.limit(limits);
     }
-    fn chosen(&self) -> Option<&'static str> {
-        Some(self.refined.map_or("tiff", |i| REFINEMENTS[i].0))
-    }
 }
 
-/// The TIFF profile's file run (formats/tiff/spec.md); a run of it becomes one of a refinement
-/// (NDPI, QPTIFF) when one claims the file (`Parser::chosen`).
+/// The TIFF profile's file run (formats/tiff/spec.md): a file read as TIFF's, whichever
+/// refinement's (NDPI's, QPTIFF's) it may also be. Choosing between them is the chooser's
+/// (`crate::run::choose`), which asks the refinements' detectors first.
 pub struct Profile;
 
 impl crate::formats::File for Profile {

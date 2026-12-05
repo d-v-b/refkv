@@ -16,7 +16,7 @@
 import { Archive, type Policy, type RangeFetcher, RefkvError } from "./archive.ts";
 import { HttpResolutionError, noResponse, openHttpFile, readHttpRange } from "./http.ts";
 import { ImageError } from "./zarrify/common.ts";
-import { isStoreUrl, zarrifySource, zarrifyStore } from "./zarrify/index.ts";
+import { irChoose, isStoreUrl, zarrifySource, zarrifyStore } from "./zarrify/index.ts";
 import { REGISTRY } from "./zarrify/profiles.ts";
 import { zarrifyIr } from "./zarrify/ir/run.ts";
 import { ir } from "./zarrify/ir/wasm.ts";
@@ -259,7 +259,14 @@ export function makeHandler(options: HandlerOptions): (request: Request) => Prom
         } else {
           const source = await openSource(url);
           if (kind === "tiff") {
-            virtual = await zarrifyIr("tiff", url, source);
+            // a TIFF, or the profile of TIFF's family its detector chooses (NDPI, QPTIFF); any
+            // other file is read as TIFF, which rejects it
+            const choice = await irChoose((o, n) => source.read(o, n), source.size, source.head);
+            const entry = REGISTRY.find((e) => e.name === choice?.format);
+            const family = choice !== undefined && (choice.format === "tiff" || entry?.chosen_by === "tiff");
+            virtual = family
+              ? await zarrifyIr(choice.format, url, source, { seeds: choice.seeds })
+              : await zarrifyIr("tiff", url, source);
             const etag = source.etag?.();
             // spec/zarrify.md §1.2
             // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>

@@ -202,3 +202,27 @@ fn rejects_taking_an_incomplete_batch() {
     p.requests();
     assert_eq!(p.take().unwrap_err(), Error::Internal("the batch is not complete".into()));
 }
+
+/// Bytes seeded at several places (the request that opened the source, then what choosing its
+/// profile read) are each served without a request, until a batch asks for a range none holds.
+#[test]
+fn every_seed_is_served_until_a_batch_misses_them() {
+    let data: Vec<u8> = (0..(4u64 << 20)).map(|i| (i % 251) as u8).collect();
+    let mut p = Planner::new(data.len() as u64, true, 6);
+    p.seed(0, data[..1000].to_vec());
+    p.seed(150_000, data[150_000..160_000].to_vec());
+    let batch = vec![(10u64, 16u64), (150_100, 64)];
+    p.begin(batch.clone(), false);
+    assert!(p.requests().is_empty(), "the seeds hold the batch");
+    let got = p.take().unwrap();
+    for ((o, b), (ro, rn)) in got.iter().zip(&batch) {
+        assert_eq!((*o, &b[..]), (*ro, &data[*ro as usize..(*ro + rn) as usize]));
+    }
+    assert_eq!(p.stats.served_ahead, 2);
+    // a range neither holds is read, and the seeds are dropped
+    p.begin(vec![(3_000_000, 10)], false);
+    serve(&mut p, &data, false, |_| 0.01);
+    p.begin(vec![(150_100, 64)], false);
+    assert!(!p.requests().is_empty());
+    assert_eq!(p.stats.served_ahead, 2);
+}

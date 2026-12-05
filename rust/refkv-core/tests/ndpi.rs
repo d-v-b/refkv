@@ -50,3 +50,13 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
     }
     assert!(planes >= 30 && cut >= 10, "{planes} planes, {cut} cut into intervals");
 }
+
+/// A run that names NDPI rejects a file the NDPI test does not claim (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), such as a
+/// TIFF, rather than reading it as TIFF's.
+#[test]
+fn a_run_named_ndpi_rejects_a_tiff() {
+    let data = std::fs::read(common::fixture("tiff/jpeg_gray.tif")).unwrap();
+    let e = refkv_core::run::run_bytes(refkv_core::run::Format::from_name("ndpi").unwrap(), &data).err().unwrap();
+    assert!(e.to_string().starts_with("not an NDPI file"), "{e}");
+}

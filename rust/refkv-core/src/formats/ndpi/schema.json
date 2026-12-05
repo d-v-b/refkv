@@ -69,6 +69,11 @@
     "gaps/<offset>": {"kind": "gap"}
   },
   "roles": {
+    "claimed": {
+      "about": "the NDPI test of a file in a run that names the profile (formats/ndpi/spec.md \u00a77): the IFD that the u64 at bytes 4 to 11 of a little-endian classic TIFF names has tag 65420",
+      "given": {"claimed": "whether the test claims the file"},
+      "constraints": [{"require": "claimed", "message": "not an NDPI file: it is not a little-endian classic TIFF whose IFD at the u64 at bytes 4 to 11 has tag 65420"}]
+    },
     "ifd_offset": {
       "about": "a main-chain IFD, checked before its entries are read",
       "given": {
@@ -263,5 +268,5 @@
       "constraints": [{"require": "finite(x) && finite(y)", "message": "a translation is not finite"}]
     }
   },
-  "about_builtins": "What the parser's code computes and the roles above check: the JPEG XR first stream's container header (its PixelFormat GUID, ImageWidth and ImageHeight) and the tiles' extents with their high bytes; detection (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: a little-endian magic-42 TIFF whose IFD at the u64 at bytes 4-11 has tag 65420 among its entries; it never rejects); the main chain in NDPI's IFD layout (each next offset, a u64, until 0); each value with its high word; the images (main-chain IFDs whose Magnification is positive, every IFD's Magnification read), and the levels they make, with their focal planes and what is left out (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>); the strip's JPEG header (its marker segments, SOF0's sampling factors, DRI's restart interval); the intervals and the chunk size a × b (b the largest within the payload limit)."
+  "about_builtins": "What the parser's code computes and the roles above check: the JPEG XR first stream's container header (its PixelFormat GUID, ImageWidth and ImageHeight) and the tiles' extents with their high bytes; detection (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: a little-endian magic-42 TIFF whose IFD at the u64 at bytes 4-11 has tag 65420 among its entries; the test never rejects, and `claimed` checks it in a run that names the profile); the main chain in NDPI's IFD layout (each next offset, a u64, until 0); each value with its high word; the images (main-chain IFDs whose Magnification is positive, every IFD's Magnification read), and the levels they make, with their focal planes and what is left out (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>); the strip's JPEG header (its marker segments, SOF0's sampling factors, DRI's restart interval); the intervals and the chunk size a × b (b the largest within the payload limit)."
 }

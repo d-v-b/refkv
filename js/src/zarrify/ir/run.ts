@@ -33,9 +33,6 @@ export function rejection(w: IrExports, r: number): Error {
   return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : new ImageError(text(out(w, -r)));
 }
 
-/** Zarrifies `source` (the file at `url`) as `format`; the output's format is the run's
- * (a TIFF the core finds to be NDPI is "ndpi", or QPTIFF "qptiff"). A file the core refuses is an
- * ImageError; a source that cannot be read, its own error. */
 /** A file that names siblings (spec/zarrify.md §1.9
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>): the
  * caller starts over with a store run of the format. */
@@ -47,11 +44,22 @@ export class NamesSiblings extends Error {
   }
 }
 
+/** Bytes read before a run, which it is seeded with: what choosing its profile read (`irChoose`
+ * in ../index.ts), at `offset`. Their timing is not observed: a read may have come from a cache. */
+export interface Seed {
+  offset: number;
+  data: Uint8Array;
+}
+
+/** Zarrifies `source` (the file at `url`) as `format`, whose parser rejects a file that is not
+ * its profile's, the run seeded with `options.seeds`; the output's format is the run's (an HDF5
+ * file the core finds to be IMS is "ims"). A file the core refuses is an ImageError; a source
+ * that cannot be read, its own error. */
 export async function zarrifyIr(
   format: IrFormat,
   url: string,
   source: RangeSource,
-  options: { checksums?: boolean; signal?: AbortSignal } = {},
+  options: { checksums?: boolean; signal?: AbortSignal; seeds?: Seed[] } = {},
 ): Promise<IrOutput> {
   const w = await ir();
   const f = utf8.encode(format);
@@ -68,6 +76,7 @@ export async function zarrifyIr(
       w.vz_run_seed(p, BigInt(head.offset), put(w, head.data), head.data.length);
       w.vz_run_observe(p, BigInt(head.data.length), head.seconds);
     }
+    for (const s of options.seeds ?? []) w.vz_run_seed(p, BigInt(s.offset), put(w, s.data), s.data.length);
     for (;;) {
       options.signal?.throwIfAborted();
       const r = Number(w.vz_run_poll(p));

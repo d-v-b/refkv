@@ -71,12 +71,22 @@ macro_rules! reject {
 }
 pub(crate) use reject;
 
-/// The TIFF parser's IR and description of a file, and refkv's plan of it, of the profile the
-/// parser chose (TIFF's `plan_tiff`, or a refinement's `plan`): Err with the parser's rejection,
-/// or the plan's. The plan's JSON names the profile (`profile`) of a refinement's.
+/// The TIFF parser's IR and description of a file, and refkv's plan of it, of the profile of
+/// TIFF's family the chooser gives (TIFF's `plan_tiff`, or a refinement's `plan`): Err with the
+/// parser's rejection, or the plan's. The plan's JSON names the profile (`profile`) of a
+/// refinement's.
 pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
+    use refkv_core::formats::tiff::Tiff;
     use refkv_core::parse::step::Step;
-    let mut p = refkv_core::formats::tiff::Tiff::new(data.len() as u64);
+    let size = data.len() as u64;
+    // the file's profile of TIFF's family, chosen apart from parsing it (src/run/choose.rs), then
+    // that profile's parser
+    let chosen = refkv_core::run::choose::choose(size, |o, n| Ok(data[o as usize..(o + n) as usize].to_vec()))?;
+    let profile = match chosen {
+        Some((f, _)) if refkv_core::formats::refinements::chosen_by(f.name()) == Some("tiff") => f.name(),
+        _ => "tiff",
+    };
+    let mut p = if profile == "tiff" { Tiff::new(size) } else { Tiff::refinement_run(size, profile)? };
     loop {
         match p.step()? {
             Step::Read(r) => {
@@ -88,7 +98,6 @@ pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, ser
             Step::Done => break,
         }
     }
-    let profile = refkv_core::Parser::chosen(&p).unwrap_or("tiff");
     let parsed = p.finish()?;
     let json = |v: Result<serde_json::Value, serde_json::Error>| v.map_err(refkv_core::error::Error::internal);
     // a refinement's plan's JSON is its plan's, after its profile's name

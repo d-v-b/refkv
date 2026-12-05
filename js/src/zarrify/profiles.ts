@@ -27,11 +27,12 @@ export interface ProfileEntry {
       }
     | { form: "always" | "on_demand"; named: string; section: string; case?: true }
     | null;
-  /** Where the file profile's signature is tested among the others (lower first; ties by name),
-   * or null for one a file's first bytes never select. */
+  /** Where the file profile's signature or detector is tested among the others (lower first; ties
+   * by name), or null for one with neither. */
   sniff: number | null;
-  /** The profile whose reading chooses a profile that no signature or root keys choose, its
-   * family's (the TIFF profile's chooses NDPI and QPTIFF, the Zarr v2 profile's OME-Zarr), or null. */
+  /** The container whose parser reads the profile, a refinement of it (TIFF, for NDPI and QPTIFF),
+   * which also chooses it when no signature, detector or root keys do (the HDF5 profile's chooses
+   * IMS and H5J, the Zarr v2 profile's OME-Zarr), or null. */
   chosen_by: Profile | null;
   /** The coded streams the profile's arrays hold, which the refkv.stream codec decodes: audio for a
    * profile of audio streams alone, video for one whose streams include video; or null. */

@@ -4,10 +4,11 @@ Every format (the profiles of formats/*/profile.json; docs/zarrify/README.md lis
 them) goes through the IR (`refkv.ir`): the Rust core's sans-IO parser of the format, driven by
 its read planner (a file) or by the store's reads (`refkv.host.runs`; a Sentinel-2 SAFE product
 is either, a `.SAFE.zip` file or a `.SAFE` directory), projected to the convention's hierarchy
-by the Rust core, which references the source's bytes under `refkv_source`. A run may decide the profile itself: the
-core's TIFF parser finds NDPI (formats/ndpi/spec.md §7
-<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), and its
-Zarr v2 parser decides between Zarr v2 (formats/zarr2/spec.md) and OME-Zarr 0.4
+by the Rust core, which references the source's bytes under `refkv_source`. A file's profile is
+chosen by the core's chooser before it is read (NDPI's detector is tried before TIFF's signature,
+formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>);
+a run may still decide between a container and a refinement with no detector: the core's Zarr v2
+parser decides between Zarr v2 (formats/zarr2/spec.md) and OME-Zarr 0.4
 (formats/ome-zarr/spec.md).
 `refkv.host` holds the store machinery (§1.4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>–§1.6
@@ -190,7 +191,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
                         layout: Layout | None = None, layouts: Iterable[Image | Dataset] | None = None,
                         **opts: Unpack[ZarrifyOptions]) -> ReferenceStore:
     """The file at `location` (a local path or `file:` URL, an http(s) URL, or a URL under a
-    prefix of `registry`), by its first bytes, or
+    prefix of `registry`), by the profile its bytes choose, or
     the store at `location` (a URL ending in `/`, or a local directory by its path or `file:`
     URL), zarrified
     (spec/zarrify.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md>), as a
