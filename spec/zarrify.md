@@ -924,7 +924,8 @@ the ones its listing gives.
 
 Four limits of refkv's budget have names, and a caller may set any of them in place of its
 default, for a file or a store alike (Python's `limits={"rows": 2**30}` on `zarrify`,
-`zarrify_store`, `read` and the runs; the CLI's `--limit rows=1073741824`):
+`zarrify_store`, `read` and the runs; `refkv zarrify --limit rows=1073741824`). The Rust CLI and the
+browser binding read with the defaults for now.
 
 | name | what it counts | default, for a source of `Z` bytes (a store: `o` objects of `Z` bytes in all) |
 |---|---|---|
@@ -932,6 +933,9 @@ default, for a file or a store alike (Python's `limits={"rows": 2**30}` on `zarr
 | `elements` | the IR's structures, each repeat counted | `2^30 + Z` (a store: `2^30 + floor(Z / 4) + 4 × o`) |
 | `descriptions` | the stored arrays' descriptions' entries ([stored-array.md §6](stored-array.md#6-in-the-ir), **Limits**) | `2^22 + floor(Z / 4)` (`+ 4 × o`) |
 | `rows` | the chunk map's entries (the same section) | `2^22 + 4 × Z` (`+ 4 × o`) |
+
+A format may raise a default for its own sources where its profile needs more (ND2's `records`
+by what its decode limits allow); a limit the caller sets is that value, raised by nothing.
 
 A limit is a whole number from 0 to 2^64 − 1; a name refkv has not is refused before anything is
 read (`no limit "x": refkv's limits are records, elements, descriptions, rows`). A store's limits

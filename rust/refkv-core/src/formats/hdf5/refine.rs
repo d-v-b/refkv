@@ -62,7 +62,7 @@ pub trait Replacement: Send + Sync {
     fn step(&mut self) -> Res<Step>;
     fn feed(&mut self, offset: u64, data: Vec<u8>);
     fn finish(self: Box<Self>) -> Res<Parsed<Description>>;
-    /// The caller's limits (`crate::Parser::limit`), told before it is fed.
+    /// The caller's limits (`crate::Parser::limits`), told before it is fed.
     fn limits(&mut self, limits: &crate::limits::Limits);
 }
 
@@ -99,7 +99,7 @@ pub trait Extension: Send + Sync {
     /// The refinement's member of the description (`File::refined`), its element ids those
     /// `grafted` gives.
     fn description(&self, grafted: &HashMap<u64, Vec<u32>>) -> Res<Refined>;
-    /// The caller's limits (`crate::Parser::limit`), told before its phase begins, for the IRs it
+    /// The caller's limits (`crate::Parser::limits`), told before its phase begins, for the IRs it
     /// grafts.
     fn limits(&mut self, limits: &crate::limits::Limits);
 }

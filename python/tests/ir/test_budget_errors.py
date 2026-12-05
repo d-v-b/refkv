@@ -126,3 +126,27 @@ def test_the_cli_refuses_a_limit_given_twice(tmp_path, capsys):
     args = ["--limit", "rows=1", "--limit", "rows=2"]
     assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), *args]) == 2
     assert "--limit rows given twice" in capsys.readouterr().err
+
+
+def test_a_linked_file_past_a_limit_refuses_the_file_that_links_it(tmp_path):
+    """A limit the named file is within and the file its external link names passes: the read is
+    refused, naming the limit, and the linked file is not left out; raised, both are read."""
+    h5py = pytest.importorskip("h5py")
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    with h5py.File(tmp_path / "b.h5", "w") as f:
+        for k in range(200):
+            f.create_dataset(f"d{k}", data=[k])
+    for where in (tmp_path, alone):  # the named file, and a copy whose link names no file there
+        with h5py.File(where / "a.h5", "w") as f:
+            f["b"] = h5py.ExternalLink("b.h5", "/")
+    named, linked = (len(read(str(p)).ir) for p in (alone / "a.h5", tmp_path / "b.h5"))
+    limit = linked // 2
+    assert named < limit
+    a, scope = str(tmp_path / "a.h5"), str(tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        read(a, scope=scope, limits={"records": limit})
+    assert e.value.limit == "records"
+    full = read(a, scope=scope).ir.stored_arrays_json()
+    assert read(a, scope=scope, limits={"records": 2**62}).ir.stored_arrays_json() == full
+    assert len(json.loads(full)["arrays"]) == 200

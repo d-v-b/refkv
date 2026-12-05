@@ -102,7 +102,7 @@ pub struct Band {
 }
 
 pub struct Safe {
-    /// the caller's limits (`crate::Parser::limit`), on the IR it builds
+    /// the caller's limits (`crate::Parser::limits`), on the IR it builds
     limits: crate::limits::Limits,
     rules: &'static Rules,
     store: bool,
@@ -666,7 +666,7 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
 // ---- the directory form as a store parser
 
 impl StoreParser for Safe {
-    /// The caller's limits, on the IR it builds (`Safe::limit`).
+    /// The caller's limits, on the IR it builds (`Safe::limits`).
     fn limits(&mut self, limits: &crate::limits::Limits) {
         crate::Parser::limits(self, limits);
     }
@@ -696,7 +696,7 @@ impl StoreParser for Safe {
 }
 
 impl Safe {
-    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) {
         self.limits = limits.clone();
         if let Some(ir) = self.ir.as_mut() {

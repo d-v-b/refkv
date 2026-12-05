@@ -417,7 +417,7 @@ enum Phase {
 /// A zipped Zarr v3 store (formats/zarr3/spec.md
 /// §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#74-the-zip-form>).
 pub struct Zarr3Zip {
-    /// the caller's limits (`crate::Parser::limit`), on the IR it builds
+    /// the caller's limits (`crate::Parser::limits`), on the IR it builds
     limits: crate::limits::Limits,
     size: u64,
     phase: Phase,

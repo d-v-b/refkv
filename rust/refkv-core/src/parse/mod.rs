@@ -185,7 +185,7 @@ impl AnyParser {
     pub fn describe_in_full(&mut self) {
         self.0.describe_in_full()
     }
-    /// The caller's limits (`Parser::limit`), told before the first step.
+    /// The caller's limits (`Parser::limits`), told before the first step.
     pub fn limits(&mut self, limits: &crate::limits::Limits) {
         self.0.limits(limits)
     }

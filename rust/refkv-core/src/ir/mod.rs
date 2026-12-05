@@ -1226,11 +1226,9 @@ impl Ir {
             Err(k) => self.runs.insert(k, (prev, 2, new_stride)),
         }
         if let Some(b) = self.budget.as_mut() {
+            // past the elements' limit, the next emission (`Ir::add`) or `check::finish` refuses
+            // the source, naming it
             b.spent_elements += size as u64;
-            if b.spent_elements > b.elements {
-                // the caller sees the overrun at its next emission
-                b.spent_records = b.records;
-            }
         }
         true
     }

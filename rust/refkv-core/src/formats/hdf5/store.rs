@@ -33,7 +33,7 @@ struct Follower {
 }
 
 pub struct Hdf5Store {
-    /// the caller's limits (`StoreParser::limit`), on each file parser it runs
+    /// the caller's limits (`StoreParser::limits`), on each file parser it runs
     limits: crate::limits::Limits,
     ir: Ir,
     tree: Tree,
@@ -77,17 +77,20 @@ impl Hdf5Store {
     }
 
     /// The next reads of the files links name; a file that does not read as HDF5 is not followed.
-    fn following(&mut self) -> Vec<(usize, u64, u64)> {
+    /// One that passes a limit of the caller's budget refuses the store, naming it: it is not left
+    /// out.
+    fn following(&mut self) -> crate::error::Res<Vec<(usize, u64, u64)>> {
         let mut reads = Vec::new();
         for f in &mut self.followers {
             let Some(parser) = f.parser.as_mut().filter(|_| !f.done) else { continue };
             match parser.step() {
                 Ok(Step::Read(r)) => reads.extend(r.into_iter().map(|(o, n)| (f.object, o, n))),
                 Ok(_) => f.done = true,
+                Err(e @ Error::Budget(..)) => return Err(e),
                 Err(_) => f.parser = None,
             }
         }
-        reads
+        Ok(reads)
     }
 }
 
@@ -132,7 +135,7 @@ impl StoreParser for Hdf5Store {
                     self.stage = Stage::Named;
                 }
                 Stage::Following => {
-                    let reads = self.following();
+                    let reads = self.following()?;
                     if !reads.is_empty() {
                         return Ok(StoreStep::Read(reads));
                     }
@@ -179,7 +182,12 @@ impl StoreParser for Hdf5Store {
         for f in followers {
             // a file a refinement took from the HDF5 parse (an Imaris file) is not followed
             let Some(parser) = f.parser.filter(|p| !p.replaced()) else { continue };
-            let Ok(crate::parsed::Parsed { ir: file_ir, description: mut file, .. }) = parser.finish() else { continue };
+            // one that does not read as HDF5 is not followed; one past a limit refuses the store
+            let crate::parsed::Parsed { ir: file_ir, description: mut file, .. } = match parser.finish() {
+                Ok(p) => p,
+                Err(e @ Error::Budget(..)) => return Err(e),
+                Err(_) => continue,
+            };
             ir.describe_in_place(elems[f.object])?;
             let map = ir.graft(&file_ir, elems[f.object])?;
             placed(&mut file, &map, elems[f.object]);

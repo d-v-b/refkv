@@ -108,7 +108,7 @@ enum Phase {
 }
 
 pub struct Xlef {
-    /// the caller's limits (`StoreParser::limit`), on each file parser it runs
+    /// the caller's limits (`StoreParser::limits`), on each file parser it runs
     limits: crate::limits::Limits,
     ir: Option<Ir>,
     rules: &'static Rules,

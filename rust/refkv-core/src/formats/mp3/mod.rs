@@ -438,7 +438,7 @@ impl Mp3 {
 }
 
 impl Mp3 {
-    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) {
         self.ir.limit(limits);
     }

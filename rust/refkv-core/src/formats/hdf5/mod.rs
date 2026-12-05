@@ -735,7 +735,7 @@ pub struct H5 {
     /// profile's subset has none, formats/ims/spec.md §7.3
     /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>)
     pub symtab_soft: bool,
-    /// the caller's limits (`crate::Parser::limit`), on the IR the parse emits
+    /// the caller's limits (`crate::Parser::limits`), on the IR the parse emits
     pub limits: crate::limits::Limits,
 }
 

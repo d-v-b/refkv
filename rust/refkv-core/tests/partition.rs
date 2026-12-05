@@ -135,5 +135,5 @@ fn an_ir_past_the_budget_only_by_its_derived_rows_is_valid() {
     ir.build_children();
     check(&ir).unwrap();
     ir.runs[0].1 += 1;
-    assert_eq!(check(&ir).unwrap_err(), Error::budget("more than 4194304 rows"));
+    assert_eq!(check(&ir).unwrap_err(), Error::over("records", "more than 4194304 IR records, every run expanded"));
 }

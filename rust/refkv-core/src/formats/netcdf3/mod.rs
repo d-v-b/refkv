@@ -435,7 +435,7 @@ struct Found {
 }
 
 pub struct Netcdf3 {
-    /// the caller's limits (`crate::Parser::limit`), on the IR it builds
+    /// the caller's limits (`crate::Parser::limits`), on the IR it builds
     limits: crate::limits::Limits,
     size: u64,
     fed: Fed,
@@ -548,7 +548,7 @@ fn description(h: &Header, p: &Placed, header: u32) -> Description {
 }
 
 impl Netcdf3 {
-    /// The caller's limits on the IR it builds (`crate::Parser::limit`).
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) {
         self.limits = limits.clone();
     }
