@@ -104,6 +104,7 @@ whose chunks are those of refkv's own output at the keys of a grid without its t
 bytes."""
 
 import base64
+import posixpath
 import struct
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
@@ -253,16 +254,17 @@ def _ref(value: object, path: str) -> object:
 
 def _external(base: str, filename: str) -> str:
     """Where an external link's file is, as `HDFParser` resolves it against the URL it is given
-    (`_resolve_external`): a name with `://` as it is; else the name, percent-encoded, as a `file:`
-    URL when absolute, else beside the input at `base` (`Hdf5Hierarchy.url`: a URL, or a local
-    file's path percent-encoded, relative to the working directory or not), resolved as RFC 3986
-    resolves a reference (`refkv.uri.resolve`), its dot segments removed."""
+    (`_resolve_external`): an absolute name, normalized and percent-encoded, as a `file:` URL; else
+    a name with `://` as it is; else the name, percent-encoded, beside the input at `base`
+    (`Hdf5Hierarchy.url`: a URL, or a local file's path percent-encoded, relative to the working
+    directory or not), resolved as RFC 3986 resolves a reference (`refkv.uri.resolve`), its dot
+    segments removed."""
+    if filename.startswith("/"):  # an absolute path, `//` and all, as POSIX reads it: no host
+        return resolve_uri("file:///", quote(posixpath.normpath("/" + filename.lstrip("/")), safe="/"))
     if "://" in filename:
         return filename
     if not is_url(base):
         base = resolve_uri(file_uri(Path.cwd()).rstrip("/") + "/", base)
-    if filename.startswith("/"):  # an absolute path, `//` and all, as POSIX reads it: no host
-        return resolve_uri("file:///", quote("/" + filename.lstrip("/"), safe="/"))
     return resolve_uri(base, quote(filename, safe="/"))
 
 
