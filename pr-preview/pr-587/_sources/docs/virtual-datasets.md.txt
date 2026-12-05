@@ -203,7 +203,7 @@ Code written against one of VirtualiZarr's parsers can use refkv's drop-in for i
 same name in `refkv.experimental_virtualizarr`, which takes the same options and presents the file with the
 `refkv.experimental-virtualizarr` layout. Import it from `refkv.experimental_virtualizarr` in place of
 `virtualizarr.parsers`, and pass it the options VirtualiZarr's takes. Each is defined by its format's
-package and found by discovery, and `dir(refkv.experimental_virtualizarr)` lists them.
+package and found by discovery, and the module's `__all__` and `dir(refkv.experimental_virtualizarr)` list them.
 
 A drop-in's options mean what VirtualiZarr's do: VirtualiZarr's `drop_variables` names the nodes of the
 group read, not of the groups below it, where `RefkvParser`'s `skip_variables` names arrays at every level.
