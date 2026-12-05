@@ -66,13 +66,15 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
 links and object references under the draft Links and Object References convention and the ref
 convention, as `HDFParser(links_and_references=True)` does, from what the HDF5 convention records
 of them (`_LINKS`, `_DTYPE`, `_REFERENCE_FIELDS`, `_REFERENCE`, and a group's `external_links`, §2.3
-and §5 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>):
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#23-links> and §5
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>):
 
 - each node is presented at its own path alone: a group's soft links, its hard links to an object
   presented elsewhere, and its external links (type 64) are its attribute `links_references`,
   `{"links": {name: {"ref": {"node": path}}}}`, the path relative to the group (a relative soft
   link's as written), with the file of an external link as `uri`, resolved against the input's
-  URL; a node an external link presents (an input read as a store, §8.6) is not presented;
+  URL; a node an external link presents (an input read as a store, §8.6
+  <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>) is not presented;
 - a dataset of object references has its targets' paths relative to it, a null reference the
   empty string, and `links_references: {"references": true}`; a compound's reference members are
   repacked the same way, each as wide as its longest path, and are named in `links_references`;
@@ -80,7 +82,8 @@ and §5 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-
   (`{"ref": {"node": path}}`, relative to its node, None for a null reference), or a list of them;
 - each node that has any of these lists the conventions in `zarr_conventions`, as `HDFParser` does.
 
-Where the two still differ: a reference names its target by its canonical path (§2.2), where the
+Where the two still differ: a reference names its target by its canonical path (§2.2
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>), where the
 node is presented, where `HDFParser` names it by whichever of its paths HDF5 reports (h5py's
 `name`), which can be one of its links; a reference to no object the HDF5 convention walks is the
 empty string, and such an attribute None; a dataset of references keeps refkv's chunk grid (as
@@ -146,7 +149,9 @@ REF: dict[str, str] = {
     "name": "ref",
     "description": "External Reference Convention",
 }
-DTYPE, REFERENCE_FIELDS = "_DTYPE", "_REFERENCE_FIELDS"  # the HDF5 convention's marks of references, §2.1
+# the HDF5 convention's marks of references, §2.1
+# <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#21-declaration-and-attributes>
+DTYPE, REFERENCE_FIELDS = "_DTYPE", "_REFERENCE_FIELDS"
 EXTERNAL = 64  # an external link's type
 SIZES = {"bool": 1, "int8": 1, "uint8": 1, "int16": 2, "uint16": 2, "int32": 4, "uint32": 4, "int64": 8,
          "uint64": 8, "float16": 2, "float32": 4, "float64": 8, "complex64": 8, "complex128": 16}
@@ -228,7 +233,8 @@ def _conventions(attrs: dict[str, Any], *conventions: Mapping[str, str]) -> None
 
 
 def _ref(value: object, path: str) -> object:
-    """An attribute of object references (the HDF5 convention's `_REFERENCE`, §5) of the node at
+    """An attribute of object references (the HDF5 convention's `_REFERENCE`, §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>) of the node at
     `path` as ref convention objects, relative to the node: None for a null reference, or one to no
     object the convention walks (`_ref_object`)."""
     if isinstance(value, list):
@@ -287,7 +293,9 @@ def _vlen_bytes(strings: list[str]) -> bytes:
 
 
 def _chunk_bytes(value: object, path: str) -> bytes:
-    """A chunk the HDF5 convention writes as a bytes entry (§3.3, §5), as bytes."""
+    """A chunk the HDF5 convention writes as a bytes entry (§3.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#33-compounds>, §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>), as bytes."""
     data = filled(value)  # pyrefly: ignore[bad-argument-type]
     if not isinstance(data, bytes):
         raise Rejected(f"{path}: a chunk of object references that is not a bytes entry")
