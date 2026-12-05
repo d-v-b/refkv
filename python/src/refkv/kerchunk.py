@@ -16,11 +16,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import datetime as dt
+import functools
 import json
 import numbers
 import os
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack
@@ -30,11 +31,12 @@ from refkv import _sync
 from refkv.errors import BudgetExceeded
 from refkv.pb import Range, Source
 from refkv.policy import Policy
-from refkv.reader import Registry, _resolver
+from refkv.reader import LocalFiles, Registry, _Got, _resolver, http_suffix
 from refkv.refstore import ReferenceStore
 from refkv.translate import Located, UntranslatableError, check_drop, copied, flatten, most_common_first
 from refkv.uri import file_uri
 from refkv.uri import resolve as resolve_reference
+from refkv.vzip.names import RESERVED_PREFIX
 
 if TYPE_CHECKING:
     from refkv.refstore import ReferenceStoreOptions
@@ -46,20 +48,31 @@ _ENCODED = ("http", "https")  # the schemes whose URLs fsspec reads percent-enco
 
 def kerchunk_url(url: str) -> str | None:
     """refkv's `url` (a percent-encoded URI) as kerchunk names the object: as it is for http(s),
-    and with its path decoded for every other scheme, whose paths fsspec reads as written. None
-    when the decoded path has a `?` or `#`, which fsspec may read as a query or fragment."""
+    and with its path decoded for every other scheme, whose paths fsspec reads as written (a
+    `file:` URL as `file://` and its path). None when fsspec would read the name as another
+    object: a decoded path with a `?` or `#` (a query or fragment to it), or a `file:` URL naming
+    a host, even `localhost` (fsspec reads the host as a directory)."""
     p = urlsplit(url)
     if p.scheme.lower() in _ENCODED:
         return url
     path = unquote(p.path)
     if p.query or p.fragment or "?" in path or "#" in path:
         return None
+    if p.scheme.lower() == "file":
+        return f"file://{path}" if p.netloc == "" and path.startswith("/") else None
     return f"{p.scheme}://{p.netloc}{path}" if p.scheme else path
 
 
 def refkv_url(name: str) -> str:
     """A kerchunk object name as a refkv URL (the inverse of `kerchunk_url`): an http(s) URL as it
-    is, and any other name with its path percent-encoded."""
+    is, and any other name with its path percent-encoded. A `file:` name is read as fsspec reads
+    it, `file://` or `file:` and then the path, which must be absolute: fsspec reads any other
+    against its own current directory (a ValueError)."""
+    if name[:5].lower() == "file:":
+        path = name[7:] if name[5:7] == "//" else name[5:]
+        if not path.startswith("/"):
+            raise ValueError(f"the file name {name!r}, whose path fsspec reads against its current directory")
+        return "file://" + quote(path, safe="/")
     m = _SCHEMED.match(name)
     if m is None:
         return quote(name, safe="/")
@@ -99,7 +112,7 @@ def to_kerchunk_json(
         elif lost := v.checks() - dropped:
             problems[key] = f"{', '.join(sorted(lost))} with no kerchunk form (drop={sorted(lost)} leaves them out)"
         elif (name := kerchunk_url(v.url)) is None:
-            problems[key] = f"the URL {v.url!r}, whose decoded path fsspec would read a query or fragment in"
+            problems[key] = f"the URL {v.url!r}, which fsspec would read as another object (kerchunk_url)"
         else:
             refs[key] = [name, v.offset, v.length]
     if problems:
@@ -182,6 +195,8 @@ class Unresolved:
         `BudgetExceeded` naming `max_requests`, which the caller may raise. Each URL is checked
         against `policy` (default: `Policy()`) as a reader checks a source's (spec §6.7), relative
         ones resolved against the references' URL (default: the current directory)."""
+        if max_concurrency < 1:
+            raise ValueError(f"max_concurrency is at least 1, not {max_concurrency}")
         urls = sorted({v if isinstance(v, str) else v[0] for v in self.values.values() if not isinstance(v, bytes)}
                       if pin else set(self.unsized))
         if len(urls) > max_requests:
@@ -193,20 +208,39 @@ class Unresolved:
         gate = asyncio.Semaphore(max_concurrency)
 
         async def meta(u: str) -> dict[str, Any]:
+            # each URL is checked as a reader checks a url source's (`Reader._url_bytes`)
             absolute = resolve_reference(base, u)
-            rules.check(absolute, registered=resolver.registered(absolute) is not None)
-            if urlsplit(absolute).scheme.lower() == "file":
+            scheme = urlsplit(absolute).scheme.lower()
+            registered = resolver.registered(absolute) is not None
+            allow = functools.partial(rules.check, registered=registered)  # and every redirect's target
+            allow(absolute)
+            if scheme == "file":
                 rules.check_file_host(absolute)
-                rules.check_file(absolute)
             async with gate:
+                if scheme in _ENCODED and not registered:
+                    address = None if rules.allow_private_hosts else rules.check_address
+                    _, size = await asyncio.get_running_loop().run_in_executor(None, functools.partial(
+                        http_suffix, absolute, 1, allow, address, rules.allow_unchecked_proxy))
+                    return {"size": size}
                 store, path = resolver.resolve(absolute, allow_file_host=rules.allow_file_hosts, policy=rules)
-                got = await store.get_async(path, options={"range": {"suffix": 1}})
+                if scheme == "file" and isinstance(store, LocalFiles):  # the file opened is the one checked
+                    got = await asyncio.to_thread(_checked_size, path, functools.partial(rules.check_file, absolute))
+                else:
+                    if scheme == "file":
+                        rules.check_file(absolute)
+                    got = await store.get_async(path, options={"range": {"suffix": 1}})
                 return dict(got.meta)
 
         found = dict(zip(urls, await asyncio.gather(*(meta(u) for u in urls)), strict=True))
         sizes = {u: int(m["size"]) for u, m in found.items()}
         pins = {u: _pinned(u, m) for u, m in found.items()} if pin else None
         return self.store(sizes=sizes, pins=pins, registry=registry, policy=policy)
+
+
+def _checked_size(path: str, check: Callable[[int], None]) -> _Got:
+    with open(path, "rb") as fh:
+        check(fh.fileno())
+        return _Got(b"", os.fstat(fh.fileno()).st_size)
 
 
 def _pinned(url: str, meta: Mapping[str, Any]) -> Source:
@@ -228,7 +262,10 @@ def parse_kerchunk_json(refs: Mapping[str, Any] | str | bytes, *, url: str | Non
     if not isinstance(refs, Mapping):
         raise TypeError(f"kerchunk references are a JSON object, not {type(refs).__name__}")
     templates: Mapping[str, str] = {}
-    if refs.get("version") == 1:
+    version = refs.get("version")
+    if version is not None and (version != 1 or isinstance(version, bool)):
+        raise ValueError(f"kerchunk references of version {version!r}: version 1, or no version (0), is read")
+    if version == 1:
         if refs.get("gen"):
             raise ValueError("kerchunk references with `gen` entries are not read yet")
         templates = refs.get("templates") or {}
@@ -247,6 +284,8 @@ def parse_kerchunk_json(refs: Mapping[str, Any] | str | bytes, *, url: str | Non
 
     values: dict[str, bytes | tuple[str, int, int] | str] = {}
     for key, v in refs.items():
+        if key.startswith(RESERVED_PREFIX):
+            raise ValueError(f"{key!r}: a key under {RESERVED_PREFIX!r}, which a refkv store keeps for itself")
         if isinstance(v, bytes):
             values[key] = v
         elif isinstance(v, str):

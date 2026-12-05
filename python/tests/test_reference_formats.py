@@ -2,7 +2,11 @@
 Icechunk and kerchunk's Parquet (`refkv.zarr.interop`). Each translates references to references,
 and refuses, listing them, the values its target cannot hold."""
 
+import base64
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import override
 
 import numpy as np
 import paths
@@ -152,9 +156,32 @@ def test_a_kerchunk_reference_of_a_negative_offset_is_refused():
 
 def test_a_kerchunk_name_becomes_a_refkv_url():
     parsed = parse_kerchunk_json({"a": ["/data/my file 100%.nc", 0, 1], "b": ["s3://b/x y", 0, 1],
-                                  "c": ["https://h/x%20y", 0, 1]})
+                                  "c": ["https://h/x%20y", 0, 1], "d": ["file:/data/x", 0, 1],
+                                  "e": ["file:///data/x y", 0, 1]})
     assert parsed.values == {"a": ("/data/my%20file%20100%25.nc", 0, 1), "b": ("s3://b/x%20y", 0, 1),
-                             "c": ("https://h/x%20y", 0, 1)}
+                             "c": ("https://h/x%20y", 0, 1), "d": ("file:///data/x", 0, 1),
+                             "e": ("file:///data/x%20y", 0, 1)}
+
+
+def test_a_kerchunk_file_name_fsspec_reads_against_its_directory_is_refused():
+    with pytest.raises(ValueError, match="current directory"):
+        parse_kerchunk_json({"a": ["file://localhost/data/x", 0, 1]})
+
+
+def test_kerchunk_json_refuses_a_file_url_naming_a_host():
+    store = ReferenceStore({"a": Range(0, 0, 1)}, [Source(url="file://localhost/data/x")])
+    with pytest.raises(UntranslatableError, match="another object"):
+        to_kerchunk_json(store)
+
+
+def test_kerchunk_references_of_another_version_are_refused():
+    with pytest.raises(ValueError, match="version"):
+        parse_kerchunk_json({"version": "1", "refs": {}})
+
+
+def test_a_kerchunk_key_the_store_keeps_for_itself_is_refused():
+    with pytest.raises(ValueError, match="keeps for itself"):
+        parse_kerchunk_json({"__vz__/x": "a"})
 
 
 def test_a_whole_object_reference_is_sized_only_by_resolve(blob):
@@ -178,6 +205,42 @@ def test_resolve_refuses_more_requests_than_its_budget(blob):
     with pytest.raises(BudgetExceeded) as e:
         parsed.resolve(policy=policy, max_requests=1)
     assert e.value.limit == "max_requests"
+
+
+def test_resolve_refuses_a_redirect_its_policy_refuses(monkeypatch):
+    for name in ["http_proxy", "https_proxy", "all_proxy", "no_proxy"]:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
+    sent = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            sent.append(self.path)
+            if self.path.startswith("/good/"):
+                self.send_response(302)
+                self.send_header("Location", "/other/y")
+                self.end_headers()
+            else:
+                self.send_response(206)
+                self.send_header("Content-Range", "bytes 9-9/10")
+                self.send_header("Content-Length", "1")
+                self.end_headers()
+                self.wfile.write(b"9")
+
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        origin = f"http://127.0.0.1:{server.server_address[1]}"
+        policy = Policy(prefixes=(f"{origin}/good/",), allow_private_hosts=True)  # the test server's host
+        with pytest.raises(ResolutionError):
+            parse_kerchunk_json({"a": [f"{origin}/good/x"]}).resolve(policy=policy)
+        assert sent == ["/good/x"]
+    finally:
+        server.shutdown()
 
 
 def test_resolve_refuses_a_url_its_policy_refuses(blob):
@@ -259,7 +322,10 @@ def test_kerchunk_parquet_round_trips_a_zarr_v2_hierarchy(blob, tmp_path):
     url, policy = blob
     # a reference of no bytes at offset 0, which Parquet would read back as the whole object
     name = kerchunk_url(url)
-    store = from_kerchunk_json({**V2, "a/0": [name, 0, 2], "a/1": [name, 4, 2], "a/2": [name, 0, 0]}, policy=policy)
+    nested = {"g/.zgroup": json.dumps({"zarr_format": 2}), "g/b/.zarray": V2["a/.zarray"],
+              "g/b/1": [name, 4, 2]}  # an array in a group, with chunks 0 and 2 not written
+    store = from_kerchunk_json({**V2, **nested, "a/0": [name, 0, 2], "a/1": [name, 4, 2], "a/2": [name, 0, 0]},
+                               policy=policy)
     to_kerchunk_parquet(store, tmp_path / "refs.parq")
     same(from_kerchunk_parquet(tmp_path / "refs.parq").store(policy=policy), store)
 
@@ -272,12 +338,13 @@ def test_kerchunk_parquet_refuses_a_directory_that_exists(blob, tmp_path):
         to_kerchunk_parquet(from_kerchunk_json(V2, policy=policy), tmp_path / "refs.parq")
 
 
-def test_kerchunk_parquet_refuses_a_chunk_outside_its_arrays_grid(blob, tmp_path):
+@pytest.mark.parametrize("key", ["a/3", "a/01"])  # past the grid; a name other than its row's
+def test_kerchunk_parquet_refuses_a_chunk_outside_its_arrays_grid(blob, tmp_path, key):
     pytest.importorskip("kerchunk")
     url, policy = blob
-    with pytest.raises(UntranslatableError, match="outside the array's grid") as e:
-        to_kerchunk_parquet(from_kerchunk_json({**V2, "a/3": [url, 0, 1]}, policy=policy), tmp_path / "refs.parq")
-    assert set(e.value.problems) == {"a/3"}
+    with pytest.raises(UntranslatableError, match="grid") as e:
+        to_kerchunk_parquet(from_kerchunk_json({**V2, key: [url, 0, 1]}, policy=policy), tmp_path / "refs.parq")
+    assert set(e.value.problems) == {key}
     assert not (tmp_path / "refs.parq").exists()
 
 
@@ -293,3 +360,27 @@ def test_kerchunk_parquet_refuses_a_key_named_as_its_index(blob, tmp_path):
     _url, policy = blob
     with pytest.raises(UntranslatableError, match="own index"):
         to_kerchunk_parquet(from_kerchunk_json({**V2, ".zmetadata": "{}"}, policy=policy), tmp_path / "refs.parq")
+
+
+def test_kerchunk_parquet_refuses_a_root_arrays_chunk(blob, tmp_path):
+    pytest.importorskip("kerchunk")
+    url, policy = blob
+    refs = {".zarray": V2["a/.zarray"], "0": [url, 0, 1]}
+    with pytest.raises(UntranslatableError, match="root array"):
+        to_kerchunk_parquet(from_kerchunk_json(refs, policy=policy), tmp_path / "refs.parq")
+
+
+def test_kerchunk_parquet_refuses_a_metadata_document_not_held_as_json(blob, tmp_path):
+    pytest.importorskip("kerchunk")
+    url, policy = blob
+    with pytest.raises(UntranslatableError, match="not JSON text"):
+        to_kerchunk_parquet(from_kerchunk_json({**V2, "a/.zattrs": [kerchunk_url(url), 0, 2]}, policy=policy),
+                            tmp_path / "refs.parq")
+
+
+def test_kerchunk_parquet_refuses_bytes_fsspec_would_decode_again(blob, tmp_path):
+    pytest.importorskip("kerchunk")
+    _url, policy = blob
+    held = "base64:" + base64.b64encode(b"base64:AAAA").decode()
+    with pytest.raises(UntranslatableError, match="decodes again"):
+        to_kerchunk_parquet(from_kerchunk_json({**V2, "a/0": held}, policy=policy), tmp_path / "refs.parq")

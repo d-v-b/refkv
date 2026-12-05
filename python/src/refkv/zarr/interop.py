@@ -16,8 +16,10 @@ that format's library refuses; refkv refuses only the values it cannot translate
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import importlib
+import itertools
 import json
 import os
 import shutil
@@ -157,7 +159,11 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
         if meta.get("node_type") != "array":
             continue
         path = doc[: -len("zarr.json")].rstrip("/")
-        name, sep = _chunk_key_encoding(meta)
+        try:
+            name, sep = _chunk_key_encoding(meta)
+        except ValueError as e:
+            problems[doc] = str(e)
+            continue
         async for coords, kinds, paths, offsets, lengths, inlined in ice.array_chunk_iterator(path or "/"):
             for i in range(len(kinds)):
                 parts = [str(int(c)) for c in coords[i]]
@@ -183,8 +189,11 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
 
 
 def _chunk_key_encoding(meta: dict[str, Any]) -> tuple[str, str]:
-    enc = meta.get("chunk_key_encoding") or {"name": "default"}
+    given = meta.get("chunk_key_encoding") or {"name": "default"}
+    enc: dict[str, Any] = {"name": given} if isinstance(given, str) else given
     name = enc.get("name", "default")
+    if name not in ("default", "v2"):
+        raise ValueError(f"an array of the chunk key encoding {name!r}, whose keys refkv does not write yet")
     sep = (enc.get("configuration") or {}).get("separator", "/" if name == "default" else ".")
     return name, sep
 
@@ -233,17 +242,31 @@ def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
             except ValueError:
                 continue
     problems: dict[str, str] = {}
-    for k in refs:
+    for k, v in refs.items():
         parent, _, last = k.rpartition("/")
         if k == ".zmetadata":
             problems[k] = "the name of kerchunk Parquet's own index"
         elif last in _V2_DOCUMENTS:
-            continue
+            if not (isinstance(v, str) and not v.startswith("base64:") and _is_json_object(v)):
+                problems[k] = "a metadata document that is not JSON text, which kerchunk Parquet holds only parsed"
+        elif k.startswith(".z") or "/.z" in k:
+            problems[k] = "a name kerchunk Parquet reads as a metadata document"
+        elif isinstance(v, str) and v.startswith("base64:") and base64.b64decode(v[7:]).startswith(b"base64:"):
+            problems[k] = "bytes that begin `base64:`, which fsspec decodes again when read from kerchunk Parquet"
+        elif parent == "" and "" in arrays:
+            problems[k] = "a chunk of a root array, which kerchunk Parquet does not hold"
         elif parent not in arrays:
             problems[k] = "a key of no array's chunks, which kerchunk Parquet does not hold"
         elif (why := _off_grid(last, arrays[parent])) is not None:
             problems[k] = why
     return problems
+
+
+def _is_json_object(text: str) -> bool:
+    try:
+        return isinstance(json.loads(text), dict)
+    except ValueError:
+        return False
 
 
 def _off_grid(name: str, meta: dict[str, Any]) -> str | None:
@@ -255,7 +278,8 @@ def _off_grid(name: str, meta: dict[str, Any]) -> str | None:
     parts = name.split(".")
     if not grid:
         return None if name == "0" else "not the key of a 0-d array's one chunk (0)"
-    if len(parts) != len(grid) or not all(p.isascii() and p.isdecimal() for p in parts):
+    # a row number names each chunk, so a name other than a row's own ("01") reads back as another
+    if len(parts) != len(grid) or not all(p.isascii() and p.isdecimal() and p == str(int(p)) for p in parts):
         return f"not the key of a chunk in the array's grid {grid}"
     if any(int(p) >= g for p, g in zip(parts, grid, strict=True)):
         return f"a chunk outside the array's grid {grid}"
@@ -270,7 +294,23 @@ def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = Non
     from fsspec.implementations.reference import LazyReferenceMapper  # noqa: PLC0415 (not refkv's dependency)
 
     mapper = LazyReferenceMapper(str(path))
-    refs = {k: mapper[k] for k in mapper if k != ".zmetadata"}  # Parquet's own index, not a key
+    # the metadata documents, from Parquet's own index (`.zmetadata`, not a key), and each array's
+    # chunks by their place in its grid (fsspec's listing fails on a nested group); a row with no
+    # reference and no bytes is a chunk not written
+    refs: dict[str, Any] = {k: json.dumps(doc).encode("utf-8") for k, doc in mapper.zmetadata.items()}
+    for k, doc in mapper.zmetadata.items():
+        if k.rsplit("/", 1)[-1] != ".zarray" or "/" not in k:
+            continue
+        field = k.rsplit("/", 1)[0]
+        grid = [-(-int(n) // max(int(c), 1)) for n, c in zip(doc["shape"], doc["chunks"], strict=False)]
+        for place in itertools.product(*(range(g) for g in grid)):
+            key = f"{field}/{'.'.join(map(str, place)) or '0'}"
+            try:
+                v = mapper[key]
+            except KeyError:
+                continue
+            if not (isinstance(v, list) and not isinstance(v[0], str)):
+                refs[key] = v
     return parse_kerchunk_json({"version": 1, "refs": refs}, url=url)
 
 
