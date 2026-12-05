@@ -19,7 +19,7 @@ built-in layout `refkv.layouts.convention.Convention` unless the call names a pl
 
     python -m refkv.zarrify <url or path> <out.vzip> [--url <source url>] [--checksums]
         [--allow-private-hosts] [--connections N] [--byte-cost SECONDS_PER_MB] [--workers N]
-        [--layout NAME [--layout-options JSON]]
+        [--limit NAME=N ...] [--layout NAME [--layout-options JSON]]
 
 `--layout` names a plugin, which writes the whole output (`refkv.layouts`; spec/layout.md
 <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), from the built-in output.

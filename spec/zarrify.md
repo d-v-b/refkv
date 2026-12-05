@@ -924,7 +924,7 @@ the ones its listing gives.
 
 Four limits of refkv's budget have names, and a caller may set any of them in place of its
 default, for a file or a store alike (Python's `limits={"rows": 2**30}` on `zarrify`,
-`zarrify_store`, `read` and the runs; `refkv zarrify --limit rows=1073741824`). The Rust CLI and the
+`zarrify_store`, `read`, `read_source`, `RefkvParser` and the runs; `refkv zarrify --limit rows=1073741824`). The Rust CLI and the
 browser binding read with the defaults for now.
 
 | name | what it counts | default, for a source of `Z` bytes (a store: `o` objects of `Z` bytes in all) |

@@ -53,9 +53,9 @@ def _limits(args: list[str]) -> dict[str, int] | None:
         if i + 1 >= len(args):
             raise ValueError("--limit needs NAME=N")
         name, eq, value = args[i + 1].partition("=")
-        if not eq or name not in LIMITS or not value.isdigit():
+        if not eq or name not in LIMITS or not value.isdigit() or int(value) >= 1 << 64:
             raise ValueError(f"--limit {args[i + 1]!r}: not NAME=N, NAME one of {', '.join(LIMITS)} "
-                             "and N a whole number")
+                             "and N a whole number below 2^64")
         if name in limits:
             raise ValueError(f"--limit {name} given twice")
         limits[name] = int(value)

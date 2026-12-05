@@ -102,15 +102,13 @@ def object_keys(ir: Ir) -> dict[int, str]:
 
 
 @cache
-def described(path: Path, chunking: Chunking | None = None, limits: tuple[tuple[str, int], ...] = ()) -> Described:
+def described(path: Path, chunking: Chunking | None = None) -> Described:
     """The IR of the file at `path`, read with the files beside it or below its directory that it
     names (an external file, an external link's target, a detached data file), or of the store at
     the directory `path`, its descriptions' document checked against the schema; its output cut as
-    `chunking` says (default: the convention's), and read with the budget's `limits`, (name, value)
-    pairs (default: refkv's)."""
+    `chunking` says (default: the convention's)."""
     store = path.is_dir()
-    with read(path, scope=None if store else str(path.parent), chunking=chunking,
-              limits=dict(limits) or None) as parsed:
+    with read(path, scope=None if store else str(path.parent), chunking=chunking) as parsed:
         ir = parsed.ir
         stored = ir.stored_arrays()
         rows: dict[int, list[dict]] = {}

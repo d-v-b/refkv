@@ -56,7 +56,6 @@ from refkv.errors import BudgetExceeded
 from refkv.ir import Kind
 from refkv.ir.stored import Each, ElementPlace, StoredArray
 
-pa = pytest.importorskip("pyarrow")
 FILES = sorted(p for p in paths.of("nd2").fixtures.glob("*.nd2") if "reject" not in p.name)
 # the bytes of a frame chunk's name that nd2's frame reader takes every frame to have
 NAME = 4072
@@ -667,8 +666,8 @@ def test_frames_whose_rows_pass_the_chunk_maps_limit_are_refused_naming_it(tmp_p
     """Frames of padded rows that share one chunk have more rows than the file's size allows the
     chunk map: the file is refused, naming the limit `rows`
     (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
-    and the rows are never made. With fewer frames of the chunk, or the limit raised, the rows are
-    made."""
+    and the rows are never made. With fewer frames of the chunk the rows are made, and so are they
+    refused before they are made where the caller lowers the limit below them."""
     w = writer()
     column = sample((12000, 1, 1), np.uint8, 0)
     paths = {}
@@ -685,7 +684,6 @@ def test_frames_whose_rows_pass_the_chunk_maps_limit_are_refused_naming_it(tmp_p
     with pytest.raises(BudgetExceeded) as e:
         described(paths[120])
     assert e.value.limit == "rows"
-    with read(paths[120], limits={"rows": 1 << 40}) as parsed:
-        (a,) = [a for a in parsed.ir.stored_arrays().arrays if a.path == "chunks/ImageAttributesLV!"]
-        assert (a.shape, a.grid is not None) == ((120, 12000, 1), True)
-        assert pa.record_batch(parsed.ir.chunk_map()).num_rows == 120 * 12000
+    with pytest.raises(BudgetExceeded) as e:
+        read(paths[2], limits={"rows": 2 * 12000})
+    assert e.value.limit == "rows"

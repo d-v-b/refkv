@@ -92,7 +92,7 @@ class BudgetExceeded(Rejected):
     def __reduce__(self) -> tuple[object, ...]:
         """Pickled with its keywords, which `BaseException`'s own pickling (`cls(*args)`) leaves out:
         a worker's error reaches its caller with its `limit`."""
-        return (functools.partial(BudgetExceeded, limit=self.limit, format=self.format), self.args, self.__dict__)
+        return (functools.partial(type(self), limit=self.limit, format=self.format), self.args, self.__dict__)
 
 
 def rejection(e: BaseException, format: str | None = None) -> Rejected:  # noqa: A002 (Rejected's keyword)

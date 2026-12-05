@@ -187,7 +187,8 @@ It prints the first chunk's manifest entry, a byte range of the file, then
 `the virtual dataset's values equal the file's`.
 
 `RefkvParser` takes `group=` and `skip_variables=`, as VirtualiZarr's parsers do, `policy=`, the
-`refkv.Policy` refkv reads the file and its chunks under, and `layout=`, the
+`refkv.Policy` refkv reads the file and its chunks under, `limits=`, limits of refkv's budget in
+place of their defaults ([spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)), and `layout=`, the
 [layout plugin](layout-plugins.md) to zarrify with. Its default is the `refkv.experimental-virtualizarr`
 layout, which presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file
 as VirtualiZarr's own parsers present it: the same array names, dimension names and attributes, without refkv's
