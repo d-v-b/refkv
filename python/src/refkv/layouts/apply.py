@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from refkv import ReferenceStore
-from refkv.errors import Rejected
+from refkv.errors import BudgetExceeded, Rejected
 from refkv.layouts import (
     BASE_PROFILES,
     LayoutFailed,
@@ -74,6 +74,8 @@ def apply(planned: Planned, inputs: Sequence[Parsed], *, info: Mapping[str, obje
     try:  # seal reads what write returned, a plugin's mapping or generators among it: its code too
         written = _entries(planned.plugin.write(list(inputs), planned.fresh_options()))
         return seal(written, inputs, info={**(info or {}), "layouts": [name]}, check_sources=False)
+    except BudgetExceeded:  # a limit passed, which the caller raises: not the layout's refusal
+        raise
     except Rejected as e:
         raise LayoutRejected(f"{name}: {_text(e)}") from e
     except SealError as e:

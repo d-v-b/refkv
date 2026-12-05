@@ -40,6 +40,8 @@ struct File {
 }
 
 pub struct TiffSet {
+    /// the caller's limits (`StoreParser::limits`), on each file parser it runs
+    limits: crate::limits::Limits,
     ir: Option<Ir>,
     tree: Tree,
     named_key: String,
@@ -63,6 +65,7 @@ impl TiffSet {
             return Err(Error::rejected(format!("a TIFF store run starts from the named file alone, not {} objects", keys.len())));
         };
         Ok(TiffSet {
+            limits: Default::default(),
             ir: Some(ir),
             tree: Tree::default(),
             named_key: key.clone(),
@@ -138,6 +141,13 @@ impl TiffSet {
 }
 
 impl StoreParser for TiffSet {
+    /// The caller's limits, on each file parser it runs (its own IR is the run's).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        if let Some(named) = self.named.as_mut() {
+            crate::Parser::limits(&mut named.parser, limits);
+        }
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             match self.phase {
@@ -217,7 +227,9 @@ impl StoreParser for TiffSet {
         let e = self.tree.object(ir, key, size)?;
         self.keys.push(key.to_string());
         self.elems.push(e);
-        self.siblings.push(File { index, parser: Tiff::sibling(size), waiting: false });
+        let mut parser = Tiff::sibling(size);
+        crate::Parser::limits(&mut parser, &self.limits);
+        self.siblings.push(File { index, parser, waiting: false });
         Ok(Some(e))
     }
 

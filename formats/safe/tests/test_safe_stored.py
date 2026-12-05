@@ -407,8 +407,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = read_product(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     seen["products in the directory form" if path.is_dir() else "products in the zip form"] += 1
     bands = band_files(path)
     reads = rasterio_reads(path, bands)

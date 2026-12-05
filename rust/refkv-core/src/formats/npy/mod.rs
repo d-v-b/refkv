@@ -645,6 +645,13 @@ impl Npy {
     }
 }
 
+impl Npy {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+}
+
 crate::parser!(Npy, Description);
 
 /// The NumPy profile's file run (formats/npy/spec.md).

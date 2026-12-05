@@ -2402,6 +2402,9 @@ impl crate::Parser for Tiff {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Tiff::finish(self)
     }
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
     fn chosen(&self) -> Option<&'static str> {
         Some(self.refined.map_or("tiff", |i| REFINEMENTS[i].0))
     }

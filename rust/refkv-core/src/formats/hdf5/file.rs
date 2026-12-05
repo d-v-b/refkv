@@ -287,6 +287,7 @@ impl Hdf5 {
             let Reading::Replaces(start) = r.reading() else { continue };
             if r.claims(&mut self.h, sb.root)? && self.refining.counts(name) {
                 let mut parser = start(self.h.file_size());
+                parser.limits(&self.h.limits);
                 for (o, d) in std::mem::take(&mut self.log) {
                     parser.feed(o, d);
                 }
@@ -298,7 +299,9 @@ impl Hdf5 {
             for &(name, r) in REFINEMENTS {
                 let Reading::Extends { start, .. } = r.reading() else { continue };
                 if r.claims(&mut self.h, sb.root)? && self.refining.counts(name) {
-                    self.extended = Some((name, start()));
+                    let mut extension = start();
+                    extension.limits(&self.h.limits);
+                    self.extended = Some((name, extension));
                     break;
                 }
             }
@@ -995,7 +998,7 @@ impl Hdf5 {
         let must: HashSet<u64> = facts.objects.iter().filter(|o| o.kind == dsc::Kind::Dataset).map(|o| o.address).collect();
         let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
         let inner = self.extended.as_ref().map(|(_, x)| x.inner()).unwrap_or_default();
-        let mut e = Emit { ir: Ir::new(self.h.file_size()), h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner, grafted: HashMap::new() };
+        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits), h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner, grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
         if let Some(ext) = self.extension.take() {
@@ -1220,6 +1223,10 @@ impl crate::Parser for Hdf5 {
     }
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Hdf5::finish(self)
+    }
+    /// The caller's limits on the IR the parse emits, and on a refinement's, before it begins.
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.h.limits = limits.clone();
     }
     /// The refinement that replaced the parse, or that extends it; None for the HDF5 profile's own.
     fn chosen(&self) -> Option<&'static str> {

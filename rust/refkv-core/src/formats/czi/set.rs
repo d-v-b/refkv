@@ -71,6 +71,8 @@ fn blamed(key: &str, e: Error) -> Error {
 }
 
 pub struct CziSet {
+    /// the caller's limits (`StoreParser::limits`), on each file parser it runs
+    limits: crate::limits::Limits,
     ir: Option<Ir>,
     tree: Tree,
     named_key: String,
@@ -97,6 +99,7 @@ impl CziSet {
             return Err(Error::rejected(format!("a CZI store run starts from the named file alone, not {} objects", keys.len())));
         };
         Ok(CziSet {
+            limits: Default::default(),
             ir: Some(ir),
             tree: Tree::default(),
             named_key: key.clone(),
@@ -153,6 +156,11 @@ impl CziSet {
 }
 
 impl StoreParser for CziSet {
+    /// The caller's limits, on each file parser it runs (its own IR is the run's).
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        self.named.limits(limits);
+    }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
             match self.phase {
@@ -243,7 +251,9 @@ impl StoreParser for CziSet {
         self.elems.push(e);
         let given = self.named.given_to(self.next);
         let complete = self.planes.as_ref().is_none_or(Planes::complete);
-        self.parts.push(Czi::part(size, key, self.next, self.named.master()?, given, complete));
+        let mut part = Czi::part(size, key, self.next, self.named.master()?, given, complete);
+        part.limits(&self.limits);
+        self.parts.push(part);
         self.phase = Phase::Part;
         Ok(Some(e))
     }

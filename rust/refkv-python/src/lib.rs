@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 pyo3::create_exception!(refkv._core, Rejected, PyException);
+pyo3::create_exception!(refkv._core, BudgetExceeded, Rejected);
 pyo3::create_exception!(refkv._core, Failed, PyValueError);
 pyo3::create_exception!(refkv._core, SealRefused, PyValueError);
 
@@ -29,7 +30,29 @@ pyo3::create_exception!(refkv._core, SealRefused, PyValueError);
 /// only with its checksums (spec/zarrify.md §1.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), or a bug.
 pub(crate) fn refused(e: refkv_core::error::Error) -> PyErr {
+    if let Some(limit) = e.limit() {
+        // a limit the caller may raise: BudgetExceeded, a Rejected that names it as `limit`
+        return Python::attach(|py| {
+            let err = BudgetExceeded::new_err(e.to_string());
+            match err.value(py).setattr("limit", limit) {
+                Ok(()) => err,
+                Err(set) => set,
+            }
+        });
+    }
     if e.is_rejection() { Rejected::new_err(e.to_string()) } else { Failed::new_err(e.to_string()) }
+}
+
+/// The limits a caller sets (`refkv_core::limits`), from `{name: value}`: ValueError for a name of no
+/// limit, or a value below 0 or past 2^64 - 1.
+fn limits_of(given: Option<HashMap<String, i128>>) -> PyResult<refkv_core::limits::Limits> {
+    let given = given.unwrap_or_default();
+    let mut set = Vec::with_capacity(given.len());
+    for (name, value) in &given {
+        let v = u64::try_from(*value).map_err(|_| PyValueError::new_err(format!("the limit {name:?} is {value}, not an integer from 0 to 2^64 - 1")))?;
+        set.push((name.as_str(), v));
+    }
+    refkv_core::limits::Limits::new(set).map_err(PyValueError::new_err)
 }
 pyo3::create_exception!(refkv._core, Violation, PyException);
 pyo3::create_exception!(refkv._core, NoCodec, PyValueError);
@@ -307,7 +330,7 @@ impl PyIr {
     }
     /// The arrays the source stores (spec/stored-array.md §2.5
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
-    /// document, the chain table, the descriptions and the `undescribed` mark.
+    /// document, the chain table and the descriptions.
     fn stored_arrays(&self) -> String {
         self.ir.stored.document(&self.ir).to_string()
     }
@@ -381,6 +404,8 @@ impl PyIr {
         if let Some(b) = &self.ir.budget {
             d.set_item("records", (b.spent_records, b.records))?;
             d.set_item("elements", (b.spent_elements, b.elements))?;
+            d.set_item("descriptions", (b.spent_descriptions, b.descriptions))?;
+            d.set_item("rows", (b.spent_rows, b.rows))?;
         }
         Ok(d)
     }
@@ -559,13 +584,14 @@ impl PyRun {
 #[pymethods]
 impl PyRun {
     #[new]
-    #[pyo3(signature = (format, size, remote, concurrency, amplification=None, byte_cost=None, whole_below=None, chunking=None))]
+    #[pyo3(signature = (format, size, remote, concurrency, amplification=None, byte_cost=None, whole_below=None, chunking=None, limits=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(format: &str, size: u64, remote: bool, concurrency: usize, amplification: Option<f64>, byte_cost: Option<f64>,
-           whole_below: Option<u64>, chunking: Option<PyChunking>) -> PyResult<Self> {
+           whole_below: Option<u64>, chunking: Option<PyChunking>, limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
         let f = refkv_core::run::Format::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no format {format:?}")))?;
         let chunking = chunking.map(|c| c.0).unwrap_or_default();
-        let mut r = refkv_core::run::Run::with_chunking(f, size, remote, concurrency, chunking);
+        let limits = limits_of(limits)?;
+        let mut r = refkv_core::run::Run::with_limits(f, size, remote, concurrency, chunking, &limits);
         r.planner.cap_override = amplification;
         if let Some(c) = byte_cost {
             r.planner.byte_cost = c;
@@ -763,11 +789,13 @@ impl PyStoreRun {
 #[pymethods]
 impl PyStoreRun {
     #[new]
-    #[pyo3(signature = (format, listing, concurrency, chunking=None))]
-    fn new(format: &str, listing: Vec<(String, u64)>, concurrency: usize, chunking: Option<PyChunking>) -> PyResult<Self> {
+    #[pyo3(signature = (format, listing, concurrency, chunking=None, limits=None))]
+    fn new(format: &str, listing: Vec<(String, u64)>, concurrency: usize, chunking: Option<PyChunking>,
+           limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
         let f = refkv_core::run::store::StoreFormat::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no store format {format:?}")))?;
         let chunking = chunking.map(|c| c.0).unwrap_or_default();
-        let r = refkv_core::run::store::StoreRun::with_chunking(f, listing, concurrency, chunking).map_err(refused)?;
+        let limits = limits_of(limits)?;
+        let r = refkv_core::run::store::StoreRun::with_limits(f, listing, concurrency, chunking, &limits).map_err(refused)?;
         Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
     }
     /// How the run's projection cuts the store's arrays, given at its start.
@@ -1150,6 +1178,8 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(czi_xml_values, m)?)?;
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;
     m.add("Rejected", m.py().get_type::<Rejected>())?;
+    m.add("BudgetExceeded", m.py().get_type::<BudgetExceeded>())?;
+    m.add("LIMITS", refkv_core::limits::NAMES.to_vec())?;
     m.add("Failed", m.py().get_type::<Failed>())?;
     m.add("SealRefused", m.py().get_type::<SealRefused>())?;
     m.add("Violation", m.py().get_type::<Violation>())?;

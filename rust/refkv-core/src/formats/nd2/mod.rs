@@ -143,8 +143,7 @@ impl Nd2 {
                 // the source metadata's (each LV record is at least 3 bytes)
                 let mut ir = Ir::new(size);
                 if let Some(b) = ir.budget.as_mut() {
-                    b.records += schema::limit("profile_records") as u64
-                        + schema::limit("source_budget") as u64 / 3;
+                    b.grow("records", schema::limit("profile_records") as u64 + schema::limit("source_budget") as u64 / 3);
                 }
                 ir
             },
@@ -1010,6 +1009,13 @@ fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx
         }
     }
     Ok(())
+}
+
+impl Nd2 {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
 }
 
 crate::parser!(Nd2, description::Description);

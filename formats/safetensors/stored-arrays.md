@@ -36,9 +36,9 @@ in the description's `tensors`.
   it is the order of PyTorch's `float4_e2m1fn_x2`, which the library writes, and for the 6-bit
   types, of which no writer was found, the same order by analogy.
 - **The grid** is dense: safetensors has no fill value.
-- **No grid** for no tensor of a checked header, but at the descriptions' limit's fallback
-  ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)): the checks leave no tensor whose storage the IR does not model, and the
-  chunk map's limit has room for the row of any tensor that holds a byte. A header reaches the
-  descriptions' limit only where its tensors' shapes have more than 2^23 axes in all, each a
-  description's entry and two bytes of the header: tensors then fall back, or the file keeps no
-  descriptions.
+- **No grid** for no tensor of a checked header: the checks leave no tensor whose storage the IR
+  does not model, and the chunk map's limit has room for the row of any tensor that holds a byte.
+  At its default, a header passes the descriptions' limit
+  ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)) only where its tensors' shapes
+  have more than 2^23 axes in all, each a description's entry and two bytes of the header: the
+  file is then refused, naming the limit `descriptions`.

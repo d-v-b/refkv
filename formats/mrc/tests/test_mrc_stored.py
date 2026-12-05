@@ -271,8 +271,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = described(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     if len(d.stored.arrays) != 1:
         return (*said, f"{len(d.stored.arrays)} descriptions of one file's data"), seen
     seen["arrays"] += 1

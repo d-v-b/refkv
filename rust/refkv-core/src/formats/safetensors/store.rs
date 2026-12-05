@@ -144,6 +144,9 @@ impl SafetensorsStore {
 }
 
 impl StoreParser for SafetensorsStore {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         let window = first_read(self.rules);
         let mut asked = Vec::new();

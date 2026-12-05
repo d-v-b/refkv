@@ -9,10 +9,12 @@ report it (spec §6.5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#65
 A zarrify call's are `Rejected`, the input is not accepted, `Failed`, the Rust core failed on
 an input it accepted, and `NoIrError`, an input `refkv.build.read` has no IR of."""
 
+import functools
+
 from refkv._core import Failed
 
-__all__ = ["ArchiveError", "BodyError", "EntryError", "Failed", "NoIrError", "PayloadError", "RefkvError",
-           "Rejected", "RequestError", "ResolutionError"]
+__all__ = ["ArchiveError", "BodyError", "BudgetExceeded", "EntryError", "Failed", "NoIrError", "PayloadError",
+           "RefkvError", "Rejected", "RequestError", "ResolutionError"]
 
 
 class RefkvError(ValueError):
@@ -75,6 +77,31 @@ class Rejected(Exception):  # noqa: N818 (public name)
     def __init__(self, *args: object, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args)
         self.format = format
+
+
+class BudgetExceeded(Rejected):
+    """The input passes a limit of the run's budget (spec/zarrify.md §1.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): `limit` is its name, and
+    the input is read with that limit raised (`limits={limit: value}`). None of the four named limits
+    changes what refkv reads of an input."""
+
+    def __init__(self, *args: object, limit: str, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
+        super().__init__(*args, format=format)
+        self.limit = limit
+
+    def __reduce__(self) -> tuple[object, ...]:
+        """Pickled with its keywords, which `BaseException`'s own pickling (`cls(*args)`) leaves out:
+        a worker's error reaches its caller with its `limit`."""
+        return (functools.partial(type(self), limit=self.limit, format=self.format), self.args, self.__dict__)
+
+
+def rejection(e: BaseException, format: str | None = None) -> Rejected:  # noqa: A002 (Rejected's keyword)
+    """The core's rejection `e` (`refkv._core.Rejected`) as refkv's: a `BudgetExceeded` where it
+    names a limit the caller may raise, else a `Rejected`; `format` as `Rejected.format`."""
+    limit = getattr(e, "limit", None)
+    if isinstance(limit, str):
+        return BudgetExceeded(str(e), limit=limit, format=format)
+    return Rejected(str(e), format=format)
 
 
 class NoIrError(ValueError):

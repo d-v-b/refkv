@@ -7,7 +7,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.pipeline.values import Part, Ref, Value
 
 if TYPE_CHECKING:
@@ -28,7 +28,7 @@ class ZarrHierarchy:
         try:
             nodes, (_, entries, refs, _, _, _) = zarr.hierarchy()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
         self._nodes: dict[str, dict[str, Any]] = {n["path"]: n for n in json.loads(nodes)}
         self._documents: dict[str, bytes] = {k: v for k, v in entries if k.rpartition("/")[2] == "zarr.json"}
         objects = getattr(parsed, "_objects", None) or []

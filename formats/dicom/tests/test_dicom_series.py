@@ -17,6 +17,7 @@ from zarr.core.sync import sync
 import refkv.zarr
 from refkv._narrow import at, ndarray, sequence
 from refkv._sync import run
+from refkv.errors import BudgetExceeded
 from refkv.formats.dicom.store_form import zarrify_series_async
 from refkv.pb import Range
 from refkv.policy import crc32c
@@ -195,6 +196,14 @@ def test_keeps_a_series_apart_when_it_cannot_be_joined(name, uid, reason):
 def test_rejects_a_store_with_no_file_it_reads():
     with pytest.raises(Rejected, match=r"no file of the store is a DICOM file the profile reads: a.dcm: not a DICOM"):
         joined("only_broken")
+
+
+def test_an_instance_past_a_limit_refuses_the_store():
+    """An instance that passes a limit of refkv's budget is the store's error, naming it: not an
+    instance the store form records as rejected and leaves out."""
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify_store(str(SERIES / "slices"), URL, limits={"rows": 1})
+    assert e.value.limit == "rows"
 
 
 def test_chooses_the_form_for_a_store_of_dcm_files():

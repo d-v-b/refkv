@@ -262,6 +262,8 @@ struct Found {
 }
 
 pub struct Hdf4 {
+    /// the caller's limits (`crate::Parser::limits`), on the IR it builds
+    limits: crate::limits::Limits,
     size: u64,
     src: Src,
     rules: &'static Rules,
@@ -511,7 +513,7 @@ impl Pass<'_> {
 
 impl Hdf4 {
     pub fn new(size: u64) -> Self {
-        Hdf4 { size, src: Src::new(size), rules: rules::of("hdf4"), asked: Default::default(), started: false, found: None, description: None }
+        Hdf4 { size, limits: Default::default(), src: Src::new(size), rules: rules::of("hdf4"), asked: Default::default(), started: false, found: None, description: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -962,7 +964,7 @@ impl Hdf4 {
     /// The finished IR and the description of the file.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let Some(found) = self.found else { return Err(Error::internal("the parse is not done")) };
-        let mut ir = Ir::new(self.size);
+        let mut ir = Ir::new(self.size).limited(&self.limits);
         let src = &self.src;
         let get = |o: u64, n: u64| src.get(o, n).ok_or_else(|| Error::internal(format!("the bytes at {o} were not read")));
         ir.value(0, "magic", NO_INDEX, "bytes[4]", 0, (0, 4), Some(&MAGIC))?;
@@ -1003,6 +1005,13 @@ impl Hdf4 {
             d.element = key_of.get(&(d.vgroup as u64)).copied();
         }
         Ok(crate::parsed::Parsed { ir, description, stats })
+    }
+}
+
+impl Hdf4 {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
     }
 }
 

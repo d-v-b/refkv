@@ -245,6 +245,9 @@ impl Precomputed {
 }
 
 impl StoreParser for Precomputed {
+    /// Its IR is the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    }
     fn step(&mut self) -> Res<StoreStep> {
         if let Some(e) = self.error.take() {
             return Err(e);

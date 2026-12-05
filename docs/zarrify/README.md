@@ -112,7 +112,12 @@ store by the objects at its root. Options:
   much wall time it charges for a megabyte read beyond those asked (default
   0.1 s);
 - `--workers N`: how many of a store's metadata documents are read at a time
-  (default 16).
+  (default 16);
+- `--limit NAME=N`: a limit of refkv's budget in place of its default, repeated
+  for several (`records`, `elements`, `descriptions`, `rows`;
+  [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). An input past a
+  limit is rejected with a message naming it, and raising that limit reads it
+  in full: no limit changes the output of an input within it.
 
 Every `url` source records the size of the object it names. The input
 file's source also records its ETag when every response gave the same
@@ -194,10 +199,12 @@ store.save_vzip("CMU-1-Small-Region.vzip")
 `zarrify` takes the input's local path or URL, and the command's options as
 keyword arguments: `url` (the URL the archive names the source by),
 `checksums`, `policy`, `connections`, `byte_cost` (in seconds per byte, not
-per MB), `workers` and `scope`. Every one of these is a field of `Options`
+per MB), `workers`, `scope` and `limits` (a mapping such as `{"rows": 2**30}`).
+Every one of these is a field of `Options`
 ([refkv.pipeline.options](../../python/src/refkv/pipeline/options.py)), which
 holds a call's options for the pipeline. It raises `refkv.zarrify.Rejected` when no profile
-accepts the input, `refkv.errors.ResolutionError` when the reader policy
+accepts the input, `refkv.errors.BudgetExceeded` (a `Rejected`) when the input passes a
+limit, its `limit` the name to raise, `refkv.errors.ResolutionError` when the reader policy
 refuses the input or a source (such as a URL on a private host), and `OSError`
 when the input cannot be read (`FileNotFoundError` for a missing local file,
 an HTTP error status, or a host that cannot be reached). The store reads its sources under the `policy` it was

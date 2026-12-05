@@ -10,7 +10,7 @@ import json
 from typing import Any
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 
 
 def rule(name: str, **params: object) -> Any:  # noqa: ANN401 (each rule's own JSON result)
@@ -19,7 +19,7 @@ def rule(name: str, **params: object) -> Any:  # noqa: ANN401 (each rule's own J
     try:
         return json.loads(_core.coding(name, json.dumps(params, ensure_ascii=False)))
     except _core.Rejected as e:
-        raise Rejected(str(e)) from None
+        raise rejection(e) from None
 
 
 def body(data: bytes) -> str:

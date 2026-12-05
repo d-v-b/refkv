@@ -198,7 +198,7 @@ impl Channels {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>): a contiguous
     /// dataset of one dimension of bytes is read as an MP4 file; any other is recorded with the
     /// reason ([`bytes_of`]).
-    pub fn new(file: &File) -> crate::error::Res<Channels> {
+    pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
         let rules = rules::of("h5j");
         let pad = pad(file);
         let mut list = Vec::new();
@@ -215,7 +215,11 @@ impl Channels {
             };
             let (offset, length) = bytes.unwrap_or((0, 0));
             list.push(Channel {
-                name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| Mp4::new(n)),
+                name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| {
+                    let mut p = Mp4::new(n);
+                    p.limits(limits);
+                    p
+                }),
                 pending: Vec::new(), parsed: None, unread,
             });
         }
@@ -226,8 +230,10 @@ impl Channels {
 
     /// Feeds each channel's parser the bytes it asked for that `store` holds, and steps it, until
     /// every parse is done (true) or waits for bytes, which `want` gets as ranges of the file.
-    /// A parse that rejects its file records the message as why the channel doesn't read.
-    pub fn advance(&mut self, store: &Fed, want: &mut Vec<(u64, u64)>) -> bool {
+    /// A parse that rejects its file records the message as why the channel doesn't read; one
+    /// that passes a limit of the budget is the H5J file's error, which the caller fixes by
+    /// raising the limit, not a channel left unread.
+    pub fn advance(&mut self, store: &Fed, want: &mut Vec<(u64, u64)>) -> crate::error::Res<bool> {
         let mut done = true;
         for c in self.list.iter_mut() {
             let Some(parser) = c.parser.as_mut() else { continue };
@@ -251,6 +257,7 @@ impl Channels {
                         let parser = c.parser.take().expect("a parse in progress");
                         match parser.finish() {
                             Ok(p) => c.parsed = Some((p.ir, p.description)),
+                            Err(m @ Error::Budget(..)) => return Err(m),
                             Err(m) => c.unread = Some(format!("its MP4 file: {m}")),
                         }
                         break;
@@ -260,6 +267,7 @@ impl Channels {
                         c.unread = Some("its MP4 file names other files".into());
                         break;
                     }
+                    Err(m @ Error::Budget(..)) => return Err(m),
                     Err(m) => {
                         c.parser = None;
                         c.unread = Some(format!("its MP4 file: {m}"));
@@ -268,7 +276,7 @@ impl Channels {
                 }
             }
         }
-        done
+        Ok(done)
     }
 
     /// The MP4 IR to graft in place of each channel's data whose MP4 file reads, by its dataset
@@ -364,18 +372,22 @@ impl crate::formats::hdf5::Refine for Refinement {
 #[derive(Default)]
 pub struct ReadChannels {
     channels: Option<Channels>,
+    limits: crate::limits::Limits,
 }
 
 impl Extension for ReadChannels {
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+    }
     fn read(&mut self, file: &File, store: &Fed, want: &mut Vec<(u64, u64)>) -> R<Option<Error>> {
         if self.channels.is_none() {
-            match Channels::new(file) {
+            match Channels::new(file, &self.limits) {
                 Ok(c) => self.channels = Some(c),
                 Err(m) => return Ok(Some(m)),
             }
         }
         let channels = self.channels.as_mut().expect("the channels");
-        if !channels.advance(store, want) {
+        if !channels.advance(store, want).map_err(Fail::Bad)? {
             return Err(Fail::Miss);
         }
         Ok(channels.none_presented())
@@ -419,6 +431,9 @@ impl crate::Parser for H5jParser {
     }
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         self.0.finish()
+    }
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        crate::Parser::limits(&mut self.0, limits)
     }
     fn chosen(&self) -> Option<&'static str> {
         crate::Parser::chosen(&self.0)

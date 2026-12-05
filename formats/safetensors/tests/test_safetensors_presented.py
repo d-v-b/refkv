@@ -228,8 +228,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = read(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append(f"descriptions dropped for room: {d.stored.undescribed}")
     root = json.loads(entries(d)["zarr.json"])
     # a shard's group, by its key: the root, for a file
     groups: dict[str | None, str | None] = {None: ""}

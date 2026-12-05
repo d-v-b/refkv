@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from refkv import _core, _sync
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.host import WORKERS, Opener, open_store
 from refkv.host.beside import Scope
 from refkv.host.planner import Transport, drive, new_run
@@ -82,17 +82,17 @@ def ir_of(out: Output) -> _core.Ir:
     return out.ir
 
 
-def file_run(fmt: str, transport: Transport,
-             conc: int | None = None) -> tuple[_core.Ir, dict[str, object], dict[str, object]]:
+def file_run(fmt: str, transport: Transport, conc: int | None = None,
+             limits: Mapping[str, int] | None = None) -> tuple[_core.Ir, dict[str, object], dict[str, object]]:
     """(IR, the parser's description, the planner's counts) of the file `transport` reads, run by
-    the core's format `fmt` with at most `conc` requests at a time; Rejected as the core rejects
-    it."""
-    run = new_run(fmt, transport, conc)
+    the core's format `fmt` with at most `conc` requests at a time and the budget's `limits` by
+    name; Rejected (`BudgetExceeded` past a limit) as the core rejects it."""
+    run = new_run(fmt, transport, conc, limits=limits)
     drive(run, transport, conc)
     try:
         ir, description, stats = run.finish()
     except _core.Rejected as e:
-        raise Rejected(str(e)) from None
+        raise rejection(e) from None
     return ir, json.loads(description), json.loads(stats)
 
 

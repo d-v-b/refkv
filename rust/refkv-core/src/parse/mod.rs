@@ -23,6 +23,10 @@ pub trait Parser {
     fn step(&mut self) -> crate::error::Res<Step>;
     fn feed(&mut self, offset: u64, data: Vec<u8>);
     fn finish(self) -> crate::error::Res<Parsed<Self::Description>>;
+    /// The caller's limits (`crate::limits`), told before the first step: the parser sets them on
+    /// each IR it builds (`Ir::limit`), and passes them to each parser it runs within its own, so
+    /// that a source passes a limit only as a refusal naming it. A parser may not ignore them.
+    fn limits(&mut self, limits: &crate::limits::Limits);
     /// The caller wants the IR's stored arrays described in full, told before the first step: the
     /// parser may then read what only that description needs, which no output does
     /// (spec/stored-array.md §6
@@ -56,6 +60,9 @@ macro_rules! parser {
             }
             fn finish(self) -> crate::error::Res<$crate::parsed::Parsed<$d>> {
                 <$t>::finish(self)
+            }
+            fn limits(&mut self, limits: &$crate::limits::Limits) {
+                <$t>::limits(self, limits)
             }
         }
     };
@@ -98,6 +105,7 @@ trait Parse: Send + Sync {
     fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed>;
     fn chosen(&self) -> Option<&'static str>;
     fn describe_in_full(&mut self);
+    fn limits(&mut self, limits: &crate::limits::Limits);
 }
 
 impl<P: Parser + Send + Sync> Parse for P {
@@ -115,6 +123,9 @@ impl<P: Parser + Send + Sync> Parse for P {
     }
     fn describe_in_full(&mut self) {
         Parser::describe_in_full(self)
+    }
+    fn limits(&mut self, limits: &crate::limits::Limits) {
+        Parser::limits(self, limits)
     }
 }
 
@@ -153,6 +164,7 @@ impl Parse for Refused {
         None
     }
     fn describe_in_full(&mut self) {}
+    fn limits(&mut self, _: &crate::limits::Limits) {}
 }
 
 impl AnyParser {
@@ -172,5 +184,9 @@ impl AnyParser {
     /// The caller wants the stored arrays described in full (`Parser::describe_in_full`).
     pub fn describe_in_full(&mut self) {
         self.0.describe_in_full()
+    }
+    /// The caller's limits (`Parser::limits`), told before the first step.
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.0.limits(limits)
     }
 }

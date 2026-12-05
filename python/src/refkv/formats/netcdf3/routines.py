@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.routines._hierarchy import _Hierarchy
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ class Netcdf3Hierarchy(_Hierarchy):
         try:
             given = netcdf3.hierarchy()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
         super().__init__(parsed, given)
 
 

@@ -92,9 +92,11 @@ repeats in.
 
 **Limits.** While it parses, refkv rejects a source whose IR holds more than
 `N = 2^22 + floor(Z / 4)` elements as the parser stores them (a run counted once, the derived
-spaces and the gaps it adds included), with the message `budget: more than N IR records`, and
-one whose elements, every run expanded, are more than `M = 2^30 + Z`, with that message or
-`budget: more than M IR elements` (`ir::record_limit`, `ir::Budget`). (A source can describe more
+spaces and the gaps it adds included), with the message `budget: more than N IR records (limit
+"records")`, and one whose elements, every run expanded, are more than `M = 2^30 + Z`, with that
+message or `budget: more than M IR elements (limit "elements")` (`ir::record_limit`, `ir::Budget`);
+a caller may set either limit in place of its default
+([spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)). (A source can describe more
 than one element per four bytes, as a TIFF of many small IFDs does, so `floor(Z / 4)` alone does
 not admit every source.)
 
@@ -227,9 +229,9 @@ checked to end within its object.
 
 **Limits.** A store IR has at most 2^24 objects (`budget: more than 16777216 objects`), its
 distinct names total at most 2^24 UTF-8 bytes, and while it parses refkv allows a store `N = 2^22
-+ floor(Z / 4) + 4 × o` records as the parser stores them (`budget: more than N IR records`) and
-`M = 2^30 + floor(Z / 4) + 4 × o` elements with every run expanded (`budget: more than M IR
-elements`), `Z` the objects' total size (`ir::store_record_limit`).
++ floor(Z / 4) + 4 × o` records as the parser stores them (`budget: more than N IR records (limit
+"records")`) and `M = 2^30 + floor(Z / 4) + 4 × o` elements with every run expanded (`budget: more
+than M IR elements (limit "elements")`), `Z` the objects' total size (`ir::store_record_limit`).
 
 **Producers.** A producer lists the store
 ([spec/zarrify.md §1.5](../spec/zarrify.md#15-listing-a-store)), builds the

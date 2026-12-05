@@ -296,8 +296,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     entries = out.bytes_entries
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     units = [(d.parts(rows[0])[0], k) for k, rows in d.rows.items()]
     # each array's chunks, and the subblock that holds each chunk's bytes
     docs: dict[str, dict[str, JSON]] = {}

@@ -51,6 +51,8 @@ from described import Described, described
 from nd2._parse._parse import load_attributes
 from nd2._readers import ModernReader
 
+from refkv.build import read
+from refkv.errors import BudgetExceeded
 from refkv.ir import Kind
 from refkv.ir.stored import Each, ElementPlace, StoredArray
 
@@ -284,8 +286,6 @@ def compare(path: Path, seen: Counter) -> list[str]:
     """What differs between the descriptions of the file at `path` and nd2's reading of it."""
     d = described(path)
     said: list[str] = []
-    if d.stored.undescribed:
-        return ["descriptions dropped for room"]
     seen["files"] += 1
     with nd2.ND2File(path) as f:
         reader = modern(f)
@@ -662,11 +662,13 @@ def test_a_compressed_frame_chunk_of_no_stream_has_no_grid(tmp_path):
     assert no_grid(path, 1).shape == (3, 4)
 
 
-def test_frames_whose_rows_pass_the_chunk_maps_limit_have_no_grid(tmp_path):
+def test_frames_whose_rows_pass_the_chunk_maps_limit_are_refused_naming_it(tmp_path):
     """Frames of padded rows that share one chunk have more rows than the file's size allows the
-    chunk map: their array falls back, with no grid, chain or row
+    chunk map: the file is refused, naming the limit `rows`
     (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
-    and the rows are never made. With fewer frames of the chunk the rows fit."""
+    and the rows are never made. With fewer frames of the chunk the rows are made, and refused before
+    they are made where the caller sets the limit below the chunk map's entries for them (which
+    count the rows' coordinates as well as their units)."""
     w = writer()
     column = sample((12000, 1, 1), np.uint8, 0)
     paths = {}
@@ -680,7 +682,9 @@ def test_frames_whose_rows_pass_the_chunk_maps_limit_have_no_grid(tmp_path):
     seen: Counter = Counter()
     assert compare(paths[2], seen) == []
     assert seen["units"] == 2 * 12000
-    d = described(paths[120])
-    a = no_grid(paths[120], 0)
-    assert (a.path, a.shape, a.item_bits, len(a.declarations)) == ("chunks/ImageAttributesLV!", (120, 12000, 1), 8, 1)
-    assert (d.stored.chains, d.rows, d.stored.undescribed) == ((), {}, False)
+    with pytest.raises(BudgetExceeded) as e:
+        described(paths[120])
+    assert e.value.limit == "rows"
+    with pytest.raises(BudgetExceeded) as e:
+        read(paths[2], limits={"rows": 2 * 12000})
+    assert e.value.limit == "rows"

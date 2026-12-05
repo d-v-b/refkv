@@ -161,7 +161,7 @@ async def parse_store_async(location: str, options: Options, *,
         async def zarrify_file(where: str, named: str | None, profile: str) -> ReferenceStore:
             """The file at `where` (named `named`) of the store, zarrified by the profile `profile`."""
             each = Options(url=named, profile=profile, checksums=checksums, policy=policy, registry=registry,
-                           chunking=chunking)
+                           chunking=chunking, limits=options.limits)
             parsed = await parse_async(where, each, written=written)
             out = await parsed.output_async(written)
             return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
@@ -178,7 +178,8 @@ async def parse_store_async(location: str, options: Options, *,
             _no_store_layouts(layouts, fmt)  # a named profile's were checked before the store was listed
         # the core's store format that runs the profile (`STORE_RUN`), which decides the profile:
         # its own, or one of its family's (a Zarr v2 store is OME-Zarr 0.4's or not)
-        parsed = await store_run_async(store, STORE_RUN.get(fmt, fmt), chunking=chunking, described=options.described)
+        parsed = await store_run_async(store, STORE_RUN.get(fmt, fmt), chunking=chunking, described=options.described,
+                                       limits=options.limits)
         if named is not None:
             for refuse in format_hooks("named_store"):
                 refuse(named, parsed.profile)
@@ -225,7 +226,7 @@ async def parse_beside_async(fmt: str, location: str, transport: Transport, opti
                      title=title, noun=noun, case=fmt in CASE, registry=_resolver(options.registry))
     try:
         parsed = await store_run_async(store, fmt, scope=within, chunking=options.chunking,
-                                       described=options.described)
+                                       described=options.described, limits=options.limits)
     finally:
         store.close()
     return Parse(fmt, parsed, store_output(parsed, store, options.checksums), store.close_files)
@@ -286,7 +287,7 @@ async def parse_async(location: str, options: Options, *,
     try:
         parsed = await file_run_async(location, url, transport=transport, connections=options.connections,
                                       byte_cost=options.byte_cost, fmt=fmt, chunking=options.chunking,
-                                      described=options.described)
+                                      described=options.described, limits=options.limits)
     except NamesSiblingsError as e:
         return await parse_beside_async(e.args[0], location, transport, options, within)
 

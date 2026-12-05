@@ -755,6 +755,19 @@ impl Lif {
     }
 }
 
+impl Lif {
+    /// The caller's limits on the IR it builds (`crate::Parser::limits`).
+    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+        self.ir.limit(limits);
+    }
+
+    /// This parser with the caller's limits ([`Lif::limits`]).
+    pub fn limited(mut self, limits: &crate::limits::Limits) -> Self {
+        self.limits(limits);
+        self
+    }
+}
+
 crate::parser!(Lif, description::Description);
 
 /// What an image's stored array needs (`stored::Reached`), of an image whose dimensions'

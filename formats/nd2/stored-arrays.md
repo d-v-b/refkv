@@ -49,9 +49,11 @@ among those chunks, in the order of their numbers. The facts give the keys: `dec
   header is no chunk header within the file; one whose header gives fewer bytes of data than the
   timestamp and `uiHeight` rows of `uiWidthBytes` (of compressed frames, no byte after the
   timestamp); and one whose rows' samples, or whose stream, the file does not hold to their end.
-  Its description keeps its shape and `item_bits`. Below N the profile rejects such a file. An
-  array whose rows would pass the chunk map's limit ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)) falls back before they
-  are made: frames of padded rows that share their bytes have a row for each row of each.
+  Its description keeps its shape and `item_bits`. Below N the profile rejects such a file.
+- **The chunk map's limit.** A file whose rows would pass the chunk map's limit
+  ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)) is refused, naming the limit
+  `rows`, before they are made: frames of padded rows that share their bytes have a row for each row
+  of each.
 - **Where readers differ.** A frame's bytes follow its chunk's name, of the length the chunk's
   header gives, as the nd2 library's chunk reader reads a chunk; nd2's frame reader takes every
   frame's name to be 4072 bytes, as NIS-Elements writes it, whatever the header says, and reads

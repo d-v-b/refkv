@@ -9,7 +9,7 @@ import struct
 from typing import TYPE_CHECKING, Any
 
 from refkv import _core
-from refkv.errors import Rejected
+from refkv.errors import rejection
 from refkv.host.urls import object_url
 from refkv.routines._hierarchy import _Hierarchy
 from refkv.routines.coding import hdf5_value
@@ -38,7 +38,7 @@ class Hdf5Hierarchy(_Hierarchy):
         try:
             given = hdf5.hierarchy()
         except _core.Rejected as e:
-            raise Rejected(str(e)) from None
+            raise rejection(e) from None
         super().__init__(parsed, given)
         named = hdf5.named_key()
         self.url: str = parsed.url if named is None else object_url(parsed.url, named)
