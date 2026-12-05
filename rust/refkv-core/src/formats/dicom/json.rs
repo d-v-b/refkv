@@ -421,6 +421,8 @@ pub struct Pixel {
 /// Translates every element (the profile has accepted the file's structure).
 pub struct Translator<'a> {
     b: &'a Bytes,
+    /// the levels of items it walks into (`super::elements::most_depth`)
+    depth: u32,
     extents: Vec<Extent>,
     omitted: HashSet<String>,
     within: Option<String>,
@@ -429,8 +431,8 @@ pub struct Translator<'a> {
 type Obj = Map<String, J>;
 
 impl<'a> Translator<'a> {
-    pub fn new(b: &'a Bytes) -> Self {
-        Translator { b, extents: Vec::new(), omitted: HashSet::new(), within: None }
+    pub fn new(b: &'a Bytes, depth: u32) -> Self {
+        Translator { b, depth, extents: Vec::new(), omitted: HashSet::new(), within: None }
     }
 
     fn read(&self, o: u64, n: u64) -> R<&'a [u8]> {
@@ -549,7 +551,7 @@ impl<'a> Translator<'a> {
                 return reject(format!("undefined length with VR {}", el.vr_text()));
             }
             if el.tag == PIXEL_DATA {
-                let (fragments, pos) = Walker { b: self.b }.fragments(el.value, end, enc.little)?;
+                let (fragments, pos) = Walker { b: self.b, depth: self.depth }.fragments(el.value, end, enc.little)?;
                 let vr = el.vr.map(|v| vr_str(&v).to_string()).unwrap_or_else(|| "OB".into());
                 let mut a = json!({"vr": vr});
                 if !fragments.is_empty() {
@@ -711,7 +713,7 @@ impl<'a> Translator<'a> {
             if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
                 return Ok((Some(items), el.value));
             }
-            if el.tag != ITEM || depth + 1 > MAX_DEPTH {
+            if el.tag != ITEM || depth >= self.depth {
                 return reject(format!("expected an item at {pos}"));
             }
             if most == Some(items.len()) {
@@ -908,7 +910,7 @@ mod tests {
             let base = json_size(&J::Array(items(0)));
             let filled = items(MAX_STRUCTURES - 3 * URI_PATH - base + pad);
             assert_eq!(json_size(&J::Array(filled.clone())), MAX_STRUCTURES - 3 * URI_PATH + pad);
-            assert_eq!(Translator::new(&b).gathered(filled, 0, 1 << 20).is_some(), gathers, "{pad}");
+            assert_eq!(Translator::new(&b, 64).gathered(filled, 0, 1 << 20).is_some(), gathers, "{pad}");
         }
     }
 

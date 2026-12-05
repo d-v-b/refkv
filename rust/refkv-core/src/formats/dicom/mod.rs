@@ -26,7 +26,7 @@ mod stored;
 use crate::infra::fed::Word;
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, Vars, flag, num, text};
+use crate::rules::{self, Bound, Rules, Vars, flag, num, text};
 use crate::parse::sans;
 use crate::infra::text::{is_decimal, latin1};
 use description::{Attributes, Description, Elements, Eot, Nested, PixelData, Span, Structure};
@@ -132,7 +132,7 @@ pub fn syntax(rules: &Rules, uid: &[u8]) -> Option<(Enc, &'static str)> {
 struct Vals<'a> {
     b: &'a Bytes,
     ds: Option<&'a Dataset>,
-    rules: &'static Rules,
+    rules: &'a Bound,
 }
 
 impl<'a> Vals<'a> {
@@ -148,13 +148,13 @@ impl<'a> Vals<'a> {
             ("expected", text(vr)),
             ("undefined", flag(el.undefined())),
         ]);
-        check(self.rules, "attribute", &mut env)?;
+        check(&self.rules, "attribute", &mut env)?;
         Ok(Some(el))
     }
 
     fn whole(&self, el: &El, n: u64) -> R<()> {
         let mut env = rules::env([("tag", text(&tag_name(el.tag))), ("whole", flag(el.length as u64 % n == 0)), ("n", num(n as f64))]);
-        check(self.rules, "whole_values", &mut env)
+        check(&self.rules, "whole_values", &mut env)
     }
 
     fn integer(&self, tag: u32, vr: &str) -> R<Option<u64>> {
@@ -203,7 +203,7 @@ impl<'a> Vals<'a> {
         if largest > (1u64 << 53) - 1 {
             env.insert("largest", num(f64::INFINITY));
         }
-        check(self.rules, "integers64", &mut env)?;
+        check(&self.rules, "integers64", &mut env)?;
         Ok(Some(v))
     }
 
@@ -231,7 +231,7 @@ impl<'a> Vals<'a> {
             ("value", text(&format!("b'{}'", value.escape_ascii()))),
             ("integer", flag(is_integer(value))),
         ]);
-        check(self.rules, "integer_string", &mut env)?;
+        check(&self.rules, "integer_string", &mut env)?;
         let negative = value[0] == b'-';
         let digits = std::str::from_utf8(value).unwrap().trim_start_matches(['+', '-']).trim_start_matches('0');
         let m = if digits.len() > 16 { f64::INFINITY } else if digits.is_empty() { 0.0 } else { digits.parse::<u64>().unwrap() as f64 };
@@ -254,7 +254,7 @@ impl<'a> Vals<'a> {
     }
 }
 
-fn check(rules: &'static Rules, role: &str, env: &mut Vars<'static>) -> R<()> {
+fn check<'a>(rules: &'a Bound, role: &str, env: &mut Vars<'a>) -> R<()> {
     rules.check(role, env).map_err(Fail::Reject)
 }
 
@@ -355,7 +355,7 @@ pub struct Dicom {
     size: u64,
     phase: Phase,
     b: Bytes,
-    rules: &'static Rules,
+    rules: Bound,
     stack: Vec<Slot>,
     syntax: Option<Vec<u8>>,
     top_tags: HashSet<u32>,
@@ -375,6 +375,8 @@ pub struct Dicom {
     pub held_max: u64,
 }
 
+/// The DICOM model's rules, for what no caller's limit reaches: its tables and roles. A check is
+/// of the rules bound to the caller's limits (`rules::bound`).
 pub fn rules() -> &'static Rules {
     rules::of("dicom")
 }
@@ -385,7 +387,7 @@ impl Dicom {
             size,
             phase: Phase::Start,
             b: Bytes::new(size),
-            rules: rules(),
+            rules: rules::defaults("dicom"),
             stack: Vec::new(),
             syntax: None,
             top_tags: HashSet::new(),
@@ -457,7 +459,7 @@ impl Dicom {
                 Phase::Start => {
                     let mut env = rules::env([("size", num(self.size as f64)), ("magic", flag(true))]);
                     if self.size < 132 {
-                        check(self.rules, "file", &mut env).map_err(fail_text)?;
+                        check(&self.rules, "file", &mut env).map_err(fail_text)?;
                     }
                     self.phase = Phase::Scan;
                     self.stack.push(Slot { f: Frame::Meta { pos: 132 }, tolerant: false, resume: false });
@@ -558,7 +560,7 @@ impl Dicom {
         match *f {
             Frame::Meta { pos } => {
                 if pos + 2 > size || self.b.u16(pos, true)? != 2 {
-                    let Some((enc, _)) = self.syntax.as_deref().and_then(|s| syntax(self.rules, s)) else { return Ok(Act::Stop) };
+                    let Some((enc, _)) = self.syntax.as_deref().and_then(|s| syntax(rules(), s)) else { return Ok(Act::Stop) };
                     self.stack.pop();
                     return Ok(Act::Push(Slot {
                         f: Frame::Data { pos, end: size, defined: false, enc, depth: 0, top: true, after: false },
@@ -648,7 +650,7 @@ impl Dicom {
                 if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
                     return Ok(Act::Complete(el.value));
                 }
-                if el.tag != ITEM || depth + 1 > MAX_DEPTH {
+                if el.tag != ITEM || depth >= most_depth(&self.rules) {
                     return reject("expected an item");
                 }
                 if el.undefined() {
@@ -695,14 +697,14 @@ impl Dicom {
     fn attributes(&self) -> R<Image> {
         let b = &self.b;
         let size = self.size;
-        let r = self.rules;
+        let r = &self.rules;
         let magic = size >= 132 && b.get(128, 4)? == b"DICM";
         check(r, "file", &mut rules::env([("size", num(size as f64)), ("magic", flag(magic))]))?;
-        let walker = Walker { b };
+        let walker = Walker { b, depth: most_depth(r) };
         let (meta, start) = walker.meta()?;
         let uid = Vals { b, ds: Some(&meta), rules: r }.string(0x0002_0010, "UI")?;
         check(r, "transfer_syntax", &mut rules::env([("syntax", uid.map(|u| text(&latin1(u))).unwrap_or(crate::expr::V::Absent))]))?;
-        let (enc, codec) = syntax(r, uid.unwrap()).unwrap();
+        let (enc, codec) = syntax(rules(), uid.unwrap()).unwrap();
         let (top, _) = walker.dataset(start, size, false, enc, 0, true)?;
         let pixel = top[&PIXEL_DATA].el;
         let measures = top
@@ -831,7 +833,7 @@ impl Dicom {
     /// The pixel data's layout (formats/dicom/spec.md §7.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
     fn pixel_layout(&mut self, img: &Image) -> R<Layout> {
-        let r = self.rules;
+        let r = &self.rules;
         let size = self.size;
         let pixel = img.pixel;
         let n = img.n;
@@ -990,7 +992,7 @@ impl Dicom {
     /// Checks encapsulated frames: that their ranges hold data and lie within the file, that a JPEG
     /// with three samples starts with its SOI, and the codec's own role, where it has one.
     fn frames_check(&mut self, img: &Image, lay: &Layout) -> R<()> {
-        let r = self.rules;
+        let r = &self.rules;
         if img.codec == "native" {
             return Ok(());
         }
@@ -1023,7 +1025,7 @@ impl Dicom {
             "dicomrle" => self.rle_check(img, &frames)?,
             "jpeg2k" if img.photometric == "YBR_FULL_422" => {
                 let subsampled = frames.first().map_or(Ok(false), |f| half_width_chroma(&self.b, f))?;
-                check(self.rules, "ybr_422_frame", &mut rules::env([("subsampled", flag(subsampled))]))?;
+                check(&self.rules, "ybr_422_frame", &mut rules::env([("subsampled", flag(subsampled))]))?;
                 self.j2k_check(img, &frames)?;
             }
             "jpeg2k" | "htj2k" => self.j2k_check(img, &frames)?,
@@ -1057,7 +1059,7 @@ impl Dicom {
                 ("expected", num(expected as f64)),
                 ("first", num(word(4) as f64)),
             ]);
-            check(self.rules, "rle_frame", &mut env)?;
+            check(&self.rules, "rle_frame", &mut env)?;
         }
         Ok(())
     }
@@ -1096,7 +1098,7 @@ impl Dicom {
                 ("bits_allocated", num(img.bits_allocated as f64)),
                 ("signed", flag(img.signed)),
             ]);
-            check(self.rules, "j2k_frame", &mut env)?;
+            check(&self.rules, "j2k_frame", &mut env)?;
         }
         Ok(())
     }
@@ -1142,7 +1144,7 @@ impl Dicom {
                 ("columns", num(img.columns as f64)),
                 ("interleave", num(h.interleave)),
             ]);
-            check(self.rules, role, &mut env)?;
+            check(&self.rules, role, &mut env)?;
         }
         Ok(())
     }
@@ -1153,9 +1155,9 @@ impl Dicom {
         let img = self.image.clone().unwrap();
         let lay = self.layout.clone().unwrap();
         let pixel = Pixel { end: lay.end, eot_layout: lay.eot.is_some() };
-        let (model, tail) = Translator::new(&self.b).model(img.start, img.enc, &pixel)?;
+        let (model, tail) = Translator::new(&self.b, most_depth(&self.rules)).model(img.start, img.enc, &pixel)?;
         let size = self.b.size;
-        let mut e = Emit { b: &self.b, ir: &mut self.ir };
+        let mut e = Emit { b: &self.b, ir: &mut self.ir, depth: most_depth(&self.rules) };
         let pixel_el = e.file(&img, &lay, tail)?;
         let trailing = (tail < size).then(|| Span { offset: tail, bytes: size - tail });
         self.facts = Some(describe(&img, &lay, pixel_el, model, trailing));
@@ -1501,6 +1503,8 @@ fn hard(e: Error) -> Fail {
 struct Emit<'a> {
     b: &'a Bytes,
     ir: &'a mut Ir,
+    /// the levels of items it walks into (`most_depth`)
+    depth: u32,
 }
 
 impl Emit<'_> {
@@ -1681,7 +1685,7 @@ impl Emit<'_> {
                 self.mark_value(s, "end", NO_INDEX, pos, enc.little)?;
                 return Ok(el.value);
             }
-            if el.tag != ITEM || depth + 1 > MAX_DEPTH {
+            if el.tag != ITEM || depth >= self.depth {
                 return reject(format!("expected an item at {pos}"));
             }
             let item = self.ir.struct_(s, "", i, 0, Some((pos, 0))).map_err(hard)?;
@@ -1813,6 +1817,7 @@ impl Dicom {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("dicom", limits);
         Ok(())
     }
 }

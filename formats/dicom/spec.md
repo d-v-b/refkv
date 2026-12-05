@@ -712,7 +712,8 @@ The source metadata also walks the other sequences of defined length, by
 the same rules. It never rejects the input.
 
 When one of them breaks a rule (an element runs past its container, an
-unknown VR, items nested more than 64 deep, a tag other than an item where
+unknown VR, items nested more than 64 deep, or the depth a caller sets as
+`dicom.max_depth`, [§7.3](#73-datasets-and-sequences), a tag other than an item where
 one is expected), it is `SQ` with its bytes by the binary rule above:
 `{"vr": "SQ", "InlineBinary": B}` when they are at most 64 bytes, else
 `{"vr": "SQ", "BulkDataURI": U}` (gathered, in the item of a gathered
@@ -1081,7 +1082,8 @@ be 0, within the item's own container.
 
 **Depth.** The top-level dataset has depth 0, and an item's dataset has the
 depth of the dataset holding its sequence, plus 1. An item at a depth above
-64 rejects the input.
+64 is past the budget `dicom.max_depth`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): the input is a budget error naming it.
 
 Of elements with the same tag in a dataset, the first is used (the
 convention's source metadata keeps the others); tags are not otherwise

@@ -15,7 +15,6 @@ pub const PIXEL_DATA: u32 = 0x7FE0_0010;
 /// Pixel Measures (formats/dicom/spec.md §7.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>, rule 3).
 pub const WALKED: [u32; 2] = [0x5200_9229, 0x0028_9110];
-pub const MAX_DEPTH: u32 = 64;
 
 pub const LONG_VRS: [&str; 13] = ["OB", "OD", "OF", "OL", "OV", "OW", "SQ", "SV", "UC", "UN", "UR", "UT", "UV"];
 pub const SHORT_VRS: [&str; 21] =
@@ -184,6 +183,15 @@ pub type Dataset = HashMap<u32, Walked>;
 /// every element it walks is checked, and a structure that breaks a rule rejects.
 pub struct Walker<'a> {
     pub b: &'a Bytes,
+    /// the levels of items it walks into, the budget `dicom.max_depth` (`most_depth`)
+    pub depth: u32,
+}
+
+/// The levels of items nested in sequences that the walks go into: the caller's `dicom.max_depth`,
+/// of the `rules` bound to its limits.
+pub fn most_depth(rules: &crate::rules::Bound) -> u32 {
+    // a raised value past a u32's range saturates
+    rules.limit("max_depth") as u32
 }
 
 impl Walker<'_> {
@@ -279,8 +287,9 @@ impl Walker<'_> {
             if el.tag != ITEM {
                 return reject(format!("expected an item at {pos}, found {}", tag_name(el.tag)));
             }
-            if depth + 1 > MAX_DEPTH {
-                return reject(format!("items nested more than {MAX_DEPTH} deep"));
+            if depth >= self.depth {
+                let most = self.depth;
+                return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
             }
             let ds = if el.undefined() {
                 let (ds, p) = self.dataset(el.value, container, false, enc, depth + 1, false)?;

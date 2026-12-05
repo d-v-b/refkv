@@ -300,8 +300,8 @@ impl crate::layouts::Convention for Convention {
         project(ir, description, &plan, url)
     }
     /// A file whose window or whose frames' references refkv's output cannot hold (`crate::project::dicom::plan::admit`).
-    fn admit(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        crate::project::dicom::plan::admit(description)
+    fn admit(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        crate::project::dicom::plan::admit(description, ir.limits())
     }
 }
 

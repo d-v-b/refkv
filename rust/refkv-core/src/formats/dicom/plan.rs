@@ -15,6 +15,7 @@ use crate::formats::dicom::sample_type;
 use crate::project::data_type;
 use crate::stored_type::Order;
 use crate::out::{payload_size, Part};
+use crate::limits::Limits;
 use crate::rules::{self, flag, num};
 use serde::Serialize;
 
@@ -46,9 +47,10 @@ fn adobe(d: &Description) -> Option<u8> {
 }
 
 /// Refuses a file refkv's output cannot hold: one whose window is not finite (the `window` role),
-/// or with a frame whose reference's payload is past the limit (`payload`).
-pub fn admit(d: &Description) -> crate::error::Res<()> {
-    let r = crate::formats::dicom::rules();
+/// or with a frame whose reference's payload is past the limit (`payload`), checked against the
+/// rules bound to the caller's `limits` (the IR's, `crate::ir::Ir::limits`).
+pub fn admit(d: &Description, limits: &Limits) -> crate::error::Res<()> {
+    let r = rules::bound("dicom", limits);
     r.check("window", &mut rules::env([("finite", flag(window(&d.attributes).1))]))?;
     let Structure::Encapsulated { items, bounds, extended_offset_table, .. } = &d.pixel_data.structure else { return Ok(()) };
     let eot = extended_offset_table.as_ref().map(|e| &e.frames[..]);
@@ -300,14 +302,14 @@ mod tests {
         native.compression = "native";
         native.pixel_data.structure = Structure::Native { frame_size: 12, stored: 1, extra: None };
         for d in [jpeg(1, Attributes::default()), jpeg(MOST, Attributes::default()), table, native] {
-            assert_eq!(admit(&d), Ok(()));
+            assert_eq!(admit(&d, &Limits::default()), Ok(()));
         }
     }
 
     #[test]
     fn a_frame_of_too_many_fragments_is_refused() {
         assert_eq!(
-            admit(&jpeg(MOST + 1, Attributes::default())),
+            admit(&jpeg(MOST + 1, Attributes::default()), &Limits::default()),
             Err(crate::error::Error::rejected("frame 0's reference payload exceeds 65519 bytes")),
         );
     }
@@ -319,6 +321,6 @@ mod tests {
             window_center: one(1e300), window_width: one(1e300), rescale_slope: one(1e-300), ..Default::default()
         });
         d.attributes.samples_per_pixel = Some(1);
-        assert_eq!(admit(&d), Err(crate::error::Error::rejected("the VOI window is not finite")));
+        assert_eq!(admit(&d, &Limits::default()), Err(crate::error::Error::rejected("the VOI window is not finite")));
     }
 }
