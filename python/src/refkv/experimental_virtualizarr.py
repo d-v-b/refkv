@@ -54,6 +54,7 @@ from refkv._extras import missing
 from refkv._modules import format_hooks, profile_modules
 from refkv.build import NoIrError, apply, project, read, seal
 from refkv.errors import BudgetExceeded, ResolutionError
+from refkv.host.inputs import is_store
 from refkv.layouts import Layout, LayoutRejected, plan
 from refkv.pb import parts
 from refkv.pipeline.options import Options
@@ -205,8 +206,8 @@ def _present(
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>): an
     input of a specialization of it (an Imaris file of HDF5) is read as the format's, as
     VirtualiZarr's parser of the format reads it, and an input of another format is rejected, as
-    that parser fails on it; so is one the layout refuses (`LayoutRejected`), which `RefkvParser`
-    would write as refkv's own output instead.
+    that parser fails on it, and so is a store; so is one the layout refuses (`LayoutRejected`),
+    which `RefkvParser` would write as refkv's own output instead.
 
     - `group`: the group to use as the ManifestStore's root, as for `RefkvParser`.
     - `drop`: the names of the arrays and groups of that group to leave out, and of none below it
@@ -216,6 +217,8 @@ def _present(
     The whole input is read and presented, and `group` and `drop` then choose from what the layout
     wrote; so the layout refuses an input for what is outside the group, or dropped, too.
     """
+    if is_store(url):  # which a file profile, named, would open as a file
+        raise Rejected(f"{url}: a store, not a {profile} file")
     planned = plan(Layout(_LAYOUT, options))
     with _sync.run(read_options_async(url, Options(profile=profile, registry=registry, scope=scope))) as parsed:
         store = apply(planned, [parsed], info={"format": parsed.profile, "elements": len(parsed.ir)})

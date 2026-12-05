@@ -362,6 +362,14 @@ def test_present_rejects_an_input_of_another_format(tmp_path, registry):
         _present(path.as_uri(), registry, "fits")
 
 
+def test_present_rejects_a_store(registry):
+    """A store given to a file format's drop-in is rejected, as no file of the format."""
+    store = paths.fixture("zarr2/zarr2_hierarchy")
+    for url in (f"{store.as_uri()}/", store.as_uri()):
+        with pytest.raises(Rejected, match="a store, not a hdf5 file"):
+            _present(url, registry, "hdf5")
+
+
 @pytest.mark.parametrize("group", ["missing", "p"])
 @pytest.mark.parametrize("entry", ["_present", "RefkvParser", "manifest_store"])
 def test_a_group_the_input_does_not_have_raises(tmp_path, registry, group, entry):

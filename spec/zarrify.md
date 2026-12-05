@@ -712,8 +712,9 @@ not change what it writes for a layout.
   named as `zarr2` as Zarr v2 when it holds OME-NGFF 0.4 metadata. An input named as a
   specialization's profile is rejected unless that profile finds its kind in the input: a file
   named as `ndpi` unless NDPI's detector matches it, and a store named as `ome-zarr`, which is
-  read as Zarr v2, unless that profile finds OME-NGFF 0.4 metadata at its root. An input whose
-  profile is not named is read by the most specific profile that accepts it. A named store
+  read as Zarr v2, unless that profile finds OME-NGFF 0.4 metadata at its root. Naming changes
+  nothing for an input whose profile is not named: the tests of [§1.2](#12-input) and
+  [§1.4](#14-store-inputs) choose its profile, a specialization's where they choose one. A named store
   input's URL need not end in `/`: the zarrifier appends one when it does not.
 - **Layouts.** The image layout ([§2](#2-the-zarr-layout)) is the hierarchy's root and is
   always written. A format's dataset layout ([conventions §9](conventions.md#9-dataset-layouts))
