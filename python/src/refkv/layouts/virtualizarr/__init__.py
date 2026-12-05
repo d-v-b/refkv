@@ -13,13 +13,19 @@ its name, options and output can change in any release, with no deprecation peri
 
 The reference is VirtualiZarr 2.8.0, read profile by profile. Each profile the layout presents has a
 `virtualizarr` module in its format's package (`refkv.formats.<m>.virtualizarr`, `<m>` the
-profile's name with `-` as `_`), whose `write(parsed, token)` presents an input of that profile, and
+profile's name with `-` as `_`), whose `write(parsed, token, **own)` presents an input of that profile, and
 whose docstring says how, after which of VirtualiZarr's parsers, and where that parser's
 presentation is a defect rather than a contract, so that the layout keeps refkv's. The layout finds
 the modules by discovery (`formats` is the profiles it finds) the first time it is asked for its
 writers, not when it is imported, as a profile's module imports what the writers share from
 `_common` here, which imports this package first; so a profile is added or changed in its own
 module alone.
+
+A profile's module may also name options of its own in `OPTIONS`, each option's name and its
+default, a JSON value: VirtualiZarr's options of that profile's parser that change what it
+presents. The layout takes each beside `nonfinite`, of its default's type, and gives each profile's
+writer its own (`own`) as keyword arguments, so that an option of one profile changes nothing for an
+input of another. Profiles that name one option give it one default.
 
 `check` finds no problem on its output but `json` at a document that holds a `NaN` or `Infinity`
 token (only where a source attribute is not finite and `nonfinite` is `"token"`: zarr-python
@@ -37,9 +43,32 @@ from refkv.pipeline.values import Written
 
 
 @functools.cache
-def writers() -> Mapping[str, Callable[[Parsed, bool], Written]]:
+def writers() -> Mapping[str, Callable[..., Written]]:
     """Each profile's writer, by the profile: its format's `virtualizarr` module's `write`."""
     return {profile: module.write for profile, module in profile_modules("virtualizarr").items()}
+
+
+@functools.cache
+def own_options() -> Mapping[str, Mapping[str, object]]:
+    """Each profile's own options, by the profile: its format's `virtualizarr` module's `OPTIONS`,
+    each option's name and default, empty where it has none."""
+    modules = profile_modules("virtualizarr")
+    return {profile: dict(getattr(module, "OPTIONS", {})) for profile, module in modules.items()}
+
+
+@functools.cache
+def defaults() -> Mapping[str, object]:
+    """Every profile's own options (`own_options`), by name, with the default each gives it; a
+    RuntimeError (refkv's bug, not the caller's: `plan` reports it as `LayoutFailed`) where two
+    profiles give one option different defaults, or one names `nonfinite`."""
+    found: dict[str, object] = {}
+    for profile, options in own_options().items():
+        for name, default in options.items():
+            if name == "nonfinite" or (name in found and found[name] != default):
+                raise RuntimeError(f"{VirtualiZarr.name}: the {profile} writer gives the option {name} the "
+                                   f"default {default!r}, where the layout has {found.get(name, 'token')!r}")
+            found[name] = default
+    return found
 
 
 class VirtualiZarr:
@@ -53,14 +82,21 @@ class VirtualiZarr:
     def options(self, given: Mapping[str, object]) -> dict[str, object]:
         """`{"nonfinite": "token"}` by default: whether a NaN or infinite attribute is a bare JSON
         token, as zarr-python writes it, or the text `"NaN"`, `"Infinity"` or `"-Infinity"`
-        (`"text"`), which strict JSON readers parse."""
-        unknown = sorted(set(given) - {"nonfinite"})
+        (`"text"`), which strict JSON readers parse; and each profile's own options (`defaults`),
+        each its default where not given, and of its default's type where given."""
+        own = defaults()
+        unknown = sorted(set(given) - {"nonfinite", *own})
         if unknown:
-            raise ValueError(f"unknown options {unknown}: {self.name} takes nonfinite (token or text)")
+            raise ValueError(f"unknown options {unknown}: {self.name} takes nonfinite (token or text)"
+                             + "".join(f", {name}" for name in sorted(own)))
         nonfinite = given.get("nonfinite", "token")
         if nonfinite not in ("token", "text"):
             raise ValueError(f"nonfinite is token or text, not {nonfinite!r}")
-        return {"nonfinite": nonfinite}
+        for name, default in own.items():
+            if name in given and type(given[name]) is not type(default):
+                raise ValueError(f"{name} is a {type(default).__name__}, as its default {default!r} is, "
+                                 f"not {given[name]!r}")
+        return {"nonfinite": nonfinite, **{name: given.get(name, default) for name, default in own.items()}}
 
     def write(self, inputs: Sequence[Parsed], options: Mapping[str, object]) -> Written:
         """The input as VirtualiZarr's parser of its format presents it, by its profile's module:
@@ -70,4 +106,6 @@ class VirtualiZarr:
         writer = writers().get(parsed.profile)
         if writer is None:
             raise ValueError(f"{self.name} presents no {parsed.profile} input")
-        return writer(parsed, options["nonfinite"] == "token")
+        # the canonical options name every one; a caller's own mapping may leave one out
+        own = {name: options.get(name, default) for name, default in own_options()[parsed.profile].items()}
+        return writer(parsed, options["nonfinite"] == "token", **own)

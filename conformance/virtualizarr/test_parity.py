@@ -4,7 +4,9 @@ The goal of https://github.com/d-v-b/refkv/issues/271 is full feature parity: re
 every parser VirtualiZarr ships or documents, option for option. Each fixture is parsed twice: by
 a VirtualiZarr parser, with the options of the case (each of VirtualiZarr's own parsers, and the
 external ones its documentation names for TIFF and GRIB, virtual-tiff and gribberish), and by
-`refkv.experimental_virtualizarr.RefkvParser`, with its default layout. The two ManifestStores are
+refkv: by its drop-in parser of the same name and options, in `refkv.experimental_virtualizarr`, where it
+has one, else by `refkv.experimental_virtualizarr.RefkvParser`, with its default
+layout. The two ManifestStores are
 compared aspect by aspect: which arrays they hold, at every level of the hierarchy, and for each
 array both hold its shape, data type, fill value, dimension names, attributes, chunk byte ranges and
 decoded values, and the root group's attributes. Each difference that
@@ -60,6 +62,7 @@ from virtualizarr.parsers import (
     ZippedZarrParser,
 )
 
+import refkv.experimental_virtualizarr
 from refkv.errors import Rejected
 from refkv.experimental_virtualizarr import RefkvParser
 
@@ -92,7 +95,8 @@ ENCODING_ONLY = frozenset({"level"})
 class Case:
     """A fixture, the function that writes it into a directory and returns its path; the
     VirtualiZarr parser of its format, and the options it is given: `options`, and `located`, each
-    made from the fixture's path. refkv's parser is given `group`, and `ours`, its own options that
+    made from the fixture's path. refkv's drop-in parser of the same name, where refkv has one, is
+    given the same options; else `RefkvParser` is given `group`, and `ours`, its own options that
     are the case's where they are named otherwise."""
 
     write: Callable[[Path], Path]
@@ -107,7 +111,16 @@ class Case:
         return self.parser(**{k: v for k, v in self.options.items() if k != without},
                            **{k: f(path) for k, f in self.located.items() if k != without})
 
-    def refkv(self) -> RefkvParser:
+    @property
+    def drop_in(self) -> Callable[..., Any] | None:
+        """refkv's drop-in parser of the case's parser: the class of its name in
+        `refkv.experimental_virtualizarr`, None where there is none."""
+        return getattr(refkv.experimental_virtualizarr, self.parser.__name__, None)
+
+    def refkv(self, path: Path) -> Any:
+        """refkv's parser: the drop-in, given the case's options, else `RefkvParser`."""
+        if self.drop_in is not None:
+            return self.drop_in(**self.options, **{k: f(path) for k, f in self.located.items()})
         return RefkvParser(group=self.group, **self.ours)
 
     @property
@@ -118,7 +131,9 @@ class Case:
     @property
     def untranslated(self) -> list[str]:
         """The options VirtualiZarr's parser is given that refkv's is not, by its own name for
-        them (`EQUIVALENTS`), with the same value."""
+        them (`EQUIVALENTS`), with the same value: none for a drop-in, which is given them all."""
+        if self.drop_in is not None:
+            return []
         given = {"group": self.group, **self.ours}
         return sorted(n for n in self.named if n not in EQUIVALENTS
                       or n not in self.options or given.get(EQUIVALENTS[n]) != self.options[n])
@@ -405,6 +420,17 @@ def hdf5_unnamed(d: Path) -> Path:
     return p
 
 
+def hdf5_names_twice(d: Path) -> Path:
+    """A dataset at the root and another of its name in a group, and a second group."""
+    p = d / "twice.h5"
+    with h5py.File(p, "w") as f:
+        f.create_dataset("p", data=np.arange(4.0))
+        f.create_dataset("q", data=np.arange(3.0))
+        f.create_group("g").create_dataset("p", data=np.arange(2.0))
+        f.create_group("h").create_dataset("r", data=np.arange(5.0))
+    return p
+
+
 def fits_extensions(d: Path) -> Path:
     p = d / "ext.fits"
     fits.HDUList([fits.PrimaryHDU(np.arange(12, dtype="i4").reshape(3, 4)),
@@ -486,7 +512,7 @@ CASES = {
     "netCDF4 chunked and gzip": Case(netcdf4, HDFParser),
     "netCDF4 packed with fill": Case(netcdf4_packed, HDFParser),
     "netCDF4 vlen strings": Case(netcdf4_strings, HDFParser),
-    "netCDF4 in a group": Case(netcdf4_group, HDFParser, {"group": "g"}, group="g"),
+    "netCDF4 in a group": Case(netcdf4_group, HDFParser, {"group": "g"}),
     "HDF5 without dimension scales": Case(hdf5_plain, HDFParser),
     "HDF5 unnamed dimensions": Case(hdf5_unnamed, HDFParser),
     "HDF5 compound dataset": Case(hdf5_compound, HDFParser),
@@ -494,7 +520,9 @@ CASES = {
     "HDF5 links and references": Case(functools.partial(hdf5_links, references=True), HDFParser,
                                       {"links_and_references": True}),
     "HDF5 external storage": Case(hdf5_external, HDFParser),
-    "HDF5 drop_variables": Case(netcdf4, HDFParser, {"drop_variables": ["p"]}, ours={"skip_variables": ["p"]}),
+    "HDF5 file refkv reads as IMS": Case(copied("ims/ims_2d_no_metadata.ims"), HDFParser),
+    "HDF5 drop_variables": Case(netcdf4, HDFParser, {"drop_variables": ["p"]}),
+    "HDF5 drop_variables at the root": Case(hdf5_names_twice, HDFParser, {"drop_variables": ["p", "h"]}),
     "netCDF3": Case(netcdf3, NetCDF3Parser),
     "netCDF3 skip_variables": Case(netcdf3, NetCDF3Parser, {"skip_variables": ["lat"]},
                                    ours={"skip_variables": ["lat"]}),
@@ -599,17 +627,20 @@ KNOWN_GAPS: dict[tuple[str, str], Gap] = {
     **{(c, "dimension names"): Gap("VirtualiZarr defect: HDFParser names each axis without a dimension scale "
                                    "phony_dim_<axis>, which gives one name two sizes in a group; refkv numbers them "
                                    "across the file by size, as netCDF-4 does")
-       for c in ("HDF5 unnamed dimensions", "HDF5 links", "HDF5 links and references")},
-    **{("HDF5 links and references", a): Gap("Options: HDFParser(links_and_references=True) writes links and object "
-                                             "references under the links_references and ref conventions, where "
-                                             "refkv writes its own _LINKS and _REFERENCE")
-       for a in ("arrays", "attributes", "byte ranges", "values", "root attributes", "groups")},
+       for c in ("HDF5 unnamed dimensions", "HDF5 links", "HDF5 drop_variables at the root")},
+    ("HDF5 links and references", ALL): Gap("Options: HDFParser(links_and_references=True), which writes links and "
+                                            "object references under the links_references and ref conventions, "
+                                            "where refkv writes its own _LINKS and _REFERENCE: refkv's HDFParser "
+                                            "does not take it yet", NotImplementedError),
+    ("HDF5 file refkv reads as IMS", ALL): Gap("Parsers: an HDF5 file refkv's HDF5 reader assigns another profile "
+                                             "by its content (chosen_by hdf5), which refkv's HDFParser refuses",
+                                             Rejected),
     **{("HDF5 external storage", a): Gap("VirtualiZarr defect: HDFParser reads a dataset in external storage as its "
                                          "fill value; refkv references the external file")
        for a in ("byte ranges", "values")},
-    **{("ENVI as one chunk", a): Gap("Options: ENVIParser(split_chunks_along_outer_axis=False)")
-       for a in ("codecs", "byte ranges")},
-    ("ENVI header elsewhere", ALL): Gap("Options: ENVIParser(header_url=...)", Rejected),
+    ("ENVI header elsewhere", ALL): Gap("Options: ENVIParser(header_url=...) of a header in another directory, or "
+                                        "not named after the data file: refkv reads a raster from its header, and "
+                                        "finds the data file beside it by its name", Rejected),
     **{(c, "fill value"): Gap("VirtualiZarr defect: HDF4Parser gives a dataset of no fill value the fill 0, where "
                               "HDF4 reads an unwritten element as its type's default fill (-32767, 129)")
        for c in ("HDF4", "HDF4 skip_variables")},
@@ -672,7 +703,7 @@ def parsed(tmp_path_factory: pytest.TempPathFactory, registry: ObjectStoreRegist
                 return e
 
         without = {n: run(functools.partial(c.theirs, path, n)) for n in sorted(c.named)}
-        return run(functools.partial(c.theirs, path)), run(c.refkv), without
+        return run(functools.partial(c.theirs, path)), run(functools.partial(c.refkv, path)), without
 
     return parse
 
@@ -794,6 +825,12 @@ def test_each_option_of_a_case_changes_virtualizarr_s_output(parsed: Callable[[s
         return
     assert not isinstance(without[option], Exception), without[option]
     assert any(differences(without[option], theirs, aspect) for aspect in ASPECTS)
+
+
+def test_a_case_with_a_drop_in_gives_refkv_parser_nothing() -> None:
+    """A case whose parser refkv has a drop-in for gives `RefkvParser` neither `group` nor `ours`,
+    which only `RefkvParser` would be given."""
+    assert [c for c, case in CASES.items() if case.drop_in is not None and (case.group or case.ours)] == []
 
 
 def test_each_needed_option_is_one_of_its_case_s() -> None:

@@ -10,6 +10,10 @@ Its attributes are the header fields `ENVIParser` carries through (`description`
 items as text, and `data ignore value` as its `_FillValue`, encoded as `FillValueCoder` encodes
 it (a complex number as two Base64 binary64s). The root has no attributes.
 
+The layout's option `split_chunks_along_outer_axis` (`OPTIONS`) is `ENVIParser`'s: true by default,
+and false for the whole array as one chunk, one range of the data file. A gzip file has one chunk
+either way.
+
 Where `ENVIParser`'s presentation is a defect rather than a contract, the layout keeps refkv's:
 
 - an ENVI gzip file's header offset is skipped in the inflated stream (refkv's `refkv.skip`
@@ -29,7 +33,10 @@ from refkv.formats.envi.routines import EnviImage, envi_image
 from refkv.layouts import chunk_key, dump
 from refkv.layouts.virtualizarr._common import _float32, _int_range, _node_name
 from refkv.pipeline.read import Parsed
-from refkv.pipeline.values import Written
+from refkv.pipeline.values import Ref, Value, Written
+
+OPTIONS = {"split_chunks_along_outer_axis": True}
+"""The layout's options for an ENVI input, as `ENVIParser` names them, and their defaults."""
 
 # the header fields ENVIParser carries through as attributes (virtualizarr/parsers/envi.py,
 # PASSTHROUGH_ATTR_KEYS), each named with `_` for its spaces
@@ -83,9 +90,25 @@ def _envi_fill(raw: object, data_type: str) -> object:
     return number if low <= number <= high else None
 
 
-def _envi(image: EnviImage) -> Written:
+def _one_chunk(chunks: Mapping[tuple[int, ...], Value]) -> Value:
+    """The value of the one range of the data file that the raw file's `chunks` (`EnviChunk`, envi.md §8.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#85-chunks>) are consecutive parts of."""
+    refs = sorted((part for value in chunks.values() for part in value.parts if isinstance(part, Ref)),
+                  key=lambda r: r.offset)
+    first = refs[0]
+    end = first.offset
+    for ref in refs:
+        if ref.source != first.source or ref.offset != end:
+            raise ValueError("an ENVI raster's chunks are not consecutive ranges of its data file")
+        end += ref.length
+    if len(refs) != sum(len(value.parts) for value in chunks.values()):
+        raise ValueError("an ENVI raster's chunks are not ranges of its data file alone")
+    return Value((Ref(first.parsed, first.source, first.offset, end - first.offset),))
+
+
+def _envi(image: EnviImage, split: bool) -> Written:
     """An ENVI raster as ENVIParser presents it, from the ENVI convention's image (`envi_image`): no
-    output of refkv's is made."""
+    output of refkv's is made. `split` is the option `split_chunks_along_outer_axis`."""
     fields: Mapping[str, object] = image.source_metadata().get("fields", {})
     data_file = image.data_key
     stem = data_file.rsplit(".", 1)[0] if "." in data_file.lstrip(".") else data_file
@@ -97,6 +120,10 @@ def _envi(image: EnviImage) -> Written:
     # <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>), which
     # ENVIParser presents as the array's own
     order = codecs.pop(0)["configuration"]["order"] if codecs[0]["name"] == "transpose" else list(range(rank))
+    chunks = image.chunks()
+    if not split and len(chunks) > 1:  # a gzip file's stream is one chunk already
+        chunks = {(0,) * rank: _one_chunk(chunks)}
+        doc["chunk_grid"] = {"name": "regular", "configuration": {"chunk_shape": list(doc["shape"])}}
     chunk_shape = doc["chunk_grid"]["configuration"]["chunk_shape"]
     attributes: dict[str, Any] = {key.replace(" ", "_"): _envi_value(fields[key])
                                   for key in ENVI_PASSTHROUGH if key in fields}
@@ -119,13 +146,18 @@ def _envi(image: EnviImage) -> Written:
     }
     out = Written({"zarr.json": dump({"zarr_format": 3, "node_type": "group", "attributes": {}}),
                    f"{name}/zarr.json": dump(presented)})
-    for coords, value in image.chunks().items():
+    for coords, value in chunks.items():
         out[f"{name}/{chunk_key([coords[i] for i in order], presented)}"] = value
     return out
 
 
-def write(parsed: Parsed, token: bool) -> Written:  # noqa: ARG001 (every profile's writer takes it)
+def write(
+    parsed: Parsed,
+    token: bool,  # noqa: ARG001 (every profile's writer takes it)
+    split_chunks_along_outer_axis: bool = True,
+) -> Written:
     """An ENVI raster as `ENVIParser` presents it; `token` whether a NaN or infinite attribute
-    is a bare JSON token (the option `nonfinite`)."""
-    return _envi(envi_image(parsed))
+    is a bare JSON token (the option `nonfinite`), and `split_chunks_along_outer_axis` the option
+    of that name (`OPTIONS`)."""
+    return _envi(envi_image(parsed), split_chunks_along_outer_axis)
 

@@ -10,6 +10,17 @@ signatures, and the output of its default layout, can change in any release, wit
   or store at `url` and converts the result, so that
   `virtualizarr.open_virtual_dataset(url, registry=registry, parser=RefkvParser())` opens any
   input refkv can zarrify.
+- Drop-in parsers: classes named and called as VirtualiZarr's parsers of a format are, with the
+  same options, which zarrify an input of that format with the
+  `refkv.experimental-virtualizarr` layout. Each is its format's: the class its format's package
+  defines in a `virtualizarr_parser` module (`refkv.formats.<m>.virtualizarr_parser`), naming it in
+  that module's `__all__`, found by discovery the first time one is asked for. Its docstring says
+  which of VirtualiZarr's options it takes otherwise, or not yet. This module's `__all__` and
+  `dir()` list them.
+  Discovery fails loudly, at any lookup of a name this module does not have, `getattr(module, name,
+  None)` included: a format's module that does not import raises its own error, and ImportError is
+  raised for an `__all__` that names a class its module does not define, or a name another format's
+  module or this module already has.
 
 A manifest entry is one byte range of one object, so the conversion maps each chunk as follows:
 
@@ -33,13 +44,14 @@ shows it in use.
 from __future__ import annotations
 
 import asyncio
+import functools
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote
 
 from refkv import _sync
 from refkv._extras import missing
-from refkv._modules import format_hooks
+from refkv._modules import format_hooks, profile_modules
 from refkv.build import NoIrError, apply, project, read, seal
 from refkv.errors import BudgetExceeded, ResolutionError
 from refkv.layouts import Layout, LayoutRejected, plan
@@ -55,6 +67,7 @@ try:
     from virtualizarr.manifests import ChunkManifest, ManifestArray, ManifestGroup, ManifestStore
     from virtualizarr.manifests.manifest import ChunkEntry
     from zarr.core.metadata import ArrayV2Metadata, ArrayV3Metadata
+    from zarr.errors import ContainsArrayError, GroupNotFoundError
 except ImportError as e:
     raise missing("virtualizarr", "VirtualiZarr manifest stores (refkv.experimental_virtualizarr)", e) from e
 
@@ -66,9 +79,13 @@ if TYPE_CHECKING:
     from refkv.policy import Policy
     from refkv.reader import ReferenceReader
 
-__all__ = ["DEFAULT_LAYOUT", "RefkvParser", "manifest_store"]
+_OWN = ("DEFAULT_LAYOUT", "RefkvParser", "manifest_store")
+"""This module's own public names; its `__all__` (`__getattr__`) adds the drop-in parsers."""
 
-DEFAULT_LAYOUT: Layout | None = Layout("refkv.experimental-virtualizarr")
+_LAYOUT = "refkv.experimental-virtualizarr"
+"""The layout that presents a file as VirtualiZarr's own parsers present it."""
+
+DEFAULT_LAYOUT: Layout | None = Layout(_LAYOUT)
 """The layout `RefkvParser` zarrifies with when given none: `refkv.experimental-virtualizarr`
 (`refkv.layouts.virtualizarr`), which presents a file as VirtualiZarr's own parsers
 present it."""
@@ -100,6 +117,8 @@ class RefkvParser:
     raster by its data file, where refkv names it by its `.hdr` header): an input no profile accepts
     is zarrified by the input beside it that a format's `virtualizarr_input` hook names, where one
     does, with the input at `url` the one file of it that is read beside that one.
+
+    A `group` the input does not have, or an array's path, is a ValueError naming it.
 
     refkv's references to the source's own bytes (the `refkv_source` group, spec/conventions.md
     §2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>) are the file,
@@ -168,6 +187,77 @@ def _beside(url: str, registry: ObjectStoreRegistry[Any]) -> str | None:
     return None
 
 
+def _present(
+    url: str,
+    registry: ObjectStoreRegistry[Any],
+    profile: str,
+    *,
+    group: str | None = None,
+    drop: Iterable[str] = (),
+    options: Mapping[str, object] | None = None,
+    scope: str | None = None,
+) -> ManifestStore:
+    """The ManifestStore of the input at `url`, read through `registry`, as the layout
+    `refkv.experimental-virtualizarr` presents it with `options`: what a format's drop-in parser
+    gives. `profile` is the format's, and an input of another is rejected, as VirtualiZarr's parser
+    of the format fails on it; so is one the layout refuses (`LayoutRejected`), which `RefkvParser`
+    would write as refkv's own output instead.
+
+    - `group`: the group to use as the ManifestStore's root, as for `RefkvParser`.
+    - `drop`: the names of the arrays and groups of that group to leave out, and of none below it
+      (VirtualiZarr's `drop_variables`).
+    - `scope`: `refkv.zarrify.zarrify`'s.
+
+    The whole input is read and presented, and `group` and `drop` then choose from what the layout
+    wrote; so the layout refuses an input for what is outside the group, or dropped, too.
+    """
+    planned = plan(Layout(_LAYOUT, options))
+    try:
+        parsed = read(url, registry=registry, scope=scope)
+    except NoIrError as e:  # a store of DICOM files
+        raise Rejected(f"{url}: not a {profile} input: {e}") from e
+    with parsed:
+        if parsed.profile != profile:
+            raise Rejected(f"{url}: read as the {parsed.profile} profile, not {profile}")
+        store = apply(planned, [parsed], info={"format": parsed.profile, "elements": len(parsed.ir)})
+    source = frozenset() if group else frozenset({SOURCE_NODE})
+    return _sync.run(_manifest_store(store, registry, group, set(), source, frozenset(drop)))
+
+
+@functools.cache
+def _drop_ins() -> Mapping[str, Any]:
+    """Each format's drop-in parsers, by name: the classes each format's `virtualizarr_parser`
+    module (`refkv._modules.profile_modules`) names in its `__all__`. A name another format's
+    module, or this module, already has is an ImportError, as is one the module does not define."""
+    found: dict[str, Any] = {}
+    for module in profile_modules("virtualizarr_parser").values():
+        for name in module.__all__:
+            if name in found or name in globals():
+                raise ImportError(f"{module.__name__} names {name}, which {__name__} already has")
+            if not hasattr(module, name):
+                raise ImportError(f"{module.__name__}'s __all__ names {name}, which it does not define")
+            found[name] = getattr(module, name)
+    return found
+
+
+def __getattr__(name: str) -> Any:  # noqa: ANN401 (a format's class, which only discovery knows)
+    """A format's drop-in parser (`_drop_ins`), by VirtualiZarr's name for its parser; and
+    `__all__`, this module's own names and the drop-ins', which only discovery knows."""
+    if name == "__all__":
+        try:
+            return [*_OWN, *_drop_ins()]
+        except AttributeError as e:  # which `import *` would take for no __all__, and import every name
+            raise ImportError(f"{__name__}: finding the drop-in parsers failed: {e}") from e
+    parser = None if name.startswith("__") else _drop_ins().get(name)
+    if parser is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return parser
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), "__all__", *_drop_ins()})
+
+
 def manifest_store(
     store: ReferenceReader,
     registry: ObjectStoreRegistry[Any],
@@ -186,8 +276,9 @@ def manifest_store(
       between names; None for the root.
     - `skip_variables`: the names of arrays to leave out, at every level of the hierarchy.
 
-    Raises `refkv.errors.ResolutionError` for a url source the store's policy refuses, and
-    NotImplementedError for an array whose chunk grid is not regular.
+    Raises `refkv.errors.ResolutionError` for a url source the store's policy refuses,
+    NotImplementedError for an array whose chunk grid is not regular, and ValueError for a `group`
+    the store does not have, or an array's path.
     """
     return _sync.run(_manifest_store(store, registry, group, set(skip_variables or ()), frozenset()))
 
@@ -198,10 +289,15 @@ async def _manifest_store(
     group: str | None,
     skip: set[str],
     skip_groups: frozenset[str],
+    drop: frozenset[str] = frozenset(),
 ) -> ManifestStore:
-    """`manifest_store`, leaving out the groups `skip_groups` of the root."""
+    """`manifest_store`, leaving out the groups `skip_groups` of the root, and its arrays and
+    groups `drop`. A `group` the store does not have, or an array's path, is a ValueError naming it."""
     urls: dict[int, str | None] = {}
-    root = await _manifest_group(refkv.zarr.store(store), store, registry, group, skip, urls, skip_groups)
+    try:  # only the root's open raises these: each subgroup is one the group listed
+        root = await _manifest_group(refkv.zarr.store(store), store, registry, group, skip, urls, skip_groups, drop)
+    except (GroupNotFoundError, ContainsArrayError):  # zarr's, which name refkv's store, not the group
+        raise ValueError(f"{store.url or 'the store'}: {group!r} is not a group of the input") from None
     return ManifestStore(group=root, registry=registry)
 
 
@@ -213,14 +309,16 @@ async def _manifest_group(
     skip: set[str],
     urls: dict[int, str | None],
     skip_groups: frozenset[str] = frozenset(),
+    drop: frozenset[str] = frozenset(),
 ) -> ManifestGroup:
-    """The ManifestGroup of the group at `path`, its subgroups but `skip_groups` included."""
+    """The ManifestGroup of the group at `path`, its subgroups but `skip_groups` included, and
+    neither its arrays nor its groups `drop` (which no subgroup is given)."""
     node = await zarr.api.asynchronous.open_group(store=zarr_store, path=path or "", mode="r")
-    names = [name async for name in node.array_keys() if name not in skip]
+    names = [name async for name in node.array_keys() if name not in skip and name not in drop]
     nodes = await asyncio.gather(*(node.getitem(name) for name in names))
     arrays = await asyncio.gather(
         *(_manifest_array(cast("zarr.AsyncArray[Any]", a), store, registry, urls) for a in nodes))
-    children = [name async for name in node.group_keys() if name not in skip_groups]
+    children = [name async for name in node.group_keys() if name not in skip_groups and name not in drop]
     groups = await asyncio.gather(
         *(_manifest_group(zarr_store, store, registry, f"{path}/{name}" if path else name, skip, urls)
           for name in children))

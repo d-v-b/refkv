@@ -200,6 +200,18 @@ parser leaves out refkv's `refkv_source`, which references the file's bytes, not
 ENVI raster's data file, as VirtualiZarr names it, the parser reads the `.hdr` header beside it,
 which is how refkv names the raster, found as `ENVIParser` finds it.
 
+Code written against one of VirtualiZarr's parsers can use refkv's drop-in for it instead: a class of the
+same name in `refkv.experimental_virtualizarr`, which takes the same options and presents the file with the
+`refkv.experimental-virtualizarr` layout. Import it from `refkv.experimental_virtualizarr` in place of
+`virtualizarr.parsers`, and pass it the options VirtualiZarr's takes. Each is defined by its format's
+package and found by discovery, and the module's `__all__` and `dir(refkv.experimental_virtualizarr)` list them.
+
+A drop-in's options mean what VirtualiZarr's do: VirtualiZarr's `drop_variables` names the nodes of the
+group read, not of the groups below it, where `RefkvParser`'s `skip_variables` names arrays at every level.
+Each drop-in's docstring says which of VirtualiZarr's options it does not take yet, or takes without using,
+and which files it refuses that VirtualiZarr's parser reads. A drop-in reads only its own format's profile,
+and refuses a file its layout refuses, which `RefkvParser` would write as refkv's own output.
+
 `refkv.experimental_virtualizarr.manifest_store(store, registry)` is the conversion on its own: the
 `ManifestStore` of any reference store, a `zarrify` result or a saved archive `refkv.open`
 opened, with the same `group=` and `skip_variables=`. A manifest entry is one byte range, so a
@@ -210,9 +222,10 @@ during the conversion. Each file a manifest names is checked against the store's
 since VirtualiZarr reads it later without refkv. The pins and checksums a store keeps for its
 sources have no place in a manifest, and are dropped.
 
-`just virtualizarr-parity` (conformance/virtualizarr/test_parity.py) compares `RefkvParser`
-with VirtualiZarr's own parsers on generated files, for each array's shape, data type, fill
-value, dimension names, attributes, chunk byte ranges and values; the differences that remain
+`just virtualizarr-parity` (conformance/virtualizarr/test_parity.py) compares refkv's drop-in
+parsers, and `RefkvParser` for the formats that have none yet, with VirtualiZarr's own parsers on
+generated files, for each array's shape, data type, fill value, dimension names, attributes, chunk
+byte ranges and values; the differences that remain
 are listed there, each with the item of
 [refkv#271](https://github.com/d-v-b/refkv/issues/271) that tracks it.
 

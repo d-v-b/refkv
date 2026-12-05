@@ -474,7 +474,7 @@ class Stack:
                  display=(0.0, 256.0), channels=None, z_step=None, bgr=False, skip=(), file_name="frame_t.ets",
                  unused_coord=False, dim_meanings=None, background=b"", magnification=20.0, seed=1, extra_fields=(),
                  tree_only=False, ifd_pixels=None, quality=90, extra_coords=0, declared_dims=None, predictor=1,
-                 old_ets=False):
+                 old_ets=False, dim_indices=None):
         self.id, self.name, self.width, self.height = id_, name, width, height
         self.dtype, self.samples, self.compression, self.tile, self.levels = dtype, samples, compression, tile, levels
         self.t, self.z, self.c, self.stack_type = t, z, c, stack_type
@@ -486,6 +486,7 @@ class Stack:
         self.extra_fields, self.tree_only, self.ifd_pixels, self.quality = extra_fields, tree_only, ifd_pixels, quality
         self.extra_coords, self.declared_dims, self.predictor = extra_coords, declared_dims, predictor
         self.old_ets = old_ets  # an ETS header of version 0x30003, which lists no dimension sizes
+        self.dim_indices = dim_indices  # each dimension's index (its coordinate less 2), else its place in `dims`
         self.planes = {}  # (t, c, z) -> level-0 plane (decoded)
         self.tiles = []   # ((x, y, ...coords), bytes)
 
@@ -647,7 +648,8 @@ class Stack:
                                   ([inline(DIMENSION_MEANING, code)] if code else [])
                                   + [value(DIMENSION_NAME, UNICODE_TCHAR, utf16(meaning))],
                                   tag2=0))
-            fields.append(volume(DIMENSION_DESCRIPTION_VOLUME, d, psets))
+            index = d if self.dim_indices is None else self.dim_indices[d]
+            fields.append(volume(DIMENSION_DESCRIPTION_VOLUME, index, psets))
         return volume(MULTIDIM_IMAGE_VOLUME, self.id, fields)
 
 
@@ -908,6 +910,19 @@ def rejecting() -> None:
           [Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30, dim_meanings=[("phase", 1)],
                  declared_dims=[2])],
           macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"dims": [24, 16, 2]}}, expected=False)
+    # a second dimension of a meaning the layout presents, of two values
+    for meaning in ("c", "t", "z"):
+        two = Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30,
+                    dim_meanings=[(meaning, 1), (meaning, 1)], declared_dims=[1, 2])
+        Slide(f"vsi_reject_second_{meaning}_dimension", [two], macro=macro_image(seed=31, w=16, h=8)).write(
+            ets_kw={10002: {"dims": [24, 16, 1, 2]}}, expected=False)
+    # a tile record's coordinate that no dimension describes, of two values
+    Slide("vsi_reject_undescribed_coordinate",
+          [Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30, extra_coords=1)],
+          macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"dims": [24, 16, 2]}}, expected=False)
+    # a pyramid whose tiles have the column and the row alone: one of a row
+    Slide("vsi_reject_pyramid_coordinates", [Stack(10002, "s", width=24, height=8, tile=(8, 8), levels=1, seed=30)],
+          macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"pyramid": True}}, expected=False)
     # a channel dimension past the limit
     Slide("vsi_reject_channels", [Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=1, seed=30, c=2)],
           macro=macro_image(seed=31, w=16, h=8)).write(ets_kw={10002: {"dims": [24, 16, 1025]}}, expected=False)

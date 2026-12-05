@@ -250,28 +250,63 @@ fn probe_batches(path: &Path) -> Vec<Vec<(String, bool)>> {
     batches
 }
 
+/// Copies the fixture `name`, its `.vsi` and the tile file `tiles` under `_<name>_`, to a directory
+/// of its own, with `patch` applied to the tile file; runs it and removes the directory.
+fn run_patched(name: &str, tiles: &str, case: &str, patch: impl FnOnce(&mut Vec<u8>)) -> refkv_core::error::Res<Out> {
+    let dir = std::env::temp_dir().join(format!("refkv-vsi-{case}-{}", std::process::id()));
+    let tiles = Path::new(&format!("_{name}_")).join(tiles);
+    std::fs::create_dir_all(dir.join(&tiles).parent().unwrap()).unwrap();
+    std::fs::copy(fixtures().join(format!("{name}.vsi")), dir.join(format!("{name}.vsi"))).unwrap();
+    let mut ets = std::fs::read(fixtures().join(&tiles)).unwrap();
+    patch(&mut ets);
+    std::fs::write(dir.join(&tiles), &ets).unwrap();
+    let got = run(&dir.join(format!("{name}.vsi")));
+    std::fs::remove_dir_all(&dir).unwrap();
+    got.map(|(out, ..)| out)
+}
+
+/// The offset of the size of coordinate `c` in a tile file's ETS header.
+fn size_at(ets: &[u8], c: usize) -> usize {
+    u64::from_le_bytes(ets[16..24].try_into().unwrap()) as usize + 188 + 4 * c
+}
+
+/// A second `c` dimension of one value, and a tile record's coordinate of one value that no
+/// dimension describes, are accepted, and every tile is a chunk: a coordinate's size, not that it
+/// is there, is what the layout cannot place (formats/vsi/spec.md §9.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>).
+#[test]
+fn a_coordinate_the_image_does_not_present_is_accepted_when_it_has_one_value() {
+    let cases: [(&str, &[(usize, i32)]); 2] =
+        [("vsi_reject_second_c_dimension", &[(2, 2), (3, 1)]), ("vsi_reject_undescribed_coordinate", &[(2, 1)])];
+    for (name, sizes) in cases {
+        let out = run_patched(name, "stack10002/frame_t.ets", "one-value", |ets| {
+            for &(c, v) in sizes {
+                let at = size_at(ets, c);
+                ets[at..at + 4].copy_from_slice(&v.to_le_bytes());
+            }
+        })
+        .unwrap();
+        let tiles = out.refs.iter().filter(|r| r.0.starts_with("0/0/c/")).count();
+        assert_eq!(tiles, 6, "{name}");
+    }
+}
+
 /// An image of 64 levels and a `c` dimension of 1024 channels, the most of each (formats/vsi/spec.md
 /// §9.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>), is
 /// accepted, with an array for each level and an entry of the `omero` for each channel.
 #[test]
 fn the_most_levels_and_channels_are_accepted() {
-    let dir = std::env::temp_dir().join(format!("refkv-vsi-limits-{}", std::process::id()));
-    let name = "vsi_jpeg2000_c";
-    let tiles = Path::new(&format!("_{name}_")).join("stack10002").join("frame_t_0.ets");
-    std::fs::create_dir_all(dir.join(&tiles).parent().unwrap()).unwrap();
-    std::fs::copy(fixtures().join(format!("{name}.vsi")), dir.join(format!("{name}.vsi"))).unwrap();
-    let mut ets = std::fs::read(fixtures().join(&tiles)).unwrap();
-    let at = |b: &[u8], o: usize| u64::from_le_bytes(b[o..o + 8].try_into().unwrap()) as usize;
-    let int = |b: &[u8], o: usize| i32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
-    let (coordinates, header, directory, count) = (int(&ets, 12), at(&ets, 16), at(&ets, 32), int(&ets, 40));
-    // the size of the `c` dimension, coordinate 2, and the last tile's level, its last coordinate
-    ets[header + 188 + 8..][..4].copy_from_slice(&1024i32.to_le_bytes());
-    let last = directory + (count - 1) * (20 + 4 * coordinates);
-    ets[last + 4 * coordinates..][..4].copy_from_slice(&63i32.to_le_bytes());
-    std::fs::write(dir.join(&tiles), &ets).unwrap();
-    let got = run(&dir.join(format!("{name}.vsi")));
-    std::fs::remove_dir_all(&dir).unwrap();
-    let (out, ..) = got.unwrap();
+    let out = run_patched("vsi_jpeg2000_c", "stack10002/frame_t_0.ets", "limits", |ets| {
+        let at = |b: &[u8], o: usize| i32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
+        let directory = u64::from_le_bytes(ets[32..40].try_into().unwrap()) as usize;
+        let (coordinates, count) = (at(ets, 12), at(ets, 40));
+        // the size of the `c` dimension, coordinate 2, and the last tile's level, its last coordinate
+        let size = size_at(ets, 2);
+        ets[size..size + 4].copy_from_slice(&1024i32.to_le_bytes());
+        let last = directory + (count - 1) * (20 + 4 * coordinates) + 4 * coordinates;
+        ets[last..last + 4].copy_from_slice(&63i32.to_le_bytes());
+    })
+    .unwrap();
     let get = entry(&out);
     let json = |key: &str| get(key).map(|b| serde_json::from_slice::<serde_json::Value>(&b).unwrap());
     let (image, ome) = (0..8)
