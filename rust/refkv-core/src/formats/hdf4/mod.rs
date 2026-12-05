@@ -425,9 +425,11 @@ impl Pass<'_> {
                     Some(&r) => block_len(self, r)?.map_or(block, |(_, d)| d.len),
                     None => block,
                 };
+                // blocks of 0 bytes after the first hold none of the rest: the first is all the
+                // length needs, and the blocks then hold less than it
                 needed = Some(match length.checked_sub(first) {
                     None | Some(0) => 1,
-                    Some(_) if block == 0 => u64::MAX,
+                    Some(_) if block == 0 => 1,
                     Some(rest) => 1 + rest.div_ceil(block),
                 });
             }

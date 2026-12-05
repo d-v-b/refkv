@@ -11,3 +11,7 @@ header`, `budget: tag <t> ref <r> needs more than <n> linked blocks`, `budget: t
 <r> is more than <n> bytes` gain the suffix ` (limit "hdf4.<key>")`, and `more than <n> rounds of
 dependent reads`, a rejection no caller could raise, gains the prefix `budget: ` and the suffix
 ` (limit "hdf4.max_rounds")`. No HDF4 input's output changes.
+A linked element whose blocks after the first are of 0 bytes, and whose length the first does not
+hold, is rejected as blocks that hold less than its length (`the blocks of tag <t> ref <r> hold <n>
+of its <length> bytes`), after the checks of its first block, where it passed the budget of linked
+blocks whatever its value.
