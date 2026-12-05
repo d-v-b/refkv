@@ -729,8 +729,12 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
             # the first decoding codec of each chain, after its value codecs
             decoding = (tuple(k for k in stored.chains[n] if k.name != "scale_offset") for n in a.chains)
             first = [c[0].name for c in decoding if c]
-            if a.grid is None or "source" in first[:1]:
+            if "source" in first[:1]:
                 assert a.stored_type is None, at
+                continue
+            # an array of no grid has a type where its source leaves none in doubt, as with one
+            # (test_stored_types_every_format.py checks which have one); it is compared where it has
+            if a.grid is None and a.stored_type is None:
                 continue
             assert a.stored_type is not None, at
             got = numpy_dtype(a.stored_type)
@@ -751,8 +755,8 @@ def against_astropy(path: Path) -> tuple[int, set[tuple[str, int | None]]]:
 @pytest.mark.filterwarnings("ignore::astropy.utils.exceptions.AstropyUserWarning")
 @pytest.mark.parametrize("path", FITS, ids=[p.name for p in FITS])
 def test_fits_stored_types_are_astropys(path):
-    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (it
-    has a grid, and its chains are not the source's own codec) has a stored type, and that type is
+    """The goal of the stored type for FITS: from the IR alone, every array a reader can decode (its
+    chains, where it has a grid, are not the source's own codec) has a stored type, and that type is
     astropy's dtype of the array, the values unscaled: an image's, big-endian; a table's rows', a
     binary table's columns at their offsets ([`astropy_rows`] says where the IR keeps to the
     standard), an ASCII table's text at its `TBCOLn`; a tile-compressed image's, the pixels

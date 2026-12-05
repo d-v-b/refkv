@@ -198,6 +198,14 @@ impl Built {
             !scaled && !(float && (has("ZSCALE") || has("ZZERO") || has("ZBLANK") || has("BLANK"))) && blank_column.is_none()
         };
         let modeled = agreed && fields;
+        // of those, what leaves the pixels' type in doubt, not only their values or rows: the floats
+        // of a quantized image's tile among its integers, and a float image whose cards alone some
+        // readers dequantize, its stored pixels then integers
+        let doubted = if quantized {
+            table().is_some_and(gzip_tile)
+        } else {
+            float && (has("ZSCALE") || has("ZZERO") || has("ZBLANK") || has("BLANK"))
+        };
         let array = self.stored.arrays.len() as u32;
         // the header, and the table's rows where they give each tile's scale, zero or blank value
         let mut declarations = vec![Place::whole(key)];
@@ -220,10 +228,6 @@ impl Built {
         // quantized image's 4-byte integers, big-endian as FITS stores them; none where the source's
         // own codec makes them (below)
         let elements = if quantized { Some(StoredType::Int { bits: 32, signed: true, order: Some(Order::Big) }) } else { image_type(zbitpix) };
-        if !modeled {
-            self.stored.arrays.push(described);
-            return Ok(());
-        }
         // the ZVALn cards the parser read BLOCKSIZE and BYTEPIX from: the last of each name
         let (mut block, mut bytes) = (None, None);
         for k in 1..=9 {
@@ -259,7 +263,13 @@ impl Built {
             let id = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
             vec![Codec::new("source", [("format", Some(Param::Value(json!("fits")))), ("id", Some(Param::Value(json!(id))))])]
         });
-        described.stored_type = crate::array::typed(elements, described.item_bits, [stores.as_slice()]);
+        described.stored_type = crate::array::typed(elements.filter(|_| !doubted), described.item_bits, [stores.as_slice()]);
+        // an image the IR does not model has no grid, and the type its tiles' codec leaves where
+        // that is not in doubt
+        if !modeled {
+            self.stored.arrays.push(described);
+            return Ok(());
+        }
         let values: Chain = values.filter(|_| described.stored_type.is_some()).into_iter().collect();
         let first = [values.clone(), stores].concat();
         // a tile in GZIP_COMPRESSED_DATA is a gzip stream of its elements, whatever the image's

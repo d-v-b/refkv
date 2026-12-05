@@ -412,8 +412,9 @@ pub fn zarr3(d: &Jv) -> Option<Layout> {
     let dt = data_type(d.get("data_type"));
     let item_bits = dt.as_ref().map(|t| t.bits);
     let codecs: Vec<(String, Option<&Jv>)> = d.get("codecs").and_then(Jv::items).unwrap_or(&[]).iter().filter_map(named).collect();
-    // every codec named (none at all for the type, which no codec then changes); and some, for storage
-    let every_named = d.get("codecs").and_then(Jv::items).is_some_and(|c| c.len() == codecs.len());
+    // every codec named (none at all, the list empty or absent, for the type, which no codec then
+    // changes); and some, for storage
+    let every_named = d.get("codecs").is_none_or(|c| c.items().is_some_and(|c| c.len() == codecs.len()));
     let all_named = every_named && !codecs.is_empty();
     // the leading transpose codecs, which give the storage order
     let (order, k) = transposes(&codecs, n);

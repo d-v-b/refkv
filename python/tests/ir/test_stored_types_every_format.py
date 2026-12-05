@@ -11,8 +11,8 @@ whose blob holds its own type, and `source`, the source's own codec, but of a pr
 says what its encodings decode to (`SOURCES_DECLARE`). The type is the reader's dtype of the
 elements, integers of other than 8, 16, 32 or 64 bits compared as the reader unpacks them. Where
 the reader reads a type and no such codec is in the way, the IR gives the elements a size. Of an
-array its reader has no view of, only a type the rule does not allow is found: the rule's
-exception, what the reader says, cannot be read.
+array its reader has no view of, the rule's exception, what the reader says, cannot be read: such
+an array whose source leaves its elements' type in doubt is listed in `DOUBTED`, with why.
 
 The arrays of the formats already typed that break the rule are listed in `KNOWN`, by array, each
 with what is to settle; only whether such an array has a type is excused, the way its reason says,
@@ -184,15 +184,19 @@ def dicom(path: Path, parsed: Parsed) -> Expected:
 
 
 def endian(codecs: list) -> str | None:
-    """The byte order a Zarr v3 array's `bytes` codec lays its elements out in, a sharded array's
-    inner one's, from the codecs as its `zarr.json` lists them."""
-    for c in codecs:
-        name, config = (c, {}) if isinstance(c, str) else (c["name"], c.get("configuration") or {})
-        if name == "sharding_indexed":
-            return endian(config["codecs"])
-        if name == "bytes":
+    """The byte order a Zarr v3 array's elements are laid out in, from the codecs as its `zarr.json`
+    lists them: the `endian` of the first codec after the leading transposes where it is `bytes`,
+    or a sharded array's inner one's; none where another codec comes first, an array-to-array
+    one that gives the elements its own order."""
+    named = [(c, {}) if isinstance(c, str) else (c["name"], c.get("configuration") or {}) for c in codecs]
+    rest = [c for k, c in enumerate(named) if any(n != "transpose" for n, _ in named[: k + 1])]
+    match rest[:1]:
+        case [("sharding_indexed", config)]:
+            return endian(config.get("codecs", []))
+        case [("bytes", config)]:
             return config.get("endian")
-    return None
+        case _:
+            return None
 
 
 def v3_order(want: np.dtype, codecs: list) -> np.dtype | None:
@@ -246,7 +250,7 @@ def zarr_(path: Path, parsed: Parsed) -> Expected:
             out[i] = typed(np.dtype(v2_fields(doc["dtype"])))
             continue
         want = typed(get_data_type_from_json(doc["data_type"], zarr_format=3).to_native_dtype())
-        out[i] = None if want is None else v3_order(want, doc["codecs"])
+        out[i] = None if want is None else v3_order(want, doc.get("codecs", []))
     return out
 
 
@@ -312,6 +316,11 @@ LEFT_OUT: dict[str, set[str]] = {
     "fits/fits_comp_hand_absent_tile.fits": {"hdus/1/header[0]"},
     "fits/fits_comp_hand_no_ztile.fits": {"hdus/1/header[0]"},
 }
+# of those, the arrays whose source leaves their elements' type in doubt, the rule's exception
+# that their reader would tell, by input and array, with why: they have none
+DOUBTED: dict[str, dict[str, str]] = {
+    "dicom/dicom_reconstruction.dcm": {"dataset/00880200[0]": "no Pixel Representation gives the samples' sign"},
+}
 
 
 def refused() -> dict[str, str]:
@@ -339,6 +348,7 @@ def test_the_lists_name_inputs_and_profiles():
     lists = [set(READERS), set(NO_READER), set(UNTYPED)]
     assert sorted(p for names in lists for p in names) == sorted(str(e["name"]) for e in REGISTRY)
     assert set(KNOWN) | set(LEFT_OUT) <= set(INPUTS)
+    assert all(set(arrays) <= LEFT_OUT.get(key, set()) for key, arrays in DOUBTED.items())
 
 
 @pytest.mark.filterwarnings(PYTHON2)
@@ -370,9 +380,9 @@ def test_stored_types_are_the_readers(key):
         return  # nothing in it to type
     known = KNOWN.get(key, {})
     assert not known or profile in READERS, f"{profile} has no reader, and KNOWN excuses arrays of {key}"
-    excused = {(at, WAY[reason]) for at, reason in known.items()}
+    excused = {(at, WAY[reason]) for at, reason in known.items()} | {(at, "missing") for at in DOUBTED.get(key, {})}
     assert not [m for at, kind, m in said if (at, kind) not in excused], "\n".join(m for *_, m in said)
-    assert not excused - {(at, kind) for at, kind, _ in said}, "KNOWN excuses arrays that do not break the rule so"
+    assert not excused - {(at, kind) for at, kind, _ in said}, "an excuse of an array that keeps the rule"
     assert set(left_out) == LEFT_OUT.get(key, set()), f"left out: {left_out}"
     if profile in NO_READER:
         assert not (NO_READER[profile] == NO_ARRAYS and stored_arrays), f"{profile} has stored arrays now"
@@ -401,8 +411,7 @@ def check(path: Path, parsed: Parsed) -> tuple[list[tuple[str, str, str]], dict[
         if view is not None and not unknown and a.item_bits is None:
             said.append((at, "size", f"{at}: the reader reads {view}, and the IR gives its elements no size"))
         has_type = a.item_bits is not None and not unknown
-        seen = parsed.profile not in NO_READER and at not in left_out
-        if has_type != (a.stored_type is not None) and (seen or not has_type):
+        if has_type != (a.stored_type is not None) and (parsed.profile not in NO_READER or not has_type):
             rule = f"{'one' if has_type else 'none'}"
             rule = f"{'no' if has_type else 'a'} stored type ({a.stored_type}), the rule says {rule}"
             said.append((at, "missing" if has_type else "forbidden", f"{at}: {rule}"))
