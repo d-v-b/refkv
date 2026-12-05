@@ -49,6 +49,13 @@ RESOURCE = [
 # each format's budget: an input of the format (a fixture key, `paths.fixture`) and a value of the
 # limit it passes
 CASES: dict[str, tuple[str, int]] = {
+    "hdf4.chunk_table_bytes": ("hdf4/hdf4_small.hdf", 1),
+    "hdf4.header_bytes": ("hdf4/hdf4_methods.hdf", 1),
+    "hdf4.max_blocks": ("hdf4/hdf4_methods.hdf", 0),
+    "hdf4.max_chunks": ("hdf4/hdf4_small.hdf", 0),
+    "hdf4.max_descriptors": ("hdf4/hdf4_methods.hdf", 1),
+    "hdf4.max_linked_blocks": ("hdf4/hdf4_tables.hdf", 0),
+    "hdf4.max_rounds": ("hdf4/hdf4_methods.hdf", 0),
     "mp4.max_moov": ("mp4/mp4_hevc_gray12.mp4", 1024),
     "mp4.max_samples": ("mp4/mp4_hevc_gray12.mp4", 1),
     "ndpi.max_ifds": ("ndpi/edge_ndpi_focal_coarse.ndpi", 1),

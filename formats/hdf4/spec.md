@@ -488,22 +488,25 @@ Structures:
 
 ### 9.3 Checks
 
-A zarrifier MUST reject the input, with these messages, in this order:
+A zarrifier MUST reject the input, with these messages, in this order. A bound below named
+`hdf4.<key>` is a budget, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)):
+its message is `budget: <what> (limit "hdf4.<key>")`, of which the list gives `budget: <what>`.
 
 - **Magic:** a file of fewer than 4 bytes, or not starting with the magic number (`not an HDF4
   file`).
 - **Descriptor blocks:** a block whose 6-byte header or descriptors run past the end of the file
   (`the descriptor block at byte <at> runs past the end of the file`); a negative count (`the
   descriptor block at byte <at> has <n> descriptors`); a chain that returns to a block (`the
-  descriptor blocks loop at byte <at>`); more than 65536 blocks or 2^20 descriptors (`budget: more
-  than 65536 descriptor blocks`, `budget: more than 1048576 descriptors`).
+  descriptor blocks loop at byte <at>`); more than 65536 blocks (`hdf4.max_blocks`) or 2^20
+  descriptors (`hdf4.max_descriptors`) (`budget: more than 65536 descriptor blocks`, `budget: more
+  than 1048576 descriptors`).
 - **Descriptors:** two descriptors of one tag and ref (`two descriptors describe tag <t> ref <r>`);
   an element of a length of at least 1 that runs past the end of the file (`tag <t> ref <r> (<n>
   bytes at byte <o>) runs past the end of the file`).
-- **Headers:** a header element of more than 2^20 bytes (`budget: tag <t> ref <r> is <n> bytes,
-  more than 1048576 of a header`); a special element's header too short for its code (`the special
-  element tag <t> ref <r> is too short for its header`) or of a code outside 1 to 7 (`the special
-  element tag <t> ref <r> has the unknown code <c>`); a linked header with no blocks a table or more
+- **Headers:** a header element of more than 2^20 bytes (`hdf4.header_bytes`; `budget: tag <t> ref
+  <r> is <n> bytes, more than 1048576 of a header`); a special element's header too short for its
+  code (`the special element tag <t> ref <r> is too short for its header`) or of a code outside 1
+  to 7 (`the special element tag <t> ref <r> has the unknown code <c>`); a linked header with no blocks a table or more
   than 65535; a VG or VH element too short for what it lists (`the Vgroup ref <r> runs past its
   element`, `the Vdata header ref <r> runs past its element`).
 - **Compressed elements:** a stream in a special element other than linked blocks (`the compressed
@@ -511,18 +514,20 @@ A zarrifier MUST reject the input, with these messages, in this order:
 - **Linked blocks**, of each linked element the profile follows, along the chain of link tables
   its length needs: a link table that no descriptor describes, or too short for its blocks; link
   tables that loop (`the link tables of tag <t> ref <r> loop`); more than 2^20 blocks
-  (`budget: tag <t> ref <r> needs more than 1048576 linked blocks`); a block that no descriptor
-  describes, or shorter than the bytes it holds; blocks that hold less than the element's length.
+  (`hdf4.max_linked_blocks`; `budget: tag <t> ref <r> needs more than 1048576 linked blocks`); a
+  block that no descriptor describes, or shorter than the bytes it holds; blocks that hold less than the element's length.
 - **Chunks**, of every chunked dataset ([§9.6](#96-the-description)): a chunk length of 0; a chunk
   table whose Vdata header is absent, whose records are not of `4 × rank + 4` bytes, which holds
-  fewer records than its header counts, or of more than 2^20 chunks or 2^26 bytes; a chunk placed
-  outside the grid of the header's lengths or placed twice (`the chunk table of tag <t> ref <r>
+  fewer records than its header counts, or of more than 2^20 chunks (`hdf4.max_chunks`; `budget: the
+  chunk table ref <c> of tag <t> ref <r> has more than 1048576 chunks`) or 2^26 bytes
+  (`hdf4.chunk_table_bytes`; `budget: the chunk table ref <c> of tag <t> ref <r> is more than
+  67108864 bytes`); a chunk placed outside the grid of the header's lengths or placed twice (`the chunk table of tag <t> ref <r>
   places a chunk at <coords>, outside its grid <grid>`, `… places two chunks at <coords>`); a chunk
   element that no descriptor describes. Of each chunked dataset presented, a chunk element
   shorter than a chunk, that decodes to another length, or whose stream is empty, or shorter than a
   chunk for method 0 (`the chunk at <coords> of tag <t> ref <r> holds <n> bytes of its stream`).
-- **Rounds:** more than 4096 rounds of dependent reads (`more than 4096 rounds of dependent
-  reads`).
+- **Rounds:** more than 4096 rounds of dependent reads (`hdf4.max_rounds`; `budget: more than 4096
+  rounds of dependent reads`).
 
 No number type, method, special code from 1 to 7, Vdata or object that the profile does not present
 rejects the input: [§8.4](#84-what-is-not-presented) records it.
