@@ -4,7 +4,6 @@
   "about": "The source model of an N5 container (formats/n5/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#8-n5-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types, compressions and units, and the roles a candidate's document and a dataset's document play, each with the constraints a container must meet to have the N5 convention's layout. The parser checks this schema as it reads each document; the projection reads a valid IR and checks nothing but the keys of its output.",
   "limits": {
     "max_safe": 9007199254740991,
-    "max_document": 16777216,
     "max_dimensions": 32,
     "max_block": 2147483647
   },
@@ -49,10 +48,9 @@
   },
   "roles": {
     "candidate": {
-      "about": "the document of a candidate (formats/n5/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>) that the profile reads, before it is read",
+      "about": "the document of a candidate (formats/n5/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>) that the profile reads, before it is read, and after the parser refuses one longer than the caller's limit json_bytes (spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>)",
       "given": {"key": "", "size": "its listed size"},
       "constraints": [
-        {"require": "size <= max_document", "message": "{key}: JSON document of {size} bytes exceeds 16777216"},
         {"require": "size > 0", "message": "{key}: invalid JSON: the document is empty"}
       ]
     },

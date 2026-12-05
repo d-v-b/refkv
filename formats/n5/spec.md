@@ -127,7 +127,10 @@ versions**.
 The **candidates** are the directories `D` (the root included) for which
 the store has an object `D/attributes.json` (`attributes.json` for the
 root). Each candidate's document is read ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)) and MUST be a JSON object;
-otherwise the input is rejected.
+otherwise the input is rejected. A document longer than the caller's limit `json_bytes`, or nesting
+deeper than its limit `json_depth` (2^24 bytes and 256 unless the caller sets them,
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), is refused as past that budget, naming it, as in
+`budget: attributes.json: JSON nests more than 256 deep (limit "json_depth")`.
 
 Candidates are classified from the root down (in order of their number of
 segments):

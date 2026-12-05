@@ -20,7 +20,7 @@
 use crate::error::Error;
 
 use crate::ir::{Ir, Res};
-use crate::rules::{self, num, text, Vars};
+use crate::rules::{self, num, text, Bound, Vars};
 use crate::infra::json::{self, Doc, Jv};
 use crate::parse::store::{StoreParser, StoreStep};
 use description::{Description, Kind, Node};
@@ -39,6 +39,9 @@ pub fn schema() -> &'static rules::Rules {
 
 pub struct N5 {
     ir: Ir,
+    /// the source model's rules, bound to the caller's limits (`StoreParser::limits`), which the
+    /// documents are read within
+    rules: Bound,
     objects: Vec<u32>,
     /// the candidates (directory path, listed object of its document), from the root down
     cands: Vec<(String, usize)>,
@@ -101,6 +104,7 @@ impl N5 {
         }
         let next = if cands.first().is_some_and(|c| c.0.is_empty()) { vec![0] } else { Vec::new() };
         N5 {
+            rules: rules::bound("n5", ir.limits()),
             ir,
             objects,
             cands,
@@ -121,16 +125,17 @@ impl N5 {
     /// candidates below each group read are the next round's (those below a dataset are not
     /// nodes, and are never read).
     fn take_round(&mut self) -> Res<()> {
-        let rules = schema();
+        let rules = &self.rules;
+        let within = json::Within::of(rules.limits());
         for c in std::mem::take(&mut self.asked) {
             let (path, k) = self.cands[c].clone();
             let key = document_key(&path);
             let b = self.got.remove(&k).ok_or_else(|| Error::internal("a document not read"))?;
-            let doc = json::parse_default(&b).map_err(|e| e.context(|m| format!("{key}: {m}")))?;
+            let doc = json::parse(&b, &within).map_err(|e| json::keyed(e, &key))?;
             rules.check("document", &mut Vars(vec![("key", text(&key)), ("value", doc.value.to_v())]))?;
             let dataset = doc.value.has("dimensions");
             if dataset {
-                check_dataset(if path.is_empty() { "/" } else { &path }, &doc.value)?;
+                check_dataset(rules, if path.is_empty() { "/" } else { &path }, &doc.value)?;
             } else {
                 self.next.extend_from_slice(&self.kids[c]);
             }
@@ -144,8 +149,8 @@ impl N5 {
 
 /// The schema's role `dataset` (formats/n5/spec.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>) for the document
-/// `doc` of the dataset at `path`.
-pub fn check_dataset(path: &str, doc: &Jv) -> Res<()> {
+/// `doc` of the dataset at `path`, by the source model's `rules`.
+pub fn check_dataset(rules: &Bound, path: &str, doc: &Jv) -> Res<()> {
     let names = |v: &Jv| crate::expr::V::List(v.members().iter().map(|(k, _)| crate::expr::V::Str(k.text.clone())).collect());
     let c = compression(doc);
     let get = |k: &str| doc.get(k).map(Jv::to_v).unwrap_or(crate::expr::V::Absent);
@@ -159,7 +164,7 @@ pub fn check_dataset(path: &str, doc: &Jv) -> Res<()> {
         ("c", c.as_ref().map(Jv::to_v).unwrap_or(crate::expr::V::Absent)),
         ("c_members", c.as_ref().map(names).unwrap_or(crate::expr::V::List(vec![]))),
     ]);
-    schema().check("dataset", &mut env)
+    rules.check("dataset", &mut env)
 }
 
 /// A dataset's compression object: its member `compression`, or `{"type": t}` for its member
@@ -172,8 +177,12 @@ pub fn compression(doc: &Jv) -> Option<Jv> {
 }
 
 impl StoreParser for N5 {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
+    /// The caller's limits, which its rules and the documents it reads are bound to; its IR is
+    /// the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("n5", limits);
+        Ok(())
+    }
     fn step(&mut self) -> Res<StoreStep> {
         if let Some(e) = self.error.take() {
             return Err(e);
@@ -189,12 +198,16 @@ impl StoreParser for N5 {
             return Ok(StoreStep::Done);
         }
         let round = std::mem::take(&mut self.next);
-        let rules = schema();
+        let within = json::Within::of(self.rules.limits());
         let mut reads = Vec::with_capacity(round.len());
         for &c in &round {
             let (path, k) = &self.cands[c];
-            let size = self.sizes[*k];
-            rules.check("candidate", &mut Vars(vec![("key", text(&document_key(path))), ("size", num(size as f64))]))?;
+            let (key, size) = (document_key(path), self.sizes[*k]);
+            // a document longer than the caller's json_bytes is refused naming it
+            if size > within.bytes {
+                return Err(within.too_long(format!("{key}: JSON document of {size} bytes exceeds {}", within.bytes)));
+            }
+            self.rules.check("candidate", &mut Vars(vec![("key", text(&key)), ("size", num(size as f64))]))?;
             reads.push((*k, 0, size));
         }
         self.asked = round;
