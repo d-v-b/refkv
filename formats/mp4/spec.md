@@ -580,8 +580,10 @@ that fails.
   empty (when it has samples), starts at chunk 1, its `first_chunk`s
   increase and are at most the chunk count, and no entry has 0 samples per
   chunk; and every sample ends within the file.
-- **A track:** the profile zarrifies at least one track ([§8.2](#82-tracks)).
-  Without one, the input is rejected with each track's reason: `no track can
+- **A track:** the profile zarrifies at least one track ([§8.2](#82-tracks)). This check is
+  an output's of this convention, which refkv's convention makes of the description, after the
+  parser's ([§8.5](#85-the-description)); the parser reads such a file. Without one, the input is
+  rejected with each track's reason: `no track can
   be zarrified: track 1 (hvc1): HEVC with chroma format 3 and bit depth 8 is
   not supported: only 4:0:0, 4:2:0 or 4:2:2 of 8, 10 or 12 bits is`.
 
