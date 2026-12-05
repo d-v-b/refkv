@@ -15,7 +15,9 @@ signatures, and the output of its default layout, can change in any release, wit
   `refkv.experimental-virtualizarr` layout. Each is its format's: the class its format's package
   defines in a `virtualizarr_parser` module (`refkv.formats.<m>.virtualizarr_parser`), naming it in
   that module's `__all__`, found by discovery the first time one is asked for. Its docstring says
-  which of VirtualiZarr's options it takes otherwise, or not yet.
+  which of VirtualiZarr's options it takes otherwise, or not yet. Discovery fails loudly: a format's
+  module that does not import, or two that name one class, raise ImportError at any lookup of a name
+  this module does not have, `getattr(module, name, None)` included.
 
 A manifest entry is one byte range of one object, so the conversion maps each chunk as follows:
 
@@ -193,6 +195,9 @@ def _present(
     - `drop`: the names of the arrays and groups of that group to leave out, and of none below it
       (VirtualiZarr's `drop_variables`).
     - `scope`: `refkv.zarrify.zarrify`'s.
+
+    The whole input is read and presented, and `group` and `drop` then choose from what the layout
+    wrote; so the layout refuses an input for what is outside the group, or dropped, too.
     """
     planned = plan(Layout(_LAYOUT, options))
     try:

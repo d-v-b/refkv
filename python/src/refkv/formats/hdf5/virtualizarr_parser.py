@@ -30,7 +30,7 @@ class HDFParser:
     `refkv.formats.hdf5.virtualizarr`, lists where the two presentations differ).
 
     - `group`: the group of the file to use as the ManifestStore's root, its path with `/` between
-      names, with or without a leading `/`; None for the root.
+      names, with or without a leading `/`, a name `.` meaning the group it is in; None for the root.
     - `drop_variables`: the names of the datasets and groups of that group to leave out; a dataset
       or group of the same name below it is kept, as in `HDFParser`.
     - `reader_factory`: taken, and not used: refkv reads the file with its own reader, through the
@@ -38,8 +38,11 @@ class HDFParser:
     - `links_and_references`: not taken yet (NotImplementedError when true): refkv presents a
       dataset of object references by its own `_REFERENCE` convention.
 
-    A file of another format, which `HDFParser` fails on, is rejected (`refkv.errors.Rejected`),
-    as is one the layout refuses (`refkv.layouts.LayoutRejected`).
+    A file refkv does not read as HDF5 is rejected (`refkv.errors.Rejected`): a file of another
+    format, which `HDFParser` fails on, and an HDF5 file refkv reads as another profile by its content
+    (a profile whose `chosen_by` is `hdf5`), which `HDFParser` reads as any HDF5 file. So is a file
+    the layout refuses (`refkv.layouts.LayoutRejected`), for any of its nodes: the whole file is
+    presented before `group` and `drop_variables` choose from it.
     """
 
     def __init__(
@@ -60,5 +63,5 @@ class HDFParser:
 
     def __call__(self, url: str, registry: ObjectStoreRegistry[Any]) -> ManifestStore:
         """The ManifestStore of the HDF5 or netCDF-4 file at `url`, read through `registry`."""
-        group = (self.group or "").strip("/") or None
+        group = "/".join(name for name in (self.group or "").split("/") if name not in ("", ".")) or None
         return _present(url, registry, "hdf5", group=group, drop=self.drop_variables or ())

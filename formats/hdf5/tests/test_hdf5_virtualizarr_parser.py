@@ -38,7 +38,8 @@ def test_hdf_parser(tmp_path, registry):
         f.create_group("h").create_dataset("r", data=np.arange(5.0))
     url = path.as_uri()
     combinations: list[dict[str, Any]] = [{}, {"drop_variables": ["p", "h"]}, {"group": "g"}, {"group": "/g"},
-                                          {"group": "/"}, {"group": "g", "drop_variables": ["p"]},
+                                          {"group": "/"}, {"group": "."}, {"group": "./g/"},
+                                          {"group": "g", "drop_variables": ["p"]},
                                           {"reader_factory": None}]
     for options in combinations:
         ours = HDFParser(**options)(url, registry)

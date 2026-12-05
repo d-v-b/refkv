@@ -520,6 +520,7 @@ CASES = {
     "HDF5 links and references": Case(functools.partial(hdf5_links, references=True), HDFParser,
                                       {"links_and_references": True}),
     "HDF5 external storage": Case(hdf5_external, HDFParser),
+    "HDF5 file refkv reads as IMS": Case(copied("ims/ims_2d_no_metadata.ims"), HDFParser),
     "HDF5 drop_variables": Case(netcdf4, HDFParser, {"drop_variables": ["p"]}),
     "HDF5 drop_variables at the root": Case(hdf5_names_twice, HDFParser, {"drop_variables": ["p", "h"]}),
     "netCDF3": Case(netcdf3, NetCDF3Parser),
@@ -631,6 +632,9 @@ KNOWN_GAPS: dict[tuple[str, str], Gap] = {
                                             "object references under the links_references and ref conventions, "
                                             "where refkv writes its own _LINKS and _REFERENCE: refkv's HDFParser "
                                             "does not take it yet", NotImplementedError),
+    ("HDF5 file refkv reads as IMS", ALL): Gap("Parsers: an HDF5 file refkv's HDF5 reader assigns another profile "
+                                             "by its content (chosen_by hdf5), which refkv's HDFParser refuses",
+                                             Rejected),
     **{("HDF5 external storage", a): Gap("VirtualiZarr defect: HDFParser reads a dataset in external storage as its "
                                          "fill value; refkv references the external file")
        for a in ("byte ranges", "values")},

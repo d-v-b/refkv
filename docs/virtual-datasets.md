@@ -201,7 +201,8 @@ which is how refkv names the raster, found as `ENVIParser` finds it.
 
 Code written against one of VirtualiZarr's parsers can use refkv's drop-in for it instead: a class of the
 same name in `refkv.experimental_virtualizarr`, which takes the same options and presents the file with the
-`refkv.experimental-virtualizarr` layout. `HDFParser` is the first, for HDF5 and netCDF-4 files:
+`refkv.experimental-virtualizarr` layout. Each is defined by its format's package and found by
+discovery. For HDF5 and netCDF-4 files, it is `HDFParser`:
 
 ```python
 from refkv.experimental_virtualizarr import HDFParser
@@ -209,11 +210,11 @@ from refkv.experimental_virtualizarr import HDFParser
 parser = HDFParser(group="g", drop_variables=["mask"])
 ```
 
-As in VirtualiZarr, `drop_variables` names datasets and groups of the group read, not of the groups below
-it, where `RefkvParser`'s `skip_variables` names arrays at every level. Each drop-in's docstring says which
-of VirtualiZarr's options it does not take yet (`HDFParser`'s `links_and_references`) or takes without
-using (`HDFParser`'s `reader_factory`: refkv reads the file with its own reader). A drop-in reads only its
-own format, and refuses a file its layout refuses, which `RefkvParser` would write as refkv's own output.
+A drop-in's options mean what VirtualiZarr's do: VirtualiZarr's `drop_variables` names the nodes of the
+group read, not of the groups below it, where `RefkvParser`'s `skip_variables` names arrays at every level.
+Each drop-in's docstring says which of VirtualiZarr's options it does not take yet, or takes without using,
+and which files it refuses that VirtualiZarr's parser reads. A drop-in reads only its own format's profile,
+and refuses a file its layout refuses, which `RefkvParser` would write as refkv's own output.
 
 `refkv.experimental_virtualizarr.manifest_store(store, registry)` is the conversion on its own: the
 `ManifestStore` of any reference store, a `zarrify` result or a saved archive `refkv.open`

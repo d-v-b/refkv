@@ -184,7 +184,7 @@ Reference stores read through zarr-python, with the `zarr` extra ([virtual-datas
 refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)). Experimental: its names, signatures and output can change in any release, with no deprecation period.
 
 - `RefkvParser`: a VirtualiZarr parser that zarrifies a file ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
-- `HDFParser`: a drop-in for VirtualiZarr's parser of the same name and options, defined by its format's package (`refkv.formats.<m>.virtualizarr_parser`) and found by discovery ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
+- Drop-in parsers: for a VirtualiZarr parser refkv replaces, a class of its name and options (such as `HDFParser`), defined by its format's package (`refkv.formats.<m>.virtualizarr_parser`) and found by discovery ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 - `manifest_store`: a reference store's hierarchy as a VirtualiZarr `ManifestStore` ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 - `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.experimental-virtualizarr` ([layout-plugins.md](layout-plugins.md#an-experimental-layout)).
 
