@@ -38,7 +38,7 @@ use crate::infra::fed::{Fed, Word};
 use crate::ir::transform::Transform;
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans;
 use crate::ir::types;
 use serde_json::json;
@@ -238,7 +238,7 @@ pub struct Czi {
     known: HashSet<i64>,
     fed: Fed,
     pub ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     fields: Option<(i32, i32, Vec<u8>, Vec<u8>, i32, i64, i64, i32, i64)>,
     segs: HashMap<u64, Seg>,
     dir: Option<(u64, u32, u64, i64)>, // (position, struct, end of its used bytes, count)
@@ -314,7 +314,7 @@ impl Czi {
             known: HashSet::new(),
             fed: Fed::default(),
             ir: Ir::new(size),
-            rules: rules::of("czi"),
+            rules: rules::defaults("czi"),
             fields: None,
             segs: HashMap::new(),
             dir: None,
@@ -572,10 +572,7 @@ impl Czi {
                         let c = self.fed.get(p + 32, 4).unwrap().to_vec();
                         self.ir.value(s, "entry_count", NO_INDEX, "<i4", 0, (p + 32, 4), Some(&c))?;
                         let count = i32::le_at(&c, 0) as i64;
-                        self.rules.check(
-                            "entry_count",
-                            rules::env([("what", text("the directory")), ("count", num(count as f64)), ("maximum", num(self.rules.limit("max_entries")))]),
-                        )?;
+                        self.rules.check("entry_count", rules::env([("count", num(count as f64))]))?;
                         let seg = &self.segs[&p];
                         let used = if seg.used != 0 { seg.used } else { seg.allocated };
                         let end = p + 32 + used as u64;
@@ -616,10 +613,7 @@ impl Czi {
                         let ap = att as u64;
                         let c = self.fed.get(ap + 32, 4).ok_or_else(|| Error::internal("no attachment count"))?.to_vec();
                         let k = i32::le_at(&c, 0) as i64;
-                        self.rules.check(
-                            "entry_count",
-                            rules::env([("what", text("the attachment directory")), ("count", num(k as f64)), ("maximum", num(self.rules.limit("max_attachments")))]),
-                        )?;
+                        self.rules.check("attachment_count", rules::env([("count", num(k as f64))]))?;
                         self.within_check("the attachment entries", att + 288, 128 * k)?;
                         if !alias {
                             self.ir.value(a, "entry_count", NO_INDEX, "<i4", 0, (ap + 32, 4), Some(&c))?;
@@ -1519,6 +1513,7 @@ impl Czi {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
+        self.rules = rules::bound("czi", limits);
         Ok(())
     }
 }

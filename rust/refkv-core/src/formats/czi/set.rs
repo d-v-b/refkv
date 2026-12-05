@@ -171,8 +171,10 @@ impl StoreParser for CziSet {
                     Step::Beside => return Err(Error::internal("a named file ended its store run")),
                     Step::Done => {
                         self.highest = self.named.highest();
-                        if self.highest as u64 > MAX_FILES {
-                            return Err(Error::budget(format!("the input names more than {MAX_FILES} files")));
+                        // the parts are files beside the named one: refkv's budget `files`
+                        let most = self.limits.or("files", MAX_FILES);
+                        if self.highest as u64 > most {
+                            return Err(Error::over("files", format!("the input names more than {most} files")));
                         }
                         self.planes = Some(self.named.planes());
                         self.phase = Phase::Next;

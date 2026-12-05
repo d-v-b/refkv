@@ -26,7 +26,7 @@
     {
       "test": "czi_reject_attdir_count_over_limit",
       "input": "czi_reject_attdir_count_over_limit.czi",
-      "message": "the attachment directory's EntryCount 65537 is n"
+      "message": "budget: the attachment directory's EntryCount 65537 is not from 0 to 65536 (limit \"czi.max_attachments\")"
     },
     {
       "test": "czi_reject_attdir_id",
@@ -96,7 +96,7 @@
     {
       "test": "czi_reject_entry_count_over_limit",
       "input": "czi_reject_entry_count_over_limit.czi",
-      "message": "the directory's EntryCount 2097153 is not from 0"
+      "message": "budget: the directory's EntryCount 2097153 is not from 0 to 2097152 (limit \"czi.max_entries\")"
     },
     {
       "test": "czi_reject_entry_file_part",

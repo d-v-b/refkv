@@ -188,7 +188,7 @@ order, in lowercase hexadecimal (as Windows and libCZI write a GUID).
 
 At SubBlockDirectoryPosition, which MUST be the offset of a
 `ZISRAWDIRECTORY` segment, the data is `i32` EntryCount `N` (0 ≤ `N` ≤
-2^21), 124 spare bytes, then `N` **entries** back to back, all within the
+2^21, a budget, [§7.3](#73-rejection)), 124 spare bytes, then `N` **entries** back to back, all within the
 segment's used bytes. Each entry has schema `DV` (an entry of schema `DE`,
 or of any other schema, rejects the input):
 
@@ -278,7 +278,7 @@ When AttachmentDirectoryPosition is not 0, it MUST be the offset of a
 
 | bytes | field |
 |---|---|
-| 0–3 | `i32` EntryCount `K` (0 ≤ `K` ≤ 2^16) |
+| 0–3 | `i32` EntryCount `K` (0 ≤ `K` ≤ 2^16, a budget, [§7.3](#73-rejection)) |
 | 4–255 | 252 spare bytes |
 | `128 × K` bytes from 256 | `K` **attachment entries** of 128 bytes |
 
@@ -975,15 +975,20 @@ never rejects. Neither does what only the source metadata reads (the
 attachment forms, the budget), nor the metadata XML.
 
 **Limits.** These bound memory, time and the documents; exceeding one
-rejects the input:
+rejects the input. Each but the array extent is a budget, by the name below, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): an input past one is a budget error
+naming it, its message the check's with the prefix `budget: ` and the suffix ` (limit "<name>")`
+(`budget: the directory's EntryCount <N> is not from 0 to 2097152 (limit "czi.max_entries")`). A
+negative EntryCount is a plain rejection, with the same message, and so is the array extent, the
+32-bit range of the file's sizes:
 
-| limit | value | bounds |
-|---|---|---|
-| directory entries `N` | 2^21 | requests (one subblock header each), the parse |
-| attachment entries `K` | 2^16 | the parse |
-| series with an image | 2^16 | the `OME` series list (about 7 bytes per series), as for ND2 positions |
-| levels per image | 64 | the image's `multiscales` (the layer tables give at most 18) |
-| array extent | every dimension of an image's or tile array's shape (`t`, `c` with its samples, `z`, and the stored extent of `y` and `x`) at most 2^31 | shapes |
+| limit | value | bounds | budget |
+|---|---|---|---|
+| directory entries `N` | 2^21 | requests (one subblock header each), the parse | `czi.max_entries` |
+| attachment entries `K` | 2^16 | the parse | `czi.max_attachments` |
+| series with an image | 2^16 | the `OME` series list (about 7 bytes per series), as for ND2 positions | `czi.max_images` |
+| levels per image | 64 | the image's `multiscales` (the layer tables give at most 18) | `czi.max_levels` |
+| array extent | every dimension of an image's or tile array's shape (`t`, `c` with its samples, `z`, and the stored extent of `y` and `x`) at most 2^31 | shapes | none |
 
 The walk stops at 2^23 segments, the XML is read for the layout only when
 at most 2^26 bytes, codec headers are scanned within 2^16 bytes, and event
@@ -1197,8 +1202,10 @@ rejected as an input, its message naming the master from its own name:
 parentheses the message says `of another file`. A negative FilePart is rejected: `FilePart -1 is
 negative`.
 
-**Bounds.** An entry naming a part above 2^16 is rejected before anything is probed: `budget: the
-input names more than 65536 files`. A part with no directory stops being walked at the limit of
+**Bounds.** An entry naming a part above 2^16 is refused before anything is probed: the parts are
+files beside the named one, so this is refkv's budget `files`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: the input names more than
+65536 files (limit "files")`). A part with no directory stops being walked at the limit of
 [§7.3](#73-rejection).
 
 ### 7.10 The description

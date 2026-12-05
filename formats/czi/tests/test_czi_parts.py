@@ -22,6 +22,7 @@ import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray
 from refkv.build import project
 from refkv.build import read as read_input
+from refkv.errors import BudgetExceeded
 from refkv.host.beside import VsiFiles
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
@@ -168,8 +169,9 @@ def test_a_file_that_names_more_parts_than_a_run_probes_is_rejected(tmp_path):
     p.build()
     data = write_fixtures.master(0, planes=2, more_entries=write_fixtures.named_by_master(p, 70000, 0)).build()
     (tmp_path / "a.czi").write_bytes(data)
-    with pytest.raises(Rejected, match=r"budget: the input names more than 65536 files"):
+    with pytest.raises(BudgetExceeded, match=r"budget: the input names more than 65536 files") as e:
         zarrify(str(tmp_path / "a.czi"))
+    assert e.value.limit == "files"
 
 
 def test_an_image_across_files_its_plan_rejects_is_read_and_rejected_when_projected(tmp_path):
