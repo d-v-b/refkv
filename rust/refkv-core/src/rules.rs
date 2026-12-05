@@ -221,20 +221,6 @@ impl Rules {
         Bound { rules: self, over, limits: limits.clone() }
     }
 
-    /// MIGRATION (removed before the branch is done): the limit at the model's value, which no
-    /// caller's limit reaches. Bind the rules ([`Rules::bind`]) and use [`Bound::limit`].
-    #[deprecated(note = "bind the rules to the caller's limits (Rules::bind)")]
-    pub fn limit(&self, name: &str) -> f64 {
-        self.json["limits"][name].as_f64().unwrap_or(f64::NAN)
-    }
-
-    /// MIGRATION (removed before the branch is done): a check at the model's limits. Bind the
-    /// rules ([`Rules::bind`]) and use [`Bound::check`].
-    #[deprecated(note = "bind the rules to the caller's limits (Rules::bind)")]
-    pub fn check<'a>(&'a self, role: &str, env: impl BorrowMut<Vars<'a>>) -> Res<()> {
-        self.check_over(&[], role, env)
-    }
-
     /// `Bound::check`, with the caller's values `over` of the model's budgets.
     fn check_over<'a>(&'a self, over: &[(String, u64)], role: &str, mut env: impl BorrowMut<Vars<'a>>) -> Res<()> {
         let env = env.borrow_mut();

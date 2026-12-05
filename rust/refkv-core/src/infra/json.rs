@@ -362,18 +362,6 @@ pub fn has_number_token(t: &str) -> bool {
     false
 }
 
-/// MIGRATION (removed before the branch is done): [`parse`] at the default limits.
-#[deprecated(note = "read the document within the caller's limits: parse(data, &Within::of(limits))")]
-pub fn parse_default(data: &[u8]) -> crate::error::Res<Doc> {
-    parse(data, &Within::of(&crate::limits::Limits::default()))
-}
-
-/// MIGRATION (removed before the branch is done): [`parse`] at the default limits, `max_depth` deep.
-#[deprecated(note = "read the document within the caller's limits: parse(data, &Within::of(limits).deeper())")]
-pub fn parse_within(data: &[u8], max_depth: usize) -> crate::error::Res<Doc> {
-    parse(data, &Within { depth: max_depth, ..Within::of(&crate::limits::Limits::default()) })
-}
-
 /// The document `data` by spec/zarrify.md §1.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, read `within` its
 /// bounds of bytes and depth, or the reason it is rejected.

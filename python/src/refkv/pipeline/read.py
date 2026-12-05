@@ -533,9 +533,10 @@ class Parsed:
         with no units has no rows: `ir.stored_arrays()` describes every array. An object of the Arrow
         PyCapsule interface, which pyarrow (`pa.table(p.manifest())`, without a copy), polars
         (`pl.DataFrame(p.manifest())`; `pl.from_arrow` makes it one struct Series) and DuckDB read.
-        `Rejected` as `ir.manifest()` raises it: past the manifest's budget, more bytes beyond the
-        chunk map's than 2^26 and sixteen for each byte of the input, and for a recipe past 2^64
-        bytes or of more runs than a reference payload holds."""
+        `BudgetExceeded` as `ir.manifest()` raises it past the manifest's budget, the limit
+        `manifest` (by default more bytes beyond the chunk map's than 2^26 and sixteen for each byte
+        of the input), and `Rejected` for a recipe past 2^64 bytes or of more runs than a reference
+        payload holds."""
         return self._ir.manifest()
 
     def arrays(self) -> _core.ChunkMap:
@@ -550,8 +551,9 @@ class Parsed:
         in the source's terms beside its `path`. It joins to `manifest()` on (`path`,
         `array_index`), whose nulls are equal. An object of the Arrow PyCapsule interface, which
         pyarrow (`pa.table(p.arrays())`), polars (`pl.DataFrame(p.arrays())`) and DuckDB read.
-        `Rejected` as `ir.arrays()` raises it: past its budget, a charge of more than 2^26 and sixteen
-        for each byte of the input, 128 for each row and its texts', fill bytes' and lists' sizes."""
+        `BudgetExceeded` as `ir.arrays()` raises it past its budget, the limit `arrays` (by default a
+        charge of more than 2^26 and sixteen for each byte of the input, 128 for each row and its
+        texts', fill bytes' and lists' sizes)."""
         return self._ir.arrays()
 
     def encoded(self, i: int) -> Ref:

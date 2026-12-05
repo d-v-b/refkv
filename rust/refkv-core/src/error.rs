@@ -51,11 +51,6 @@ impl Error {
     pub fn over(limit: &'static str, what: impl fmt::Display) -> Error {
         Error::Budget(format!("budget: {what} (limit \"{limit}\")"), limit)
     }
-    /// MIGRATION (removed before the branch is done): a budget that names no limit yet.
-    #[deprecated(note = "name the limit: Error::over")]
-    pub fn budget(what: impl fmt::Display) -> Error {
-        Error::Budget(format!("budget: {what}"), "unnamed")
-    }
     /// The limit a caller may raise to read past this error: a `Budget`'s.
     pub fn limit(&self) -> Option<&'static str> {
         match self {
