@@ -412,6 +412,17 @@ def test_a_drop_in_its_module_does_not_define_raises(modules):
         _drop_ins()
 
 
+def test_a_star_import_whose_discovery_raises_attribute_error_raises(modules, monkeypatch):
+    """`import *` takes an AttributeError from `__all__` for no `__all__`, and would import every name."""
+
+    def broken(_: str) -> None:
+        raise AttributeError("a format's module is broken")
+
+    monkeypatch.setattr(refkv.experimental_virtualizarr, "profile_modules", broken)
+    with pytest.raises(ImportError, match="finding the drop-in parsers failed: a format's module is broken"):
+        exec("from refkv.experimental_virtualizarr import *", {})
+
+
 def test_a_name_no_format_defines_raises():
     with pytest.raises(AttributeError, match="has no attribute 'NoSuchParser'"):
         refkv.experimental_virtualizarr.NoSuchParser  # noqa: B018 (the lookup is what is tested)

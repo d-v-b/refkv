@@ -239,7 +239,10 @@ def __getattr__(name: str) -> Any:  # noqa: ANN401 (a format's class, which only
     """A format's drop-in parser (`_drop_ins`), by VirtualiZarr's name for its parser; and
     `__all__`, this module's own names and the drop-ins', which only discovery knows."""
     if name == "__all__":
-        return [*_OWN, *_drop_ins()]
+        try:
+            return [*_OWN, *_drop_ins()]
+        except AttributeError as e:  # which `import *` would take for no __all__, and import every name
+            raise ImportError(f"{__name__}: finding the drop-in parsers failed: {e}") from e
     parser = None if name.startswith("__") else _drop_ins().get(name)
     if parser is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -247,7 +250,7 @@ def __getattr__(name: str) -> Any:  # noqa: ANN401 (a format's class, which only
 
 
 def __dir__() -> list[str]:
-    return sorted({*globals(), *_drop_ins()})
+    return sorted({*globals(), "__all__", *_drop_ins()})
 
 
 def manifest_store(
