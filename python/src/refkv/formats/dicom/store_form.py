@@ -465,7 +465,8 @@ async def store_form(store: Store, location: str, url: str | None,
     refused naming it, as the core refuses any store (spec/zarrify.md §1.10
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)."""
     if len(store.objects) > max_objects:
-        raise BudgetExceeded(f'budget: more than {max_objects} objects (limit "objects")', limit="objects", format=PROFILE)
+        raise BudgetExceeded(f'budget: more than {max_objects} objects (limit "objects")', limit="objects",
+                             format=PROFILE)
     keys = sorted(k for k in store.objects if k.endswith(".dcm"))
     others = sorted(k for k in store.objects if not k.endswith(".dcm"))
 
