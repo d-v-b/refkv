@@ -4,13 +4,12 @@
 
 from __future__ import annotations
 
-import posixpath
 from typing import TYPE_CHECKING, Any
-from urllib.parse import unquote
 
-from refkv.errors import Rejected
+from refkv.errors import Failed, Rejected
 from refkv.experimental_virtualizarr import _present
 from refkv.formats.envi.hooks import virtualizarr_input
+from refkv.host.beside import scope_keys
 
 if TYPE_CHECKING:
     from obspec_utils.registry import ObjectStoreRegistry
@@ -53,16 +52,15 @@ class ENVIParser:
         header = self.header_url or virtualizarr_input(url, registry)
         if header is None:
             raise Rejected(f"{url}: no ENVI header beside it, named as ENVIParser looks for one")
-        if _directory(header) != _directory(url):
-            raise Rejected(f"{header}: refkv finds an ENVI raster's data file beside its header, and this header "
-                           f"is not in the directory of the data file {url}")
+        try:  # the scope's own rule, so that this check and the read's agree on every spelling of a URL
+            scope_keys(header, url)
+        except Failed:  # refkv's bug, not the caller's
+            raise
+        except ValueError as e:
+            raise Rejected(f"{header}: refkv finds an ENVI raster's data file beside its header, and the data "
+                           f"file {url} is not in this header's directory: {e}") from None
         # the data file at url is the one read beside the header: the profile probes others, and
         # the scope keeps it from opening them
         options = {"split_chunks_along_outer_axis": bool(self.split_chunks_along_outer_axis)}
         return _present(header, registry, "envi", options=options, scope=url)
 
-
-def _directory(url: str) -> str:
-    """The directory of the object at `url`, its percent-encoding decoded and its `.` and `..`
-    names resolved, so that two spellings of one directory compare equal."""
-    return posixpath.dirname(posixpath.normpath(unquote(url)))
