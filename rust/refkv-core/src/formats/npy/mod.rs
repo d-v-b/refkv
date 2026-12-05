@@ -647,8 +647,9 @@ impl Npy {
 
 impl Npy {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        Ok(())
     }
 }
 

@@ -39,7 +39,7 @@ fn doc_of(d: Option<&Document>) -> Res<Option<Jv>> {
     match d.map(|d| &d.read) {
         None => Ok(None),
         Some(Read::Unread(why) | Read::Error(why)) => Err(Error::rejected(why)),
-        Some(Read::Json(text)) => Ok(Some(json::parse(text.as_bytes())?.value)),
+        Some(Read::Json(text)) => Ok(Some(json::parse_default(text.as_bytes())?.value)),
     }
 }
 

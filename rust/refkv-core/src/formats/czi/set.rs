@@ -157,9 +157,10 @@ impl CziSet {
 
 impl StoreParser for CziSet {
     /// The caller's limits, on each file parser it runs (its own IR is the run's).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
-        self.named.limits(limits);
+        self.named.limits(limits)?;
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
@@ -252,7 +253,7 @@ impl StoreParser for CziSet {
         let given = self.named.given_to(self.next);
         let complete = self.planes.as_ref().is_none_or(Planes::complete);
         let mut part = Czi::part(size, key, self.next, self.named.master()?, given, complete);
-        part.limits(&self.limits);
+        part.limits(&self.limits)?;
         self.parts.push(part);
         self.phase = Phase::Part;
         Ok(Some(e))

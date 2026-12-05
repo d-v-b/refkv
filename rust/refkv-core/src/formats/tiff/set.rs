@@ -142,11 +142,12 @@ impl TiffSet {
 
 impl StoreParser for TiffSet {
     /// The caller's limits, on each file parser it runs (its own IR is the run's).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
         if let Some(named) = self.named.as_mut() {
-            crate::Parser::limits(&mut named.parser, limits);
+            crate::Parser::limits(&mut named.parser, limits)?;
         }
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
@@ -228,7 +229,7 @@ impl StoreParser for TiffSet {
         self.keys.push(key.to_string());
         self.elems.push(e);
         let mut parser = Tiff::sibling(size);
-        crate::Parser::limits(&mut parser, &self.limits);
+        crate::Parser::limits(&mut parser, &self.limits)?;
         self.siblings.push(File { index, parser, waiting: false });
         Ok(Some(e))
     }

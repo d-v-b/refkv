@@ -448,6 +448,7 @@ fn facts(ir: &Ir, texts: &mut Held<String>, a: &StoredArray) -> Res<ArrayFacts> 
 /// parameters, and the parts past each row's first, 32 bytes each. That is
 /// 2^26 and sixteen for each byte of the input, so that whatever the rows, their chains, the codecs
 /// they skip and their recipes multiply, the manifest is bounded by the chunk map and the input.
+/// It is the default of the limits `manifest` and `arrays` (`crate::limits`), which the caller sets.
 pub fn budget(ir: &Ir) -> u64 {
     (1u64 << 26).saturating_add(ir.size.saturating_mul(16))
 }
@@ -468,9 +469,9 @@ fn codec_json(r: &mut Resolver, codec: &Codec) -> Res<J> {
 /// The manifest of an IR's chunk map. An internal error for a row the checks would refuse, a unit
 /// in a derived space within a derived space, or an alias with no extent of its own; Rejected for a
 /// recipe past 2^64 bytes or with more runs than a reference payload holds; a budget error past
-/// `budget`.
+/// `budget`, or the limit `manifest` the caller sets.
 pub fn manifest(ir: &Ir) -> Res<Manifest> {
-    manifest_within(ir, budget(ir))
+    manifest_within(ir, ir.limits().or("manifest", budget(ir)))
 }
 
 /// The manifest of an IR's chunk map, of at most `limit` bytes beyond the chunk map's.
@@ -593,7 +594,7 @@ pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
         let nbytes = parts.iter().try_fold(0u64, |n, p| n.checked_add(part_length(&r.blobs, p)));
         out.nbytes.push(nbytes.ok_or_else(|| Error::rejected(format!("the manifest: a unit of {} past 2^64 bytes", named())))?);
         if spent > limit {
-            return Err(Error::budget(format!("the manifest: more than {limit} bytes beyond the chunk map's (codecs, unit parameters and parts)")));
+            return Err(Error::over("manifest", format!("the manifest: more than {limit} bytes beyond the chunk map's (codecs, unit parameters and parts)")));
         }
         out.parts.extend(parts);
         out.parts_end.push(out.parts.len() as u64);

@@ -277,8 +277,9 @@ pub fn store_shape(ir: &Ir) -> Res<()> {
     if src.objects.len() as u64 != ir.objects {
         return Err(Error::rejected(format!("the store IR has {} objects, its description {}", src.objects.len(), ir.objects)));
     }
-    if src.objects.len() as u64 > MAX_OBJECTS {
-        return Err(Error::budget(format!("more than {MAX_OBJECTS} objects")));
+    let most = ir.limits().or("objects", MAX_OBJECTS);
+    if src.objects.len() as u64 > most {
+        return Err(Error::over("objects", format!("more than {most} objects")));
     }
     for i in 1..n {
         let o = src.of[i];

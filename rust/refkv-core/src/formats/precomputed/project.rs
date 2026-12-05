@@ -193,7 +193,7 @@ pub struct Plan {
 
 /// refkv's plan of the store the description describes.
 pub fn plan(description: &Description) -> crate::error::Res<Plan> {
-    let info = json::parse(description.info.as_bytes()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
+    let info = json::parse_default(description.info.as_bytes()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
     let data_type = info.get("data_type").and_then(Jv::as_str).unwrap_or("").to_string();
     let channels = info.get("num_channels").and_then(|v| v.int(1, 65535)).unwrap_or(1);
     let image = info.get("type").and_then(Jv::as_str) == Some("image");

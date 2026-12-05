@@ -29,7 +29,9 @@ pub struct Refs<'a> {
     bases: Option<std::collections::HashMap<String, u64>>,
 }
 
+/// What each limit counts, and its name (`crate::limits::NAMES`).
 const WHAT: [&str; 2] = ["refs", "repeats"];
+const LIMITS: [&str; 2] = ["references", "repeats"];
 
 impl<'a> Refs<'a> {
     pub fn new(ir: &'a Ir, out: Out) -> Refs<'a> {
@@ -37,7 +39,7 @@ impl<'a> Refs<'a> {
             ir,
             out,
             seen: HashSet::new(),
-            limits: [(1 << 22) + 4 * ir.size, 1 << 20],
+            limits: [ir.limits().or(LIMITS[0], (1 << 22) + 4 * ir.size), ir.limits().or(LIMITS[1], 1 << 20)],
             spent: [0, 0],
             sources: None,
             object: None,
@@ -77,7 +79,7 @@ impl<'a> Refs<'a> {
     fn charge(&mut self, k: usize) -> crate::error::Res<()> {
         self.spent[k] += 1;
         if self.spent[k] > self.limits[k] {
-            return Err(Error::budget(format!("more than {} {}", self.limits[k], WHAT[k])));
+            return Err(Error::over(LIMITS[k], format!("more than {} {}", self.limits[k], WHAT[k])));
         }
         Ok(())
     }
@@ -260,7 +262,7 @@ mod tests {
         ir.forms.id(&Form::bytes());
         let mut refs = Refs::new(&ir, Out::new("u"));
         refs.limits[0] = 2;
-        assert_eq!(refs.joined("k".into(), &[(0, 4, 0), (4, 4, 0), (8, 4, 0)], None), Err(Error::budget("more than 2 refs")));
+        assert_eq!(refs.joined("k".into(), &[(0, 4, 0), (4, 4, 0), (8, 4, 0)], None), Err(Error::over("references", "more than 2 refs")));
     }
 
     #[test]
@@ -344,7 +346,7 @@ mod tests {
         refs.limits[0] = 2;
         refs.element("a".into(), 0, 8, 0).unwrap();
         refs.element("b".into(), 8, 8, 0).unwrap();
-        assert_eq!(refs.element("c".into(), 16, 8, 0), Err(Error::budget("more than 2 refs")));
+        assert_eq!(refs.element("c".into(), 16, 8, 0), Err(Error::over("references", "more than 2 refs")));
     }
 
     #[test]
@@ -355,7 +357,7 @@ mod tests {
         refs.limits[1] = 1;
         refs.element("a".into(), 0, 8, 0).unwrap();
         refs.element("b".into(), 0, 8, 0).unwrap();
-        assert_eq!(refs.element("c".into(), 0, 8, 0), Err(Error::budget("more than 1 repeats")));
+        assert_eq!(refs.element("c".into(), 0, 8, 0), Err(Error::over("repeats", "more than 1 repeats")));
     }
 
     #[test]

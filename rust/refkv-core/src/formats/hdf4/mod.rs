@@ -964,7 +964,7 @@ impl Hdf4 {
     /// The finished IR and the description of the file.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let Some(found) = self.found else { return Err(Error::internal("the parse is not done")) };
-        let mut ir = Ir::new(self.size).limited(&self.limits);
+        let mut ir = Ir::new(self.size).limited(&self.limits)?;
         let src = &self.src;
         let get = |o: u64, n: u64| src.get(o, n).ok_or_else(|| Error::internal(format!("the bytes at {o} were not read")));
         ir.value(0, "magic", NO_INDEX, "bytes[4]", 0, (0, 4), Some(&MAGIC))?;
@@ -1010,8 +1010,9 @@ impl Hdf4 {
 
 impl Hdf4 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        Ok(())
     }
 }
 

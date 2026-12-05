@@ -126,12 +126,13 @@ def test_references_every_object_no_instance_references(tmp_path):
         assert r.crc32c == crc32c((tmp_path / k.removeprefix("refkv_source/objects/")).read_bytes())
 
 
-def test_rejects_a_store_of_more_objects_than_a_store_has(monkeypatch):
-    """The store form holds to the limit of objects every store has (spec/zarrify.md §1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
-    monkeypatch.setattr("refkv.pipeline.parse.MAX_STORE_OBJECTS", 3)
-    with pytest.raises(Rejected, match="budget: more than 3 objects"):
-        zarrify(str(SERIES / "slices"), URL)
+def test_refuses_a_store_past_the_limit_of_objects_every_store_has():
+    """The store form holds to the limit `objects` every store has, which the caller raises
+    (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)."""
+    with pytest.raises(BudgetExceeded, match="budget: more than 3 objects") as e:
+        zarrify(str(SERIES / "slices"), URL, limits={"objects": 3})
+    assert e.value.limit == "objects"
+    assert zarrify(str(SERIES / "slices"), URL, limits={"objects": 2**62}).mapping
 
 
 @pytest.mark.parametrize("uid", ["refkv_source", "refkv_source/objects/x", "a/refkv_source"])

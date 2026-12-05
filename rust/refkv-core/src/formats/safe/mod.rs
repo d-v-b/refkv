@@ -506,7 +506,7 @@ impl Safe {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size).limited(&self.limits) };
+        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size).limited(&self.limits)? };
         let reached = if self.store { self.emit_store(&mut ir)? } else { self.emit_zip(&mut ir)? };
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
@@ -667,8 +667,8 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
 
 impl StoreParser for Safe {
     /// The caller's limits, on the IR it builds (`Safe::limits`).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
-        crate::Parser::limits(self, limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        crate::Parser::limits(self, limits)
     }
     fn step(&mut self) -> crate::error::Res<StoreStep> {
         let asked = self.advance()?;
@@ -697,11 +697,12 @@ impl StoreParser for Safe {
 
 impl Safe {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
         if let Some(ir) = self.ir.as_mut() {
-            ir.limit(limits);
+            ir.limit(limits)?;
         }
+        Ok(())
     }
 }
 

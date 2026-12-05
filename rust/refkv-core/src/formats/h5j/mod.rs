@@ -217,9 +217,8 @@ impl Channels {
             list.push(Channel {
                 name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| {
                     let mut p = Mp4::new(n);
-                    p.limits(limits);
-                    p
-                }),
+                    p.limits(limits).map(|()| p)
+                }).transpose()?,
                 pending: Vec::new(), parsed: None, unread,
             });
         }
@@ -376,8 +375,9 @@ pub struct ReadChannels {
 }
 
 impl Extension for ReadChannels {
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        Ok(())
     }
     fn read(&mut self, file: &File, store: &Fed, want: &mut Vec<(u64, u64)>) -> R<Option<Error>> {
         if self.channels.is_none() {
@@ -432,7 +432,7 @@ impl crate::Parser for H5jParser {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         self.0.finish()
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         crate::Parser::limits(&mut self.0, limits)
     }
     fn chosen(&self) -> Option<&'static str> {

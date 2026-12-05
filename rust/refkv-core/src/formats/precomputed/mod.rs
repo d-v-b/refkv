@@ -28,8 +28,7 @@ pub static PRECOMPUTED_SCHEMA: &str = include_str!("schema.json");
 
 /// The precomputed source model (`src/formats/precomputed/schema.json`).
 pub fn schema() -> &'static rules::Rules {
-    static S: std::sync::OnceLock<rules::Rules> = std::sync::OnceLock::new();
-    S.get_or_init(|| rules::Rules::new(PRECOMPUTED_SCHEMA).expect("the precomputed schema is valid"))
+    rules::of("precomputed")
 }
 
 /// A presented scale's shards (formats/precomputed/spec.md §4
@@ -246,8 +245,7 @@ impl Precomputed {
 
 impl StoreParser for Precomputed {
     /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
-    }
+    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
     fn step(&mut self) -> Res<StoreStep> {
         if let Some(e) = self.error.take() {
             return Err(e);
@@ -265,7 +263,7 @@ impl StoreParser for Precomputed {
             return Ok(StoreStep::Read(vec![(k, 0, size)]));
         }
         let b = self.got.take().ok_or_else(|| Error::internal("info not read"))?;
-        let doc = json::parse(&b).map_err(|e| e.context(|m| format!("{DOCUMENT}: {m}")))?;
+        let doc = json::parse_default(&b).map_err(|e| e.context(|m| format!("{DOCUMENT}: {m}")))?;
         let v = &doc.value;
         rules.check("info", &mut Vars(vec![
             ("value", v.to_v()),

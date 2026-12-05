@@ -99,7 +99,7 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
         let attrs = |kept: Jv, s: Option<Jv>| if declared { attributes(kept, url, s) } else { kept };
         let doc = match &n.kind {
             PlannedKind::Array { doc, .. } | PlannedKind::Group { doc } => {
-                let mut d = json::parse(doc.as_bytes())?.value;
+                let mut d = json::parse_default(doc.as_bytes())?.value;
                 let kept = d.get("attributes").cloned().unwrap_or(Jv::obj(vec![]));
                 d.set("attributes", attrs(kept, s));
                 if let PlannedKind::Array { grid, sharded: is_sharded, .. } = &n.kind {

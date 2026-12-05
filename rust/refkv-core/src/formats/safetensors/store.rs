@@ -124,7 +124,7 @@ impl SafetensorsStore {
         for d in &self.docs {
             let (key, size) = (&keys[d.k].0, keys[d.k].1);
             let parsed = match &d.bytes {
-                Some(b) => json::parse(b),
+                Some(b) => json::parse_default(b),
                 None => Err(Error::rejected(format!("a JSON document of {size} bytes is longer than {}", json::MAX_DOCUMENT))),
             };
             match parsed {
@@ -145,8 +145,7 @@ impl SafetensorsStore {
 
 impl StoreParser for SafetensorsStore {
     /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
-    }
+    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
     fn step(&mut self) -> Res<StoreStep> {
         let window = first_read(self.rules);
         let mut asked = Vec::new();

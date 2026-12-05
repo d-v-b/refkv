@@ -461,11 +461,11 @@ async def store_form(store: Store, location: str, url: str | None,
     """The DICOM store form of `store`, listed at `location` (named by `url`, when given): each key
     ending in `.dcm` zarrified as a file by `zarrify_file(location, url, profile)`, up to
     `workers` at a time, the others recorded; with `checksums`, each object the output references
-    whole carries its CRC-32C. A store of more than `max_objects` objects is rejected, as the core
-    rejects any store (spec/zarrify.md §1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
+    whole carries its CRC-32C. A store of more than `max_objects` objects (the limit `objects`) is
+    refused naming it, as the core refuses any store (spec/zarrify.md §1.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)."""
     if len(store.objects) > max_objects:
-        raise Rejected(f"budget: more than {max_objects} objects", format=PROFILE)
+        raise BudgetExceeded(f'budget: more than {max_objects} objects (limit "objects")', limit="objects", format=PROFILE)
     keys = sorted(k for k in store.objects if k.endswith(".dcm"))
     others = sorted(k for k in store.objects if not k.endswith(".dcm"))
 

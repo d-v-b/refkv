@@ -43,7 +43,8 @@ pub const GAP: u8 = 5;
 pub const OBJECT: u8 = 6;
 pub const KINDS: [&str; 7] = ["struct", "value", "data", "derived", "alias", "gap", "object"];
 /// The most objects a store IR describes (design/IR.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), unless the caller sets
+/// the limit `objects` (`crate::limits`).
 pub const MAX_OBJECTS: u64 = 1 << 24;
 pub const NONE: u32 = u32::MAX;
 pub const NO_INDEX: u64 = u64::MAX;
@@ -218,12 +219,8 @@ pub struct Budget {
     pub fixed: crate::limits::Limits,
     pub records: u64,
     pub elements: u64,
-    pub read: u64,
-    pub reads: u64,
     pub spent_records: u64,
     pub spent_elements: u64,
-    pub spent_read: u64,
-    pub spent_reads: u64,
     /// the entries of stored arrays' descriptions, and of the chunk map (each row, coordinate,
     /// `ranges` item and set unit-parameter value; a row's `range` is none), apart from the IR's
     /// room (`array::Stored::weights`; spec/stored-array.md §6
@@ -258,12 +255,8 @@ impl Budget {
             records: record_limit(size),
             // rows with every run expanded: the elements a source describes
             elements: (1u64 << 30).saturating_add(size),
-            read: (1u64 << 24).saturating_add(size.saturating_mul(2)),
-            reads: (1 << 20) + size / 64,
             spent_records: 0,
             spent_elements: 0,
-            spent_read: 0,
-            spent_reads: 0,
             // descriptions: one per 4 bytes of the source, at most, past 2^22, as records; chunk
             // map entries: four per byte, so that, where no two units share bytes, an element's
             // unit of rank 3 or less, or a range's of rank 2 or less, fits (spec/stored-array.md §6
@@ -280,8 +273,8 @@ impl Budget {
     /// The records' is `store_record_limit`, `2^22 + floor(size / 4) + 4 × objects`, and the
     /// descriptions' the same (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>); the elements'
-    /// is `2^30 + floor(size / 4) + 4 × objects`; the chunk map's a file's of `size` bytes and 4
-    /// for each object; the bytes read a file's; and the reads a file's and one for each object.
+    /// is `2^30 + floor(size / 4) + 4 × objects`; and the chunk map's a file's of `size` bytes and 4
+    /// for each object.
     pub fn store(size: u64, objects: u64) -> Self {
         let file = Budget::new(size);
         let each = objects.saturating_mul(4);
@@ -289,37 +282,47 @@ impl Budget {
         Budget {
             records: rows,
             elements: (1u64 << 30).saturating_add(size / 4).saturating_add(each),
-            reads: file.reads.saturating_add(objects),
             descriptions: rows,
             rows: file.rows.saturating_add(each),
             ..file
         }
     }
 
-    /// The caller's limits `l` in place of these (spent as they are), kept as the store's objects
-    /// are listed.
-    pub fn limit(&mut self, l: &crate::limits::Limits) {
+    /// The caller's limits `l` of the IR's own (`crate::limits::IR`) in place of these, kept as
+    /// the store's objects are listed; the others are kept for those who read them
+    /// ([`Ir::limits`]). A limit below what is spent already (an IR's root, before anything is
+    /// added) refuses the source, naming it, so that what is spent stays within each limit from
+    /// the start.
+    pub fn limit(&mut self, l: &crate::limits::Limits) -> Res<()> {
         for (name, value) in l.iter() {
-            *self.named(name) = value;
+            let Some((limit, spent, what)) = self.named(name) else { continue };
+            if value < spent {
+                return Err(Error::over(name, format!("more than {value} {what}")));
+            }
+            *limit = value;
         }
         self.fixed = l.clone();
+        Ok(())
     }
 
-    /// The limit of the caller's name `name` (`crate::limits::NAMES`).
-    fn named(&mut self, name: &str) -> &mut u64 {
-        match name {
-            "records" => &mut self.records,
-            "elements" => &mut self.elements,
-            "descriptions" => &mut self.descriptions,
-            _ => &mut self.rows,
-        }
+    /// The limit of the IR's own name `name` (`crate::limits::IR`), what is spent of it, and what
+    /// it counts; None for any other.
+    fn named(&mut self, name: &str) -> Option<(&mut u64, u64, &'static str)> {
+        Some(match name {
+            "records" => (&mut self.records, self.spent_records, "IR records"),
+            "elements" => (&mut self.elements, self.spent_elements, "IR elements"),
+            "descriptions" => (&mut self.descriptions, self.spent_descriptions, "entries of stored arrays"),
+            "rows" => (&mut self.rows, self.spent_rows, "chunk map entries"),
+            _ => return None,
+        })
     }
 
     /// The limit `name` raised by `by`, unless the caller set it.
     pub fn grow(&mut self, name: &str, by: u64) {
         if self.fixed.get(name).is_none() {
-            let limit = self.named(name);
-            *limit = limit.saturating_add(by);
+            if let Some((limit, _, _)) = self.named(name) {
+                *limit = limit.saturating_add(by);
+            }
         }
     }
 
@@ -420,17 +423,28 @@ impl Ir {
     }
 
     /// This IR with the caller's limits `l` ([`Ir::limit`]).
-    pub fn limited(mut self, l: &crate::limits::Limits) -> Ir {
-        self.limit(l);
-        self
+    pub fn limited(mut self, l: &crate::limits::Limits) -> Res<Ir> {
+        self.limit(l)?;
+        Ok(self)
     }
 
     /// The caller's limits `l` in place of the budget's defaults ([`Budget::limit`]): a parser sets
-    /// them on each IR it builds, before it adds to it what a limit counts.
-    pub fn limit(&mut self, l: &crate::limits::Limits) {
-        if let Some(b) = self.budget.as_mut() {
-            b.limit(l);
+    /// them on each IR it builds, before it adds to it what a limit counts. A limit below what the
+    /// IR has spent (its root) refuses the source.
+    pub fn limit(&mut self, l: &crate::limits::Limits) -> Res<()> {
+        match self.budget.as_mut() {
+            Some(b) => b.limit(l),
+            None => Ok(()),
         }
+    }
+
+    /// The limits the caller set ([`Ir::limit`]), which the parse keeps for the plans and
+    /// projections made of it: a profile's rules bound to them (`crate::rules::Rules::bind`) read
+    /// each budget the caller raised, and refkv's own limits the projection counts (`references`,
+    /// `manifest` ...) are read from them.
+    pub fn limits(&self) -> &crate::limits::Limits {
+        static NONE: crate::limits::Limits = crate::limits::Limits(std::collections::BTreeMap::new());
+        self.budget.as_ref().map_or(&NONE, |b| &b.fixed)
     }
 
     /// A store IR (design/IR.md §4
@@ -459,8 +473,9 @@ impl Ir {
         }
         let was = Budget::store(self.size, self.objects);
         self.objects += 1;
-        if self.objects > MAX_OBJECTS {
-            return Err(Error::budget(format!("more than {MAX_OBJECTS} objects")));
+        let most = self.limits().or("objects", MAX_OBJECTS);
+        if self.objects > most {
+            return Err(Error::over("objects", format!("more than {most} objects")));
         }
         self.size = self.size.checked_add(size).ok_or_else(|| Error::rejected("the store's objects total more than 2^64 bytes"))?;
         if let Some(b) = self.budget.as_mut() {
@@ -468,12 +483,6 @@ impl Ir {
             // (a profile's own allowance, a test's) keeps what was added to it or taken from it
             // a limit the caller set keeps its value
             let now = Budget::store(self.size, self.objects);
-            for (limit, was, now) in [
-                (&mut b.read, was.read, now.read),
-                (&mut b.reads, was.reads, now.reads),
-            ] {
-                *limit = limit.saturating_add(now.saturating_sub(was));
-            }
             b.grow("records", now.records.saturating_sub(was.records));
             b.grow("elements", now.elements.saturating_sub(was.elements));
             b.grow("descriptions", now.descriptions.saturating_sub(was.descriptions));
@@ -815,7 +824,7 @@ impl Ir {
                 return Err(Error::internal(format!("{} bytes held for element {o}, which is no object of that size", raw.len())));
             }
             if raw.len() > u32::MAX as usize {
-                return Err(Error::budget(format!("a held object of more than {} bytes", u32::MAX)));
+                return Err(Error::rejected(format!("a held object of more than {} bytes", u32::MAX)));
             }
             match self.value_bytes(o) {
                 None => put.push((o, raw)),

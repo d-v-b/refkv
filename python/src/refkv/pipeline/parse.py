@@ -28,7 +28,7 @@ from refkv.host import Store as Listed
 from refkv.host import choose_profile, hub_endpoint, hub_page, object_urls, open_store
 from refkv.host.beside import VsiFiles, scope_keys
 from refkv.host.inputs import is_store, local_path
-from refkv.host.planner import Transport, open_transport
+from refkv.host.planner import Transport, limits_arg, open_transport
 from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, sniffed
 from refkv.host.runs import parse_async as file_run_async
 from refkv.host.runs import parse_store_async as store_run_async
@@ -168,7 +168,8 @@ async def parse_store_async(location: str, options: Options, *,
                                            info={"format": parsed.fmt, **out.summary})
 
         try:
-            formed = await form.store_form(store, location, url, zarrify_file, max_objects=MAX_STORE_OBJECTS,
+            most = (limits_arg(options.limits) or {}).get("objects", MAX_STORE_OBJECTS)
+            formed = await form.store_form(store, location, url, zarrify_file, max_objects=most,
                                            checksums=checksums, workers=options.workers)
         finally:
             store.close()

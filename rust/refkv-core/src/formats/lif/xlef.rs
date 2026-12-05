@@ -338,7 +338,7 @@ impl Xlef {
                     let offset = lif::integer(entry.offset.as_deref()).unwrap_or(0);
                     let size = self.keys[index].1;
                     self.lof_of.insert(index, self.lofs.len());
-                    self.lofs.push(Named { index, key, parser: Lif::in_set(size, offset).limited(&self.limits), done: false, by: w.by });
+                    self.lofs.push(Named { index, key, parser: Lif::in_set(size, offset).limited(&self.limits)?, done: false, by: w.by });
                 }
             }
         }
@@ -481,8 +481,9 @@ impl Xlef {
 
 impl StoreParser for Xlef {
     /// The caller's limits, on each file parser it runs (its own IR is the run's).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {

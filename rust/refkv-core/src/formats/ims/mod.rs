@@ -726,7 +726,7 @@ impl Ims {
         let size = self.h.size();
         let must: HashSet<u64> = self.image_sets.iter().map(|im| im.at).collect();
         let room = self.room.unwrap_or(self.rules.limit("walk_elements") as u64 + size / self.rules.limit("walk_bytes_per_element") as u64);
-        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits), h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
+        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
         if let Some(ext) = self.extension.take() {
@@ -853,8 +853,9 @@ impl crate::Parser for Ims {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         Ims::feed(self, offset, data)
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.h.limits = limits.clone();
+        Ok(())
     }
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Self::Description>> {
         let crate::parsed::Parsed { ir, description, stats } = Ims::finish(self)?;

@@ -92,7 +92,9 @@ def test_a_negative_limit_is_refused():
 
 
 def test_the_limits_are_those_the_core_names():
-    assert _core.LIMITS == LIMITS
+    """The IR's four come first among every limit the core names (refkv's own, then each profile's,
+    `<profile>.<name>`; python/tests/ir/test_format_budgets.py covers the rest)."""
+    assert _core.LIMITS[:len(LIMITS)] == LIMITS
 
 
 def test_the_cli_sets_a_limit_and_says_how_to_raise_one_passed(tmp_path, capsys):

@@ -3,13 +3,15 @@
 //! document held whole; a document of more than `MAX_MEMBERS` members is one value `json`.
 
 use refkv_core::ir::{Ir, VALUE, GAP};
-use refkv_core::infra::json::{hold, parse, MAX_MEMBERS};
+use refkv_core::error::Error;
+use refkv_core::infra::json::{hold, parse, Within, MAX_DEPTH, MAX_MEMBERS};
+use refkv_core::limits::Limits;
 
 /// The children of the one object of a store IR holding `doc`: (name, name index, kind).
 fn held(doc: &str) -> Vec<(String, u64, u8)> {
     let mut ir = Ir::new_store();
     let objects = ir.listing(&[("d".to_string(), doc.len() as u64)]).unwrap();
-    hold(&mut ir, objects[0], doc.len() as u64, &parse(doc.as_bytes()).unwrap().members).unwrap();
+    hold(&mut ir, objects[0], doc.len() as u64, &parse(doc.as_bytes(), &Within::of(&Limits::default())).unwrap().members).unwrap();
     refkv_core::ir::check::finish(&mut ir).unwrap();
     (0..ir.len() as u32).filter(|&i| ir.parent[i as usize] == objects[0])
         .map(|i| (ir.names.get(ir.name[i as usize]).to_string(), ir.nidx[i as usize], ir.kind[i as usize])).collect()
@@ -25,4 +27,28 @@ fn documents_are_held_a_value_per_member_named_apart() {
     assert!(held("{}").iter().all(|k| k.2 == GAP));
     let many = format!("{{{}}}", (0..=MAX_MEMBERS).map(|i| format!("\"k{i}\":{i}")).collect::<Vec<_>>().join(","));
     assert_eq!(held(&many), [("json".to_string(), none, VALUE)]);
+}
+
+/// A store's document is read within the caller's limits of its bytes and its depth (`json_bytes`,
+/// `json_depth`; spec/zarrify.md §1.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), past which it is
+/// refused naming the limit; a document no caller's limit reaches (`Within::PLAIN`) is rejected past
+/// the defaults, naming none.
+#[test]
+fn a_document_is_read_within_the_callers_limits() {
+    let limits = |set: &[(&str, u64)]| Within::of(&Limits::new(set.iter().copied()).unwrap());
+    let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
+    let cases: [(&str, Within, Result<(), Error>); 8] = [
+        ("[[1]]", limits(&[]), Ok(())),
+        ("[[1]]", limits(&[("json_depth", 2), ("json_bytes", 5)]), Ok(())),
+        ("[[1]]", limits(&[("json_depth", 1)]), Err(Error::over("json_depth", "JSON nests more than 1 deep"))),
+        ("[[1]]", limits(&[("json_depth", 1)]).deeper(), Ok(())),
+        ("[[1]]", limits(&[("json_bytes", 4)]), Err(Error::over("json_bytes", "JSON document of 5 bytes exceeds 4"))),
+        (&deep, limits(&[]), Err(Error::over("json_depth", format!("JSON nests more than {MAX_DEPTH} deep")))),
+        (&deep, limits(&[("json_depth", 1 << 62)]), Ok(())),
+        (&deep, Within::PLAIN, Err(Error::rejected(format!("JSON nests more than {MAX_DEPTH} deep")))),
+    ];
+    for (doc, within, want) in cases {
+        assert_eq!(parse(doc.as_bytes(), &within).map(|_| ()), want, "{within:?}");
+    }
 }

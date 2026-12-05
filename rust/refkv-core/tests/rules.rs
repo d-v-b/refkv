@@ -3,7 +3,13 @@
 
 use std::collections::HashMap;
 use refkv_core::expr::{self, Env, V};
-use refkv_core::rules::{self, Rules};
+use refkv_core::rules::{self, Bound, Rules};
+
+/// The rules of `text`, a source model of the profile `t`, at its own limits.
+fn bound(text: &str) -> Result<Bound, refkv_core::error::Error> {
+    let r: &'static Rules = Box::leak(Box::new(Rules::new("t", text)?));
+    Ok(r.bind(&refkv_core::limits::Limits::default()))
+}
 
 fn ev(s: &str, env: &Env) -> V {
     expr::eval(&expr::parse(s).unwrap(), env)
@@ -61,13 +67,14 @@ fn trailing_tokens_are_an_error() {
 }
 
 const SCHEMA: &str = r#"{
-  "limits": {"max": 10},
+  "limits": {"max": 10, "max_n": 99},
+  "budgets": {"max_n": "the things"},
   "tables": {"kinds": {"a": [1, 2]}},
   "roles": {
     "thing": {
       "derive": {"allowed": "at(kinds, kind)", "twice": "n * 2"},
       "constraints": [
-        {"require": "n < 100", "message": "{n} things, more than 99", "kind": "budget"},
+        {"require": "n <= max_n", "message": "{n} things, more than {max_n}", "kind": "budget", "limit": "max_n"},
         {"require": "in(type, allowed)", "message": "type {type} is not {kind}"},
         {"require": "twice <= max", "message": "{n} is more than half of {max}"}
       ]
@@ -77,15 +84,15 @@ const SCHEMA: &str = r#"{
 
 #[test]
 fn roles_derive_then_check_in_order() {
-    let r = Rules::new(SCHEMA).unwrap();
+    let r = bound(SCHEMA).unwrap();
     let cases = [
         (1.0, 5.0, Ok(())),
         (3.0, 5.0, Err(refkv_core::error::Error::rejected("type 3 is not a"))),
         (2.0, 6.0, Err(refkv_core::error::Error::rejected("6 is more than half of 10"))),
         (3.0, 6.0, Err(refkv_core::error::Error::rejected("type 3 is not a"))), // the first constraint that fails
-        // a limit's constraint (`"kind": "budget"`) rejects with a budget, its message after `budget: `
+        // a limit's constraint (`"kind": "budget"`) rejects with a budget naming its limit
         (1.0, -100.0, Ok(())),
-        (1.0, 100.0, Err(refkv_core::error::Error::Budget("budget: 100 things, more than 99".into(), None))),
+        (1.0, 100.0, Err(refkv_core::error::Error::over("t.max_n", "100 things, more than 99"))),
     ];
     for (t, n, want) in cases {
         let mut env = rules::env([("type", rules::num(t)), ("n", rules::num(n)), ("kind", rules::text("a"))]);
@@ -96,36 +103,36 @@ fn roles_derive_then_check_in_order() {
 
 #[test]
 fn an_unknown_role_is_an_error() {
-    let r = Rules::new(SCHEMA).unwrap();
+    let r = bound(SCHEMA).unwrap();
     assert!(r.check("other", &mut rules::Vars::default()).is_err());
 }
 
 #[test]
 fn a_constraint_without_a_message_is_an_error() {
-    assert!(Rules::new(r#"{"roles": {"x": {"constraints": [{"require": "true"}]}}}"#).is_err());
+    assert!(bound(r#"{"roles": {"x": {"constraints": [{"require": "true"}]}}}"#).is_err());
 }
 
 #[test]
 fn a_bad_expression_is_an_error() {
-    assert!(Rules::new(r#"{"roles": {"x": {"constraints": [{"require": "1 +", "message": "m"}]}}}"#).is_err());
+    assert!(bound(r#"{"roles": {"x": {"constraints": [{"require": "1 +", "message": "m"}]}}}"#).is_err());
 }
 
 #[test]
 fn a_given_named_as_a_limit_is_an_error() {
     // an absent given would read the limit, and pass a constraint it should fail
-    let e = Rules::new(r#"{"limits": {"n": 3}, "roles": {"x": {"given": {"n": ""}, "constraints": [{"require": "n == 3", "message": "m"}]}}}"#).err().unwrap();
+    let e = bound(r#"{"limits": {"n": 3}, "roles": {"x": {"given": {"n": ""}, "constraints": [{"require": "n == 3", "message": "m"}]}}}"#).err().unwrap();
     assert!(e.to_string().contains("shadows"), "{e}");
 }
 
 #[test]
 fn a_derived_name_of_a_limit_is_an_error() {
-    let e = Rules::new(r#"{"limits": {"n": 3}, "roles": {"x": {"derive": {"n": "1"}, "constraints": [{"require": "n == 3", "message": "m"}]}}}"#).err().unwrap();
+    let e = bound(r#"{"limits": {"n": 3}, "roles": {"x": {"derive": {"n": "1"}, "constraints": [{"require": "n == 3", "message": "m"}]}}}"#).err().unwrap();
     assert!(e.to_string().contains("derived n shadows"), "{e}");
 }
 
 #[test]
 fn the_tiff_czi_and_ims_schemas_are_valid() {
-    let (t, c, i) = (rules::of("tiff"), rules::of("czi"), rules::of("ims"));
+    let (t, c, i) = (rules::of("tiff"), rules::of("czi"), rules::defaults("ims"));
     assert!(t.has_role("field") && t.has_role("tile") && c.has_role("entry") && c.has_role("extent"));
     assert!(i.has_role("imaris") && i.has_role("image") && i.has_role("datatype") && i.limit("max_levels") == 64.0);
 }
@@ -173,7 +180,7 @@ fn the_n5_schema_is_valid() {
 /// expressions see, so that a FITS `ZQUANTIZ = 'about'` or a NRRD type `about` is no entry.
 #[test]
 fn a_tables_about_is_no_entry() {
-    let r = Rules::new(r#"{"tables": {"t": {"about": "the table", "a": 1}},
+    let r = bound(r#"{"tables": {"t": {"about": "the table", "a": 1}},
         "roles": {"r": {"given": {"k": ""}, "derive": {"v": "at(t, k)"},
                         "constraints": [{"require": "present(v)", "message": "no entry {k}"}]}}}"#).unwrap();
     assert_eq!(r.entry("t", "a"), Some(&serde_json::json!(1)));

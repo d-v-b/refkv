@@ -34,8 +34,7 @@ pub static N5_SCHEMA: &str = include_str!("schema.json");
 
 /// The N5 source model (`src/formats/n5/schema.json`).
 pub fn schema() -> &'static rules::Rules {
-    static S: std::sync::OnceLock<rules::Rules> = std::sync::OnceLock::new();
-    S.get_or_init(|| rules::Rules::new(N5_SCHEMA).expect("the N5 schema is valid"))
+    rules::of("n5")
 }
 
 pub struct N5 {
@@ -127,7 +126,7 @@ impl N5 {
             let (path, k) = self.cands[c].clone();
             let key = document_key(&path);
             let b = self.got.remove(&k).ok_or_else(|| Error::internal("a document not read"))?;
-            let doc = json::parse(&b).map_err(|e| e.context(|m| format!("{key}: {m}")))?;
+            let doc = json::parse_default(&b).map_err(|e| e.context(|m| format!("{key}: {m}")))?;
             rules.check("document", &mut Vars(vec![("key", text(&key)), ("value", doc.value.to_v())]))?;
             let dataset = doc.value.has("dimensions");
             if dataset {
@@ -174,8 +173,7 @@ pub fn compression(doc: &Jv) -> Option<Jv> {
 
 impl StoreParser for N5 {
     /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
-    }
+    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
     fn step(&mut self) -> Res<StoreStep> {
         if let Some(e) = self.error.take() {
             return Err(e);

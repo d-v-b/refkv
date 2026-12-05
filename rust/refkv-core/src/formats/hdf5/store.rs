@@ -64,16 +64,17 @@ impl Hdf5Store {
     }
 
     /// A parser of each found file a link names, which follows nothing further.
-    fn follow(&mut self) {
+    fn follow(&mut self) -> crate::error::Res<()> {
         for (object, (key, size)) in self.keys.iter().enumerate().skip(1) {
             if self.named.link_keys().contains(key) {
                 let mut parser = Hdf5::new(*size);
                 parser.refining(Refining::Stored);
                 parser.resolve(HashMap::new());
-                crate::Parser::limits(&mut parser, &self.limits);
+                crate::Parser::limits(&mut parser, &self.limits)?;
                 self.followers.push(Follower { object, parser: Some(parser), done: false });
             }
         }
+        Ok(())
     }
 
     /// The next reads of the files links name; a file that does not read as HDF5 is not followed.
@@ -109,9 +110,9 @@ fn placed(description: &mut Description, map: &[u32], object: u32) {
 
 impl StoreParser for Hdf5Store {
     /// The caller's limits, on each file parser it runs (its own IR is the run's).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
-        crate::Parser::limits(&mut self.named, limits);
+        crate::Parser::limits(&mut self.named, limits)
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
@@ -126,7 +127,7 @@ impl StoreParser for Hdf5Store {
                         }
                     }
                     Step::Done => {
-                        self.follow();
+                        self.follow()?;
                         self.stage = Stage::Following;
                     }
                 },

@@ -1179,7 +1179,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;
     m.add("Rejected", m.py().get_type::<Rejected>())?;
     m.add("BudgetExceeded", m.py().get_type::<BudgetExceeded>())?;
-    m.add("LIMITS", refkv_core::limits::NAMES.to_vec())?;
+    m.add("LIMITS", refkv_core::limits::names())?;
     m.add("Failed", m.py().get_type::<Failed>())?;
     m.add("SealRefused", m.py().get_type::<SealRefused>())?;
     m.add("Violation", m.py().get_type::<Violation>())?;

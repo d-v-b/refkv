@@ -496,7 +496,7 @@ impl Netcdf3 {
     /// decisions (a node's name, a data type, a fill value, a chunk), which the projection makes.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let Some(Found { header: h, placed: p }) = self.found else { return Err(Error::internal("the parse is not done")) };
-        let mut ir = Ir::new(self.size).limited(&self.limits);
+        let mut ir = Ir::new(self.size).limited(&self.limits)?;
         let raw = self.fed.get(0, h.end).ok_or_else(|| Error::internal("the header was not read"))?;
         let header = ir.value(0, "header", NO_INDEX, &format!("bytes[{}]", h.end), 0, (0, h.end), Some(raw))?;
         let form = Form::bytes();
@@ -549,8 +549,9 @@ fn description(h: &Header, p: &Placed, header: u32) -> Description {
 
 impl Netcdf3 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        Ok(())
     }
 }
 

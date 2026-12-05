@@ -13,6 +13,9 @@
     "max_document": 134217728,
     "max_documents": 268435456
   },
+  "budgets": {
+    "max_documents": "the bytes of the documents an XLEF names, together"
+  },
   "elements": {
     "about": "The IR of a LIF, LOF or LIFEXT file. n is the XML header's length in bytes (twice its characters), i a memory block's index in file order, H its fixed part (18 bytes for a LIF file of version 1, 22 for any other, 9 for a LOF's), m its ID's length in bytes, D its data's size, and x a LOF's XML's length in bytes.",
     "header": {"kind": "struct", "extent": "(0, 13 + n): the header block"},
@@ -83,7 +86,7 @@
       "given": {"key": "its key", "size": "its size", "total": "the size of the documents so far"},
       "constraints": [
         {"require": "size <= max_document", "message": "the document \"{key}\" of {size} bytes is longer than 2^27 bytes"},
-        {"require": "total <= max_documents", "message": "the documents are more than 2^28 bytes", "kind": "budget"}
+        {"require": "total <= max_documents", "message": "the documents are more than 2^28 bytes", "kind": "budget", "limit": "max_documents"}
       ]
     },
     "document": {

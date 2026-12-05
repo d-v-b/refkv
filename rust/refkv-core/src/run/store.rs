@@ -107,15 +107,19 @@ pub struct StoreRun {
     whole: HashMap<usize, Vec<u8>>,
     read_any: Vec<bool>,
     concurrency: usize,
+    /// the requests and the bytes the run may read: the limits `requests` and `bytes_read` the
+    /// caller set, else defaults that grow with each object found
     reads_limit: u64,
     bytes_limit: u64,
+    /// the limits the caller set
+    limits: Limits,
     pub stats: StoreStats,
     done: bool,
     ignored: Vec<String>,
     /// the keys the parser asked the host to probe, not yet answered (`found`)
     probes: Vec<String>,
     answered: usize,
-    /// the keys probed so far, at most `beside::MAX_FILES`
+    /// the keys probed so far, at most `beside::MAX_FILES` (the limit `files`)
     probed: u64,
     /// the keys of the objects so far
     known: std::collections::HashSet<String>,
@@ -170,17 +174,18 @@ impl StoreRun {
     #[allow(clippy::type_complexity)]
     fn build(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking, limits: &Limits, reads: Reads,
              make: &dyn Fn(Ir, Vec<u32>, &[(String, u64)]) -> crate::ir::Res<Box<dyn StoreParser>>) -> Res<StoreRun> {
-        let mut ir = Ir::new_store().limited(limits);
+        let mut ir = Ir::new_store().limited(limits)?;
         let objects = ir.listing(&keys)?;
         let mut parser = make(ir, objects.clone(), &keys)?;
-        parser.limits(limits);
+        parser.limits(limits)?;
         let total: u64 = keys.iter().map(|k| k.1).fold(0u64, |a, b| a.saturating_add(b));
         Ok(StoreRun {
             format,
             known: keys.iter().map(|k| k.0.clone()).collect(),
             read_any: vec![false; keys.len()],
-            reads_limit: (1 << 20) + 4 * keys.len() as u64,
-            bytes_limit: (1u64 << 24).saturating_add(total.saturating_mul(2)),
+            reads_limit: limits.or("requests", (1 << 20) + 4 * keys.len() as u64),
+            bytes_limit: limits.or("bytes_read", (1u64 << 24).saturating_add(total.saturating_mul(2))),
+            limits: limits.clone(),
             keys,
             objects,
             parser: Some(parser),
@@ -359,8 +364,9 @@ impl StoreRun {
                     }
                 }
                 self.probed += keys.len() as u64;
-                if self.probed > crate::parse::beside::MAX_FILES {
-                    return Err(Error::budget(format!("the input names more than {} files", crate::parse::beside::MAX_FILES)));
+                let most = self.limits.or("files", crate::parse::beside::MAX_FILES);
+                if self.probed > most {
+                    return Err(Error::over("files", format!("the input names more than {most} files")));
                 }
                 self.stats.batches += 1;
                 self.outside = vec![false; keys.len()];
@@ -429,8 +435,12 @@ impl StoreRun {
             self.keys.push((key, size));
             self.objects.push(e);
             self.read_any.push(false);
-            self.reads_limit += 4;
-            self.bytes_limit = self.bytes_limit.saturating_add(size.saturating_mul(2));
+            if self.limits.get("requests").is_none() {
+                self.reads_limit += 4;
+            }
+            if self.limits.get("bytes_read").is_none() {
+                self.bytes_limit = self.bytes_limit.saturating_add(size.saturating_mul(2));
+            }
         }
         Ok(())
     }
@@ -472,10 +482,10 @@ impl StoreRun {
             }
         }
         if self.stats.requests > self.reads_limit {
-            return Err(Error::budget(format!("more than {} object reads", self.reads_limit)));
+            return Err(Error::over("requests", format!("more than {} object reads", self.reads_limit)));
         }
         if self.stats.bytes > self.bytes_limit {
-            return Err(Error::budget(format!("more than {} bytes read", self.bytes_limit)));
+            return Err(Error::over("bytes_read", format!("more than {} bytes read", self.bytes_limit)));
         }
         self.got = vec![None; self.round.len()];
         Ok(())
@@ -759,7 +769,7 @@ mod tests {
     struct Forgets(Option<Ir>);
 
     impl StoreParser for Forgets {
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             Ok(StoreStep::Done)
         }
@@ -789,7 +799,7 @@ mod tests {
     struct Chooses(Option<Ir>, &'static str);
 
     impl StoreParser for Chooses {
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             Ok(StoreStep::Done)
         }
@@ -826,7 +836,7 @@ mod tests {
     struct Counts(Option<Ir>, bool);
 
     impl StoreParser for Counts {
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             Ok(StoreStep::Done)
         }
@@ -881,7 +891,7 @@ mod tests {
     fn a_parse_a_layout_refuses_is_finished_and_its_output_refuses() {
         let runs = [
             (counted(|_, _| Err(Error::rejected("the layout refuses")), false), Error::rejected("the layout refuses")),
-            (counted(|_, _| Err(Error::budget("the layout's limit")), false), Error::budget("the layout's limit")),
+            (counted(|_, _| Err(Error::over("rows", "the layout's limit")), false), Error::over("rows", "the layout's limit")),
         ];
         for (mut run, refusal) in runs {
             assert!(run.poll().unwrap().is_none());
@@ -922,7 +932,7 @@ mod tests {
     }
 
     impl StoreParser for Prober {
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn step(&mut self) -> crate::ir::Res<StoreStep> {
             if self.next >= self.until.saturating_mul(self.batch) {
                 return Ok(StoreStep::Done);
@@ -952,7 +962,7 @@ mod tests {
         for _ in 0..crate::parse::beside::MAX_FILES {
             run.found(None).unwrap();
         }
-        assert_eq!(run.poll().err(), Some(Error::budget("the input names more than 65536 files")));
+        assert_eq!(run.poll().err(), Some(Error::over("files", "the input names more than 65536 files")));
     }
 
     /// A run of a parser that probes two keys a step for two steps (`k0` to `k3`), `optional` of

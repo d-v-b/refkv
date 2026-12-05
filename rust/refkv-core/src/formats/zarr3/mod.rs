@@ -110,7 +110,7 @@ fn unread(key: &str, n: u64) -> Option<String> {
 fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Vec<Candidate>> {
     cands.iter().map(|p| {
         let read = match docs.get(p) {
-            Some(Ok(b)) => match json::parse(b) {
+            Some(Ok(b)) => match json::parse_default(b) {
                 Ok(d) => Read::Json(d.value.text()),
                 Err(e) => Read::Error(format!("{}: {e}", doc_key(p))),
             },
@@ -139,7 +139,7 @@ fn layouts(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>)
             continue;
         }
         let Some(Ok(b)) = docs.get(p) else { continue };
-        let Ok(d) = json::parse(b) else { continue };
+        let Ok(d) = json::parse_default(b) else { continue };
         if d.value.get("node_type").and_then(Jv::as_str) != Some("array") {
             continue;
         }
@@ -317,8 +317,7 @@ impl Zarr3Store {
 
 impl StoreParser for Zarr3Store {
     /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
-    }
+    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
     fn step(&mut self) -> Res<StoreStep> {
         if !self.asked && !self.docs.is_empty() {
             self.asked = true;
@@ -742,7 +741,7 @@ impl Zarr3Zip {
     /// and data: a node's document read, as text (stored) or a derived element (deflated); any
     /// other object, its bytes as stored.
     fn emit(&self, held: &BTreeMap<String, Vec<(String, u64, u64)>>) -> Res<(Ir, HashMap<&str, (u32, Option<u32>)>)> {
-        let mut ir = Ir::new(self.size).limited(&self.limits);
+        let mut ir = Ir::new(self.size).limited(&self.limits)?;
         let raw = zip::Records {
             tail: self.raw.get("tail").map_or(&[][..], Vec::as_slice),
             cd: self.raw.get("cd").map_or(&[][..], Vec::as_slice),
@@ -794,8 +793,9 @@ impl crate::Parser for Zarr3Zip {
     fn describe_in_full(&mut self) {
         self.described = true;
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        Ok(())
     }
 }
 

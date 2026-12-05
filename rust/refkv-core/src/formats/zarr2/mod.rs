@@ -34,7 +34,7 @@ use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::refinements::ZARR2 as REFINEMENTS;
 use description::{Description, Document, Kind, Node, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::OnceLock;
+
 
 pub mod description;
 pub mod refine;
@@ -44,8 +44,7 @@ pub use refine::Refine;
 pub static ZARR2_SCHEMA: &str = include_str!("schema.json");
 
 pub fn schema() -> &'static Rules {
-    static S: OnceLock<Rules> = OnceLock::new();
-    S.get_or_init(|| Rules::new(ZARR2_SCHEMA).expect("the Zarr v2 schema is valid"))
+    crate::rules::of("zarr2")
 }
 
 pub use crate::infra::json::MAX_MEMBERS;
@@ -180,7 +179,7 @@ impl Zarr2 {
             } else if n > json::MAX_DOCUMENT {
                 Err(Error::rejected(format!("{key}: JSON document of {n} bytes exceeds {}", json::MAX_DOCUMENT)))
             } else {
-                json::parse(got.get(&k)?).map(|d| d.value).map_err(|e| e.context(|m| format!("{key}: {m}")))
+                json::parse_default(got.get(&k)?).map(|d| d.value).map_err(|e| e.context(|m| format!("{key}: {m}")))
             };
             tested.insert(k, r.clone());
             Some(r)
@@ -200,7 +199,7 @@ impl Zarr2 {
             let why = if n == 0 { format!("{key}: invalid JSON: an empty document") } else { format!("{key}: JSON document of {n} bytes exceeds {}", json::MAX_DOCUMENT) };
             return Some((document(Read::Unread(why)), None));
         };
-        Some(match json::parse(b) {
+        Some(match json::parse_default(b) {
             Ok(d) => (document(Read::Json(d.value.text())), Some((k, d.members))),
             Err(e) => (document(Read::Error(format!("{key}: {e}"))), Some((k, Vec::new()))),
         })
@@ -209,8 +208,7 @@ impl Zarr2 {
 
 impl StoreParser for Zarr2 {
     /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
-    }
+    fn limits(&mut self, _limits: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
     fn step(&mut self) -> Res<StoreStep> {
         if !self.asked {
             self.asked = true;
@@ -277,7 +275,7 @@ impl StoreParser for Zarr2 {
         let layouts: Vec<(String, usize, crate::formats::zarr_stored::Layout)> = self.nodes.iter().filter(|(_, a)| **a).filter_map(|(path, _)| {
             let key = join(path, ".zarray");
             let k = *self.index.get(&key)?;
-            let d = json::parse(self.got.get(&k)?).ok()?;
+            let d = json::parse_default(self.got.get(&k)?).ok()?;
             Some((path.clone(), k, crate::formats::zarr_stored::zarr2(&d.value)?))
         }).collect();
         let Zarr2 { mut ir, objects, keys, ignored, .. } = *self;

@@ -484,7 +484,7 @@ pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     let mut docs: HashMap<String, Jv> = HashMap::new();
     for n in &description.nodes {
         let path = n.path.clone();
-        docs.insert(path.clone(), json::parse(n.json.as_bytes()).map_err(|e| Error::internal(format!("{}: {e}", document_key(&path))))?.value);
+        docs.insert(path.clone(), json::parse_default(n.json.as_bytes()).map_err(|e| Error::internal(format!("{}: {e}", document_key(&path))))?.value);
         kinds.insert(path, n.kind == Kind::Dataset);
     }
     let nodes: BTreeSet<String> = kinds.keys().cloned().collect();

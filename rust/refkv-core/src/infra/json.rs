@@ -16,8 +16,48 @@ use crate::error::Error;
 use serde_json::Value as J;
 use std::collections::HashMap;
 
+/// A document's most bytes, and how deep its arrays and objects nest at most, unless the caller
+/// sets the limits `json_bytes` and `json_depth` (`crate::limits`; [`Within`]).
 pub const MAX_DOCUMENT: u64 = 1 << 24;
 pub const MAX_DEPTH: usize = 256;
+
+/// The bounds a document is read within: its bytes and its depth, each a limit the caller may set
+/// (`json_bytes`, `json_depth`), or the defaults of a document no caller's limit reaches (a
+/// listing's, [`Within::PLAIN`]), past which it is rejected naming none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Within {
+    pub bytes: u64,
+    pub depth: usize,
+    /// whether the bounds are the caller's limits, which a document past them is refused naming
+    named: bool,
+}
+
+impl Within {
+    /// The bounds of a document no caller's limit reaches, at the defaults: one past them is
+    /// rejected, naming no limit.
+    pub const PLAIN: Within = Within { bytes: MAX_DOCUMENT, depth: MAX_DEPTH, named: false };
+
+    /// The bounds of a store's documents under the caller's `limits`.
+    pub fn of(limits: &crate::limits::Limits) -> Within {
+        let depth = limits.or("json_depth", MAX_DEPTH as u64);
+        Within { bytes: limits.or("json_bytes", MAX_DOCUMENT), depth: usize::try_from(depth).unwrap_or(usize::MAX), named: true }
+    }
+
+    /// These bounds, nesting one level deeper: a document the parser built from documents it read
+    /// (such as a node's source metadata, which nests its attributes one level deeper).
+    pub fn deeper(self) -> Within {
+        Within { depth: self.depth.saturating_add(1), ..self }
+    }
+
+    /// The refusal of a document of `n` bytes, past `self.bytes`: `what` names it.
+    pub fn too_long(&self, what: String) -> Error {
+        if self.named { Error::over("json_bytes", what) } else { Error::Rejected(what) }
+    }
+
+    fn too_deep(&self, what: String) -> Error {
+        if self.named { Error::over("json_depth", what) } else { Error::Rejected(what) }
+    }
+}
 
 /// A string: its text, its literal as written, and where its unpaired surrogate escapes are
 /// (`lone`: the byte offsets in `text` of each one's marker, `\u{FFFD}` and the escape's four
@@ -314,23 +354,30 @@ pub fn has_number_token(t: &str) -> bool {
     false
 }
 
-/// The document `data` by spec/zarrify.md §1.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, or the reason it is rejected.
-pub fn parse(data: &[u8]) -> crate::error::Res<Doc> {
-    parse_within(data, MAX_DEPTH)
+/// MIGRATION (removed before the branch is done): [`parse`] at the default limits.
+#[deprecated(note = "read the document within the caller's limits: parse(data, &Within::of(limits))")]
+pub fn parse_default(data: &[u8]) -> crate::error::Res<Doc> {
+    parse(data, &Within::of(&crate::limits::Limits::default()))
 }
 
-/// [`parse`], nesting at most `max_depth` deep (a document the parser built from documents it
-/// read, such as a node's source metadata, which nests its attributes one level deeper).
+/// MIGRATION (removed before the branch is done): [`parse`] at the default limits, `max_depth` deep.
+#[deprecated(note = "read the document within the caller's limits: parse(data, &Within::of(limits).deeper())")]
 pub fn parse_within(data: &[u8], max_depth: usize) -> crate::error::Res<Doc> {
-    if data.len() as u64 > MAX_DOCUMENT {
-        return Err(Error::rejected(format!("JSON document of {} bytes exceeds {MAX_DOCUMENT}", data.len())));
+    parse(data, &Within { depth: max_depth, ..Within::of(&crate::limits::Limits::default()) })
+}
+
+/// The document `data` by spec/zarrify.md §1.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, read `within` its
+/// bounds of bytes and depth, or the reason it is rejected.
+pub fn parse(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
+    if data.len() as u64 > within.bytes {
+        return Err(within.too_long(format!("JSON document of {} bytes exceeds {}", data.len(), within.bytes)));
     }
     if data.starts_with(b"\xef\xbb\xbf") {
         return Err(Error::rejected("JSON document starts with a byte order mark"));
     }
     let text = std::str::from_utf8(data).map_err(|_| Error::rejected("JSON document is not UTF-8"))?;
-    let mut p = P { s: text.as_bytes(), at: 0, depth: 0, max_depth, members: Vec::new() };
+    let mut p = P { s: text.as_bytes(), at: 0, depth: 0, within, members: Vec::new() };
     p.ws();
     let value = p.value(true)?;
     p.ws();
@@ -344,7 +391,7 @@ struct P<'a> {
     s: &'a [u8],
     at: usize,
     depth: usize,
-    max_depth: usize,
+    within: &'a Within,
     members: Vec<(String, u64, u64)>,
 }
 
@@ -391,8 +438,8 @@ impl P<'_> {
 
     fn enter(&mut self) -> crate::error::Res<()> {
         self.depth += 1;
-        if self.depth > self.max_depth {
-            return Err(Error::rejected(format!("JSON nests more than {} deep", self.max_depth)));
+        if self.depth > self.within.depth {
+            return Err(self.within.too_deep(format!("JSON nests more than {} deep", self.within.depth)));
         }
         self.at += 1;
         Ok(())

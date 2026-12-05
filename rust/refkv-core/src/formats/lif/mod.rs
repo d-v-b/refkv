@@ -757,14 +757,15 @@ impl Lif {
 
 impl Lif {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        Ok(())
     }
 
     /// This parser with the caller's limits ([`Lif::limits`]).
-    pub fn limited(mut self, limits: &crate::limits::Limits) -> Self {
-        self.limits(limits);
-        self
+    pub fn limited(mut self, limits: &crate::limits::Limits) -> crate::error::Res<Self> {
+        self.limits(limits)?;
+        Ok(self)
     }
 }
 

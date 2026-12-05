@@ -376,8 +376,7 @@ pub struct Dicom {
 }
 
 pub fn rules() -> &'static Rules {
-    static S: std::sync::OnceLock<Rules> = std::sync::OnceLock::new();
-    S.get_or_init(|| Rules::new(include_str!("schema.json")).expect("the DICOM schema is valid"))
+    rules::of("dicom")
 }
 
 impl Dicom {
@@ -1812,8 +1811,9 @@ struct Names {
 
 impl Dicom {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        Ok(())
     }
 }
 

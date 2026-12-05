@@ -86,9 +86,9 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
             PlannedKind::Array { zarr, sep, grid, trailing } => {
                 narrays += 1;
                 arrays.insert(path.to_string(), (grid.clone(), sep.clone(), *trailing));
-                let mut d = json::parse(zarr.as_bytes())?.value;
+                let mut d = json::parse_default(zarr.as_bytes())?.value;
                 if let Some(names) = n.dims.as_deref() {
-                    d.set("dimension_names", json::parse(names.as_bytes())?.value);
+                    d.set("dimension_names", json::parse_default(names.as_bytes())?.value);
                 }
                 d.set("attributes", attributes);
                 d

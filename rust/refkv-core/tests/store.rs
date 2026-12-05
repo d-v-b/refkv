@@ -97,7 +97,6 @@ fn a_stores_limits_are_of_its_objects_count_and_total_size() {
         assert_eq!(rows, refkv_core::ir::store_record_limit(z, o), "{sizes:?}");
         assert_eq!((b.records, b.descriptions, b.elements), (rows, rows, (1 << 30) + z / 4 + 4 * o), "{sizes:?}");
         assert_eq!(b.rows, (1u64 << 22).saturating_add(z.saturating_mul(4)).saturating_add(4 * o), "{sizes:?}");
-        assert_eq!((b.read, b.reads), ((1u64 << 24).saturating_add(z.saturating_mul(2)), (1 << 20) + z / 64 + o), "{sizes:?}");
     }
 }
 
