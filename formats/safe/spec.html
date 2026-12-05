@@ -1014,9 +1014,9 @@ MUST be present once. It MUST have these children:</p>
 <code class="docutils literal notranslate"><span class="pre">NCOLS</span></code> is <code class="docutils literal notranslate"><span class="pre">W</span></code> and whose <code class="docutils literal notranslate"><span class="pre">NROWS</span></code> is <code class="docutils literal notranslate"><span class="pre">H</span></code>; if none or several match, the input
 is rejected. Its <strong>band name</strong> is the basename <code class="docutils literal notranslate"><span class="pre">b</span></code>, with the suffix <code class="docutils literal notranslate"><span class="pre">_&lt;r&gt;m</span></code>
 removed if <code class="docutils literal notranslate"><span class="pre">b</span></code> ends with it, then the part of it after its last <code class="docutils literal notranslate"><span class="pre">_</span></code> (all of
-it if it has no <code class="docutils literal notranslate"><span class="pre">_</span></code>). The band name MUST be one or more ASCII letters and
-digits (<code class="docutils literal notranslate"><span class="pre">B02</span></code>, <code class="docutils literal notranslate"><span class="pre">B8A</span></code>, <code class="docutils literal notranslate"><span class="pre">TCI</span></code>, <code class="docutils literal notranslate"><span class="pre">AOT</span></code>, <code class="docutils literal notranslate"><span class="pre">WVP</span></code>, <code class="docutils literal notranslate"><span class="pre">SCL</span></code>). No two band files with the
-same resolution may have the same band name.</p>
+it if it has no <code class="docutils literal notranslate"><span class="pre">_</span></code>). For an output, which names a band’s array by it (<a class="reference internal" href="#arrays">§4</a>), the band
+name MUST be one or more ASCII letters and digits (<code class="docutils literal notranslate"><span class="pre">B02</span></code>, <code class="docutils literal notranslate"><span class="pre">B8A</span></code>, <code class="docutils literal notranslate"><span class="pre">TCI</span></code>, <code class="docutils literal notranslate"><span class="pre">AOT</span></code>, <code class="docutils literal notranslate"><span class="pre">WVP</span></code>, <code class="docutils literal notranslate"><span class="pre">SCL</span></code>), and
+no two band files with the same resolution may have the same band name (<a class="reference internal" href="#rejection-and-limits">§8.5</a>).</p>
 <p>So in a Level-1C product <code class="docutils literal notranslate"><span class="pre">T32TNS_20240103T101329_B02</span></code> is the band <code class="docutils literal notranslate"><span class="pre">B02</span></code> at
 10 m, and in a Level-2A product <code class="docutils literal notranslate"><span class="pre">T32TNS_20240103T101329_B02_20m</span></code> is the band
 <code class="docutils literal notranslate"><span class="pre">B02</span></code> at 20 m.</p>
@@ -2273,7 +2273,7 @@ start.</p>
 <p>The input is rejected when a check of <a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">§1.2</span></a> (zip form) or <a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>–<a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">§1.6</span></a>
 (directory form), <a class="reference internal" href="#id1">§8.3</a> or <a class="reference internal" href="#the-zip-form">§8.4</a> fails, and when the convention gives it no
 layout: wherever it says that the input is rejected, or that something MUST
-hold and it does not. In particular:</p>
+hold and it does not, except the rejections by the output below. In particular:</p>
 <ul class="simple">
 <li><p>a product in the format used before December 2016, which has no
 <code class="docutils literal notranslate"><span class="pre">MTD_MSIL1C.xml</span></code> or <code class="docutils literal notranslate"><span class="pre">MTD_MSIL2A.xml</span></code>, or image files in more than one
@@ -2283,8 +2283,6 @@ PPM marker, SOP or EPH markers, more than one tile-part for some tile,
 tile-parts out of order, a nonzero image or tile origin, or a component
 that is signed, subsampled or of more than 16 bits;</p></li>
 <li><p>a band file whose size matches no resolution of the tile geocoding;</p></li>
-<li><p>a band file whose chunks would need empty tiles of more than 4096 bytes
-in one chunk, or more than the band file’s size in all (<a class="reference internal" href="#chunks">§8.6</a>);</p></li>
 <li><p>an XML document that the convention reads whose elements nest more than
 256 deep (<a class="reference internal" href="../../spec/zarrify.html#listing-a-store"><span class="std std-ref">§1.5</span></a>);</p></li>
 <li><p>in the zip form, an encrypted entry, a band file or other object that is
@@ -2292,6 +2290,13 @@ compressed, entries whose bytes overlap, a deflated XML document of more
 than 2^26 bytes, or deflated XML documents of more than 2^27 bytes
 together.</p></li>
 </ul>
+<p><strong>Rejected by the output.</strong> These rejections are refkv’s convention’s, of the description the
+parser returned (<a class="reference internal" href="#the-description">§8.11</a>), for an output of refkv’s, checked before any chunk
+is made: a band name that is not one or more ASCII letters and digits, or that an earlier band file
+of its resolution has (<a class="reference internal" href="#band-files">§2.5</a>); and a band file whose chunks would need empty tiles
+of more than 4096 bytes in one chunk, or more than the band file’s size in all, or whose chunk’s
+image area reaches beyond 2^32 − 1 (<a class="reference internal" href="#chunks">§8.6</a>). An input that only these reject has an IR
+and a description.</p>
 <p><strong>Limits.</strong> Every reference entry’s payload MUST be at most 65519 bytes
 (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">§1.2</span></a>). A chunk’s payload is about 100 bytes for an interior tile, and
 grows with the empty tiles of an edge chunk (<a class="reference internal" href="#chunks">§8.6</a>), which are bounded
@@ -2394,14 +2399,14 @@ ranges are <a class="reference internal" href="../../spec/zarrify.html#type-rang
 </tbody>
 </table>
 </div>
-<p>(<code class="docutils literal notranslate"><span class="pre">x0</span> <span class="pre">+</span> <span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">y0</span> <span class="pre">+</span> <span class="pre">U</span></code> MUST be at most 2^32 − 1. <code class="docutils literal notranslate"><span class="pre">Rsiz</span></code> is 0 because a profile’s
+<p>(<code class="docutils literal notranslate"><span class="pre">x0</span> <span class="pre">+</span> <span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">y0</span> <span class="pre">+</span> <span class="pre">U</span></code> MUST be at most 2^32 − 1, a rule of an output’s (<a class="reference internal" href="#rejection-and-limits">§8.5</a>). <code class="docutils literal notranslate"><span class="pre">Rsiz</span></code> is 0 because a profile’s
 restrictions on the tile size may not hold for the new tiles. The file’s own is kept in the
 segment <code class="docutils literal notranslate"><span class="pre">siz</span></code> of the source metadata.)</p>
 <p><strong>Bounds.</strong> A tail is <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">+</span> <span class="pre">Σ_k</span> <span class="pre">(14</span> <span class="pre">+</span> <span class="pre">e_k)</span></code> bytes. Before it is made, its
 length is computed (first <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">+</span> <span class="pre">14</span> <span class="pre">×</span> <span class="pre">(a</span> <span class="pre">×</span> <span class="pre">b</span> <span class="pre">−</span> <span class="pre">1)</span></code>, then with each <code class="docutils literal notranslate"><span class="pre">e_k</span></code>),
 and it MUST be at most 4096 bytes. The tails of all the chunks of a band
 file MUST be at most the band file’s size <code class="docutils literal notranslate"><span class="pre">n</span></code> in all, which is checked
-before any chunk of it is made. (So an <code class="docutils literal notranslate"><span class="pre">e_k</span></code> above 2^32 − 15, whose <code class="docutils literal notranslate"><span class="pre">Psot</span></code>
+before any chunk of it is made. An output checks both (<a class="reference internal" href="#rejection-and-limits">§8.5</a>). (So an <code class="docutils literal notranslate"><span class="pre">e_k</span></code> above 2^32 − 15, whose <code class="docutils literal notranslate"><span class="pre">Psot</span></code>
 would not fit, is rejected, and the output’s literals and data sources stay
 within the input’s size.)</p>
 <p><strong>Empty tiles.</strong> The tile <code class="docutils literal notranslate"><span class="pre">k</span></code> covers <code class="docutils literal notranslate"><span class="pre">[ex0,</span> <span class="pre">ex1)</span> <span class="pre">×</span> <span class="pre">[ey0,</span> <span class="pre">ey1)</span></code>, with

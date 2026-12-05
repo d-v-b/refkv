@@ -761,8 +761,11 @@ image is its part from the origin.)</p></li>
 <li><p>The dataset MUST have rank 3, its sizes (in order z, y, x) MUST be at
 least <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code> and <code class="docutils literal notranslate"><span class="pre">X</span></code>, and its filters, in pipeline order, MUST be shuffle (2) if any,
 then deflate (1, whose chunks are zlib streams) or LZ4 (32004) if any, then Fletcher32 (3) if
-any. Others reject the input.</p></li>
-<li><p>Its <strong>data type</strong>, by its datatype. Any other datatype rejects the input.</p>
+any. Others are rejected by an output (<a class="reference internal" href="#rejection">§7.7</a>).</p></li>
+<li><p>Its <strong>data type</strong>, by its datatype. A fixed-point datatype of 1, 2 or 4 bytes MUST have the
+fields of the table’s first two rows, and a floating-point datatype of 4 bytes those of its
+last row, else the input is rejected; any other datatype is rejected by an output
+(<a class="reference internal" href="#rejection">§7.7</a>).</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -797,10 +800,10 @@ little-endian.</p>
 </ul>
 </li>
 </ul>
-<p>All datasets MUST have the same data type and, for data types of 2 or 4
-bytes, the same byte order. All datasets of a level <code class="docutils literal notranslate"><span class="pre">r</span></code> MUST have the same
-image size <code class="docutils literal notranslate"><span class="pre">(Zr,</span> <span class="pre">Yr,</span> <span class="pre">Xr)</span></code>, the same chunk shape <code class="docutils literal notranslate"><span class="pre">(cz,</span> <span class="pre">cy,</span> <span class="pre">cx)</span></code> and the same
-filters. Levels may differ in chunk shape and filters.</p>
+<p>For an output (<a class="reference internal" href="#rejection">§7.7</a>), all datasets MUST have the same data type and, for data
+types of 2 or 4 bytes, the same byte order, and all datasets of a level <code class="docutils literal notranslate"><span class="pre">r</span></code> MUST have the same
+image size <code class="docutils literal notranslate"><span class="pre">(Zr,</span> <span class="pre">Yr,</span> <span class="pre">Xr)</span></code>, the same chunk shape <code class="docutils literal notranslate"><span class="pre">(cz,</span> <span class="pre">cy,</span> <span class="pre">cx)</span></code> and the same filters: a level’s
+are its first dataset’s. Levels may differ in chunk shape and filters.</p>
 </section>
 </section>
 <section id="metadata">
@@ -875,8 +878,8 @@ structure that breaks a rule of <a class="reference internal" href="#hdf5-struct
 <li><p>Otherwise it is absent.</p></li>
 <li><p><strong>Extents.</strong> For the axes <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">z</span></code> (<code class="docutils literal notranslate"><span class="pre">i</span></code> = 0, 1, 2): if
 <code class="docutils literal notranslate"><span class="pre">ExtMin&lt;i&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">ExtMax&lt;i&gt;</span></code> are both present, let
-<code class="docutils literal notranslate"><span class="pre">e</span> <span class="pre">=</span> <span class="pre">ExtMax&lt;i&gt;</span> <span class="pre">−</span> <span class="pre">ExtMin&lt;i&gt;</span></code>; if <code class="docutils literal notranslate"><span class="pre">e</span></code> is infinite the input is rejected
-(<a class="reference internal" href="../../spec/zarrify.html#arithmetic"><span class="std std-ref">spec/zarrify.md §1.3</span></a>), and if <code class="docutils literal notranslate"><span class="pre">e</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> the axis has the <strong>extent</strong> <code class="docutils literal notranslate"><span class="pre">e</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">e</span> <span class="pre">=</span> <span class="pre">ExtMax&lt;i&gt;</span> <span class="pre">−</span> <span class="pre">ExtMin&lt;i&gt;</span></code>; if <code class="docutils literal notranslate"><span class="pre">e</span></code> is infinite an output rejects the input
+(<a class="reference internal" href="../../spec/zarrify.html#arithmetic"><span class="std std-ref">spec/zarrify.md §1.3</span></a>, <a class="reference internal" href="#rejection">§7.7</a>), and if <code class="docutils literal notranslate"><span class="pre">e</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> the axis has the <strong>extent</strong> <code class="docutils literal notranslate"><span class="pre">e</span></code>.</p></li>
 <li><p><strong>Unit.</strong> If <code class="docutils literal notranslate"><span class="pre">Unit</span></code> is absent or empty, the unit is <code class="docutils literal notranslate"><span class="pre">micrometer</span></code>, Imaris’s
 default. Otherwise it is the unit of <code class="docutils literal notranslate"><span class="pre">Unit</span></code> by
 <a class="reference internal" href="#units">§11</a> (matched exactly) if that is a length unit, and there is none if not.</p></li>
@@ -906,7 +909,8 @@ between time points. Otherwise there is no time step.</p></li>
 <p><strong>Axes:</strong> <code class="docutils literal notranslate"><span class="pre">t</span></code> if <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>; <code class="docutils literal notranslate"><span class="pre">c</span></code> if <code class="docutils literal notranslate"><span class="pre">C</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>; <code class="docutils literal notranslate"><span class="pre">z</span></code> if level 0’s <code class="docutils literal notranslate"><span class="pre">Z</span></code> is
 more than 1 or some level’s <code class="docutils literal notranslate"><span class="pre">cz</span></code> is more than 1 (a chunk of several z
 planes keeps them, so that its bytes decode to its Zarr chunk); then <code class="docutils literal notranslate"><span class="pre">y</span></code>,
-<code class="docutils literal notranslate"><span class="pre">x</span></code>. When level 0’s <code class="docutils literal notranslate"><span class="pre">Z</span></code> is 1, every level’s <code class="docutils literal notranslate"><span class="pre">Z</span></code> MUST be 1.</p>
+<code class="docutils literal notranslate"><span class="pre">x</span></code>. When level 0’s <code class="docutils literal notranslate"><span class="pre">Z</span></code> is 1, every level’s <code class="docutils literal notranslate"><span class="pre">Z</span></code> MUST be 1, else an output rejects the input
+(<a class="reference internal" href="#rejection">§7.7</a>).</p>
 <p><span id="type-imsarray"></span><strong><code class="docutils literal notranslate"><span class="pre">ImsArray</span></code></strong>, the <strong>array</strong> of level <code class="docutils literal notranslate"><span class="pre">r</span></code>’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>
 (<a class="reference internal" href="#arrays">§9</a>): an
 <a class="reference internal" href="#type-arraydocument"><code class="docutils literal notranslate"><span class="pre">ArrayDocument</span></code></a> with these members:</p>
@@ -1540,7 +1544,7 @@ address (8 bytes). The index types are:</p>
 <tbody>
 <tr class="row-even"><td><p>1</p></td>
 <td><p>a <strong>single chunk</strong></p></td>
-<td><p>if flag bit 1 is set, the chunk’s size (8 bytes, a length) and filter mask (4 bytes, which MUST be 0, <a class="reference internal" href="#source-metadata-structures">§7.9</a>)</p></td>
+<td><p>if flag bit 1 is set, the chunk’s size (8 bytes, a length) and filter mask (4 bytes, which an output requires to be 0, <a class="reference internal" href="#rejection">§7.7</a>, <a class="reference internal" href="#source-metadata-structures">§7.9</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p>2</p></td>
 <td><p><strong>implicit</strong></p></td>
@@ -1567,8 +1571,8 @@ each <strong>partial edge chunk</strong>, one whose grid coordinate <code class=
 dimension of size <code class="docutils literal notranslate"><span class="pre">n</span></code> and chunk shape <code class="docutils literal notranslate"><span class="pre">k</span></code> has <code class="docutils literal notranslate"><span class="pre">(g</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">×</span> <span class="pre">k</span> <span class="pre">&gt;</span> <span class="pre">n</span></code>, is
 stored unfiltered, whatever filter mask the index records: it is read
 as a chunk whose filter mask has the bit of every filter of the
-pipeline set (<a class="reference internal" href="#source-metadata-structures">§7.9</a>), so an image dataset (whose masks MUST be 0) with
-such a chunk rejects the input. A single chunk index without flag bit
+pipeline set (<a class="reference internal" href="#source-metadata-structures">§7.9</a>), so an output rejects an image dataset
+(whose masks it requires to be 0, <a class="reference internal" href="#rejection">§7.7</a>) with such a chunk. A single chunk index without flag bit
 1, and an implicit index, with filters reject the input.</p>
 </li>
 <li><p>Other versions reject the input.</p></li>
@@ -1596,8 +1600,8 @@ without filters, the size MUST equal the byte count; the size MUST be at least
 <ul>
 <li><p><strong>Version 1 B-tree:</strong> read (<a class="reference internal" href="#groups-and-links">§7.3</a>) with node type 1 and keys of
 <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">+</span> <span class="pre">8m</span></code> bytes. A leaf’s child <code class="docutils literal notranslate"><span class="pre">i</span></code> is a chunk’s address, and its key
-<code class="docutils literal notranslate"><span class="pre">i</span></code> holds the chunk’s size (4 bytes), its filter mask (4 bytes, which MUST
-be 0) and <code class="docutils literal notranslate"><span class="pre">m</span></code> offsets (8 bytes each). The last offset MUST be 0, and each
+<code class="docutils literal notranslate"><span class="pre">i</span></code> holds the chunk’s size (4 bytes), its filter mask (4 bytes, which an
+output requires to be 0, <a class="reference internal" href="#rejection">§7.7</a>) and <code class="docutils literal notranslate"><span class="pre">m</span></code> offsets (8 bytes each). The last offset MUST be 0, and each
 of the others MUST be a multiple of the chunk shape along its dimension and
 less than the dimension’s size; divided by the chunk shape they are the
 chunk’s coordinates.</p></li>
@@ -1652,7 +1656,7 @@ initialized page is read; a page that is not has no allocated chunks.</p></li>
 </ul>
 <p>An entry is the chunk’s address (8 bytes; if undefined, the chunk is not
 allocated) and, with filters, its size (the next <code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">−</span> <span class="pre">12</span></code> bytes, a length)
-and its filter mask (the last 4 bytes, which MUST be 0).</p>
+and its filter mask (the last 4 bytes, which an output requires to be 0, <a class="reference internal" href="#rejection">§7.7</a>).</p>
 </li>
 <li><p><strong>Extensible array:</strong> the maximum grid MUST have exactly one unlimited
 dimension <code class="docutils literal notranslate"><span class="pre">u</span></code>. Let <code class="docutils literal notranslate"><span class="pre">D</span></code> be the product of the other dimensions’ maximum
@@ -1732,7 +1736,7 @@ whose records are <code class="docutils literal notranslate"><span class="pre">8
 whose records are from <code class="docutils literal notranslate"><span class="pre">13</span> <span class="pre">+</span> <span class="pre">8k</span></code> to <code class="docutils literal notranslate"><span class="pre">20</span> <span class="pre">+</span> <span class="pre">8k</span></code> bytes. A record is the
 chunk’s address (8 bytes, which MUST be defined); with filters, its size
 (a length of the record’s size minus <code class="docutils literal notranslate"><span class="pre">12</span> <span class="pre">+</span> <span class="pre">8k</span></code> bytes) and filter mask (4
-bytes, which MUST be 0); then its <code class="docutils literal notranslate"><span class="pre">k</span></code> coordinates (8 bytes each), each
+bytes, which an output requires to be 0, <a class="reference internal" href="#rejection">§7.7</a>); then its <code class="docutils literal notranslate"><span class="pre">k</span></code> coordinates (8 bytes each), each
 less than the grid’s chunk count along its dimension.</p></li>
 </ul>
 </section>
@@ -1772,11 +1776,20 @@ within the message.</p>
 <p>A zarrifier MUST reject the input when a rule of <a class="reference internal" href="#hdf5-structures">§7.1</a>–<a class="reference internal" href="#attributes">§7.6</a> fails for a structure that
 the convention’s <a class="reference internal" href="#the-source">§2</a>–<a class="reference internal" href="#output">§4</a> read, and when the convention gives it no layout:
 wherever it says that the input is rejected, or that something MUST hold
-and it does not. It also rejects an input whose reads need more than 4096 rounds (each round
+and it does not, except the rejections by the output below, which refkv’s convention makes. It
+also rejects an input whose reads need more than 4096 rounds (each round
 the reads that what was read so far calls for, all at once: <code class="docutils literal notranslate"><span class="pre">more</span> <span class="pre">than</span> <span class="pre">4096</span> <span class="pre">rounds</span> <span class="pre">of</span> <span class="pre">dependent</span> <span class="pre">reads</span></code>), and one past the references’ budget
 (<a class="reference internal" href="../../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>). The walk of the source metadata
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#the-walk">formats/ims/source-model.md</a>) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.</p>
+<p><strong>Rejected by the output.</strong> These rejections are refkv’s convention’s, of the description the
+parser returned (<a class="reference internal" href="#the-description">§7.10</a>), for an output of refkv’s: a dataset’s filters that
+are not a pipeline <a class="reference internal" href="#the-imaris-layout">§2.2</a> presents; a datatype not in its table; datasets of
+different data types, or of one level that differ in image size, chunk shape or filters
+(<a class="reference internal" href="#the-imaris-layout">§2.2</a>); an image dataset’s chunk whose filter mask is not 0
+(<a class="reference internal" href="#datasets-and-chunks">§7.5</a>); a level of more than one z plane where level 0 has one
+(<a class="reference internal" href="#output">§4</a>); and an extent that is infinite (<a class="reference internal" href="#metadata">§3</a>). An input that only these
+reject has an IR and a description.</p>
 </section>
 <section id="chunk-references">
 <span id="78-chunk-references"></span><h3>7.8 Chunk references<a class="headerlink" href="#chunk-references" title="Link to this heading">¶</a></h3>
@@ -1925,16 +1938,16 @@ labels, colors and windows (<a class="reference internal" href="#output">§4</a>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">levels</span></code></p></td>
-<td><p>each level <code class="docutils literal notranslate"><span class="pre">r</span></code>, in order: <code class="docutils literal notranslate"><span class="pre">image_size</span></code>, its <code class="docutils literal notranslate"><span class="pre">(Zr,</span> <span class="pre">Yr,</span> <span class="pre">Xr)</span></code>; <code class="docutils literal notranslate"><span class="pre">chunk</span></code>, its datasets’ chunk shape (z, y, x); and <code class="docutils literal notranslate"><span class="pre">filters</span></code>, their filter ids in pipeline order</p></td>
+<td><p>each level <code class="docutils literal notranslate"><span class="pre">r</span></code>, in order, of its first dataset: <code class="docutils literal notranslate"><span class="pre">image_size</span></code>, its <code class="docutils literal notranslate"><span class="pre">(Zr,</span> <span class="pre">Yr,</span> <span class="pre">Xr)</span></code>; <code class="docutils literal notranslate"><span class="pre">chunk</span></code>, its chunk shape (z, y, x); and <code class="docutils literal notranslate"><span class="pre">filters</span></code>, its filter ids in pipeline order</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">datatype</span></code></p></td>
-<td><p>the datasets’ datatype: <code class="docutils literal notranslate"><span class="pre">class</span></code> (0 or 1), <code class="docutils literal notranslate"><span class="pre">size</span></code> in bytes, <code class="docutils literal notranslate"><span class="pre">signed</span></code> (bit 3 of a fixed-point datatype’s bit fields) and <code class="docutils literal notranslate"><span class="pre">byte_order</span></code> (<code class="docutils literal notranslate"><span class="pre">little</span></code> or <code class="docutils literal notranslate"><span class="pre">big</span></code>, by bit 0)</p></td>
+<td><p>the first dataset’s datatype: <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">size</span></code> in bytes, <code class="docutils literal notranslate"><span class="pre">signed</span></code> (bit 3 of a fixed-point datatype’s bit fields) and <code class="docutils literal notranslate"><span class="pre">byte_order</span></code> (<code class="docutils literal notranslate"><span class="pre">little</span></code> or <code class="docutils literal notranslate"><span class="pre">big</span></code>, by bit 0, of a fixed- or floating-point datatype; null for another class)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">times</span></code>, <code class="docutils literal notranslate"><span class="pre">channels</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">C</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
-<td><p>each dataset <code class="docutils literal notranslate"><span class="pre">(r,</span> <span class="pre">t,</span> <span class="pre">c)</span></code>, in the order read: <code class="docutils literal notranslate"><span class="pre">level</span></code>, <code class="docutils literal notranslate"><span class="pre">time</span></code> and <code class="docutils literal notranslate"><span class="pre">channel</span></code>; <code class="docutils literal notranslate"><span class="pre">chunks</span></code>, the id of the IR element whose members are its chunks, null when it has none allocated; <code class="docutils literal notranslate"><span class="pre">grid</span></code>, its chunk grid’s size (z, y, x); and <code class="docutils literal notranslate"><span class="pre">object</span></code>, the id of its object’s IR element, which keys its stored array, null when the IR has none</p></td>
+<td><p>each dataset <code class="docutils literal notranslate"><span class="pre">(r,</span> <span class="pre">t,</span> <span class="pre">c)</span></code>, in the order read: <code class="docutils literal notranslate"><span class="pre">level</span></code>, <code class="docutils literal notranslate"><span class="pre">time</span></code> and <code class="docutils literal notranslate"><span class="pre">channel</span></code>; <code class="docutils literal notranslate"><span class="pre">chunks</span></code>, the id of the IR element whose members are its chunks, null when it has none allocated; <code class="docutils literal notranslate"><span class="pre">grid</span></code>, its chunk grid’s size (z, y, x); <code class="docutils literal notranslate"><span class="pre">object</span></code>, the id of its object’s IR element, which keys its stored array, null when the IR has none; its <code class="docutils literal notranslate"><span class="pre">datatype</span></code>, <code class="docutils literal notranslate"><span class="pre">image_size</span></code>, <code class="docutils literal notranslate"><span class="pre">chunk</span></code> and <code class="docutils literal notranslate"><span class="pre">filters</span></code>, as <code class="docutils literal notranslate"><span class="pre">levels</span></code> and <code class="docutils literal notranslate"><span class="pre">datatype</span></code> give them; and <code class="docutils literal notranslate"><span class="pre">masked</span></code>, the number of its allocated chunks whose filter mask is not 0</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code></p></td>
 <td><p>the metadata’s attributes as <a class="reference internal" href="#metadata">§3</a> reads them: <code class="docutils literal notranslate"><span class="pre">image</span></code>, of <code class="docutils literal notranslate"><span class="pre">Image</span></code>, <code class="docutils literal notranslate"><span class="pre">ext_min</span></code> and <code class="docutils literal notranslate"><span class="pre">ext_max</span></code> (each axis’s decimal or null), <code class="docutils literal notranslate"><span class="pre">unit</span></code> and <code class="docutils literal notranslate"><span class="pre">name</span></code> (text or null); <code class="docutils literal notranslate"><span class="pre">channels</span></code>, of each <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">c</span></code> (none when <code class="docutils literal notranslate"><span class="pre">C</span></code> is more than 64): <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">color_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">color_table_length</span></code> (text or null), <code class="docutils literal notranslate"><span class="pre">color</span></code> (3 decimals or null), <code class="docutils literal notranslate"><span class="pre">color_range</span></code> (2 decimals or null), and <code class="docutils literal notranslate"><span class="pre">color_table</span></code>, the color table’s text, null when it is absent or was not read (the base color decides the color first, or <code class="docutils literal notranslate"><span class="pre">ColorTableLength</span></code> is not an integer); <code class="docutils literal notranslate"><span class="pre">time_points</span></code>, when <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">first</span></code> and <code class="docutils literal notranslate"><span class="pre">last</span></code>, the texts of <code class="docutils literal notranslate"><span class="pre">TimePoint1</span></code> and <code class="docutils literal notranslate"><span class="pre">TimePoint&lt;T&gt;</span></code>, else null</p></td>
@@ -1948,8 +1961,9 @@ labels, colors and windows (<a class="reference internal" href="#output">§4</a>
 <p>A text is the attribute’s text by <a class="reference internal" href="#attributes-as-text">§2.1</a>, at any length: the 256-byte
 limit on names and labels (<a class="reference internal" href="#output">§4</a>) is the projection’s.</p>
 <p>refkv’s projection makes every decision of <a class="reference internal" href="#metadata">§3</a> and <a class="reference internal" href="#output">§4</a> from the
-description, through its plan of the image; the parser makes none, and checks only what
-<a class="reference internal" href="#the-imaris-layout">§2.2</a>–<a class="reference internal" href="#output">§4</a> reject.</p>
+description, through its plan of the image, after it checks the rejections by the output
+(<a class="reference internal" href="#rejection">§7.7</a>); the parser makes none, and checks only what
+<a class="reference internal" href="#the-imaris-layout">§2.2</a>–<a class="reference internal" href="#output">§4</a> reject otherwise.</p>
 </section>
 </section>
 </section>

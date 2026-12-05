@@ -853,7 +853,7 @@ required):</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uiComp</span></code></p></td>
 <td><p>integer</p></td>
 <td><p>required</p></td>
-<td><p>the components per pixel: at least 1 and at most 1024</p></td>
+<td><p>the components per pixel: at least 1, and at most 1024 for an output (<a class="reference internal" href="#rejection">§7.2</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uiBpcInMemory</span></code></p></td>
 <td><p>integer</p></td>
@@ -983,7 +983,7 @@ position loop had a z-loop child, the last loop is that z loop when the
 second position loop is visited, so the second is dropped whatever its
 count.</p>
 <p>Two loops of the same kind (two time loops, for example) in the final list
-are rejected.</p>
+are rejected by an output (<a class="reference internal" href="#rejection">§7.2</a>).</p>
 <p><strong>Picture metadata</strong> (chunk <code class="docutils literal notranslate"><span class="pre">ImageMetadataSeqLV|0!</span></code>, member
 <code class="docutils literal notranslate"><span class="pre">SLxPictureMetadata</span></code>; if the chunk or the member is absent there are no
 planes and the image is not calibrated):</p>
@@ -1229,7 +1229,8 @@ coordinates it is</p>
 <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">=</span> <span class="pre">u</span> <span class="pre">−</span> <span class="pre">uiWidth</span> <span class="pre">×</span> <span class="pre">sx_scale</span> <span class="pre">/</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">=</span> <span class="pre">v</span> <span class="pre">−</span> <span class="pre">uiHeight</span> <span class="pre">×</span> <span class="pre">sy_scale</span> <span class="pre">/</span> <span class="pre">2</span></code>,
 where <code class="docutils literal notranslate"><span class="pre">sx_scale</span></code> and <code class="docutils literal notranslate"><span class="pre">sy_scale</span></code> are the x and y scales, and 0 for the other
 axes. (Each expression is computed left to right, products before
-differences.) The position loop is the one in the flattened list (<a class="reference internal" href="#metadata">§3</a>):
+differences.) An output rejects the input where a scale, or a translation computed here, is not
+finite (<a class="reference internal" href="#rejection">§7.2</a>). The position loop is the one in the flattened list (<a class="reference internal" href="#metadata">§3</a>):
 when rule 3 replaces a loop, the replacing node’s <code class="docutils literal notranslate"><span class="pre">Points</span></code> are used.</p>
 <p><strong>omero:</strong> every image’s <code class="docutils literal notranslate"><span class="pre">M</span></code> has
 <code class="docutils literal notranslate"><span class="pre">&quot;omero&quot;:</span> <span class="pre">{&quot;channels&quot;:</span> <span class="pre">[...]}</span></code> (an <a class="reference internal" href="#type-omero"><code class="docutils literal notranslate"><span class="pre">Omero</span></code></a>), one
@@ -1727,11 +1728,17 @@ zarrifier stops decoding there.</p></li>
 </section>
 <section id="rejection">
 <span id="72-rejection"></span><h3>7.2 Rejection<a class="headerlink" href="#rejection" title="Link to this heading">¶</a></h3>
-<p>The input is rejected when a rule of <a class="reference internal" href="#id1">§7.1</a> or <a class="reference internal" href="#id2">§7.3</a> fails, and when the
-convention gives it no layout: wherever its <a class="reference internal" href="#lite-variant">§2.2</a> (for the chunks that its
-<a class="reference internal" href="#metadata">§3</a> reads), <a class="reference internal" href="#metadata">§3</a> or <a class="reference internal" href="#the-image">§4</a> says that the input is rejected, or that something
-MUST hold and it does not. The chunks that only the source metadata reads
+<p>Except the rejections by the output below, the input is rejected when a rule of
+<a class="reference internal" href="#id1">§7.1</a> or <a class="reference internal" href="#id2">§7.3</a> fails, and when the convention gives it no layout:
+wherever its <a class="reference internal" href="#lite-variant">§2.2</a> (for the chunks that its <a class="reference internal" href="#metadata">§3</a> reads),
+<a class="reference internal" href="#metadata">§3</a> or <a class="reference internal" href="#the-image">§4</a> says that the input is rejected, or that something MUST hold
+and it does not. The chunks that only the source metadata reads
 (<a class="reference internal" href="#source-metadata">the convention §5</a>) never reject the input.</p>
+<p><strong>Rejected by the output.</strong> These rejections are refkv’s convention’s, of the description the
+parser returned (<a class="reference internal" href="#the-description">§7.5</a>), for an output of refkv’s: <code class="docutils literal notranslate"><span class="pre">uiComp</span></code> more than 1024
+(<a class="reference internal" href="#metadata">§3</a>); two loops of one kind in the flattened list (<a class="reference internal" href="#metadata">§3</a>); more than
+2^16 positions, or more than 2^20 positions × components (<a class="reference internal" href="#id2">§7.3</a>); and a scale or
+stage translation that is not finite (<a class="reference internal" href="#output">§4.3</a>). An input that only these reject has an IR and a description.</p>
 </section>
 <section id="id2">
 <span id="73-frames"></span><h3>7.3 Frames<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
@@ -1803,7 +1810,7 @@ its row blocks, in order; exactly one of these cases applies:</p>
 (<a class="reference internal" href="#output">the convention §4.3</a>), whether or not
 any frame is placed at it, and its <code class="docutils literal notranslate"><span class="pre">omero</span></code> lists every component. The number
 of positions <code class="docutils literal notranslate"><span class="pre">P</span></code> (the position loop’s count, 1 without one) MUST be at most
-2^16, and <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">×</span> <span class="pre">uiComp</span></code> at most 2^20, else the input is rejected.</p>
+2^16, and <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">×</span> <span class="pre">uiComp</span></code> at most 2^20, else an output rejects the input (<a class="reference internal" href="#rejection">§7.2</a>).</p>
 </section>
 <section id="chunk-references">
 <span id="74-chunk-references"></span><h3>7.4 Chunk references<a class="headerlink" href="#chunk-references" title="Link to this heading">¶</a></h3>
@@ -1827,8 +1834,9 @@ scales, units and stage translations, and the channels are refkv’s <strong>pla
 the description alone by the function the convention’s projection calls, with the schema’s own
 derived quantities (<code class="docutils literal notranslate"><span class="pre">derive</span></code> in the source model, <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/nd2/schema.json</span></code>);
 the projection makes the rest. A layout that wants another image makes its own from the description.
-The parser still checks the file with the same quantities (<a class="reference internal" href="#rejection">§7.2</a>), so a description
-it returns has a plan. The description is a JSON object:</p>
+The parser checks the file with the same quantities (<a class="reference internal" href="#rejection">§7.2</a>), except the rejections
+by the output, which the plan checks first; so a description the parser returns has a plan, or one
+of those rejections. The description is a JSON object:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
