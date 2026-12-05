@@ -4,7 +4,7 @@
 //! source model of formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>).
 //!
 //! One round: the 1024-byte header. The schema (`src/formats/mrc/schema.json`) holds every check, in
-//! the profile's order. The IR is the header (one record value), the extended header
+//! the profile's order: the parser's, and `gzip_packed`, refkv's convention's (`project.rs`). The IR is the header (one record value), the extended header
 //! (one opaque value, when the file has one; never read), the data (one `data` element)
 //! and a gap for the bytes after it.
 //!

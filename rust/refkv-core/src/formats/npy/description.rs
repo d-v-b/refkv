@@ -20,7 +20,8 @@ impl crate::parsed::Description for Description {}
 
 /// The root's source metadata (formats/npy/spec.md §5.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#51-the-root>): a `.npy` file's
-/// header, or a `.npz` archive's members. The plan changes the members' it leaves out.
+/// header, or a `.npz` archive's members. The plan changes the entries of the members it leaves
+/// out (`project.rs`, `own`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Own {

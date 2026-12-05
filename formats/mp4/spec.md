@@ -853,8 +853,8 @@ track's `reason` ([§8.2](#82-tracks)), null for a track it zarrifies, and of su
 `format`, its samples' `geometry` (the arrays' data type among it) and what its arrays read
 (`setup`, `profile`, `level` and `bit_depth` of a video track, `sample_rate`, `channels` and `spf`
 of an audio one, `endian`, `bytes` and `frames` of a PCM one); and `chunk_frames`, the most frames
-of a chunk ([§8.3](#83-chunks)). It rejects the file, with the check of [§8.2](#82-tracks), when no
-track is zarrified. The plan belongs to refkv's convention, not to the IR.
+of a chunk ([§8.3](#83-chunks)). It rejects the file, with the check **A track** of
+[§8.1](#81-boxes) and each track's reason of [§8.2](#82-tracks), when no track is zarrified. The plan belongs to refkv's convention, not to the IR.
 
 # Part 3. The convention's general rules
 

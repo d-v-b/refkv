@@ -444,7 +444,8 @@ whatever its size. Besides:
 - **Arrays:** at least one member is presented; otherwise the input is rejected, with each
   member's reason: `no member can be presented: a.npy (method), b.txt (not_npy)`. The parser
   checks this without the reasons `name` and `reserved`, which are an output's of this convention
-  ([§8.6](#86-the-description)), and refkv's plan checks it with those reasons.
+  ([§8.6](#86-the-description)), and refkv's convention checks it with those reasons, before the
+  run is done.
 
 ### 8.4 Chunks
 
