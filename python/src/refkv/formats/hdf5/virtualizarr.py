@@ -169,8 +169,8 @@ class _Budget:
             return
         self.left -= cost
         if self.left < 0:
-            raise Rejected(f"refkv.virtualizarr presents, walks and resolves links at most {COPIES} times what "
-                           "presenting an HDF5 file's own nodes and parsing its links does, which its links exceed")
+            raise Rejected(f"an HDF5 file whose links take more than {COPIES} times the work of presenting its "
+                           "own nodes and parsing its links to present, walk and resolve")
 
 
 def _links(pr: Hdf5Hierarchy) -> dict[str, dict[str, str]]:
@@ -299,8 +299,7 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
         if group and held.get(node):
             continue  # it holds a group the walk is in: it would present that group again below itself
         if depth > deepest:
-            raise Rejected(f"refkv.virtualizarr presents an HDF5 node at most {deepest} groups deep, which a link "
-                           "exceeds")
+            raise Rejected(f"a link that presents an HDF5 node more than {deepest} groups deep")
         for k, v in entries[node].items():
             budget.spend(len(prefix) + len(k) + _size(v) + STEP)
             if out is not None:

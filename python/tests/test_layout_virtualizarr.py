@@ -898,7 +898,7 @@ def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatc
         g.create_dataset("a", data=np.arange(4.0))
         for i in range(40):
             f[f"copy{i}"] = g
-    with pytest.raises(LayoutRejected, match="times what"):
+    with pytest.raises(LayoutRejected, match="times the work"):
         zarrify(str(path), layout=Layout(NAME))
 
 
