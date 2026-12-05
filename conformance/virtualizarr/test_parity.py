@@ -220,14 +220,22 @@ def hdf5_compound(d: Path) -> Path:
 
 
 def hdf5_links(d: Path, references: bool = False) -> Path:
-    """A dataset, and a hard link and a soft link to it in a group; with `references`, object
-    references to it too, which HDFParser reads only with `links_and_references`."""
+    """A dataset, and a hard link and a soft link to it in a group, and a relative soft link to a
+    dataset of that group; a second hard link and a soft link to the group, and a soft link through
+    the latter. With `references`, object references too, which HDFParser reads only with
+    `links_and_references`."""
     p = d / "links.h5"
     with h5py.File(p, "w") as f:
         a = f.create_dataset("a", data=np.arange(4.0))
         g = f.create_group("g")
         g["hard"] = a
         g["soft"] = h5py.SoftLink("/a")
+        g.create_dataset("b", data=np.arange(3, dtype="i2"), chunks=(2,))
+        g.attrs["note"] = "the group"
+        f["again"] = g
+        f["elsewhere"] = h5py.SoftLink("g")
+        g["relative"] = h5py.SoftLink("b")
+        f.create_group("h")["through"] = h5py.SoftLink("/elsewhere/b")
         if references:
             f.attrs["ref"] = a.ref
             g.create_dataset("refs", data=np.array([a.ref, g.ref], dtype=h5py.ref_dtype))
@@ -588,17 +596,14 @@ it cannot resolve without `fs_root`."""
 
 ALL = "*"
 KNOWN_GAPS: dict[tuple[str, str], Gap] = {
-    ("HDF5 links", "groups"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset as "
-                                  "an array of its own; refkv records the links in the group's _LINKS attribute"),
-    ("HDF5 links", "arrays"): Gap("Inputs not compared yet: HDFParser presents a hard or soft link to a dataset "
-                                  "as an array of its own; refkv records the links in the group's _LINKS attribute"),
-    **{(c, "dimension names"): Gap("Inputs not compared yet: refkv numbers unnamed HDF5 dimensions across the file, "
-                                   "HDFParser within each dataset")
-       for c in ("HDF5 unnamed dimensions", "HDF5 links and references")},
+    **{(c, "dimension names"): Gap("VirtualiZarr defect: HDFParser names each axis without a dimension scale "
+                                   "phony_dim_<axis>, which gives one name two sizes in a group; refkv numbers them "
+                                   "across the file by size, as netCDF-4 does")
+       for c in ("HDF5 unnamed dimensions", "HDF5 links", "HDF5 links and references")},
     **{("HDF5 links and references", a): Gap("Options: HDFParser(links_and_references=True) writes links and object "
                                              "references under the links_references and ref conventions, where "
                                              "refkv writes its own _LINKS and _REFERENCE")
-       for a in ("attributes", "byte ranges", "values", "root attributes", "groups")},
+       for a in ("arrays", "attributes", "byte ranges", "values", "root attributes", "groups")},
     **{("HDF5 external storage", a): Gap("VirtualiZarr defect: HDFParser reads a dataset in external storage as its "
                                          "fill value; refkv references the external file")
        for a in ("byte ranges", "values")},
