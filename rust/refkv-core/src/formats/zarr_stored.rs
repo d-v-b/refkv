@@ -233,7 +233,7 @@ impl Layout {
             }
         }
         // the data type, as the codecs leave it: a Zarr codec the IR's list has no entry for is
-        // `source`, which decodes to it (spec/stored-array.md §7's Zarr paragraphs)
+        // `source`, which decodes to it (formats/zarr2/stored-arrays.md, formats/zarr3/stored-arrays.md)
         a.stored_type = into.typed(self.stored_type.clone(), a.item_bits, &a.chains);
         into.arrays.push(a);
         Ok(())

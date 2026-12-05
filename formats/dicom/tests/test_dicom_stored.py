@@ -288,7 +288,8 @@ def sample_type(im: Image, names: tuple[str, ...]) -> IntType | None:
         return None
     if (im.bits, representation) == (1, 1):
         return None
-    order = None if im.bits <= 8 else "big" if im.native and im.syntax == BIG else "little"
+    # Explicit VR Big Endian is native: its samples, even of a value of undefined length, are big-endian
+    order = None if im.bits <= 8 else "big" if im.syntax == BIG else "little"
     return IntType(im.bits, representation == 1, order)
 
 
@@ -434,9 +435,9 @@ def check_described(d: Described, k: int, im: Image, top: bool, seen: Counter) -
         seen[f"no grid: {reason}"] += 1
         if reason is None or a.grid is not None or a.chains or d.rows.get(k):
             said.append(f"a grid, chains or rows for {reason}" if reason else "no grid")
-        elif a.stored_type != sample_type(im, ()):
-            # its samples' type, a grid or not
-            said.append(f"stored type {a.stored_type} with no grid, by pydicom's attributes {sample_type(im, ())}")
+        elif a.stored_type != (want := sample_type(im, ("source",) if im.syntax in HTJ2K else ())):
+            # its samples' type, a grid or not, but of `source`'s (HTJ2K's)
+            said.append(f"stored type {a.stored_type} with no grid, by pydicom's attributes {want}")
         return said
     assert im.shape is not None
     if im.native:

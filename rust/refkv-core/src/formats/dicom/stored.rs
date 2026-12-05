@@ -474,7 +474,8 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
         let h = header(ir, e);
         let (order, chain) = match &h {
             Some(h) => (order(h.little), bits.map(native_chain)),
-            None => (Order::Little, chain_of(img)),
+            // as the top-level Pixel Data's: native in the transfer syntax's byte order
+            None => (if img.codec == "native" { order(img.enc.little) } else { Order::Little }, chain_of(img)),
         };
         let jpeg2k = [Codec::named("jpeg2k")];
         let of = bits.zip(signed).and_then(|(bits, s)| sample_type(bits, s, order));

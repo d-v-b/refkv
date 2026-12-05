@@ -33,10 +33,11 @@ is Samples per Pixel (0028,0002).
   dimensions by tag, and lists them in no order.
 - **`item_bits`** is Bits Allocated.
 - **`stored_type`** ([stored-array.md §2.6](../../spec/stored-array.md#26-the-stored-type)) is
-  given by §2.6's rule, whether or not the array has a grid: not for `source` (HTJ2K), nor for a
+  given by that section's rule, whether or not the array has a grid: not for `source` (HTJ2K), nor for a
   description that falls back for want of room in the chunk map
   ([stored-array.md §6](../../spec/stored-array.md#6-in-the-ir)). JPEG 2000 frames of
-  `YBR_FULL_422`, which have no grid, have the type the `jpeg2k` codec leaves. A sample is an `int` of Bits
+  `YBR_FULL_422`, which have no grid (decoders do not agree on their values), have the type the
+  `jpeg2k` codec leaves, which they agree on. A sample is an `int` of Bits
   Allocated bits, signed where Pixel Representation (0028,0103) is 1; of more than 8 bits, in the transfer syntax's byte order where it is native,
   and little-endian where a codec makes it, as the codec's entry says
   ([stored-array.md §3.2](../../spec/stored-array.md#32-the-list)). A sample of Bits Allocated 1

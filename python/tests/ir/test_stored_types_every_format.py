@@ -3,7 +3,7 @@
 accepted input of the corpus, of every format, against one rule and its format's independent
 reader.
 
-The rule, §2.6's: an array has a stored type where its elements have a size (`item_bits`) and no
+The rule, the spec's: an array has a stored type where its elements have a size (`item_bits`) and no
 codec of any of its chains makes elements of a type the IR does not know, unless its reader says
 the elements are of no type the IR models (objects, or a long double, whose layout is the
 machine's); whether it has a grid does not matter. The codecs of an unknown type are `lerc`,

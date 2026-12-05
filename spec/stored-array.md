@@ -59,12 +59,12 @@ A description has these members (the Rust type `StoredArray` of `rust/refkv-core
 | `declarations` | the places where the source declares what the array's elements are, as the format's paragraph of [§7](#7-the-formats) lists them |
 | `shape` | the axes in storage order, the slowest-varying first; absent where the source declares no extent (an HDF5 null dataspace), which holds no element, unlike a scalar's empty shape (the JSON form writes `"shape": null`, the member present) |
 | `axes` | the source's own order of the axes, where it differs from storage order: `axes[i]` is storage axis i's position in the source's list (a Fortran-order NumPy array of shape (3, 4) has `shape` [4, 3] and `axes` [1, 0]); else absent, never the identity |
-| `item_bits` | the bits of one element, decoded, where the source declares their size, whether or not the array has a grid; absent otherwise, as where its elements are those `source` makes ([§3.2](#32-the-list)) and the IR does not know their size, which its grid may then give no fill for |
+| `item_bits` | the bits of one element, decoded, whether or not the array has a grid; absent where the IR does not know their size, such as where its elements are those `source` makes ([§3.2](#32-the-list)) and the source gives no size (its grid then gives no fill), or where readers of the source do not agree on it (the format's file of [§7](#7-the-formats) says where) |
 | `pad_from` | for elements that are not whole bytes: the first axis from which the elements of a decoded unit pack unbroken, each run over this axis and those after it ending on a byte boundary; absent: the whole unit packs unbroken |
 | `grid` | how the source cuts the array into units ([§2.3](#23-the-grid)), and, where its layout may leave a unit out, the fill value ([§2.4](#24-sparse-grids-and-the-fill-value)); absent where the IR does not model the array's storage |
 | `chains` | the codec chains a unit may be encoded with, by position in the IR's chain table ([§3.1](#31-chains)) |
 | `unit_parameters` | the codec parameters whose values differ from unit to unit, each a column of the chunk map ([§3.1](#31-chains)) |
-| `stored_type` | what the elements are as decoding leaves them, before the value codecs a chain begins with ([§3.1](#31-chains)), in the IR's own types ([§2.6](#26-the-stored-type)); absent where [§2.6](#26-the-stored-type)'s rule gives none, and where the description fell back ([§6](#6-in-the-ir)) |
+| `stored_type` | what the elements are as decoding leaves them, before the value codecs a chain begins with ([§3.1](#31-chains)), in the IR's own types ([§2.6](#26-the-stored-type)); absent where [§2.6](#26-the-stored-type)'s rule gives none, where the profile gives no stored types yet ([§2.6](#26-the-stored-type)), and where the description fell back ([§6](#6-in-the-ir)) |
 
 A description stops at the elements as decoding leaves them, and at the value codecs its chains
 begin with ([§3.1](#31-chains)). Its stored type, where it has one, says what the elements are: their primitive type, with its byte order and a structure's members, and
@@ -189,7 +189,8 @@ A description's `stored_type` is what each of its elements is as decoding leaves
 source stores it where the chain is empty or its codecs make no elements, and as the codec that
 makes them leaves them otherwise, in the byte order that codec's entry gives
 ([§3.2](#32-the-list)). Whether the integers a codec makes are signed is the source's
-declaration, unless the codec's entry gives their type (as `lerc`'s does): the codec gives their
+declaration, unless the codec's entry says they are of a type of its own (as `lerc`'s does, whose
+elements then have no stored type, below): the codec gives their
 bits, which are a signed integer's where the source says so. A value codec
 ([§3.1](#31-chains)) does not change it: the stored type is that of the elements the value codec
 takes, and its `output` gives the type of the values it makes. It is
@@ -230,14 +231,17 @@ presents it:
 - its source declares what its elements are, in a type the IR models: not where it declares a type
   the IR has no form of, one whose layout depends on the machine that wrote it (a NumPy long
   double), or one its declarations leave in doubt (a sample whose signedness the source does not
-  give, or pixels readers of the source do not agree on);
+  give, or pixels whose type readers of the source do not agree on, as of a FITS tile-compressed
+  image they quantize otherwise; readers that agree on the type and not on the values, as of
+  JPEG 2000 chroma of half the width, leave no doubt about the type);
 - the IR knows what decoding each codec of its chains leaves, its value codecs aside: every codec
   but `lerc`, whose elements are of the blob's own data type, and `source`, whose elements are of
   a type the IR knows only where its profile's file of [§7](#7-the-formats) says what the
   source's encodings decode to (a Zarr array's data type, an HDF5 dataset's datatype).
 
 A description that falls back ([§6](#6-in-the-ir)) has none. The format's file of
-[§7](#7-the-formats) says what its arrays' types are.
+[§7](#7-the-formats) says what its arrays' types are; a profile whose file does not say so yet
+gives none, and is to follow the rule once it does.
 
 ## 3. Codecs
 

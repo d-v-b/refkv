@@ -248,7 +248,7 @@ pub fn describe(ir: &mut Ir, h5: &mut H5, em: &Emitted, visited: &HashMap<u64, V
         let size = (size > 0 && size <= u64::MAX / 8).then_some(size);
         // the elements' stored type: of the datatype the reader read (a committed one's, as
         // `datatype_place` gives), or, of a dataset it did not read, of its own message
-        // (its filters decode to the datatype's layout: spec/stored-array.md §7's HDF5 paragraph)
+        // (its filters decode to the datatype's layout: formats/hdf5/stored-arrays.md)
         let declared = match ds {
             Some(_) => h5.datatype(&h).ok().and_then(|(d, _)| super::types::parse(&d).ok()),
             None => one(&h, super::DATATYPE).filter(|(_, m)| m.flags & 2 == 0).and_then(|(_, m)| super::types::parse(&m.data).ok()),
