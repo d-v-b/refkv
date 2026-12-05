@@ -113,6 +113,8 @@ class RefkvParser:
     is zarrified by the input beside it that a format's `virtualizarr_input` hook names, where one
     does, with the input at `url` the one file of it that is read beside that one.
 
+    A `group` the input does not have, or an array's path, is a ValueError naming it.
+
     refkv's references to the source's own bytes (the `refkv_source` group, spec/conventions.md
     §2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>) are the file,
     not its data, and are left out.
@@ -261,8 +263,9 @@ def manifest_store(
       between names; None for the root.
     - `skip_variables`: the names of arrays to leave out, at every level of the hierarchy.
 
-    Raises `refkv.errors.ResolutionError` for a url source the store's policy refuses, and
-    NotImplementedError for an array whose chunk grid is not regular.
+    Raises `refkv.errors.ResolutionError` for a url source the store's policy refuses,
+    NotImplementedError for an array whose chunk grid is not regular, and ValueError for a `group`
+    the store does not have, or an array's path.
     """
     return _sync.run(_manifest_store(store, registry, group, set(skip_variables or ()), frozenset()))
 
@@ -278,13 +281,10 @@ async def _manifest_store(
     """`manifest_store`, leaving out the groups `skip_groups` of the root, and its arrays and
     groups `drop`. A `group` the store does not have, or an array's path, is a ValueError naming it."""
     urls: dict[int, str | None] = {}
-    zarr_store = refkv.zarr.store(store)
-    if group:
-        try:
-            await zarr.api.asynchronous.open_group(store=zarr_store, path=group, mode="r")
-        except (GroupNotFoundError, ContainsArrayError):  # zarr's, which name refkv's store, not the group
-            raise ValueError(f"{group!r} is not a group of the input") from None
-    root = await _manifest_group(zarr_store, store, registry, group, skip, urls, skip_groups, drop)
+    try:  # only the root's open raises these: each subgroup is one the group listed
+        root = await _manifest_group(refkv.zarr.store(store), store, registry, group, skip, urls, skip_groups, drop)
+    except (GroupNotFoundError, ContainsArrayError):  # zarr's, which name refkv's store, not the group
+        raise ValueError(f"{store.url or 'the store'}: {group!r} is not a group of the input") from None
     return ManifestStore(group=root, registry=registry)
 
 
