@@ -494,8 +494,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = described(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     keys = list(d.objects)
     master: list[tuple[czifile.CziDirectoryEntryDV, bytes]] = []
     if keys != [None]:

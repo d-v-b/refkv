@@ -225,10 +225,12 @@ not affect equivalence.
 
 **Budgets.** A source of `Z` bytes is rejected when refkv's parse of it would describe more than
 `N = 2^22 + floor(Z / 4)` structures, counting a repeated structure once (`budget: more than N IR
-records`), or more than `M = 2^30 + Z` counting each repeat (`budget: more than M IR elements`), `N`
-and `M` in decimal; for a store, or a file read as a store, of `o` objects of `Z` bytes in all,
-`N = 2^22 + floor(Z / 4) + 4 × o` and `M = 2^30 + floor(Z / 4) + 4 × o`. These bound what a small
-input makes refkv do; how refkv counts is its own ([design/IR.md](../design/IR.md), **Limits**).
+records (limit "records")`), or more than `M = 2^30 + Z` counting each repeat (`budget: more than M
+IR elements (limit "elements")`), `N` and `M` in decimal; for a store, or a file read as a store, of
+`o` objects of `Z` bytes in all, `N = 2^22 + floor(Z / 4) + 4 × o` and
+`M = 2^30 + floor(Z / 4) + 4 × o`. These bound what a small input makes refkv do; how refkv counts
+is its own ([design/IR.md](../design/IR.md), **Limits**). A caller may set these limits, and those
+of the stored arrays, in place of their defaults ([§1.10](#110-limits)).
 
 **Reader policy.** A zarrifier reads a remote input under a reader policy
 ([spec/refkv.md §6.7](refkv.md#67-reader-policy)) that the application chooses,
@@ -917,6 +919,31 @@ the ones its listing gives.
 | identity | what is checked in each sibling and the rejection's message, or that the format records nothing |
 | order | first use ([§1.2](#12-input)), and what it makes source 0 or 1 when the document names it |
 | reads | the ranges read of each sibling |
+
+### 1.10 Limits
+
+Four limits of refkv's budget have names, and a caller may set any of them in place of its
+default, for a file or a store alike (Python's `limits={"rows": 2**30}` on `zarrify`,
+`zarrify_store`, `read` and the runs; the CLI's `--limit rows=1073741824`):
+
+| name | what it counts | default, for a source of `Z` bytes (a store: `o` objects of `Z` bytes in all) |
+|---|---|---|
+| `records` | the IR's structures, a repeated one once ([§1.2](#12-input), **Budgets**) | `2^22 + floor(Z / 4)` (`+ 4 × o`) |
+| `elements` | the IR's structures, each repeat counted | `2^30 + Z` (a store: `2^30 + floor(Z / 4) + 4 × o`) |
+| `descriptions` | the stored arrays' descriptions' entries ([stored-array.md §6](stored-array.md#6-in-the-ir), **Limits**) | `2^22 + floor(Z / 4)` (`+ 4 × o`) |
+| `rows` | the chunk map's entries (the same section) | `2^22 + 4 × Z` (`+ 4 × o`) |
+
+A limit is a whole number from 0 to 2^64 − 1; a name refkv has not is refused before anything is
+read (`no limit "x": refkv's limits are records, elements, descriptions, rows`). A store's limits
+the caller sets do not grow as it lists its objects; their defaults do.
+
+An input that passes a limit is rejected, a budget error naming it: `budget: <what> (limit
+"<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). No limit
+changes the output of an input within it: refkv describes an input in full or rejects it, and never
+leaves out an array, a row or an object to stay within a limit, so an input read with a limit raised
+past what it needs has the output it has with no limit in the way. Raising a limit lets refkv use the
+memory and time it bounds; a host that reads untrusted inputs keeps the defaults. Other limits
+(a format's own, a store's objects, a run's requests and bytes) are not set this way yet.
 
 ## 2. The Zarr layout
 

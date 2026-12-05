@@ -330,7 +330,7 @@ impl PyIr {
     }
     /// The arrays the source stores (spec/stored-array.md §2.5
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
-    /// document, the chain table, the descriptions and the `undescribed` mark.
+    /// document, the chain table and the descriptions.
     fn stored_arrays(&self) -> String {
         self.ir.stored.document(&self.ir).to_string()
     }
@@ -1175,6 +1175,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;
     m.add("Rejected", m.py().get_type::<Rejected>())?;
     m.add("BudgetExceeded", m.py().get_type::<BudgetExceeded>())?;
+    m.add("LIMITS", refkv_core::limits::NAMES.to_vec())?;
     m.add("Failed", m.py().get_type::<Failed>())?;
     m.add("SealRefused", m.py().get_type::<SealRefused>())?;
     m.add("Violation", m.py().get_type::<Violation>())?;

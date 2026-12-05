@@ -184,8 +184,8 @@ def check(path: Path, inp: Described, wrote: bytes | None, seen: Counter) -> lis
     """What differs between the description of the input at `path` and pynrrd's reading of it.
     `wrote` is the array's bytes, for an input the test wrote that pynrrd refuses."""
     d = inp
-    if d.stored.undescribed or len(d.stored.arrays) != 1:
-        return [f"{len(d.stored.arrays)} descriptions, undescribed {d.stored.undescribed}"]
+    if len(d.stored.arrays) != 1:
+        return [f"{len(d.stored.arrays)} descriptions"]
     (a,) = d.stored.arrays
     rows = d.rows.get(0, [])
     header = pynrrd_header(path, files(inp))

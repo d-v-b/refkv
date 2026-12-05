@@ -400,7 +400,7 @@ def document(**changes: object) -> dict:
                for k, g in enumerate(grids)]
     source = {"source": {"element": 9, "member": None, "range": None}}
     chain = [{"name": "source", "parameters": {"id": {"value": 7}, "parameters": source}}]
-    return {"chains": [chain], "arrays": [array | changes, plain, *gridded], "undescribed": False}
+    return {"chains": [chain], "arrays": [array | changes, plain, *gridded]}
 
 
 def filled(fill: object) -> dict:
@@ -436,15 +436,11 @@ def test_reads_every_form_of_the_document():
             *(replace(plain, element=5 + k, shape=(2,), item_bits=8, grid=Grid((Each(2),), "short", s), chains=(0,))
               for k, s in enumerate((None, Sparse("format_default"), Sparse(None)))),
         ),
-        undescribed=False,
     )
     jsonschema.validate(document(), SCHEMA)
-    marked = {"chains": [], "arrays": [], "undescribed": True}
-    assert read(json.dumps(marked)) == Stored((), (), True)
-    listed = {"chains": [], "arrays": [], "undescribed": ["a/f.bin", "g.bin"]}
-    assert read(json.dumps(listed)) == Stored((), (), ("a/f.bin", "g.bin"))
-    for doc in (marked, listed):
-        jsonschema.validate(doc, SCHEMA)
+    empty = {"chains": [], "arrays": []}
+    assert read(json.dumps(empty)) == Stored((), ())
+    jsonschema.validate(empty, SCHEMA)
 
 
 def test_reads_every_stored_type():
@@ -575,16 +571,9 @@ def test_refuses_an_unknown_member_of_the_document():
     refused(ValueError, "stored arrays: unknown version", {**document(), "version": 0})
 
 
-def test_refuses_an_undescribed_mark_of_another_type():
-    refused(TypeError, "undescribed: expected", {**document(), "undescribed": 1})
-
-
-def test_refuses_an_undescribed_key_that_is_not_a_string():
-    refused(TypeError, r"undescribed\[0\]: expected", {**document(), "undescribed": [1]})
-
-
-def test_refuses_an_undescribed_key_listed_twice():
-    refused(ValueError, "undescribed: a listed twice", {**document(), "undescribed": ["a", "b", "a"]})
+def test_refuses_the_undescribed_mark_of_an_older_document():
+    """A source is described in full or refused, so no document marks one left undescribed."""
+    refused(ValueError, "stored arrays: unknown undescribed", {**document(), "undescribed": False})
 
 
 def test_refuses_a_negative_integer():

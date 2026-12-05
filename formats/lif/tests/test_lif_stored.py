@@ -378,7 +378,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     inp = read_input(path)
     arrays = inp.d.stored.arrays
     seen: Counter = Counter()
-    said = ["descriptions dropped for room"] if inp.d.stored.undescribed else []
+    said: list[str] = []
     if path.suffix in DOCUMENTS:
         # a project: an image for each LOF a document names as an image's, keyed in the LOF
         seen["projects"] += 1

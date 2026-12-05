@@ -28,6 +28,9 @@ type Out[P] = tuple[str, list[tuple[str, bytes]], list[tuple[str, list[P]]], lis
 class Rejected(Exception):  # noqa: N818 (the core's name)
     """A parser, a run or a projection rejected its input."""
 
+LIMITS: list[str]
+"""The names of the limits of a run's budget a caller may set (`limits=` of `Run` and `StoreRun`)."""
+
 class BudgetExceeded(Rejected):
     """The input passes a limit of the run's budget that the caller may set (`limits=` of `Run` and
     `StoreRun`): `limit` is its name, which a run with that limit raised reads past."""
@@ -147,7 +150,7 @@ class Ir:
     def stored_arrays(self) -> str:
         """The arrays the source stores (spec/stored-array.md §2.5
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
-        document, the chain table, the descriptions and the `undescribed` mark."""
+        document, the chain table, the descriptions."""
     def units(self, array: int) -> list[tuple[list[int], int | None, int | None, tuple[int, int] | None,
                                               list[tuple[str | None, int, int]] | None, int | None, int | None]]:
         """The chunk map's rows of the stored array at position `array`, each (coords, element,

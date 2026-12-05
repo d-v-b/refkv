@@ -722,7 +722,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     logging.getLogger("tifffile").setLevel(logging.CRITICAL)
     slide = read_slide(path)
     seen: Counter = Counter()
-    said = ["descriptions dropped for room"] if slide.d.stored.undescribed else []
+    said: list[str] = []
     found = volumes(slide, path)
     if {v.key for v in found} != set(slide.files) - {path.name}:
         said.append(f"the tile files {sorted(slide.files)} are not the tree's stacks'")

@@ -8,8 +8,10 @@ import json
 import paths
 import pytest
 
+from refkv import _core
 from refkv.build import read
 from refkv.errors import BudgetExceeded, Rejected
+from refkv.zarrify.__main__ import main
 
 # an input of each shape of describing: a file, a store whose files are grafted, a file whose parser
 # fits its arrays to the chunk map itself (DICOM, ND2), and one of several arrays and chains (HDF5)
@@ -20,8 +22,9 @@ INPUTS = [
     "dicom/dicom_bigendian_mono16.dcm",
     "nd2/nd2_compressed_positions.nd2",
 ]
-# the IR's limits (spec/zarrify.md, the budget): its records, its elements with every run expanded,
-# the stored arrays' descriptions and their chunk map's entries
+# the IR's limits (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>):
+# its records, its elements with every run expanded, the stored arrays' descriptions and their chunk
+# map's entries
 LIMITS = ["records", "elements", "descriptions", "rows"]
 
 
@@ -57,3 +60,40 @@ def test_a_limit_of_no_name_refkv_has_is_refused():
 def test_a_negative_limit_is_refused():
     with pytest.raises(ValueError, match="rows"):
         stored(INPUTS[0], limits={"rows": -1})
+
+
+def test_the_limits_are_those_the_core_names():
+    assert _core.LIMITS == LIMITS
+
+
+def test_the_cli_sets_a_limit_and_says_how_to_raise_one_passed(tmp_path, capsys):
+    """`refkv zarrify ... --limit NAME=N`: an input past it is rejected (status 3), the message
+    naming the limit and the flag that raises it; raised, the input is zarrified."""
+    path = str(paths.fixture(INPUTS[0]))
+    assert main([path, str(tmp_path / "a.vzip"), "--limit", "rows=1"]) == 3
+    err = capsys.readouterr().err
+    assert 'limit "rows"' in err
+    assert "--limit rows=N raises it" in err
+    raised = ["--limit", f"rows={2**62}", "--limit", f"records={2**62}"]
+    assert main([path, str(tmp_path / "b.vzip"), *raised]) == 0
+
+
+def test_the_cli_refuses_a_limit_without_a_value(tmp_path, capsys):
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit"]) == 2
+    assert "--limit needs NAME=N" in capsys.readouterr().err
+
+
+def test_the_cli_refuses_a_limit_of_no_name_refkv_has(tmp_path, capsys):
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", "chunk_map=3"]) == 2
+    assert "not NAME=N" in capsys.readouterr().err
+
+
+def test_the_cli_refuses_a_limit_that_is_not_a_whole_number(tmp_path, capsys):
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", "rows=-1"]) == 2
+    assert "not NAME=N" in capsys.readouterr().err
+
+
+def test_the_cli_refuses_a_limit_given_twice(tmp_path, capsys):
+    args = ["--limit", "rows=1", "--limit", "rows=2"]
+    assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), *args]) == 2
+    assert "--limit rows given twice" in capsys.readouterr().err

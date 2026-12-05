@@ -430,8 +430,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     assert not out.store, "a FITS file is one file"
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     stream = d.ir.at("stream")
     data = d.objects[None]
     if stream is not None:

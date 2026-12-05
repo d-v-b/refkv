@@ -405,11 +405,10 @@ def compare(d: Described, path: Path, said: list[str], seen: Counter) -> None:
 @pytest.mark.parametrize("path", FILES, ids=[p.name for p in FILES])
 def test_hdf5_arrays_are_described_as_h5py_reads_them(path):
     """Every dataset h5py reaches in the file, and in each HDF5 file it names, is described as
-    h5py reads it, and no object's descriptions were dropped for room."""
+    h5py reads it."""
     said, seen = compared(path)
     assert said == ()
     assert seen["datasets"] > 0
-    assert described(path).stored.undescribed in ((), False)
 
 
 def test_the_fixtures_hold_every_case_the_comparison_reads():

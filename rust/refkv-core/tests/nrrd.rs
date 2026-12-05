@@ -428,7 +428,7 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         assert_eq!((ir.key(key).as_str(), facts["header_key"].as_str()), (name.as_str(), Some(name.as_str())));
         let [described] = &s.arrays[..] else { panic!("{name}: {} descriptions", s.arrays.len()) };
         assert_eq!((described.element, described.index), (key, None), "{name}");
-        assert!(described.grid.is_some() && !s.undescribed && s.undescribed_keys.is_empty(), "{name}");
+        assert!(described.grid.is_some(), "{name}");
         // the one unit: the data element of the data's file, where the description places the data
         assert_eq!((s.map.len(), s.map.range[0], s.map.has_ranges[0]), (1, None, false), "{name}");
         let unit = s.map.element[0].unwrap();

@@ -41,7 +41,7 @@ from refkv import _sync
 from refkv._extras import missing
 from refkv._modules import format_hooks
 from refkv.build import NoIrError, apply, project, read, seal
-from refkv.errors import ResolutionError
+from refkv.errors import BudgetExceeded, ResolutionError
 from refkv.layouts import Layout, LayoutRejected, plan
 from refkv.pb import parts
 from refkv.profiles import SOURCE_NODE
@@ -119,7 +119,7 @@ class RefkvParser:
         """The ManifestStore of the file or store at `url`, read through `registry`."""
         try:
             store = self._zarrify(url, registry)
-        except LayoutRejected:
+        except (LayoutRejected, BudgetExceeded):  # a limit passed is raised, not read around
             raise
         except Rejected:
             beside = _beside(url, registry)

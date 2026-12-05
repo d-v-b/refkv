@@ -621,8 +621,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     data = d.objects[None]
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     ds = pydicom.dcmread(path)
     syntax = str(ds.file_meta.TransferSyntaxUID)
     by_key: dict[str, list[int]] = {}

@@ -126,7 +126,7 @@ fn a_store_of_as_many_records_as_its_record_limit_parses() {
 #[test]
 fn a_store_of_more_records_than_its_record_limit_is_refused() {
     let e = small_objects(SMALL_OBJECTS_ROWS + 1).err().unwrap();
-    assert_eq!(e, Error::budget("more than 4194323 IR records"));
+    assert_eq!(e, Error::over("records", "more than 4194323 IR records"));
 }
 
 #[test]

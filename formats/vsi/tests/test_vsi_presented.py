@@ -283,8 +283,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     assert out.store, "a slide is a store's objects"
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     # each row's bytes, with its description
     units = sorted((*slide.part(r), k) for k, rows in d.rows.items() for r in rows)
     by_id = {s.id: s for s in stacks(slide.files[path.name])}

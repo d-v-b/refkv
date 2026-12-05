@@ -479,8 +479,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = described(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append(f"descriptions dropped for room: {d.stored.undescribed}")
     by_start: dict[tuple[str | None, int], set[int]] = {}
     for k, rows in d.rows.items():
         for r in rows:

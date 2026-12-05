@@ -297,8 +297,6 @@ def compared(path: Path, threshold: int = PAYLOAD) -> tuple[tuple[str, ...], Cou
     assert not out.store, "an MRC file is one file"
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     if len(d.stored.arrays) != 1:
         return (*said, f"{len(d.stored.arrays)} descriptions of one file's data"), seen
     want = derived(d, 0, seen)

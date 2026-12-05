@@ -446,7 +446,6 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
         let plan = refkv_core::project::vsi::plan::plan(description).unwrap_or_else(|m| panic!("{name}: {m}"));
         let ir = &parsed.ir;
         let s = &ir.stored;
-        assert!(s.undescribed_keys.is_empty(), "{name}");
         let described = |key: u32| -> Vec<usize> { (0..s.arrays.len()).filter(|&k| s.arrays[k].element == key).collect() };
         let rows = |k: usize| -> Vec<u32> { (0..s.map.len()).filter(|&r| s.map.array[r] == k as u32).map(|r| s.map.element[r].unwrap()).collect() };
         // each main-chain IFD's struct, where its image is described there, by its index

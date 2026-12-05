@@ -226,7 +226,7 @@ def compared(path: Path, copying: bool = False) -> tuple[tuple[str, ...], Counte
     description, and what the comparison saw; `copying`, in a run of a payload of `SMALL_PAYLOAD`."""
     d = described(path, _core.Chunking(copy_threshold=SMALL_PAYLOAD if copying else None))
     seen: Counter = Counter()
-    said = ["descriptions dropped for room"] if d.stored.undescribed else []
+    said: list[str] = []
     said += check(d, copying, seen)
     return tuple(said), seen
 

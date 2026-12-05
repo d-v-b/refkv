@@ -210,8 +210,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     out = d.out
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     seen["products in the directory form" if out.store else "products in the zip form"] += 1
     entries = out.bytes_entries
     # each row's bytes in the input, with its description

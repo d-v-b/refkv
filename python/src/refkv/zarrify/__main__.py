@@ -3,7 +3,8 @@ import json
 import sys
 import traceback
 
-from refkv.errors import ResolutionError
+from refkv._core import LIMITS
+from refkv.errors import BudgetExceeded, ResolutionError
 from refkv.host import WORKERS
 from refkv.host.beside import scope_keys
 from refkv.host.inputs import is_store
@@ -17,12 +18,13 @@ STORES = ("a Zarr v3, Zarr v2, OME-Zarr 0.4 or N5 store, a Neuroglancer precompu
           "directory, or a store of safetensors files")
 USAGE = ("usage: refkv zarrify <url or path> <out.vzip> [--url <source url>] [--checksums]"
          " [--allow-private-hosts] [--scope PATH ...] [--connections N] [--byte-cost SECONDS_PER_MB] [--workers N]"
-         " [--layout NAME [--layout-options JSON]] [--format vzip|phkv]\n"
+         " [--limit NAME=N ...] [--layout NAME [--layout-options JSON]] [--format vzip|phkv]\n"
          "(--format chooses the container: a vzip archive, the default, or a phkv store, the draft binding;\n"
          f"a URL ending in / or a directory is {STORES}; a directory needs --url;\n"
          "a Hugging Face Hub URL https://huggingface.co/<owner>/<repo>/tree/<rev>/ is listed at its commit,\n"
          "at HF_ENDPOINT's Hub if set;\n"
          f"a store's documents are read by up to N requests at a time, default {WORKERS};\n"
+         f"--limit sets a limit of the budget an input that passes it is rejected by: {', '.join(LIMITS)};\n"
          "--layout names a plugin, which writes the whole output (spec/layout.md))")
 
 
@@ -38,6 +40,27 @@ def _take(args: list[str], flag: str) -> str | None:
     if flag in args:
         raise LayoutUsageError(f"{flag} given twice: a call names one plugin layout")
     return value
+
+
+def _limits(args: list[str]) -> dict[str, int] | None:
+    """The limits each `--limit NAME=N` sets (spec/zarrify.md §1.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), removed from `args`;
+    ValueError for a value that is not NAME=N, of a limit refkv has and N an integer of 0 or more,
+    or a limit set twice."""
+    limits: dict[str, int] = {}
+    while "--limit" in args:
+        i = args.index("--limit")
+        if i + 1 >= len(args):
+            raise ValueError("--limit needs NAME=N")
+        name, eq, value = args[i + 1].partition("=")
+        if not eq or name not in LIMITS or not value.isdigit():
+            raise ValueError(f"--limit {args[i + 1]!r}: not NAME=N, NAME one of {', '.join(LIMITS)} "
+                             "and N a whole number")
+        if name in limits:
+            raise ValueError(f"--limit {name} given twice")
+        limits[name] = int(value)
+        del args[i:i + 2]
+    return limits or None
 
 
 def _no_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -113,6 +136,11 @@ def main(argv: list[str]) -> int:
         if fmt not in ("vzip", "phkv"):
             print(f"unknown --format {fmt!r}: vzip or phkv\n{USAGE}", file=sys.stderr)
             return 2
+    try:
+        limits = _limits(args)
+    except ValueError as e:
+        print(f"usage error: {e}", file=sys.stderr)
+        return 2
     workers = WORKERS
     if "--workers" in args:
         i = args.index("--workers")
@@ -145,7 +173,7 @@ def main(argv: list[str]) -> int:
     try:
         store = zarrify(args[0], url, checksums=checksums, policy=policy,
                         connections=connections, byte_cost=byte_cost, workers=workers,
-                        scope=scope, layout=layout)
+                        scope=scope, layout=layout, limits=limits)
     except LayoutUsageError as e:
         print(f"usage error: {e}", file=sys.stderr)
         return 2
@@ -155,6 +183,9 @@ def main(argv: list[str]) -> int:
                 traceback.print_exception(e.__cause__, file=sys.stderr)
         print(f"error: {e}", file=sys.stderr)
         return 1
+    except BudgetExceeded as e:  # a limit the caller may raise
+        print(f"rejected: {e}; --limit {e.limit}=N raises it", file=sys.stderr)
+        return 3
     except Rejected as e:
         print(f"rejected: {e}", file=sys.stderr)
         return 3

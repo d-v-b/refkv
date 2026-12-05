@@ -14,7 +14,7 @@ use crate::error::Error;
 use crate::ir::*;
 use crate::stored_type::{FloatFormat, Order, StoredType};
 use serde_json::{Map, Value as J, json};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 /// The chunk map's schema version, in its Arrow schema's metadata under `refkv.chunk_map`.
 pub const CHUNK_MAP_VERSION: &str = "0";
@@ -54,8 +54,7 @@ pub struct StoredArray {
     pub unit_parameters: Vec<UnitParameter>,
     /// what its elements are as they come out of a chain (spec/stored-array.md §2.6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#26-the-stored-type>); None
-    /// where the parser does not say, where the description fell back, and always where
-    /// `item_bits` is None
+    /// where the parser does not say, and always where `item_bits` is None
     pub stored_type: Option<crate::stored_type::StoredType>,
 }
 
@@ -678,14 +677,13 @@ impl ChunkMap {
     /// `from`'s rows after these, their arrays `base` on, their elements renumbered by `at`, the
     /// parsed source's null key `key`, and each row's chain the position `locals[array]` gives its
     /// array's chain (a graft).
-    fn append(&mut self, from: &ChunkMap, base: u32, at: &dyn Fn(u32) -> u32, key: &str, locals: &[Vec<u32>], keep: &[bool], skip: &HashSet<String>) {
+    fn append(&mut self, from: &ChunkMap, base: u32, at: &dyn Fn(u32) -> u32, key: &str, locals: &[Vec<u32>]) {
         let n = self.len();
-        // object keys join the dictionary as the kept rows first name them
+        // object keys join the dictionary as the rows first name them
         let mut objects: Vec<Option<u32>> = vec![None; from.objects.len()];
         let mut parsed: Option<u32> = None;
-        // the rows of the arrays that keep them (the others fell back, Stored::plan_graft)
-        let rows: Vec<usize> = (0..from.len()).filter(|&k| keep.get(from.array[k] as usize).copied().unwrap_or(true)).collect();
-        for &k in &rows {
+        let rows = 0..from.len();
+        for k in rows.clone() {
             self.array.push(from.array[k] + base);
             self.coords.extend_from_slice(from.coords_of(k));
             self.coords_end.push(self.coords.len() as u64);
@@ -724,52 +722,24 @@ impl ChunkMap {
             self.chain.push((chain != 0).then_some(chain));
             self.skips.push(from.skips[k]);
         }
-        for (name, col) in from.params.iter().filter(|(name, _)| !skip.contains(*name)) {
+        for (name, col) in &from.params {
             self.params.entry(name.clone()).or_insert_with(|| Column::of(col.kind(), n));
         }
         for (name, col) in self.params.iter_mut() {
             // a column of one name is of one type (Stored::plan_graft): no push fails
-            match from.params.get(name).filter(|_| !skip.contains(name)) {
+            match from.params.get(name) {
                 Some(c) => {
-                    for &k in &rows {
+                    for k in rows.clone() {
                         let _ = col.push(c.get(k));
                     }
                 }
                 None => {
-                    for _ in &rows {
+                    for _ in rows.clone() {
                         let _ = col.push(None);
                     }
                 }
             }
         }
-    }
-
-    /// The parameter columns `drop` names removed, and the object keys no row names dropped from
-    /// the dictionary (after an array fell back, taking its rows).
-    fn prune(&mut self, drop: &HashSet<String>) {
-        self.params.retain(|name, _| !drop.contains(name));
-        let mut used = vec![false; self.objects.len()];
-        for &o in self.range_object.iter().flatten() {
-            if let Some(u) = used.get_mut(o as usize) {
-                *u = true;
-            }
-        }
-        if used.iter().all(|&u| u) {
-            return;
-        }
-        let mut at = vec![u32::MAX; used.len()];
-        let mut kept = Vec::new();
-        for (k, &u) in used.iter().enumerate() {
-            if u {
-                at[k] = kept.len() as u32;
-                kept.push(self.objects[k].clone());
-            }
-        }
-        for o in self.range_object.iter_mut().flatten() {
-            *o = at[*o as usize];
-        }
-        self.objects = kept;
-        self.object_index.0.clear();
     }
 
     /// Each row's element and member as `f` moves them.
@@ -874,29 +844,11 @@ pub(crate) struct GraftPlan {
     added: Vec<(Chain, String)>,
     arrays: Vec<StoredArray>,
     locals: Vec<Vec<u32>>,
-    /// whether each array keeps its rows (one that would pass the map's room falls back)
-    keep: Vec<bool>,
-    /// the file's parameter columns only its fallen-back arrays listed, which the store does not get
-    skip: HashSet<String>,
     /// the descriptions' and the chunk map's entries the graft adds
     pub(crate) weights: (u64, u64),
-    /// whether the file joins the store with no descriptions: it kept none at its own describe, or
-    /// even its arrays' fallen-back descriptions pass the store's descriptions' limit
-    undescribed: bool,
 }
 
 impl StoredArray {
-    /// The general fallback for an array whose units the map has no room for, or whose full
-    /// description the descriptions' limit has none for (spec/stored-array.md §6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): no grid,
-    /// chains, unit parameters or stored type, and so no rows.
-    pub fn fall_back(&mut self) {
-        self.grid = None;
-        self.chains.clear();
-        self.unit_parameters.clear();
-        self.stored_type = None;
-    }
-
     /// The description's entries the budget counts: itself, each axis of its shape, each run of a
     /// listed axis, each of its places, each of its chains and each unit parameter, and each type
     /// of its stored type.
@@ -911,45 +863,10 @@ impl StoredArray {
         (1 + self.shape.as_ref().map_or(0, Vec::len) + listed + self.declarations.len() + fill + self.chains.len() + self.unit_parameters.len()) as u64 + self.type_weight()
     }
 
-    /// [`StoredArray::weight`] once it has fallen back: its grid, and so its fill, and its stored
-    /// type gone.
-    fn fallen_back_weight(&self) -> u64 {
-        (1 + self.shape.as_ref().map_or(0, Vec::len) + self.declarations.len()) as u64
-    }
-
     /// The types its stored type is made of, itself included; 0 for none.
     fn type_weight(&self) -> u64 {
         self.stored_type.as_ref().map_or(0, crate::stored_type::StoredType::count)
     }
-}
-
-/// Which arrays keep their full descriptions within `room` entries of the descriptions' limit
-/// (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
-/// or None where even every array's fallen-back description passes it: first each array is charged
-/// its fallen-back cost; then, in order, each keeps its full description (its chains, unit
-/// parameters and grid, and the chains of `cost` it is the first kept description to name) while
-/// what remains allows, and falls back otherwise. An array that fell back already costs nothing
-/// more, and stays fallen back.
-fn fit_descriptions(arrays: &[StoredArray], cost: &dyn Fn(u32) -> u64, room: u64) -> Option<Vec<bool>> {
-    let fallen: Vec<u64> = arrays.iter().map(StoredArray::fallen_back_weight).collect();
-    let mut left = room.checked_sub(fallen.iter().sum())?;
-    let mut named: HashSet<u32> = HashSet::new();
-    let keep = arrays
-        .iter()
-        .zip(&fallen)
-        .map(|(a, &f)| {
-            let new: HashSet<u32> = a.chains.iter().copied().filter(|c| !named.contains(c)).collect();
-            let extra = (a.weight() - f).saturating_add(new.iter().map(|&c| cost(c)).sum());
-            if extra <= left {
-                left -= extra;
-                named.extend(new);
-                true
-            } else {
-                false
-            }
-        })
-        .collect();
-    Some(keep)
 }
 
 /// A chain's entries the budget counts: itself, each codec and each place a codec's parameter names.
@@ -957,60 +874,9 @@ fn chain_weight(c: &Chain) -> u64 {
     (1 + c.iter().map(|x| 1 + x.parameters.values().filter(|p| matches!(p, Param::Source(_))).count()).sum::<usize>()) as u64
 }
 
-/// Each of `n` arrays' chunk map entries in `map`: its rows, their coordinates, their `ranges`
-/// items and their set unit-parameter values (a row's `range` is part of it, and costs none).
-fn map_weights(map: &ChunkMap, n: usize) -> Vec<u64> {
-    let mut w = vec![0u64; n];
-    for k in 0..map.len() {
-        if let Some(x) = w.get_mut(map.array[k] as usize) {
-            let set = map.params.values().filter(|c| c.get(k).is_some()).count();
-            *x += 1 + map.coords_of(k).len() as u64 + map.ranges_of(k).map_or(0, |r| r.len() as u64) + set as u64;
-        }
-    }
-    w
-}
-
-/// The parameter columns the arrays that do not `keep` their rows list, and no array that keeps
-/// them lists: the columns a fallback leaves no array to give.
-fn orphaned_columns(arrays: &[StoredArray], chains: &[Chain], keep: &[bool]) -> HashSet<String> {
-    let listed = |kept: bool| -> HashSet<String> {
-        arrays
-            .iter()
-            .zip(keep)
-            .filter(|(a, k)| **k == kept && a.grid.is_some())
-            .flat_map(|(a, _)| {
-                a.unit_parameters.iter().filter_map(|u| {
-                    let codec = a.chains.get(u.chain as usize).and_then(|&c| chains.get(c as usize)).and_then(|c| c.get(u.codec as usize))?;
-                    Some(format!("p.{}.{}", codec.name, u.name))
-                })
-            })
-            .collect()
-    };
-    let kept = listed(true);
-    listed(false).into_iter().filter(|c| !kept.contains(c)).collect()
-}
-
-/// Which of the arrays keep their rows within `room` entries of the chunk map (`weights`, each
-/// array's), and the entries those take: arrays are tried in their order; one whose rows do not
-/// fit in what remains keeps none of them; later arrays are still tried.
-fn fit(weights: &[u64], room: u64) -> (Vec<bool>, u64) {
-    let mut used = 0u64;
-    let keep = weights
-        .iter()
-        .map(|&w| match used.checked_add(w) {
-            Some(u) if u <= room => {
-                used = u;
-                true
-            }
-            _ => false,
-        })
-        .collect();
-    (keep, used)
-}
-
 /// An IR's stored arrays: the descriptions, the chain table they name and the chunk map. A
 /// parser builds one (arrays, chains, most through [`Stored::chain`], map) and passes it to
-/// [`crate::ir::Ir::describe`], which sets the marks of arrays left undescribed.
+/// [`crate::ir::Ir::describe`], which charges it to the budget.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stored {
     pub arrays: Vec<StoredArray>,
@@ -1018,14 +884,6 @@ pub struct Stored {
     /// each chain's position in `chains`, which a graft looks the file's chains up in
     pub chain_index: ChainIndex,
     pub map: ChunkMap,
-    /// a file IR's source kept no descriptions at all: even its arrays' fallen-back descriptions
-    /// passed the descriptions' limit (spec/stored-array.md §6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
-    pub undescribed: bool,
-    /// a store IR's objects whose arrays kept no descriptions, by key: each grafted file marked
-    /// `undescribed`, or whose descriptions the graft's fallback dropped whole, and each object
-    /// whose arrays the store's own parser describes where its describe kept none
-    pub undescribed_keys: Vec<String>,
 }
 
 impl Place {
@@ -1200,10 +1058,9 @@ impl StoredArray {
 }
 
 impl Stored {
-    /// No descriptions, chains or rows, and no mark: an IR that described nothing (a source marked
-    /// `undescribed` is not empty, so that a graft carries its mark).
+    /// No descriptions, chains or rows: an IR that described nothing.
     pub fn is_empty(&self) -> bool {
-        self.arrays.is_empty() && self.chains.is_empty() && self.map.is_empty() && !self.undescribed && self.undescribed_keys.is_empty()
+        self.arrays.is_empty() && self.chains.is_empty() && self.map.is_empty()
     }
 
     /// Every place the descriptions and the chain table hold.
@@ -1251,51 +1108,16 @@ impl Stored {
     /// file's key in the store, `key`, their chains looked up in this table's index (made current
     /// by [`Stored::index_chains`]), each array's chains once each (two its chains the renumbering
     /// makes one are one, and its rows and unit parameters name that one, so long as they give one
-    /// set of unit parameters), and the map's parameter columns of one name of one type. The file's
-    /// arrays are fitted first to the chunk map's `room`, then to the descriptions' `descriptions`,
-    /// as at describe: where even their fallen-back descriptions do not fit, the file joins the
-    /// store with none, its key marked `undescribed`.
-    pub(crate) fn plan_graft(&self, from: &Stored, at: &dyn Fn(u32) -> u32, key: &str, room: u64, descriptions: u64) -> Res<GraftPlan> {
-        let n = from.arrays.len();
-        let w = map_weights(&from.map, n);
-        let (keep, _) = fit(&w, room);
-        let plan = self.plan_kept(from, at, key, keep, &w)?;
-        if plan.weights.0 <= descriptions {
-            return Ok(plan);
-        }
-        // a chain the store's table has costs nothing more; an added one, its weight
-        let first = self.chains.len() as u32;
-        let cost = |c: u32| c.checked_sub(first).and_then(|k| plan.added.get(k as usize)).map_or(0, |x| chain_weight(&x.0));
-        match fit_descriptions(&plan.arrays, &cost, descriptions) {
-            Some(fits) => {
-                let keep = plan.keep.iter().zip(&fits).map(|(&a, &b)| a && b).collect();
-                self.plan_kept(from, at, key, keep, &w)
-            }
-            None => Ok(GraftPlan {
-                added: Vec::new(),
-                arrays: Vec::new(),
-                locals: vec![Vec::new(); n],
-                keep: vec![false; n],
-                skip: from.map.params.keys().cloned().collect(),
-                weights: (0, 0),
-                undescribed: true,
-            }),
-        }
-    }
-
-    /// [`Stored::plan_graft`] of the file's arrays whose rows `keep` keeps (`w`, each one's map
-    /// entries), the others fallen back.
-    fn plan_kept(&self, from: &Stored, at: &dyn Fn(u32) -> u32, key: &str, keep: Vec<bool>, w: &[u64]) -> Res<GraftPlan> {
-        let rows: u64 = w.iter().zip(&keep).filter(|p| *p.1).map(|p| *p.0).sum();
-        // the chains the remaining descriptions name, in order of first use, each renumbered
+    /// set of unit parameters), and the map's parameter columns of one name of one type; and the
+    /// entries it adds, which the caller charges to the budget.
+    pub(crate) fn plan_graft(&self, from: &Stored, at: &dyn Fn(u32) -> u32, key: &str) -> Res<GraftPlan> {
+        let rows = from.weights().1;
+        // the chains the descriptions name, in order of first use, each renumbered
         // and looked up by its text: one the table has keeps its position, a new one is appended
         let mut added: Vec<(Chain, String)> = Vec::new();
         let mut added_at: HashMap<String, u32> = HashMap::new();
         let mut position: HashMap<u32, u32> = HashMap::new();
-        for (a, &k) in from.arrays.iter().zip(&keep) {
-            if !k {
-                continue;
-            }
+        for a in &from.arrays {
             for &c in &a.chains {
                 if position.contains_key(&c) {
                     continue;
@@ -1320,15 +1142,9 @@ impl Stored {
         }
         let mut arrays = Vec::with_capacity(from.arrays.len());
         let mut locals = Vec::with_capacity(from.arrays.len());
-        for (a, &k) in from.arrays.iter().zip(&keep) {
+        for a in &from.arrays {
             let mut a = a.clone();
             a.renumber(at, key);
-            if !k {
-                a.fall_back();
-                locals.push(Vec::new());
-                arrays.push(a);
-                continue;
-            }
             // an array's chains in the store's table, once each: two of its chains the renumbering
             // makes one are one, and its rows and unit parameters name that one
             let mut mine: Vec<u32> = Vec::with_capacity(a.chains.len());
@@ -1375,8 +1191,7 @@ impl Stored {
             locals.push(local);
             arrays.push(a);
         }
-        let skip = orphaned_columns(&from.arrays, &from.chains, &keep);
-        for (name, col) in from.map.params.iter().filter(|(name, _)| !skip.contains(*name)) {
+        for (name, col) in &from.map.params {
             if let Some(mine) = self.map.params.get(name) {
                 if mine.kind() != col.kind() {
                     return Err(Error::internal(format!("a graft joins the parameter column {name:?} of type {:?} to one of {:?}", col.kind(), mine.kind())));
@@ -1385,7 +1200,7 @@ impl Stored {
         }
         // last, what the descriptions add, which the descriptions' limit is checked against
         let d = arrays.iter().map(StoredArray::weight).sum::<u64>() + added.iter().map(|c| chain_weight(&c.0)).sum::<u64>();
-        Ok(GraftPlan { added, arrays, locals, keep, skip, weights: (d, rows), undescribed: from.undescribed })
+        Ok(GraftPlan { added, arrays, locals, weights: (d, rows) })
     }
 
     /// The graft [`Stored::plan_graft`] planned, of the file's arrays `from` with the same `at`
@@ -1399,10 +1214,7 @@ impl Stored {
         }
         let base = self.arrays.len() as u32;
         self.arrays.extend(plan.arrays);
-        self.map.append(&from.map, base, at, key, &plan.locals, &plan.keep, &plan.skip);
-        if plan.undescribed {
-            self.undescribed_keys.push(key.to_string());
-        }
+        self.map.append(&from.map, base, at, key, &plan.locals);
     }
 
     /// A column, of its entry's type in `codecs`, for every parameter a description with a grid
@@ -1439,8 +1251,8 @@ impl Stored {
     }
 
     /// The descriptions in `(element, index)` order, the rows' `array` renumbered with them, so
-    /// that which arrays fall back ([`Stored::fit_map`]) does not depend on the order a parser
-    /// walked its source: a file IR's, and a store parser's own, at describe. A store's grafted
+    /// that their order does not depend on the order a parser walked its source: a file IR's, and
+    /// a store parser's own, at describe. A store's grafted
     /// arrays are not sorted: each graft's follow those already there, in their order.
     pub fn sort_arrays(&mut self) {
         let mut order: Vec<usize> = (0..self.arrays.len()).collect();
@@ -1461,8 +1273,7 @@ impl Stored {
         }
     }
 
-    /// The chains no description names dropped from the table, and the others renumbered (after
-    /// [`Stored::fit_map`], whose fallen-back arrays name none).
+    /// The chains no description names dropped from the table, and the others renumbered.
     pub fn drop_unnamed_chains(&mut self) {
         let mut named = vec![false; self.chains.len()];
         for &c in self.arrays.iter().flat_map(|a| a.chains.iter()) {
@@ -1489,59 +1300,6 @@ impl Stored {
             }
         }
         self.chain_index.0.clear();
-    }
-
-    /// The general fallback of the arrays whose rows the map has no room for (spec/stored-array.md
-    /// §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): arrays are
-    /// tried in the order of `arrays` (a file IR's sorted by [`Stored::sort_arrays`]); one whose
-    /// rows do not fit in what remains of `room` keeps none of them (no grid, chains, unit
-    /// parameters or rows); later arrays are still tried. The entries the rows kept take.
-    pub fn fit_map(&mut self, room: u64) -> u64 {
-        let (keep, used) = fit(&map_weights(&self.map, self.arrays.len()), room);
-        self.fall_back_all(&keep);
-        used
-    }
-
-    /// The descriptions' limit's fallback, after [`Stored::fit_map`] and
-    /// [`Stored::drop_unnamed_chains`] (spec/stored-array.md §6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): where the
-    /// descriptions and the chain table pass `room` entries, the arrays [`fit_descriptions`] finds
-    /// no room for fall back, their rows, columns and chains dropped; where even every fallen-back
-    /// description passes it, none is kept, and false is returned (the caller marks the source).
-    pub fn fit_descriptions(&mut self, room: u64) -> bool {
-        if self.weights().0 <= room {
-            return true;
-        }
-        let chains = &self.chains;
-        let cost = |c: u32| chains.get(c as usize).map_or(0, chain_weight);
-        match fit_descriptions(&self.arrays, &cost, room) {
-            Some(keep) => {
-                self.fall_back_all(&keep);
-                self.drop_unnamed_chains();
-                true
-            }
-            None => {
-                *self = Stored::default();
-                false
-            }
-        }
-    }
-
-    /// The arrays `keep` does not keep fallen back, with their rows, the parameter columns only
-    /// they listed and the object keys only their rows named.
-    fn fall_back_all(&mut self, keep: &[bool]) {
-        if keep.iter().all(|&k| k) {
-            return;
-        }
-        let orphaned = orphaned_columns(&self.arrays, &self.chains, keep);
-        for (a, k) in self.arrays.iter_mut().zip(keep) {
-            if !k {
-                a.fall_back();
-            }
-        }
-        let rows: Vec<usize> = (0..self.map.len()).filter(|&k| keep.get(self.map.array[k] as usize).copied().unwrap_or(true)).collect();
-        self.map = self.map.take(&rows);
-        self.map.prune(&orphaned);
     }
 
     /// The ids after run `r` (its subtree `[r, end)`, `count` members) was unfolded, its members
@@ -1574,14 +1332,8 @@ impl Stored {
         d + c + self.map.memory()
     }
 
-    /// The descriptions (their JSON forms), the chain table, each row's values and the
-    /// `undescribed` mark.
+    /// The descriptions (their JSON forms), the chain table and each row's values.
     pub fn digest(&self, eat: &mut dyn FnMut(&[u8])) {
-        eat(&[u8::from(self.undescribed)]);
-        for k in &self.undescribed_keys {
-            eat(k.as_bytes());
-            eat(&[0]);
-        }
         for c in &self.chains {
             eat(chain_json(c).to_string().as_bytes());
         }
@@ -1593,8 +1345,7 @@ impl Stored {
 
     /// The JSON document of the descriptions (spec/stored-array.md §2.5
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): the
-    /// chain table, the list, each description with its element's path in `ir`, and the
-    /// `undescribed` mark (a bool in a file IR, a list of object keys in a store IR).
+    /// chain table and the list, each description with its element's path in `ir`.
     pub fn document(&self, ir: &Ir) -> J {
         let arrays: Vec<J> = self
             .arrays
@@ -1606,8 +1357,7 @@ impl Stored {
                 j
             })
             .collect();
-        let undescribed = if ir.store { json!(self.undescribed_keys) } else { json!(self.undescribed) };
-        json!({"chains": self.chains.iter().map(chain_json).collect::<Vec<J>>(), "arrays": arrays, "undescribed": undescribed})
+        json!({"chains": self.chains.iter().map(chain_json).collect::<Vec<J>>(), "arrays": arrays})
     }
 }
 
@@ -2195,48 +1945,6 @@ pub fn check(ir: &Ir) -> Res<()> {
     check_with(ir, CODECS)
 }
 
-/// The `undescribed` mark's invariants (spec/stored-array.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>): a file IR lists no
-/// keys, and one marked `undescribed` keeps no descriptions, chains or rows; a store IR is not
-/// marked itself, and its list names its objects (`keys`), once each, none of which holds a
-/// description's key or a row's `element` (another object's rows may read its bytes).
-fn check_undescribed(ir: &Ir, keys: Option<&HashMap<String, u32>>) -> Res<()> {
-    let s = &ir.stored;
-    let Some(keys) = keys else {
-        if !s.undescribed_keys.is_empty() {
-            return Err(Error::internal("a file IR lists objects as undescribed"));
-        }
-        if s.undescribed && !(s.arrays.is_empty() && s.chains.is_empty() && s.map.is_empty()) {
-            return Err(Error::internal("a source marked undescribed keeps descriptions"));
-        }
-        return Ok(());
-    };
-    if s.undescribed {
-        return Err(Error::internal("a store IR marked undescribed itself rather than by its objects' keys"));
-    }
-    let mut listed: HashSet<u32> = HashSet::new();
-    for k in &s.undescribed_keys {
-        let Some(&o) = keys.get(k) else {
-            return Err(Error::internal(format!("the undescribed key {k:?} is no object of the store")));
-        };
-        if !listed.insert(o) {
-            return Err(Error::internal(format!("the undescribed key {k:?} is listed twice")));
-        }
-    }
-    if listed.is_empty() {
-        return Ok(());
-    }
-    let of = ir.sources().of;
-    let inside = |e: u32| of.get(e as usize).is_some_and(|o| listed.contains(o));
-    if let Some(a) = s.arrays.iter().find(|a| inside(a.element)) {
-        return Err(Error::internal(format!("the stored array of {} is in an object marked undescribed", named(ir, a.element))));
-    }
-    if let Some(e) = s.map.element.iter().flatten().find(|&&e| inside(e)) {
-        return Err(Error::internal(format!("a chunk map row names {}, in an object marked undescribed", named(ir, *e))));
-    }
-    Ok(())
-}
-
 /// [`check`], with the codec list `codecs`.
 pub fn check_with(ir: &Ir, codecs: &[CodecEntry]) -> Res<()> {
     let s = &ir.stored;
@@ -2244,7 +1952,6 @@ pub fn check_with(ir: &Ir, codecs: &[CodecEntry]) -> Res<()> {
         return Ok(());
     }
     let keys: Option<HashMap<String, u32>> = ir.store.then(|| (0..ir.len() as u32).filter(|&i| ir.kind[i as usize] == OBJECT).map(|o| (ir.key(o), o)).collect());
-    check_undescribed(ir, keys.as_ref())?;
     let ctx = Ctx { ir, codecs, roots: ir.run_roots(), keys };
     for a in &s.arrays {
         a.check(&ctx, &s.chains).map_err(|e| Error::internal(format!("the stored array of {}: {e}", named(ir, a.element))))?;
@@ -2709,30 +2416,6 @@ mod tests {
         assert_eq!(ir.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap_err(), Error::internal("the IR's arrays described twice"));
     }
 
-    /// A file marked undescribed adds nothing to the parser's own arrays, which describe then keeps
-    /// unmarked.
-    #[test]
-    fn a_file_marked_undescribed_joins_nothing() {
-        let mut map = ChunkMap::default();
-        let own = light(2, 0, 0, &mut map);
-        let mut into = stored_of(vec![own], vec![vec![]], map);
-        let before = into.clone();
-        join_grafted(&mut into, &Stored { undescribed: true, ..Stored::default() }, &|e| e + 100, 7).unwrap();
-        assert_eq!(into, before);
-        let mut ir = file_ir();
-        ir.describe(into).unwrap();
-        assert_eq!((ir.stored.arrays.len(), ir.stored.map.len(), ir.stored.undescribed), (1, 4, false));
-    }
-
-    #[test]
-    fn refuses_to_describe_arrays_marked_undescribed() {
-        let marked = Error::internal("a parser's stored arrays marked undescribed");
-        let mut ir = file_ir();
-        assert_eq!(ir.describe(Stored { undescribed: true, ..Stored::default() }).unwrap_err(), marked);
-        assert_eq!(ir.describe(Stored { undescribed_keys: vec!["a".into()], ..Stored::default() }).unwrap_err(), marked);
-        assert!(ir.stored.is_empty());
-    }
-
     /// The manifest (spec/stored-array.md §4.3
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>) refuses, a
     /// budget error, to make more bytes beyond the chunk map's than its limit, a text of `codecs`
@@ -2809,16 +2492,8 @@ mod tests {
         assert!(matches!(arrays_within(&ir, made - 1), Err(Error::Budget(..))));
     }
 
-    /// An array of 2000 listed runs keyed by `element`, of chains `chains`, with a declaration, its
-    /// sparse grid holding no unit and no fill: its fallen-back description costs 3 entries, and
-    /// its full one 2000 and a chain's more.
-    fn heavy(element: u32, chains: Vec<u32>) -> StoredArray {
-        let runs: Vec<Run> = (0..2000).map(|k| Run::One(1 + k % 2)).collect();
-        StoredArray { element, index: None, shape: Some(vec![3000]), grid: Some(Grid::sparse(vec![AxisUnits::List(runs)], Edge::Short, None)), chains, ..valid().arrays[1].clone() }
-    }
-
     /// An array of four units of a byte each, of chain `chain`, keyed by `element`, with its rows
-    /// (array `a`, element 4): its full description costs one entry more than its fallen-back one.
+    /// (array `a`, element 4).
     fn light(element: u32, chain: u32, a: u32, map: &mut ChunkMap) -> StoredArray {
         for k in 0..4u64 {
             map.push(Row { array: a, coords: vec![k], element: Some(4), range: Some((k, 1)), ..Row::default() }).unwrap();
@@ -2831,116 +2506,66 @@ mod tests {
         }
     }
 
-    /// Describe fits the descriptions to their limit, never refusing: three arrays (a heavy one
-    /// with a chain and a row of its own into another object, then two light ones sharing the
-    /// empty chain) cost 3, 2 and 2 entries fallen back, and the light ones 2 and 1 more (the
-    /// shared chain charged once, to the first). With room for exactly that, the heavy one falls back,
-    /// its row, object key and chain dropped, and the light ones keep their grids; with one entry
-    /// less, the second light one falls back too; with less than
-    /// the fallen-back total, the source keeps none and is marked, which changes its digest; a
-    /// store parser's own describe that keeps none lists each object whose arrays it described.
+    /// A source within the limits is described in full, exactly at them as well: what describe
+    /// and a graft spend of the descriptions and the chunk map's entries is its weights.
     #[test]
-    fn the_descriptions_limit_falls_back_at_describe() {
-        let source = vec![codec("source", &[("format", Param::Value(json!("hdf5")))])];
-        let build = || {
-            let mut map = ChunkMap::default();
-            map.push(Row { array: 0, coords: vec![0], ranges: Some(vec![(Some("other.bin".into()), 0, 1)]), ..Row::default() }).unwrap();
-            let b = light(2, 0, 1, &mut map);
-            let c = light(4, 0, 2, &mut map);
-            (vec![heavy(1, vec![1]), b, c], vec![vec![], source.clone()], map)
-        };
-        let described = |room: u64| {
-            let mut ir = file_ir();
-            ir.budget.as_mut().unwrap().descriptions = room;
-            let (arrays, chains, map) = build();
-            ir.describe(stored_of(arrays, chains, map)).unwrap();
-            ir
-        };
-        let ir = described(10);
-        let s = &ir.stored;
-        assert!(!s.undescribed);
-        assert!(s.arrays[0].grid.is_none() && s.arrays[0].chains.is_empty());
-        assert!(s.arrays[1].grid.is_some() && s.arrays[2].grid.is_some());
-        assert_eq!(s.chains, vec![Vec::<Codec>::new()]);
-        assert_eq!(s.map.array, [1, 1, 1, 1, 2, 2, 2, 2]);
-        assert!(s.map.objects.is_empty());
-        assert_eq!(ir.budget.as_ref().unwrap().spent_descriptions, 10);
-        assert_eq!(s.weights().0, 10);
-        // one entry less: the first light array pays for the shared chain, and the second falls back
-        let short = described(9);
-        assert!(short.stored.arrays[1].grid.is_some() && short.stored.arrays[2].grid.is_none());
-        // the whole description fits with room to spare
-        assert!(described(10_000).stored.arrays.iter().all(|a| a.grid.is_some()));
-        // less than the fallen-back total: none kept, the source marked
-        let marked = described(6);
-        assert!(marked.stored.undescribed && marked.stored.arrays.is_empty() && marked.stored.map.is_empty());
-        assert_eq!(marked.budget.as_ref().unwrap().spent_descriptions, 0);
-        assert_eq!(marked.stored.document(&marked)["undescribed"], json!(true));
-        assert_ne!(marked.digest(), file_ir().digest());
-        check(&marked).unwrap();
-        // a store's own describe: two arrays of one object, past the limit
-        let mut own = Ir::new_store();
-        let o = own.listing(&[("x.raw".into(), 100), ("y.raw".into(), 100)]).unwrap();
-        let header = own.value(o[1], "header", NO_INDEX, "bytes[8]", 0, (0, 8), None).unwrap();
-        crate::ir::check::finish(&mut own).unwrap();
-        own.budget.as_mut().unwrap().descriptions = own.budget.as_ref().unwrap().spent_descriptions;
-        let a = |index: u64| StoredArray { element: header, index: Some(index), ..valid().arrays[2].clone() };
-        own.describe(stored_of(vec![a(0), a(1)], vec![], ChunkMap::default())).unwrap();
-        assert_eq!(own.stored.undescribed_keys, ["y.raw"]);
-        assert!(!own.stored.undescribed);
-    }
-
-    /// A graft fits the file's descriptions to what remains of the store's limit as describe
-    /// does, a chain the store already has costing nothing: a heavy array falls back and a light
-    /// one keeps its grid where the room is its fallen-back cost plus one. A file marked at its own
-    /// describe, and one whose fallen-back descriptions do not fit, join with no descriptions,
-    /// rows or chains, their keys listed; the lists change the store's digest.
-    #[test]
-    fn the_descriptions_limit_falls_back_at_graft() {
-        let source = vec![codec("source", &[("format", Param::Value(json!("hdf5")))])];
+    fn the_limits_hold_a_source_described_in_full_at_them() {
+        let (arrays, map) = two_arrays();
+        let stored = stored_of(arrays, vec![vec![]], map);
+        let (d, r) = stored.weights();
+        let mut ir = file_ir();
+        let b = ir.budget.as_mut().unwrap();
+        (b.descriptions, b.rows) = (d, r);
+        ir.describe(stored).unwrap();
+        assert!(ir.stored.arrays.iter().all(|a| a.grid.is_some() && a.chains == [0]));
+        assert_eq!(ir.stored.map.len(), 8);
+        let b = ir.budget.as_ref().unwrap();
+        assert_eq!((b.spent_descriptions, b.spent_rows), (d, r));
         let mut store = Ir::new_store();
-        let o = store.listing(&[("a.bin".into(), 100), ("b.bin".into(), 100), ("c.bin".into(), 100), ("d.bin".into(), 100)]).unwrap();
-        // a: one light array of the source chain, which the store's table then has
-        let mut first = file_ir();
-        let mut map = ChunkMap::default();
-        let a = light(4, 0, 0, &mut map);
-        first.describe(stored_of(vec![a], vec![source.clone()], map)).unwrap();
-        store.graft(&first, o[0]).unwrap();
-        // b: a heavy array of a new chain, then a light one of the source chain
-        let mut second = file_ir();
-        let mut map = ChunkMap::default();
-        let x = light(4, 1, 1, &mut map);
-        second.describe(stored_of(vec![heavy(1, vec![0]), x], vec![vec![], source.clone()], map)).unwrap();
+        let o = store.listing(&[("f.bin".into(), 100)]).unwrap();
         let b = store.budget.as_mut().unwrap();
-        b.descriptions = b.spent_descriptions + 3 + 2 + 1;
-        store.graft(&second, o[1]).unwrap();
-        let s = &store.stored;
-        assert!(s.arrays[1].grid.is_none() && s.arrays[2].grid.is_some());
-        assert_eq!((s.chains.clone(), s.arrays[2].chains.clone()), (vec![source.clone()], vec![0]));
-        assert_eq!(s.map.array, [0, 0, 0, 0, 2, 2, 2, 2]);
-        assert!(s.undescribed_keys.is_empty());
-        // c: a file marked at its describe; d: no room left at all
-        let mut marked = file_ir();
-        marked.budget.as_mut().unwrap().descriptions = 0;
-        let mut map = ChunkMap::default();
-        let a = light(4, 0, 0, &mut map);
-        marked.describe(stored_of(vec![a.clone()], vec![vec![]], map.clone())).unwrap();
-        assert!(marked.stored.undescribed);
-        let mut whole = file_ir();
-        whole.describe(stored_of(vec![a], vec![vec![]], map)).unwrap();
-        let before = store.digest();
-        store.graft(&marked, o[2]).unwrap();
-        let b = store.budget.as_mut().unwrap();
-        b.descriptions = b.spent_descriptions;
-        store.graft(&whole, o[3]).unwrap();
-        let s = &store.stored;
-        assert_eq!((s.arrays.len(), s.map.len(), s.chains.len()), (3, 8, 1));
-        assert_eq!(s.undescribed_keys, ["c.bin", "d.bin"]);
-        assert_eq!(s.document(&store)["undescribed"], json!(["c.bin", "d.bin"]));
-        assert_ne!(store.digest(), before);
+        (b.descriptions, b.rows) = (b.spent_descriptions + d, b.spent_rows + r);
+        store.graft(&ir, o[0]).unwrap();
+        assert!(store.stored.arrays.iter().all(|a| a.grid.is_some() && a.chains == [0]));
+        assert_eq!(store.stored.map.len(), 8);
+        let b = store.budget.as_ref().unwrap();
+        assert_eq!((b.descriptions - b.spent_descriptions, b.rows - b.spent_rows), (0, 0));
         crate::ir::check::finish(&mut store).unwrap();
     }
 
+    /// Descriptions past their limit at describe: the source is refused, naming the limit
+    /// `descriptions`, with nothing described or spent.
+    #[test]
+    fn describe_refuses_descriptions_past_their_limit() {
+        let (arrays, map) = two_arrays();
+        let stored = stored_of(arrays, vec![vec![]], map);
+        let mut ir = file_ir();
+        ir.budget.as_mut().unwrap().descriptions = stored.weights().0 - 1;
+        assert_eq!(ir.describe(stored).unwrap_err().limit(), Some("descriptions"));
+        assert!(ir.stored.is_empty());
+        let b = ir.budget.as_ref().unwrap();
+        assert_eq!((b.spent_descriptions, b.spent_rows), (0, 0));
+    }
+
+    /// A chunk map past its limit at describe: the source is refused, naming the limit `rows`,
+    /// with nothing described or spent; each item of a row's `ranges` is an entry.
+    #[test]
+    fn describe_refuses_a_chunk_map_past_its_limit() {
+        let (arrays, map) = two_arrays();
+        let stored = stored_of(arrays, vec![vec![]], map);
+        let mut ir = file_ir();
+        ir.budget.as_mut().unwrap().rows = stored.weights().1 - 1;
+        assert_eq!(ir.describe(stored).unwrap_err().limit(), Some("rows"));
+        assert!(ir.stored.is_empty());
+        let b = ir.budget.as_ref().unwrap();
+        assert_eq!((b.spent_descriptions, b.spent_rows), (0, 0));
+        let mut ir = file_ir();
+        ir.budget.as_mut().unwrap().rows = 1000;
+        let mut map = ChunkMap::default();
+        map.push(Row { array: 0, coords: vec![], ranges: Some(vec![(None, 0, 1); 2000]), ..Row::default() }).unwrap();
+        let a = StoredArray { element: 1, index: None, chains: vec![0], ..valid().arrays[1].clone() };
+        assert_eq!(ir.describe(stored_of(vec![a], vec![vec![]], map)).unwrap_err().limit(), Some("rows"));
+    }
     /// The chunk map's limit is 2^22 plus four entries per byte of the source, so a map of one
     /// unit of rank 2 per byte, each held by a range of one byte (four entries a row), fits even
     /// without the 2^22.
@@ -2980,73 +2605,6 @@ mod tests {
             }
         }
         (vec![array(1), array(2)], map)
-    }
-
-    /// The map's limit never rejects a run: arrays in order keep their rows while they fit, and the
-    /// second, whose rows would pass the limit, falls back (no grid, chains or rows).
-    #[test]
-    fn an_array_past_the_maps_limit_falls_back_and_the_first_keeps_its_rows() {
-        let mut ir = file_ir();
-        ir.budget.as_mut().unwrap().rows = 12;
-        let (arrays, map) = two_arrays();
-        ir.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
-        let s = &ir.stored;
-        assert_eq!((s.arrays[0].grid.is_some(), s.arrays[1].grid.is_none(), s.arrays[1].chains.len()), (true, true, 0));
-        assert_eq!(s.map.array, [0, 0, 0, 0]);
-        assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 8);
-    }
-
-    /// A map past its limit from its first array on: every array falls back, and the run goes on.
-    #[test]
-    fn a_map_past_its_limit_falls_back_whole() {
-        let mut ir = file_ir();
-        ir.budget.as_mut().unwrap().rows = 4;
-        let (arrays, map) = two_arrays();
-        ir.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
-        assert!(ir.stored.arrays.iter().all(|a| a.grid.is_none() && a.chains.is_empty()));
-        assert!(ir.stored.map.is_empty());
-        assert_eq!(ir.budget.as_ref().unwrap().spent_rows, 0);
-    }
-
-    /// An array of one row of many ranges past the limit falls back too: each `ranges` item is an
-    /// entry.
-    #[test]
-    fn an_array_of_ranges_past_the_maps_limit_falls_back() {
-        let mut ir = file_ir();
-        ir.budget.as_mut().unwrap().rows = 1000;
-        let mut map = ChunkMap::default();
-        map.push(Row { array: 0, coords: vec![], ranges: Some(vec![(None, 0, 1); 2000]), ..Row::default() }).unwrap();
-        let a = StoredArray { element: 1, index: None, chains: vec![0], ..valid().arrays[1].clone() };
-        ir.describe(stored_of(vec![a], vec![vec![]], map)).unwrap();
-        assert!(ir.stored.arrays[0].grid.is_none() && ir.stored.map.is_empty());
-    }
-
-    /// Two files whose maps each fit alone: grafted into one store, the second file's array, whose
-    /// rows would take the store's map past its limit, falls back there, though it kept them in its
-    /// file.
-    #[test]
-    fn a_second_files_array_falls_back_in_a_store_its_rows_do_not_fit() {
-        let file = |element: u32| {
-            let mut f = file_ir();
-            let (mut arrays, mut map) = two_arrays();
-            arrays.truncate(1);
-            arrays[0].element = element;
-            map = map.take(&(0..4).collect::<Vec<usize>>());
-            f.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
-            f
-        };
-        let (one, two) = (file(1), file(2));
-        assert!(one.stored.arrays[0].grid.is_some() && two.stored.arrays[0].grid.is_some());
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("f.bin".into(), 100), ("g.bin".into(), 100)]).unwrap();
-        let b = store.budget.as_mut().unwrap();
-        b.rows = b.spent_rows + 12;
-        store.graft(&one, o[0]).unwrap();
-        store.graft(&two, o[1]).unwrap();
-        let s = &store.stored;
-        assert_eq!((s.arrays[0].grid.is_some(), s.arrays[1].grid.is_none()), (true, true));
-        assert_eq!(s.map.array, [0, 0, 0, 0]);
-        crate::ir::check::finish(&mut store).unwrap();
     }
 
     /// Two files whose chains name one offset of their own source (`object: None`) keep two chains
@@ -3138,103 +2696,6 @@ mod tests {
         }
     }
 
-    /// An array that falls back leaves no parameter column of its own, nor object key, in a file
-    /// IR's map at describe and in a store's at graft; a graft with no room left in the
-    /// descriptions' limit adds no description, row or column, and lists the file's key. A column only a fallen-back array lists is
-    /// skipped though the store has one of its name and another type, the store's rows padded with
-    /// nulls in it; one that a fallen-back and a kept array of a file both list survives.
-    #[test]
-    fn a_fallback_leaves_no_column_or_key_of_its_own() {
-        let quantize = vec![codec("quantize", &[])];
-        let (mut arrays, _) = two_arrays();
-        arrays[1].chains = vec![1];
-        arrays[1].unit_parameters = vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }];
-        let mut map = ChunkMap::default();
-        for k in 0..4u64 {
-            map.push(Row { array: 0, coords: vec![k], element: Some(4), range: Some((k, 1)), ..Row::default() }).unwrap();
-        }
-        for k in 0..4u64 {
-            let params = vec![("p.quantize.scale".into(), Scalar::Float64(1.0))];
-            map.push(Row { array: 1, coords: vec![k], ranges: Some(vec![(Some("other.bin".into()), k, 1)]), params, ..Row::default() }).unwrap();
-        }
-        // describe: the second array's 16 entries do not fit in 12 after the first's 8
-        let mut ir = file_ir();
-        ir.budget.as_mut().unwrap().rows = 12;
-        ir.describe(stored_of(arrays.clone(), vec![vec![], quantize.clone()], map.clone())).unwrap();
-        assert!(ir.stored.arrays[1].grid.is_none());
-        assert!(ir.stored.map.params.is_empty() && ir.stored.map.objects.is_empty());
-        // graft: a file that kept both arrays, into a store with room for the first alone
-        let file = with(Stored { arrays, chains: vec![vec![], quantize], map, ..Stored::default() });
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("f.bin".into(), 100), ("g.bin".into(), 100)]).unwrap();
-        let b = store.budget.as_mut().unwrap();
-        b.rows = b.spent_rows + 12;
-        store.graft(&file, o[0]).unwrap();
-        assert!(store.stored.arrays[1].grid.is_none());
-        assert!(store.stored.map.params.is_empty() && store.stored.map.objects.is_empty());
-        assert_eq!(store.stored.chains, vec![Vec::<Codec>::new()]);
-        crate::ir::check::finish(&mut store).unwrap();
-        store.budget.as_mut().unwrap().descriptions = store.budget.as_ref().unwrap().spent_descriptions;
-        let (arrays, rows) = (store.stored.arrays.len(), store.stored.map.len());
-        store.graft(&file, o[1]).unwrap();
-        assert_eq!((store.stored.arrays.len(), store.stored.map.len()), (arrays, rows));
-        assert_eq!(store.stored.undescribed_keys, ["g.bin"]);
-
-        // the columns of a graft whose array falls back, in a store whose rows already have one of
-        // their names: each array of `rows` units (element 4, a byte each), listing `p.quantize.scale`
-        // when `scale` gives its value
-        let array = |element: u32, n: u64, chain: u32, listed: bool| StoredArray {
-            element, index: None, declarations: vec![], shape: Some(vec![n]), axes: None, item_bits: Some(8), pad_from: None,
-            grid: Some(Grid::dense(vec![AxisUnits::Each(1)], Edge::Short)), chains: vec![chain],
-            unit_parameters: if listed { vec![UnitParameter { chain: 0, codec: 0, name: "scale".into() }] } else { vec![] },
-            stored_type: None,
-        };
-        let rows = |map: &mut ChunkMap, a: u32, n: u64, scale: Option<Scalar>| {
-            for k in 0..n {
-                let params = scale.map(|x| vec![("p.quantize.scale".to_string(), x)]).unwrap_or_default();
-                map.push(Row { array: a, coords: vec![k], element: Some(4), range: Some((k, 1)), params, ..Row::default() }).unwrap();
-            }
-        };
-        let quantize = || vec![codec("quantize", &[])];
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("a".into(), 100), ("b".into(), 100), ("c".into(), 100)]).unwrap();
-        let room = |store: &mut Ir, n: u64| {
-            let b = store.budget.as_mut().unwrap();
-            b.rows = b.spent_rows + n;
-        };
-        // a: one kept array giving the column as Float64
-        let mut map = ChunkMap::default();
-        rows(&mut map, 0, 4, Some(Scalar::Float64(1.0)));
-        let a = with(Stored { arrays: vec![array(1, 4, 0, true)], chains: vec![quantize()], map, ..Stored::default() });
-        store.graft(&a, o[0]).unwrap();
-        // b: a kept array of no column, and one that falls back whose column of that name is UInt64;
-        // the graft succeeds, the store's column keeps its type, and b's kept rows are null in it
-        let mut map = ChunkMap::default();
-        rows(&mut map, 0, 4, None);
-        rows(&mut map, 1, 4, Some(Scalar::UInt64(7)));
-        let b = with(Stored { arrays: vec![array(1, 4, 0, false), array(2, 4, 1, true)], chains: vec![vec![], quantize()], map, ..Stored::default() });
-        room(&mut store, 8);
-        store.graft(&b, o[1]).unwrap();
-        let col = |store: &Ir| store.stored.map.params["p.quantize.scale"].clone();
-        let mut want = vec![Some(1.0); 4];
-        want.extend([None; 4]);
-        assert_eq!(col(&store), Column::Float64(want.clone()));
-        assert!(store.stored.arrays[2].grid.is_none());
-        // c: two arrays listing the column, the first (heavier) falling back, the second kept: the
-        // column keeps the second's values
-        let mut map = ChunkMap::default();
-        rows(&mut map, 0, 5, Some(Scalar::Float64(2.0)));
-        rows(&mut map, 1, 4, Some(Scalar::Float64(3.0)));
-        let c = with(Stored { arrays: vec![array(1, 5, 0, true), array(2, 4, 0, true)], chains: vec![quantize()], map, ..Stored::default() });
-        room(&mut store, 12);
-        store.graft(&c, o[2]).unwrap();
-        let s = &store.stored;
-        assert!(s.arrays[3].grid.is_none() && s.arrays[4].grid.is_some());
-        want.extend([Some(3.0); 4]);
-        assert_eq!(col(&store), Column::Float64(want));
-        check_with(&store, TEST_CODECS).unwrap();
-    }
-
     /// A graft appends the chains new to the store's table in the order the file's remaining
     /// descriptions first name them, leaving the table's chains where they are; the map's entries
     /// count each set unit-parameter value.
@@ -3275,49 +2736,19 @@ mod tests {
         assert_eq!(store.budget.as_ref().unwrap().rows, before - (1 << 22));
     }
 
-    /// A chain no description names after fitting is dropped from the table, the others
-    /// renumbered: in a file IR at describe, and in a store at graft.
+    /// A chain no description names is dropped from the table at describe, the others
+    /// renumbered.
     #[test]
-    fn a_chain_only_a_fallen_back_array_named_is_dropped() {
+    fn a_chain_no_description_names_is_dropped() {
         let source = vec![codec("source", &[("format", Param::Value(json!("hdf5")))])];
         let (mut arrays, map) = two_arrays();
         arrays[0].chains = vec![1];
+        arrays[1].chains = vec![1];
         let mut ir = file_ir();
-        ir.budget.as_mut().unwrap().rows = 12;
-        ir.describe(stored_of(arrays.clone(), vec![vec![], source.clone()], map.clone())).unwrap();
-        assert_eq!(ir.stored.chains, vec![source.clone()]);
-        assert_eq!((ir.stored.arrays[0].chains.clone(), ir.stored.arrays[1].chains.clone()), (vec![0], vec![]));
-        let mut file = file_ir();
-        file.describe(stored_of(arrays, vec![vec![], source.clone()], map)).unwrap();
-        assert_eq!(file.stored.chains.len(), 2);
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("f.bin".into(), 100)]).unwrap();
-        let b = store.budget.as_mut().unwrap();
-        b.rows = b.spent_rows + 12;
-        store.graft(&file, o[0]).unwrap();
-        assert_eq!(store.stored.chains, vec![source]);
-        assert_eq!((store.stored.arrays[0].chains.clone(), store.stored.arrays[1].chains.clone()), (vec![0], vec![]));
-        crate::ir::check::finish(&mut store).unwrap();
+        ir.describe(stored_of(arrays, vec![vec![], source.clone()], map)).unwrap();
+        assert_eq!(ir.stored.chains, vec![source]);
+        assert_eq!((ir.stored.arrays[0].chains.clone(), ir.stored.arrays[1].chains.clone()), (vec![0], vec![0]));
     }
-
-    /// A graft past the store's map limit: the file's arrays that fit keep their rows, the next
-    /// falls back, and the graft goes on.
-    #[test]
-    fn a_graft_past_the_maps_limit_falls_back() {
-        let mut file = file_ir();
-        let (arrays, map) = two_arrays();
-        file.describe(stored_of(arrays, vec![vec![]], map)).unwrap();
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("f.bin".into(), 100)]).unwrap();
-        let b = store.budget.as_mut().unwrap();
-        b.rows = b.spent_rows + 12;
-        store.graft(&file, o[0]).unwrap();
-        let s = &store.stored;
-        assert_eq!((s.arrays[0].grid.is_some(), s.arrays[1].grid.is_none()), (true, true));
-        assert_eq!(s.map.array, [0, 0, 0, 0]);
-        crate::ir::check::finish(&mut store).unwrap();
-    }
-
     #[test]
     fn a_refused_description_refunds_the_budget_and_check_finish_leaves_the_ir_unfinished() {
         // one fault: the description names an element the IR has not
@@ -3337,8 +2768,8 @@ mod tests {
         assert!(!store.finished);
     }
 
-    /// A store's failed graft, refused by its arrays' plan or by the IR's room, leaves it as it was
-    /// (the descriptions' limit no longer refuses one: its file falls back).
+    /// A store's failed graft, refused by its arrays' plan or by a limit of the store's budget
+    /// (records, descriptions, the chunk map's entries), which it names, leaves it as it was.
     #[test]
     fn a_failed_graft_leaves_the_store_unchanged() {
         let chain = |object: Option<&str>| vec![codec("quantize", &[("method", Param::Source(Place::Extent { object: object.map(String::from), offset: 0, length: 4 }))])];
@@ -3362,8 +2793,18 @@ mod tests {
         let b = store.budget.as_mut().unwrap();
         b.records = b.spent_records;
         let before = state(&store);
-        assert_eq!(store.graft(&with(valid()), o[0]).unwrap_err(), Error::budget(format!("more than {} IR records", before.3.unwrap().0)));
+        assert_eq!(store.graft(&with(valid()), o[0]).unwrap_err(), Error::over("records", format!("more than {} IR records", before.3.unwrap().0)));
         assert!(state(&store) == before);
+        // the descriptions cost less than `valid()`'s weight (the store has its chains), its rows
+        // that weight: no room for the first, one entry too few for the second
+        let r = valid().weights().1;
+        for (limit, room) in [("descriptions", (0, r)), ("rows", (u64::MAX / 2, r - 1))] {
+            let b = store.budget.as_mut().unwrap();
+            (b.records, b.descriptions, b.rows) = (u64::MAX, b.spent_descriptions + room.0, b.spent_rows + room.1);
+            let before = state(&store);
+            assert_eq!(store.graft(&with(valid()), o[0]).unwrap_err().limit(), Some(limit));
+            assert!(state(&store) == before, "{limit}");
+        }
     }
 
     /// An unfold that moves a chain's place clears the chain index, which the next graft makes
@@ -4010,17 +3451,14 @@ mod tests {
         }
     }
 
-    /// A stored type counts toward a full description's entries, each type it is made of, and a
-    /// fallen-back description has none.
+    /// A stored type counts toward a description's entries, each type it is made of.
     #[test]
-    fn a_stored_type_weighs_on_a_full_description_alone() {
+    fn a_stored_type_weighs_on_a_description() {
         let mut a = valid().arrays[3].clone();
-        let (full, fallen) = (a.weight(), a.fallen_back_weight());
+        let full = a.weight();
         let byte = crate::stored_type::StoredType::Int { bits: 8, signed: false, order: None };
         a.stored_type = Some(crate::stored_type::StoredType::Array { shape: vec![2], of: Box::new(byte) });
-        assert_eq!((a.weight(), a.fallen_back_weight()), (full + 2, fallen));
-        a.fall_back();
-        assert_eq!(a.stored_type, None);
+        assert_eq!(a.weight(), full + 2);
     }
 
     #[test]
@@ -4315,27 +3753,6 @@ mod tests {
         assert!(refusal(|s| { s.map.params.insert("p.quantize.scale".into(), Column::Float64(vec![Some(1.0), Some(1.0), Some(1.0), None, None])); }).contains("its array does not give it for its chain"));
     }
 
-    /// A store holding `valid()` grafted under `a/f.bin`, and `beside.bin` and `c.bin` listed,
-    /// with `f` applied to its stored arrays: the check's refusal.
-    fn store_refusal(f: impl FnOnce(&mut Stored)) -> String {
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("a/f.bin".into(), 100), ("beside.bin".into(), 4), ("c.bin".into(), 10)]).unwrap();
-        store.graft(&with(valid()), o[0]).unwrap();
-        f(std::sync::Arc::make_mut(&mut store.stored));
-        check_with(&store, TEST_CODECS).unwrap_err().to_string()
-    }
-
-    /// Another object's rows may read the bytes of an object marked `undescribed`: `valid()`'s
-    /// rows read `beside.bin`, which is listed.
-    #[test]
-    fn an_undescribed_objects_bytes_may_be_read_by_another_objects_rows() {
-        let mut store = Ir::new_store();
-        let o = store.listing(&[("a/f.bin".into(), 100), ("beside.bin".into(), 4)]).unwrap();
-        store.graft(&with(valid()), o[0]).unwrap();
-        std::sync::Arc::make_mut(&mut store.stored).undescribed_keys.push("beside.bin".into());
-        check_with(&store, TEST_CODECS).unwrap();
-    }
-
     #[test]
     fn refuses_a_store_parsers_own_array_in_no_object() {
         let mut own = Ir::new_store();
@@ -4343,45 +3760,6 @@ mod tests {
         crate::ir::check::finish(&mut own).unwrap();
         let a = StoredArray { element: 0, index: None, ..valid().arrays[2].clone() };
         assert_eq!(own.describe(stored_of(vec![a], vec![], ChunkMap::default())).unwrap_err(), Error::internal("a store's own stored array of element 0 (\"\") lies in no object"));
-    }
-
-    #[test]
-    fn refuses_a_file_ir_listing_undescribed_objects() {
-        assert_eq!(refusal(|s| s.undescribed_keys.push("x".into())), "internal: a file IR lists objects as undescribed");
-    }
-
-    #[test]
-    fn refuses_a_source_marked_undescribed_that_keeps_descriptions() {
-        assert_eq!(refusal(|s| s.undescribed = true), "internal: a source marked undescribed keeps descriptions");
-    }
-
-    #[test]
-    fn refuses_a_store_marked_undescribed_itself() {
-        assert!(store_refusal(|s| s.undescribed = true).contains("marked undescribed itself"));
-    }
-
-    #[test]
-    fn refuses_an_undescribed_key_of_no_object() {
-        assert!(store_refusal(|s| s.undescribed_keys.push("nope".into())).contains("\"nope\" is no object of the store"));
-    }
-
-    #[test]
-    fn refuses_an_undescribed_key_listed_twice() {
-        assert!(store_refusal(|s| s.undescribed_keys.extend(["c.bin".into(), "c.bin".into()])).contains("\"c.bin\" is listed twice"));
-    }
-
-    #[test]
-    fn refuses_a_description_in_an_undescribed_object() {
-        assert!(store_refusal(|s| s.undescribed_keys.push("a/f.bin".into())).contains("is in an object marked undescribed"));
-    }
-
-    #[test]
-    fn refuses_a_row_element_in_an_undescribed_object() {
-        assert!(store_refusal(|s| {
-            s.arrays.clear();
-            s.undescribed_keys.push("a/f.bin".into());
-        })
-        .contains("in an object marked undescribed"));
     }
 
     /// A grafted file's arrays and rows follow those already joined, renumbered and moved, and
@@ -4441,11 +3819,7 @@ fn moved_place(p: &mut Place, at: &dyn Fn(u32) -> u32, shift: u64) {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>: an H5J file's
 /// channels are its MP4 files' arrays), through [`Stored::chain`], as a parser numbers its own.
 /// `at` is one to one on a checked file's elements (`Ir::graft_file`'s ids), so the file's chains,
-/// distinct in its table, stay distinct, and each array names each of its chains once. A file
-/// marked `undescribed` has no descriptions, chains or rows (spec/stored-array.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#5-checks>), so it adds none,
-/// and `into` takes no mark of it: a file IR's mark is of the whole source, and the file's bytes
-/// are `into`'s to describe (an H5J channel's, its dataset's).
+/// distinct in its table, stay distinct, and each array names each of its chains once.
 pub fn join_grafted(into: &mut Stored, from: &Stored, at: &dyn Fn(u32) -> u32, shift: u64) -> Res<()> {
     // a chain equal to one in the table is that one
     let mut position = Vec::with_capacity(from.chains.len());

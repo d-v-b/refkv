@@ -60,7 +60,7 @@ def check(path: Path) -> tuple[list[str], Counter]:
     """What differs between a file's description and the references, and the cases it met."""
     d: Described = described(path)
     seen: Counter = Counter()
-    if d.stored.undescribed or len(d.stored.arrays) != 1:
+    if len(d.stored.arrays) != 1:
         return [f"{len(d.stored.arrays)} descriptions"], seen
     (a,) = d.stored.arrays
     said = []

@@ -165,11 +165,10 @@ format's list of declaration places. Otherwise it is one of:
 ### 2.5 The JSON form
 
 The descriptions cross the bindings as one JSON document,
-`{"chains": [...], "arrays": [...], "undescribed": …}`: the chain table, each chain a list of codecs
-`{"name": …, "parameters": {name: parameter}}`; the descriptions in the IR's order; and the mark of
-a source that kept no descriptions at all at the descriptions' limit ([§6](#6-in-the-ir)), in a file
-IR `true` or `false`, in a store IR a list of the keys of the objects whose arrays kept none, empty
-where none is marked. A description has every member of [§2](#2-the-description),
+`{"chains": [...], "arrays": [...]}`: the chain table, each chain a list of codecs
+`{"name": …, "parameters": {name: parameter}}`, and the descriptions in the IR's order. A source is
+described in full or refused ([§6](#6-in-the-ir), **Limits**), so the document marks none as left
+undescribed. A description has every member of [§2](#2-the-description),
 `null` where it is absent, and `path`, its element's path in the IR (null for an element the IR
 does not hold, which no checked IR has); a description has no `fill`, which is its grid's. A place is
 `{"element": e, "member": j, "range": [offset, length]}` (`member` and `range` may be null) or
@@ -239,8 +238,7 @@ presents it:
   a type the IR knows only where its profile's file of [§7](#7-the-formats) says what the
   source's encodings decode to (a Zarr array's data type, an HDF5 dataset's datatype).
 
-A description that falls back ([§6](#6-in-the-ir)) has none. The format's file of
-[§7](#7-the-formats) says what its arrays' types are; a profile whose file does not say so yet
+The format's file of [§7](#7-the-formats) says what its arrays' types are; a profile whose file does not say so yet
 gives none, and is to follow the rule once it does.
 
 ## 3. Codecs
@@ -582,11 +580,6 @@ Both checks run when a parser adds its descriptions and chunk map to its finishe
 before its descriptions are built, so has none to check). A description or a row they refuse is a
 bug in its parser: an internal error naming the array's element.
 
-They also check the `undescribed` mark ([§6](#6-in-the-ir)): a file IR lists no keys, and one
-marked `true` has no descriptions, chains or rows; a store IR is not marked `true` itself, and its
-list names its objects, once each, none of which holds a description's key or a row's `element`
-(another object's rows may read its bytes).
-
 ### 5.1 Each description
 
 - **Its element and places.** Its element, and every element its places, its fill's and its
@@ -671,11 +664,11 @@ list names its objects, once each, none of which holds a description's key or a 
 **Built at finish.** A parser keeps what it learns about its arrays to itself while it reads.
 When its IR is finished (after its last fold and rollback, and after `check::finish`), it builds a
 description for each array it reaches and the chunk map's rows from the finished IR, and adds
-them to the IR, which, in order: sorts the descriptions by `(element, index)`, so that which
-arrays fall back follows from the source alone; fits the map to its limit (below); drops from the chain table the
-chains no description names, keeping the others' order, and renumbers the descriptions' positions
-in it; fits the descriptions to their limit (below), which falls back the same way and drops the
-chains it leaves unnamed; sorts the rows; and checks them ([§5](#5-checks)). Each
+them to the IR, which, in order: sorts the descriptions by `(element, index)`, so that their order
+follows from the source alone; drops from the chain table the chains no description names, keeping
+the others' order, and renumbers the descriptions' positions in it; charges the descriptions and
+the map to their limits (below), refusing the source where they pass one; sorts the rows; and
+checks them ([§5](#5-checks)). Each
 format's projection reads them where its parser builds them, with the format's description and the plan refkv's convention
 makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed input.
 
@@ -689,20 +682,16 @@ descriptions may be coarser, as that paragraph says, but no less true.
 **Only three things change ids afterwards.**
 
 - **A graft** carries a file IR's descriptions and rows into the store it joins, in order:
-  - it fits the file's arrays, in the file's order, to the store's chunk map limit as it stands
-    then (below), which counts every object the store has listed, grafted or not; a graft does not
-    grow it. A store has the 2^22 once, where each file had it, so an array that kept its rows in
-    its file may fall back in the store, depending on what was grafted before it;
-  - it carries into the store's chain table only the chains the file's remaining descriptions
-    name, each with its places' element ids renumbered and then found in the table by its value:
+  - it carries into the store's chain table the chains the file's descriptions name, each with its places' element ids renumbered and then found in the table by its value:
     a chain the table has keeps its position, and a new one is appended, in the order the file's
     descriptions first name them. The table's existing chains and positions are untouched. Two
     chains of one array that the renumbering makes equal become one, which the array's rows and
     unit parameters then name; the two give the same unit parameters, or the graft fails;
-  - it fits the file's descriptions, last, to what remains of the store's descriptions' limit, as
-    describe does (below): where even their fallen-back descriptions do not fit, the file joins the
-    store with none, its key added to the store's `undescribed` list, as is the key of a file
-    marked `undescribed` at its own describe. A graft that fails on the IR's room adds nothing to
+  - it charges the file's descriptions and rows to what remains of the store's limits as they
+    stand then (below), which count every object the store has listed, grafted or not; a graft
+    does not grow them. A store has the 2^22 once, where each file had it, so a file within its own
+    limits may pass the store's, depending on what was grafted before it: the store is then
+    refused, naming the limit. A graft that fails, on a limit or on the IR's room, adds nothing to
     the store.
 
   `element`, every place's element and the `element` column take their new ids; `array` takes the
@@ -730,12 +719,10 @@ descriptions may be coarser, as that paragraph says, but no less true.
   - the file's descriptions follow those joined before them, and its rows' `array` moves on by
     their number; a row's `coords`, `chain`, `member`, `range`, `skips` and parameter values are
     unchanged, and parameter columns of one name join. Describe then sorts them all by
-    `(element, index)` and fits them to the parent's limits, so an array that kept its rows in its
-    file may fall back in the parent;
-  - a file marked `undescribed` has no descriptions, chains or rows, so it adds none, and leaves no
-    mark on the parent: a file IR's mark is of its whole source, and the parent's own description
-    of the file's bytes holds them (an H5J channel's HDF5 dataset, whose row, where it keeps one, is
-    the struct the file took the place of).
+    `(element, index)` and charges them to the parent's limits, so a file within its own limits
+    may pass the parent's, which refuses the parent;
+  - a file that passes a limit of its own is refused, and so is its parent: a parser does not take
+    such a file's bytes as a part it leaves undescribed (an H5J channel's MP4 file).
 - **An unfold** of a run (a store's own `check::finish` may unfold one) gives its members after the first new ids: each row's and place's element in
   member j's subtree moves to member j's copy, and `member` is cleared on every element that was
   in the run.
@@ -759,41 +746,27 @@ rank, plus the unit-parameter values it sets, is at most 3 for a unit held by an
 (with or without a `range`), or at most 2 for a unit in `ranges` into the parsed source. Nothing
 else has that guarantee: a unit in a derived space can cost far less than a byte of the source; a
 unit in `ranges` into another object (an HDF5 external file) costs entries only the parsed source's
-size pays for, so its array can fall back at any rank; and a source whose structures share bytes or
-index entries (two HDF5 object headers on one chunk index, TIFF IFDs sharing a StripOffsets array)
-can pass the limit.
+size pays for, so its array can pass the limit at any rank; and a source whose structures share
+bytes or index entries (two HDF5 object headers on one chunk index, TIFF IFDs sharing a StripOffsets
+array) can pass it.
 
-The chunk map's limit never rejects a run, and never cuts an array's rows short, which a profile
-would read as units the source does not hold. Arrays are tried in the order of the IR's
-descriptions: a file IR's, and a store parser's own, are in `(element, index)` order, which describe
-sorts them into; in a store, each graft's arrays
-keep their relative order and follow those already there, so a store's arrays are in graft order
-(not in key order: a description keyed by a file's root is keyed, in the store, by the file's
-object element, whose id can be below the earlier grafts' ids). One whose rows do not fit in what
-remains of the limit keeps none of them, and falls back: its description has no grid, no chains,
-no unit parameters and no stored type, and the map neither a row of it, nor a parameter column only its
-description listed, nor an object key only its rows named. Later arrays are still tried, and the
-run goes on. In a file IR, which arrays fall back follows from the source alone; in a store,
-from its files in graft order.
-
-The descriptions' limit never rejects a run either. Where the descriptions and the chain table pass
-what remains of it, two passes follow the map's fit. First every array is charged its fallen-back
-description's cost; where that total passes the limit, the source keeps no descriptions, chains or
-rows at all and is marked `undescribed` ([§2.5](#25-the-json-form)), which a profile reads as a
-source to take as its bytes, never as one with no arrays. Otherwise, in the same order, each array
-keeps its full description (its grid, chains, unit parameters and stored type, and the chains it is the first
-kept description to name) while what remains allows, and falls back as at the map's limit
-otherwise; an array that fell back at the map's limit stays fallen back. A fallen-back array's rows
-and the columns and chains only it named are dropped, so a later array that names a chain it shared
-pays for that chain. A store parser that describes its own objects' arrays itself, not by graft,
-keys each of them in one of its objects, and where it keeps none lists the key of every object whose
-arrays it described.
+A source whose descriptions or chunk map pass what remains of their limits is refused: a budget
+error naming the limit passed, `descriptions` or `rows` (`budget: more than N chunk map entries
+(limit "rows")`), which the caller handles by raising that limit
+([zarrify.md §1.10](zarrify.md#110-limits)). No limit changes how a source is described: no array
+loses its grid, chains, unit parameters, stored type or rows to it, and no source is kept with some
+of its arrays described and not others, since a profile would read missing rows as units the source
+does not hold, and an output that reads the descriptions would change with the limit. A parser
+whose rows could take far more memory than the map holds (frames that share one chunk's bytes, a
+row of the image each) checks them against what remains of the limit before it makes them, and is
+refused there as it would be at describe. A store parser that describes its own objects' arrays
+itself, not by graft, keys each of them in one of its objects.
 
 As the map is built, a row holds about 93 bytes of memory, a coordinate 8 and a `ranges` item 24;
 the worst case, rank-1 rows of elements over a shared index at four entries per byte, is about 200
 bytes per byte of the source. A parameter column holds about 16 bytes a row, null or not, for every
-row of the map; the list allows few columns (a video codec's `sync`). Descriptions a check refuses, and those a
-fallback drops, spend none of either limit.
+row of the map; the list allows few columns (a video codec's `sync`). Descriptions a check refuses,
+and those of a source a limit refuses, spend none of either limit.
 
 **Bindings.** Python's `refkv._core.Ir` gives the descriptions as the JSON document of
 [§2.5](#25-the-json-form) (`stored_arrays()`, read by `refkv.ir.stored`) and the chunk map as an

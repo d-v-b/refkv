@@ -230,8 +230,10 @@ impl Channels {
 
     /// Feeds each channel's parser the bytes it asked for that `store` holds, and steps it, until
     /// every parse is done (true) or waits for bytes, which `want` gets as ranges of the file.
-    /// A parse that rejects its file records the message as why the channel doesn't read.
-    pub fn advance(&mut self, store: &Fed, want: &mut Vec<(u64, u64)>) -> bool {
+    /// A parse that rejects its file records the message as why the channel doesn't read; one
+    /// that passes a limit of the budget is the H5J file's error, which the caller fixes by
+    /// raising the limit, not a channel left unread.
+    pub fn advance(&mut self, store: &Fed, want: &mut Vec<(u64, u64)>) -> crate::error::Res<bool> {
         let mut done = true;
         for c in self.list.iter_mut() {
             let Some(parser) = c.parser.as_mut() else { continue };
@@ -255,6 +257,7 @@ impl Channels {
                         let parser = c.parser.take().expect("a parse in progress");
                         match parser.finish() {
                             Ok(p) => c.parsed = Some((p.ir, p.description)),
+                            Err(m @ Error::Budget(..)) => return Err(m),
                             Err(m) => c.unread = Some(format!("its MP4 file: {m}")),
                         }
                         break;
@@ -264,6 +267,7 @@ impl Channels {
                         c.unread = Some("its MP4 file names other files".into());
                         break;
                     }
+                    Err(m @ Error::Budget(..)) => return Err(m),
                     Err(m) => {
                         c.parser = None;
                         c.unread = Some(format!("its MP4 file: {m}"));
@@ -272,7 +276,7 @@ impl Channels {
                 }
             }
         }
-        done
+        Ok(done)
     }
 
     /// The MP4 IR to graft in place of each channel's data whose MP4 file reads, by its dataset
@@ -379,11 +383,12 @@ impl Extension for ReadChannels {
         if self.channels.is_none() {
             match Channels::new(file, &self.limits) {
                 Ok(c) => self.channels = Some(c),
+                Err(m @ Error::Budget(..)) => return Err(Fail::Bad(m)),
                 Err(m) => return Ok(Some(m)),
             }
         }
         let channels = self.channels.as_mut().expect("the channels");
-        if !channels.advance(store, want) {
+        if !channels.advance(store, want).map_err(Fail::Bad)? {
             return Err(Fail::Miss);
         }
         Ok(channels.none_presented())

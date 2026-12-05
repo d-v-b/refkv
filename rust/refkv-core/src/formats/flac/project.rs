@@ -82,21 +82,14 @@ pub fn plan_of(description: &Description, time: &AxisUnits, chunking: &Chunking)
 }
 
 /// refkv's plan of the file the description and the IR describe: the time axis is that of the
-/// samples' stored array, which STREAMINFO keys. Where the stored arrays' budget left that array
-/// no grid (spec/stored-array.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>), a fixed block
-/// size stream's frames are of the first frame's block size, as the profile checked (§8.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>); a variable
-/// one's are unknown, and the budget refuses it.
+/// samples' stored array, which STREAMINFO keys and which always has a grid (`stored::described`);
+/// an IR without it is not one of a FLAC stream, an internal error.
 pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     let key = description.elements.streaminfo;
     let time = ir.stored.arrays.iter().find(|a| a.element == key && a.index.is_none())
-        .and_then(|a| a.grid.as_ref()).and_then(|g| g.axes.first());
-    match time {
-        Some(time) => plan_of(description, time, chunking),
-        None if description.blocking_strategy == "fixed" => plan_of(description, &AxisUnits::Each(description.block_size), chunking),
-        None => Err(Error::budget("a variable block size stream whose frames' block sizes the stored arrays' budget did not keep")),
-    }
+        .and_then(|a| a.grid.as_ref()).and_then(|g| g.axes.first())
+        .ok_or_else(|| Error::internal("no grid of the samples' stored array"))?;
+    plan_of(description, time, chunking)
 }
 
 /// A member of the description as JSON, as the root's source metadata writes it.
@@ -259,16 +252,12 @@ mod tests {
             let want = Plan { frames: want, data_type: dtype };
             assert_eq!(plan_of(&described(frames, bits), time, &Chunking::default()).unwrap(), want, "{frames} {bits}");
         }
-        // a fixed block size stream whose stored array has no grid (an IR of no stored arrays)
-        let want = Plan { frames: sharded(7), data_type: "int16" };
-        assert_eq!(plan(&Ir::new(100), &described(7, 16), &Chunking::default()).unwrap(), want);
     }
 
     #[test]
-    fn a_variable_stream_whose_stored_array_has_no_grid_has_no_plan() {
-        let d = super::Description { blocking_strategy: "variable", ..described(7, 16) };
-        let err = plan(&Ir::new(100), &d, &Chunking::default()).unwrap_err();
-        assert!(err.to_string().starts_with("budget: a variable block size stream"), "{err}");
+    fn an_ir_without_the_samples_grid_has_no_plan() {
+        let err = plan(&Ir::new(100), &described(7, 16), &Chunking::default()).unwrap_err();
+        assert!(err.to_string().starts_with("internal: no grid"), "{err}");
     }
 
     #[test]

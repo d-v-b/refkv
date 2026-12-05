@@ -216,9 +216,9 @@ struct Build<'a> {
     /// the run root of each element
     roots: Vec<u32>,
     stored: Stored,
-    /// the entries of the chunk map's limit: an array whose rows alone pass it has no grid
+    /// what remains of the chunk map's limit: an array whose rows alone pass it refuses the source
     /// (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>),
-    /// and its rows are never made
+    /// before its rows are made
     room: u64,
     /// the element of the Transfer Syntax UID, which gives native samples' byte order
     syntax: Option<u32>,
@@ -255,9 +255,13 @@ impl Build<'_> {
         (self.stored.arrays.len() - 1) as u32
     }
 
-    /// Whether `units` rows of `rank` coordinates, with `items` ranges, fit the chunk map's limit.
-    fn fits(&self, units: u64, rank: usize, items: u64) -> bool {
-        units.checked_mul(1 + rank as u64).and_then(|w| w.checked_add(items)).is_some_and(|w| w <= self.room)
+    /// `units` rows of `rank` coordinates, with `items` ranges, within what remains of the chunk
+    /// map's limit, or the source's refusal naming it: they are not made past it.
+    fn fits(&self, units: u64, rank: usize, items: u64) -> Res<()> {
+        if units.checked_mul(1 + rank as u64).and_then(|w| w.checked_add(items)).is_some_and(|w| w <= self.room) {
+            return Ok(());
+        }
+        Err(self.ir.budget.as_ref().map_or_else(|| Error::over("rows", "more than 2^64 - 1 chunk map entries"), crate::ir::Budget::over_rows))
     }
 
     /// Gives the array its grid and its one chain.
@@ -274,13 +278,6 @@ impl Build<'_> {
     fn typed(&mut self, array: u32, of: Option<StoredType>, chain: Option<&[Codec]>) {
         let a = &mut self.stored.arrays[array as usize];
         a.stored_type = crate::array::typed(of, a.item_bits, chain);
-    }
-
-    /// The array's description falls back, its rows never made: the chunk map has no room for
-    /// them (spec/stored-array.md §6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>).
-    fn fall_back(&mut self, array: u32) {
-        self.stored.arrays[array as usize].fall_back();
     }
 }
 
@@ -330,10 +327,7 @@ fn pixel_data(b: &mut Build, img: &Image, lay: &Layout, dataset: u32, pixel: u32
     let ranges = if native { Vec::new() } else { frame_ranges(img, lay) };
     let units = if native { lay.stored } else { ranges.len() as u64 };
     let items = ranges.iter().filter(|r| r.len() > 1).map(|r| r.len() as u64).sum();
-    if !b.fits(units, rank, items) {
-        b.fall_back(array);
-        return Ok(());
-    }
+    b.fits(units, rank, items)?;
     b.cut(array, frames.grid(if lay.stored == 1 { img.n } else { 1 }), chain);
     let held = Held::new(ir, pixel, if native { "frames/" } else { "fragments/" });
     let fragments = lay.items.get(1..).unwrap_or(&[]);
@@ -379,10 +373,7 @@ fn palette(b: &mut Build, img: &Image, dataset: u32) -> Res<Option<Vec<u32>>> {
         if swapped {
             continue;
         }
-        if !b.fits(1, 1, 0) {
-            b.fall_back(array);
-            continue;
-        }
+        b.fits(1, 1, 0)?;
         b.cut(array, Grid::dense(vec![AxisUnits::Each(p.entries)], Edge::Short), Vec::new());
         b.stored.map.push(row(array, vec![0], named(ir, &b.roots, Some((*e, None)), (el.value, p.entries * p.cell))))?;
     }
@@ -489,10 +480,7 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
         let sized = matches!(bits, 8 | 16 | 32) || (bits == 1 && frames.samples == 1);
         let ordered = h.little == img.enc.little && (h.little || bits >= 16);
         let Some((together, bytes, units)) = cut(&frames, bits, ir.len[e as usize] - h.length).filter(|_| colors && sized && ordered) else { continue };
-        if !b.fits(units, frames.shape().len(), 0) {
-            b.fall_back(array);
-            continue;
-        }
+        b.fits(units, frames.shape().len(), 0)?;
         b.cut(array, frames.grid(together), native_chain(bits));
         for u in 0..units {
             let range = Some((h.length + u * bytes, bytes));
@@ -508,7 +496,7 @@ pub(super) fn described(ir: &Ir, img: &Image, lay: &Layout) -> Res<Described> {
     let dataset = ir.child(0, "dataset").ok_or_else(|| Error::internal("a DICOM IR without its dataset"))?;
     let pixel = ir.child(dataset, &tag_key(super::elements::PIXEL_DATA)).ok_or_else(|| Error::internal("a DICOM IR without its Pixel Data"))?;
     let syntax = ir.child(0, "meta").and_then(|m| ir.child(m, &tag_key(TRANSFER_SYNTAX)));
-    let room = ir.budget.as_ref().map_or(u64::MAX, |b| b.rows.saturating_sub(b.spent_rows));
+    let room = ir.budget.as_ref().map_or(u64::MAX, crate::ir::Budget::rows_left);
     let mut b = Build { ir, roots: ir.run_roots(), stored: Stored::default(), room, syntax };
     pixel_data(&mut b, img, lay, dataset, pixel)?;
     let palette = palette(&mut b, img, dataset)?;

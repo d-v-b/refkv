@@ -23,9 +23,8 @@ the header, and
   profile's document's, not a reader's.
 
 A file the library refuses has no description. A second test asserts which cases the fixtures
-reached; a third reads tensors no fixture holds, written here; and one test for each way a file's
-descriptions fall back, at the descriptions' limit: no tensor of a checked header has no grid
-otherwise."""
+reached; a third reads tensors no fixture holds, written here; and a last one a header that passes
+the descriptions' limit, which is refused, naming it, unless the limit is raised."""
 
 import json
 import math
@@ -43,9 +42,9 @@ from described import Described, described
 from outputs import file_run
 from test_safetensors import TYPES, expected
 
+from refkv.errors import BudgetExceeded
 from refkv.host.planner import open_transport
-from refkv.ir import Ir
-from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Stored, Value
+from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Value
 
 pa = pytest.importorskip("pyarrow")
 
@@ -198,8 +197,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = read(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append(f"descriptions dropped for room: {d.stored.undescribed}")
     by_object: dict[str | None, list[int]] = {}
     for k, a in enumerate(d.stored.arrays):
         by_object.setdefault(d.key(a.element), []).append(k)
@@ -340,9 +337,9 @@ def test_tensors_no_fixture_holds_are_described_as_the_library_reads_them(tmp_pa
 
 
 # ---- the descriptions' limit (spec/stored-array.md §6
-# <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>), the one fallback a
-# safetensors file reaches: every tensor of a checked header is one unit, and the chunk map's limit
-# has room for a row of any tensor that holds a byte
+# <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>), the one limit of the
+# stored arrays a safetensors file reaches: every tensor of a checked header is one unit, and the
+# chunk map's limit has room for a row of any tensor that holds a byte
 
 RANK = (1 << 23) + 200
 
@@ -366,39 +363,24 @@ def wide(tmp_path: Path, room: int | None) -> tuple[Path, list[Tensor]]:
     return path, tensors
 
 
-def parsed(path: Path) -> tuple[Stored, list[dict]]:
-    """The stored arrays and the chunk map's rows of the file at `path`, which the parser reads
-    and its profile does not project. (The document, of a shape of millions of axes, is not checked
-    against the schema here: the fixtures' are.)"""
-    core, _, _ = file_run("safetensors", open_transport(str(path)))
-    return Ir(core).stored_arrays(), pa.record_batch(core.chunk_map()).to_pylist()
+def rows(path: Path, limits: dict[str, int] | None = None) -> list[int]:
+    """The arrays of the chunk map's rows of the file at `path`, which the parser reads with the
+    budget's `limits` and its profile does not project. (The descriptions, of a shape of millions
+    of axes, are not read here: the fixtures' are.)"""
+    core, _, _ = file_run("safetensors", open_transport(str(path)), limits=limits)
+    return [r["array"] for r in pa.record_batch(core.chunk_map()).to_pylist()]
 
 
-def test_a_tensor_of_more_axes_than_the_limit_has_room_for_falls_back_alone(tmp_path):
-    """Fallen back, the two descriptions cost RANK + 5 entries: each one itself, its axes and its
-    declaration. `u`'s full description costs 2 more (its chain, and the chain in the table) and
-    `t`'s 3 more (its chain, and in the table the chain and its codec). A limit of RANK + 8 has room
-    for the first and not for the second, which keeps its shape, its sample size and its declaration,
-    and has no grid, no chain and no row; the file is read all the same."""
-    path, (u, t) = wide(tmp_path, RANK + 8)
-    stored, rows = parsed(path)
-    assert stored.undescribed is False
-    first, second = stored.arrays
-    assert (first.shape, first.item_bits, first.grid) == (u.shape, 8, Grid((Each(2),), "short", None))
-    assert (second.shape, second.item_bits, second.grid, second.chains) == (t.shape, 4, None, ())
-    (place,) = second.declarations
-    assert isinstance(place, ElementPlace)
-    assert place.range == (t.declared[0] - 8, t.declared[1])
-    assert (second.path, second.index, second.fill) == ("header", 1, None)
-    assert stored.chains == ((),)
-    assert [r["array"] for r in rows] == [0]
-
-
-def test_a_file_whose_descriptions_pass_the_limit_fallen_back_keeps_none(tmp_path):
-    """Without the padding, the limit is below RANK + 5 entries, what the two descriptions cost
-    fallen back: the file keeps no description, chain or row, and is marked `undescribed`, which a
-    profile reads as a file to take as its bytes; it is not rejected."""
-    path, _ = wide(tmp_path, None)
-    assert (1 << 22) + path.stat().st_size // 4 < RANK + 5
-    stored, rows = parsed(path)
-    assert (stored.undescribed, stored.arrays, stored.chains, rows) == (True, (), (), [])
+@pytest.mark.parametrize("room", [RANK + 8, None])
+def test_a_header_past_the_descriptions_limit_is_refused_naming_it(tmp_path, room):
+    """The two descriptions cost RANK + 10 entries: each one itself, its axes and its declaration,
+    `u`'s chain and the chain in the table, and `t`'s chain and in the table the chain and its
+    codec. A file whose limit is RANK + 8 entries, or below RANK + 5 (no padding), is refused,
+    naming the limit; raised, every tensor is described, and `u`, which holds bytes, has its row."""
+    path, _ = wide(tmp_path, room)
+    if room is None:
+        assert (1 << 22) + path.stat().st_size // 4 < RANK + 5
+    with pytest.raises(BudgetExceeded) as e:
+        rows(path)
+    assert e.value.limit == "descriptions"
+    assert rows(path, {"descriptions": 1 << 40}) == [0]

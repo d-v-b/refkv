@@ -62,7 +62,6 @@ def test_h5j_channels_are_described_as_h5py_and_ffmpeg_read_them(path: Path):
     """Every dataset of bytes, and every zarrified channel's track, is described as h5py and
     ffmpeg read them."""
     d = described(path)
-    assert not d.stored.undescribed
     by_bytes = byte_arrays(d)
     names = [[c.name for chain in a.chains for c in d.stored.chains[chain]] for a in d.stored.arrays]
     hevc = [k for k, n in enumerate(names) if n == ["hevc"]]

@@ -146,8 +146,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     out = d.out
     assert not out.store, "an ND2 is one file"
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        return ("descriptions dropped for room",), seen
     loops, key = loops_of(path)
     found = [k for k, a in enumerate(d.stored.arrays) if a.element == key]
     if len(found) != 1:

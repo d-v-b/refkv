@@ -323,6 +323,17 @@ impl Budget {
         }
     }
 
+    /// What remains of the chunk map's limit, for a parser that would make rows past it: it is
+    /// refused ([`Budget::over_rows`]) before it makes them.
+    pub fn rows_left(&self) -> u64 {
+        self.rows.saturating_sub(self.spent_rows)
+    }
+
+    /// The refusal of a source whose chunk map passes the limit `rows`.
+    pub fn over_rows(&self) -> Error {
+        Error::over("rows", format!("more than {} chunk map entries", self.rows))
+    }
+
     /// `d` entries of descriptions and `r` of the chunk map more, or the limit they would pass
     /// (and none spent).
     pub fn describe(&mut self, d: u64, r: u64) -> Res<()> {
@@ -331,7 +342,7 @@ impl Budget {
             return Err(Error::over("descriptions", format!("more than {} entries of stored arrays", self.descriptions)));
         }
         if sr > self.rows {
-            return Err(Error::over("rows", format!("more than {} chunk map entries", self.rows)));
+            return Err(self.over_rows());
         }
         (self.spent_descriptions, self.spent_rows) = (sd, sr);
         Ok(())
@@ -749,8 +760,9 @@ impl Ir {
     /// they are sorted here), described once from the finished IR (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): counted
     /// against the budget, and checked ([`crate::array::check`]); the IR keeps none it refuses.
-    /// Of `described`, a parser's, the arrays, chains and map are read, and its chain index is
-    /// dropped; its marks of arrays left undescribed must be unset, since the budget here sets them.
+    /// Descriptions or chunk map entries past the budget's limits refuse the source, naming the
+    /// limit (`Error::over`): no array is described in part. Of `described`, a parser's, the
+    /// arrays, chains and map are read, and its chain index is dropped.
     pub fn describe(&mut self, described: crate::array::Stored) -> Res<()> {
         if !self.finished {
             return Err(Error::internal("arrays described before the IR is finished"));
@@ -758,43 +770,19 @@ impl Ir {
         if !self.stored.is_empty() {
             return Err(Error::internal("the IR's arrays described twice"));
         }
-        if described.undescribed || !described.undescribed_keys.is_empty() {
-            return Err(Error::internal("a parser's stored arrays marked undescribed"));
-        }
         let crate::array::Stored { arrays, chains, map, .. } = described;
         let mut stored = crate::array::Stored { arrays, chains, map, ..Default::default() };
-        // the arrays in (element, index) order, so that which fall back follows from the source
-        // alone; then the map's limit, which never rejects: an array whose rows would pass it
-        // falls back
+        // the arrays in (element, index) order, so that their order follows from the source alone
         stored.sort_arrays();
-        let room = self.budget.as_ref().map_or(u64::MAX, |b| b.rows.saturating_sub(b.spent_rows));
-        stored.fit_map(room);
         stored.drop_unnamed_chains();
         stored.add_columns(crate::array::CODECS, 0);
-        // then the descriptions' limit, which falls back the same way: where even every array's
-        // fallen-back description passes it, the source keeps none and is marked (a store parser's
-        // own describe marks each object whose arrays it described)
-        let room = self.budget.as_ref().map_or(u64::MAX, |b| b.descriptions.saturating_sub(b.spent_descriptions));
-        let objects: Vec<String> = if self.store {
-            // a store parser's own arrays lie in its objects, which are what its mark lists
+        if self.store {
+            // a store parser's own arrays lie in its objects
             let of = self.sources().of;
             let none = |e: u32| of.get(e as usize).is_none_or(|&o| o == NONE);
             if let Some(a) = stored.arrays.iter().find(|a| none(a.element)) {
                 let at = if (a.element as usize) < self.len() { format!(" ({:?})", self.path(a.element)) } else { String::new() };
                 return Err(Error::internal(format!("a store's own stored array of element {}{at} lies in no object", a.element)));
-            }
-            let mut o: Vec<u32> = stored.arrays.iter().map(|a| of[a.element as usize]).collect();
-            o.sort_unstable();
-            o.dedup();
-            o.into_iter().map(|o| self.key(o)).collect()
-        } else {
-            Vec::new()
-        };
-        if !stored.fit_descriptions(room) {
-            if self.store {
-                stored.undescribed_keys = objects;
-            } else {
-                stored.undescribed = true;
             }
         }
         let (d, r) = stored.weights();
@@ -897,17 +885,15 @@ impl Ir {
         let base = self.len() as u32;
         let at = |i: u32| if i == 0 { under } else { base + i - 1 };
         // the stored arrays planned, and every budget checked, before anything is added: a graft
-        // that fails leaves the store as it was. The file's arrays are fitted to the store's chunk
-        // map limit as it stands, which every object the store has listed grew (Ir::object); a
-        // graft does not grow it
+        // that fails leaves the store as it was. The file's arrays are charged to the store's
+        // limits as they stand, which every object the store has listed grew (Ir::object); a
+        // graft does not grow them
         let key = self.key(under);
-        let room = self.budget.as_ref().map_or(u64::MAX, |b| b.rows.saturating_sub(b.spent_rows));
-        let descriptions = self.budget.as_ref().map_or(u64::MAX, |b| b.descriptions.saturating_sub(b.spent_descriptions));
         let plan = if from.stored.is_empty() {
             None
         } else {
             Arc::make_mut(&mut self.stored).index_chains();
-            Some(self.stored.plan_graft(&from.stored, &at, &key, room, descriptions)?)
+            Some(self.stored.plan_graft(&from.stored, &at, &key)?)
         };
         let added = from.len().saturating_sub(1) as u64;
         if let Some(b) = self.budget.as_mut() {

@@ -217,7 +217,7 @@ fn every_accepted_fixtures_description_names_their_stored_array() {
         assert_eq!(ir.key(key), name);
         let [described] = &s.arrays[..] else { panic!("{name}: {} descriptions", s.arrays.len()) };
         assert_eq!((described.element, described.index), (key, None), "{name}");
-        assert!(described.grid.is_some() && !s.undescribed && s.undescribed_keys.is_empty(), "{name}");
+        assert!(described.grid.is_some(), "{name}");
         assert_eq!((s.map.len(), s.map.range[0], s.map.has_ranges[0]), (1, None, false), "{name}");
         let unit = s.map.element[0].unwrap();
         assert_eq!(Some(unit as u64), d["elements"]["data"].as_u64(), "{name}");

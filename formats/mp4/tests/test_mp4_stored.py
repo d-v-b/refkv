@@ -274,8 +274,6 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     d = described(path)
     said: list[str] = []
     seen: Counter = Counter()
-    if d.stored.undescribed:
-        said.append("descriptions dropped for room")
     # the trak boxes, in order, as ffmpeg numbers its streams
     moov = d.ir.at("moov")
     assert moov is not None
