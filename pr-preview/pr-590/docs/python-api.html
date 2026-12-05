@@ -1,0 +1,919 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="A stack of TIFF files as one TIFF file" href="tiff-concat.html"><link rel="prev" title="Auditing inputs with DuckDB and polars" href="manifest-audit.html">
+        <link rel="canonical" href="https://d-v-b.github.io/refkv/docs/python-api.html">
+
+    <!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>The Python API - refkv</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../README.html"><div class="brand">refkv</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../README.html">
+  
+  <span class="sidebar-brand-text">refkv</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="README.html">refkv documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="build.html">Building an output from the IR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="combining-stores.html">Combining stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="manifest-audit.html">Auditing inputs with DuckDB and polars</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">The Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtual-datasets.html">Virtual datasets with xarray</a></li>
+<li class="toctree-l1"><a class="reference internal" href="zarr-to-tiff.html">A Zarr array as a TIFF file</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="contributing/adding-a-format.html">Adding a file format</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contributing/format-documents.html">Format documents</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Specification</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../spec/REVISIONS.html">Spec revision log</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/conventions.html">refkv’s Zarr conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/layout.html">Layouts written by plugins</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/provenance.html">refkv’s provenance convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/refkv.html">refkv: a reference value type for key-value stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/refkv.html#part-1-reference-values">Part 1. Reference values</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/stored-array.html">Stored arrays in the IR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/zarrify.html">Zarrifying files and stores as Zarr in refkv</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/phkv.html">phkv: the perfect-hash binding of refkv</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/phkv.html#part-3-the-perfect-hash-binding">Part 3. The perfect-hash binding</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/vzip.html">vzip: the ZIP binding of refkv</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/bindings/vzip.html#part-2-the-zip-binding">Part 2. The ZIP binding</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Formats</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../formats/czi/spec.html">CZI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/czi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/czi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/czi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/czi/docs/README.html">CZI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/czi/stored-arrays.html">CZI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/dicom/spec.html">DICOM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/dicom/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/dicom/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/dicom/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/dicom/docs/README.html">DICOM, including whole-slide images</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/dicom/stored-arrays.html">DICOM: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/envi/spec.html">ENVI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/envi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/envi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/envi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/envi/docs/README.html">ENVI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/envi/stored-arrays.html">ENVI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/fits/spec.html">FITS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/fits/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/fits/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/fits/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/fits/docs/README.html">FITS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/fits/stored-arrays.html">FITS: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/flac/spec.html">FLAC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/flac/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/flac/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/flac/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/flac/docs/README.html">FLAC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/flac/stored-arrays.html">FLAC: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/grib/spec.html">GRIB</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/grib/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/grib/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/grib/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/grib/docs/README.html">GRIB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/grib/stored-arrays.html">GRIB: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/h5j/spec.html">H5J</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/h5j/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/h5j/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/h5j/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/h5j/docs/README.html">H5J</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/h5j/stored-arrays.html">H5J: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf4/spec.html">HDF4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf4/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf4/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/hdf4/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf4/docs/README.html">HDF4 and HDF-EOS2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf4/stored-arrays.html">HDF4: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf5/spec.html">HDF5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf5/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/hdf5/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/hdf5/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf5/docs/README.html">HDF5 and NWB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/hdf5/stored-arrays.html">HDF5: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ims/spec.html">IMS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ims/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ims/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/ims/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ims/docs/README.html">Imaris IMS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ims/stored-arrays.html">IMS: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/lif/spec.html">LIF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/lif/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/lif/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/lif/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/lif/docs/README.html">LIF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/lif/stored-arrays.html">LIF: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp3/spec.html">MP3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mp3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp3/docs/README.html">MP3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp3/stored-arrays.html">MP3: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp4/spec.html">MP4</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp4/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mp4/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mp4/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp4/docs/README.html">MP4</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mp4/stored-arrays.html">MP4: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc/spec.html">MRC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mrc/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mrc/docs/README.html">MRC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/mrc/stored-arrays.html">MRC: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc-dataset/spec.html">MRC as a dataset</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/mrc-dataset/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/mrc-dataset/spec.html#part-2-the-convention-s-general-rules">Part 2. The convention’s general rules</a><input aria-label="Toggle navigation of Part 2. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="simple">
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/n5/spec.html">N5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/n5/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/n5/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/n5/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/n5/docs/README.html">N5</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/n5/stored-arrays.html">N5: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nd2/spec.html">ND2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nd2/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nd2/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/nd2/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nd2/docs/README.html">Nikon ND2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nd2/stored-arrays.html">ND2: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ndpi/spec.html">NDPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ndpi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ndpi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/ndpi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ndpi/docs/README.html">Hamamatsu NDPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ndpi/stored-arrays.html">NDPI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/netcdf3/spec.html">netCDF3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/netcdf3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/netcdf3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/netcdf3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/netcdf3/docs/README.html">netCDF3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/netcdf3/stored-arrays.html">netCDF3: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nifti/spec.html">NIfTI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nifti/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nifti/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/nifti/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nifti/docs/README.html">NIfTI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nifti/stored-arrays.html">NIfTI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/npy/spec.html">NumPy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/npy/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/npy/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/npy/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/npy/docs/README.html">NumPy</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/npy/stored-arrays.html">NumPy: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nrrd/spec.html">NRRD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nrrd/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/nrrd/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/nrrd/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nrrd/docs/README.html">NRRD</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/nrrd/stored-arrays.html">NRRD: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ome-zarr/spec.html">OME-Zarr</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ome-zarr/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/ome-zarr/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/ome-zarr/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ome-zarr/docs/README.html">OME-Zarr 0.4 to 0.5, in place</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/ome-zarr/stored-arrays.html">OME-Zarr: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/precomputed/spec.html">Neuroglancer precomputed</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/precomputed/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/precomputed/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/precomputed/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/precomputed/docs/README.html">Neuroglancer precomputed</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/precomputed/stored-arrays.html">Neuroglancer precomputed: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/qptiff/spec.html">QPTIFF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/qptiff/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/qptiff/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/qptiff/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-25" name="toctree-checkbox-25" role="switch" type="checkbox"/><label for="toctree-checkbox-25"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/qptiff/docs/README.html">Akoya QPTIFF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/qptiff/stored-arrays.html">QPTIFF: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safe/spec.html">SAFE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safe/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safe/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/safe/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-26" name="toctree-checkbox-26" role="switch" type="checkbox"/><label for="toctree-checkbox-26"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safe/docs/README.html">Sentinel-2 SAFE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safe/stored-arrays.html">SAFE: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safetensors/spec.html">safetensors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safetensors/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/safetensors/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/safetensors/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-27" name="toctree-checkbox-27" role="switch" type="checkbox"/><label for="toctree-checkbox-27"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safetensors/docs/README.html">safetensors</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/safetensors/stored-arrays.html">safetensors: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/tiff/spec.html">TIFF</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/tiff/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/tiff/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/tiff/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-28" name="toctree-checkbox-28" role="switch" type="checkbox"/><label for="toctree-checkbox-28"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/tiff/docs/README.html">TIFF, OME-TIFF and Aperio SVS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/tiff/stored-arrays.html">TIFF: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/vsi/spec.html">VSI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/vsi/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/vsi/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/vsi/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-29" name="toctree-checkbox-29" role="switch" type="checkbox"/><label for="toctree-checkbox-29"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/vsi/docs/README.html">VSI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/vsi/stored-arrays.html">VSI: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr2/spec.html">Zarr v2</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr2/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr2/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/zarr2/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-30" name="toctree-checkbox-30" role="switch" type="checkbox"/><label for="toctree-checkbox-30"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr2/docs/README.html">Zarr v2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr2/stored-arrays.html">Zarr v2: stored arrays</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr3/spec.html">Zarr v3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr3/spec.html#part-1-the-convention">Part 1. The convention</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../formats/zarr3/spec.html#part-2-the-profile">Part 2. The profile</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../formats/zarr3/spec.html#part-3-the-convention-s-general-rules">Part 3. The convention’s general rules</a><input aria-label="Toggle navigation of Part 3. The convention’s general rules" class="toctree-checkbox" id="toctree-checkbox-31" name="toctree-checkbox-31" role="switch" type="checkbox"/><label for="toctree-checkbox-31"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr3/docs/README.html">Zarr v3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../formats/zarr3/stored-arrays.html">Zarr v3: stored arrays</a></li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="https://github.com/d-v-b/refkv/blob/main/docs/python-api.md?plain=true" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div><div class="edit-this-page">
+  <a class="muted-link" href="https://github.com/d-v-b/refkv/edit/main/docs/python-api.md" rel="edit" title="Edit this page">
+    <svg><use href="#svg-pencil"></use></svg>
+    <span class="visually-hidden">Edit this page</span>
+  </a>
+</div><div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="the-python-api">
+<h1>The Python API<a class="headerlink" href="#the-python-api" title="Link to this heading">¶</a></h1>
+<p>Every public name of the Python package <code class="docutils literal notranslate"><span class="pre">refkv</span></code>, by module: one line on what it is, and a link to
+where it is documented in depth. A name that is not here is private, whatever its spelling, and
+may change in any release. So is a module this page has no section for: its <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, if it has
+one, lists what refkv’s own modules import from it. Each module here has an <code class="docutils literal notranslate"><span class="pre">__all__</span></code> that lists
+exactly the names its section lists: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/tests/test_public_api.py">python/tests/test_public_api.py</a>
+reads this page, checks both ways, and imports every name. The names of
+<code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code> are public but experimental: they can change in any release,
+with no deprecation period.</p>
+<p>A bullet that names a module followed by <code class="docutils literal notranslate"><span class="pre">.*</span></code> stands for every name of that module’s <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code> in a module’s name stands for the package of each format under <code class="docutils literal notranslate"><span class="pre">refkv.formats</span></code> that has
+that module: what is one name per format or per profile is found by discovery, not listed here.</p>
+<section id="refkv">
+<h2><code class="docutils literal notranslate"><span class="pre">refkv</span></code><a class="headerlink" href="#refkv" title="Link to this heading">¶</a></h2>
+<p>Reference stores, in memory and saved (<a class="reference internal" href="../spec/refkv.html"><span class="std std-doc">spec/refkv.md</span></a>;
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/README.md">python/README.md</a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">ReferenceStore</span></code>: a store in memory, each key bytes or a reference; <code class="docutils literal notranslate"><span class="pre">save_vzip</span></code> and <code class="docutils literal notranslate"><span class="pre">save_phkv</span></code> write it (<a class="reference internal" href="virtual-datasets.html#an-example-five-years-of-sea-surface-temperature"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Summary</span></code>: what <code class="docutils literal notranslate"><span class="pre">ReferenceStore.save_vzip</span></code> wrote (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/refstore.py">refstore.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">open</span></code>: a saved store, opened as a store that reads the same values, with either binding (<a class="reference internal" href="../spec/refkv.html#opening"><span class="std std-ref">spec/refkv.md §6.1</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">vzip_to_phkv</span></code>: converts a vzip archive to a phkv store (<a class="reference internal" href="../spec/bindings/phkv.html"><span class="std std-doc">spec/bindings/phkv.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">phkv_to_vzip</span></code>: converts a phkv store to a vzip archive (<a class="reference internal" href="../spec/bindings/phkv.html"><span class="std std-doc">spec/bindings/phkv.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Range</span></code>: bytes of a source, or literal bytes: one part of a reference (<a class="reference internal" href="../spec/refkv.html#range"><span class="std std-ref">spec/refkv.md §4.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Concat</span></code>: a reference made of several ranges (<a class="reference internal" href="../spec/refkv.html#concat"><span class="std std-ref">spec/refkv.md §4.3</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Source</span></code>: one entry of a store’s source table (<a class="reference internal" href="../spec/refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">RangeRequest</span></code>: a request for bytes <code class="docutils literal notranslate"><span class="pre">[start,</span> <span class="pre">end)</span></code> of a value (<a class="reference internal" href="../spec/refkv.html#operations"><span class="std std-ref">spec/refkv.md §6.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">OffsetRequest</span></code>: a request for a value’s bytes from an offset on (<a class="reference internal" href="../spec/refkv.html#operations"><span class="std std-ref">spec/refkv.md §6.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">SuffixRequest</span></code>: a request for the last bytes of a value (<a class="reference internal" href="../spec/refkv.html#operations"><span class="std std-ref">spec/refkv.md §6.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Policy</span></code>: what a store may read, and its resource limits (<a class="reference internal" href="../spec/refkv.html#reader-policy"><span class="std std-ref">spec/refkv.md §6.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Stats</span></code>: the requests a store made, and the bytes they returned (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/reader.py">reader.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">public_s3_url</span></code>: the public HTTPS URL of an <code class="docutils literal notranslate"><span class="pre">s3://</span></code> object (<a class="reference internal" href="virtual-datasets.html#publishing"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-zarrify">
+<span id="refkvzarrify"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.zarrify</span></code><a class="headerlink" href="#refkv-zarrify" title="Link to this heading">¶</a></h2>
+<p>Image files and array stores presented as Zarr, without copying their data
+(<a class="reference internal" href="zarrify/README.html"><span class="std std-doc">zarrify/README.md</span></a>; <a class="reference internal" href="../spec/zarrify.html"><span class="std std-doc">spec/zarrify.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">zarrify</span></code>: the file or store at a location, zarrified into a <code class="docutils literal notranslate"><span class="pre">refkv.ReferenceStore</span></code> (<a class="reference internal" href="zarrify/README.html#two-ways-to-run-it"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarrify_async</span></code>: <code class="docutils literal notranslate"><span class="pre">zarrify</span></code>, as a coroutine (<a class="reference internal" href="zarrify/README.html#two-ways-to-run-it"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarrify_store</span></code>: <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> of a store whose location does not say it is one (<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarrify_store_async</span></code>: <code class="docutils literal notranslate"><span class="pre">zarrify_store</span></code>, as a coroutine (<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Source</span></code>: a file to zarrify by a named profile, its first bytes untested (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Store</span></code>: a store to zarrify by a named profile, its root’s keys untested (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refkv.pipeline.profile_classes.*</span></code>: one <code class="docutils literal notranslate"><span class="pre">Source</span></code> or <code class="docutils literal notranslate"><span class="pre">Store</span></code> class per profile, generated from the profile registry (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Image</span></code>: the format’s image layout, the root of every output (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Dataset</span></code>: the format’s dataset layout, written beside the image (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Layout</span></code>: a plugin layout to write instead of refkv’s own (<a class="reference internal" href="layout-plugins.html"><span class="std std-doc">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Chunking</span></code>: how refkv’s convention cuts a source into chunks (<a class="reference internal" href="zarrify/README.html#large-chunks"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Rejected</span></code>: the input is not one the profile accepts (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Failed</span></code>: refkv failed on an input it accepted, by no fault of the input (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ListingFailed</span></code>: a store’s listing could not be read (<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">StoreLimit</span></code>: a store over one of refkv’s resource limits (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-build">
+<span id="refkvbuild"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.build</span></code><a class="headerlink" href="#refkv-build" title="Link to this heading">¶</a></h2>
+<p>Tools to build an output from refkv’s IR, as refkv’s own projections do (<a class="reference internal" href="build.html"><span class="std std-doc">build.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">read</span></code>: an input read as <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> reads it, into a <code class="docutils literal notranslate"><span class="pre">Parsed</span></code> (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">read_async</span></code>: <code class="docutils literal notranslate"><span class="pre">read</span></code>, as a coroutine (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">read_source</span></code>: the source an archive refkv wrote was made from, read again as <code class="docutils literal notranslate"><span class="pre">read</span></code> reads it (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">read_source_async</span></code>: <code class="docutils literal notranslate"><span class="pre">read_source</span></code>, as a coroutine (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Parsed</span></code>: an input as <code class="docutils literal notranslate"><span class="pre">read</span></code> read it: its profile, its IR and its sources (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NoIrError</span></code>: an input whose run keeps no IR, which <code class="docutils literal notranslate"><span class="pre">read</span></code> cannot give (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Chunking</span></code>: how refkv’s convention cuts a source into chunks, which <code class="docutils literal notranslate"><span class="pre">read</span></code> takes (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MAX_BYTES</span></code>: the default bound on what <code class="docutils literal notranslate"><span class="pre">Parsed.bytes</span></code> reads from the sources (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Value</span></code>: a reference value, its parts in order (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Part</span></code>: one part of a value: a <code class="docutils literal notranslate"><span class="pre">Ref</span></code>, <code class="docutils literal notranslate"><span class="pre">Literal</span></code>, <code class="docutils literal notranslate"><span class="pre">Shared</span></code>, <code class="docutils literal notranslate"><span class="pre">Data</span></code> or <code class="docutils literal notranslate"><span class="pre">Zeros</span></code> (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ref</span></code>: bytes of a url source of an input (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Literal</span></code>: bytes held in the reference itself (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Shared</span></code>: bytes a convention shares between references, sealed as a data source (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Data</span></code>: bytes of a data source of the caller’s own (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Zeros</span></code>: zero bytes, of the zero data source (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Copy</span></code>: bytes of a <code class="docutils literal notranslate"><span class="pre">Ref</span></code> copied into the output, as an edge chunk too large to pad is (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">value</span></code>: a value, a part or a sequence of parts as a <code class="docutils literal notranslate"><span class="pre">Value</span></code> (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">concat</span></code>: the one value of several values’ parts, in order (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cut</span></code>: the value that reads a slice of what another reads (<a class="reference internal" href="build.html#values"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fits</span></code>: why <code class="docutils literal notranslate"><span class="pre">seal</span></code> might not write a value, measured before the sources are numbered (<a class="reference internal" href="build.html#sealing"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">payload_size</span></code>: the most a value’s payload may be once sealed (<a class="reference internal" href="build.html#sealing"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Array</span></code>: a Zarr v3 array of values (<a class="reference internal" href="build.html#arrays-as-the-source-stores-them"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Written</span></code>: an output’s entries, each bytes or a value, with their placement (<a class="reference internal" href="build.html#sealing"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">seal</span></code>: an output as a <code class="docutils literal notranslate"><span class="pre">refkv.ReferenceStore</span></code>, checked against the sources refkv opened (<a class="reference internal" href="build.html#sealing"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">SealError</span></code>: why <code class="docutils literal notranslate"><span class="pre">seal</span></code> refuses an output (<a class="reference internal" href="build.html#sealing"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">CODES</span></code>: the codes of a <code class="docutils literal notranslate"><span class="pre">SealError</span></code> (<a class="reference internal" href="../spec/layout.html#sealing-the-output"><span class="std std-ref">spec/layout.md §4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MAX_PAYLOAD</span></code>: the most bytes a reference’s payload holds (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MAX_SOURCES</span></code>: the most sources an output’s source table holds (<a class="reference internal" href="../spec/refkv.html#reader-policy"><span class="std std-ref">spec/refkv.md §6.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">project</span></code>: refkv’s own output of a <code class="docutils literal notranslate"><span class="pre">Parsed</span></code>, as values (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">project_async</span></code>: <code class="docutils literal notranslate"><span class="pre">project</span></code>, as a coroutine (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Projected</span></code>: the output <code class="docutils literal notranslate"><span class="pre">project</span></code> gives (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">stored_array</span></code>: a stored array of the IR, as a Zarr v3 array of values (<a class="reference internal" href="build.html#arrays-as-the-source-stores-them"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarr_codecs</span></code>: the Zarr v3 codecs that undo an IR codec chain (<a class="reference internal" href="build.html#arrays-as-the-source-stores-them"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">declaration</span></code>: the attributes of a node of an output that follows refkv’s convention (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">source</span></code>: the references to an input’s bytes, under the source metadata node (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">filled</span></code>: a value with its <code class="docutils literal notranslate"><span class="pre">Copy</span></code> parts as the bytes they stand for (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">grid</span></code>: a C-order array of contiguous elements, cut into chunks of values (<a class="reference internal" href="build.html#a-tiff-made-of-several"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gzip_member</span></code>: a raw deflate stream as a gzip member, which the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> codec reads (<a class="reference internal" href="build.html#the-pieces-of-refkv-s-own-output"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code>: what <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> does with a plugin layout: the plugin’s output, sealed (<a class="reference internal" href="layout-plugins.html#what-refkv-checks"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refkv.routines.*</span></code>: every routine of <code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code>, by the name its module exports (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-ir">
+<span id="refkvir"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.ir</span></code><a class="headerlink" href="#refkv-ir" title="Link to this heading">¶</a></h2>
+<p>refkv’s intermediate representation, as the Rust core gives it (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>;
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Ir</span></code>: a source’s IR: its elements, their values and their bytes (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Kind</span></code>: an IR element’s kind (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements">design/IR.md §1</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Value</span></code>: a decoded IR value (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements">design/IR.md §1</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Unit</span></code>: a unit of a stored array, a row of the chunk map (<a class="reference internal" href="../spec/stored-array.html"><span class="std std-doc">spec/stored-array.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sniff</span></code>: the format a file’s first bytes give, if any (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-layouts">
+<span id="refkvlayouts"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code><a class="headerlink" href="#refkv-layouts" title="Link to this heading">¶</a></h2>
+<p>Layouts written by plugins: the plugin API (<a class="reference internal" href="layout-plugins.html"><span class="std std-doc">layout-plugins.md</span></a>;
+<a class="reference internal" href="../spec/layout.html"><span class="std std-doc">spec/layout.md</span></a>). A plugin is registered under the entry-point group
+<code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code> (<a class="reference internal" href="#entry-points">below</a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Layout</span></code>: a plugin layout to write, by its entry point’s name or as the plugin object (<a class="reference internal" href="layout-plugins.html#a-plugin"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Plugin</span></code>: what a plugin provides: <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">formats</span></code>, <code class="docutils literal notranslate"><span class="pre">options</span></code> and <code class="docutils literal notranslate"><span class="pre">write</span></code> (<a class="reference internal" href="../spec/layout.html#plugins"><span class="std std-ref">spec/layout.md §1</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">plan</span></code>: a call’s plugin layout, loaded and checked before the input is opened (<a class="reference internal" href="../spec/layout.html#plugins"><span class="std std-ref">spec/layout.md §1</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">BASE_PROFILES</span></code>: the profiles a plugin may read (<a class="reference internal" href="../spec/layout.html#the-inputs"><span class="std std-ref">spec/layout.md §2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Entries</span></code>: an output’s entries, keys from its root, as a plugin builds them (<a class="reference internal" href="../spec/layout.html#the-output"><span class="std std-ref">spec/layout.md §3</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">EntryValue</span></code>: the value of one of an output’s entries (<a class="reference internal" href="../spec/layout.html#the-output"><span class="std std-ref">spec/layout.md §3</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">encode_entries</span></code>: an output’s entries as bytes, one way only, to compare outputs (<a class="reference internal" href="../spec/layout.html#determinism"><span class="std std-ref">spec/layout.md §7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LayoutUsageError</span></code>: a plugin layout asked for wrongly (<a class="reference internal" href="layout-plugins.html#when-a-layout-is-refused"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LayoutRejected</span></code>: a plugin layout refused for this input (<a class="reference internal" href="layout-plugins.html#when-a-layout-is-refused"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LayoutFailed</span></code>: the plugin failed, or its output broke a rule (<a class="reference internal" href="layout-plugins.html#when-a-layout-is-refused"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Problem</span></code>: a problem <code class="docutils literal notranslate"><span class="pre">refkv.layouts.hierarchy.check</span></code> finds (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">SOURCE</span></code>: the source metadata node’s name (<a class="reference internal" href="../spec/zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MAX_PAYLOAD</span></code>: the most bytes a reference’s payload holds (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chunk_key</span></code>: the key of a chunk of an array, from its document (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chunk_coords</span></code>: a chunk key’s coordinates, from its array’s document (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dump</span></code>: a document as zarrify writes one: compact, strict JSON (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-layouts-hierarchy">
+<span id="refkvlayoutshierarchy"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.layouts.hierarchy</span></code><a class="headerlink" href="#refkv-layouts-hierarchy" title="Link to this heading">¶</a></h2>
+<p>Zarr documents built and checked by hand, with the <code class="docutils literal notranslate"><span class="pre">layouts</span></code> extra (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">group</span></code>: a Zarr v3 group’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">array</span></code>: a Zarr v3 array’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">copy</span></code>: the entries of an array of refkv’s own output, under another path (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">node_name</span></code>: checks a node’s name, one key segment (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">check</span></code>: the problems of an output, as <code class="docutils literal notranslate"><span class="pre">seal</span></code> finds them and more (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Problem</span></code>: a problem <code class="docutils literal notranslate"><span class="pre">check</span></code> finds (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chunk_key</span></code>: the key of a chunk of an array, from its document (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chunk_coords</span></code>: a chunk key’s coordinates, from its array’s document (<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-layouts-apply">
+<span id="refkvlayoutsapply"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.layouts.apply</span></code><a class="headerlink" href="#refkv-layouts-apply" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code>: the store of what a planned plugin layout writes, sealed, as <code class="docutils literal notranslate"><span class="pre">refkv.build.apply</span></code> gives it (<a class="reference internal" href="layout-plugins.html#what-refkv-checks"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-layouts-convention">
+<span id="refkvlayoutsconvention"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.layouts.convention</span></code><a class="headerlink" href="#refkv-layouts-convention" title="Link to this heading">¶</a></h2>
+<p>refkv’s own convention, as the built-in layout <code class="docutils literal notranslate"><span class="pre">refkv.convention</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/layouts/convention.py">convention.py</a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Convention</span></code>: the layout <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> writes unless a call names another (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LAYOUTS</span></code>: the names of the layouts its hierarchy may hold, the image’s first (<a class="reference internal" href="../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-routines">
+<span id="refkvroutines"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code><a class="headerlink" href="#refkv-routines" title="Link to this heading">¶</a></h2>
+<p>Routines of a format’s convention that a layout may share with refkv’s own projection
+(<a class="reference internal" href="../spec/layout.html#helpers"><span class="std std-ref">spec/layout.md §5</span></a>; <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/python/src/refkv/routines">routines</a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">NoCodec</span></code>: no Zarr codec undoes a coding (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/coding.py">coding.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gzip_codecs</span></code>: the codecs of a chunk that is a gzip stream (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/coding.py">coding.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hdf5_value</span></code>: a float value, written as the HDF5 profile writes an attribute’s (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/coding.py">coding.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">OmeImage</span></code>: the OME-Zarr image refkv’s convention writes at an image’s root (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/ome.py">ome.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ome_image</span></code>: an input’s <code class="docutils literal notranslate"><span class="pre">OmeImage</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/ome.py">ome.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ZarrHierarchy</span></code>: the Zarr convention’s hierarchy of a Zarr store (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/zarr.py">zarr.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarr_hierarchy</span></code>: an input’s <code class="docutils literal notranslate"><span class="pre">ZarrHierarchy</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/routines/zarr.py">zarr.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refkv.formats.&lt;m&gt;.routines.*</span></code>: each format’s own routines; its module’s docstring says what they make (<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/python/src/refkv/formats">formats</a>).</p></li>
+</ul>
+</section>
+<section id="refkv-zarr">
+<span id="refkvzarr"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code><a class="headerlink" href="#refkv-zarr" title="Link to this heading">¶</a></h2>
+<p>Reference stores read through zarr-python, with the <code class="docutils literal notranslate"><span class="pre">zarr</span></code> extra (<a class="reference internal" href="virtual-datasets.html"><span class="std std-doc">virtual-datasets.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">open</span></code>: a saved store, opened for zarr and xarray (<a class="reference internal" href="virtual-datasets.html#an-example-five-years-of-sea-surface-temperature"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">store</span></code>: a reference store as a read-only zarr store (<a class="reference internal" href="virtual-datasets.html#an-example-five-years-of-sea-surface-temperature"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ZarrStore</span></code>: the read-only <code class="docutils literal notranslate"><span class="pre">zarr.abc.store.Store</span></code> both give (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/zarr/__init__.py">zarr/__init__.py</a>).</p></li>
+</ul>
+</section>
+<section id="refkv-experimental-virtualizarr">
+<span id="refkvexperimental_virtualizarr"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code><a class="headerlink" href="#refkv-experimental-virtualizarr" title="Link to this heading">¶</a></h2>
+<p>refkv as a VirtualiZarr parser, with the <code class="docutils literal notranslate"><span class="pre">virtualizarr</span></code> extra (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>). Experimental: its names, signatures and output can change in any release, with no deprecation period.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code>: a VirtualiZarr parser that zarrifies a file (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">manifest_store</span></code>: a reference store’s hierarchy as a VirtualiZarr <code class="docutils literal notranslate"><span class="pre">ManifestStore</span></code> (<a class="reference internal" href="virtual-datasets.html#zarrifying-with-refkv-for-virtualizarr"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DEFAULT_LAYOUT</span></code>: the layout <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> writes by default, <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code> (<a class="reference internal" href="layout-plugins.html#an-experimental-layout"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-convert">
+<span id="refkvconvert"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.convert</span></code><a class="headerlink" href="#refkv-convert" title="Link to this heading">¶</a></h2>
+<p>A VirtualiZarr virtual dataset written as a vzip archive (<a class="reference internal" href="virtual-datasets.html"><span class="std std-doc">virtual-datasets.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">write_vzip</span></code>: writes a virtual dataset to a vzip archive (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/convert.py">convert.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">split_virtual_dataset</span></code>: a virtual dataset’s bytes keys and reference keys, apart (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/convert.py">convert.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">consolidate</span></code>: writes Zarr consolidated metadata into the root <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/convert.py">convert.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">read_at_open</span></code>: whether xarray reads a key when it opens the dataset (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/convert.py">convert.py</a>).</p></li>
+</ul>
+</section>
+<section id="refkv-policy">
+<span id="refkvpolicy"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.policy</span></code><a class="headerlink" href="#refkv-policy" title="Link to this heading">¶</a></h2>
+<p>What a reader may resolve (<a class="reference internal" href="../spec/refkv.html#reader-policy"><span class="std std-ref">spec/refkv.md §6.7</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Policy</span></code>: what a reader may resolve, and its resource limits (<a class="reference internal" href="../spec/refkv.html#reader-policy"><span class="std std-ref">spec/refkv.md §6.7</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">public_s3_url</span></code>: the public HTTPS URL of an <code class="docutils literal notranslate"><span class="pre">s3://</span></code> object (<a class="reference internal" href="virtual-datasets.html#publishing"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-errors">
+<span id="refkverrors"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.errors</span></code><a class="headerlink" href="#refkv-errors" title="Link to this heading">¶</a></h2>
+<p>The errors of reading a store (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>) and of zarrifying an input (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">RefkvError</span></code>: the base of the six errors of reading a store (<a class="reference internal" href="../spec/refkv.html#error-reporting"><span class="std std-ref">spec/refkv.md §6.5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ArchiveError</span></code>: the store cannot be opened (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">EntryError</span></code>: a key’s kind cannot be told, or its record breaks a rule of the binding (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">BodyError</span></code>: the bytes the store holds under a key cannot be read (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PayloadError</span></code>: a reference payload is malformed (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ResolutionError</span></code>: a range of a reference cannot be resolved (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">RequestError</span></code>: a request is invalid, or exceeds a resource limit (<a class="reference internal" href="../spec/refkv.html#errors"><span class="std std-ref">spec/refkv.md §6.4</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Rejected</span></code>: the input is not one the profile accepts (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Failed</span></code>: refkv failed on an input it accepted, by no fault of the input (<a class="reference internal" href="../spec/zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">NoIrError</span></code>: an input whose run keeps no IR, which <code class="docutils literal notranslate"><span class="pre">refkv.build.read</span></code> cannot give (<a class="reference internal" href="build.html#reading-an-input"><span class="std std-ref">build.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-refstore">
+<span id="refkvrefstore"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.refstore</span></code><a class="headerlink" href="#refkv-refstore" title="Link to this heading">¶</a></h2>
+<p>The store in memory (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/refstore.py">refstore.py</a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">ReferenceStore</span></code>: a store in memory, as <code class="docutils literal notranslate"><span class="pre">refkv.ReferenceStore</span></code> (<a class="reference internal" href="virtual-datasets.html#an-example-five-years-of-sea-surface-temperature"><span class="std std-ref">virtual-datasets.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Summary</span></code>: what <code class="docutils literal notranslate"><span class="pre">ReferenceStore.save_vzip</span></code> wrote (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/refstore.py">refstore.py</a>).</p></li>
+</ul>
+</section>
+<section id="refkv-vzip">
+<span id="refkvvzip"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.vzip</span></code><a class="headerlink" href="#refkv-vzip" title="Link to this heading">¶</a></h2>
+<p>The ZIP binding (<a class="reference internal" href="../spec/bindings/vzip.html"><span class="std std-doc">spec/bindings/vzip.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">open</span></code>: a vzip archive, opened as a read-only store (<a class="reference internal" href="../spec/bindings/vzip.html"><span class="std std-doc">spec/bindings/vzip.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">VZipStore</span></code>: a vzip archive, opened as a read-only store (<a class="reference internal" href="../spec/bindings/vzip.html"><span class="std std-doc">spec/bindings/vzip.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">VZipWriter</span></code>: streams a vzip archive to a file (<a class="reference internal" href="../spec/bindings/vzip.html"><span class="std std-doc">spec/bindings/vzip.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-phkv">
+<span id="refkvphkv"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.phkv</span></code><a class="headerlink" href="#refkv-phkv" title="Link to this heading">¶</a></h2>
+<p>The perfect-hash binding (<a class="reference internal" href="../spec/bindings/phkv.html"><span class="std std-doc">spec/bindings/phkv.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">open</span></code>: a phkv store, opened as a read-only store (<a class="reference internal" href="../spec/bindings/phkv.html"><span class="std std-doc">spec/bindings/phkv.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PhkvStore</span></code>: a phkv store, opened as a read-only store (<a class="reference internal" href="../spec/bindings/phkv.html"><span class="std std-doc">spec/bindings/phkv.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PhkvWriter</span></code>: writes a standalone phkv store to a file (<a class="reference internal" href="../spec/bindings/phkv.html"><span class="std std-doc">spec/bindings/phkv.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-compose">
+<span id="refkvcompose"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.compose</span></code><a class="headerlink" href="#refkv-compose" title="Link to this heading">¶</a></h2>
+<p>Stores combined into new ones by their bounds, without copying data (<a class="reference internal" href="combining-stores.html"><span class="std std-doc">combining-stores.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Key</span></code>: the bounds of one key (<a class="reference internal" href="combining-stores.html#bounds"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">KeyRange</span></code>: the bounds of the keys in a range (<a class="reference internal" href="combining-stores.html#bounds"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Prefix</span></code>: the bounds of every key under a path (<a class="reference internal" href="combining-stores.html#bounds"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ChunkBox</span></code>: the bounds of the chunks of an array in a box (<a class="reference internal" href="combining-stores.html#bounds"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">overlay</span></code>: one store answering each key from the last store whose bounds hold it (<a class="reference internal" href="combining-stores.html#operators"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">union</span></code>: <code class="docutils literal notranslate"><span class="pre">overlay</span></code>, where stores that share a key must answer it the same (<a class="reference internal" href="combining-stores.html#operators"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mount</span></code>: a store under a path (<a class="reference internal" href="combining-stores.html#operators"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">map_keys</span></code>: a store with its keys renamed or dropped (<a class="reference internal" href="combining-stores.html#operators"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">shift_chunks</span></code>: the chunks of one array, moved (<a class="reference internal" href="combining-stores.html#a-stack"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">normalize</span></code>: a store as a valid Zarr hierarchy (<a class="reference internal" href="combining-stores.html#operators"><span class="std std-ref">combining-stores.md</span></a>).</p></li>
+</ul>
+</section>
+<section id="refkv-uri">
+<span id="refkvuri"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.uri</span></code><a class="headerlink" href="#refkv-uri" title="Link to this heading">¶</a></h2>
+<p>URLs and local paths, as refkv names sources by them (<a class="reference internal" href="../spec/refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">path_reference</span></code>: the URI reference a source read from a local path is named by (<a class="reference internal" href="tiff-stack.html#how-it-works"><span class="std std-ref">tiff-stack.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">file_uri</span></code>: the <code class="docutils literal notranslate"><span class="pre">file:</span></code> URI of a local path (<a class="reference internal" href="../spec/refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">file_path</span></code>: the local path of a <code class="docutils literal notranslate"><span class="pre">file:</span></code> URI (<a class="reference internal" href="../spec/refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">resolve</span></code>: a URI reference resolved against a base (<a class="reference internal" href="../spec/refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">is_uri_reference</span></code>: whether a string is a URI reference (<a class="reference internal" href="../spec/refkv.html#source-table"><span class="std std-ref">spec/refkv.md §5</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">is_url</span></code>: whether a location is a URL, not a local path (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/uri.py">uri.py</a>).</p></li>
+</ul>
+</section>
+<section id="refkv-formats-tiff-write">
+<span id="refkvformatstiffwrite"></span><h2><code class="docutils literal notranslate"><span class="pre">refkv.formats.tiff.write</span></code><a class="headerlink" href="#refkv-formats-tiff-write" title="Link to this heading">¶</a></h2>
+<p>The start of a TIFF file, written: its header and IFDs, which a reference follows with strips and
+tiles from other files (<a class="reference internal" href="tiff-concat.html#how-it-works"><span class="std std-ref">tiff-concat.md</span></a>).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">head</span></code>: a classic TIFF’s or BigTIFF’s header and IFDs, each IFD followed by its values that do not fit in an entry (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/formats/tiff/write.py">write.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">entry</span></code>: one IFD entry, its values packed in the file’s byte order (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/formats/tiff/write.py">write.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Entry</span></code>: an IFD entry as <code class="docutils literal notranslate"><span class="pre">head</span></code> takes it: tag, field type, count and the values’ bytes (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/formats/tiff/write.py">write.py</a>).</p></li>
+</ul>
+</section>
+<section id="entry-points">
+<h2>Entry points<a class="headerlink" href="#entry-points" title="Link to this heading">¶</a></h2>
+<p>The groups the distribution <code class="docutils literal notranslate"><span class="pre">refkv</span></code> declares entry points in (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/pyproject.toml">python/pyproject.toml</a>).
+<code class="docutils literal notranslate"><span class="pre">tools/profiles.py</span></code> writes the last three from the modules that define them.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">console_scripts</span></code>: <code class="docutils literal notranslate"><span class="pre">refkv</span></code>, the command line, <code class="docutils literal notranslate"><span class="pre">refkv</span> <span class="pre">zarrify</span> <span class="pre">&lt;input&gt;</span> <span class="pre">&lt;out.vzip&gt;</span></code> (<a class="reference internal" href="zarrify/README.html#two-ways-to-run-it"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code>: the codecs refkv’s archives name that zarr-python and imagecodecs-zarr do not provide, which zarr loads by name (<a class="reference internal" href="zarrify/README.html#formats"><span class="std std-ref">zarrify/README.md</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">zarr.data_type</span></code>: the data types refkv’s archives name that zarr-python does not provide (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/zarr/dtypes.py">dtypes.py</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code>: the layouts a call may name: refkv’s own <code class="docutils literal notranslate"><span class="pre">refkv.convention</span></code>, the experimental <code class="docutils literal notranslate"><span class="pre">refkv.experimental-virtualizarr</span></code>, the examples, and any plugin’s (<a class="reference internal" href="layout-plugins.html#a-plugin"><span class="std std-ref">layout-plugins.md</span></a>).</p></li>
+</ul>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="tiff-concat.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">A stack of TIFF files as one TIFF file</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="manifest-audit.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Auditing inputs with DuckDB and polars</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; the refkv authors
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">The Python API</a><ul>
+<li><a class="reference internal" href="#refkv"><code class="docutils literal notranslate"><span class="pre">refkv</span></code></a></li>
+<li><a class="reference internal" href="#refkv-zarrify"><code class="docutils literal notranslate"><span class="pre">refkv.zarrify</span></code></a></li>
+<li><a class="reference internal" href="#refkv-build"><code class="docutils literal notranslate"><span class="pre">refkv.build</span></code></a></li>
+<li><a class="reference internal" href="#refkv-ir"><code class="docutils literal notranslate"><span class="pre">refkv.ir</span></code></a></li>
+<li><a class="reference internal" href="#refkv-layouts"><code class="docutils literal notranslate"><span class="pre">refkv.layouts</span></code></a></li>
+<li><a class="reference internal" href="#refkv-layouts-hierarchy"><code class="docutils literal notranslate"><span class="pre">refkv.layouts.hierarchy</span></code></a></li>
+<li><a class="reference internal" href="#refkv-layouts-apply"><code class="docutils literal notranslate"><span class="pre">refkv.layouts.apply</span></code></a></li>
+<li><a class="reference internal" href="#refkv-layouts-convention"><code class="docutils literal notranslate"><span class="pre">refkv.layouts.convention</span></code></a></li>
+<li><a class="reference internal" href="#refkv-routines"><code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code></a></li>
+<li><a class="reference internal" href="#refkv-zarr"><code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code></a></li>
+<li><a class="reference internal" href="#refkv-experimental-virtualizarr"><code class="docutils literal notranslate"><span class="pre">refkv.experimental_virtualizarr</span></code></a></li>
+<li><a class="reference internal" href="#refkv-convert"><code class="docutils literal notranslate"><span class="pre">refkv.convert</span></code></a></li>
+<li><a class="reference internal" href="#refkv-policy"><code class="docutils literal notranslate"><span class="pre">refkv.policy</span></code></a></li>
+<li><a class="reference internal" href="#refkv-errors"><code class="docutils literal notranslate"><span class="pre">refkv.errors</span></code></a></li>
+<li><a class="reference internal" href="#refkv-refstore"><code class="docutils literal notranslate"><span class="pre">refkv.refstore</span></code></a></li>
+<li><a class="reference internal" href="#refkv-vzip"><code class="docutils literal notranslate"><span class="pre">refkv.vzip</span></code></a></li>
+<li><a class="reference internal" href="#refkv-phkv"><code class="docutils literal notranslate"><span class="pre">refkv.phkv</span></code></a></li>
+<li><a class="reference internal" href="#refkv-compose"><code class="docutils literal notranslate"><span class="pre">refkv.compose</span></code></a></li>
+<li><a class="reference internal" href="#refkv-uri"><code class="docutils literal notranslate"><span class="pre">refkv.uri</span></code></a></li>
+<li><a class="reference internal" href="#refkv-formats-tiff-write"><code class="docutils literal notranslate"><span class="pre">refkv.formats.tiff.write</span></code></a></li>
+<li><a class="reference internal" href="#entry-points">Entry points</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    </body>
+</html>
