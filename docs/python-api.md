@@ -216,7 +216,7 @@ The errors of reading a store ([spec/refkv.md §6.4](../spec/refkv.md#64-errors)
 - `ResolutionError`: a range of a reference cannot be resolved ([spec/refkv.md §6.4](../spec/refkv.md#64-errors)).
 - `RequestError`: a request is invalid, or exceeds a resource limit ([spec/refkv.md §6.4](../spec/refkv.md#64-errors)).
 - `Rejected`: the input is not one the profile accepts ([spec/zarrify.md §1.2](../spec/zarrify.md#12-input)).
-- `BudgetExceeded`: a `Rejected` of an input that passes a limit of refkv's budget, `limit` its name, which a caller raises ([spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)).
+- `BudgetExceeded`: a `Rejected` of an input that passes a limit of refkv's budget, `limit` its name (refkv's own, such as `rows`, or a format's, `<profile>.<name>`), which a caller raises with `limits=` ([spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)).
 - `Failed`: refkv failed on an input it accepted, by no fault of the input ([spec/zarrify.md §1.2](../spec/zarrify.md#12-input)).
 - `NoIrError`: an input whose run keeps no IR, which `refkv.build.read` cannot give ([build.md](build.md#reading-an-input)).
 
