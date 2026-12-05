@@ -24,7 +24,8 @@ from refkv.uri import resolve as resolve_reference
 from refkv.vzip.names import RESERVED_PREFIX
 
 PINS = ("size", "etag", "modified_not_after", "crc32c")
-"""The names `drop` takes: a source's pins (spec §5.1), and a range's CRC-32C (spec §4.2)."""
+"""The names `drop` takes: a source's pins (spec §5.1
+<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#51-pins>), and a range's CRC-32C (spec §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +124,7 @@ def _range(store: ReferenceStore, r: Range) -> Flat:
     s = store.sources[r.source]
     if s.data is not None or s.key is not None:  # bytes the store holds: a slice of them, checked
         whole = s.data if s.data is not None else store.mapping.get(s.key or "")
-        if not isinstance(whole, bytes):  # a key source names a bytes value (spec §5)
+        if not isinstance(whole, bytes):  # a key source names a bytes value (spec §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>)
             raise _NoFormError(f"a key source of {'no key' if whole is None else 'a reference'} ({s.key!r})")
         if r.offset + r.length > len(whole):
             raise _NoFormError(f"a range [{r.offset}, {r.offset + r.length}) of a source of {len(whole)} bytes")

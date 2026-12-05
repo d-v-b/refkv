@@ -190,6 +190,8 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
 
 def _chunk_key_encoding(meta: dict[str, Any]) -> tuple[str, str]:
     given = meta.get("chunk_key_encoding") or {"name": "default"}
+    if not isinstance(given, (str, dict)):
+        raise ValueError(f"an array whose chunk_key_encoding is {given!r}")  # noqa: TRY004 - a bad document
     enc: dict[str, Any] = {"name": given} if isinstance(given, str) else given
     name = enc.get("name", "default")
     if name not in ("default", "v2"):
@@ -212,7 +214,10 @@ def to_kerchunk_parquet(store: ReferenceStore, path: str | os.PathLike[str], *, 
     Parquet holds less than kerchunk's JSON, so these are `UntranslatableError` too: a key that is
     neither a metadata document nor a chunk inside its array's grid (kerchunk would put it in another
     chunk's row, or drop it), and a key `.zmetadata`, the name of Parquet's own index. A reference
-    of no bytes at offset 0, which Parquet reads back as the whole object, is written as no bytes."""
+    of no bytes at offset 0, which Parquet reads back as the whole object, is written as no bytes.
+    Keys with an empty, `.` or `..` segment, and arrays whose paths differ only in case, are
+    refused too: Parquet names a directory by each array's path. Metadata documents are held parsed,
+    so they read back as equivalent JSON, written anew."""
     _needs("kerchunk", "to_kerchunk_parquet")
     from kerchunk.df import refs_to_dataframe  # noqa: PLC0415 (kerchunk is not refkv's dependency)
 
@@ -236,15 +241,21 @@ def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
     """The keys of kerchunk references that kerchunk's Parquet layout would not hold as they are."""
     arrays: dict[str, dict[str, Any]] = {}
     for k, v in refs.items():
-        if k.rsplit("/", 1)[-1] == ".zarray" and isinstance(v, str):
-            try:
-                arrays[k[: -len(".zarray")].rstrip("/")] = json.loads(v)
-            except ValueError:
-                continue
+        if k.rsplit("/", 1)[-1] == ".zarray" and isinstance(v, str) and _is_json_object(v):
+            arrays[k[: -len(".zarray")].rstrip("/")] = json.loads(v)
+    # each array's rows are files in a directory named by its path: two paths of one directory
+    # (one name in two cases, on a file system that ignores case) would share their rows
+    folded: dict[str, list[str]] = {}
+    for a in arrays:
+        folded.setdefault(a.casefold(), []).append(a)
     problems: dict[str, str] = {}
     for k, v in refs.items():
         parent, _, last = k.rpartition("/")
-        if k == ".zmetadata":
+        if any(seg in ("", ".", "..") for seg in k.split("/")):
+            problems[k] = "a key with an empty, `.` or `..` segment, which kerchunk Parquet would write elsewhere"
+        elif parent in arrays and len(folded[parent.casefold()]) > 1:
+            problems[k] = f"a key of an array whose path differs only in case from {sorted(folded[parent.casefold()])}"
+        elif k == ".zmetadata":
             problems[k] = "the name of kerchunk Parquet's own index"
         elif last in _V2_DOCUMENTS:
             if not (isinstance(v, str) and not v.startswith("base64:") and _is_json_object(v)):
@@ -309,6 +320,8 @@ def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = Non
                 v = mapper[key]
             except KeyError:
                 continue
+            if isinstance(v, bytes) and v.startswith(b"base64:"):  # as fsspec reads held bytes
+                v = base64.b64decode(v[7:])
             if not (isinstance(v, list) and not isinstance(v[0], str)):
                 refs[key] = v
     return parse_kerchunk_json({"version": 1, "refs": refs}, url=url)

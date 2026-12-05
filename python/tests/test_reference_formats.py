@@ -17,7 +17,7 @@ import zarr.storage
 import refkv.zarr
 from refkv import Concat, Policy, Range, ReferenceStore, Source
 from refkv.errors import BudgetExceeded, ResolutionError
-from refkv.kerchunk import from_kerchunk_json, kerchunk_url, parse_kerchunk_json, to_kerchunk_json
+from refkv.kerchunk import from_kerchunk_json, kerchunk_url, parse_kerchunk_json, refkv_url, to_kerchunk_json
 from refkv.policy import crc32c
 from refkv.translate import UntranslatableError
 from refkv.zarr.interop import from_icechunk, from_kerchunk_parquet, to_icechunk, to_kerchunk_parquet
@@ -168,8 +168,17 @@ def test_a_kerchunk_file_name_fsspec_reads_against_its_directory_is_refused():
         parse_kerchunk_json({"a": ["file://localhost/data/x", 0, 1]})
 
 
-def test_kerchunk_json_refuses_a_file_url_naming_a_host():
-    store = ReferenceStore({"a": Range(0, 0, 1)}, [Source(url="file://localhost/data/x")])
+@pytest.mark.parametrize("url", ["file:///data/run(1)/x%20y.nc", "file:///C:/x"])
+def test_a_file_url_round_trips_through_its_kerchunk_name(url):
+    name = kerchunk_url(url)
+    assert name is not None
+    assert refkv_url(name) == url
+
+
+# a host, which fsspec reads as a directory; an encoded `/`, which refkv reads at no path
+@pytest.mark.parametrize("url", ["file://localhost/data/x", "file:///data/a%2Fb"])
+def test_kerchunk_json_refuses_a_file_url_fsspec_reads_as_another_file(url):
+    store = ReferenceStore({"a": Range(0, 0, 1)}, [Source(url=url)])
     with pytest.raises(UntranslatableError, match="another object"):
         to_kerchunk_json(store)
 
@@ -384,3 +393,20 @@ def test_kerchunk_parquet_refuses_bytes_fsspec_would_decode_again(blob, tmp_path
     held = "base64:" + base64.b64encode(b"base64:AAAA").decode()
     with pytest.raises(UntranslatableError, match="decodes again"):
         to_kerchunk_parquet(from_kerchunk_json({**V2, "a/0": held}, policy=policy), tmp_path / "refs.parq")
+
+
+def test_kerchunk_parquet_refuses_arrays_whose_paths_differ_only_in_case(blob, tmp_path):
+    pytest.importorskip("kerchunk")
+    url, policy = blob
+    refs = {**V2, "A/.zarray": V2["a/.zarray"], "a/0": [kerchunk_url(url), 0, 1], "A/0": [kerchunk_url(url), 1, 1]}
+    with pytest.raises(UntranslatableError, match="only in case") as e:
+        to_kerchunk_parquet(from_kerchunk_json(refs, policy=policy), tmp_path / "refs.parq")
+    assert {"a/0", "A/0"} <= set(e.value.problems)
+
+
+def test_kerchunk_parquet_refuses_a_key_of_a_dot_dot_segment(blob, tmp_path):
+    pytest.importorskip("kerchunk")
+    url, policy = blob
+    refs = {**V2, "../x/.zarray": V2["a/.zarray"], "../x/0": [kerchunk_url(url), 0, 1]}
+    with pytest.raises(UntranslatableError, match="segment"):
+        to_kerchunk_parquet(from_kerchunk_json(refs, policy=policy), tmp_path / "refs.parq")

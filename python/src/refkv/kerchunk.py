@@ -34,7 +34,7 @@ from refkv.policy import Policy
 from refkv.reader import LocalFiles, Registry, _Got, _resolver, http_suffix
 from refkv.refstore import ReferenceStore
 from refkv.translate import Located, UntranslatableError, check_drop, copied, flatten, most_common_first
-from refkv.uri import file_uri
+from refkv.uri import _PATH_SAFE, file_path, file_uri
 from refkv.uri import resolve as resolve_reference
 from refkv.vzip.names import RESERVED_PREFIX
 
@@ -59,6 +59,10 @@ def kerchunk_url(url: str) -> str | None:
     if p.query or p.fragment or "?" in path or "#" in path:
         return None
     if p.scheme.lower() == "file":
+        try:  # a file: URL refkv reads at no path (an encoded `/` or `..`, a host) has no name fsspec reads alike
+            file_path(url)
+        except ValueError:
+            return None
         return f"file://{path}" if p.netloc == "" and path.startswith("/") else None
     return f"{p.scheme}://{p.netloc}{path}" if p.scheme else path
 
@@ -72,7 +76,7 @@ def refkv_url(name: str) -> str:
         path = name[7:] if name[5:7] == "//" else name[5:]
         if not path.startswith("/"):
             raise ValueError(f"the file name {name!r}, whose path fsspec reads against its current directory")
-        return "file://" + quote(path, safe="/")
+        return "file://" + quote(path, safe=_PATH_SAFE)  # as `refkv.uri.file_uri` writes a path
     m = _SCHEMED.match(name)
     if m is None:
         return quote(name, safe="/")
@@ -191,9 +195,11 @@ class Unresolved:
         """The store of these references, with the size of each object referenced whole read from
         its store (one request each, at most `max_concurrency` at once, under `policy`). With
         `pin=True`, every URL is read and pinned with its size, and its ETag and last
-        modification where its store gives them. More than `max_requests` requests is
+        modification where its store gives them (an http(s) URL with no store registered for it
+        gives only its size). More than `max_requests` requests is
         `BudgetExceeded` naming `max_requests`, which the caller may raise. Each URL is checked
-        against `policy` (default: `Policy()`) as a reader checks a source's (spec §6.7), relative
+        against `policy` (default: `Policy()`) as a reader checks a source's (spec §6.7
+        <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>), relative
         ones resolved against the references' URL (default: the current directory)."""
         if max_concurrency < 1:
             raise ValueError(f"max_concurrency is at least 1, not {max_concurrency}")
@@ -246,7 +252,7 @@ def _checked_size(path: str, check: Callable[[int], None]) -> _Got:
 def _pinned(url: str, meta: Mapping[str, Any]) -> Source:
     etag = meta.get("e_tag")
     if not (isinstance(etag, str) and len(etag) >= 2 and etag[0] == etag[-1] == '"'):
-        etag = None  # a weak or unquoted tag is no pin (spec §5.1)
+        etag = None  # a weak or unquoted tag is no pin (spec §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#51-pins>)
     modified = meta.get("last_modified")
     seconds = int(modified.timestamp()) if isinstance(modified, dt.datetime) else None
     return Source(url=url, size=int(meta["size"]), etag=etag, modified_not_after=seconds)
