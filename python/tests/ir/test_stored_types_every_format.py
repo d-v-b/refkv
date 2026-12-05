@@ -315,8 +315,6 @@ KNOWN: dict[str, dict[str, str]] = {
     },
     "zarr2/zarr2_left_out/": {"a/filtered/.zarray[None]": ZARR_SOURCE},
     "zarr3/zarr3_codecs/": {"crc/zarr.json[None]": ZARR_SOURCE, "custom/zarr.json[None]": ZARR_UNKNOWN},
-    "zarr3/zarr3_hierarchy/": {"sharded/zarr.json[None]": ZARR_SOURCE},
-    "zarr3/zarr3_hierarchy.zip": {"entries/29[None]": ZARR_SOURCE},
 }
 # the arrays a reader has no view of, by input
 LEFT_OUT: dict[str, set[str]] = {
