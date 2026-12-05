@@ -712,8 +712,8 @@ The source metadata also walks the other sequences of defined length, by
 the same rules. It never rejects the input.
 
 When one of them breaks a rule (an element runs past its container, an
-unknown VR, items nested more than 64 deep, or the depth a caller sets as
-`dicom.max_depth`, [§7.3](#73-datasets-and-sequences), a tag other than an item where
+unknown VR, items nested deeper than the budget `dicom.max_depth`, 64 unless
+a caller raises it, [§7.3](#73-datasets-and-sequences), a tag other than an item where
 one is expected), it is `SQ` with its bytes by the binary rule above:
 `{"vr": "SQ", "InlineBinary": B}` when they are at most 64 bytes, else
 `{"vr": "SQ", "BulkDataURI": U}` (gathered, in the item of a gathered
