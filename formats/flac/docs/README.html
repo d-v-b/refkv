@@ -534,7 +534,11 @@ block of samples coded on its own. refkv reads the file once, finds every
 frame by its CRCs, and writes an archive in which the array is <strong>sharded</strong>:
 each frame is an inner chunk of a Zarr shard of up to 512 frames, and the
 shard’s index, which refkv computes, tells a reader where each frame is. A
-reader of a few seconds reads the index and those frames, nothing else; the
+reader of a few seconds reads the index and those frames, nothing else. (A
+variable block size stream whose frames are not <strong>of one block size</strong>,
+every frame but the last holding the first frame’s block size and the last
+no more, is instead a chunk a frame, on a rectilinear grid, unsharded; a
+reader reads those frames’ chunks.) The
 <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec decodes a frame when it is read.</p>
 </section>
 <section id="what-you-get">
@@ -549,8 +553,13 @@ stream’s bits per sample (8, 16, 24, or any from 4 to 32): the samples
 exactly as recorded. Their MD5 is STREAMINFO’s, as <code class="docutils literal notranslate"><span class="pre">metaflac</span> <span class="pre">--show-md5sum</span></code> prints it.</p></li>
 <li><p><strong>Chunks:</strong> one frame each (4096 samples for most encoders), in shards of
 up to 512 frames (<code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>, with a CRC-32C’d index), the last
-frame usually shorter.</p></li>
-<li><p><strong>Codecs:</strong> <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> inside <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code>; zarr finds it
+frame usually shorter. A variable block size stream whose frames are not
+of one block size is unsharded, on the zarr-extensions <code class="docutils literal notranslate"><span class="pre">rectilinear</span></code>
+grid, one chunk a frame: zarr-python reads it once
+<code class="docutils literal notranslate"><span class="pre">zarr.config.set({&quot;array.rectilinear_chunks&quot;:</span> <span class="pre">True})</span></code> is set, as
+importing <code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code> does.</p></li>
+<li><p><strong>Codecs:</strong> <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> inside <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> (alone, on the
+rectilinear grid); zarr finds it
 through refkv’s entry points, and it decodes with ffmpeg’s FLAC decoder through
 PyAV (the <code class="docutils literal notranslate"><span class="pre">media</span></code> extra).</p></li>
 <li><p><strong>Pictures:</strong> <code class="docutils literal notranslate"><span class="pre">pictures/&lt;i&gt;</span></code>, the <code class="docutils literal notranslate"><span class="pre">i</span></code>-th PICTURE block’s data as bytes
@@ -626,21 +635,24 @@ offers the archive for download; the page does not display audio.</p>
 <h2>Supported and not supported<a class="headerlink" href="#supported-and-not-supported" title="Link to this heading">¶</a></h2>
 <p>Supported:</p>
 <ul class="simple">
-<li><p>Fixed block size streams (what libFLAC and ffmpeg write), 1 to 8
-channels, 4 to 32 bits per sample, any sample rate, every channel
-decorrelation, frames whose headers defer to STREAMINFO, uncommon block
-sizes and sample rates; all 59 fixed block size files of the IETF
-decoder testbench decode to their MD5.</p></li>
+<li><p>Fixed block size streams (what libFLAC and ffmpeg write), and variable
+block size streams, whose frames, when they are not of one block size,
+are the chunks of a rectilinear grid, unsharded; 1 to 8 channels, 4 to
+32 bits per sample, any sample rate, every channel decorrelation, frames
+whose headers defer to STREAMINFO, uncommon block sizes and sample rates; all 59 fixed block size files of the IETF
+decoder testbench decode to their MD5, as do its three variable block
+size files that set the blocking strategy bit (24 to 26).</p></li>
 <li><p>Every metadata block type, reserved ones kept opaque; ID3v2 tags before
 <code class="docutils literal notranslate"><span class="pre">fLaC</span></code> and an ID3v1 tag at the end.</p></li>
 </ul>
 <p>Rejected:</p>
 <ul class="simple">
-<li><p>A variable block size stream (<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">variable</span> <span class="pre">block</span> <span class="pre">size</span> <span class="pre">(the</span> <span class="pre">frame</span> <span class="pre">at</span> <span class="pre">8264)</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported:</span> <span class="pre">only</span> <span class="pre">a</span> <span class="pre">fixed</span> <span class="pre">block</span> <span class="pre">size</span> <span class="pre">stream</span> <span class="pre">is</span></code>): Zarr’s grids are
-regular, and its frames do not fall on one.</p></li>
-<li><p>A stream whose frames change the sample rate, channel count or bit depth,
-are numbered out of order, or hold fewer samples than the first before the
-last.</p></li>
+<li><p>A stream whose frames change the blocking strategy, the sample rate,
+channel count or bit depth, or are numbered wrongly (as an old Flake
+encoder’s variable block size stream is, numbered by sample with the
+blocking strategy bit 0: the testbench’s file 27); a
+fixed block size stream whose frames hold more samples than the first, or
+fewer before the last.</p></li>
 <li><p>A corrupt or truncated stream: a frame whose CRC-16 fails, a header whose
 CRC-8 fails, a stream cut inside a frame or at a frame’s end (when
 STREAMINFO gives the total), junk after the last frame.</p></li>
@@ -659,9 +671,11 @@ windows of 16 MiB, but not the data of pictures, padding or application
 blocks past the first 64 KiB windows. The 3.4 MB file above takes two
 requests and under a second over HTTPS.</p></li>
 <li><p>Reading samples is one request of the frames that hold them, after the
-shard’s index (at most 8 KB) is read once.</p></li>
+shard’s index (at most 8 KB) is read once (on the rectilinear grid, one
+request per frame, with no index).</p></li>
 <li><p>The archive has one entry per 512 frames, each at most about 21 KB (a
-4-byte header and a range per frame, and 16 bytes of index per frame).</p></li>
+4-byte header and a range per frame, and 16 bytes of index per frame), or
+on the rectilinear grid one entry per frame.</p></li>
 <li><p>zarr-python’s sharding codec merges the byte ranges of a read whose gaps
 are under 1 MiB (<code class="docutils literal notranslate"><span class="pre">array.sharding_coalesce_max_gap_bytes</span></code>); frames are
 contiguous, so a read of a run of samples asks for no bytes it does not
@@ -676,7 +690,9 @@ back through <code class="docutils literal notranslate"><span class="pre">python
 <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> codec, and checks the samples against STREAMINFO’s MD5,
 libsndfile’s decoding of the whole file (through soundfile, for 8, 16 and
 24 bits) and ffmpeg’s (through PyAV); it also checks that a read of a few
-samples reads only their frames.</p>
+samples reads only their frames. A variable block size stream whose frames
+are not of one block size is read back unsharded, on its rectilinear grid,
+whole and across frames, and checked the same way.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/flac/spec.md</span></a></p></li>
 <li><p>Shards: <a class="reference internal" href="../../../spec/zarrify.html#virtual-shards"><span class="std std-ref">spec/zarrify.md §2.1</span></a></p></li>
