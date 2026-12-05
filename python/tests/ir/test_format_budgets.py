@@ -92,6 +92,7 @@ CASES: dict[str, tuple[str, int]] = {
     "ndpi.max_ifds": ("ndpi/edge_ndpi_focal_coarse.ndpi", 1),
     "ndpi.max_stream_read": ("ndpi/ndpi_jpegxr_cy5.ndpi", 8),
     "netcdf3.header_bytes": ("netcdf3/netcdf3_classic.nc", 8),
+    "nifti.max_header": ("nifti/nifti_pair_n1_le_int16.hdr", 1),
     "nrrd.max_header": ("nrrd/nrrd_raw_uint8_2d.nrrd", 8),
     "nrrd.max_skip": ("nrrd/nrrd_line_skip.nrrd", 1),
     "qptiff.max_ifds": ("qptiff/qptiff_component_float32_strips.qptiff", 1),
