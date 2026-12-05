@@ -5,7 +5,9 @@ where it is documented in depth. A name that is not here is private, whatever it
 may change in any release. So is a module this page has no section for: its `__all__`, if it has
 one, lists what refkv's own modules import from it. Each module here has an `__all__` that lists
 exactly the names its section lists: [python/tests/test_public_api.py](../python/tests/test_public_api.py)
-reads this page, checks both ways, and imports every name.
+reads this page, checks both ways, and imports every name. The names of
+`refkv.experimental_virtualizarr` are public but experimental: they can change in any release,
+with no deprecation period.
 
 A bullet that names a module followed by `.*` stands for every name of that module's `__all__`, and
 `<m>` in a module's name stands for the package of each format under `refkv.formats` that has
@@ -177,13 +179,13 @@ Reference stores read through zarr-python, with the `zarr` extra ([virtual-datas
 - `store`: a reference store as a read-only zarr store ([virtual-datasets.md](virtual-datasets.md#an-example-five-years-of-sea-surface-temperature)).
 - `ZarrStore`: the read-only `zarr.abc.store.Store` both give ([zarr/\_\_init\_\_.py](../python/src/refkv/zarr/__init__.py)).
 
-## `refkv.virtualizarr`
+## `refkv.experimental_virtualizarr`
 
-refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
+refkv as a VirtualiZarr parser, with the `virtualizarr` extra ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)). Experimental: its names, signatures and output can change in any release, with no deprecation period.
 
 - `RefkvParser`: a VirtualiZarr parser that zarrifies a file ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
 - `manifest_store`: a reference store's hierarchy as a VirtualiZarr `ManifestStore` ([virtual-datasets.md](virtual-datasets.md#zarrifying-with-refkv-for-virtualizarr)).
-- `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.virtualizarr` ([layout-plugins.md](layout-plugins.md#supported-layouts)).
+- `DEFAULT_LAYOUT`: the layout `RefkvParser` writes by default, `refkv.experimental-virtualizarr` ([layout-plugins.md](layout-plugins.md#an-experimental-layout)).
 
 ## `refkv.convert`
 
@@ -282,4 +284,4 @@ The groups the distribution `refkv` declares entry points in ([python/pyproject.
 - `console_scripts`: `refkv`, the command line, `refkv zarrify <input> <out.vzip>` ([zarrify/README.md](zarrify/README.md#two-ways-to-run-it)).
 - `zarr.codecs`: the codecs refkv's archives name that zarr-python and imagecodecs-zarr do not provide, which zarr loads by name ([zarrify/README.md](zarrify/README.md#formats)).
 - `zarr.data_type`: the data types refkv's archives name that zarr-python does not provide ([dtypes.py](../python/src/refkv/zarr/dtypes.py)).
-- `refkv.layouts`: the layouts a call may name: refkv's own `refkv.convention`, the supported `refkv.virtualizarr`, the examples, and any plugin's ([layout-plugins.md](layout-plugins.md#a-plugin)).
+- `refkv.layouts`: the layouts a call may name: refkv's own `refkv.convention`, the experimental `refkv.experimental-virtualizarr`, the examples, and any plugin's ([layout-plugins.md](layout-plugins.md#a-plugin)).
