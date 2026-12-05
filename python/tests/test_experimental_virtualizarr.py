@@ -412,7 +412,8 @@ def test_a_drop_in_its_module_does_not_define_raises(modules):
         _drop_ins()
 
 
-def test_a_star_import_whose_discovery_raises_attribute_error_raises(modules, monkeypatch):
+@pytest.mark.usefixtures("modules")  # which clears discovery's cache after the test
+def test_a_star_import_whose_discovery_raises_attribute_error_raises(monkeypatch):
     """`import *` takes an AttributeError from `__all__` for no `__all__`, and would import every name."""
 
     def broken(_: str) -> None:
@@ -420,7 +421,7 @@ def test_a_star_import_whose_discovery_raises_attribute_error_raises(modules, mo
 
     monkeypatch.setattr(refkv.experimental_virtualizarr, "profile_modules", broken)
     with pytest.raises(ImportError, match="finding the drop-in parsers failed: a format's module is broken"):
-        exec("from refkv.experimental_virtualizarr import *", {})
+        exec("from refkv.experimental_virtualizarr import *", {})  # noqa: S102 (no star import in a function)
 
 
 def test_a_name_no_format_defines_raises():
