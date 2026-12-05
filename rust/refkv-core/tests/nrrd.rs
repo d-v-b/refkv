@@ -364,7 +364,7 @@ fn a_header_longer_than_16_mib_without_a_blank_line_is_rejected() {
     }
     b.extend_from_slice(b"\n");
     let files = BTreeMap::from([("big.nrrd".to_string(), b)]);
-    assert_eq!(run_files("big.nrrd", files).err().map(String::from).as_deref(), Some("no blank line ends the NRRD header within its first 16777216 bytes"));
+    assert_eq!(run_files("big.nrrd", files).err().map(String::from).as_deref(), Some("budget: no blank line ends the NRRD header within its first 16777216 bytes (limit \"nrrd.max_header\")"));
 }
 
 #[test]
