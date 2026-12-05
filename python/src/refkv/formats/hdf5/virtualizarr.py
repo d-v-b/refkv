@@ -11,12 +11,13 @@ it. Each array has its `dimension_names` as `HDFParser` names a dataset's axes (
 from the parser's description (§8.7
 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>, `_axes`): an
 axis `DIMENSION_LIST` attaches one dimension scale to is named by the scale's path, an axis of a
-dataset that is itself a dimension scale (its `CLASS`) by the dataset's path, and any other axis
+dataset that is itself a dimension scale (as h5py tells one, `_scale`) by the dataset's path, and any other axis
 `phony_dim_<axis>`, its place among the dataset's axes; a path is taken from `/`, with the path of
 the group the array is presented in removed from its start as text, and then a `/` (so a scale in
 a group beside it named with that group's name as a prefix loses that prefix too, as in
 `HDFParser`). An array a link presents takes the names the group it is presented in gives, and
-the path the link gives it where it is a dimension scale. A scalar's are `[]`. Attributes are the source's, as `coding.hdf5_attributes` gives them,
+the path the link gives it where it is a dimension scale. A scalar's are `[]`. Attributes are the
+source's, as `coding.hdf5_attributes` gives them,
 without the bookkeeping `HDFParser` hides (`CLASS`, `NAME`, `DIMENSION_LIST`, `REFERENCE_LIST`,
 `_Netcdf4Dimid`, `_Netcdf4Coordinates`, `_nc3_strict`, `_NCProperties`) nor any whose value is
 `"DIMENSION_SCALE"`; an array of one element is that element, an array of fixed-length strings a
@@ -49,8 +50,15 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
 - an axis `DIMENSION_LIST` attaches more than one dimension scale to, on which `HDFParser` fails,
   has the name the HDF5 convention gives it (its first scale's link name, §3
   <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>), as does an axis whose
-  `DIMENSION_LIST` does not read, or attaches a scale no path reaches or one whose path is not
-  valid UTF-8, and a dataset whose own path is not;
+  `DIMENSION_LIST` does not read, is not one entry an axis (which `HDFParser` reads as far as it
+  goes), or attaches a scale no path reaches or one whose path is not valid UTF-8, a dataset whose
+  own path is not, and an array an external link presents (§8.6
+  <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>);
+- a dimension scale of more than one hard link is named by its canonical path (names in byte
+  order, §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>), where h5py
+  names it by HDF5's search of the file, which takes a group's links in the order the group stores
+  them: by name in a group of the original format, as the canonical path does, but by creation
+  order or a hash in one of the newer, which the description does not record;
 - an input whose links would present or walk more than `COPIES` times what its own nodes and links
   do (keys, values and steps, `_Budget`), and more than `FLOOR`, is `Rejected`, as is one whose
   links would present a node deeper than `DEPTH` groups (and than its own nodes): `HDFParser`
@@ -469,9 +477,34 @@ def _above(group: str, parent: Mapping[str, str], budget: _Budget) -> list[str]:
     return out
 
 
+SCALE_CLASS = "DIMENSION_SCALE"
 Axis = str | int | None
 """How `HDFParser` names an axis (`_axes`): a dimension scale's path, `""` for the dataset's own,
 `phony_dim_<n>` by its place `n`, or None for the HDF5 convention's name."""
+
+
+def _scale(o: Mapping[str, Any]) -> bool | None:
+    """Whether h5py takes the dataset the description's object `o` describes for a dimension scale
+    (`h5py.h5ds.is_scale`, HDF5's `H5DSis_scale`), as `HDFParser` asks: its `CLASS` attribute a
+    fixed-length null-terminated string of 16 bytes, of any character set and dataspace, whose first
+    element's text, to its first NUL, and `DIMENSION_SCALE` agree as far as the shorter goes (so an
+    empty one too). None where the description does not tell: a shared datatype, or one that does
+    not read."""
+    attributes = o.get("attributes")
+    found = [a for a in attributes if isinstance(a, dict) and a.get("name") == "CLASS"] if isinstance(attributes,
+                                                                                                    list) else []
+    if not found:
+        return False
+    datatype = found[0].get("datatype")
+    if not isinstance(datatype, dict):
+        return None
+    if (datatype.get("class"), datatype.get("padding"), datatype.get("size")) != ("string", "nullterm", 16):
+        return False
+    text = o["dimension_scale"].get("CLASS") if isinstance(o.get("dimension_scale"), dict) else None
+    if not isinstance(text, str):
+        return None
+    shorter = min(len(text), len(SCALE_CLASS))
+    return text[:shorter] == SCALE_CLASS[:shorter]
 
 
 def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
@@ -479,11 +512,12 @@ def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
     the parser's description (formats/hdf5/spec.md §8.7
     <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>; a store's,
     its named file's): the path from `/` of the one dimension scale its `DIMENSION_LIST` attaches to
-    the axis; `""` for an axis of a dataset that is itself a dimension scale; the axis's place, for
-    `phony_dim_<n>`, where the list attaches none; None where the HDF5 convention's name is kept: an
-    axis the list attaches more than one scale to (on which `HDFParser` fails), whose scales do not
-    read, or whose scale no path of valid UTF-8 reaches. A dataset whose own path is not valid UTF-8
-    has none."""
+    the axis; `""` for an axis of a dataset that is itself a dimension scale (`_scale`); the axis's
+    place, for `phony_dim_<n>`, where the list attaches none; None where the HDF5 convention's name
+    is kept: an axis the list attaches more than one scale to (on which `HDFParser` fails), whose
+    scales do not read, of a list that is not one entry an axis, or whose scale no path of valid
+    UTF-8 reaches, and one `_scale` cannot tell of. A dataset whose own path is not valid UTF-8 has
+    none."""
     if isinstance(files := description.get("files"), dict):
         description = files.get(description.get("named_key"), {})
     objects = description.get("objects")
@@ -498,7 +532,7 @@ def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
             continue
         listed = o.get("dimension_list")
         scales = listed.get("scales") if isinstance(listed, dict) else None
-        own = isinstance(o.get("dimension_scale"), dict) and o["dimension_scale"].get("CLASS") == "DIMENSION_SCALE"
+        own = _scale(o)
         axes: list[Axis] = []
         for n in range(len(dims)):
             if listed is None:
@@ -508,12 +542,12 @@ def _axes(description: Mapping[str, Any]) -> dict[str, list[Axis]]:
             else:
                 axes.append(None)
                 continue
-            if len(attached) == 1:
+            if len(attached) == 1:  # in `_dataset_dims`'s order: one scale, a scale itself, more, none
                 axes.append(paths.get(attached[0]))
             elif own:
                 axes.append("")
             else:
-                axes.append(None if attached else n)
+                axes.append(None if attached or own is None else n)
         out[paths[o["address"]][1:]] = axes
     return out
 

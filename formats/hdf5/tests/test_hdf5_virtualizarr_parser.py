@@ -134,10 +134,11 @@ def test_external_link_file():
 def dimensioned(directory):
     """An HDF5 file of each way HDFParser names an axis: by a dimension scale in the dataset's
     group, above it, beside it in a group whose name starts with the dataset's group's name, or
-    below another group; by the dataset's own path, a dimension scale's; `phony_dim_<axis>`, of a
+    below another group, or of a second hard link; by the dataset's own path, a dimension scale's
+    (as h5py tells one by its `CLASS`: empty too, not padded with NULs); `phony_dim_<axis>`, of a
     dataset with no scale and of an axis with none beside one with one, and of a fixed-length string
-    dataset; and of each, presented again by a soft link in another group, a dimension scale by
-    the link's name."""
+    dataset; and of each, presented again by a soft link in
+    another group, a dimension scale by the link's name, or by a hard link."""
     path = directory / "dimensioned.h5"
     with h5py.File(path, "w") as f:
         x = f.create_dataset("x", data=np.arange(3.0))
@@ -159,6 +160,16 @@ def dimensioned(directory):
         for name in ("v", "w", "plain"):
             h[f"{name}_linked"] = h5py.SoftLink(f"/{'g/' if name != 'w' else ''}{name}")
         h["scale"] = h5py.SoftLink("/g/y")
+        f["a_x"] = x  # a second hard link, before /x in byte order, by which HDF5 names the scale
+        h["v_hard"] = v
+        for name, raw, padding in (("empty", b"", h5py.h5t.STR_NULLTERM),
+                                   ("padded", b"DIMENSION_SCALE", h5py.h5t.STR_NULLPAD)):
+            d = f.create_dataset(name, data=np.arange(3.0))
+            kind = h5py.h5t.C_S1.copy()
+            kind.set_size(16)
+            kind.set_strpad(padding)
+            h5py.h5a.create(d.id, b"CLASS", kind, h5py.h5s.create(h5py.h5s.SCALAR)).write(
+                np.array(raw, dtype="S16"), mtype=kind)
     return path
 
 
