@@ -594,13 +594,17 @@ chunk index, and the storage of a presented dataset of strings, references or re
   ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), its message ending ` (limit
   "hdf5.<key>")`: at most 131072 objects (`hdf5.max_objects`; `budget: more than 131072
   objects`); no object more than 64 links deep (`hdf5.walk_depth`; `budget: objects more than 64
-  links deep`); a dataset of strings, references or records of at most 2^26 bytes
-  (`hdf5.max_storage_bytes`; `budget: a dataset of strings or references of more than 67108864
-  bytes`); at most 2^20 strings presented in all, and a presented dataset of strings within the
-  first 2^20 strings of the string datasets whose elements the profile decodes, in canonical
-  order, presented or not ([§8.7](#87-the-description)), as the profile reads no more
-  (`hdf5.max_strings`; `budget: more than 1048576 strings`); the references
-  ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+  links deep`); the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+- **Elements read:** the profile reads the elements of a dataset of strings, references or records
+  of at most 2^26 bytes, and of a dataset of strings within the first 2^20 strings of the string
+  datasets whose elements it decodes, in canonical order, presented or not
+  ([§8.7](#87-the-description)). Past either, whatever limits a caller sets, the dataset is
+  described as not read (`unread`: `a dataset of strings or references of more than 67108864
+  bytes`, `more than 1048576 strings`), which rejects the input only where the hierarchy presents
+  the dataset. Within them, a dataset past a lower value a caller sets of the budget
+  `hdf5.max_storage_bytes` or `hdf5.max_strings` refuses the input (`budget: a dataset of strings
+  or references of more than <n> bytes (limit "hdf5.max_storage_bytes")`, `budget: more than <n>
+  strings (limit "hdf5.max_strings")`), as do more than that many strings presented in all.
 
 These limits bound what is read without rejecting: the walk reads at most 4096 of the global
 heap collections that one object's attributes name; and a node's attributes

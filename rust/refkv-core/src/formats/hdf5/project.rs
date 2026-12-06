@@ -314,8 +314,14 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
     files.insert(named_key, named_nodes.clone());
     for (key, d) in &description.files {
         if key != named_key {
-            if let Ok(n) = nodes(file(Some(d), &empty), limits) {
-                files.insert(key, n.nodes);
+            // a linked file whose nodes do not read is not followed; one past a caller's limit
+            // refuses the store, naming it
+            match nodes(file(Some(d), &empty), limits) {
+                Ok(n) => {
+                    files.insert(key, n.nodes);
+                }
+                Err(e) if e.limit().is_some() => return Err(e),
+                Err(_) => {}
             }
         }
     }

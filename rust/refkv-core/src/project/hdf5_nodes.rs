@@ -10,7 +10,7 @@
 use crate::error::Error;
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
-use crate::formats::hdf5::masks::stored_chunks;
+use crate::formats::hdf5::masks::{stored_chunks, SKIPPED_READ};
 use crate::formats::hdf5::objects::{dataset_of, dimension_only, fill_json, is_scale};
 use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
 use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
@@ -116,7 +116,7 @@ fn dimension_name(link: &Text) -> J {
 
 /// What the hierarchy holds of the object `o`, whose name is `name` (None for the root); an error
 /// where the dataset's description records one.
-fn decide<'a>(o: &'a Object, name: Option<&Text>, rules: &Bound) -> crate::error::Res<Decision<'a>> {
+fn decide<'a>(o: &'a Object, name: Option<&Text>) -> crate::error::Res<Decision<'a>> {
     if let Some(name) = name {
         let (t, utf8) = name.text();
         if !utf8 || !node_name(t) {
@@ -130,7 +130,7 @@ fn decide<'a>(o: &'a Object, name: Option<&Text>, rules: &Bound) -> crate::error
         ObjectKind::Object => return Ok(Decision::Not("object")),
     }
     if let Some(Err(m)) = &o.dataset {
-        return Err(recorded(m));
+        return Err(Error::rejected(m));
     }
     let ds = Ds::of(o)?;
     if let Some(external) = &ds.d.external {
@@ -163,7 +163,7 @@ fn decide<'a>(o: &'a Object, name: Option<&Text>, rules: &Bound) -> crate::error
         if ds.d.chunked.as_ref().is_some_and(|c| c.raw_edges) {
             return Ok(Decision::Not("edge_chunks"));
         }
-        if !decoded && !chunk_parts_of(&ds, &ds.d.storage, rules).is_some_and(|c| c.iter().all(|p| p.1.is_some())) {
+        if !decoded && !chunk_parts_of(&ds, &ds.d.storage).is_some_and(|c| c.iter().all(|p| p.1.is_some())) {
             return Ok(Decision::Not("filter_mask"));
         }
     }
@@ -240,33 +240,16 @@ fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, 
     }).collect())
 }
 
-/// The deflate budget of the chunks a filter skipped (the bytes the parser reads of them), under
-/// the caller's limits the `rules` are bound to.
-fn storage_budget(rules: &Bound) -> u64 {
-    rules.limit_u64("max_storage_bytes")
-}
-
-/// The error of a reason the description records, why a dataset or its elements did not read
-/// (`Object::dataset`, `Object::unread`): a budget's where it is one's message, naming the limit
-/// (`Error::over`), which the caller raises to read it; else a rejection.
-fn recorded(m: &str) -> Error {
-    let named = crate::limits::names().into_iter().find(|name| m.starts_with("budget: ") && m.ends_with(&format!(" (limit \"{name}\")")));
-    match named {
-        Some(name) => Error::Budget(m.to_string(), name),
-        None => Error::rejected(m),
-    }
-}
-
 /// Each masked chunk of a chunked dataset's description with its reference, by its grid index;
 /// None when one of its chunks has no reference: a masked one, or, with Fletcher32, one no longer
 /// than its checksum.
-fn chunk_parts_of<'a>(ds: &Ds, storage: &'a Storage, rules: &Bound) -> Option<Vec<(&'a Masked, Option<ChunkPart>)>> {
+fn chunk_parts_of<'a>(ds: &Ds, storage: &'a Storage) -> Option<Vec<(&'a Masked, Option<ChunkPart>)>> {
     let (masked, shortest): (&[Masked], Option<u64>) = match &storage.kind {
         StorageKind::Chunked { masked, shortest, .. } => (masked, *shortest),
         _ => (&[], None),
     };
     let bytes = product(&ds.chunk).saturating_mul(ds.dt.size as u128);
-    let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)), storage_budget(rules))?;
+    let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)), SKIPPED_READ)?;
     let short = ds.filters.contains(&FLETCHER32) && shortest.is_some_and(|s| s <= CHECKSUM);
     (!short).then(|| masked.iter().zip(parts).collect())
 }
@@ -576,9 +559,9 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
     let mut strings = 0u64;
     for o in objects {
         let at = |e: Error| e.context(|m| format!("{}: {m}", path(o)));
-        let Decision::Dataset(ds, p) = decide(o, o.segments.last(), &rules).map_err(at)? else { continue };
+        let Decision::Dataset(ds, p) = decide(o, o.segments.last()).map_err(at)? else { continue };
         if let Some(m) = &o.unread {
-            return Err(at(recorded(m)));
+            return Err(at(Error::rejected(m)));
         }
         if matches!(p, Present::Strings | Present::References | Present::Records(_)) && ds.d.values.is_none() {
             return Err(at(Error::internal("the elements of a dataset the hierarchy reads were not read")));
@@ -610,7 +593,7 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
             continue;
         }
         let at = o.address;
-        let mut d = decide(o, segs.last(), &rules)?;
+        let mut d = decide(o, segs.last())?;
         if segs.len() == 1 && RESERVED_ROOT.contains(&key.as_str()) {
             d = Decision::Not("reserved");
         }
@@ -759,7 +742,7 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
                         if count == 0 {
                             json!({"kind": "none", "chunk": chunk})
                         } else {
-                            let parts = chunk_parts_of(&ds, storage, &rules).ok_or_else(|| Error::internal("a chunk's filter mask"))?;
+                            let parts = chunk_parts_of(&ds, storage).ok_or_else(|| Error::internal("a chunk's filter mask"))?;
                             let mut masked = Vec::new();
                             for (m, part) in parts {
                                 let part = part.ok_or_else(|| Error::internal("a chunk's filter mask"))?;
@@ -987,16 +970,5 @@ mod tests {
         ]};
         let paths: Vec<J> = nodes(&description, &Limits::default()).unwrap().nodes.iter().map(|n| n["path"].clone()).collect();
         assert_eq!(paths, [json!(""), json!("é")]);
-    }
-
-    /// A reason the description records is a budget's error where it is the message of one that
-    /// names a limit refkv has, and else a rejection with the same words.
-    #[test]
-    fn a_recorded_reason_is_a_budget_error_where_it_names_a_limit() {
-        let budget = "budget: more than 3 strings (limit \"hdf5.max_strings\")";
-        assert_eq!(recorded(budget), Error::over("hdf5.max_strings", "more than 3 strings"));
-        for m in ["budget: more than 3 strings (limit \"hdf5.no_such\")", "more than 3 strings (limit \"hdf5.max_strings\")", "not read"] {
-            assert_eq!(recorded(m), Error::rejected(m), "{m}");
-        }
     }
 }

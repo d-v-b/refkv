@@ -31,7 +31,7 @@ use crate::error::Error;
 use super::types::{self, describe, present, values_json, Dt, Field, FieldKind, Kind, Lookup, Present};
 use super::walk::{lenient, visit, Emit, Visit};
 use super::{le, Acc, Collection, Dataset, Fail, Index, Layout, Target, CHECKSUM, DEFLATE, FLETCHER32, H5, R, SHUFFLE, UNDEFINED};
-use super::masks::{stored_chunks, StoredChunk};
+use super::masks::{stored_chunks, StoredChunk, SKIPPED_READ};
 use super::refine::{Extension, Reading, Refining, Replacement};
 use crate::formats::refinements::HDF5 as REFINEMENTS;
 use crate::parse::beside::{written_key, Written};
@@ -68,6 +68,14 @@ const MAX_ROUNDS: &str = "hdf5.max_rounds";
 
 /// The filters the parser itself undoes, to read strings, references and records.
 const READABLE: [u64; 3] = [DEFLATE, SHUFFLE, FLETCHER32];
+
+/// The strings of the datasets of strings, and the bytes of one dataset of strings, references or
+/// records, that the profile reads to describe them: past them a dataset is described as not read,
+/// whatever the caller's `hdf5.max_strings` and `hdf5.max_storage_bytes`, which refuse the input
+/// past a lower value (formats/hdf5/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
+const READ_STRINGS: u64 = 1 << 20;
+const READ_STORAGE: u64 = 1 << 26;
 
 pub struct Hdf5 {
     /// the keys the file names as siblings, and of them those its external links name
@@ -507,6 +515,9 @@ impl Hdf5 {
     fn elements(&mut self, at: u64, ds: &Dataset, size: u64) -> R<Vec<u8>> {
         let count = super::product(&ds.dims);
         let total = count.saturating_mul(size as u128);
+        if total > READ_STORAGE as u128 {
+            return super::bad(format!("a dataset of strings or references of more than {READ_STORAGE} bytes"));
+        }
         self.check("storage", rules::env([("bytes", num(total as f64))]))?;
         let total = total as usize;
         match ds.layout {
@@ -558,7 +569,7 @@ impl Hdf5 {
         }
         let ch = self.h.chunks(at, ds, true)?;
         let bytes = super::product(&ds.chunk).saturating_mul(size as u128);
-        let Some(chunks) = stored_chunks(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), self.limit("max_storage_bytes")) else { return Ok(()) };
+        let Some(chunks) = stored_chunks(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), SKIPPED_READ) else { return Ok(()) };
         let mut acc = Acc::default();
         for (c, chunk) in ch.list.iter().zip(chunks) {
             let Some(StoredChunk { stored, skipped: Some(DEFLATE) }) = chunk else { continue };
@@ -575,8 +586,9 @@ impl Hdf5 {
 
     fn data(&mut self) -> R<()> {
         let mut acc = Acc::default();
-        // the strings decoded so far: a dataset past the budget is not read (formats/hdf5/spec.md
-        // §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
+        // the strings decoded so far: a dataset past those the profile reads is not read, and one
+        // past the caller's lower budget refuses the input (formats/hdf5/spec.md §8.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         let mut strings = self.strings_before;
         for (at, _) in self.order.clone() {
             let r = (|| -> R<()> {
@@ -598,6 +610,9 @@ impl Hdf5 {
                 }
                 let Some(p) = p else { return self.read_skipped(at, &ds, dt.size) };
                 if p == Present::Strings {
+                    if strings > READ_STRINGS as u128 {
+                        return super::bad(format!("more than {READ_STRINGS} strings"));
+                    }
                     self.check("strings", rules::env([("strings", num(strings as f64))]))?;
                 }
                 let b = self.elements(at, &ds, dt.size)?;
@@ -613,8 +628,8 @@ impl Hdf5 {
             // a dataset whose elements do not read is described so; the hierarchy rejects the
             // input if it presents the dataset
             match r {
-                // a rejection is recorded; a bug fails the parse
-                Err(Fail::Bad(m)) if m.is_rejection() => {
+                // a rejection is recorded; a budget's refusal or a bug fails the parse
+                Err(Fail::Bad(m)) if m.is_rejection() && m.limit().is_none() => {
                     self.unread.insert(at, m.to_string());
                 }
                 r => {
@@ -708,8 +723,8 @@ impl Hdf5 {
             })();
             if let Err(f) = r {
                 let m = match f {
-                    Fail::Bad(m) if m.is_rejection() => m,
-                    // a bug fails the parse, not recorded as a reason
+                    Fail::Bad(m) if m.is_rejection() && m.limit().is_none() => m,
+                    // a budget's refusal or a bug fails the parse, not recorded as a reason
                     Fail::Bad(m) => return Err(Fail::Bad(m)),
                     // its bytes were read with the header's: a bug
                     Fail::Miss => return Err(Fail::Bad(Error::internal("an attribute's message is not read"))),
@@ -772,8 +787,8 @@ impl Hdf5 {
             o.dims = lenient(space)?.and_then(|s| s.dims);
             o.dataset = Some(match self.dataset_json(at, &h, &attrs) {
                 Ok(d) => Ok(Box::new(d)),
-                // a rejection is recorded; a bug fails the parse
-                Err(Fail::Bad(m)) if m.is_rejection() => Err(m.to_string()),
+                // a rejection is recorded; a budget's refusal or a bug fails the parse
+                Err(Fail::Bad(m)) if m.is_rejection() && m.limit().is_none() => Err(m.to_string()),
                 Err(Fail::Bad(m)) => return Err(Fail::Bad(m)),
                 Err(Fail::Miss) => return Err(Fail::Miss),
             });
