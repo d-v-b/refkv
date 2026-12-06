@@ -437,8 +437,12 @@ pub fn parse(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
 /// refusing the store (a node below the root): within the defaults ([`Within::PLAIN`]) first, past
 /// which it is rejected in the words they have, and so left out, whatever the caller's limits, so
 /// that raising them changes no document left out; then, where the caller's `within` is lower,
-/// within it, past which the store is refused naming the limit.
+/// within it, past which the store is refused naming the limit. Bounds that name no limit (the
+/// defaults, or those of a document read again, [`Within::or_defaults`]) are read within as given.
 pub fn parse_omissible(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
+    if !within.named {
+        return parse(data, within);
+    }
     let doc = parse(data, &Within::PLAIN)?;
     if within.bytes < MAX_DOCUMENT || within.depth < MAX_DEPTH {
         parse(data, within)?;

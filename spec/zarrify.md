@@ -678,7 +678,9 @@ The metadata documents of a store (N5's `attributes.json`, Zarr's
   that a profile leaves out where it cannot be read, in place of rejecting the input (a node's below
   the root, say), is left out past 2^24 bytes or 256 levels whatever limits a caller sets, so that
   raising them leaves out no other document; one within those but past a lower limit the caller set
-  is refused, naming it.
+  is refused, naming it. These limits hold for the document as the store has it: refkv's own text
+  of a document it read within them (its numbers written again), read back to present it, is held
+  to none.
 - Every number is converted to binary64 by correct rounding ([§1.3](#13-arithmetic)), and a
   number whose value is then infinite rejects the input. A value that this
   document calls an **integer** is a number whose binary64 value is

@@ -8,5 +8,8 @@ more than 256 deep` become `budget: <key>: JSON document of S bytes exceeds 1677
 "json_bytes")` and `budget: <key>: JSON nests more than 256 deep (limit "json_depth")`. An array
 below the root whose document is past 2^24 bytes or 256 levels is still not presented, with the
 reason as before, whatever the caller's limits ([§3.4](../spec.md#34-arrays-that-are-not-presented)),
-and one within those but past a lower limit the caller set is a budget error naming it. No Zarr v2
+and one within those but past a lower limit the caller set is a budget error naming it. A document read within the limits is read again by the plan whatever refkv's text of it holds,
+which may be longer than the document (a number written again): one whose text passes 2^24 bytes,
+which was refused or not presented as longer than 16777216 bytes, now is presented
+([spec/zarrify.md §1.6](../../../spec/zarrify.md#16-json-documents)); no other Zarr v2
 input's output changes.

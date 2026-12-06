@@ -66,15 +66,18 @@ fn a_document_is_read_within_the_callers_limits() {
 
 /// A store's document that the store leaves out where it cannot be read is read within the
 /// defaults whatever the caller's limits, past which it is rejected naming none (and so left out),
-/// and within the caller's lower limits, past which it is refused naming the limit.
+/// and within the caller's lower limits, past which it is refused naming the limit; read again, it
+/// is read within the bounds as given.
 #[test]
 fn a_document_left_out_where_it_cannot_be_read_is_read_within_the_defaults() {
     let limits = |set: &[(&str, u64)]| Within::of(&Limits::new(set.iter().copied()).unwrap());
     let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
     let past = Err(Error::rejected(format!("JSON nests more than {MAX_DEPTH} deep")));
-    let cases: [(&str, Within, Result<(), Error>); 6] = [
+    let cases: [(&str, Within, Result<(), Error>); 7] = [
         ("[[1]]", limits(&[]), Ok(())),
         ("[[1]]", limits(&[("json_depth", 1 << 62), ("json_bytes", 1 << 62)]), Ok(())),
+        // read again (`Within::or_defaults`), within the bounds as given
+        (&deep, limits(&[("json_depth", 1 << 62)]).or_defaults(), Ok(())),
         ("[[1]]", limits(&[("json_depth", 1)]), Err(Error::over("json_depth", "JSON nests more than 1 deep"))),
         ("[[1]]", limits(&[("json_bytes", 4)]), Err(Error::over("json_bytes", "JSON document of 5 bytes exceeds 4"))),
         (&deep, limits(&[]), past.clone()),
