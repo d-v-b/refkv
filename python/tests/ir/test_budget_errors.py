@@ -69,6 +69,8 @@ def test_a_limit_of_no_name_refkv_has_is_refused():
         stored(INPUTS[0], limits={"tiff.max_ifd": 10})
     assert str(e.value).startswith('no limit "tiff.max_ifd": the profile tiff\'s limits are tiff.max_ifds, ')
     assert '; did you mean "tiff.max_ifds", ' in str(e.value)
+    with pytest.raises(ValueError, match='no limit "1": refkv'):  # a name that is not a string, as written
+        stored(INPUTS[0], limits={1: 10})
 
 
 def test_zarrify_takes_limits_for_a_named_input_and_a_store():

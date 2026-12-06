@@ -82,6 +82,16 @@ class NamesSiblingsError(Exception):
     caller starts over with a store run of the format, `args[0]`."""
 
 
+def reads_of(run: _core.Run, transport: Transport) -> dict[str, int]:
+    """What a file's run read through `transport`: the `requests` its read planner made and the
+    `bytes` they read (`refkv._core.Run.stats`), which the limits `requests` and `bytes_read` hold
+    the run to, and the read that opened a remote source (`Transport.head`), which the planner did
+    not make, as one request of its bytes."""
+    stats = json.loads(run.stats())
+    return {"requests": int(stats["requests"]) + int(transport.remote),
+            "bytes": int(stats["bytes"]) + len(transport.head[1])}
+
+
 class FileParse:
     """A file parsed, and its run kept: its format, its IR, and its built-in output when asked for
     (`output_async`), as often as asked. The parse read what the IR holds and nothing for an
@@ -112,12 +122,9 @@ class FileParse:
         self.chunking: _core.Chunking = run.chunking
 
     @property
-    def stats(self) -> dict[str, Any]:
-        """The read planner's counts and model, as of now (`refkv._core.Run.stats`): its `requests`
-        and the `bytes` they read, which the limits `requests` and `bytes_read` hold the run to,
-        an output's own reads counted."""
-        stats: dict[str, Any] = json.loads(self._run.stats())
-        return stats
+    def reads(self) -> dict[str, int]:
+        """What the run has read, as of now, an output's own reads counted (`reads_of`)."""
+        return reads_of(self._run, self._transport)
 
     @property
     def etag(self) -> str | None:
@@ -153,7 +160,7 @@ class FileParse:
             # the projection, and its output's conversion, on a thread: both grow with the chunks
             out = await asyncio.to_thread(output)
         except Rejected as e:
-            e.reads = self.stats
+            e.reads = self.reads
             raise
         out.ir = self.ir
         out.size = self.size
@@ -192,7 +199,7 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     try:
         await drive_async(run, transport, connections)
     except Rejected as e:
-        e.reads = json.loads(run.stats())  # what it read before it refused (`Rejected.reads`)
+        e.reads = reads_of(run, transport)  # what it read before it refused (`Rejected.reads`)
         raise
     fmt = run.format  # a TIFF the core found to be NDPI is "ndpi"
     if run.beside:

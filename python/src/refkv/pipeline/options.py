@@ -100,7 +100,7 @@ class Options:
         core's message, `refkv._core.check_limits`), or a value that is not a whole number below
         2^64."""
         given = limits_arg(self.limits) or {}
-        check_limits(sorted(given))
+        check_limits(sorted(str(name) for name in given))
         if bad := sorted(k for k, v in given.items() if not 0 <= v < 1 << 64):
             raise ValueError(f"limits: {', '.join(bad)} not a whole number below 2^64")
 

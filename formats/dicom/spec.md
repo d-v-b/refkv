@@ -1446,7 +1446,7 @@ refkv_source path, which is where the store's other objects go`). A store of mor
 as every store is ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)). The files' runs
 are held to the store's limits `requests` and `bytes_read` in all, as a store run is
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): their requests and the bytes they read,
-a rejected file's included, counted together, against the caller's value or the default for the
+a rejected file's and the request that opens a remote file included, counted together, against the caller's value or the default for the
 store's `o` objects of `Z` bytes (`2^20 + 4 × o` requests, `2^24 + 2 × Z` bytes). A store past one
 is a budget error naming it, the message a store run gives (`budget: more than N object reads (limit
 "requests")`, `budget: more than N bytes read (limit "bytes_read")`), however its files' runs are

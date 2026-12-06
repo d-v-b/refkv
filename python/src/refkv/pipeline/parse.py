@@ -51,7 +51,7 @@ MAX_STORE_OBJECTS = 1 << 24
 
 # The limits of what a store's runs read that the core's store runs hold a store to in all (§1.10
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), and so a store form its files'
-# runs: each one's message, the core's for a store, and the run's count (`FileParse.stats`) it holds
+# runs: each one's message, the core's for a store, and the count of a run's reads (`FileParse.reads`) it holds
 STORE_READS = {"requests": ("more than {} object reads", "requests"),
                "bytes_read": ("more than {} bytes read", "bytes")}
 
@@ -62,8 +62,8 @@ class StoreReads:
     else the core's default for a store of the listed `objects` (key: size), `2^20 + 4 × o` requests
     and `2^24 + 2 × Z` bytes for `o` objects of `Z` bytes in all.
 
-    Each file's run is given what is left of each (`allowance`) when it starts, and its counts are
-    added when it is done (`spend`). A run past its allowance has read, with those done before it,
+    Each file's run is given what is left of each (`allowance`) when it starts, and what it read (a
+    remote file's opening read included) is added when it is done or refused (`spend`). A run past its allowance has read, with those done before it,
     more than the store's limit; and runs that each stay within theirs, whose counts sum past the
     limit, are refused once the last of them is added. So the store is refused exactly when its
     files' runs read past the limit in all, whatever order they run in, and with the limit the
@@ -88,8 +88,9 @@ class StoreReads:
         return BudgetExceeded(f'budget: {what} (limit "{name}")', limit=name, format=self.fmt)
 
     def spend(self, stats: Mapping[str, Any]) -> None:
-        """Adds a file's run's counts (`FileParse.stats`, or `StoreParse.stats` of a file read with
-        those beside it); `BudgetExceeded` once the store's reads pass a limit, `requests` first."""
+        """Adds what a file's run read (`FileParse.reads`, its source's opening read included, or
+        `StoreParse.stats` of a file read with those beside it); `BudgetExceeded` once the store's
+        reads pass a limit, `requests` first."""
         for name, (_, count) in STORE_READS.items():
             self.spent[name] += int(stats[count])
         for name in STORE_READS:
@@ -226,7 +227,7 @@ async def parse_store_async(location: str, options: Options, *,
                 raise
             if parsed.parse is None:
                 raise TypeError(f"internal: {where} parsed as a store form's output, not a file")
-            reads.spend(parsed.parse.stats)
+            reads.spend(parsed.parse.reads if isinstance(parsed.parse, FileParse) else parsed.parse.stats)
             return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
                                            info={"format": parsed.fmt, **out.summary})
 
