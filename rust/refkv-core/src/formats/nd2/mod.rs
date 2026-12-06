@@ -174,6 +174,15 @@ impl Nd2 {
         lv::Within { inflate, budget, depth: u32::try_from(self.rules.limit_u64("lv_depth")).unwrap_or(u32::MAX) }
     }
 
+    /// The levels of LV records the source metadata decodes a chunk to, and the bytes its
+    /// compressed record inflates to (`inflate`): the source model's levels, whatever the caller's
+    /// `nd2.lv_depth` is, since a chunk past them is in the file's bytes only rather than refused
+    /// (formats/nd2/spec.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
+    fn source_within(inflate: u64) -> lv::Within {
+        lv::Within { inflate: Some(inflate), budget: None, depth: schema::limit("lv_depth") as u32 }
+    }
+
     /// The bytes of a requested range (or of part of one).
     fn bytes(&self, o: u64, n: u64) -> crate::error::Res<&[u8]> {
         // the range may lie in a merged response that starts before a smaller one
@@ -593,19 +602,21 @@ impl Nd2 {
     /// What decoding a profile chunk again for the source metadata would charge,
     /// and whether it would decode (formats/nd2/spec.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), from
-    /// the profile's decode.
+    /// the profile's decode: it decodes when a decode within the source metadata's own bounds would
+    /// (`Nd2::source_within`), whatever the caller's budgets the profile was decoded within.
     fn profile_charge(&self, dec: &Decoded, d: u64, used: u64) -> (u64, bool) {
         let budget = schema::limit("source_budget") as u64;
         let limit = budget - used - d;
         let room = schema::limit("source_room") as u64;
+        let within = dec.spent <= room && dec.deepest <= Self::source_within(limit).depth;
         if dec.compressed {
             let x = dec.bytes.len() as u64;
             if x > limit {
                 return (d + limit.min(lv::DEFLATE_RATIO * d), false);
             }
-            (d + x, dec.spent <= room)
+            (d + x, within)
         } else {
-            (d, dec.spent <= room)
+            (d, within)
         }
     }
 
@@ -694,7 +705,7 @@ impl Nd2 {
             });
         }
         let mut room = schema::limit("source_room") as i64;
-        let a = lv::decode(&data, self.within(Some(budget - self.used - d), None), !lv_named(name), Some(&mut room));
+        let a = lv::decode(&data, Self::source_within(budget - self.used - d), !lv_named(name), Some(&mut room));
         self.used += d + a.inflated.unwrap_or(0);
         Ok(match a.result {
             Ok(dec) => (Some(Tree::Lv(dec)), true),

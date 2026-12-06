@@ -135,6 +135,8 @@ struct P<'a> {
     records: u64,
     /// the levels of records it reads (`Within::depth`)
     depth: u32,
+    /// the depth of the deepest records it read
+    deepest: u32,
 }
 
 impl P<'_> {
@@ -160,6 +162,7 @@ impl P<'_> {
             let most = self.depth;
             return Err(LvErr::Over(Error::over("nd2.lv_depth", format!("LV levels nested more than {most} deep"))));
         }
+        self.deepest = self.deepest.max(depth);
         let d = self.d;
         let mut out = Vec::new();
         while pos < end && count.is_none_or(|c| (out.len() as u64) < c as u64) {
@@ -306,6 +309,8 @@ pub struct Decoded {
     pub compressed: bool,
     /// records and byte-array bytes spent
     pub spent: u64,
+    /// the depth of its deepest level's records (0: the chunk's top level only)
+    pub deepest: u32,
 }
 
 /// The outcome of an attempt, for the convention's budget: the bytes inflated
@@ -413,17 +418,19 @@ pub fn decode(data: &[u8], within: Within, exact: bool, room: Option<&mut i64>) 
         room,
         records: 0,
         depth: within.depth,
+        deepest: 0,
     };
     let result = p
         .records(0, bytes.len(), None, 0)
-        .map(|(records, _)| (records, p.records));
+        .map(|(records, _)| (records, p.records, p.deepest));
     Attempt {
         inflated,
-        result: result.map(|(records, spent)| Decoded {
+        result: result.map(|(records, spent, deepest)| Decoded {
             records,
             bytes,
             compressed,
             spent,
+            deepest,
         }),
     }
 }

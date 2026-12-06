@@ -173,3 +173,43 @@ fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
     let refused = common::on_small_stack(move || common::file_read(refkv_core::run::Format::Nd2, &data, &[]).err().unwrap());
     assert!(refused.to_string().contains("nd2.lv_depth"), "{refused}");
 }
+
+/// The source metadata decodes a chunk within the source model's 100 levels, whatever the caller's
+/// `nd2.lv_depth` is (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>): a profile
+/// chunk nested deeper reads with the budget raised past its levels, and is in the file's bytes
+/// only, the same output at every raised value.
+#[test]
+fn the_source_metadata_decodes_within_its_own_levels_whatever_the_depth_limit() {
+    let (h, w) = (3u32, 4u32);
+    let file = |n: usize| {
+        let mut inner = lv_u32("x", 1);
+        for _ in 0..n {
+            inner = lv_level("d", &[inner]);
+        }
+        let attributes = lv_level("SLxImageAttributes", &[
+            lv_u32("uiWidth", w), lv_u32("uiHeight", h), lv_u32("uiWidthBytes", w * 2), lv_u32("uiComp", 1),
+            lv_u32("uiBpcInMemory", 16), lv_u32("uiBpcSignificant", 16), inner,
+        ]);
+        let mut frame = 1.5f64.to_le_bytes().to_vec();
+        frame.extend((0..h * w * 2).map(|i| i as u8));
+        nd2_file(&[("ImageAttributesLV!", attributes), ("ImageDataSeq|0!", frame)])
+    };
+    // the output's documents and the description
+    let read = |data: &[u8], depth: u64| {
+        let (out, description) = common::file_read(refkv_core::run::Format::Nd2, data, &[("nd2.lv_depth", depth)]).unwrap();
+        (out.entries, description)
+    };
+    let decoded = |entries: &[(String, Vec<u8>)]| {
+        let root = &entries.iter().find(|e| e.0 == "zarr.json").unwrap().1;
+        String::from_utf8_lossy(root).contains("SLxImageAttributes")
+    };
+    // within the model's levels the chunk is decoded, at the default and at a raised value
+    let shallow = file(3);
+    assert!(decoded(&read(&shallow, 100).0));
+    assert_eq!(read(&shallow, 100), read(&shallow, 1 << 62));
+    let deep = file(150);
+    let (low, high) = (read(&deep, 200), read(&deep, 1 << 62));
+    assert!(!decoded(&low.0));
+    assert_eq!(low, high);
+}

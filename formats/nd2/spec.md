@@ -462,7 +462,10 @@ whitespace: numbers in the form of ECMAScript's `Number::toString` (`1`,
 `\f`, `\n`, `\r`, `\t`, and `\u00XX` for the other code points below
 U+0020).
 
-A chunk that does not decode is in the file's bytes only.
+A chunk that does not decode is in the file's bytes only. A chunk decodes here within these
+bounds of the convention's own, whatever limits a caller set: its levels nested at most 100 deep
+([§2.2](#22-lite-variant)), so that a chunk of the profile read with the budget `nd2.lv_depth` raised
+past its levels does not decode here, and the budget below.
 
 **Budget.** The chunks above share a budget of 2^26 bytes (64 MiB), in the
 order above. A chunk is **tried** when its `d`, added to the bytes charged

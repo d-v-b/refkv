@@ -16,4 +16,7 @@ The two position budgets' message, `more than 2^16 positions, or more than 2^20 
 components`, is now one message each that states the limit in force, the caller's or else the
 default, in decimal: `more than <limit> positions` (`nd2.positions`, by default 65536) and `more
 than <limit> positions x components` (`nd2.position_channels`, by default 1048576)
-([§7.3](../spec.md#73-frames)).
+([§7.3](../spec.md#73-frames)). The source metadata still decodes a chunk within 100 levels whatever the caller's `nd2.lv_depth`
+is ([§5.1](../spec.md#51-decoded-chunks)): a chunk nested deeper, one of the profile's read with the
+budget raised included, is in the file's bytes only, so that raising the budget does not change
+which chunks the root holds decoded.
