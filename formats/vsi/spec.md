@@ -1050,7 +1050,7 @@ of coordinates.
 | fields of a container ([§9.1](#91-the-vsi-file)) | 2^20 | the fields held | `vsi.max_fields` |
 | IFDs of the chain, EXIF IFDs counted ([§9.1](#91-the-vsi-file)) | 65536 | the IFDs held | `vsi.max_ifds` |
 | tiles of a tile file ([§9.2](#92-the-tile-files)) | 2^24 | the directory read and held | `vsi.max_tiles` |
-| coordinates of a tile record ([§9.2](#92-the-tile-files)) | 16 | each tile's coordinates, read and held | `vsi.max_coordinates` |
+| coordinates of a tile record ([§9.2](#92-the-tile-files)) | 16 | the tile file's coordinates, each checked and held whatever the tiles, and each tile's | `vsi.max_coordinates` |
 | levels of an image | 64 | its arrays, and its `multiscales` (a side of 2^31 pixels halves to 1 in 31 steps) | `vsi.max_levels` |
 | channels of a `c` dimension | 1024 | the image's `omero` | `vsi.max_channels` |
 
