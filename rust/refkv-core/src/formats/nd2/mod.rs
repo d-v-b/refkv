@@ -48,6 +48,10 @@ const STREAMS: [&str; 8] = [
     "AcqFramesCache",
 ];
 const HEADER: &str = "{magic:<u4,name_length:<u4,data_length:<u8}";
+/// The levels of LV records the source metadata decodes a chunk to, whatever `nd2.lv_depth` is
+/// (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
+const SOURCE_DEPTH: u32 = 100;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
@@ -146,7 +150,7 @@ impl Nd2 {
                 // the source metadata's (each LV record is at least 3 bytes)
                 let mut ir = Ir::new(size);
                 if let Some(b) = ir.budget.as_mut() {
-                    b.grow("records", schema::limit("profile_records") as u64 + schema::limit("source_budget") as u64 / 3);
+                    b.grow("records", rules::defaults("nd2").limit_u64("profile_records") + schema::limit("source_budget") as u64 / 3);
                 }
                 ir
             },
@@ -175,12 +179,12 @@ impl Nd2 {
     }
 
     /// The levels of LV records the source metadata decodes a chunk to, and the bytes its
-    /// compressed record inflates to (`inflate`): the source model's levels, whatever the caller's
+    /// compressed record inflates to (`inflate`): `SOURCE_DEPTH` levels, whatever the caller's
     /// `nd2.lv_depth` is, since a chunk past them is in the file's bytes only rather than refused
     /// (formats/nd2/spec.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
     fn source_within(inflate: u64) -> lv::Within {
-        lv::Within { inflate: Some(inflate), budget: None, depth: schema::limit("lv_depth") as u32 }
+        lv::Within { inflate: Some(inflate), budget: None, depth: SOURCE_DEPTH }
     }
 
     /// The bytes of a requested range (or of part of one).
@@ -1034,7 +1038,7 @@ impl Nd2 {
         self.rules = rules::bound("nd2", limits);
         // the IR's records grew by the profile's records at the model's value (`Nd2::new`): by
         // those the caller allows more
-        let more = self.rules.limit_u64("profile_records").saturating_sub(schema::limit("profile_records") as u64);
+        let more = self.rules.limit_u64("profile_records").saturating_sub(rules::defaults("nd2").limit_u64("profile_records"));
         if let Some(b) = self.ir.budget.as_mut() {
             b.grow("records", more);
         }

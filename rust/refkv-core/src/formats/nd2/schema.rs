@@ -20,9 +20,10 @@ pub fn nd2() -> &'static J {
 }
 
 /// The schema's limit `name` at the model's value: for one no caller sets (not of its `budgets`). A
-/// budget's is the caller's, of the rules bound to its limits (`crate::rules::Bound::limit_u64`).
+/// budget's is the caller's, of the rules bound to its limits (`crate::rules::Bound::limit_u64`):
+/// reading one here is a bug of the caller's, which stops the run in every build.
 pub fn limit(name: &str) -> f64 {
-    nd2()["limits"][name].as_f64().unwrap_or(f64::NAN)
+    crate::rules::defaults("nd2").limit(name)
 }
 
 /// A constraint's message, each `{name}` in it replaced by the value of `name` in `env` as a
@@ -330,8 +331,12 @@ fn env_of(members: &[(String, V)]) -> Env {
     for (k, v) in members {
         env.insert(k.clone(), v.clone());
     }
+    // the limits no caller sets; a budget's value is the caller's, which `facts` inserts
+    let rules = crate::rules::of("nd2");
     for (k, v) in nd2()["limits"].as_object().unwrap() {
-        env.insert(k.clone(), V::from_json(v));
+        if !rules.is_budget(k) {
+            env.insert(k.clone(), V::from_json(v));
+        }
     }
     env
 }

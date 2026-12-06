@@ -53,7 +53,9 @@ struct Role {
 /// Its limits and its checks are a run's, bound to the caller's limits ([`Rules::bind`],
 /// [`Bound`]): a `Rules` alone gives only what no caller sets (its tables and roles).
 pub struct Rules {
-    pub json: J,
+    /// the source model as JSON, which only these rules read: a limit is read through them, the
+    /// caller's value of a budget in place of the model's
+    json: J,
     profile: &'static str,
     consts: Env,
     roles: HashMap<String, Role>,
@@ -220,6 +222,11 @@ impl Rules {
         self.budgets.iter().map(|(_, name, what)| (*name, what.as_str()))
     }
 
+    /// Whether the limit `key` of the model's `limits` is one of its `budgets`, which a caller sets.
+    pub fn is_budget(&self, key: &str) -> bool {
+        self.budgets.iter().any(|b| b.0 == key)
+    }
+
     /// These rules, for a run whose caller set `limits`: a limit of theirs the caller set
     /// (`<profile>.<name>`) in place of its value, in what `Bound::limit` gives and in every
     /// expression `Bound::check` evaluates.
@@ -307,9 +314,10 @@ impl Scope for Over<'_> {
 impl Bound {
     /// The profile's limit `name` that no caller sets (not of the model's `budgets`), as binary64:
     /// the source model's (NaN for none). A budget's is read whole, [`Bound::limit_u64`], which a
-    /// caller's value past 2^53 does not round.
+    /// caller's value past 2^53 does not round: reading one here is a bug of the caller's, which
+    /// stops the run in every build rather than read the model's value in place of the caller's.
     pub fn limit(&self, name: &str) -> f64 {
-        debug_assert!(!self.rules.budgets.iter().any(|b| b.0 == name), "the {} budget {name} is read by limit_u64", self.rules.profile);
+        assert!(!self.rules.is_budget(name), "the {} budget {name} is read by limit_u64", self.rules.profile);
         self.rules.json["limits"][name].as_f64().unwrap_or(f64::NAN)
     }
 
@@ -350,11 +358,6 @@ impl Bound {
     /// The profile whose source model the rules are.
     pub fn profile(&self) -> &'static str {
         self.rules.profile
-    }
-
-    /// The source model as JSON.
-    pub fn json(&self) -> &J {
-        &self.rules.json
     }
 
     pub fn table(&self, name: &str) -> &J {

@@ -297,8 +297,10 @@ ends at "readable".
   which always names its limit (`Error::over`; Python's `BudgetExceeded`, with `limit`); a
   bound no caller may raise is `Error::Rejected`. A parser holds its rules as a
   `rules::Bound`, the model bound to the caller's limits, which its `limits()` rebinds;
-  `Bound` has no `Deref` to `Rules`, so a check cannot read the model's default by
-  mistake. Plans and projections bind with `Ir::limits()`, the limits the IR was read
+  `Bound` has no `Deref` to `Rules`, and the model's JSON is private to `rules`, so a
+  check cannot read a budget's default in place of the caller's value by mistake:
+  `Bound::limit_u64` reads a budget, and `Bound::limit`, the binary64 value of a limit no
+  caller sets, stops the run on a budget's name in every build. Plans and projections bind with `Ir::limits()`, the limits the IR was read
   with, and refkv's own limits read `Limits::or(name, default)` where they are counted.
 
   | limit | at most | where |
