@@ -650,9 +650,10 @@ impl Dicom {
                 if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
                     return Ok(Act::Complete(el.value));
                 }
-                // within a sequence of defined length, whose failure the scan reads around, the
-                // fixed levels; else the caller's, which the profile's walk refuses the input past
-                let soft = self.stack.iter().any(|s| s.tolerant);
+                // within a sequence of defined length, or after Pixel Data, whose failure the scan
+                // reads around, the fixed levels; else the caller's, which the profile's walk
+                // refuses the input past
+                let soft = self.stack.iter().any(|s| s.tolerant || matches!(s.f, Frame::Data { after: true, .. }));
                 let most = if soft { SOFT_DEPTH } else { most_depth(&self.rules) };
                 if soft && el.tag == ITEM {
                     soft_past(depth, most_depth(&self.rules))?;
@@ -1569,10 +1570,13 @@ impl Emit<'_> {
             pos = self.named(d, &el, enc, size, 0, &mut names, eot_layout)?;
         }
         pos = lay.end;
+        // after Pixel Data, the elements the source metadata read within the fixed levels
+        self.soft += 1;
         while pos < tail {
             let el = self.b.header(pos, size, enc)?;
             pos = self.named(d, &el, enc, size, 0, &mut names, false)?;
         }
+        self.soft -= 1;
         if let Some((o, n)) = lay.extra {
             self.value(0, "pixel_extra", NO_INDEX, &format!("bytes[{n}]"), o, n)?;
         }
@@ -1642,16 +1646,14 @@ impl Emit<'_> {
         if el.tag != PADDING {
             if let Some(inner) = sequence_encoding(el, enc) {
                 let mark = self.ir.mark();
-                // a sequence the profile walks is emitted within the caller's levels, as the walk was
-                let soft = u32::from(!WALKED.contains(&el.tag));
-                self.soft += soft;
+                self.soft += 1;
                 let walked = (|| -> R<()> {
                     let s = self.ir.struct_(parent, name, nidx, 0, Some((el.at, el.end() - el.at))).map_err(hard)?;
                     self.value(s, "header", NO_INDEX, &format!("{{{}}}", header_fields(el, enc)), el.at, el.value - el.at)?;
                     self.sequence(s, el.value, Some(el.end()), end, inner, depth)?;
                     Ok(())
                 })();
-                self.soft -= soft;
+                self.soft -= 1;
                 match walked {
                     Ok(()) => return Ok(el.end()),
                     Err(Fail::Reject(_)) => {

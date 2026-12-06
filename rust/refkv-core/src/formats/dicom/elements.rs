@@ -209,7 +209,7 @@ pub struct Walker<'a> {
 
 /// The levels of items a sequence is read to where a failure inside it makes it its bytes rather
 /// than refusing the input (a sequence of defined length the source metadata or the IR reads, and
-/// the scan of one): 64, whatever the caller's `dicom.max_depth` is, so that raising that budget
+/// the scan of one), or ends the elements after Pixel Data: 64, whatever the caller's `dicom.max_depth` is, so that raising that budget
 /// does not change what is read as bytes (formats/dicom/spec.md §5.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
 pub const SOFT_DEPTH: u32 = 64;

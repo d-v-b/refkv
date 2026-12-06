@@ -509,11 +509,9 @@ impl<'a> Translator<'a> {
     fn sequence_or_bytes(&mut self, vr_if_bytes: &str, el: &El, enc: Enc, end: u64, depth: u32, path: &str, multibyte: bool) -> R<J> {
         let mark = self.extents.len();
         let within = self.within.clone();
-        // a sequence the profile walks is read within the caller's levels, as the walk was
-        let soft = u32::from(!WALKED.contains(&el.tag));
-        self.soft += soft;
+        self.soft += 1;
         let read = self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes);
-        self.soft -= soft;
+        self.soft -= 1;
         match read {
             Ok((a, _)) => Ok(a),
             Err(Fail::Reject(_)) => {
@@ -799,6 +797,8 @@ impl<'a> Translator<'a> {
         let mut tail = pixel.end;
         pos = pixel.end;
         let mut mark = self.extents.len();
+        // what follows is bytes past where it breaks a rule: within the fixed levels
+        self.soft += 1;
         while pos < size {
             let el = match self.b.header(pos, size, enc) {
                 Ok(el) => el,
@@ -821,6 +821,7 @@ impl<'a> Translator<'a> {
             tail = pos;
             mark = self.extents.len();
         }
+        self.soft -= 1;
         self.extents.truncate(mark);
         groups.finish(tail, &mut dataset, &mut self.extents);
         let model = object([("preamble", preamble), ("meta", J::Object(meta.take())), ("dataset", J::Object(sorted(dataset.take())))]);
