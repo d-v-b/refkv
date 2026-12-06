@@ -217,15 +217,16 @@ fn sections_and_padding_are_bounded_by_their_budgets() {
     long[8..16].copy_from_slice(&total.to_be_bytes());
     let mut padded = simple.clone();
     padded.resize(simple.len() + 70000, 0);
-    let section = || Error::over("grib.max_section", "the section 2 of the GRIB message at byte 0 has 1048581 octets, more than the profile reads");
-    let padding = || Error::over("grib.max_padding", format!("the bytes at byte {} are not a GRIB message", simple.len()));
+    // each refusal states the limit in force: the default, or the caller's
+    let section = |most: u64| Error::over("grib.max_section", format!("the section 2 of the GRIB message at byte 0 has 1048581 octets, more than {most}"));
+    let padding = |most: u64| Error::over("grib.max_padding", format!("the bytes at byte {} are not a GRIB message, nor padding of at most {most} bytes", simple.len()));
     let cases: [(&Vec<u8>, Option<(&str, u64)>, Option<Error>); 8] = [
-        (&long, None, Some(section())),
-        (&long, Some(("grib.max_section", 1048580)), Some(section())),
+        (&long, None, Some(section(1048576))),
+        (&long, Some(("grib.max_section", 1048580)), Some(section(1048580))),
         (&long, Some(("grib.max_section", 1048581)), None),
         (&long, Some(("grib.max_section", 1 << 62)), None),
-        (&padded, None, Some(padding())),
-        (&padded, Some(("grib.max_padding", 69999)), Some(padding())),
+        (&padded, None, Some(padding(4096))),
+        (&padded, Some(("grib.max_padding", 69999)), Some(padding(69999))),
         (&padded, Some(("grib.max_padding", 70000)), None),
         (&padded, Some(("grib.max_padding", 1 << 62)), None),
     ];

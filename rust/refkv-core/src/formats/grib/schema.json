@@ -50,7 +50,7 @@
     "section_size": {
       "given": {"at": "the message's offset", "number": "a section's number (1 to 5)", "length": "its length"},
       "constraints": [
-        {"require": "length <= max_section", "message": "the section {number} of the GRIB message at byte {at} has {length} octets, more than the profile reads", "kind": "budget", "limit": "max_section"}
+        {"require": "length <= max_section", "message": "the section {number} of the GRIB message at byte {at} has {length} octets, more than {max_section}", "kind": "budget", "limit": "max_section"}
       ]
     },
     "order": {
@@ -62,7 +62,7 @@
     "padding": {
       "given": {"at": "where a message was due", "length": "the bytes before the next message, or to the file's end", "found": "a message follows them, or the file ends within max_padding bytes"},
       "constraints": [
-        {"require": "found && length <= max_padding", "message": "the bytes at byte {at} are not a GRIB message", "kind": "budget", "limit": "max_padding"}
+        {"require": "found && length <= max_padding", "message": "the bytes at byte {at} are not a GRIB message, nor padding of at most {max_padding} bytes", "kind": "budget", "limit": "max_padding"}
       ]
     },
     "messages": {

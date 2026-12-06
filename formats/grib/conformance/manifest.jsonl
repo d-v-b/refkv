@@ -123,7 +123,7 @@
 {"checksums": "plain", "input": "grib/grib_reject_end.grib2", "plain": {"error": "Rejected", "message": "the GRIB message at byte 0 does not end with 7777"}}
 {"checksums": "plain", "input": "grib/grib_reject_order.grib2", "plain": {"error": "Rejected", "message": "the GRIB message at byte 0: its section 4 follows section 1"}}
 {"checksums": "plain", "input": "grib/grib_reject_packing.grib2", "plain": {"error": "Rejected", "message": "none of the 1 GRIB fields can be presented: packing"}}
-{"checksums": "plain", "input": "grib/grib_reject_padding.grib2", "plain": {"error": "BudgetExceeded", "message": "budget: the bytes at byte 467 are not a GRIB message (limit \"grib.max_padding\")"}}
+{"checksums": "plain", "input": "grib/grib_reject_padding.grib2", "plain": {"error": "BudgetExceeded", "message": "budget: the bytes at byte 467 are not a GRIB message, nor padding of at most 4096 bytes (limit \"grib.max_padding\")"}}
 {"checksums": "plain", "input": "grib/grib_reject_section.grib2", "plain": {"error": "Rejected", "message": "the section 1 at byte 16 of the GRIB message at byte 0 has the length 4294967040, past the message's end"}}
 {"checksums": "plain", "input": "grib/grib_reject_short.grib2", "plain": {"error": "Rejected", "message": "file too short for a GRIB message"}}
 {"checksums": "plain", "input": "grib/grib_reject_truncated.grib2", "plain": {"error": "Rejected", "message": "the GRIB message at byte 0 has the length 467, past the 233-byte file"}}
