@@ -20,7 +20,7 @@ pub fn nd2() -> &'static J {
 }
 
 /// The schema's limit `name` at the model's value: for one no caller sets (not of its `budgets`). A
-/// budget's is the caller's, of the rules bound to its limits (`crate::rules::Bound::limit`).
+/// budget's is the caller's, of the rules bound to its limits (`crate::rules::Bound::limit_u64`).
 pub fn limit(name: &str) -> f64 {
     nd2()["limits"][name].as_f64().unwrap_or(f64::NAN)
 }
@@ -598,7 +598,7 @@ pub fn check_nd2(
     let objs = &s["objects"];
     let mut env = env_of(&[]);
     for (k, _) in s["limits"].as_object().into_iter().flatten() {
-        env.insert(k.clone(), V::Num(rules.limit(k)));
+        env.insert(k.clone(), rules.limit_value(k));
     }
     env.insert("size".into(), V::Num(size as f64));
     // attributes
@@ -745,7 +745,7 @@ mod tests {
         let components = nd2()["constraints"].as_array().unwrap().iter().find(|c| c["limit"] == "components").unwrap();
         let limits = crate::limits::Limits::new([("nd2.components", 2048)]).unwrap();
         let rules = crate::rules::bound("nd2", &limits);
-        let env: Env = [("components".to_string(), V::Num(rules.limit("components")))].into();
+        let env: Env = [("components".to_string(), rules.limit_value("components"))].into();
         assert_eq!(
             refusal(components, &env, &rules),
             Error::over("nd2.components", "image width and height must be at least 1, and components from 1 to 2048"),

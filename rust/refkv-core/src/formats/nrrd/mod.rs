@@ -638,7 +638,7 @@ impl Nrrd {
             self.rules.check("magic", rules::env([("ok", flag(false))]))?;
         }
         // the budget `nrrd.max_header` bounds the header, however much of the file a read held
-        let max = self.rules.limit("max_header") as u64;
+        let max = self.rules.limit_u64("max_header");
         if let Some(end) = header_end(&self.head).or((have == size).then_some(self.head.len())) {
             self.rules.check("header", rules::env([("within", flag(end as u64 <= max))]))?;
             return Ok(Some(end));
@@ -681,7 +681,7 @@ impl Nrrd {
             self.scan += w.len() as u64;
         }
         let scanned = self.scan - self.scan_from;
-        let max = self.rules.limit("max_skip") as u64;
+        let max = self.rules.limit_u64("max_skip");
         self.rules.check("line_skip", rules::env([("lines", num(wanted as f64)), ("key", text(&key)),
                                                    ("end", flag(self.scan >= size)), ("within", flag(scanned < max))]))?;
         Ok(Some((self.data, self.scan, WINDOW.min(size - self.scan).min(max - scanned))))

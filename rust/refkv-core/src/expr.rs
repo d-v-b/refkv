@@ -2,12 +2,15 @@
 //! (the first operand that is present), dotted paths (a path through a list maps
 //! over it), list literals `[a, b]`, string literals `'text'`, and a few functions
 //! (abs, finite, sum, same, len; in, distinct, first, at, min, max, present, int, kind).
-//! Numbers are binary64; a comparison with an absent operand is false, arithmetic
+//! Numbers are binary64, but an integer past ±2^53, which binary64 holds only rounded, is held
+//! exactly ([`int`], `V::Int`): it compares with any number by value, and adds, subtracts and
+//! multiplies exactly with an integer. A comparison with an absent operand is false, arithmetic
 //! with one is absent; `==` and `!=` compare strings and lists as values.
 
 use crate::error::Error;
 use crate::infra::deep::grow;
 
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 /// A value: as deep as the document it may be read from (`crate::infra::json::Jv::to_v`), so it is
@@ -17,6 +20,8 @@ use std::collections::HashMap;
 pub enum V {
     Absent,
     Num(f64),
+    /// an integer past ±2^53, exactly ([`int`]): a caller's limit, or a count a parser gives
+    Int(i128),
     Bool(bool),
     Str(String),
     List(Vec<V>),
@@ -28,6 +33,7 @@ impl Clone for V {
         match self {
             V::Absent => V::Absent,
             V::Num(x) => V::Num(*x),
+            V::Int(x) => V::Int(*x),
             V::Bool(b) => V::Bool(*b),
             V::Str(s) => V::Str(s.clone()),
             V::List(a) => grow(|| V::List(a.clone())),
@@ -41,6 +47,7 @@ impl PartialEq for V {
         match (self, o) {
             (V::Absent, V::Absent) => true,
             (V::Num(a), V::Num(b)) => a == b,
+            (V::Int(_), V::Num(_) | V::Int(_)) | (V::Num(_), V::Int(_)) => order(self, o) == Some(Ordering::Equal),
             (V::Bool(a), V::Bool(b)) => a == b,
             (V::Str(a), V::Str(b)) => a == b,
             (V::List(a), V::List(b)) => grow(|| a == b),
@@ -80,6 +87,7 @@ impl V {
     pub fn num(&self) -> Option<f64> {
         match self {
             V::Num(x) => Some(*x),
+            V::Int(x) => Some(*x as f64),
             V::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
             _ => None,
         }
@@ -88,6 +96,7 @@ impl V {
         match self {
             V::Bool(b) => *b,
             V::Num(x) => *x != 0.0,
+            V::Int(x) => *x != 0,
             V::Absent => false,
             _ => true,
         }
@@ -99,6 +108,11 @@ impl V {
             V::Num(x) => serde_json::Number::from_f64(*x)
                 .map(J::Number)
                 .unwrap_or(J::Null),
+            V::Int(x) => match (i64::try_from(*x), u64::try_from(*x)) {
+                (Ok(i), _) => J::Number(i.into()),
+                (_, Ok(u)) => J::Number(u.into()),
+                _ => serde_json::Number::from_f64(*x as f64).map(J::Number).unwrap_or(J::Null),
+            },
             V::Bool(b) => J::Bool(*b),
             V::Str(s) => J::String(s.clone()),
             V::List(v) => grow(|| J::Array(v.iter().map(|x| x.to_json()).collect())),
@@ -351,6 +365,68 @@ impl<A: Scope, B: Scope> Scope for Layered<'_, A, B> {
     }
 }
 
+/// The integer `x` as a value: a `Num` where binary64 holds it exactly (within ±2^53), else an
+/// `Int`, which keeps it exact.
+pub fn int(x: i128) -> V {
+    if x.unsigned_abs() <= 1 << 53 { V::Num(x as f64) } else { V::Int(x) }
+}
+
+/// A number's integer, exactly, where it is one: an `Int`'s, or a `Num`'s with no fraction.
+fn integral(v: &V) -> Option<i128> {
+    match v {
+        V::Int(x) => Some(*x),
+        V::Num(x) if x.fract() == 0.0 && x.abs() < 1e38 => Some(*x as i128),
+        _ => None,
+    }
+}
+
+/// The order of two numbers by their values (none where one is not a number, or is NaN): an `Int`
+/// against a `Num` exactly, not the `Int` rounded to binary64.
+fn order(a: &V, b: &V) -> Option<Ordering> {
+    // the integer `i` against the number `f`, exactly
+    fn mixed(i: i128, f: f64) -> Option<Ordering> {
+        if f.is_nan() {
+            return None;
+        }
+        if f.abs() >= 1e38 {
+            return Some(if f > 0.0 { Ordering::Less } else { Ordering::Greater });
+        }
+        let whole = f.trunc();
+        Some(i.cmp(&(whole as i128)).then(whole.partial_cmp(&f)?))
+    }
+    match (a, b) {
+        (V::Int(x), V::Int(y)) => Some(x.cmp(y)),
+        (V::Int(x), _) => mixed(*x, b.num()?),
+        (_, V::Int(y)) => mixed(*y, a.num()?).map(Ordering::reverse),
+        _ => a.num()?.partial_cmp(&b.num()?),
+    }
+}
+
+/// `x op y` of two numbers one of which is an `Int`: a comparison by their values ([`order`]), and
+/// `+`, `-` and `*` of two integers exactly ([`int`]); none for any other, which is binary64's.
+fn exact(op: &str, x: &V, y: &V) -> Option<V> {
+    let o = order(x, y);
+    let compared = match op {
+        "==" => o == Some(Ordering::Equal),
+        "!=" => o != Some(Ordering::Equal),
+        "<" => o == Some(Ordering::Less),
+        "<=" => matches!(o, Some(Ordering::Less | Ordering::Equal)),
+        ">" => o == Some(Ordering::Greater),
+        ">=" => matches!(o, Some(Ordering::Greater | Ordering::Equal)),
+        "+" | "-" | "*" => {
+            let (a, b) = (integral(x)?, integral(y)?);
+            let r = match op {
+                "+" => a.checked_add(b),
+                "-" => a.checked_sub(b),
+                _ => a.checked_mul(b),
+            };
+            return r.map(int);
+        }
+        _ => return None,
+    };
+    Some(V::Bool(compared))
+}
+
 fn items(v: &V) -> Vec<V> {
     match v {
         V::List(items) => items.clone(),
@@ -361,7 +437,7 @@ fn items(v: &V) -> Vec<V> {
 
 fn same_value(a: &V, b: &V) -> bool {
     match (a.num(), b.num()) {
-        (Some(x), Some(y)) => x == y,
+        (Some(_), Some(_)) => order(a, b) == Some(Ordering::Equal),
         _ => a == b,
     }
 }
@@ -370,6 +446,7 @@ fn key_of(v: &V) -> Option<String> {
     match v {
         V::Str(s) => Some(s.clone()),
         V::Num(x) if x.fract() == 0.0 && x.abs() < 1e18 => Some(format!("{}", *x as i64)),
+        V::Int(x) => Some(x.to_string()),
         _ => None,
     }
 }
@@ -388,9 +465,9 @@ pub fn eval<S: Scope>(e: &E, env: &S) -> V {
             v
         }
         E::Not(a) => V::Bool(!eval(a, env).truthy()),
-        E::Neg(a) => match eval(a, env).num() {
-            Some(x) => V::Num(-x),
-            None => V::Absent,
+        E::Neg(a) => match eval(a, env) {
+            V::Int(x) => int(-x),
+            v => v.num().map_or(V::Absent, |x| V::Num(-x)),
         },
         E::If(c, a, b) => {
             if eval(c, env).truthy() {
@@ -417,12 +494,18 @@ pub fn eval<S: Scope>(e: &E, env: &S) -> V {
                 let eq = x != V::Absent && y != V::Absent && x == y;
                 return V::Bool(if op == "==" { eq } else { !eq && x != V::Absent && y != V::Absent });
             }
-            let (Some(x), Some(y)) = (x.num(), y.num()) else {
+            let (Some(fx), Some(fy)) = (x.num(), y.num()) else {
                 return match op.as_str() {
                     "==" | "!=" | "<" | "<=" | ">" | ">=" => V::Bool(false),
                     _ => V::Absent,
                 };
             };
+            if matches!(x, V::Int(_)) || matches!(y, V::Int(_)) {
+                if let Some(v) = exact(op, &x, &y) {
+                    return v;
+                }
+            }
+            let (x, y) = (fx, fy);
             match op.as_str() {
                 "+" => V::Num(x + y),
                 "-" => V::Num(x - y),
@@ -446,7 +529,10 @@ pub fn eval<S: Scope>(e: &E, env: &S) -> V {
                 }
             };
             match f.as_str() {
-                "abs" => a[0].num().map(|x| V::Num(x.abs())).unwrap_or(V::Absent),
+                "abs" => match &a[0] {
+                    V::Int(x) => int(x.abs()),
+                    v => v.num().map(|x| V::Num(x.abs())).unwrap_or(V::Absent),
+                },
                 "finite" => V::Bool(a[0].num().is_none_or(|x| x.is_finite())),
                 "sum" => V::Num(list(&a[0]).iter().sum()),
                 "len" => V::Num(match &a[0] {
@@ -515,7 +601,7 @@ pub fn eval<S: Scope>(e: &E, env: &S) -> V {
                 "kind" => V::Str(match a.first().unwrap_or(&V::Absent) {
                     V::Absent => "absent",
                     V::Bool(_) => "bool",
-                    V::Num(_) => "number",
+                    V::Num(_) | V::Int(_) => "number",
                     V::Str(_) => "string",
                     V::List(_) => "list",
                     V::Obj(_) => "object",

@@ -979,10 +979,11 @@ lists its objects; their defaults do.
 An input that passes a limit is rejected, a budget error naming it: `budget: <what> (limit
 "<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). `<what>` is
 the text the format's document gives; where it states the limit, it states the limit in force, in
-decimal: the caller's value, or else the default (`budget: more than 16777216 objects (limit
+decimal and exactly, past 2^53 too: the caller's value, or else the default (`budget: more than 16777216 objects (limit
 "objects")` at the default, `budget: more than 1000 objects (limit "objects")` with `objects` set to
 1000). A limit set below what the run has already spent when the caller sets it (the IR's root is
-spent first) is passed at once.
+spent first) is passed at once. A limit is held to exactly: what an input counts is compared with
+the caller's value as it is, not rounded.
 
 No limit changes the output of an input within it: refkv describes an input in full or rejects it,
 and never leaves out an array, a row or an object to stay within one, so an input read with a limit

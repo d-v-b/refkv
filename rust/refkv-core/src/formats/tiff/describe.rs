@@ -49,7 +49,7 @@ impl Tiff {
     /// bytes not read yet.
     fn lzw_tails(&self, tree: &[usize], vals: &HashMap<usize, Vals>) -> Got<Vec<d::LzwTail>> {
         let bytes = |x: u128| u64::try_from(x).unwrap_or(u64::MAX);
-        let (max_padding, eager) = (self.rules.limit("max_padding") as u64, self.rules.limit("max_tail_read") as u64);
+        let (max_padding, eager) = (self.rules.limit_u64("max_padding"), self.rules.limit_u64("max_tail_read"));
         let mut need = Vec::new();
         let mut out = Vec::new();
         let mut read_total: u128 = 0;

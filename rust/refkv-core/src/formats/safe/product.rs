@@ -105,7 +105,7 @@ pub fn parse_document(rules: &Bound, data: &[u8], what: &str) -> crate::error::R
         return Err(Error::rejected(format!("{what} starts with a byte order mark")));
     }
     let s = std::str::from_utf8(data).map_err(|_| Error::Rejected(format!("{what} is not UTF-8")))?;
-    xmltree::parse_within(s, what, rules.limit("max_xml_depth") as u64, XML_DEPTH)
+    xmltree::parse_within(s, what, rules.limit_u64("max_xml_depth"), XML_DEPTH)
 }
 
 /// The key of a product's metadata and the level (§2.2

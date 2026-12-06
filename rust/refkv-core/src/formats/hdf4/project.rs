@@ -252,7 +252,7 @@ struct Doc<'a> {
 
 impl Doc<'_> {
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     fn is_attribute(&self, r: u16) -> bool {

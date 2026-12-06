@@ -426,7 +426,7 @@ impl Safe {
             let o = self.by_key[&image.key];
             self.bands.push(Band { image, obj: o, cs, resolution: r, name });
         }
-        let max_tail = self.rules.limit("max_tail") as u64;
+        let max_tail = self.rules.limit_u64("max_tail");
         for b in &self.bands {
             let mut total = 0u64;
             for t in 0..b.cs.tiles.len() as u64 {

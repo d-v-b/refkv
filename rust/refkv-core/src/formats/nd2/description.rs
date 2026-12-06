@@ -170,7 +170,7 @@ fn number(v: &V, what: &str) -> Res<f64> {
 /// A value of a member the schema checked to be absent or a number.
 fn maybe(v: &V) -> Option<f64> {
     match v {
-        V::Num(x) => Some(*x),
+        V::Num(_) | V::Int(_) => v.num(),
         _ => None,
     }
 }

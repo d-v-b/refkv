@@ -99,7 +99,7 @@ fn frame(t: &Tiff, s0: u64, n: u64) -> Result<Option<super::Frame>, (u64, u64)> 
 /// least twice as many, up to the budget `max_stream_read` and the stream's end; and whether the
 /// header continues past that budget (when it is None). Err: the first bytes to read next.
 pub(super) fn stream(t: &Tiff, s0: u64, n: u64) -> Result<(Option<super::Stream>, bool), (u64, u64)> {
-    let most = t.rules().limit("max_stream_read") as u64;
+    let most = t.rules().limit_u64("max_stream_read");
     let mut have = n.min(super::STREAM_READ);
     loop {
         let Some(b) = t.head(s0, have) else { return Err((s0, have)) };

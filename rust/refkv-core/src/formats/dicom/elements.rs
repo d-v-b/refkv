@@ -211,7 +211,7 @@ pub struct Walker<'a> {
 /// of the `rules` bound to its limits.
 pub fn most_depth(rules: &crate::rules::Bound) -> u32 {
     // a raised value past a u32's range saturates
-    rules.limit("max_depth") as u32
+    u32::try_from(rules.limit_u64("max_depth")).unwrap_or(u32::MAX)
 }
 
 impl Walker<'_> {

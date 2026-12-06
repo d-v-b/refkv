@@ -454,7 +454,7 @@ impl Envi {
                         let candidates = data_keys(&self.rules, &key);
                         self.rules.check("header_name", rules::env([("key", text(&key)), ("ok", flag(candidates.is_some()))]))?;
                         self.candidates = candidates.unwrap_or_default();
-                        let max = self.rules.limit("max_header") as u64;
+                        let max = self.rules.limit_u64("max_header");
                         self.rules.check("header_size", rules::env([("size", num(size as f64)), ("within", flag(size <= max))]))?;
                         if size > 0 {
                             self.batches += 1;

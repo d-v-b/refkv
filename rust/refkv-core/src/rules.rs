@@ -90,11 +90,13 @@ pub fn profiles() -> impl Iterator<Item = &'static Rules> {
     (0..SCHEMAS.len()).map(nth)
 }
 
-/// A value as a message shows it: integers without a fraction, text as is.
+/// A value as a message shows it: integers without a fraction (an exact one, `V::Int`, as it is),
+/// text as is.
 pub fn show(v: &V) -> String {
     match v {
         V::Num(x) if x.fract() == 0.0 && x.abs() < 1e18 => format!("{}", *x as i64),
         V::Num(x) => format!("{x}"),
+        V::Int(x) => x.to_string(),
         V::Str(s) => s.clone(),
         V::Bool(b) => b.to_string(),
         V::Absent => "none".into(),
@@ -295,20 +297,38 @@ struct Over<'a>(&'a [(String, u64)], &'a Env);
 impl Scope for Over<'_> {
     fn lookup(&self, name: &str) -> V {
         match self.0.iter().find(|o| o.0 == name) {
-            Some(o) => V::Num(o.1 as f64),
+            // exactly, past 2^53 too (`expr::int`)
+            Some(o) => int(o.1.into()),
             None => self.1.lookup(name),
         }
     }
 }
 
 impl Bound {
-    /// The profile's limit `name`: the caller's value where it is a budget the caller set
-    /// (`<profile>.<name>`), else the source model's.
+    /// The profile's limit `name` that no caller sets (not of the model's `budgets`), as binary64:
+    /// the source model's (NaN for none). A budget's is read whole, [`Bound::limit_u64`], which a
+    /// caller's value past 2^53 does not round.
     pub fn limit(&self, name: &str) -> f64 {
+        debug_assert!(!self.rules.budgets.iter().any(|b| b.0 == name), "the {} budget {name} is read by limit_u64", self.rules.profile);
+        self.rules.json["limits"][name].as_f64().unwrap_or(f64::NAN)
+    }
+
+    /// The profile's limit `name`, a whole number, exactly: the caller's value where it is a budget
+    /// the caller set (`<profile>.<name>`), else the source model's. A model with no such whole
+    /// number is a bug of the caller's.
+    pub fn limit_u64(&self, name: &str) -> u64 {
         match self.over.iter().find(|o| o.0 == name) {
-            Some(o) => o.1 as f64,
-            None => self.rules.json["limits"][name].as_f64().unwrap_or(f64::NAN),
+            Some(o) => o.1,
+            None => self.rules.json["limits"][name]
+                .as_u64()
+                .unwrap_or_else(|| panic!("the {} model has no whole-number limit {name}", self.rules.profile)),
         }
+    }
+
+    /// The profile's limit `name` as an expression reads it ([`Bound::check`]): the caller's value
+    /// where it is a budget the caller set, exactly ([`int`]), else the source model's.
+    pub fn limit_value(&self, name: &str) -> V {
+        Over(&self.over, &self.rules.consts).lookup(name)
     }
 
     /// The caller's limits the rules are bound to, for a parser to pass to those it runs, and to
@@ -364,8 +384,9 @@ pub fn num(x: impl Into<f64>) -> V {
     V::Num(x.into())
 }
 
+/// The integer `x`, exactly, past 2^53 too (`expr::int`).
 pub fn int(x: i128) -> V {
-    V::Num(x as f64)
+    expr::int(x)
 }
 
 pub fn flag(b: bool) -> V {
@@ -408,27 +429,100 @@ mod tests {
         assert_eq!(r.budgets().collect::<Vec<_>>(), [("p.max_n", "the things"), ("p.max_sum", "the sum of two things")]);
         let callers = |set: &[(&'static str, u64)]| Limits(set.iter().copied().collect());
         let over = |limit: &'static str, m: &str| Err(Error::over(limit, m));
-        let cases: [(&[(&'static str, u64)], f64, f64, Res<()>, f64); 8] = [
-            (&[], 5.0, 4.0, Ok(()), 5.0),
-            (&[], 100.0, 0.0, over("p.max_n", "100 things, more than 99"), -90.0),
-            (&[], 6.0, 5.0, over("p.max_sum", "6 and 5, more than 10 together"), 4.0),
-            (&[], 1.0, 5.0, Err(Error::rejected("5 is more than 4")), 9.0),
-            (&[("p.max_n", 200), ("p.max_sum", 1000)], 100.0, 0.0, Ok(()), 900.0),
-            (&[("p.max_n", 3)], 5.0, 0.0, over("p.max_n", "5 things, more than 3"), 5.0),
-            // a derived quantity reads the caller's value too
-            (&[("p.max_sum", 1 << 62)], 6.0, 4.0, Ok(()), (1u64 << 62) as f64 - 6.0),
+        let cases: [(&[(&'static str, u64)], f64, f64, Res<()>, V); 8] = [
+            (&[], 5.0, 4.0, Ok(()), num(5.0)),
+            (&[], 100.0, 0.0, over("p.max_n", "100 things, more than 99"), num(-90.0)),
+            (&[], 6.0, 5.0, over("p.max_sum", "6 and 5, more than 10 together"), num(4.0)),
+            (&[], 1.0, 5.0, Err(Error::rejected("5 is more than 4")), num(9.0)),
+            (&[("p.max_n", 200), ("p.max_sum", 1000)], 100.0, 0.0, Ok(()), num(900.0)),
+            (&[("p.max_n", 3)], 5.0, 0.0, over("p.max_n", "5 things, more than 3"), num(5.0)),
+            // a derived quantity reads the caller's value too, exactly
+            (&[("p.max_sum", 1 << 62)], 6.0, 4.0, Ok(()), int((1 << 62) - 6)),
             // refkv's own limits and other profiles' leave these rules as they are
-            (&[("rows", 1), ("q.max_n", 1)], 5.0, 4.0, Ok(()), 5.0),
+            (&[("rows", 1), ("q.max_n", 1)], 5.0, 4.0, Ok(()), num(5.0)),
         ];
         for (set, n, m, want, room) in cases {
             let b = r.bind(&callers(set));
             let mut env = env([("n", num(n)), ("m", num(m))]);
             assert_eq!(b.check("thing", &mut env), want, "{set:?} {n} {m}");
-            assert_eq!(env.lookup("room"), num(room), "{set:?}");
-            let max_n = set.iter().find(|s| s.0 == "p.max_n").map_or(99.0, |s| s.1 as f64);
-            assert_eq!((b.limit("max_n"), b.limit("fixed"), b.limit("none").is_nan()), (max_n, 4.0, true));
+            assert_eq!(env.lookup("room"), room, "{set:?}");
+            let max_n = set.iter().find(|s| s.0 == "p.max_n").map_or(99, |s| s.1);
+            assert_eq!((b.limit_u64("max_n"), b.limit_u64("fixed"), b.limit("fixed"), b.limit("none").is_nan()), (max_n, 4, 4.0, true));
             assert_eq!(b.limits(), &callers(set));
         }
+    }
+
+    /// A caller's value of a budget is kept whole, past 2^53 too, where binary64 would round it: a
+    /// check passes at the limit and refuses one past it, its message shows the value as it is, and
+    /// `limit_u64` and `limit_value` give it; a derived quantity of it is exact.
+    #[test]
+    fn a_callers_limit_is_exact_past_2_53() {
+        let r = rules(SCHEMA).unwrap();
+        for limit in [5, 1 << 53, (1 << 53) + 1, 1 << 62, u64::MAX] {
+            let b = r.bind(&Limits([("p.max_n", limit), ("p.max_sum", u64::MAX)].into_iter().collect()));
+            assert_eq!((b.limit_u64("max_n"), b.limit_value("max_n")), (limit, int(limit.into())));
+            assert_eq!(show(&b.limit_value("max_n")), limit.to_string());
+            let check = |n: i128| {
+                let mut e = env([("n", int(n)), ("m", num(0))]);
+                b.check("thing", &mut e).map(|()| e.lookup("room"))
+            };
+            assert_eq!(check(limit.into()), Ok(int(i128::from(u64::MAX) - i128::from(limit))), "{limit}");
+            let past = i128::from(limit) + 1;
+            assert_eq!(check(past), Err(Error::over("p.max_n", format!("{past} things, more than {limit}"))), "{limit}");
+        }
+        // at the model's values, a limit and a message are as they were
+        let b = r.bind(&Limits::default());
+        assert_eq!((b.limit_u64("max_n"), b.limit_value("max_n"), show(&b.limit_value("max_n"))), (99, num(99.0), "99".into()));
+    }
+
+    /// An integer past ±2^53 (`expr::int`) against other numbers: compared by value both ways, added,
+    /// subtracted and multiplied exactly with an integer, binary64's past an i128's range, with a
+    /// fraction or in a division; and an integer within 2^53 is the number it was.
+    #[test]
+    fn an_exact_integer_is_compared_and_computed_by_value() {
+        let big = (1i128 << 53) + 1;
+        let scope = env([("big", int(big)), ("near", num((1u64 << 53) as f64)), ("max", int(u64::MAX.into())), ("half", num(0.5))]);
+        let eval = |s: &str| expr::eval(&expr::parse(s).unwrap(), &scope);
+        let cases = [
+            ("big > near", V::Bool(true)),
+            ("near < big", V::Bool(true)),
+            ("big == near", V::Bool(false)),
+            ("big != near", V::Bool(true)),
+            ("big >= big && big <= big", V::Bool(true)),
+            ("big - near", num(1.0)),
+            ("big + 1", int(big + 1)),
+            ("big * 2", int(2 * big)),
+            ("-big", int(-big)),
+            ("abs(-big)", int(big)),
+            ("max - 1", int(i128::from(u64::MAX) - 1)),
+            ("max * max * max", num(u64::MAX as f64 * u64::MAX as f64 * u64::MAX as f64)),
+            ("big + half", num(big as f64 + 0.5)),
+            ("big / 1", num(big as f64)),
+            ("in(big, [near, big])", V::Bool(true)),
+            ("in(big, [near])", V::Bool(false)),
+            ("kind(big)", V::Str("number".into())),
+            ("int(big)", V::Bool(false)),
+        ];
+        for (s, want) in cases {
+            assert_eq!(eval(s), want, "{s}");
+        }
+        assert_eq!((int(5), int(-(1 << 53))), (num(5.0), num(-((1u64 << 53) as f64))));
+        assert_eq!((show(&int(big)), show(&int(i128::from(u64::MAX)))), (big.to_string(), u64::MAX.to_string()));
+    }
+
+    /// `limit_u64` of a name the model has no whole number of is a bug of its caller's.
+    #[test]
+    #[should_panic(expected = "the p model has no whole-number limit none")]
+    fn a_limit_of_no_whole_number_is_a_bug() {
+        rules(SCHEMA).unwrap().bind(&Limits::default()).limit_u64("none");
+    }
+
+    /// A budget read as binary64 is a bug of its caller's (in a debug build): `limit_u64` reads it.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "the p budget max_n is read by limit_u64")]
+    fn a_budget_read_as_binary64_is_a_bug() {
+        rules(SCHEMA).unwrap().bind(&Limits::default()).limit("max_n");
     }
 
     #[test]

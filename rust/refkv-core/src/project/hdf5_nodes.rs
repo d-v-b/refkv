@@ -243,7 +243,7 @@ fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, 
 /// The deflate budget of the chunks a filter skipped (the bytes the parser reads of them), under
 /// the caller's limits the `rules` are bound to.
 fn storage_budget(rules: &Bound) -> u64 {
-    rules.limit("max_storage_bytes") as u64
+    rules.limit_u64("max_storage_bytes")
 }
 
 /// The error of a reason the description records, why a dataset or its elements did not read

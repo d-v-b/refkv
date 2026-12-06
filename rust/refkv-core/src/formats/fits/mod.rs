@@ -710,7 +710,7 @@ impl Fits {
     }
 
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     pub fn step(&mut self) -> crate::error::Res<Step> {

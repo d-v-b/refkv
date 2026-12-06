@@ -199,7 +199,7 @@ pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate:
     let info = json::parse(description.info.as_bytes(), &json::Within::of(limits).or_defaults()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
     let data_type = info.get("data_type").and_then(Jv::as_str).unwrap_or("").to_string();
     // the parser's rules checked num_channels, from 1 to the caller's max_channels
-    let channels = info.get("num_channels").and_then(|v| v.int(1, rules.limit("max_channels") as i64)).unwrap_or(1);
+    let channels = info.get("num_channels").and_then(|v| v.int(1, i64::try_from(rules.limit_u64("max_channels")).unwrap_or(i64::MAX))).unwrap_or(1);
     let image = info.get("type").and_then(Jv::as_str) == Some("image");
 
     let mut scales: Vec<(Scale, Jv, usize)> = Vec::new();

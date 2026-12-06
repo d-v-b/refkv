@@ -171,7 +171,7 @@ impl Nd2 {
     /// inflates to (the budgets `nd2.lv_depth` and `nd2.inflate`, at the caller's values; a raised
     /// value past a u32's or u64's range saturates).
     fn within(&self, inflate: Option<u64>, budget: Option<&'static str>) -> lv::Within {
-        lv::Within { inflate, budget, depth: self.rules.limit("lv_depth") as u32 }
+        lv::Within { inflate, budget, depth: u32::try_from(self.rules.limit_u64("lv_depth")).unwrap_or(u32::MAX) }
     }
 
     /// The bytes of a requested range (or of part of one).
@@ -508,9 +508,9 @@ impl Nd2 {
     }
 
     fn profile_done(&mut self) -> crate::error::Res<Step> {
-        let most = self.rules.limit("profile_records") as u64;
+        let most = self.rules.limit_u64("profile_records");
         let mut room = i64::try_from(most).unwrap_or(i64::MAX);
-        let within = self.within(Some(self.rules.limit("inflate") as u64), Some("nd2.inflate"));
+        let within = self.within(Some(self.rules.limit_u64("inflate")), Some("nd2.inflate"));
         for (i, name) in PROFILE.iter().enumerate() {
             let Some(&k) = self.index.get(*name) else {
                 continue;
@@ -1023,9 +1023,9 @@ impl Nd2 {
         self.rules = rules::bound("nd2", limits);
         // the IR's records grew by the profile's records at the model's value (`Nd2::new`): by
         // those the caller allows more
-        let more = self.rules.limit("profile_records") - schema::limit("profile_records");
+        let more = self.rules.limit_u64("profile_records").saturating_sub(schema::limit("profile_records") as u64);
         if let Some(b) = self.ir.budget.as_mut() {
-            b.grow("records", more.max(0.0) as u64);
+            b.grow("records", more);
         }
         Ok(())
     }

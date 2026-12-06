@@ -215,7 +215,7 @@ fn main_header(rules: &Bound, c: &Cache, boxes: Vec<Jp2Box>, c0: u64) -> W<Codes
     let mut cocs: Vec<Option<Coding>> = vec![None; csiz as usize];
     let mut markers = Vec::new();
     let rest_at = c0 + 4 + lsiz;
-    let max_rest = rules.limit("max_rest") as u64;
+    let max_rest = rules.limit_u64("max_rest");
     loop {
         // the rest's bound, before reading on: a long run of segments is refused at 64 KiB
         if pos - rest_at > max_rest {
@@ -318,7 +318,7 @@ impl BandReader {
                 Phase::Done => return Ok(None),
                 Phase::Header => {
                     let c = Cache { fed: &self.fed, n: self.n };
-                    let got = boxes(&c, rules.limit("max_boxes") as u64).and_then(|b| {
+                    let got = boxes(&c, rules.limit_u64("max_boxes")).and_then(|b| {
                         let last = b.last().unwrap();
                         let c0 = last.at + last.header;
                         main_header(rules, &c, b, c0)

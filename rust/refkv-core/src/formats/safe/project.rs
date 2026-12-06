@@ -120,7 +120,7 @@ pub fn plan(d: &Description) -> Plan {
 /// ([`plan`]), each chunk's tail at most the budget `safe.max_tail` of the caller's `limits`
 /// (the parse's).
 pub fn project(d: &Description, planned: &Plan, url: &str, limits: &crate::limits::Limits) -> crate::error::Res<Out> {
-    let max_tail = crate::rules::bound(PROFILE, limits).limit("max_tail") as u64;
+    let max_tail = crate::rules::bound(PROFILE, limits).limit_u64("max_tail");
     let mut out = Out::new(url);
     let store = d.form == Form::Store;
     let l2a = d.level == "L2A";

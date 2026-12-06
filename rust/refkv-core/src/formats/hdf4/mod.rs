@@ -297,7 +297,7 @@ struct Pass<'a> {
 
 impl Pass<'_> {
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     fn what(&self, i: usize) -> String {
@@ -558,7 +558,7 @@ impl Hdf4 {
     /// The next round's reads `want`, the first round's among them: past the budget of rounds, the
     /// budget's error.
     fn ask(&mut self, want: Vec<(u64, u64)>) -> crate::error::Res<Step> {
-        let most = self.rules.limit("max_rounds") as u64;
+        let most = self.rules.limit_u64("max_rounds");
         if self.asked.rounds >= most {
             return Err(Error::over(budget("max_rounds"), format!("more than {most} rounds of dependent reads")));
         }
@@ -577,7 +577,7 @@ impl Hdf4 {
         let (mut blocks, mut dds) = (Vec::new(), Vec::new());
         let mut seen = HashSet::new();
         let mut at = 4u64;
-        let (max_blocks, max_dds) = (self.rules.limit("max_blocks") as u64, self.rules.limit("max_descriptors") as u64);
+        let (max_blocks, max_dds) = (self.rules.limit_u64("max_blocks"), self.rules.limit_u64("max_descriptors"));
         let mut total = 0u64;
         loop {
             if blocks.len() as u64 >= max_blocks {

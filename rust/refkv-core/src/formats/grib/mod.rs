@@ -344,7 +344,7 @@ impl Grib {
                         // padding: bytes before the next message, or after the last, looked through
                         // up to the budget max_padding (and the next message's 4 bytes), in a window
                         // of PADDING_READ bytes and then, past it, each window twice the last
-                        let most = (self.rules.limit("max_padding") as u64).saturating_add(4).min(size - s);
+                        let most = self.rules.limit_u64("max_padding").saturating_add(4).min(size - s);
                         let (mut read, mut window) = (0u64, PADDING_READ.min(most));
                         let at = loop {
                             let Some(b) = self.fed.get(s, window) else { break Err(window) };

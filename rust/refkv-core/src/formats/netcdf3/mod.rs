@@ -467,7 +467,7 @@ impl Netcdf3 {
         if self.size < 4 {
             return Err(Error::rejected("not a netCDF3 file"));
         }
-        let budget = self.rules.limit("header_bytes") as u64;
+        let budget = self.rules.limit_u64("header_bytes");
         if self.read == 0 {
             self.read = self.size.min(self.rules.limit("first_read") as u64);
             return Ok(self.asked.ask(vec![(0, self.read)]));

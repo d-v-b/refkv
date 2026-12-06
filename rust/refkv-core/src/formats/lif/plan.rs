@@ -662,7 +662,7 @@ pub fn plan_set(d: &SetDescription, limits: &Limits) -> crate::error::Res<SetPla
         if !seen.insert(target) {
             continue;
         }
-        if stack.len() as f64 >= crate::formats::lif::xlef::most_levels(rules) {
+        if stack.len() as u64 >= crate::formats::lif::xlef::most_levels(rules) {
             return Err(crate::formats::lif::xlef::depth(rules));
         }
         stack.push((target, 0));

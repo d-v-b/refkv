@@ -231,7 +231,7 @@ impl Ims {
 
     /// The profile's limit `name`, the caller's where it is a budget the caller set.
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     pub fn step(&mut self) -> crate::error::Res<Step> {

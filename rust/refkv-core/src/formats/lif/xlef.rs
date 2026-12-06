@@ -155,14 +155,14 @@ pub(crate) const DEPTH: &str = "lif.max_depth";
 
 /// The levels of documents that name documents the rules allow, the named file being level 1: the
 /// budget `lif.max_depth` (`DEPTH`).
-pub(crate) fn most_levels(rules: &Bound) -> f64 {
-    rules.limit("max_depth")
+pub(crate) fn most_levels(rules: &Bound) -> u64 {
+    rules.limit_u64("max_depth")
 }
 
 /// The refusal of documents that name documents deeper than `rules` allow (formats/lif/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>), a budget's.
 pub(crate) fn depth(rules: &Bound) -> Error {
-    Error::over(DEPTH, format!("documents name documents more than {} levels deep", most_levels(rules) as u64))
+    Error::over(DEPTH, format!("documents name documents more than {} levels deep", most_levels(rules)))
 }
 
 impl Xlef {
@@ -308,7 +308,7 @@ impl Xlef {
         let mut out = Vec::new();
         for w in &self.wanted {
             if self.known(&w.key).is_none() && seen.insert(w.key.as_str()) {
-                if w.role == Role::Document && w.level as f64 > most_levels(&self.rules) {
+                if w.role == Role::Document && u64::from(w.level) > most_levels(&self.rules) {
                     return Err(depth(&self.rules));
                 }
                 out.push(w.key.clone());
@@ -328,7 +328,7 @@ impl Xlef {
             }
             match w.role {
                 Role::Document if before.is_none() => {
-                    if w.level as f64 > most_levels(&self.rules) {
+                    if u64::from(w.level) > most_levels(&self.rules) {
                         return Err(depth(&self.rules));
                     }
                     self.charge(index)?;
