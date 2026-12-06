@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar, TypedDict
 from urllib.parse import urlsplit
 
-from refkv._core import LIMITS, Chunking
+from refkv._core import Chunking, check_limits
 from refkv._narrow import string
 from refkv.host import WORKERS
 from refkv.host.beside import Scope
@@ -96,11 +96,11 @@ class Options:
     described: bool = False
 
     def __post_init__(self) -> None:
-        """`limits` checked before anything is read: ValueError for a name refkv has not, or a
-        value that is not a whole number below 2^64."""
+        """`limits` checked before anything is read: ValueError for a name refkv has not (the
+        core's message, `refkv._core.check_limits`), or a value that is not a whole number below
+        2^64."""
         given = limits_arg(self.limits) or {}
-        if unknown := sorted(set(given) - set(LIMITS)):
-            raise ValueError(f"no limit \"{unknown[0]}\": refkv's limits are {', '.join(LIMITS)}")
+        check_limits(sorted(given))
         if bad := sorted(k for k, v in given.items() if not 0 <= v < 1 << 64):
             raise ValueError(f"limits: {', '.join(bad)} not a whole number below 2^64")
 

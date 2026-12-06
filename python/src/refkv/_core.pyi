@@ -502,6 +502,10 @@ class Envi:
         (JSON, with no attributes), its chunks, each `(coords, offset, length)` of the data file,
         and the header and data files' keys."""
 
+def check_limits(names: list[str]) -> None:
+    """Checks that each of `names` is a limit a caller may set (`LIMITS`): ValueError for the first
+    that is not, with the core's message, which names refkv's own limits, the rule a profile's
+    follow, and the limits closest to it."""
 def gzip_frame(crc32: int, size: int) -> tuple[bytes, bytes]:
     """What frames a raw deflate stream as a gzip member, as the built-in projections write one:
     the 10-byte header, and the trailer, the stream's CRC-32 and the size of what it inflates to,

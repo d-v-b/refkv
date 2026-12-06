@@ -35,24 +35,80 @@ pub fn names() -> Vec<&'static str> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Limits(pub(crate) BTreeMap<&'static str, u64>);
 
-/// The name of the limit `name`, as refkv holds it, or why there is none.
+/// The name of the limit `name`, as refkv holds it, or why there is none ([`check`]).
 fn known(name: &str) -> Result<&'static str, String> {
     if let Some(&n) = NAMES.iter().find(|&&n| n == name) {
         return Ok(n);
     }
-    let Some((profile, _)) = name.split_once('.') else {
-        return Err(format!("no limit {name:?}: refkv's limits are {}, and a profile's, <profile>.<name>", NAMES.join(", ")));
+    let (why, profile) = match name.split_once('.') {
+        None => (format!("refkv's own limits are {}, and a profile's are named after it, <profile>.<name>", NAMES.join(", ")), None),
+        Some((profile, _)) => match crate::rules::profiles().find(|r| r.profile() == profile) {
+            None => (format!("no profile {profile:?} has limits (a profile's are named after it, <profile>.<name>)"), None),
+            Some(rules) => {
+                let budgets: Vec<&'static str> = rules.budgets().map(|(n, _)| n).collect();
+                if let Some(&n) = budgets.iter().find(|&&n| n == name) {
+                    return Ok(n);
+                }
+                let why = match budgets.is_empty() {
+                    true => format!("the profile {profile} has none"),
+                    false => format!("the profile {profile}'s limits are {}", budgets.join(", ")),
+                };
+                (why, Some(rules.profile()))
+            }
+        },
     };
-    let Some(rules) = crate::rules::profiles().find(|r| r.profile() == profile) else {
-        let with: Vec<&str> = crate::rules::profiles().filter(|r| r.budgets().next().is_some()).map(|r| r.profile()).collect();
-        return Err(format!("no limit {name:?}: no profile {profile:?} has limits; those that do are {}", with.join(", ")));
+    let near = closest(name, profile);
+    let quoted: Vec<String> = near.iter().map(|n| format!("{n:?}")).collect();
+    let mean = match quoted.as_slice() {
+        [] => String::new(),
+        [one] => format!("; did you mean {one}?"),
+        [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
     };
-    let mut budgets = rules.budgets().map(|(n, _)| n).peekable();
-    if budgets.peek().is_none() {
-        return Err(format!("no limit {name:?}: the profile {profile} has none"));
+    Err(format!("no limit {name:?}: {why}{mean}"))
+}
+
+/// Whether `name` is a limit a caller may set ([`names`]), or what is wrong with it: a name of no
+/// limit is refused with refkv's own names and the rule a profile's follow, or for a name with a
+/// profile's before it, that no profile of that name has limits, that the profile has none, or the
+/// profile's own; and with up to three of the limits closest to it, the profile's own first.
+pub fn check(name: &str) -> Result<(), String> {
+    known(name).map(|_| ())
+}
+
+/// The edit distance between `a` and `b`: the fewest characters inserted, removed or replaced.
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, &y) in b.iter().enumerate() {
+            let next = (diagonal + usize::from(x != y)).min(row[j] + 1).min(row[j + 1] + 1);
+            diagonal = row[j + 1];
+            row[j + 1] = next;
+        }
     }
-    let budgets: Vec<&'static str> = budgets.collect();
-    budgets.iter().copied().find(|&n| n == name).ok_or_else(|| format!("no limit {name:?}: the profile {profile}'s limits are {}", budgets.join(", ")))
+    row[b.len()]
+}
+
+/// Up to three limits ([`names`]) close to the name `name` of none: each within a third of its
+/// length of edits (at least one), by the whole name or by the name after its profile's, compared
+/// with a limit's after its profile's (`max_ifd` is close to `tiff.max_ifds`). The limits of the
+/// profile `own` come first, then the closest.
+fn closest(name: &str, own: Option<&str>) -> Vec<&'static str> {
+    let key = |n: &str| n.split_once('.').map_or(n, |(_, k)| k).to_string();
+    let (name_key, most) = (key(name), (key(name).chars().count() / 3).max(1));
+    let mut near: Vec<(bool, usize, usize, &'static str)> = names()
+        .into_iter()
+        .filter_map(|n| {
+            let whole = distance(name, n);
+            let d = whole.min(distance(&name_key, &key(n)));
+            let theirs = own.is_none_or(|p| n.split_once('.').is_none_or(|(q, _)| q != p));
+            (d <= most).then_some((theirs, d, whole, n))
+        })
+        .collect();
+    near.sort();
+    near.into_iter().take(3).map(|n| n.3).collect()
 }
 
 impl Limits {
@@ -105,6 +161,7 @@ mod tests {
         assert_eq!((l.get("rows"), l.get("elements"), l.get(name)), (Some(9), None, Some(3)));
         assert_eq!((l.or("rows", 1), l.or("elements", 1)), (9, 1));
         assert!(Limits::new([]).unwrap().is_empty());
+        assert_eq!((check("rows"), check(name)), (Ok(()), Ok(())));
         let all = names();
         assert_eq!(&all[..NAMES.len()], NAMES);
         assert!(all.contains(&name));
@@ -115,25 +172,44 @@ mod tests {
         assert_eq!(unique.len(), all.len());
     }
 
+    /// A name of no limit: refkv's own names, the rule a profile's follow, and the names closest
+    /// to it, by the whole name or by the name after a profile's.
     #[test]
     fn refuses_a_name_of_no_limit() {
-        let e = Limits::new([("chunk_map", 1)]).unwrap_err();
-        assert!(e.starts_with("no limit \"chunk_map\": refkv's limits are records, elements, descriptions, rows, "), "{e}");
+        let own = format!("refkv's own limits are {}, and a profile's are named after it, <profile>.<name>", NAMES.join(", "));
+        assert_eq!(Limits::new([("row", 1)]).unwrap_err(), format!("no limit \"row\": {own}; did you mean \"rows\"?"));
+        assert_eq!(Limits::new([("zzzzzzzzzzzz", 1)]).unwrap_err(), format!("no limit \"zzzzzzzzzzzz\": {own}"));
+        let e = Limits::new([("max_ifd", 1)]).unwrap_err();
+        assert!(e.starts_with(&format!("no limit \"max_ifd\": {own}; did you mean ")) && e.contains("\"tiff.max_ifds\""), "{e}");
+        assert!(e.ends_with("?") && e.matches('"').count() <= 2 + 6, "at most three: {e}");
+        assert!(!e.contains("hdf5."), "no name far from it: {e}");
     }
 
+    /// A name with a profile's before it that is no profile with limits: the rule, and the names
+    /// closest to it.
     #[test]
     fn refuses_a_profile_that_is_not_one() {
-        let e = Limits::new([("gif.max_frames", 1)]).unwrap_err();
-        assert!(e.starts_with("no limit \"gif.max_frames\": no profile \"gif\" has limits; those that do are "), "{e}");
+        let e = Limits::new([("tif.max_ifds", 1)]).unwrap_err();
+        let rule = "no limit \"tif.max_ifds\": no profile \"tif\" has limits (a profile's are named after it, <profile>.<name>)";
+        assert!(e.starts_with(&format!("{rule}; did you mean \"tiff.max_ifds\", ")), "{e}");
+        assert_eq!(Limits::new([("gif.zzzzzzzzzzzz", 1)]).unwrap_err(), "no limit \"gif.zzzzzzzzzzzz\": no profile \"gif\" has limits (a profile's are named after it, <profile>.<name>)");
     }
 
+    /// A limit its profile does not name: the profile's limits alone, and the closest, its own
+    /// first.
     #[test]
     fn refuses_a_limit_its_profile_does_not_name() {
         // a limit of the source model that its `budgets` does not name is no caller's
         let r = crate::rules::profiles().find(|r| r.budgets().next().is_some()).unwrap();
-        let name = format!("{}.max_safe_not_a_budget", r.profile());
-        let e = Limits::new([(name.as_str(), 1)]).unwrap_err();
-        assert!(e.starts_with(&format!("no limit {name:?}: the profile {}'s limits are ", r.profile())), "{e}");
+        let budgets: Vec<&str> = r.budgets().map(|b| b.0).collect();
+        let listed = format!("the profile {}'s limits are {}", r.profile(), budgets.join(", "));
+        let name = format!("{}.zzzzzzzzzzzzzzzz", r.profile());
+        assert_eq!(Limits::new([(name.as_str(), 1)]).unwrap_err(), format!("no limit {name:?}: {listed}"));
+        let near = &budgets[0][..budgets[0].len() - 1];
+        assert!(Limits::new([(near, 1)]).unwrap_err().starts_with(&format!("no limit {near:?}: {listed}; did you mean {:?}", budgets[0])));
+        // its own first, then another profile's
+        let e = Limits::new([("tiff.max_ifd", 1)]).unwrap_err();
+        assert!(e.contains("; did you mean \"tiff.max_ifds\", \"") && e.ends_with(".max_ifds\"?"), "{e}");
     }
 
     #[test]
@@ -141,5 +217,6 @@ mod tests {
         let Some(r) = crate::rules::profiles().find(|r| r.budgets().next().is_none()) else { return };
         let name = format!("{}.x", r.profile());
         assert_eq!(Limits::new([(name.as_str(), 1)]).unwrap_err(), format!("no limit {name:?}: the profile {} has none", r.profile()));
+        assert_eq!(check(&name).unwrap_err(), format!("no limit {name:?}: the profile {} has none", r.profile()));
     }
 }

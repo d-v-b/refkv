@@ -1142,6 +1142,14 @@ pub(crate) fn piece_py<'py>(py: Python<'py>, piece: &refkv_core::project::fits::
     })
 }
 
+/// Checks that each of `names` is a limit a caller may set (`LIMITS`): ValueError for the first that
+/// is not, with the core's message (`refkv_core::limits::check`), which names refkv's own limits,
+/// the rule a profile's follow, and the limits closest to it.
+#[pyfunction]
+fn check_limits(names: Vec<String>) -> PyResult<()> {
+    names.iter().try_for_each(|n| refkv_core::limits::check(n)).map_err(PyValueError::new_err)
+}
+
 /// What frames a raw deflate stream as a gzip member, as the built-in projections write one: the
 /// 10-byte header (`out::GZIP_HEADER`), and the trailer, the stream's CRC-32 and the size of what
 /// it inflates to, modulo 2^32.
@@ -1272,6 +1280,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     formats::register(m)?;
     m.add_function(wrap_pyfunction!(grid_chunks, m)?)?;
     m.add_function(wrap_pyfunction!(gzip_frame, m)?)?;
+    m.add_function(wrap_pyfunction!(check_limits, m)?)?;
     m.add_function(wrap_pyfunction!(parse_json, m)?)?;
     m.add_function(wrap_pyfunction!(czi_xml_values, m)?)?;
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;

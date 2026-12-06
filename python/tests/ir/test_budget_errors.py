@@ -54,9 +54,21 @@ def test_the_stored_arrays_have_no_undescribed_mark(key):
     assert "undescribed" not in json.loads(stored(key))
 
 
+# refkv's own limits, as a name of none is refused with them
+OWN = ", ".join(n for n in _core.LIMITS if "." not in n)
+
+
 def test_a_limit_of_no_name_refkv_has_is_refused():
-    with pytest.raises(ValueError, match="no limit"):
-        stored(INPUTS[0], limits={"chunk_map": 10})
+    """The core's message: refkv's own limits, the rule a profile's follow, and the closest names;
+    for a name of a profile's, that profile's limits alone."""
+    with pytest.raises(ValueError, match="no limit") as e:
+        stored(INPUTS[0], limits={"row": 10})
+    assert str(e.value) == (f'no limit "row": refkv\'s own limits are {OWN}, and a profile\'s are named after it, '
+                            '<profile>.<name>; did you mean "rows"?')
+    with pytest.raises(ValueError, match="no limit") as e:
+        stored(INPUTS[0], limits={"tiff.max_ifd": 10})
+    assert str(e.value).startswith('no limit "tiff.max_ifd": the profile tiff\'s limits are tiff.max_ifds, ')
+    assert '; did you mean "tiff.max_ifds", ' in str(e.value)
 
 
 def test_zarrify_takes_limits_for_a_named_input_and_a_store():
@@ -115,8 +127,11 @@ def test_the_cli_refuses_a_limit_without_a_value(tmp_path, capsys):
 
 
 def test_the_cli_refuses_a_limit_of_no_name_refkv_has(tmp_path, capsys):
+    """The core's message, which names refkv's own limits and not every profile's, as the usage does."""
     assert main([str(paths.fixture(INPUTS[0])), str(tmp_path / "a.vzip"), "--limit", "chunk_map=3"]) == 2
-    assert "not NAME=N" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert f'--limit \'chunk_map=3\': no limit "chunk_map": refkv\'s own limits are {OWN}, ' in err
+    assert "tiff.max_ifds" not in err
 
 
 @pytest.mark.parametrize("value", ["-1", str(2**64), "\u00b2"])

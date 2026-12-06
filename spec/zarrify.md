@@ -969,9 +969,12 @@ A format may raise a default of refkv's for its own sources where its profile ne
 nothing.
 
 A limit is a whole number from 0 to 2^64 − 1; a name refkv has not is refused before anything is
-read (`no limit "x": refkv's limits are records, elements, …`, and for a name with a profile's
-before it, which profiles have limits or which limits that profile has). A store's limits the
-caller sets do not grow as it lists its objects; their defaults do.
+read, by refkv's own names and the rule a profile's follow (`no limit "x": refkv's own limits are
+records, elements, …, and a profile's are named after it, <profile>.<name>`), or for a name with a
+profile's before it, by that profile: that no profile of that name has limits, that the profile has
+none, or its own limits. The message ends with up to three of the limits closest to the name, the
+profile's own first (`; did you mean "rows"?`). A store's limits the caller sets do not grow as it
+lists its objects; their defaults do.
 
 An input that passes a limit is rejected, a budget error naming it: `budget: <what> (limit
 "<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). `<what>` is
