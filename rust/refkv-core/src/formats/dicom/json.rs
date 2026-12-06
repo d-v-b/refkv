@@ -425,7 +425,8 @@ pub struct Translator<'a> {
     /// the levels of items it walks into (`super::elements::most_depth`)
     depth: u32,
     /// the sequences it reads that are their bytes should they break a rule, around the one it
-    /// reads (`Translator::sequence_or_bytes`): within one, items nest to `SOFT_DEPTH`
+    /// reads (`Translator::sequence_or_bytes`), and the elements after Pixel Data: within them,
+    /// items nest to `SOFT_DEPTH`
     soft: u32,
     extents: Vec<Extent>,
     omitted: HashSet<String>,

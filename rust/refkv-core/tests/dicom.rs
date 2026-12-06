@@ -296,31 +296,42 @@ fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
 /// input with the budget's error rather than leave it to the trailing bytes.
 #[test]
 fn a_sequence_after_pixel_data_is_read_within_the_fixed_depth() {
-    let mut content = short(0x08, 0x100, b"SH", b"AB");
-    for _ in 0..20 {
-        let mut item = vec![0xFE, 0xFF, 0x00, 0xE0, 0xFF, 0xFF, 0xFF, 0xFF];
-        item.extend(content);
-        item.extend([0xFE, 0xFF, 0x0D, 0xE0, 0, 0, 0, 0]);
-        content = vec![0x08, 0x00, 0x40, 0x11, b'S', b'Q', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
-        content.extend(item);
-        content.extend([0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0]);
-    }
-    let mut body = Vec::new();
-    for (e, v) in [(2u16, 1u16), (0x10, 2), (0x11, 1), (0x100, 8), (0x101, 8), (0x103, 0)] {
-        body.extend(short(0x28, e, b"US", &v.to_le_bytes()));
-    }
-    body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
-    body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 2, 0, 0, 0, 7, 9]);
-    body.extend(content);
-    let data = dicom("1.2.840.10008.1.2.1", &body);
-    let attempt = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Dicom, &data, set);
-    let read = |set: &[(&str, u64)]| {
-        let (out, description) = attempt(set).unwrap();
+    // the file with Referenced Image Sequence (0008,1140) of undefined length after Pixel Data,
+    // each item holding the next, `n` levels deep
+    let file = |n: usize| {
+        let mut content = short(0x08, 0x100, b"SH", b"AB");
+        for _ in 0..n {
+            let mut item = vec![0xFE, 0xFF, 0x00, 0xE0, 0xFF, 0xFF, 0xFF, 0xFF];
+            item.extend(content);
+            item.extend([0xFE, 0xFF, 0x0D, 0xE0, 0, 0, 0, 0]);
+            content = vec![0x08, 0x00, 0x40, 0x11, b'S', b'Q', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF];
+            content.extend(item);
+            content.extend([0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0]);
+        }
+        let mut body = Vec::new();
+        for (e, v) in [(2u16, 1u16), (0x10, 2), (0x11, 1), (0x100, 8), (0x101, 8), (0x103, 0)] {
+            body.extend(short(0x28, e, b"US", &v.to_le_bytes()));
+        }
+        body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
+        body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 2, 0, 0, 0, 7, 9]);
+        body.extend(content);
+        dicom("1.2.840.10008.1.2.1", &body)
+    };
+    let attempt = |data: &[u8], set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Dicom, data, set);
+    let read = |data: &[u8], set: &[(&str, u64)]| {
+        let (out, description) = attempt(data, set).unwrap();
         (out.entries, description)
     };
-    let default = read(&[]);
+    // within the fixed levels: translated, at the default and a raised value
+    let shallow = file(20);
+    let default = read(&shallow, &[]);
     assert!(default.1.contains("\"00081140\""), "{}", default.1);
-    assert_eq!(read(&[("dicom.max_depth", 1 << 62)]), default);
-    let lower = attempt(&[("dicom.max_depth", 10)]).err().unwrap();
+    assert_eq!(read(&shallow, &[("dicom.max_depth", 1 << 62)]), default);
+    // past them: the trailing bytes, at the default and a raised value alike
+    let deep = file(70);
+    let default = read(&deep, &[]);
+    assert!(!default.1.contains("\"00081140\""), "{}", default.1);
+    assert_eq!(read(&deep, &[("dicom.max_depth", 1 << 62)]), default);
+    let lower = attempt(&shallow, &[("dicom.max_depth", 10)]).err().unwrap();
     assert_eq!(lower, refkv_core::error::Error::over("dicom.max_depth", "items nested more than 10 deep"));
 }

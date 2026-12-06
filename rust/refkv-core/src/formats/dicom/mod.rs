@@ -1516,7 +1516,7 @@ struct Emit<'a> {
     /// the levels of items it walks into (`most_depth`)
     depth: u32,
     /// the sequences it emits that are their bytes should they break a rule, around the one it
-    /// emits: within one, items nest to `SOFT_DEPTH`
+    /// emits, and the elements after Pixel Data: within them, items nest to `SOFT_DEPTH`
     soft: u32,
 }
 
