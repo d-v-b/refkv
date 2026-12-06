@@ -1156,11 +1156,13 @@ impl Dicom {
         let lay = self.layout.clone().unwrap();
         let pixel = Pixel { end: lay.end, eot_layout: lay.eot.is_some() };
         let (model, tail) = Translator::new(&self.b, most_depth(&self.rules)).model(img.start, img.enc, &pixel)?;
+        // as deep as the file: dropped a level at a time should the IR's elements stop first
+        let mut model = crate::infra::deep::Json(model);
         let size = self.b.size;
         let mut e = Emit { b: &self.b, ir: &mut self.ir, depth: most_depth(&self.rules) };
         let pixel_el = e.file(&img, &lay, tail)?;
         let trailing = (tail < size).then(|| Span { offset: tail, bytes: size - tail });
-        self.facts = Some(describe(&img, &lay, pixel_el, model, trailing));
+        self.facts = Some(describe(&img, &lay, pixel_el, std::mem::take(&mut model.0), trailing));
         Ok(())
     }
 

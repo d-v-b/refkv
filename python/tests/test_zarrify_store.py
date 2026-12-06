@@ -177,7 +177,8 @@ def test_the_cores_json_reader_reads_as_the_hosts():
     """The core's reader, which reads a document nested past the default depth, gives the values the
     host's reader gives, of the same types and in the same order."""
     more = [b'{"a": 1, "b": [true, false, null], "a": {"\\udc00": -2.5e-3, "\\ud83d\\ude00": 1E2}}',
-            b'[123456789012345678901234567890, -0.0, "\\u00e9\\n"]']
+            b'[123456789012345678901234567890, -0.0, "\\u00e9\\n"]',
+            b"{}", b"[{}, 1]", b'{"a": [], "b": {}, "c": [[], {}]}']
     for data in [d for d, _ in JSON_READS] + more:
         assert repr(_core.parse_json(data)) == repr(parse_json(data)), data
 
