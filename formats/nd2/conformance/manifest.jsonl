@@ -55,8 +55,8 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_number_type.nd2", "plain": {"error": "Rejected", "message": "uiWidth is not a number"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_path_through_scalar.nd2", "plain": {"error": "Rejected", "message": "uLoopPars is not an object"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_pointer_number.nd2", "plain": {"error": "Rejected", "message": "uiWidth is not a number"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_position_channels.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 2^16 positions, or more than 2^20 positions x components (limit \"nd2.position_channels\")"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_positions.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 2^16 positions, or more than 2^20 positions x components (limit \"nd2.positions\")"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_position_channels.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 1048576 positions x components (limit \"nd2.position_channels\")"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_positions.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 65536 positions (limit \"nd2.positions\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_profile_records.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: the profile's chunks hold more than 1048576 LV records and byte-array bytes (limit \"nd2.profile_records\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_short_frame.nd2", "plain": {"error": "Rejected", "message": "a frame's chunk is too short for its pixels"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_skipped_bad_etype.nd2", "plain": {"error": "Rejected", "message": "unsupported experiment loop type 7"}}

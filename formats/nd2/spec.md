@@ -769,7 +769,9 @@ of positions `P` (the position loop's count, 1 without one) is at most
 2^16, and `P × uiComp` at most 2^20, the budgets `nd2.positions` and
 `nd2.position_channels`, which a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is a
-budget error naming it.
+budget error naming it, which states the limit in force (`budget: more than 65536 positions (limit
+"nd2.positions")`, `budget: more than 1048576 positions x components (limit
+"nd2.position_channels")` at the defaults).
 
 ### 7.4 Chunk references
 

@@ -264,13 +264,13 @@
     {"require": "loops_distinct", "message": "repeated loop kinds"},
     {
       "require": "P <= positions",
-      "message": "more than 2^16 positions, or more than 2^20 positions x components",
+      "message": "more than {positions} positions",
       "kind": "budget",
       "limit": "positions"
     },
     {
       "require": "P * uiComp <= position_channels",
-      "message": "more than 2^16 positions, or more than 2^20 positions x components",
+      "message": "more than {position_channels} positions x components",
       "kind": "budget",
       "limit": "position_channels"
     },

@@ -130,12 +130,12 @@
     {
       "test": "nd2_reject_position_channels",
       "input": "nd2_reject_position_channels.nd2",
-      "message": "budget: more than 2^16 positions, or more than 2^20 positions x components (limit \"nd2.position_channels\")"
+      "message": "budget: more than 1048576 positions x components (limit \"nd2.position_channels\")"
     },
     {
       "test": "nd2_reject_positions",
       "input": "nd2_reject_positions.nd2",
-      "message": "budget: more than 2^16 positions, or more than 2^20 positions x components (limit \"nd2.positions\")"
+      "message": "budget: more than 65536 positions (limit \"nd2.positions\")"
     },
     {
       "test": "nd2_reject_profile_records",
