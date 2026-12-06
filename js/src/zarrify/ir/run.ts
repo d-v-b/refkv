@@ -45,7 +45,9 @@ export class NamesSiblings extends Error {
 }
 
 /** Bytes read before a run, which it is seeded with: what choosing its profile read (`irChoose`
- * in ../index.ts), at `offset`. Their timing is not observed: a read may have come from a cache. */
+ * in ../index.ts), at `offset`. Neither their timing is observed nor are they counted in the
+ * summary's `planner` counts, as the Python and CLI hosts count them: a read may have come from a
+ * cache. */
 export interface Seed {
   offset: number;
   data: Uint8Array;

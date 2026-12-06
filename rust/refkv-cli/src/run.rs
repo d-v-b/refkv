@@ -91,7 +91,7 @@ pub fn new_run(fmt: Format, t: &Transport, connections: Option<usize>, byte_cost
         run.planner.observe(head.len() as u64, dt);
     }
     for (o, data, dt) in seeds {
-        run.planner.seed_read(o, data, dt);
+        run.planner.seed_read(o, data, dt).map_err(Fail::from)?;
     }
     Ok(run)
 }
@@ -115,7 +115,7 @@ pub fn drive(run: &mut Run, t: &Transport, conc: usize) -> Result<(), Fail> {
 /// (`refkv_core::run::choose::Chooser`), from the first bytes `t` holds already and what the
 /// chooser reads: the rest of the file's first `SNIFF` bytes, of its first `SNIFF_LATE` when no
 /// detector claims the file, and what the profiles' detectors read, which the profile's run is
-/// seeded with (`new_run`). None when no profile's detector claims the file.
+/// seeded with and counts as its own (`new_run`). None when no profile's detector claims the file.
 pub fn chosen(t: &Transport) -> Result<Option<(Format, Seeds)>, Fail> {
     use refkv_core::run::choose::{Choice, Chooser};
     let (held, _) = t.head();

@@ -208,14 +208,14 @@ impl Planner {
 
     /// Bytes the host read for the run before it began (what choosing the file's profile read):
     /// a request of `seconds`, counted with its bytes as the planner's own requests are, toward
-    /// its counts and its budget (checked when its next response is counted), observed for the
-    /// cost model, and held as `seed` holds bytes. The bytes that opened the source are not such
-    /// a read: the transport holds them for every run over it (`seed`).
-    pub fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) {
-        self.stats.requests += 1;
-        self.stats.bytes += data.len() as u64;
+    /// its counts and its budget (a budget error past it), observed for the cost model, and held
+    /// as `seed` holds bytes. The bytes that opened the source are not such a read: the transport
+    /// holds them for every run over it (`seed`).
+    pub fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> Res<()> {
+        self.charge(data.len() as u64)?;
         self.observe(data.len() as u64, seconds);
         self.seed(offset, data);
+        Ok(())
     }
 
     /// Whether the model has the server's latency and rate.

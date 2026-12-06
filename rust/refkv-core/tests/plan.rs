@@ -235,7 +235,7 @@ fn a_seeded_read_counts_as_the_runs_own() {
     let data: Vec<u8> = (0..(1u64 << 20)).map(|i| (i % 251) as u8).collect();
     let mut p = Planner::new(data.len() as u64, false, 4);
     p.seed(0, data[..1000].to_vec());
-    p.seed_read(1000, data[1000..65_600].to_vec(), 0.0);
+    p.seed_read(1000, data[1000..65_600].to_vec(), 0.0).unwrap();
     let batch = vec![(10u64, 16u64), (60_000, 64)];
     p.begin(batch.clone(), false);
     assert!(p.requests().is_empty(), "the seeds hold the batch");
@@ -245,4 +245,13 @@ fn a_seeded_read_counts_as_the_runs_own() {
     serve(&mut p, &data, false, |_| 0.0);
     assert_eq!(p.stats.requests, 2);
     assert!(p.stats.bytes >= 64_610);
+}
+
+/// A seeded read past the planner's budget of bytes (16 MiB, and twice the source's size) is a
+/// budget error, as one of its own reads is.
+#[test]
+fn a_seeded_read_past_the_budget_is_a_budget_error() {
+    let mut p = Planner::new(0, false, 4);
+    let err = p.seed_read(0, vec![0; (1 << 24) + 1], 0.0).unwrap_err();
+    assert_eq!(err, Error::budget(format!("more than {} read", 1u64 << 24)));
 }

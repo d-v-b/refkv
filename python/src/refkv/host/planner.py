@@ -506,8 +506,11 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
     if head:
         run.seed(o, head)
         run.observe(len(head), dt)
-    for o, data, dt in seeds:
-        run.seed_read(o, data, dt)
+    try:
+        for o, data, dt in seeds:
+            run.seed_read(o, data, dt)
+    except _core.Rejected as e:
+        raise rejection(e) from None
     return run
 
 

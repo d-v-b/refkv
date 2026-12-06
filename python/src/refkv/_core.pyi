@@ -245,7 +245,8 @@ class Run:
         """Bytes the host holds already (from offset): ranges in them need no request."""
     def seed_read(self, offset: int, data: bytes, seconds: float) -> None:
         """Bytes the host read for the run before it began (from offset, in `seconds`), such as
-        what choosing its profile read: counted as the run's own read, and held as `seed` holds them."""
+        what choosing its profile read: counted as the run's own read (`Rejected`, a budget error,
+        past its budget), and held as `seed` holds them."""
     @property
     def multirange(self) -> bool | None: ...
     @multirange.setter

@@ -143,11 +143,11 @@ def test_matches_mrcfile(path, tmp_path):
     assert meta["kind"] == kind
     assert out.summary["kind"] == kind
     assert out.summary["extendedHeader"] == int(header.nsymbt)
-    # the extended header is never read. Choosing the profile reads the file's first 552 bytes, and
-    # a gzipped file's first 65,600, which hold the whole of each gzipped fixture (spec/zarrify.md
-    # §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>, formats/mrc/spec.md
-    # §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>); the run
-    # then reads the 1024-byte header from 0, as no seed holds it whole, or nothing more
+    # the extended header is never read. Choosing the profile reads the file's first 552 bytes
+    # (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>),
+    # which are the whole of each gzipped fixture, so that the run reads nothing more of one
+    # (formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>);
+    # of another file it reads the 1024-byte header from 0, as no seed holds the header whole
     assert at(out.summary, "planner", "bytes") == (path.stat().st_size if path.suffix == ".gz" else 552 + 1024)
     dataset_is_the_file(out, root, header, want, kind, meta)
 
