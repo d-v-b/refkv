@@ -87,7 +87,7 @@
       "constraints": [
         {"require": "offset >= 16 && safe", "message": "IFD offset {offset} is not in the file"},
         {"require": "!seen", "message": "IFD offset {offset} read twice"},
-        {"require": "read < max_ifds", "message": "too many IFDs", "kind": "budget", "limit": "max_ifds"},
+        {"require": "read < max_ifds", "message": "more than {max_ifds} IFDs", "kind": "budget", "limit": "max_ifds"},
         {"require": "count_within", "message": "the IFD at {offset} is not within the file"},
         {"require": "within", "message": "the IFD at {offset} is not within the file"}
       ]
@@ -183,7 +183,7 @@
       },
       "constraints": [
         {"require": "stream", "message": "an NDPI JPEG XR level has no stream"},
-        {"require": "!past", "message": "an NDPI level's JPEG XR stream has no container header with a pixel format and size", "kind": "budget", "limit": "max_stream_read"},
+        {"require": "!past", "message": "an NDPI level's JPEG XR stream's container header continues past the {max_stream_read} bytes read for it", "kind": "budget", "limit": "max_stream_read"},
         {"require": "header", "message": "an NDPI level's JPEG XR stream has no container header with a pixel format and size"},
         {"require": "supported", "message": "an NDPI level's JPEG XR pixel format {format} is not supported"},
         {"require": "same", "message": "NDPI levels' JPEG XR pixel formats differ"},

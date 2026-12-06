@@ -9,3 +9,8 @@ prefix `budget: ` and the suffix ` (limit "ndpi.max_stream_read")`; a header tha
 read keeps the rejection ([§7](../spec.md#7-ndpi-profile)). The description's `jpegxr` gains
 `past_limit`, true, only for a header past those bytes ([§7.1](../spec.md#71-the-description)). No
 NDPI input's output changes, nor any description of one whose header is read.
+
+Each budget's message states the limit in force, the caller's or else the default, in decimal:
+`too many IFDs` is `more than <limit> IFDs` (by default 100000), and a header past the bytes read
+for it gives `an NDPI level's JPEG XR stream's container header continues past the <limit> bytes
+read for it` (by default 65536) in place of the message of a header not there to read.

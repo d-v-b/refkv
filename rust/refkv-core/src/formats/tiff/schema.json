@@ -170,7 +170,7 @@
         {"require": "!chain || offset <= max_safe", "message": "IFD offset too large"},
         {"require": "offset >= header_size", "message": "IFD offset {offset} is inside the header"},
         {"require": "!seen", "message": "IFD offset {offset} read twice"},
-        {"require": "read < max_ifds", "message": "too many IFDs", "kind": "budget", "limit": "max_ifds"},
+        {"require": "read < max_ifds", "message": "more than {max_ifds} IFDs", "kind": "budget", "limit": "max_ifds"},
         {"require": "count_within", "message": "the IFD at {offset} is not within the file"},
         {"require": "within", "message": "the IFD at {offset} is not within the file"}
       ]

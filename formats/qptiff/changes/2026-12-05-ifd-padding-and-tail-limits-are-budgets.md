@@ -8,3 +8,7 @@ naming it, Python's `BudgetExceeded`, in place of a rejection no caller could ra
 `budget: ` and the suffix ` (limit "qptiff.max_ifds")`, ` (limit "qptiff.max_padding")` or
 ` (limit "qptiff.max_tail_read")` ([§4.2](../spec.md#42-tiles-and-strips),
 [§7](../spec.md#7-qptiff-profile)). No QPTIFF input's output changes.
+
+The message of `qptiff.max_ifds` states the limit in force, the caller's or else the default, in
+decimal: `too many IFDs` is `more than <limit> IFDs` (by default 100000), as the other budgets'
+messages state theirs.

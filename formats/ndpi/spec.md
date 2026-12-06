@@ -590,8 +590,9 @@ has no first stream, when the header is not there to read (another start, a
 missing or malformed entry, or bytes past `len(S)`), when its pixel format is
 another, or is not the first image's, and when its ImageWidth and ImageHeight are not
 TileWidth and TileLength (tiled) or `W` and `H` (one strip). A header that continues past `c`
-bytes, within `S`, refuses the input with a budget error naming `ndpi.max_stream_read`, and the
-message of a header not there to read.
+bytes, within `S`, refuses the input with a budget error naming `ndpi.max_stream_read`, which
+states the limit in force (`budget: an NDPI level's JPEG XR stream's container header continues past
+the 65536 bytes read for it (limit "ndpi.max_stream_read")` at the default).
 
 **Chunks of a JPEG XR level.** Chunk `<level>/c/0/<row>/<column>` (with `<k>/` before `<row>` when
 there is a `z` axis) is the single range of tile `j = row × ceil(W / TileWidth) + column`, or, for a level

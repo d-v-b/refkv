@@ -788,7 +788,8 @@ reserved word 0), in either byte order. An NDPI file is read with the changes gi
   cycle, or a SubIFD shared by two IFDs, rejects the input. At most 100000
   IFDs are read, a budget, `tiff.max_ifds`, which a caller raises
   ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): reading the 100001st refuses the input with a budget error naming
-  it. (The IFDs that
+  it, which states the limit in force (`budget: more than 100000 IFDs (limit "tiff.max_ifds")` at
+  the default). (The IFDs that
   other pointer tags lead to are read for the source metadata only, and
   never reject the input:
   [the convention §5](#5-source-metadata).)

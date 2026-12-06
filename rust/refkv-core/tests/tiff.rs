@@ -174,7 +174,7 @@ fn a_tile_table_count_past_the_file_is_rejected() {
 fn more_than_100000_ifds_are_rejected() {
     let ifds = vec![vec![(256u16, 4u16, 1u32, 1u32)]; 100001];
     let next: Vec<Option<usize>> = (0..ifds.len()).map(|k| (k + 1 < ifds.len()).then_some(k + 1)).collect();
-    rejects(&tiff(&ifds, &[], &next), "too many IFDs");
+    rejects(&tiff(&ifds, &[], &next), "budget: more than 100000 IFDs (limit \"tiff.max_ifds\")");
 }
 
 /// What the facts' levels say of their planes against the stored arrays of `ir`: each plane that
