@@ -8,7 +8,7 @@ import json
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, override
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -160,7 +160,8 @@ def slices_bucket() -> Iterator[str]:
     objects = {f.name: f.read_bytes() for f in (SERIES / "slices").iterdir()}
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):  # noqa: A002 (the base class's signature)
+        @override
+        def log_message(self, format, *args):
             pass
 
         def do_GET(self):

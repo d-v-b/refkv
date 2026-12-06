@@ -12,7 +12,7 @@ import urllib.error
 import zipfile
 from collections.abc import Callable
 from email.message import Message
-from typing import override
+from typing import Any, override
 
 import paths
 import pytest
@@ -186,7 +186,7 @@ def test_the_cores_json_reader_reads_as_the_hosts():
 def test_reads_json_nested_past_the_default_with_its_depth_limit_raised():
     n = 100_000
     data = b'{"a": ' * n + b'[1, "\\ud800", 9007199254740993, 1.5, true]' + b"}" * n
-    v = parse_json(data, {"json_depth": n + 1})
+    v: Any = parse_json(data, {"json_depth": n + 1})
     for _ in range(n):
         assert list(v) == ["a"]
         v = v["a"]
