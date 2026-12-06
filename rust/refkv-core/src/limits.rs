@@ -212,6 +212,60 @@ mod tests {
         assert!(e.contains("; did you mean \"tiff.max_ifds\", \"") && e.ends_with(".max_ifds\"?"), "{e}");
     }
 
+    /// Every limit the crate's code refuses with is one a caller may set ([`names`]): each name a
+    /// budget error (`crate::error::Error::over`) is given as a literal, and each `<profile>.<name>`
+    /// literal of its sources (a constant's, as `safe.max_xml_depth`'s, or one passed on to a
+    /// function that refuses with it), read from src/ as it is now.
+    #[test]
+    fn every_limit_the_code_names_is_declared() {
+        // the tests' own: a model's of rules' tests, xmltree's, and a name of no limit
+        const FIXTURES: &[&str] = &["p.max_n", "x.depth", "tiff.max_ifd"];
+        fn sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let path = e.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else if path.extension().is_some_and(|x| x == "rs") {
+                    out.push((path.display().to_string(), std::fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
+        let mut files = Vec::new();
+        sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        let all = names();
+        let profiles: Vec<&str> = crate::rules::profiles().map(|r| r.profile()).collect();
+        let (mut named, mut undeclared) = (0, Vec::new());
+        for (path, text) in &files {
+            let mut found = Vec::new();
+            // a budget error's literal name (the needle made here, so that this test is not one)
+            let over = ["Error", "::over("].concat();
+            for (at, _) in text.match_indices(&over) {
+                let rest = text[at + over.len()..].trim_start();
+                if let Some(literal) = rest.strip_prefix('"') {
+                    found.push(&literal[..literal.find('"').unwrap()]);
+                }
+            }
+            // `"<profile>.<name>"`, the name an identifier's characters
+            for p in &profiles {
+                for (at, _) in text.match_indices(&format!("\"{p}.")) {
+                    let rest = &text[at + 1..];
+                    let end = p.len() + 1 + rest[p.len() + 1..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(0);
+                    if end > p.len() + 1 && rest[end..].starts_with('"') {
+                        found.push(&rest[..end]);
+                    }
+                }
+            }
+            for name in found {
+                named += 1;
+                if !all.contains(&name) && !FIXTURES.contains(&name) {
+                    undeclared.push(format!("{path}: {name}"));
+                }
+            }
+        }
+        assert!(undeclared.is_empty(), "limits the code names that no caller may set: {undeclared:?}");
+        assert!(files.len() > 100 && named > 50, "{} files, {named} names", files.len());
+    }
+
     #[test]
     fn refuses_a_profile_with_no_limits() {
         let Some(r) = crate::rules::profiles().find(|r| r.budgets().next().is_none()) else { return };
