@@ -11,7 +11,6 @@ tail, more than 16777216` gain the prefix `budget: ` and the suffix ` (limit "ti
 ([§4.1](../spec.md#41-planes), [§4.5](../spec.md#45-strips), [§7.1](../spec.md#71-reading)). The
 description's short last LZW strips are those within the caller's values
 ([§7.6](../spec.md#76-the-description)). No TIFF input's output changes.
-
 The message of `tiff.max_ifds` states the limit in force, the caller's or else the default, in
 decimal: `too many IFDs` is `more than <limit> IFDs` (by default 100000), as the other budgets'
 messages state theirs.

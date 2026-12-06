@@ -7,7 +7,6 @@ the GRIB message at byte <at> has <length> octets, more than the profile reads` 
 byte <at> are not a GRIB message` gain the prefix `budget: ` and the suffix ` (limit "<name>")`.
 With `grib.max_padding` raised, padding past 4100 bytes is read on in windows, each twice the last. No GRIB input's output
 changes.
-
 Each budget's message states the limit in force, the caller's or else the default, in decimal:
 `the section <n> of the GRIB message at byte <at> has <length> octets, more than the profile reads`
 is `the section <n> of the GRIB message at byte <at> has <length> octets, more than <limit>` (by

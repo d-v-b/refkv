@@ -12,7 +12,6 @@ deep`, `image width and height must be at least 1, and components from 1 to 1024
 components) and `more than 2^16 positions, or more than 2^20 positions x components` gain the prefix
 `budget: ` and the suffix ` (limit "<name>")`. An image of no width, height or components is
 rejected as before. No ND2 input's output changes.
-
 The two position budgets' message, `more than 2^16 positions, or more than 2^20 positions x
 components`, is now one message each that states the limit in force, the caller's or else the
 default, in decimal: `more than <limit> positions` (`nd2.positions`, by default 65536) and `more

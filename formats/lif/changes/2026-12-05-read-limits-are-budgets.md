@@ -16,7 +16,6 @@ file may have` gain the prefix `budget: ` and the suffix ` (limit "<name>")`, an
 name documents more than 16 levels deep` and `budget: the documents are more than 2^28 bytes` gain
 the suffix. An image of no dimensions or no channels is rejected as before. No LIF input's output
 changes.
-
 Each budget's message states the limit in force, the caller's or else the default, in decimal:
 `the XML header of <c> characters is longer than 2^27 bytes` is `the XML header of <c> characters is
 longer than <limit> bytes`, `the LOF's XML of <c> characters is longer than 2^27 bytes` is `the

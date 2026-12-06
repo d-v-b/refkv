@@ -7,7 +7,6 @@ than 64 MiB` and `track <id> has <n> samples, more than 2^24` gain the prefix `b
 suffix ` (limit "mp4.max_moov")` or ` (limit "mp4.max_samples")` ([§8.1](../spec.md#81-boxes)).
 No MP4 input's output changes. A profile that runs this parser on bytes it holds (H5J's channels)
 now meets these as budget errors, which refuse its file, where they were rejections.
-
 Each of these messages states the limit in force, the caller's or else the default, in decimal:
 `the moof boxes are <n> bytes in all, more than 64 MiB` is `the moof boxes are <n> bytes in all,
 more than <limit> bytes`, `the <n>-byte moov box is larger than 64 MiB` is `the <n>-byte moov box is
