@@ -205,10 +205,12 @@ def test_a_linked_file_is_followed_by_the_default_limits_and_refused_past_a_lowe
         return dict(zarrify(str(where / "a.h5"), scope=str(where), limits=limits or None).mapping)
 
     few = entries("few")
+    assert "b/zarr.json" in few
     assert "b/s/zarr.json" in few
     with pytest.raises(BudgetExceeded) as e:
         entries("few", **{"hdf5.max_strings": 1})
     assert e.value.limit == "hdf5.max_strings"
     assert entries("few", **{"hdf5.max_strings": 2**62}) == few
     for limits in ({}, {"hdf5.max_strings": 2**62}):
-        assert "b/s/zarr.json" not in entries("many", **limits)
+        # the linked file's root is not presented: the link is not followed
+        assert "b/zarr.json" not in entries("many", **limits)
