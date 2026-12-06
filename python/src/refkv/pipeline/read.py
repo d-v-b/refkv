@@ -24,7 +24,8 @@ from typing import Any, Self, TypeVar, Unpack, cast, overload
 from refkv import Range, ReferenceStore, Source, _core, _json, _sync
 from refkv import open as open_archive
 from refkv.entries import MERGE_GAP, SOURCE_FILE
-from refkv.errors import NoIrError, RefkvError, ResolutionError
+from refkv.errors import NoIrError, RefkvError, Rejected, ResolutionError
+from refkv.host.documents import parse_json
 from refkv.host.inputs import is_store, local_path
 from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
@@ -851,9 +852,11 @@ async def read_source_async(archive: str | os.PathLike[str], **opts: Unpack[Read
     store = open_archive(os.fspath(archive), policy=options.policy or Policy(), registry=options.registry)
     root = await store.get_async("zarr.json")
     try:
-        prop = _json.loads(root if root is not None else b"null")["attributes"][CONVENTION_KEY]
+        # the archive's root is any archive's, read within the caller's JSON limits
+        doc: Any = parse_json(root if root is not None else b"null", options.limits)
+        prop = doc["attributes"][CONVENTION_KEY]
         given, size = prop["source"]["url"], prop["source"].get("size")
-    except (TypeError, KeyError, ValueError):
+    except (TypeError, KeyError, ValueError, Rejected):
         raise ValueError(f"{os.fspath(archive)}: its root declares no refkv convention") from None
     whole = await store.value_async(SOURCE_FILE)
     sources = store.sources

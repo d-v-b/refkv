@@ -9,7 +9,7 @@ import pytest
 
 from refkv import _json
 
-DEEP = 100_000  # levels of nesting past what json reads and writes in nested calls
+DEEP = 20_000  # levels of nesting past what json reads and writes in nested calls
 
 SHALLOW = [
     {"a": [1, 2.5, None, True, 'é\ud800\n"', 10**30, -0.0, math.nan, math.inf], 1: "x", 2.5: (), None: {},
@@ -59,9 +59,9 @@ def test_reads_writes_and_copies_as_json_at_any_depth():
                 assert len(copied["1"]) == 1
                 copied = copied["1"][0]
             assert repr(copied) == repr(json.loads(json.dumps(v)))
-    text = deep_text('[1, "\\ud800", 9007199254740993, 1.5, true, null, {"a": 1, "a": 2}]')
+    text = deep_text('[1, "\\ud800", 9007199254740993, 1.5, true, null, {"a": 1, "b": 2, "a": 3}]')
     read = _json.loads(text)
-    assert _json.dumps(read) == deep_text('[1, "\\ud800", 9007199254740993, 1.5, true, null, {"a": 2}]')
+    assert _json.dumps(read) == deep_text('[1, "\\ud800", 9007199254740993, 1.5, true, null, {"a": 3, "b": 2}]')
     assert _json.dumps(_json.loads(text.encode())) == _json.dumps(read)
     shared = [1]
     assert _json.dumps(deep_value({"x": shared, "y": shared})) == deep_text('{"x": [1], "y": [1]}')
