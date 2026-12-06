@@ -652,7 +652,11 @@ impl Dicom {
                 }
                 // within a sequence of defined length, whose failure the scan reads around, the
                 // fixed levels; else the caller's, which the profile's walk refuses the input past
-                let most = if self.stack.iter().any(|s| s.tolerant) { SOFT_DEPTH } else { most_depth(&self.rules) };
+                let soft = self.stack.iter().any(|s| s.tolerant);
+                let most = if soft { SOFT_DEPTH } else { most_depth(&self.rules) };
+                if soft && el.tag == ITEM {
+                    soft_past(depth, most_depth(&self.rules))?;
+                }
                 if el.tag != ITEM || depth >= most {
                     return reject("expected an item");
                 }
@@ -1638,14 +1642,16 @@ impl Emit<'_> {
         if el.tag != PADDING {
             if let Some(inner) = sequence_encoding(el, enc) {
                 let mark = self.ir.mark();
-                self.soft += 1;
+                // a sequence the profile walks is emitted within the caller's levels, as the walk was
+                let soft = u32::from(!WALKED.contains(&el.tag));
+                self.soft += soft;
                 let walked = (|| -> R<()> {
                     let s = self.ir.struct_(parent, name, nidx, 0, Some((el.at, el.end() - el.at))).map_err(hard)?;
                     self.value(s, "header", NO_INDEX, &format!("{{{}}}", header_fields(el, enc)), el.at, el.value - el.at)?;
                     self.sequence(s, el.value, Some(el.end()), end, inner, depth)?;
                     Ok(())
                 })();
-                self.soft -= 1;
+                self.soft -= soft;
                 match walked {
                     Ok(()) => return Ok(el.end()),
                     Err(Fail::Reject(_)) => {
@@ -1698,6 +1704,9 @@ impl Emit<'_> {
             // within a sequence that is its bytes should it break a rule, the fixed levels; else the
             // caller's, which the profile's walk refused the input past
             let most = if self.soft > 0 { SOFT_DEPTH } else { self.depth };
+            if self.soft > 0 && el.tag == ITEM {
+                soft_past(depth, self.depth)?;
+            }
             if el.tag != ITEM || depth >= most {
                 return reject(format!("expected an item at {pos}"));
             }

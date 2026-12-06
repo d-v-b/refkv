@@ -214,6 +214,15 @@ pub struct Walker<'a> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
 pub const SOFT_DEPTH: u32 = 64;
 
+/// An item at `depth` within such a sequence, where the caller's `dicom.max_depth`, `most`, is
+/// lower than `SOFT_DEPTH`: past `most`, the budget's refusal, which no sequence reads around.
+pub fn soft_past(depth: u32, most: u32) -> R<()> {
+    if depth >= most && depth < SOFT_DEPTH {
+        return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
+    }
+    Ok(())
+}
+
 /// The levels of items nested in sequences that the walks go into: the caller's `dicom.max_depth`,
 /// of the `rules` bound to its limits.
 pub fn most_depth(rules: &crate::rules::Bound) -> u32 {

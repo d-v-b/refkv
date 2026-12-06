@@ -509,9 +509,11 @@ impl<'a> Translator<'a> {
     fn sequence_or_bytes(&mut self, vr_if_bytes: &str, el: &El, enc: Enc, end: u64, depth: u32, path: &str, multibyte: bool) -> R<J> {
         let mark = self.extents.len();
         let within = self.within.clone();
-        self.soft += 1;
+        // a sequence the profile walks is read within the caller's levels, as the walk was
+        let soft = u32::from(!WALKED.contains(&el.tag));
+        self.soft += soft;
         let read = self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes);
-        self.soft -= 1;
+        self.soft -= soft;
         match read {
             Ok((a, _)) => Ok(a),
             Err(Fail::Reject(_)) => {
@@ -729,6 +731,9 @@ impl<'a> Translator<'a> {
             // within a sequence that is its bytes should it break a rule, the fixed levels; else the
             // caller's, which the profile's walk refused the input past
             let deepest = if self.soft > 0 { SOFT_DEPTH } else { self.depth };
+            if self.soft > 0 && el.tag == ITEM {
+                soft_past(depth, self.depth)?;
+            }
             if el.tag != ITEM || depth >= deepest {
                 return reject(format!("expected an item at {pos}"));
             }

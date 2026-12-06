@@ -714,7 +714,9 @@ the same rules. It never rejects the input.
 When one of them breaks a rule (an element runs past its container, an
 unknown VR, items nested deeper than 64, the depth of [§7.3](#73-datasets-and-sequences) whatever a
 caller's `dicom.max_depth`, which bounds only the sequences the profile walks, a tag other than an
-item where one is expected), it is `SQ` with its bytes by the binary rule above:
+item where one is expected), it is `SQ` with its bytes by the binary rule above (items within it
+nested deeper than a caller's lower `dicom.max_depth` refuse the input with that budget's error,
+`budget: items nested more than <limit> deep (limit "dicom.max_depth")`):
 `{"vr": "SQ", "InlineBinary": B}` when they are at most 64 bytes, else
 `{"vr": "SQ", "BulkDataURI": U}` (gathered, in the item of a gathered
 sequence). A sequence that only the dictionary types (an implicit or `UN`

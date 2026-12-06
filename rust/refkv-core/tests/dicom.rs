@@ -253,7 +253,7 @@ fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
 /// items, whatever the caller's `dicom.max_depth` (formats/dicom/spec.md §5.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): the
 /// output and description are the same at the default, at a value past its levels and at a raised
-/// one.
+/// one, and a lower value refuses the input with the budget's error.
 #[test]
 fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
     let n = 70;
@@ -274,8 +274,9 @@ fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
     body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
     body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 2, 0, 0, 0, 7, 9]);
     let data = dicom("1.2.840.10008.1.2.1", &body);
+    let attempt = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Dicom, &data, set);
     let read = |set: &[(&str, u64)]| {
-        let (out, description) = common::file_read(refkv_core::run::Format::Dicom, &data, set).unwrap();
+        let (out, description) = attempt(set).unwrap();
         (out.entries, description)
     };
     let default = read(&[]);
@@ -284,4 +285,6 @@ fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
     assert!((1..n).contains(&levels), "{levels}");
     assert_eq!(read(&[("dicom.max_depth", 100)]), default);
     assert_eq!(read(&[("dicom.max_depth", 1 << 62)]), default);
+    let lower = attempt(&[("dicom.max_depth", 10)]).err().unwrap();
+    assert_eq!(lower, refkv_core::error::Error::over("dicom.max_depth", "items nested more than 10 deep"));
 }
