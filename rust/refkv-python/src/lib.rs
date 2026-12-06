@@ -1161,45 +1161,89 @@ fn gzip_frame<'py>(py: Python<'py>, crc32: u32, size: u64) -> (Bound<'py, PyByte
 /// the host checks the caller's limits first. Rejected as the core rejects it.
 #[pyfunction]
 fn parse_json<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyAny>> {
-    use refkv_core::infra::json::{Jv, Within};
     let unbounded = refkv_core::limits::Limits::new([("json_bytes", u64::MAX), ("json_depth", u64::MAX)]).map_err(PyValueError::new_err)?;
-    let doc = py.detach(|| refkv_core::infra::json::parse(data, &Within::of(&unbounded))).map_err(refused)?;
+    let within = refkv_core::infra::json::Within::of(&unbounded);
+    let doc = py.detach(|| refkv_core::infra::json::parse(data, &within)).map_err(refused)?;
     let loads = PyModule::import(py, "json")?.getattr("loads")?;
-    let int = py.get_type::<pyo3::types::PyInt>();
-    // a level of the document a call, each through `infra::deep::grow`: as deep as the document
-    fn value<'py>(py: Python<'py>, v: &Jv, loads: &Bound<'py, PyAny>, int: &Bound<'py, pyo3::types::PyType>) -> PyResult<Bound<'py, PyAny>> {
-        let text = |s: &refkv_core::infra::json::Js| -> PyResult<Bound<'py, PyAny>> {
-            match s.as_str() {
-                Some(t) => Ok(pyo3::types::PyString::new(py, t).into_any()),
-                None => loads.call1((s.raw.as_str(),)), // its literal, with the unpaired surrogate
+    let int = py.get_type::<pyo3::types::PyInt>().into_any();
+    // the arrays and objects being filled, outermost first: a list on the heap, not a call per
+    // level, as the document is as deep as the caller's limit
+    let mut open: Vec<Level<'_, 'py>> = Vec::new();
+    let mut value = match json_value(py, &doc.value, &loads, &int)? {
+        Ok(v) => return Ok(v),
+        Err(level) => {
+            open.push(level);
+            None
+        }
+    };
+    loop {
+        let Some(top) = open.last_mut() else { unreachable!("the outermost array or object returns") };
+        if let Some(v) = value.take() {
+            match top {
+                Level::Arr(list, _) => list.append(v)?,
+                Level::Obj(dict, _, key) => dict.set_item(key.take().expect("a member's name"), v)?,
             }
-        };
-        Ok(match v {
-            Jv::Null => py.None().into_bound(py),
-            Jv::Bool(b) => pyo3::types::PyBool::new(py, *b).to_owned().into_any(),
-            Jv::Int(d) => match d.parse::<i64>() {
-                Ok(i) => i.into_pyobject(py)?.into_any(),
-                Err(_) => int.call1((d.as_str(),))?,
+        }
+        let item = match top {
+            Level::Arr(_, items) => items.next(),
+            Level::Obj(_, members, key) => match members.next() {
+                Some((k, v)) => {
+                    *key = Some(json_text(py, k, &loads)?);
+                    Some(v)
+                }
+                None => None,
             },
-            Jv::Float(x) => pyo3::types::PyFloat::new(py, *x).into_any(),
-            Jv::Str(s) => text(s)?,
-            Jv::Arr(a) => refkv_core::infra::deep::grow(|| -> PyResult<_> {
-                let list = PyList::empty(py);
-                for v in a {
-                    list.append(value(py, v, loads, int)?)?;
+        };
+        match item {
+            Some(v) => match json_value(py, v, &loads, &int)? {
+                Ok(v) => value = Some(v),
+                Err(level) => open.push(level),
+            },
+            None => {
+                let done = match open.pop().expect("an open array or object") {
+                    Level::Arr(list, _) => list.into_any(),
+                    Level::Obj(dict, _, _) => dict.into_any(),
+                };
+                if open.is_empty() {
+                    return Ok(done);
                 }
-                Ok(list.into_any())
-            })?,
-            Jv::Obj(m) => refkv_core::infra::deep::grow(|| -> PyResult<_> {
-                let dict = PyDict::new(py);
-                for (k, v) in m {
-                    dict.set_item(text(k)?, value(py, v, loads, int)?)?;
-                }
-                Ok(dict.into_any())
-            })?,
-        })
+                value = Some(done);
+            }
+        }
     }
-    value(py, &doc.value, &loads, &int)
+}
+
+/// An array or object of a document `parse_json` converts: the Python list or dict, the values
+/// still to convert, and the name of the member whose value is being converted.
+enum Level<'a, 'py> {
+    Arr(Bound<'py, PyList>, std::slice::Iter<'a, refkv_core::infra::json::Jv>),
+    Obj(Bound<'py, PyDict>, std::slice::Iter<'a, (refkv_core::infra::json::Js, refkv_core::infra::json::Jv)>, Option<Bound<'py, PyAny>>),
+}
+
+/// A JSON value of `parse_json` as Python's: Ok a scalar's, Err an array's or object's level, to fill.
+fn json_value<'a, 'py>(py: Python<'py>, v: &'a refkv_core::infra::json::Jv, loads: &Bound<'py, PyAny>, int: &Bound<'py, PyAny>) -> PyResult<Result<Bound<'py, PyAny>, Level<'a, 'py>>> {
+    use refkv_core::infra::json::Jv;
+    Ok(Ok(match v {
+        Jv::Null => py.None().into_bound(py),
+        Jv::Bool(b) => pyo3::types::PyBool::new(py, *b).to_owned().into_any(),
+        Jv::Int(d) => match d.parse::<i64>() {
+            Ok(i) => i.into_pyobject(py)?.into_any(),
+            Err(_) => int.call1((d.as_str(),))?,
+        },
+        Jv::Float(x) => pyo3::types::PyFloat::new(py, *x).into_any(),
+        Jv::Str(s) => json_text(py, s, loads)?,
+        Jv::Arr(a) => return Ok(Err(Level::Arr(PyList::empty(py), a.iter()))),
+        Jv::Obj(m) => return Ok(Err(Level::Obj(PyDict::new(py), m.iter(), None))),
+    }))
+}
+
+/// A JSON string of `parse_json` as Python's str: one with an unpaired surrogate escape from its
+/// literal, through `json.loads`, which keeps the surrogate.
+fn json_text<'py>(py: Python<'py>, s: &refkv_core::infra::json::Js, loads: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    match s.as_str() {
+        Some(t) => Ok(pyo3::types::PyString::new(py, t).into_any()),
+        None => loads.call1((s.raw.as_str(),)),
+    }
 }
 
 // Safe without the GIL (`gil_used = false`), so a free-threaded Python keeps it disabled on
