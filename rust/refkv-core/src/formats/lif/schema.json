@@ -51,7 +51,7 @@
       "constraints": [
         {"require": "test == 112 && magic == 42", "message": "not a LIF file: the header block's test value is {test} and its magic byte {magic}, not 112 and 42"},
         {"require": "head + 2 * chars <= size", "message": "the XML header of {chars} characters runs past the end of the {size}-byte file"},
-        {"require": "2 * chars <= max_xml", "message": "the XML header of {chars} characters is longer than 2^27 bytes", "kind": "budget", "limit": "max_xml"}
+        {"require": "2 * chars <= max_xml", "message": "the XML header of {chars} characters is longer than {max_xml} bytes", "kind": "budget", "limit": "max_xml"}
       ]
     },
     "xml": {
@@ -78,7 +78,7 @@
       "constraints": [
         {"require": "test == 112 && magic == 42", "message": "the LOF's XML block's test value is {test} and its magic byte {magic}, not 112 and 42"},
         {"require": "at + head + 2 * chars <= size", "message": "the LOF's XML of {chars} characters runs past the end of the {size}-byte file"},
-        {"require": "2 * chars <= max_xml", "message": "the LOF's XML of {chars} characters is longer than 2^27 bytes", "kind": "budget", "limit": "max_xml"}
+        {"require": "2 * chars <= max_xml", "message": "the LOF's XML of {chars} characters is longer than {max_xml} bytes", "kind": "budget", "limit": "max_xml"}
       ]
     },
     "object_images": {
@@ -92,8 +92,8 @@
       "about": "a LAS X document, before it is read whole (formats/lif/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>)",
       "given": {"key": "its key", "size": "its size", "total": "the size of the documents so far"},
       "constraints": [
-        {"require": "size <= max_document", "message": "the document \"{key}\" of {size} bytes is longer than 2^27 bytes", "kind": "budget", "limit": "max_document"},
-        {"require": "total <= max_documents", "message": "the documents are more than 2^28 bytes", "kind": "budget", "limit": "max_documents"}
+        {"require": "size <= max_document", "message": "the document \"{key}\" of {size} bytes is longer than {max_document} bytes", "kind": "budget", "limit": "max_document"},
+        {"require": "total <= max_documents", "message": "the documents are more than {max_documents} bytes", "kind": "budget", "limit": "max_documents"}
       ]
     },
     "document": {

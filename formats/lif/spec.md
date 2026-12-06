@@ -642,7 +642,9 @@ rejects, and neither does what only the source metadata reads.
 the array extent is a budget, by the name below, which a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): an input past one is a budget error
 naming it, its message the check's with the prefix `budget: ` and the suffix ` (limit "<name>")`
-(`budget: image <k> (<name>) has <F> fields, more than 65536 (limit "lif.max_series")`). The array
+(`budget: image <k> (<name>) has <F> fields, more than 65536 (limit "lif.max_series")`); a message
+states the limit in force, the caller's or else the value below, in decimal (`budget: the XML header
+of <c> characters is longer than 134217728 bytes (limit "lif.max_xml")`). The array
 extent, as CZI's ([formats/czi/spec.md §7.3](../czi/spec.md#73-rejection)), is no budget: an input
 past it is rejected.
 
