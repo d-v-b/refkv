@@ -190,9 +190,10 @@ pub fn frame(b: &[u8]) -> Scan {
 
 /// Hamamatsu's Compression for JPEG XR (tifffile's `JPEGXR_NDPI`).
 pub use crate::formats::tiff::stored::JPEGXR;
-/// The first bytes of a JPEG XR level's first stream read for its header (the most read is the
-/// budget `max_stream_read` of the source model, which a caller raises).
+/// The first bytes of a JPEG XR level's first stream read for its header, and the most read (a
+/// caller's lower budget `max_stream_read` refuses a header past it).
 pub const STREAM_READ: u64 = 1024;
+pub const MAX_STREAM_READ: u64 = 1 << 16;
 
 /// The bits of each sample, all unsigned integers, and the samples of a JPEG XR pixel format the
 /// NDPI profile reads, by its GUID
@@ -227,13 +228,13 @@ pub enum XrScan {
     Read(Option<Stream>),
     /// the header continues past them: its first `n` bytes are needed
     Need(u64),
-    /// the header continues past the most bytes read for it, a budget's
+    /// the header continues past the most bytes read for it
     Past,
 }
 
 /// What the first bytes `b` of a JPEG XR stream of `n` bytes say of its header (formats/ndpi/spec.md
 /// §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), of which at
-/// most `most` are read (the budget `max_stream_read`): `Need` the bytes from the start to read
+/// most `most` are read: `Need` the bytes from the start to read
 /// next, at least twice as many as `b` up to `most` and the stream's end.
 pub fn stream(b: &[u8], n: u64, most: u64) -> XrScan {
     let cap = n.min(most);

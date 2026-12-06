@@ -104,8 +104,8 @@ pub enum Stream {
     Jpegxr {
         first: Option<[u64; 2]>,
         header: Option<XrHeader>,
-        /// the header continues past the most bytes of the stream read for it (the budget
-        /// `ndpi.max_stream_read`), and is None; only when it does
+        /// the header continues past the most bytes of the stream read for it (`MAX_STREAM_READ`),
+        /// and is None; only when it does
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         past_limit: bool,
     },
