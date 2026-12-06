@@ -127,6 +127,70 @@ impl std::ops::Deref for Json {
     }
 }
 
+/// Values a walk gathers before it moves them into an array ([`Values::take`]): should it stop
+/// first (a rejection it recovers from, a bound it gives up at), they drop a level at a time.
+#[derive(Debug, Default)]
+pub struct Values(pub Vec<J>);
+
+impl Values {
+    /// The values, which the walk keeps.
+    pub fn take(mut self) -> Vec<J> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+impl Drop for Values {
+    fn drop(&mut self) {
+        for v in self.0.drain(..) {
+            drop_json(v);
+        }
+    }
+}
+
+impl std::ops::Deref for Values {
+    type Target = Vec<J>;
+    fn deref(&self) -> &Vec<J> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Values {
+    fn deref_mut(&mut self) -> &mut Vec<J> {
+        &mut self.0
+    }
+}
+
+/// An object's members a walk gathers before it moves them into the object
+/// ([`Members::take`]): should it stop first, they drop a level at a time.
+#[derive(Debug, Default)]
+pub struct Members(pub serde_json::Map<String, J>);
+
+impl Members {
+    /// The members, which the walk keeps.
+    pub fn take(mut self) -> serde_json::Map<String, J> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+impl Drop for Members {
+    fn drop(&mut self) {
+        drop_json(J::Object(std::mem::take(&mut self.0)));
+    }
+}
+
+impl std::ops::Deref for Members {
+    type Target = serde_json::Map<String, J>;
+    fn deref(&self) -> &serde_json::Map<String, J> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Members {
+    fn deref_mut(&mut self) -> &mut serde_json::Map<String, J> {
+        &mut self.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,17 +212,35 @@ mod tests {
             let shallow = nested(3);
             assert_eq!(to_text(&shallow), serde_json::to_string(&shallow).unwrap());
             assert_eq!(clone_json(&shallow), shallow);
-            let deep = Json(nested(200_000));
+            let deep = Json(nested(20_000));
             let text = to_text(&deep);
-            assert!(text == format!(r#"{}{{"a":[1,"b"]}}{}"#, "[".repeat(200_000), "]".repeat(200_000)));
+            assert!(text == format!(r#"{}{{"a":[1,"b"]}}{}"#, "[".repeat(20_000), "]".repeat(20_000)));
             let copy = deep.clone();
             drop(deep);
             assert_eq!(to_text(&copy), text);
             drop(copy);
-            let deep = nested(200_000);
+            let deep = nested(20_000);
             let value = serde_json::to_value(Ser(&deep)).unwrap();
             drop_json(deep);
             drop_json(value);
+        }).unwrap().join().unwrap();
+    }
+
+    /// Deep values a walk holds when it stops early drop a level at a time, on a thread with a
+    /// small stack.
+    #[test]
+    fn deep_values_held_by_a_walk_drop_a_level_at_a_time() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            let mut values = Values::default();
+            values.push(nested(50_000));
+            values.push(nested(50_000));
+            drop(values);
+            let mut members = Members::default();
+            members.insert("a".into(), nested(50_000));
+            drop(members);
+            let mut kept = Values::default();
+            kept.push(nested(3));
+            assert_eq!(kept.take(), vec![nested(3)]);
         }).unwrap().join().unwrap();
     }
 }

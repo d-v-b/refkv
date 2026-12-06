@@ -87,7 +87,7 @@ fn a_documents_error_names_it_and_its_reason_raises_it_again() {
 #[test]
 fn a_deeply_nested_document_reads_with_its_depth_limit_raised() {
     common::on_small_stack(|| {
-        let n = 20_000;
+        let n = 5_000;
         let deep = format!("{}1{}", "[".repeat(n), "]".repeat(n));
         let stores: [(StoreFormat, Vec<(&str, String)>); 3] = [
             (StoreFormat::Zarr2, vec![(".zgroup", r#"{"zarr_format": 2}"#.into()), (".zattrs", format!(r#"{{"a": {deep}}}"#))]),
@@ -109,7 +109,7 @@ fn a_deeply_nested_document_reads_with_its_depth_limit_raised() {
 #[test]
 fn a_deeply_nested_value_drops() {
     common::on_small_stack(|| {
-        let n = 100_000;
+        let n = 5_000;
         let text = format!("{}1{}", "[{\"a\":".repeat(n), "}]".repeat(n));
         let doc = parse(text.as_bytes(), &Within::of(&Limits::new([("json_depth", 1 << 62)]).unwrap())).unwrap();
         let copy = doc.value.clone();

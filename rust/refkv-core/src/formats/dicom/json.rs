@@ -8,7 +8,7 @@
 //! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]).
 
 use super::elements::*;
-use crate::infra::deep::{drop_json, grow, object, to_text};
+use crate::infra::deep::{drop_json, grow, object, to_text, Members, Values};
 use crate::infra::fed::{Word, uint};
 use crate::infra::text::base64;
 use crate::infra::text::{is_decimal, latin1};
@@ -601,7 +601,7 @@ impl<'a> Translator<'a> {
     }
 
     fn meta(&mut self, start: u64) -> R<Obj> {
-        let mut out = Obj::new();
+        let mut out = Members::default();
         let mut groups = GroupLengths::default();
         let mut pos = 132;
         while pos < start {
@@ -609,26 +609,27 @@ impl<'a> Translator<'a> {
             pos = self.translate(&el, EXPLICIT_LE, &mut out, start, 0, "meta", false, pos, &mut groups, false)?;
         }
         groups.finish(pos, &mut out, &mut self.extents);
-        Ok(sorted(out))
+        Ok(sorted(out.take()))
     }
 
     /// An item's dataset, under the character set of the dataset that holds it unless its
     /// own Specific Character Set says otherwise.
     #[allow(clippy::too_many_arguments)]
     fn dataset(&mut self, mut pos: u64, end: u64, defined: bool, enc: Enc, depth: u32, base: &str, mut multibyte: bool) -> R<(J, u64)> {
-        let mut out = Obj::new();
+        // the attributes read so far, dropped a level at a time should the dataset stop first
+        let mut out = Members::default();
         let mut groups = GroupLengths::default();
         let mut charset = false;
         loop {
             if defined && pos == end {
                 groups.finish(pos, &mut out, &mut self.extents);
-                return Ok((J::Object(sorted(out)), pos));
+                return Ok((J::Object(sorted(out.take())), pos));
             }
             let el = self.b.header(pos, end, enc)?;
             if el.tag >> 16 == 0xFFFE {
                 if el.tag == ITEM_END && !defined && el.length == 0 {
                     groups.finish(pos, &mut out, &mut self.extents);
-                    return Ok((J::Object(sorted(out)), el.value));
+                    return Ok((J::Object(sorted(out.take())), el.value));
                 }
                 return reject(format!("unexpected item tag at {pos}"));
             }
@@ -708,14 +709,16 @@ impl<'a> Translator<'a> {
     #[allow(clippy::too_many_arguments)]
     fn sequence(&mut self, mut pos: u64, end: Option<u64>, limit: u64, enc: Enc, depth: u32, base: &str, multibyte: bool, most: Option<usize>) -> R<(Option<Vec<J>>, u64)> {
         let container = end.unwrap_or(limit);
-        let mut items = Vec::new();
+        // the items read so far, each as deep as the file: dropped a level at a time should the
+        // sequence stop before it ends (`infra::deep`)
+        let mut items = Values::default();
         loop {
             if end == Some(pos) {
-                return Ok((Some(items), pos));
+                return Ok((Some(items.take()), pos));
             }
             let el = self.b.header(pos, container, enc)?;
             if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
-                return Ok((Some(items), el.value));
+                return Ok((Some(items.take()), el.value));
             }
             if el.tag != ITEM || depth >= self.depth {
                 return reject(format!("expected an item at {pos}"));
@@ -749,8 +752,8 @@ impl<'a> Translator<'a> {
         let size = self.b.size;
         let preamble = self.read(0, 128)?;
         let preamble = if preamble.iter().any(|&c| c != 0) { json!(base64(preamble)) } else { J::Null };
-        let meta = self.meta(start)?;
-        let mut dataset = Obj::new();
+        let meta = Members(self.meta(start)?);
+        let mut dataset = Members::default();
         let mut groups = GroupLengths::default();
         let mut seen: HashSet<u32> = HashSet::new();
         let (mut multibyte, mut charset) = (false, false);
@@ -806,7 +809,7 @@ impl<'a> Translator<'a> {
         }
         self.extents.truncate(mark);
         groups.finish(tail, &mut dataset, &mut self.extents);
-        let model = object([("preamble", preamble), ("meta", J::Object(sorted(meta))), ("dataset", J::Object(sorted(dataset)))]);
+        let model = object([("preamble", preamble), ("meta", J::Object(meta.take())), ("dataset", J::Object(sorted(dataset.take())))]);
         Ok((model, tail))
     }
 }

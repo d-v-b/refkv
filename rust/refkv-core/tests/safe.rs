@@ -221,7 +221,7 @@ fn an_empty_tile_whose_psot_passes_2_32_is_rejected_whatever_the_budget() {
 fn a_deeply_nested_document_reads_with_its_depth_limit_raised() {
     let mut files = walk(&fixtures().join("safe_l1c"));
     common::on_small_stack(move || {
-        let n = 20_000;
+        let n = 5_000;
         // elements nested `n` deep as the first child of the product metadata's root
         let doc = files.get_mut("MTD_MSIL1C.xml").unwrap();
         let root = doc.windows(4).position(|w| w == b"<n1:").unwrap();

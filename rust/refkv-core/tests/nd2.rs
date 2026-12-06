@@ -147,7 +147,10 @@ fn nd2_file(chunks: &[(&str, Vec<u8>)]) -> Vec<u8> {
 /// named.
 #[test]
 fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
-    let n = 20_000;
+    // fewer records than the root's JSON of a chunk is made for (formats/nd2/spec.md §5.1
+    // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), so that
+    // the chunk's JSON is made too
+    let n = 5_000;
     let (h, w) = (3u32, 4u32);
     let mut inner = lv_u32("x", 1);
     for _ in 0..n {

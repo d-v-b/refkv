@@ -318,12 +318,15 @@ impl Element {
     /// `name` as written, `attributes` as `[name, value]` pairs in document order, `text`, its
     /// character data in pieces, and `children`.
     pub fn to_json(&self) -> serde_json::Value {
-        grow(|| serde_json::json!({
-            "name": self.name,
-            "attributes": self.attributes.iter().map(|(n, v)| serde_json::json!([n, v])).collect::<Vec<_>>(),
-            "text": self.text,
-            "children": self.children.iter().map(Element::to_json).collect::<Vec<_>>(),
-        }))
+        use serde_json::Value as J;
+        // the children's values moved in, not copied (`json!` copies a value through its
+        // serializer)
+        grow(|| crate::infra::deep::object([
+            ("name", J::String(self.name.clone())),
+            ("attributes", J::Array(self.attributes.iter().map(|(n, v)| J::Array(vec![J::String(n.clone()), J::String(v.clone())])).collect())),
+            ("text", J::Array(self.text.iter().cloned().map(J::String).collect())),
+            ("children", J::Array(self.children.iter().map(Element::to_json).collect())),
+        ]))
     }
 
     /// The element a description gives ([`Element::to_json`]).
