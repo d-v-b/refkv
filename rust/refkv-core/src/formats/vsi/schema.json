@@ -22,7 +22,8 @@
     "max_ifds": "the IFDs of the .vsi file's chain (EXIF IFDs counted), which the parser reads and holds",
     "max_tiles": "the tiles a tile file's directory declares, which the parser reads and holds",
     "max_channels": "the channels of a stack's c dimension, which the output lists",
-    "max_levels": "the levels of an image, each an array of the output"
+    "max_levels": "the levels of an image, each an array of the output",
+    "max_coordinates": "the integers of each tile record of a tile file's directory, which the parser reads and holds for each tile"
   },
   "tables": {
     "pixel_types": {
@@ -294,10 +295,11 @@
       "constraints": [
         {"require": "magic == 'SIS'", "message": "{key} is not an ETS file (magic {magic})"},
         {"require": "header_size == sis_header", "message": "{key}: SIS header size {header_size}, not {sis_header}"},
-        {"require": "coordinates >= 2 && coordinates <= max_coordinates", "message": "{key}: {coordinates} coordinates per tile"},
+        {"require": "coordinates >= 2", "message": "{key}: {coordinates} coordinates per tile"},
+        {"require": "coordinates <= max_coordinates", "message": "{key}: {coordinates} coordinates per tile, more than {max_coordinates}", "kind": "budget", "limit": "max_coordinates"},
         {"require": "ets_offset >= sis_header && ets_size >= ets_header && ets_offset + ets_size <= size", "message": "{key}: the ETS header ({ets_size} bytes at {ets_offset}) is outside the {size}-byte file, or too short"},
         {"require": "tiles >= 0", "message": "{key}: {tiles} tiles"},
-        {"require": "tiles <= max_tiles", "message": "{key}: {tiles} tiles", "kind": "budget", "limit": "max_tiles"},
+        {"require": "tiles <= max_tiles", "message": "{key}: {tiles} tiles, more than {max_tiles}", "kind": "budget", "limit": "max_tiles"},
         {"require": "tiles_offset >= sis_header && tiles_offset + tiles * record <= size", "message": "{key}: the tile directory ({tiles} tiles at {tiles_offset}) is outside the {size}-byte file"}
       ]
     },

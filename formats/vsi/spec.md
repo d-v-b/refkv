@@ -985,10 +985,10 @@ bytes (the SIS header), then its ETS header (`ets_size` bytes at
 `ets_offset`) and its tile directory (`tiles × (20 + 4n)` bytes at
 `tiles_offset`), both in one batch. A tile file shorter than 64 bytes is
 rejected, and so is one whose SIS magic is not `SIS`, whose `header_size`
-is not 64, whose `coordinates` are fewer than 2 or more than 16, whose ETS
+is not 64, whose `coordinates` are fewer than 2, whose ETS
 header is outside the file or shorter than 228 bytes, whose tile count is
-negative, or whose directory is outside the file; a tile count over 2^24 is
-refused (a budget, [§9.3](#93-tiles-and-levels)). Its ETS
+negative, or whose directory is outside the file; `coordinates` over 16 and a
+tile count over 2^24 are refused (budgets, [§9.3](#93-tiles-and-levels)). Its ETS
 header is rejected when its magic is not `ETS`, its pixel type is not in
 `pixel_types`, its `channels` are not 1, 3 or 4, its compression is any other
 value than 0, 2, 3, 5, 8 or 9, its compression is 8 (PNG) and its pixel type
@@ -1037,8 +1037,11 @@ which the file need hold nothing more of, and each is an array or an entry of
 the documents. Each limit is a budget, by the name below, which a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): an input past one
 is a budget error naming it, its message the check's with the prefix `budget: `
-and the suffix ` (limit "<name>")` (`budget: stack <id> has <n> channels, more
-than 1024 (limit "vsi.max_channels")`):
+and the suffix ` (limit "<name>")`, the message stating the limit in force, the
+caller's or else the value below, in decimal (`budget: stack <id> has <n>
+channels, more than 1024 (limit "vsi.max_channels")`). The format sets none of
+these: Bio-Formats' CellSensReader, for one, reads a tile record of any number
+of coordinates.
 
 | limit | value | bounds | budget |
 |---|---|---|---|
@@ -1047,6 +1050,7 @@ than 1024 (limit "vsi.max_channels")`):
 | fields of a container ([§9.1](#91-the-vsi-file)) | 2^20 | the fields held | `vsi.max_fields` |
 | IFDs of the chain, EXIF IFDs counted ([§9.1](#91-the-vsi-file)) | 65536 | the IFDs held | `vsi.max_ifds` |
 | tiles of a tile file ([§9.2](#92-the-tile-files)) | 2^24 | the directory read and held | `vsi.max_tiles` |
+| coordinates of a tile record ([§9.2](#92-the-tile-files)) | 16 | each tile's coordinates, read and held | `vsi.max_coordinates` |
 | levels of an image | 64 | its arrays, and its `multiscales` (a side of 2^31 pixels halves to 1 in 31 steps) | `vsi.max_levels` |
 | channels of a `c` dimension | 1024 | the image's `omero` | `vsi.max_channels` |
 

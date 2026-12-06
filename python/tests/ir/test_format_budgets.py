@@ -125,6 +125,7 @@ CASES: dict[str, tuple[str, int]] = {
     "tiff.max_planes": ("tiff/eer_v2_frames.tif", 1),
     "tiff.max_tail_read": ("tiff/bilevel_lzw_strips_short.tif", 1),
     "vsi.max_channels": ("vsi/vsi_raw_tzc.vsi", 1),
+    "vsi.max_coordinates": ("vsi/vsi_raw_gray_pyramid.vsi", 2),
     "vsi.max_depth": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
     "vsi.max_fields": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
     "vsi.max_ifds": ("vsi/vsi_raw_gray_pyramid.vsi", 1),
