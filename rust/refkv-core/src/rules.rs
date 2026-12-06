@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn an_exact_integer_is_compared_and_computed_by_value() {
         let big = (1i128 << 53) + 1;
-        let scope = env([("big", int(big)), ("near", num((1u64 << 53) as f64)), ("max", int(u64::MAX.into())), ("half", num(0.5))]);
+        let scope = env([("big", int(big)), ("near", num((1u64 << 53) as f64)), ("max", int(u64::MAX.into())), ("half", num(0.5)), ("m63", num((1u64 << 63) as f64))]);
         let eval = |s: &str| expr::eval(&expr::parse(s).unwrap(), &scope);
         let cases = [
             ("big > near", V::Bool(true)),
@@ -496,6 +496,9 @@ mod tests {
             ("abs(-big)", int(big)),
             ("max - 1", int(i128::from(u64::MAX) - 1)),
             ("max * max * max", num(u64::MAX as f64 * u64::MAX as f64 * u64::MAX as f64)),
+            // an integer near i128's end against a number past 10^38
+            ("max * m63", int(i128::from(u64::MAX) << 63)),
+            ("max * m63 > 1.5e38 && max * m63 < 1.8e38", V::Bool(true)),
             ("big + half", num(big as f64 + 0.5)),
             ("big / 1", num(big as f64)),
             ("in(big, [near, big])", V::Bool(true)),

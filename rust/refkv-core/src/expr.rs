@@ -375,7 +375,7 @@ pub fn int(x: i128) -> V {
 fn integral(v: &V) -> Option<i128> {
     match v {
         V::Int(x) => Some(*x),
-        V::Num(x) if x.fract() == 0.0 && x.abs() < 1e38 => Some(*x as i128),
+        V::Num(x) if x.fract() == 0.0 && x.abs() < 2f64.powi(127) => Some(*x as i128),
         _ => None,
     }
 }
@@ -388,7 +388,9 @@ fn order(a: &V, b: &V) -> Option<Ordering> {
         if f.is_nan() {
             return None;
         }
-        if f.abs() >= 1e38 {
+        // past i128's range, [-2^127, 2^127), which binary64 holds exactly at its ends
+        let end = 2f64.powi(127);
+        if f >= end || f < -end {
             return Some(if f > 0.0 { Ordering::Less } else { Ordering::Greater });
         }
         let whole = f.trunc();
@@ -466,7 +468,7 @@ pub fn eval<S: Scope>(e: &E, env: &S) -> V {
         }
         E::Not(a) => V::Bool(!eval(a, env).truthy()),
         E::Neg(a) => match eval(a, env) {
-            V::Int(x) => int(-x),
+            V::Int(x) => x.checked_neg().map_or(V::Num(-(x as f64)), int),
             v => v.num().map_or(V::Absent, |x| V::Num(-x)),
         },
         E::If(c, a, b) => {
@@ -530,7 +532,7 @@ pub fn eval<S: Scope>(e: &E, env: &S) -> V {
             };
             match f.as_str() {
                 "abs" => match &a[0] {
-                    V::Int(x) => int(x.abs()),
+                    V::Int(x) => x.checked_abs().map_or(V::Num((*x as f64).abs()), int),
                     v => v.num().map(|x| V::Num(x.abs())).unwrap_or(V::Absent),
                 },
                 "finite" => V::Bool(a[0].num().is_none_or(|x| x.is_finite())),
