@@ -87,7 +87,7 @@ pub struct Zarr2 {
 }
 
 /// Why a document `key` of `n` bytes is not read, if it is not: it is empty, or longer than the
-/// caller's limit `json_bytes` (spec/zarrify.md §1.6
+/// bounds `within` (spec/zarrify.md §1.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>).
 fn unread(within: &json::Within, key: &str, n: u64) -> Option<Error> {
     if n == 0 {
@@ -96,6 +96,27 @@ fn unread(within: &json::Within, key: &str, n: u64) -> Option<Error> {
         Some(within.too_long(format!("{key}: JSON document of {n} bytes exceeds {}", within.bytes)))
     } else {
         None
+    }
+}
+
+/// Whether the document of the node at `path` (an array's, or a group's) is one the store leaves
+/// out where it cannot be read: an array's below the root, whose node is then left out
+/// (formats/zarr2/spec.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>);
+/// a group's, or the root's, refuses the store.
+fn omissible(path: &str, array: bool) -> bool {
+    array && !path.is_empty()
+}
+
+/// Why a document `key` of `n` bytes is not read, if it is not, by whether the store leaves it out
+/// where it cannot be read (`omissible`): such a one by the defaults, in the words they have,
+/// whatever the caller's limits (`json::parse_omissible`), then by the caller's lower ones; any
+/// other by the caller's `within`.
+fn unread_by(within: &json::Within, key: &str, n: u64, omissible: bool) -> Option<Error> {
+    if omissible {
+        unread(&json::Within::PLAIN, key, n).or_else(|| unread(within, key, n))
+    } else {
+        unread(within, key, n)
     }
 }
 
@@ -151,19 +172,19 @@ impl Zarr2 {
                 }
             }
         }
-        // an array's document that is not read (empty or too large) is described as such; a
-        // group's, or the root's, rejects the store
+        // an array's document below the root that is not read (empty or too large) is described
+        // as such; a group's, or the root's, rejects the store, as does one past a caller's limit
         let within = json::Within::of(ir.limits());
         let mut docs = Vec::new();
         for (p, &array) in &nodes {
             let own = index[&join(p, if array { ".zarray" } else { ".zgroup" })];
             for k in std::iter::once(own).chain(index.get(&join(p, ".zattrs")).copied()) {
                 let (key, n) = &keys[k];
-                let Some(problem) = unread(&within, key, *n) else {
+                let Some(problem) = unread_by(&within, key, *n, omissible(p, array)) else {
                     docs.push(k);
                     continue;
                 };
-                if !array || p.is_empty() {
+                if !omissible(p, array) || problem.limit().is_some() {
                     return Err(problem);
                 }
             }
@@ -190,22 +211,33 @@ impl Zarr2 {
         })
     }
 
+    /// A document read, by whether the store leaves it out where it cannot be read
+    /// (`omissible`): such a one within the defaults, then the caller's lower limits
+    /// (`json::parse_omissible`); any other within the caller's limits.
+    fn parse(&self, b: &[u8], omissible: bool) -> crate::error::Res<json::Doc> {
+        if omissible { json::parse_omissible(b, &self.within) } else { json::parse(b, &self.within) }
+    }
+
     /// The description of the document `key`, if the listing has it (formats/zarr2/spec.md
     /// §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>):
-    /// its key and its JSON as parsed, or why it does not parse, or why it was not read (and the
-    /// limit it passed, if one did); and, for one read, the extents of its top-level members, which
-    /// the IR holds (none for one that is not a JSON object, a whole gap).
-    fn document(&self, key: &str) -> Option<(Document, Option<(usize, Members)>)> {
-        let &k = self.index.get(key)?;
-        let document = |read, e: Option<&Error>| Document { key: key.to_string(), read, limit: e.and_then(Error::limit) };
+    /// its key and its JSON as parsed, or why it does not parse, or why it was not read; and, for
+    /// one read, the extents of its top-level members, which the IR holds (none for one that is not
+    /// a JSON object, a whole gap). A document past a caller's limit refuses the store, naming it.
+    fn document(&self, key: &str, omissible: bool) -> crate::error::Res<Option<(Document, Option<(usize, Members)>)>> {
+        let Some(&k) = self.index.get(key) else { return Ok(None) };
+        let document = |read| Document { key: key.to_string(), read };
         let Some(b) = self.got.get(&k) else {
-            let e = unread(&self.within, key, self.keys[k].1).unwrap_or_else(|| Error::internal(format!("{key} was not read")));
-            return Some((document(Read::Unread(json::reason(&e)), Some(&e)), None));
+            let e = unread_by(&self.within, key, self.keys[k].1, omissible).unwrap_or_else(|| Error::internal(format!("{key} was not read")));
+            if e.limit().is_some() {
+                return Err(e);
+            }
+            return Ok(Some((document(Read::Unread(e.to_string())), None)));
         };
-        Some(match json::parse(b, &self.within) {
-            Ok(d) => (document(Read::Json(d.value.text()), None), Some((k, d.members))),
-            Err(e) => (document(Read::Error(format!("{key}: {}", json::reason(&e))), Some(&e)), Some((k, Vec::new()))),
-        })
+        Ok(Some(match self.parse(b, omissible) {
+            Ok(d) => (document(Read::Json(d.value.text())), Some((k, d.members))),
+            Err(e) if e.limit().is_some() => return Err(json::keyed(e, key)),
+            Err(e) => (document(Read::Error(format!("{key}: {e}"))), Some((k, Vec::new()))),
+        }))
     }
 }
 
@@ -267,7 +299,7 @@ impl StoreParser for Zarr2 {
             let key = join(path, if is_array { ".zarray" } else { ".zgroup" });
             let mut node = Node { path: path.clone(), kind: if is_array { Kind::Array } else { Kind::Group }, document: None, attributes: None };
             for (attributes, k) in [(false, key), (true, join(path, ".zattrs"))] {
-                if let Some((d, held)) = self.document(&k) {
+                if let Some((d, held)) = self.document(&k, omissible(path, is_array))? {
                     *if attributes { &mut node.attributes } else { &mut node.document } = Some(d);
                     parsed.extend(held);
                 }
@@ -282,7 +314,7 @@ impl StoreParser for Zarr2 {
         let layouts: Vec<(String, usize, crate::formats::zarr_stored::Layout)> = self.nodes.iter().filter(|(_, a)| **a).filter_map(|(path, _)| {
             let key = join(path, ".zarray");
             let k = *self.index.get(&key)?;
-            let d = json::parse(self.got.get(&k)?, &self.within).ok()?;
+            let d = self.parse(self.got.get(&k)?, omissible(path, true)).ok()?;
             Some((path.clone(), k, crate::formats::zarr_stored::zarr2(&d.value)?))
         }).collect();
         let Zarr2 { mut ir, objects, keys, ignored, .. } = *self;

@@ -74,10 +74,7 @@ pub fn hierarchy(limits: &crate::limits::Limits, description: &Description) -> R
         let path = c.path.clone();
         let doc = match &c.read {
             Read::Json(text) => Ok(text.as_bytes().to_vec()),
-            Read::Unread(why) | Read::Error(why) => Err(match c.limit {
-                Some(limit) => Error::over(limit, why),
-                None => Error::rejected(why),
-            }),
+            Read::Unread(why) | Read::Error(why) => Err(Error::rejected(why)),
         };
         docs.insert(path.clone(), doc);
         cands.push(path);

@@ -137,8 +137,11 @@ is a node.
 
 A node's documents are read as JSON ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)),
 within the caller's limits `json_bytes` and `json_depth` (2^24 bytes and 256 unless the caller sets
-them, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): where a document past one rejects the input, it is refused as past
-that budget, naming it, as in `budget: .zarray: JSON nests more than 256 deep (limit "json_depth")`.
+them, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a document past one is refused as past
+that budget, naming it, as in `budget: .zarray: JSON nests more than 256 deep (limit "json_depth")`,
+except that the documents of an array below the root, which leave the array out where they cannot
+be read ([§3.4](#34-arrays-that-are-not-presented)), are read within 2^24 bytes and 256 levels whatever
+the caller's limits, and refused only past a lower limit the caller set.
 
 | document | MUST be |
 |---|---|
@@ -386,7 +389,7 @@ one), so a different one is not presented. Any other filter, among them `delta`,
 
 An array that fails a rule of [§3](#3-arrays), whose `.zarray` is not JSON
 ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), or whose `.zarray` or `.zattrs` is too
-large or empty to read, or whose `.zattrs` is not an object or not JSON, is **not presented**, when
+large (longer than 2^24 bytes, whatever the caller's limits, [§2](#2-nodes)) or empty to read, or whose `.zattrs` is not an object or not JSON, is **not presented**, when
 it is not the root: it has no `zarr.json`, and its reason, the rule it failed first, is in the
 root's source metadata ([`Zarr2Node`](#type-zarr2node)'s `not_presented`), in order of the arrays'
 paths. It is still an array of [§2](#2-nodes): a candidate inside it is not a node, and its

@@ -34,28 +34,21 @@ const SOURCE_GROUP: &str = "refkv_source";
 
 /// A document of the description, parsed again `within` the caller's limits (or the defaults
 /// where those are lower: the parser read it within them): Ok(None) where the store has none, the
-/// reason where it is not read or does not parse (a budget's refusal, naming its limit, where the
-/// reason is one).
+/// reason where it is not read or does not parse.
 fn doc_of(within: &json::Within, d: Option<&Document>) -> Res<Option<Jv>> {
-    let Some(d) = d else { return Ok(None) };
-    match &d.read {
-        Read::Unread(why) | Read::Error(why) => Err(match d.limit {
-            Some(limit) => Error::over(limit, why),
-            None => Error::rejected(why),
-        }),
-        Read::Json(text) => Ok(Some(json::parse(text.as_bytes(), within)?.value)),
+    match d.map(|d| &d.read) {
+        None => Ok(None),
+        Some(Read::Unread(why) | Read::Error(why)) => Err(Error::rejected(why)),
+        Some(Read::Json(text)) => Ok(Some(json::parse(text.as_bytes(), within)?.value)),
     }
 }
 
-/// Why a document is not read, of the description (a document that is empty, or longer than the
-/// caller's `json_bytes`, a budget's refusal naming it).
+/// Why a document is not read, of the description (a document that is empty or too large).
 fn unread_of(d: Option<&Document>) -> Option<Error> {
-    let d = d?;
-    let Read::Unread(why) = &d.read else { return None };
-    Some(match d.limit {
-        Some(limit) => Error::over(limit, why),
-        None => Error::rejected(why),
-    })
+    match d.map(|d| &d.read) {
+        Some(Read::Unread(why)) => Some(Error::rejected(why)),
+        _ => None,
+    }
 }
 
 /// A document's key, of the description (empty where the store has none).
@@ -166,7 +159,7 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
                 }
                 Err(reason) if path.is_empty() => return Err(reason),
                 Err(reason) => {
-                    left_out.insert(path, json::reason(&reason));
+                    left_out.insert(path, reason.to_string());
                 }
             },
             Kind::Group => {

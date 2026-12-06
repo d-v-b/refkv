@@ -119,16 +119,19 @@ impl SafetensorsStore {
             }
             shards.push(entry);
         }
-        // the documents: each index and configuration read whole and held, or why not
+        // the documents: each index and configuration read whole and held, or why not, by the
+        // defaults whatever the caller's limits (`json::parse_omissible`); one within them but past
+        // the caller's lower limits refuses the store, naming the limit
         let mut documents = Vec::new();
         let within = json::Within::of(self.rules.limits());
         for d in &self.docs {
             let (key, size) = (&keys[d.k].0, keys[d.k].1);
             let parsed = match &d.bytes {
-                Some(b) => json::parse(b, &within),
-                None => Err(Error::rejected(format!("a JSON document of {size} bytes is longer than {}", within.bytes))),
+                Some(b) => json::parse_omissible(b, &within),
+                None => Err(Error::rejected(format!("a JSON document of {size} bytes is longer than {}", json::MAX_DOCUMENT))),
             };
             match parsed {
+                Err(e) if e.limit().is_some() => return Err(json::keyed(e, key)),
                 Ok(doc) => {
                     json::hold(&mut ir, self.elems[d.k], size, &doc.members)?;
                     documents.push(Document { key: key.clone(), object: self.elems[d.k], json: Some(doc.value.text()), error: None });
@@ -153,7 +156,8 @@ impl StoreParser for SafetensorsStore {
     }
     fn step(&mut self) -> Res<StoreStep> {
         let window = first_read(&self.rules);
-        let most = json::Within::of(self.rules.limits()).bytes;
+        // the documents read: those within the defaults, whatever the caller's limits (`emit`)
+        let most = json::MAX_DOCUMENT;
         let mut asked = Vec::new();
         match self.phase {
             Phase::Start => {

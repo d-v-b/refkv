@@ -53,16 +53,12 @@ pub enum Kind {
 }
 
 /// A document of a node: its key, and its JSON as parsed, or why it does not parse, or why it
-/// was not read; and the caller's limit the reason is a budget's, if it is one (`json_bytes`,
-/// `json_depth`), which refkv's plan names where the reason refuses the store. The limit is no
-/// part of the description's JSON.
+/// was not read. A document past a caller's limit refuses the store, which has no description.
 #[derive(Clone, Debug, Serialize)]
 pub struct Document {
     pub key: String,
     #[serde(flatten)]
     pub read: Read,
-    #[serde(skip)]
-    pub limit: Option<&'static str>,
 }
 
 /// What reading a document gave.

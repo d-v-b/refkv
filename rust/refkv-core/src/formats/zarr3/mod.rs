@@ -89,9 +89,9 @@ fn candidates<'a>(keys: impl Iterator<Item = &'a str>) -> Res<Vec<String>> {
 }
 
 /// Why a candidate's `zarr.json` of `n` bytes is not read, if it is not: it is empty, or longer
-/// than the caller's limit `json_bytes` (spec/zarrify.md §1.6
+/// than the bounds `within` (spec/zarrify.md §1.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), a budget's
-/// refusal naming it.
+/// refusal naming `json_bytes` where they are the caller's.
 fn unread(within: &json::Within, key: &str, n: u64) -> Option<Error> {
     if n == 0 {
         Some(Error::rejected(format!("{key}: invalid JSON: an empty document")))
@@ -102,21 +102,38 @@ fn unread(within: &json::Within, key: &str, n: u64) -> Option<Error> {
     }
 }
 
+/// Why the document of the candidate `p`, of `n` bytes by `size`, is not read, if it is not: the
+/// root's by the caller's `within`, past which the store is refused; any other's, which is left
+/// out where it cannot be read, by the defaults, in the words they have, whatever the caller's
+/// limits (`json::parse_omissible`), then by the caller's lower ones.
+fn unread_of(p: &str, within: &json::Within, size: impl Fn(&json::Within) -> Option<Error>) -> Option<Error> {
+    if p.is_empty() { size(within) } else { size(&json::Within::PLAIN).or_else(|| size(within)) }
+}
+
+/// The document `b` of the candidate `p`, read: the root's within the caller's `within`, past
+/// which the store is refused; any other's as a document the store leaves out where it cannot be
+/// read (`json::parse_omissible`).
+pub(crate) fn parse_doc(p: &str, b: &[u8], within: &json::Within) -> crate::error::Res<json::Doc> {
+    if p.is_empty() { json::parse(b, within) } else { json::parse_omissible(b, within) }
+}
+
 /// Each candidate's document as the description gives it (formats/zarr3/spec.md
 /// §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>): its
-/// JSON as parsed `within` the caller's limits, or why it does not parse, or why it was not read,
-/// and the limit it passed, if one did.
+/// JSON as parsed `within` the caller's limits (`parse_doc`), or why it does not parse, or why it
+/// was not read. A document past a caller's limit refuses the store, naming it.
 fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, within: &json::Within) -> Res<Vec<Candidate>> {
     cands.iter().map(|p| {
-        let (read, limit) = match docs.get(p) {
-            Some(Ok(b)) => match json::parse(b, within) {
-                Ok(d) => (Read::Json(d.value.text()), None),
-                Err(e) => (Read::Error(format!("{}: {}", doc_key(p), json::reason(&e))), e.limit()),
+        let read = match docs.get(p) {
+            Some(Ok(b)) => match parse_doc(p, b, within) {
+                Ok(d) => Read::Json(d.value.text()),
+                Err(e) if e.limit().is_some() => return Err(json::keyed(e, &doc_key(p))),
+                Err(e) => Read::Error(format!("{}: {e}", doc_key(p))),
             },
-            Some(Err(why)) => (Read::Unread(json::reason(why)), why.limit()),
+            Some(Err(why)) if why.limit().is_some() => return Err(why.clone()),
+            Some(Err(why)) => Read::Unread(why.to_string()),
             None => return Err(Error::internal(format!("{} was not read", doc_key(p)))),
         };
-        Ok(Candidate { path: p.clone(), read, limit })
+        Ok(Candidate { path: p.clone(), read })
     }).collect()
 }
 
@@ -138,7 +155,7 @@ fn layouts(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>,
             continue;
         }
         let Some(Ok(b)) = docs.get(p) else { continue };
-        let Ok(d) = json::parse(b, within) else { continue };
+        let Ok(d) = parse_doc(p, b, within) else { continue };
         if d.value.get("node_type").and_then(Jv::as_str) != Some("array") {
             continue;
         }
@@ -310,7 +327,8 @@ impl Zarr3Store {
         for p in &cands {
             let key = doc_key(p);
             let k = *index.get(key.as_str()).ok_or_else(|| Error::internal("a candidate without its document"))?;
-            match unread(&within, &key, keys[k].1) {
+            match unread_of(p, &within, |w| unread(w, &key, keys[k].1)) {
+                Some(why) if why.limit().is_some() => return Err(why),
                 Some(why) => {
                     unread_.insert(p.clone(), why);
                 }
@@ -615,12 +633,18 @@ impl Zarr3Zip {
             let key = doc_key(&p);
             let i = *self.objects.get(&key).ok_or_else(|| Error::internal("a candidate without its document"))?;
             let e = &self.entries[i];
-            let too_large = (e.method == 8 && e.cs > within.bytes)
-                .then(|| within.too_long(format!("{key}: JSON document of {} compressed bytes exceeds {}", e.cs, within.bytes)));
-            let why = unread(&within, &key, e.us).or(too_large).or_else(|| {
+            let size = |w: &json::Within| {
+                let too_large = (e.method == 8 && e.cs > w.bytes)
+                    .then(|| w.too_long(format!("{key}: JSON document of {} compressed bytes exceeds {}", e.cs, w.bytes)));
+                unread(w, &key, e.us).or(too_large)
+            };
+            let why = unread_of(&p, &within, size).or_else(|| {
                 (e.method != 0 && e.method != 8).then(|| Error::rejected(format!("{key}: the zip entry has the compression method {}", e.method)))
             });
             if let Some(why) = why {
+                if why.limit().is_some() {
+                    return Err(why);
+                }
                 self.docs.insert(p, Err(why));
                 continue;
             }

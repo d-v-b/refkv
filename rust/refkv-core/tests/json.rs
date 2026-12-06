@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use refkv_core::ir::{Ir, VALUE, GAP};
 use refkv_core::run::store::StoreFormat;
 use refkv_core::error::Error;
-use refkv_core::infra::json::{hold, keyed, parse, reason, Within, MAX_DEPTH, MAX_MEMBERS};
+use refkv_core::infra::json::{hold, keyed, parse, parse_omissible, Within, MAX_DEPTH, MAX_MEMBERS};
 use refkv_core::limits::Limits;
 
 /// The children of the one object of a store IR holding `doc`: (name, name index, kind).
@@ -61,20 +61,36 @@ fn a_document_is_read_within_the_callers_limits() {
     }
 }
 
-/// A store's document's error names the document, a budget's inside its words (`budget: <key>:
-/// <what> (limit "<name>")`), and the reason a description records is the error without them,
-/// which `Error::over` raises again as the same error.
+/// A store's document that the store leaves out where it cannot be read is read within the
+/// defaults whatever the caller's limits, past which it is rejected naming none (and so left out),
+/// and within the caller's lower limits, past which it is refused naming the limit.
 #[test]
-fn a_documents_error_names_it_and_its_reason_raises_it_again() {
-    let cases = [
-        (Error::over("json_depth", "JSON nests more than 1 deep"), r#"budget: k: JSON nests more than 1 deep (limit "json_depth")"#, "JSON nests more than 1 deep"),
-        (Error::rejected("invalid JSON: extra data at byte 3"), "k: invalid JSON: extra data at byte 3", "invalid JSON: extra data at byte 3"),
+fn a_document_left_out_where_it_cannot_be_read_is_read_within_the_defaults() {
+    let limits = |set: &[(&str, u64)]| Within::of(&Limits::new(set.iter().copied()).unwrap());
+    let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
+    let past = Err(Error::rejected(format!("JSON nests more than {MAX_DEPTH} deep")));
+    let cases: [(&str, Within, Result<(), Error>); 6] = [
+        ("[[1]]", limits(&[]), Ok(())),
+        ("[[1]]", limits(&[("json_depth", 1 << 62), ("json_bytes", 1 << 62)]), Ok(())),
+        ("[[1]]", limits(&[("json_depth", 1)]), Err(Error::over("json_depth", "JSON nests more than 1 deep"))),
+        ("[[1]]", limits(&[("json_bytes", 4)]), Err(Error::over("json_bytes", "JSON document of 5 bytes exceeds 4"))),
+        (&deep, limits(&[]), past.clone()),
+        (&deep, limits(&[("json_depth", 1 << 62)]), past),
     ];
-    for (e, named, why) in cases {
-        assert_eq!(reason(&e), why);
-        if let Some(limit) = e.limit() {
-            assert_eq!(Error::over(limit, reason(&e)), e);
-        }
+    for (doc, within, want) in cases {
+        assert_eq!(parse_omissible(doc.as_bytes(), &within).map(|_| ()), want, "{within:?}");
+    }
+}
+
+/// A store's document's error names the document, a budget's inside its words (`budget: <key>:
+/// <what> (limit "<name>")`).
+#[test]
+fn a_documents_error_names_it() {
+    let cases = [
+        (Error::over("json_depth", "JSON nests more than 1 deep"), r#"budget: k: JSON nests more than 1 deep (limit "json_depth")"#),
+        (Error::rejected("invalid JSON: extra data at byte 3"), "k: invalid JSON: extra data at byte 3"),
+    ];
+    for (e, named) in cases {
         let limit = e.limit();
         let got = keyed(e, "k");
         assert_eq!((got.to_string().as_str(), got.limit()), (named, limit));

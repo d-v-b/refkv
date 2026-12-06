@@ -430,6 +430,19 @@ pub fn parse(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
     Ok(Doc { value, members: p.members })
 }
 
+/// [`parse`] of a store's document that the store leaves out where it cannot be read, rather than
+/// refusing the store (a node below the root): within the defaults ([`Within::PLAIN`]) first, past
+/// which it is rejected in the words they have, and so left out, whatever the caller's limits, so
+/// that raising them changes no document left out; then, where the caller's `within` is lower,
+/// within it, past which the store is refused naming the limit.
+pub fn parse_omissible(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
+    let doc = parse(data, &Within::PLAIN)?;
+    if within.bytes < MAX_DOCUMENT || within.depth < MAX_DEPTH {
+        parse(data, within)?;
+    }
+    Ok(doc)
+}
+
 /// The error `e` of the store's document `key`, naming it: `<key>: <message>`, a budget's
 /// `budget: <key>: <what> (limit "<name>")` (`Error::over`).
 pub fn keyed(e: Error, key: &str) -> Error {
@@ -439,19 +452,6 @@ pub fn keyed(e: Error, key: &str) -> Error {
             None => Error::Budget(format!("{key}: {m}"), limit),
         },
         e => e.context(|m| format!("{key}: {m}")),
-    }
-}
-
-/// What the error `e` says, without the words a budget's message puts around it
-/// (`Error::over`): the reason a store's description records for a document it does not read, or
-/// that does not parse, which `Error::over(limit, reason)` raises again for a budget's.
-pub fn reason(e: &Error) -> String {
-    match e {
-        Error::Budget(m, limit) => {
-            let what = m.strip_prefix("budget: ").and_then(|w| w.strip_suffix(&format!(" (limit \"{limit}\")")));
-            what.unwrap_or(m).to_string()
-        }
-        e => e.to_string(),
     }
 }
 

@@ -6,5 +6,7 @@ is a budget error naming the limit, Python's `BudgetExceeded`, in place of a rej
 could raise: the messages `<key>: JSON document of S bytes exceeds 16777216` and `<key>: JSON nests
 more than 256 deep` become `budget: <key>: JSON document of S bytes exceeds 16777216 (limit
 "json_bytes")` and `budget: <key>: JSON nests more than 256 deep (limit "json_depth")`. An array
-below the root whose document is past one is still not presented, with the reason as before
-([§3.4](../spec.md#34-arrays-that-are-not-presented)). No Zarr v2 input's output changes.
+below the root whose document is past 2^24 bytes or 256 levels is still not presented, with the
+reason as before, whatever the caller's limits ([§3.4](../spec.md#34-arrays-that-are-not-presented)),
+and one within those but past a lower limit the caller set is a budget error naming it. No Zarr v2
+input's output changes.
