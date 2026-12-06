@@ -14,4 +14,8 @@ of strings or references of more than 67108864 bytes` or `budget: more than 1048
 the prefix `budget: ` in the description and in the rejection, as it names no limit a caller
 raises past them. A dataset within those but past a lower value the caller set refuses the input.
 The chunks deflate skipped are still read for their Adler-32s within 2^26 bytes a dataset, whatever
-the caller's values. No other HDF5 output changes.
+the caller's values. A file an external link names that passes 4096 rounds of dependent reads now
+refuses the store, naming `hdf5.max_rounds`, as a budget its reading passes does, where its link was
+left recorded; a file whose hierarchy is not presented within the default limits still leaves its
+link recorded whatever the caller's limits, and one past a lower limit the caller set refuses the
+input ([§8.6](../spec.md#86-external-files)). No other HDF5 output changes.

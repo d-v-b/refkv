@@ -656,7 +656,11 @@ names itself is read as a store, and the link is followed as any other.
 at and below the link's path in that file, with the file's attributes, codecs and ranges, in their
 own object. One level is followed: the external links and external storage of a file a link names
 stay recorded. A file that does not read as HDF5 ([§8.3](#83-checks)), or that is an Imaris file
-([§8.1](#81-choosing-the-profile)), and a path it does not present, leave the link recorded.
+([§8.1](#81-choosing-the-profile)), and a path it does not present, leave the link recorded. So
+does a file whose hierarchy is not presented within the default limits, whatever the caller's
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and one presented within them but past
+a lower limit the caller set refuses the input, naming it, as does a budget that reading the file
+passes ([§8.3](#83-checks)).
 References and hard and soft links name paths of the found file, which the hierarchy does not hold,
 so that a dataset of object references or a compound with a reference member is not presented, nor
 is an attribute `_LINKS` or an attribute holding a reference: each is recorded as

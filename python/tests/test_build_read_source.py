@@ -55,3 +55,13 @@ def test_an_archive_refkv_did_not_write_is_refused(tmp_path):
         tmp_path / "out.vzip")
     with pytest.raises(ValueError, match="its root declares no refkv convention"):
         read_source(tmp_path / "out.vzip")
+
+
+def test_an_archives_root_is_read_whatever_the_limits_of_a_profiles_documents(tmp_path, monkeypatch):
+    """The root is refkv's own text: the JSON limits of the documents a profile reads do not bound it
+    (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)."""
+    shutil.copy(paths.of("tiff").fixtures / "strips_tcyx_uint16_lzw.ome.tif", tmp_path / "a.tif")
+    monkeypatch.chdir(tmp_path)
+    zarrify("a.tif").save_vzip("out.vzip")
+    with read_source("out.vzip", limits={"json_bytes": 1, "json_depth": 1}) as again, read("a.tif") as want:
+        assert (again.profile, len(again.ir)) == (want.profile, len(want.ir))

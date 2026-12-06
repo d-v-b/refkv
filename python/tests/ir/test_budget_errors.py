@@ -181,3 +181,34 @@ def test_a_linked_file_past_a_limit_refuses_the_file_that_links_it(tmp_path):
     full = read(a, scope=scope).ir.stored_arrays_json()
     assert read(a, scope=scope, limits={"records": 2**62}).ir.stored_arrays_json() == full
     assert len(json.loads(full)["arrays"]) == 200
+
+
+def test_a_linked_file_is_followed_by_the_default_limits_and_refused_past_a_lower_one(tmp_path):
+    """spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>,
+    "Bounds read around": a file an external link names whose strings are within the default
+    `hdf5.max_strings` is followed, and past a lower limit the caller set refuses the read, naming
+    it; one past the default is not followed, whatever the limit."""
+    h5py = pytest.importorskip("h5py")
+    np = pytest.importorskip("numpy")
+    for name, count in (("few", 2), ("many", 2**20 + 1)):
+        (tmp_path / name).mkdir()
+        with h5py.File(tmp_path / name / "b.h5", "w") as f:
+            # chunks never written: the strings count by the shape, before any is read
+            f.create_dataset("s", shape=(count,), dtype=h5py.string_dtype(), chunks=(1,))
+            if name == "few":
+                f["s"][:] = np.array(["x", "y"], dtype=object)
+        with h5py.File(tmp_path / name / "a.h5", "w") as f:
+            f["b"] = h5py.ExternalLink("b.h5", "/")
+
+    def entries(name: str, **limits: int) -> dict:
+        where = tmp_path / name
+        return dict(zarrify(str(where / "a.h5"), scope=str(where), limits=limits or None).mapping)
+
+    few = entries("few")
+    assert "b/s/zarr.json" in few
+    with pytest.raises(BudgetExceeded) as e:
+        entries("few", **{"hdf5.max_strings": 1})
+    assert e.value.limit == "hdf5.max_strings"
+    assert entries("few", **{"hdf5.max_strings": 2**62}) == few
+    for limits in ({}, {"hdf5.max_strings": 2**62}):
+        assert "b/s/zarr.json" not in entries("many", **limits)

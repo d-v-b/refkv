@@ -459,7 +459,7 @@ def test_a_deeply_nested_file_reads_with_dicom_max_depth_raised(tmp_path):
         with pytest.raises(RecursionError):
             json.loads(text)
     assert _json.dumps(_json.loads(text)) == text
-    # the archive's root holds the description's metadata as deep: the source reads again from it
+    # the archive reads its source again with the limit raised
     zarrify(str(path), limits={"dicom.max_depth": 2**62}).save_vzip(tmp_path / "out.vzip")
     with read_source(tmp_path / "out.vzip", limits={"dicom.max_depth": 2**62}) as again:
         assert again.description["attributes"]["rows"] == 2
