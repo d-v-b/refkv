@@ -291,9 +291,9 @@ fn image(rules: &Bound, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
     // planes before they are listed: past it, the image is that budget's refusal
     let references = rules.limits().or("references", (1u64 << 22).saturating_add(size.saturating_mul(4)));
     if layout.planes > references as u128 {
-        // the counts as the rules' messages show them (`rules::show`)
-        let (planes, most) = (rules::show(&num(layout.planes as f64)), rules::show(&num(references as f64)));
-        return Err(Error::over("references", format!("image {k} ({name}) has {planes} planes, more than the {most} references the file may have")));
+        // the counts exactly, past 2^53 too
+        let planes = layout.planes;
+        return Err(Error::over("references", format!("image {k} ({name}) has {planes} planes, more than the {references} references the file may have")));
     }
     Ok(layout)
 }
