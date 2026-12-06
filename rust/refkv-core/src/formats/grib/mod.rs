@@ -322,16 +322,16 @@ impl Grib {
             };
             let mut need = Vec::new();
             for s in starts {
-                let scanned = match scan(&self.rules, &self.fed, s, size) {
-                    // a listed offset past here that is not a message the profile reads: the walk
-                    // says whether the run reaches it, and rejects the input only if it does
-                    Err(_) if s != self.pos => {
-                        self.set_aside(self.pos);
-                        need.clear();
-                        break;
-                    }
-                    r => r?,
-                };
+                // a listed offset past here that is not a message the profile reads within its
+                // own limits, whatever the caller's: the walk says whether the run reaches it, and
+                // rejects the input only if it does; one that is, past a caller's lower limit,
+                // refuses the input
+                if s != self.pos && scan(&rules::defaults(self.rules.profile()), &self.fed, s, size).is_err() {
+                    self.set_aside(self.pos);
+                    need.clear();
+                    break;
+                }
+                let scanned = scan(&self.rules, &self.fed, s, size)?;
                 match scanned {
                     Scan::Need(r) => need.extend(r.into_iter().map(|(o, n)| {
                         // a head from 4 bytes before, for the previous message's end

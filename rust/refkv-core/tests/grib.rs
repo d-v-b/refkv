@@ -237,6 +237,48 @@ fn sections_and_padding_are_bounded_by_their_budgets() {
     }
 }
 
+/// Whether the file agrees with its index at a listed offset is decided within the profile's own
+/// limits, whatever the caller's grib.max_section (formats/grib/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>): a
+/// listed message past them sets the index aside at every raised value, and the walk reads it; a
+/// listed message within them past the caller's lower value refuses the input.
+#[test]
+fn an_index_is_checked_within_the_default_limits_whatever_the_section_budget() {
+    let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
+    let s1 = u32::from_be_bytes(simple[16..20].try_into().unwrap()) as usize;
+    let at = 16 + s1;
+    // the message with a section 2 of `local` octets
+    let with_local = |local: usize| {
+        let mut m = simple[..at].to_vec();
+        m.extend_from_slice(&(local as u32).to_be_bytes());
+        m.push(2);
+        m.resize(at + local, 0);
+        m.extend_from_slice(&simple[at..]);
+        let total = m.len() as u64;
+        m[8..16].copy_from_slice(&total.to_be_bytes());
+        m
+    };
+    let run = |second: &[u8], limit: Option<(&str, u64)>| {
+        let mut file = simple.clone();
+        file.extend_from_slice(second);
+        let idx = format!("1:0:d=2020010100:A:x:\n2:{}:d=2020010100:B:x:\n", simple.len());
+        let files = BTreeMap::from([("f.grib2".to_string(), file), ("f.grib2.idx".to_string(), idx.into_bytes())]);
+        run_limited("f.grib2", files, &Limits::new(limit).unwrap())
+    };
+    let used = |r: &Ran| String::from_utf8_lossy(&entry(&r.0)("zarr.json").unwrap()).contains("\"index\":\"f.grib2.idx\"");
+    // within the default limits the index is used, at the default and at a raised value
+    let small = with_local(200);
+    assert!(used(&run(&small, None).unwrap()));
+    assert!(used(&run(&small, Some(("grib.max_section", 1 << 62))).unwrap()));
+    // past them it is set aside, and the walk reads the message within a raised value
+    let long = with_local(5 + (1 << 20));
+    for most in [1048581, 1 << 62] {
+        assert!(!used(&run(&long, Some(("grib.max_section", most))).unwrap()), "{most}");
+    }
+    let section = |most: u64| Error::over("grib.max_section", format!("the section 2 of the GRIB message at byte {} has 200 octets, more than {most}", simple.len()));
+    assert_eq!(run(&small, Some(("grib.max_section", 199))).err(), Some(section(199)));
+}
+
 /// The fixture `name` with `patch` applied to its section 3 (its bytes from its length on): the
 /// rejection of a file whose one field is then not presented.
 fn rejection_with_section3(name: &str, patch: impl Fn(&mut Vec<u8>)) -> String {
