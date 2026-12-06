@@ -63,8 +63,8 @@ class StoreReads:
     and `2^24 + 2 × Z` bytes for `o` objects of `Z` bytes in all.
 
     Each file's run is given what is left of each (`allowance`) when it starts, and what it read (a
-    remote file's opening read included) is added when it is done or refused (`spend`). A run past its allowance has read, with those done before it,
-    more than the store's limit; and runs that each stay within theirs, whose counts sum past the
+    remote file's opening read included) is added when it is done or refused (`spend`). A run past
+    its allowance has read, with those done before it, more than the store's limit; and runs that each stay within theirs, whose counts sum past the
     limit, are refused once the last of them is added. So the store is refused exactly when its
     files' runs read past the limit in all, whatever order they run in, and with the limit the
     store's message names. `files`, the files a run probes beside its input, is the caller's for
