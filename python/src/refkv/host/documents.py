@@ -10,8 +10,9 @@ import re
 from collections.abc import Mapping
 from typing import NoReturn
 
+from refkv import _core
 from refkv._narrow import JSON
-from refkv.errors import BudgetExceeded, Rejected
+from refkv.errors import BudgetExceeded, Rejected, rejection
 
 MAX_SAFE = 2**53 - 1
 MAX_DOCUMENT = 1 << 24
@@ -63,7 +64,10 @@ def parse_json(data: bytes, limits: Mapping[str, int] | None = None) -> JSON:
     """A metadata document by §1.6
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, or Rejected: past
     the limits `json_bytes` or `json_depth` (`limits`' values, else the defaults) as
-    `BudgetExceeded`, naming the limit."""
+    `BudgetExceeded`, naming the limit. A document nested past the default depth, which only a
+    raised `json_depth` lets through, is read by the Rust core's reader (`refkv._core.parse_json`),
+    whose values are those `json.loads` gives here and whose depth is the limit's alone; it words
+    its rejections of malformed JSON in its own way."""
     if (e := too_long(len(data), limits)) is not None:
         raise e
     if data.startswith(b"\xef\xbb\xbf"):
@@ -83,6 +87,13 @@ def parse_json(data: bytes, limits: Mapping[str, int] | None = None) -> JSON:
     most = (limits or {}).get("json_depth", MAX_DEPTH)
     if deepest > most:
         raise BudgetExceeded(f'budget: JSON nests more than {most} deep (limit "json_depth")', limit="json_depth")
+    if deepest > MAX_DEPTH:
+        # nested past the default, within a raised `json_depth`: read by the core's reader, to the
+        # same values, at any depth the limit allows
+        try:
+            return _core.parse_json(data)
+        except _core.Rejected as e:
+            raise rejection(e) from None
     try:
         return json.loads(text, parse_constant=_bad_constant, parse_float=_float, parse_int=_int)
     except json.JSONDecodeError as e:

@@ -18,6 +18,8 @@ import paths
 import pytest
 
 import refkv.pipeline.parse
+from refkv import _core
+from refkv.errors import BudgetExceeded
 from refkv.host import (
     HttpStore,
     ListingFailed,
@@ -155,18 +157,48 @@ def nested(depth: int) -> list:
     return v
 
 
+JSON_READS = [
+    (b'{"a": 1, "a": 2}', {"a": 2}),  # the last member wins
+    (b" [1, 1.0, 6.4e1, -0, 1e-400] ", [1, 1.0, 64.0, 0, 0.0]),
+    # beyond 2^53: an integer literal is kept exact, a float is its binary64 value
+    (b'{"x": 9007199254740993, "y": 9007199254740993.0}', {"x": 9007199254740993, "y": 9007199254740992.0}),
+    (b'"\\ud800"', "\ud800"),
+    (b"[" * 256 + b"]" * 256, nested(256)),
+    ('{"é": "é"}'.encode(), {"é": "é"}),
+]
+
+
 def test_reads_json():
-    cases = [
-        (b'{"a": 1, "a": 2}', {"a": 2}),  # the last member wins
-        (b" [1, 1.0, 6.4e1, -0, 1e-400] ", [1, 1.0, 64.0, 0, 0.0]),
-        # beyond 2^53: an integer literal is kept exact, a float is its binary64 value
-        (b'{"x": 9007199254740993, "y": 9007199254740993.0}', {"x": 9007199254740993, "y": 9007199254740992.0}),
-        (b'"\\ud800"', "\ud800"),
-        (b"[" * 256 + b"]" * 256, nested(256)),
-        ('{"é": "é"}'.encode(), {"é": "é"}),
-    ]
-    for data, want in cases:
+    for data, want in JSON_READS:
         assert parse_json(data) == want, data
+
+
+def test_the_cores_json_reader_reads_as_the_hosts():
+    """The core's reader, which reads a document nested past the default depth, gives the values the
+    host's reader gives, of the same types and in the same order."""
+    more = [b'{"a": 1, "b": [true, false, null], "a": {"\\udc00": -2.5e-3, "\\ud83d\\ude00": 1E2}}',
+            b'[123456789012345678901234567890, -0.0, "\\u00e9\\n"]']
+    for data in [d for d, _ in JSON_READS] + more:
+        assert repr(_core.parse_json(data)) == repr(parse_json(data)), data
+
+
+def test_reads_json_nested_past_the_default_with_its_depth_limit_raised():
+    n = 100_000
+    data = b'{"a": ' * n + b'[1, "\\ud800", 9007199254740993, 1.5, true]' + b"}" * n
+    v = parse_json(data, {"json_depth": n + 1})
+    for _ in range(n):
+        assert list(v) == ["a"]
+        v = v["a"]
+    assert v == [1, "\ud800", 9007199254740993, 1.5, True]
+    with pytest.raises(BudgetExceeded) as e:
+        parse_json(data, {"json_depth": n})
+    assert e.value.limit == "json_depth"
+
+
+def test_rejects_json_nested_past_the_default_with_its_depth_limit_raised():
+    with pytest.raises(Rejected, match="JSON literal NaN is not allowed") as e:
+        parse_json(b"[" * 1000 + b"NaN" + b"]" * 1000, {"json_depth": 1000})
+    assert not isinstance(e.value, BudgetExceeded)
 
 
 @pytest.mark.parametrize("data", [

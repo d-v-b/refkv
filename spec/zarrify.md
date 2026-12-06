@@ -982,7 +982,10 @@ already spent when the caller sets it (the IR's root is spent first) is passed a
 No limit changes the output of an input within it: refkv describes an input in full or rejects it,
 and never leaves out an array, a row or an object to stay within one, so an input read with a limit
 raised past what it needs has the output it has with no limit in the way. Raising a limit lets refkv
-use the memory and time it bounds; a host that reads untrusted inputs keeps the defaults. A few
+use the memory and time it bounds; a host that reads untrusted inputs keeps the defaults. A limit on
+how deep an input nests (`json_depth`, `hdf5.walk_depth`, `dicom.max_depth`, `nd2.lv_depth`, …)
+bounds that depth alone: an input as deep as a raised one allows is read, described and written as
+a shallow one is. A few
 bounds still mark a part of the description unread, or leave a node out, in place of refusing the
 source (an HDF5 dataset past `hdf5.max_storage_bytes` or `hdf5.max_strings`, a store's document
 other than its root's past `json_bytes`, and the bounds a format's document says it reads around);

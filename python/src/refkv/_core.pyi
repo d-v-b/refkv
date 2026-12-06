@@ -10,6 +10,8 @@
 from collections.abc import Callable, Mapping, Sequence
 from typing import Literal, final
 
+from refkv._narrow import JSON
+
 # A decoded IR value (`Ir.value`).
 type Value = int | float | str | bytes | list[Value] | dict[str, Value]
 
@@ -504,6 +506,11 @@ def gzip_frame(crc32: int, size: int) -> tuple[bytes, bytes]:
     """What frames a raw deflate stream as a gzip member, as the built-in projections write one:
     the 10-byte header, and the trailer, the stream's CRC-32 and the size of what it inflates to,
     modulo 2^32."""
+def parse_json(data: bytes) -> JSON:
+    """A store's metadata document as the core reads it (spec/zarrify.md §1.6
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), as the values
+    `refkv.host.parse_json` gives: bounded by no limit (the caller checks them), Rejected as the
+    core rejects it."""
 def czi_xml_values(data: bytes) -> str:
     """The values the CZI layout reads from a metadata XML (JSON), as the parser streams them."""
 def czi_bands(h: int, h2: int, r: int, w: int, q: int, uncompressed: bool) -> tuple[str, int, int]:

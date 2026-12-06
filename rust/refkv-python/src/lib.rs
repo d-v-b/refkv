@@ -674,7 +674,10 @@ impl PyRun {
     fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String, String)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
         let (ir, description, stats) = py.detach(|| r.finish()).map_err(refused)?;
-        Ok((PyIr::new(ir), description.to_string(), stats.to_string()))
+        // written and dropped a level at a time: a description may be as deep as its input
+        let text = refkv_core::infra::deep::to_text(&description);
+        refkv_core::infra::deep::drop_json(description);
+        Ok((PyIr::new(ir), text, stats.to_string()))
     }
     /// Leaves the built-in projection's reads out of the run, before its first poll
     /// (`Run::defer_projection`): `poll()` gives None once the IR is whole, `ir()` gives it, and
@@ -1149,6 +1152,56 @@ fn gzip_frame<'py>(py: Python<'py>, crc32: u32, size: u64) -> (Bound<'py, PyByte
     (PyBytes::new(py, &refkv_core::out::GZIP_HEADER), PyBytes::new(py, &trailer))
 }
 
+/// The JSON document `data` as the core reads a store's metadata document (`infra::json::parse`,
+/// spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>),
+/// as the values Python's `json.loads` gives with the host's readings of numbers
+/// (python/src/refkv/host/documents.py): None, bool, an integer literal as an exact int, any other
+/// number as float, str (an unpaired surrogate escape kept), list, and dict (a repeated member the
+/// last one written, in the place of the first). Its bytes and depth are bounded by no limit here:
+/// the host checks the caller's limits first. Rejected as the core rejects it.
+#[pyfunction]
+fn parse_json<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyAny>> {
+    use refkv_core::infra::json::{Jv, Within};
+    let unbounded = refkv_core::limits::Limits::new([("json_bytes", u64::MAX), ("json_depth", u64::MAX)]).map_err(PyValueError::new_err)?;
+    let doc = py.detach(|| refkv_core::infra::json::parse(data, &Within::of(&unbounded))).map_err(refused)?;
+    let loads = PyModule::import(py, "json")?.getattr("loads")?;
+    let int = py.get_type::<pyo3::types::PyInt>();
+    // a level of the document a call, each through `infra::deep::grow`: as deep as the document
+    fn value<'py>(py: Python<'py>, v: &Jv, loads: &Bound<'py, PyAny>, int: &Bound<'py, pyo3::types::PyType>) -> PyResult<Bound<'py, PyAny>> {
+        let text = |s: &refkv_core::infra::json::Js| -> PyResult<Bound<'py, PyAny>> {
+            match s.as_str() {
+                Some(t) => Ok(pyo3::types::PyString::new(py, t).into_any()),
+                None => loads.call1((s.raw.as_str(),)), // its literal, with the unpaired surrogate
+            }
+        };
+        Ok(match v {
+            Jv::Null => py.None().into_bound(py),
+            Jv::Bool(b) => pyo3::types::PyBool::new(py, *b).to_owned().into_any(),
+            Jv::Int(d) => match d.parse::<i64>() {
+                Ok(i) => i.into_pyobject(py)?.into_any(),
+                Err(_) => int.call1((d.as_str(),))?,
+            },
+            Jv::Float(x) => pyo3::types::PyFloat::new(py, *x).into_any(),
+            Jv::Str(s) => text(s)?,
+            Jv::Arr(a) => refkv_core::infra::deep::grow(|| -> PyResult<_> {
+                let list = PyList::empty(py);
+                for v in a {
+                    list.append(value(py, v, loads, int)?)?;
+                }
+                Ok(list.into_any())
+            })?,
+            Jv::Obj(m) => refkv_core::infra::deep::grow(|| -> PyResult<_> {
+                let dict = PyDict::new(py);
+                for (k, v) in m {
+                    dict.set_item(text(k)?, value(py, v, loads, int)?)?;
+                }
+                Ok(dict.into_any())
+            })?,
+        })
+    }
+    value(py, &doc.value, &loads, &int)
+}
+
 // Safe without the GIL (`gil_used = false`), so a free-threaded Python keeps it disabled on
 // import: the core holds no process-wide setting (a run's `Chunking` is its own). A run (`Run`, `StoreRun`, ...) takes `&mut self` and is driven by one
 // thread at a time: a second thread's call while one is under way raises RuntimeError
@@ -1175,6 +1228,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     formats::register(m)?;
     m.add_function(wrap_pyfunction!(grid_chunks, m)?)?;
     m.add_function(wrap_pyfunction!(gzip_frame, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_json, m)?)?;
     m.add_function(wrap_pyfunction!(czi_xml_values, m)?)?;
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;
     m.add("Rejected", m.py().get_type::<Rejected>())?;
