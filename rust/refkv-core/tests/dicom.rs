@@ -248,3 +248,40 @@ fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
         }
     });
 }
+
+/// A sequence of defined length that the profile does not walk is its bytes past 64 levels of
+/// items, whatever the caller's `dicom.max_depth` (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): the
+/// output and description are the same at the default, at a value past its levels and at a raised
+/// one.
+#[test]
+fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
+    let n = 70;
+    // Referenced Image Sequence (0008,1140) of defined length, each item holding the next
+    let mut content = short(0x08, 0x100, b"SH", b"AB");
+    for _ in 0..n {
+        let mut item = vec![0xFE, 0xFF, 0x00, 0xE0];
+        item.extend((content.len() as u32).to_le_bytes());
+        item.extend(content);
+        content = vec![0x08, 0x00, 0x40, 0x11, b'S', b'Q', 0, 0];
+        content.extend((item.len() as u32).to_le_bytes());
+        content.extend(item);
+    }
+    let mut body = content;
+    for (e, v) in [(2u16, 1u16), (0x10, 2), (0x11, 1), (0x100, 8), (0x101, 8), (0x103, 0)] {
+        body.extend(short(0x28, e, b"US", &v.to_le_bytes()));
+    }
+    body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
+    body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 2, 0, 0, 0, 7, 9]);
+    let data = dicom("1.2.840.10008.1.2.1", &body);
+    let read = |set: &[(&str, u64)]| {
+        let (out, description) = common::file_read(refkv_core::run::Format::Dicom, &data, set).unwrap();
+        (out.entries, description)
+    };
+    let default = read(&[]);
+    // the outermost sequence is translated, the ones past the fixed depth are bytes
+    let levels = default.1.matches("\"00081140\"").count();
+    assert!((1..n).contains(&levels), "{levels}");
+    assert_eq!(read(&[("dicom.max_depth", 100)]), default);
+    assert_eq!(read(&[("dicom.max_depth", 1 << 62)]), default);
+}

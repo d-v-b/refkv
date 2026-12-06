@@ -207,6 +207,13 @@ pub struct Walker<'a> {
     pub depth: u32,
 }
 
+/// The levels of items a sequence is read to where a failure inside it makes it its bytes rather
+/// than refusing the input (a sequence of defined length the source metadata or the IR reads, and
+/// the scan of one): 64, whatever the caller's `dicom.max_depth` is, so that raising that budget
+/// does not change what is read as bytes (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
+pub const SOFT_DEPTH: u32 = 64;
+
 /// The levels of items nested in sequences that the walks go into: the caller's `dicom.max_depth`,
 /// of the `rules` bound to its limits.
 pub fn most_depth(rules: &crate::rules::Bound) -> u32 {

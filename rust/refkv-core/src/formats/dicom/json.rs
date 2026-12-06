@@ -424,6 +424,9 @@ pub struct Translator<'a> {
     b: &'a Bytes,
     /// the levels of items it walks into (`super::elements::most_depth`)
     depth: u32,
+    /// the sequences it reads that are their bytes should they break a rule, around the one it
+    /// reads (`Translator::sequence_or_bytes`): within one, items nest to `SOFT_DEPTH`
+    soft: u32,
     extents: Vec<Extent>,
     omitted: HashSet<String>,
     within: Option<String>,
@@ -433,7 +436,7 @@ type Obj = Map<String, J>;
 
 impl<'a> Translator<'a> {
     pub fn new(b: &'a Bytes, depth: u32) -> Self {
-        Translator { b, depth, extents: Vec::new(), omitted: HashSet::new(), within: None }
+        Translator { b, depth, soft: 0, extents: Vec::new(), omitted: HashSet::new(), within: None }
     }
 
     fn read(&self, o: u64, n: u64) -> R<&'a [u8]> {
@@ -506,7 +509,10 @@ impl<'a> Translator<'a> {
     fn sequence_or_bytes(&mut self, vr_if_bytes: &str, el: &El, enc: Enc, end: u64, depth: u32, path: &str, multibyte: bool) -> R<J> {
         let mark = self.extents.len();
         let within = self.within.clone();
-        match self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes) {
+        self.soft += 1;
+        let read = self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes);
+        self.soft -= 1;
+        match read {
             Ok((a, _)) => Ok(a),
             Err(Fail::Reject(_)) => {
                 self.extents.truncate(mark);
@@ -720,7 +726,10 @@ impl<'a> Translator<'a> {
             if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
                 return Ok((Some(items.take()), el.value));
             }
-            if el.tag != ITEM || depth >= self.depth {
+            // within a sequence that is its bytes should it break a rule, the fixed levels; else the
+            // caller's, which the profile's walk refused the input past
+            let deepest = if self.soft > 0 { SOFT_DEPTH } else { self.depth };
+            if el.tag != ITEM || depth >= deepest {
                 return reject(format!("expected an item at {pos}"));
             }
             if most == Some(items.len()) {
