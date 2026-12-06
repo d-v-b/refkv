@@ -203,7 +203,8 @@ impl Channels {
     pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
         let rules = rules::bound("h5j", limits);
         let pad = pad(file);
-        let mut list = Vec::new();
+        // the channels, counted within the budget before a parser is made for any
+        let mut found = Vec::new();
         for o in &file.objects {
             let [group, name] = o.segments.as_slice() else { continue };
             let (name, true) = name.text() else { continue };
@@ -211,6 +212,11 @@ impl Channels {
                 continue;
             }
             let Some(number) = channel_number(name.as_bytes()) else { continue };
+            found.push((o, name, number));
+        }
+        rules.check("channels", rules::env([("channels", num(found.len() as f64))]))?;
+        let mut list = Vec::with_capacity(found.len());
+        for (o, name, number) in found {
             let (bytes, unread) = match bytes_of(o) {
                 Ok(b) => (Some(b), None),
                 Err(m) => (None, Some(m)),
@@ -225,7 +231,6 @@ impl Channels {
             });
         }
         list.sort_by_key(|c| c.number);
-        rules.check("channels", rules::env([("channels", num(list.len() as f64))]))?;
         Ok(Channels { list, rules, pad })
     }
 
