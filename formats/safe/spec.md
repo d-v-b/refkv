@@ -1032,7 +1032,9 @@ hold and it does not. In particular:
 
 **Budgets.** Seven of these bounds are budgets, limits a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is a budget error naming it,
-`budget: <message> (limit "<name>")`, and raised, it reads on. They are the product and tile
+`budget: <message> (limit "<name>")`, the message stating the limit in force, the caller's or else
+the value below, in decimal (`budget: the deflated XML documents are larger than 134217728 bytes
+together (limit "safe.max_inflated")`), and raised, it reads on. They are the product and tile
 metadata's bytes (`safe.max_xml`, 2^24) and how deep their elements nest (`safe.max_xml_depth`,
 256), a band file's boxes before its `jp2c` box (`safe.max_boxes`, 1024), its main header rest
 (`safe.max_rest`, 65536 bytes), a chunk's tail (`safe.max_tail`, 4096 bytes), and, in the zip form,

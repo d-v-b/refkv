@@ -542,8 +542,8 @@ Then:
     entry's, or the document cannot be read. The `us` of all of them together MUST be at most
     the budget `zarr3.max_inflated`, 2^27 unless the caller raises it
     ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), checked before any is read, or the input is
-    refused naming it (`budget: the deflated documents are larger than 2^27 bytes together (limit
-    "zarr3.max_inflated")`);
+    refused naming it and the limit in force (`budget: the deflated documents are larger than
+    134217728 bytes together (limit "zarr3.max_inflated")` at the default);
   - a node's `zarr.json` of any other method cannot be read (`zarr.json: the zip entry has the
     compression method <m>`, the path before `zarr.json`): the node is not presented
     ([§3.3](#33-nodes-that-are-not-presented)), and the root rejects the input;

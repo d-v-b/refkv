@@ -250,7 +250,7 @@
     {
       "test": "safe_reject_zip_deflated_too_large",
       "input": "safe_reject_zip_deflated_too_large.SAFE.zip",
-      "message": "budget: the deflated XML document MTD_MSIL1C.xml is larger than 2^26 bytes (limit \"safe.max_deflated\")"
+      "message": "budget: the deflated XML document MTD_MSIL1C.xml is larger than 67108864 bytes (limit \"safe.max_deflated\")"
     },
     {
       "test": "safe_reject_zip_dotdot",
@@ -270,7 +270,7 @@
     {
       "test": "safe_reject_zip_inflated_total",
       "input": "safe_reject_zip_inflated_total.SAFE.zip",
-      "message": "budget: the deflated XML documents are larger than 2^27 bytes together (limit \"safe.max_inflated\")"
+      "message": "budget: the deflated XML documents are larger than 134217728 bytes together (limit \"safe.max_inflated\")"
     },
     {
       "test": "safe_reject_zip_no_eocd",

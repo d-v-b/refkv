@@ -196,7 +196,7 @@
       "constraints": [
         {
           "require": "total <= max_inflated",
-          "message": "the deflated documents are larger than 2^27 bytes together",
+          "message": "the deflated documents are larger than {max_inflated} bytes together",
           "kind": "budget",
           "limit": "max_inflated"
         }

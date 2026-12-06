@@ -10,3 +10,7 @@ compressed bytes exceeds 16777216`, `zarr.json: JSON nests more than 256 deep` a
 documents are larger than 2^27 bytes together` gain the prefix `budget: ` and the suffix
 ` (limit "<name>")`. A node below the root whose document is past one is still not presented, with
 the reason as before. No Zarr v3 input's output changes.
+
+The message of `zarr3.max_inflated` states the limit in force, the caller's or else the default, in
+decimal: `the deflated documents are larger than 2^27 bytes together` is `the deflated documents are
+larger than <limit> bytes together` (by default 134217728).

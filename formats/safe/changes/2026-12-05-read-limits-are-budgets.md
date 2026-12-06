@@ -15,3 +15,10 @@ XML documents are larger than 2^27 bytes together` gain the prefix `budget: ` an
 ` (limit "<name>")`. With `safe.max_tail` raised, a chunk of more than 65535 tiles, or an empty tile
 whose `Psot` would pass 2^32 − 1, is rejected, as the 4096-byte bound rejected it before. No SAFE
 input's output changes.
+
+Each budget's message states the limit in force, the caller's or else the default, in decimal:
+`<document> is larger than 2^24 bytes` is `<document> is larger than <limit> bytes`, `the deflated
+XML document <key> is larger than 2^26 bytes` is `the deflated XML document <key> is larger than
+<limit> bytes`, and `the deflated XML documents are larger than 2^27 bytes together` is `the
+deflated XML documents are larger than <limit> bytes together` (by default 16777216, 67108864 and
+134217728).

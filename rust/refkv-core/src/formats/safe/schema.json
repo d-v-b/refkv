@@ -92,7 +92,7 @@
       "constraints": [
         {
           "require": "size <= max_xml",
-          "message": "{what} is larger than 2^24 bytes", "kind": "budget", "limit": "max_xml"
+          "message": "{what} is larger than {max_xml} bytes", "kind": "budget", "limit": "max_xml"
         }
       ]
     },
@@ -504,7 +504,7 @@
         },
         {
           "require": "method != 8 || size <= max_deflated",
-          "message": "the deflated XML document {key} is larger than 2^26 bytes", "kind": "budget", "limit": "max_deflated"
+          "message": "the deflated XML document {key} is larger than {max_deflated} bytes", "kind": "budget", "limit": "max_deflated"
         },
         {
           "require": "method == 0 || method == 8",
@@ -519,7 +519,7 @@
       "constraints": [
         {
           "require": "total <= max_inflated",
-          "message": "the deflated XML documents are larger than 2^27 bytes together", "kind": "budget", "limit": "max_inflated"
+          "message": "the deflated XML documents are larger than {max_inflated} bytes together", "kind": "budget", "limit": "max_inflated"
         }
       ]
     }
