@@ -198,8 +198,14 @@ pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate:
     // where those are lower
     let info = json::parse(description.info.as_bytes(), &json::Within::of(limits).or_defaults()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
     let data_type = info.get("data_type").and_then(Jv::as_str).unwrap_or("").to_string();
-    // the parser's rules checked num_channels, from 1 to the caller's max_channels
-    let channels = info.get("num_channels").and_then(|v| v.int(1, i64::try_from(rules.limit_u64("max_channels")).unwrap_or(i64::MAX))).unwrap_or(1);
+    // the parser's rules checked num_channels, from 1 to the caller's max_channels: past the
+    // plan's caller's lower value it refuses, as the parse does
+    let most = rules.limit_u64("max_channels");
+    let channels = match info.get("num_channels").and_then(|v| v.int(1, (1 << 53) - 1)) {
+        Some(n) if n as u64 <= most => n,
+        Some(n) => return Err(rules.over("max_channels", format!("info: num_channels {n} is not 1 to {most} channels"))),
+        None => return Err(Error::internal("info: num_channels is not a whole number of channels from 1")),
+    };
     let image = info.get("type").and_then(Jv::as_str) == Some("image");
 
     let mut scales: Vec<(Scale, Jv, usize)> = Vec::new();
@@ -317,5 +323,23 @@ impl crate::layouts::Convention for StoreConvention {
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, plan, url)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A description's channels past the plan's caller's lower max_channels refuse with the
+    /// budget's error, as the parse does; within it they are the volume's.
+    #[test]
+    fn the_plans_channels_are_within_the_callers_limit() {
+        let info = r#"{"data_type": "uint8", "num_channels": 3, "type": "image", "scales": []}"#;
+        let description = Description { info: info.to_string(), documents: Vec::new(), ignored: Vec::new() };
+        let at = |most: u64| plan(&crate::limits::Limits::new([("precomputed.max_channels", most)]).unwrap(), &description);
+        assert!(at(3).is_ok());
+        let e = at(2).err().unwrap();
+        assert_eq!(e.limit(), Some("precomputed.max_channels"));
+        assert_eq!(e.to_string(), "budget: info: num_channels 3 is not 1 to 2 channels (limit \"precomputed.max_channels\")");
     }
 }
