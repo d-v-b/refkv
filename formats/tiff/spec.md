@@ -708,9 +708,12 @@ A strip padded with more than 2^22 (4194304) zero bytes
 refuses the input, so that no archive holds more zeros than that, and an LZW tail stays within
 one code table; so does a short last LZW strip whose tail would read more than 2^24
 (16777216) of its bytes (its byte count, read up to the bound of [§7.1](#71-reading)). Each is a
-budget, `tiff.max_padding` and `tiff.max_tail_read`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the
+budget, `tiff.max_padding` and `tiff.max_tail_read` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the
 input is refused with a budget error naming it (raised past one code table, an LZW tail's
-zeros reject the input). Short last LZW strips whose distinct ranges read for their tails hold
+zeros reject the input). An LZW tail is read within 2^22 zero bytes and 2^24 bytes whatever
+the budgets are: past either, a short last LZW strip rejects the input with the message above,
+without a budget's prefix, and a budget raised past it reads no further; a lower budget refuses
+a strip past it when the file is parsed ([§7.6](#76-the-description)). Short last LZW strips whose distinct ranges read for their tails hold
 more bytes, together, than the file (which strips that do not overlap never do) reject the
 input.
 
@@ -1055,11 +1058,14 @@ chain's IFDs), and `planes`, of such a stack, each later plane's IR struct (`ima
 order.
 
 A **short last LZW strip** is the last strip of a sample plane of an IFD in strips under compression
-5 whose rows are fewer than RowsPerStrip, at most `tiff.max_padding` bytes short of a strip of
+5 whose rows are fewer than RowsPerStrip, at most 2^22 (4194304) bytes short of a strip of
 RowsPerStrip rows, of at least a byte, within the file, and read to at most 3 × its decoded size +
-64 bytes, at most `tiff.max_tail_read` ([§4.5](#45-strips): the caller's values of the budgets, or
-QPTIFF's `qptiff.` ones in a QPTIFF file); with the strips past the file's size in such
-reads left out, in tree order. Each is `ifd` (an index into `ifds`), `strip` (its index in the IFD's
+64 bytes, at most 2^24 (16777216) ([§4.5](#45-strips)); with the strips past the file's size in
+such reads left out, in tree order. Such a strip past the caller's lower budget `tiff.max_padding`
+or `tiff.max_tail_read` (QPTIFF's `qptiff.` ones in a QPTIFF file) refuses the input with a budget
+error naming it, `the image at <offset> pads its last LZW strip with <n> zero bytes, more than
+<limit>` or `the image at <offset>'s last LZW strip would be read up to <n> bytes for its tail,
+more than <limit>`. Each is `ifd` (an index into `ifds`), `strip` (its index in the IFD's
 strip tables), `offset`, `read` (the bytes read), and either `prefix` and `tail` or `problem`: its
 stream cut where its output reaches its rows, keeping its first `prefix` bytes, and the codes in
 base64 that then continue it with zero rows to RowsPerStrip rows; or why the stream does not reach

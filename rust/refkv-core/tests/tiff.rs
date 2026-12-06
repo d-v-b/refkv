@@ -419,3 +419,26 @@ fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_me
     let e = refkv_core::project::tiff::plan::plan_tiff(&description, &Default::default()).unwrap_err();
     assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
 }
+
+/// A short last LZW strip's tail is read within 2^22 zero bytes and 2^24 bytes of the strip whatever
+/// `tiff.max_padding` and `tiff.max_tail_read` are (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): a raised budget reads
+/// the same output and description, and a strip past a lowered one refuses the input with a budget
+/// error naming it.
+#[test]
+fn an_lzw_tail_is_read_within_its_fixed_bounds_and_a_lower_budget_refuses() {
+    let data = std::fs::read(common::fixture("tiff/bilevel_lzw_strips_short.tif")).unwrap();
+    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
+    let default = read(&[]).unwrap();
+    assert!(default.1.contains("\"lzw_tails\":[{"), "{}", default.1);
+    for most in [1 << 30, 1 << 62] {
+        let raised = read(&[("tiff.max_padding", most), ("tiff.max_tail_read", most)]).unwrap();
+        assert_eq!((&raised.0.entries, &raised.1), (&default.0.entries, &default.1), "{most}");
+    }
+    for (name, what) in [("tiff.max_padding", "pads its last LZW strip with"), ("tiff.max_tail_read", "would be read up to")] {
+        let e = read(&[(name, 0)]).err().unwrap();
+        assert_eq!(e.limit(), Some(name));
+        let text = e.to_string();
+        assert!(text.starts_with("budget: the image at ") && text.contains(what), "{text}");
+    }
+}

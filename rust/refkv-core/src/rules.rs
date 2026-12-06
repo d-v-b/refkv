@@ -325,6 +325,16 @@ impl Bound {
         }
     }
 
+    /// The budget error of the profile's budget `name` (`<profile>.<name>`), with the message
+    /// `what` (`Error::over`): a parser's refusal of an input past the caller's value. A name of
+    /// no budget is a bug of the caller's.
+    pub fn over(&self, name: &str, what: impl std::fmt::Display) -> Error {
+        match self.rules.budgets.iter().find(|b| b.0 == name) {
+            Some(b) => Error::over(b.1, what),
+            None => Error::internal(format!("the {} model has no budget {name}", self.rules.profile)),
+        }
+    }
+
     /// The profile's limit `name` as an expression reads it ([`Bound::check`]): the caller's value
     /// where it is a budget the caller set, exactly ([`int`]), else the source model's.
     pub fn limit_value(&self, name: &str) -> V {

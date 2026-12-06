@@ -44,12 +44,13 @@ impl Tiff {
     /// continued with zero rows to RowsPerStrip rows (`lzw::scan`, `lzw::tail`): for each IFD in
     /// strips of compression 5 whose last strip of a sample plane holds fewer rows than the others,
     /// that strip, read to at most 3 × its decoded size + 64 bytes. A strip whose zeros would
-    /// pass `max_padding`, whose read would pass `max_tail_read`, of no bytes or outside the file is
-    /// left out, and so are the strips past the file's size in reads, in tree order. Asks for the
-    /// bytes not read yet.
+    /// pass `MAX_PADDING`, whose read would pass `MAX_TAIL_READ`, of no bytes or outside the file
+    /// is left out, and so are the strips past the file's size in reads, in tree order; one within
+    /// them past the caller's lower budget `max_padding` or `max_tail_read` refuses the input with
+    /// a budget error. Asks for the bytes not read yet.
     fn lzw_tails(&self, tree: &[usize], vals: &HashMap<usize, Vals>) -> Got<Vec<d::LzwTail>> {
         let bytes = |x: u128| u64::try_from(x).unwrap_or(u64::MAX);
-        let (max_padding, eager) = (self.rules.limit_u64("max_padding"), self.rules.limit_u64("max_tail_read"));
+        let (max_padding, max_read) = (self.rules.limit_u64("max_padding"), self.rules.limit_u64("max_tail_read"));
         let mut need = Vec::new();
         let mut out = Vec::new();
         let mut read_total: u128 = 0;
@@ -85,8 +86,17 @@ impl Tiff {
                 let j = (s * down + down - 1) as usize;
                 let (Some(&o), Some(&c)) = (offsets.get(j), counts.get(j)) else { continue };
                 let r = c.min(bytes(3 * target as u128 + 64));
-                if c == 0 || missing > max_padding || r > eager || !self.within(o, r) {
+                if c == 0 || missing > MAX_PADDING || r > MAX_TAIL_READ || !self.within(o, r) {
                     continue;
+                }
+                let at = self.ifds[k].offset;
+                if missing > max_padding {
+                    let what = format!("the image at {at} pads its last LZW strip with {missing} zero bytes, more than {max_padding}");
+                    return Err(self.rules.over("max_padding", what).into());
+                }
+                if r > max_read {
+                    let what = format!("the image at {at}'s last LZW strip would be read up to {r} bytes for its tail, more than {max_read}");
+                    return Err(self.rules.over("max_tail_read", what).into());
                 }
                 // a range is counted once, and kept or left out wherever it recurs
                 let fits = *budget.entry((o, r)).or_insert_with(|| {

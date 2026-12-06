@@ -193,7 +193,8 @@ a level in strips has the rows per strip `R`, the chunks of `R` rows and the pad
 short last strip of [the TIFF convention §4.5](../tiff/spec.md#45-strips) (its limits on the
 padding and on the bytes an LZW tail reads included, which refuse the input whatever the
 level; here they are the budgets `qptiff.max_padding` and `qptiff.max_tail_read` of
-[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with one difference: a level whose short last strip cannot be padded (a
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits), and an LZW tail is read within the
+same fixed bounds whatever they are), with one difference: a level whose short last strip cannot be padded (a
 compression other than uncompressed and LZW) is not a level, and its images stay in the
 source metadata. If level 0 would be left out, the input is rejected. (The scanners write 512 × 512 tiles for images larger than
 about 2K × 2K, and strips of 16 rows for smaller ones, so the smallest levels of a pyramid,

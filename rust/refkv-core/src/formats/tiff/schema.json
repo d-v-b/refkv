@@ -543,6 +543,8 @@
       "about": "a level in strips whose last strip is short, after it is padded (uncompressed, LZW) or found unpaddable (another compression), whose chunks are then a rectilinear grid's (formats/tiff/spec.md §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>)",
       "given": {"level": "", "compression": "", "kept": "the level is padded", "zeros": "the most zero bytes a strip of the level is padded with", "read": "(LZW) the most bytes of a last strip read for its tail: its byte count, at most 3 × its decoded size + 64"},
       "constraints": [
+        {"require": "!present(read) || zeros <= 4194304", "message": "level {level} pads its last strip with {zeros} zero bytes, more than 4194304"},
+        {"require": "!present(read) || read <= 16777216", "message": "level {level}'s last LZW strip would be read up to {read} bytes for its tail, more than 16777216"},
         {"require": "zeros <= max_padding", "message": "level {level} pads its last strip with {zeros} zero bytes, more than {max_padding}", "kind": "budget", "limit": "max_padding"},
         {"require": "!present(read) || read <= max_tail_read", "message": "level {level}'s last LZW strip would be read up to {read} bytes for its tail, more than {max_tail_read}", "kind": "budget", "limit": "max_tail_read"}
       ]
