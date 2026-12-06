@@ -7,12 +7,12 @@ a copy (refkv itself depends on none of them)."""
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from refkv import _json
 from refkv._narrow import JSON, boolean, integer, mapping, sequence, string
 
 
@@ -505,7 +505,7 @@ def read(document: str) -> Stored:
     spec/stored-array.json: TypeError for a value of another type, ValueError for an object whose
     members are not exactly its form's or a value the schema refuses (a negative integer, a length
     of 0, a run of fewer than two units, a fill value that is not base64)."""
-    doc = _members(mapping(json.loads(document), "stored arrays"), frozenset({"chains", "arrays"}), "")
+    doc = _members(mapping(_json.loads(document), "stored arrays"), frozenset({"chains", "arrays"}), "")
     chains = sequence(doc["chains"], "chains")
     arrays = sequence(doc["arrays"], "arrays")
     return Stored(

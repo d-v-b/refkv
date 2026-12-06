@@ -9,13 +9,13 @@ pinned, in order of first use, and its data sources follow (spec/zarrify.md §1.
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from refkv import _json
 from refkv._rules import PAGE_SIZE, late
 from refkv.host.urls import object_urls
 from refkv.pb import Concat, Range, Source
@@ -75,7 +75,7 @@ class Output:
 
     def json(self, key: str, value: object) -> None:
         # UTF-8, not \u escapes: the documents are the size the budgets count, as JSON.stringify writes them.
-        self.bytes_entries[key] = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+        self.bytes_entries[key] = _json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
 
     def shared(self, value: bytes) -> tuple[int, int, int]:
         """A range of all of `value`, as a data source (§1.2
@@ -88,7 +88,7 @@ class Output:
     @property
     def docs(self) -> dict[str, object]:
         """The JSON documents (the entries whose keys end in `.json`), parsed."""
-        return {k: json.loads(v) for k, v in self.bytes_entries.items() if k.endswith(".json")}
+        return {k: _json.loads(v) for k, v in self.bytes_entries.items() if k.endswith(".json")}
 
     @property
     def chunks(self) -> list[tuple[str, int]]:
@@ -285,5 +285,5 @@ def from_rust(t: RustOutput, sizes: dict[str, int] | None = None) -> Output:
     if len(out.data) != len(data):
         raise AssertionError("a data source given twice")
     out.lazy = tuple(lazy)
-    out.summary = json.loads(summary)
+    out.summary = _json.loads(summary)
     return out

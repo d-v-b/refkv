@@ -8,11 +8,10 @@ which the rebuild tests show (`python/tests/test_rebuild_npy.py`)."""
 
 from __future__ import annotations
 
-import json
 import operator
 from typing import TYPE_CHECKING, Any
 
-from refkv import _core
+from refkv import _core, _json
 
 from .values import Copy, Data, Literal, Part, Ref, Shared, Value, Written, Zeros, concat, value
 
@@ -165,7 +164,7 @@ def declaration(parsed: Parsed, path: str = "", *, own: object = None,
     if not isinstance(path, str):
         raise TypeError(f"a path is a str, not {type(path).__name__}")
     root = not path.strip("/")
-    out = dict(json.loads(_core.coding("declare", json.dumps({
+    out = dict(_json.loads(_core.coding("declare", _json.dumps({
         "profile": parsed.profile, "url": (parsed.url if url is None else url) if root else None, "own": own,
         "attributes": dict(attributes or {})}))))
     if root and not parsed._objects:  # noqa: SLF001 (a file input: no store's objects)

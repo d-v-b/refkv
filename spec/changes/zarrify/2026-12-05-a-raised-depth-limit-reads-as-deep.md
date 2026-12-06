@@ -6,5 +6,7 @@ around keeps its fixed bound, [§1.10](../../zarrify.md#110-limits)); the wasm32
 its own stack. Python's reader of a store's documents (`refkv.host.parse_json`) reads a document
 nested past the default depth of [§1.6](../../zarrify.md#16-json-documents), which only a raised
 `json_depth` lets through, with the Rust core's reader, to the same values; it rejects such a
-document that is not valid JSON in that reader's words (`invalid JSON: <why> at byte <n>`). No
-message changes, and no output of an input within the defaults changes.
+document that is not valid JSON in that reader's words (`invalid JSON: <why> at byte <n>`). Python's
+host reads a run's description, an IR's forms and stored arrays, and an output's documents as deep,
+to the values `json.loads` gives, and writes them as `json.dumps` does. No message changes, and no
+output of an input within the defaults changes.

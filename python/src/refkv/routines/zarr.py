@@ -3,10 +3,9 @@ store (`ZarrHierarchy`)."""
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Any
 
-from refkv import _core
+from refkv import _core, _json
 from refkv.errors import rejection
 from refkv.pipeline.values import Part, Ref, Value
 
@@ -29,7 +28,7 @@ class ZarrHierarchy:
             nodes, (_, entries, refs, _, _, _) = zarr.hierarchy()
         except _core.Rejected as e:
             raise rejection(e) from None
-        self._nodes: dict[str, dict[str, Any]] = {n["path"]: n for n in json.loads(nodes)}
+        self._nodes: dict[str, dict[str, Any]] = {n["path"]: n for n in _json.loads(nodes)}
         self._documents: dict[str, bytes] = {k: v for k, v in entries if k.rpartition("/")[2] == "zarr.json"}
         objects = getattr(parsed, "_objects", None) or []
 
@@ -65,7 +64,7 @@ class ZarrHierarchy:
         formats/zarr3/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>):
         what refkv's declaration on the node holds, or None for a node with none."""
         node = self._nodes.get(path)
-        return None if node is None or node["s"] is None else json.loads(node["s"])
+        return None if node is None or node["s"] is None else _json.loads(node["s"])
 
     def document_bytes(self, key: str) -> bytes:
         """The Zarr document at `key` (`<path>/zarr.json`) as refkv writes it but for its
@@ -75,7 +74,7 @@ class ZarrHierarchy:
 
     def document(self, key: str) -> dict[str, Any]:
         """`document_bytes`, parsed."""
-        return json.loads(self._documents[key])  # type: ignore[no-any-return]
+        return _json.loads(self._documents[key])  # type: ignore[no-any-return]
 
     def array_entries(self, path: str) -> tuple[dict[str, Any], dict[str, bytes | Value]]:
         """The array at `path`: its document (`document`), and its chunk entries by key relative to

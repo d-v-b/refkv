@@ -14,7 +14,6 @@ import bisect
 import concurrent.futures
 import dataclasses
 import functools
-import json
 import os
 import threading
 import warnings
@@ -22,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Self, TypeVar, Unpack, cast, overload
 
-from refkv import Range, ReferenceStore, Source, _core, _sync
+from refkv import Range, ReferenceStore, Source, _core, _json, _sync
 from refkv import open as open_archive
 from refkv.entries import MERGE_GAP, SOURCE_FILE
 from refkv.errors import NoIrError, RefkvError, ResolutionError
@@ -136,7 +135,7 @@ class Parsed:
         description" (`formats/<profile>/spec.md`, with its JSON Schema beside it where it has one,
         `formats/<profile>/description.json`); python/tests/test_description_documented.py
         checks that every profile has that section."""
-        return json.loads(json.dumps(self._description))
+        return _json.copy(self._description)
 
     @property
     def plain_file(self) -> bool:
@@ -262,7 +261,7 @@ class Parsed:
         design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)."""
         i = self._element(i)
         text = self._ir.form(i) if member is None else self._form_text(self._member(i, member)[2])
-        return None if text is None else json.loads(text)
+        return None if text is None else _json.loads(text)
 
     def _object(self, i: int) -> int | None:
         if not self._ir.object_bases():
@@ -319,7 +318,7 @@ class Parsed:
                 raise ValueError(f"{path!r} is not data or a value: it holds no bytes of its own")
             start, length = self._ir.extent(i)
             text = self._ir.form(i)
-        form = None if text is None else json.loads(text)
+        form = None if text is None else _json.loads(text)
         codec = form.get("codec") if isinstance(form, dict) else None
         if isinstance(codec, dict) and codec.get("mask"):
             raise ValueError(f"{path!r}: its form skips filters (mask {codec['mask']}), so it decodes otherwise "
@@ -390,7 +389,7 @@ class Parsed:
             return Value((Ref(self, source, start, length),))
         # an alias's own form, else its target's
         text = self._ir.form(i) or (self._ir.form(self._target(i)) if self._ir.kind(i) == ALIAS else None)
-        return self._recipe(path, source, start, length, None if text is None else json.loads(text))
+        return self._recipe(path, source, start, length, None if text is None else _json.loads(text))
 
     def place(self, place: Place) -> Ref:
         """The bytes at a place of a stored array's description (spec/stored-array.md §2.2
@@ -852,7 +851,7 @@ async def read_source_async(archive: str | os.PathLike[str], **opts: Unpack[Read
     store = open_archive(os.fspath(archive), policy=options.policy or Policy(), registry=options.registry)
     root = await store.get_async("zarr.json")
     try:
-        prop = json.loads(root if root is not None else b"null")["attributes"][CONVENTION_KEY]
+        prop = _json.loads(root if root is not None else b"null")["attributes"][CONVENTION_KEY]
         given, size = prop["source"]["url"], prop["source"].get("size")
     except (TypeError, KeyError, ValueError):
         raise ValueError(f"{os.fspath(archive)}: its root declares no refkv convention") from None

@@ -46,7 +46,7 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from refkv import _core, _sync
+from refkv import _core, _json, _sync
 from refkv.errors import Rejected, rejection
 from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
 from refkv.host.stores import Store
@@ -115,7 +115,7 @@ class FileParse:
         # (`refkv.routines`); None for a format that has none
         self.view: object | None = run.view()
         # the profile's description of the source
-        self.description: dict[str, Any] = json.loads(run.description())
+        self.description: dict[str, Any] = _json.loads(run.description())
         self.url = url
         self.size = transport.size
         # how the run's projection cuts the source, given at its start
@@ -316,7 +316,7 @@ class StoreParse:
         # (`refkv.routines`); None for a format that has none
         self.view: object | None = run.view()
         # the profile's description of the input
-        self.description: dict[str, Any] = json.loads(run.description())
+        self.description: dict[str, Any] = _json.loads(run.description())
         # the objects' sizes, from the IR: the listing's, and a VSI input's files probed into it
         self.sizes: dict[str, int] = {k: n for k, _, n in self.ir.object_bases()}
         # how the run's projection cuts the store's arrays, given at its start

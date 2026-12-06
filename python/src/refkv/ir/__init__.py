@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import dataclasses
 import enum
-import json
 from typing import Any
 
-from refkv import _core
+from refkv import _core, _json
 from refkv.errors import rejection
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
@@ -145,7 +144,7 @@ class Ir:
         with, or None). None where the array has no stored type; ValueError where the convention
         presents none of it (a structure with a member of bytes, say)."""
         presented = self._core.presented_type(array)
-        return None if presented is None else json.loads(presented)
+        return None if presented is None else _json.loads(presented)
 
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of

@@ -15,14 +15,13 @@ from __future__ import annotations
 
 import asyncio
 import itertools
-import json
 import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from refkv import _core
+from refkv import _core, _json
 from refkv._narrow import mapping
 from refkv.bounds import Bound, ChunkBox, Key, Prefix
 from refkv.compose import Options, map_keys, mount, normalize, union
@@ -228,7 +227,7 @@ def _level(series_path: str, k: int, instance: Instance) -> ReferenceStore:
 def _stacked_array(first: Doc, count: int) -> Doc:
     """The array of a stack of `count` planes like `first`, the new axis `z` after `c`."""
     at = 1 if first["dimension_names"][0] == "c" else 0
-    array = json.loads(json.dumps(first))
+    array = _json.copy(first)
     array["shape"].insert(at, count)
     array["chunk_grid"]["configuration"]["chunk_shape"].insert(at, 1)
     array["dimension_names"].insert(at, "z")
@@ -241,7 +240,7 @@ def _stacked_array(first: Doc, count: int) -> Doc:
 
 
 def _stacked_ome(first: Doc, spacing: float | None) -> Doc:
-    ome = json.loads(json.dumps(first))
+    ome = _json.copy(first)
     image = ome["multiscales"][0]
     at = 1 if image["axes"][0]["name"] == "c" else 0
     axis: Doc = {"name": "z", "type": "space"}
@@ -255,7 +254,7 @@ def _stacked_ome(first: Doc, spacing: float | None) -> Doc:
 def _levels_ome(levels: list[Instance]) -> Doc:
     """Multiscales of a slide's levels. Their scales are their own Pixel Spacing; a level without
     one (no unit on its axes) is scaled by its size against the first."""
-    ome = json.loads(json.dumps(levels[0].ome))
+    ome = _json.copy(levels[0].ome)
     image = ome["multiscales"][0]
     names = levels[0].array["dimension_names"]
     datasets = []
@@ -300,11 +299,11 @@ def _attributes(conventions: object, url: str, own: Doc, ome: Doc | None = None)
 
 def _group(attributes: Doc) -> bytes:
     document = {"zarr_format": 3, "node_type": "group", "attributes": attributes}
-    return json.dumps(document, separators=(",", ":")).encode()
+    return _json.dumps(document, separators=(",", ":")).encode()
 
 
 def _array_doc(array: Doc) -> bytes:
-    return json.dumps(array, separators=(",", ":")).encode()
+    return _json.dumps(array, separators=(",", ":")).encode()
 
 
 def _joined(series: Series, url: str) -> tuple[dict[str, bytes], list[ReferenceStore]]:
@@ -333,7 +332,7 @@ def _document(store: ReferenceStore, key: str) -> Doc:
     value = store.mapping[key]
     if not isinstance(value, bytes):
         raise TypeError(f"{key} is not held as bytes")
-    return json.loads(value)
+    return _json.loads(value)
 
 
 @dataclass

@@ -10,8 +10,8 @@ refkv's:
 - a zipped Zarr store's own chunk key encoding, where the `ManifestStore` of `ZippedZarrParser`
   presents the default encoding with a `.` separator."""
 
-import json
 
+from refkv import _json
 from refkv.entries import dump, undeclared
 from refkv.pipeline.read import Parsed
 from refkv.pipeline.values import Written
@@ -27,7 +27,7 @@ def _zarr3(h: ZarrHierarchy) -> Written:
     for path in h.nodes():
         key = f"{path}/zarr.json" if path else "zarr.json"
         written = h.document_bytes(key)
-        doc = json.loads(written)
+        doc = _json.loads(written)
         doc["attributes"] = undeclared(doc.get("attributes", {}))
         out[key] = dump(doc)
         if path and h.source_metadata(path) is None and out[key] == written:

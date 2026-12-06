@@ -6,10 +6,9 @@ from __future__ import annotations
 
 import asyncio
 import bisect
-import json
 from typing import Any
 
-from refkv import Concat, Range, _sync
+from refkv import Concat, Range, _json, _sync
 from refkv.entries import SOURCE, chunk_coords, dump, undeclared
 from refkv.errors import Rejected
 from refkv.refstore import ReferenceStore
@@ -43,7 +42,7 @@ class Projected:
         self._checksums = checksums
         self._holders: dict[Value, list[str]] | None = None
         self._sorted = sorted(store.mapping)  # for an array's keys, found by prefix
-        root = json.loads(store.mapping["zarr.json"])  # type: ignore[arg-type]
+        root = _json.loads(store.mapping["zarr.json"])  # type: ignore[arg-type]
         self._root: dict[str, Any] = root["attributes"]["refkv_zarrified"]
         self.written = Written()
         for k in self._sorted:
@@ -144,7 +143,7 @@ class Projected:
     def node_type(self, path: str) -> str | None:
         """`"group"` or `"array"` for the node at `path`, or None where there is none."""
         value = self.written.get(f"{_prefix(path)}zarr.json")
-        return json.loads(value).get("node_type") if isinstance(value, bytes) else None
+        return _json.loads(value).get("node_type") if isinstance(value, bytes) else None
 
     def document(self, key: str) -> dict[str, Any]:
         """The Zarr document at `key`, parsed: a copy the caller may change. KeyError for a key
@@ -152,7 +151,7 @@ class Projected:
         value = self.written.get(key)
         if not _is_document(key) or not isinstance(value, bytes):
             raise KeyError(f"no document {key!r} in the output (a document's key ends in zarr.json)")
-        return json.loads(value)  # type: ignore[no-any-return]
+        return _json.loads(value)  # type: ignore[no-any-return]
 
     def _node(self, path: str) -> dict[str, Any]:
         try:
@@ -230,7 +229,7 @@ class Projected:
                 out[k] = v
                 continue
             if not declarations and _is_document(k):
-                doc = json.loads(v)
+                doc = _json.loads(v)
                 doc["attributes"] = self.attributes(k[: -len("zarr.json")].rstrip("/"))
                 v = dump(doc)
             out[k] = v
