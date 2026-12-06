@@ -83,9 +83,10 @@ class Rejected(Exception):  # noqa: N818 (public name)
 
 class BudgetExceeded(Rejected):
     """The input passes a limit of the run's budget (spec/zarrify.md §1.10
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): `limit` is its name, and
-    the input is read with that limit raised (`limits={limit: value}`). None of the four named limits
-    changes what refkv reads of an input."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): `limit` is its name, one
+    of the limits refkv names, its own (`rows`, `objects`, ...) or a profile's (`<profile>.<name>`),
+    and the input is read with that limit raised (`limits={limit: value}`). No limit changes how
+    refkv describes an input within it."""
 
     def __init__(self, *args: object, limit: str, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args, format=format)

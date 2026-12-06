@@ -44,9 +44,13 @@ pub(crate) fn refused(e: refkv_core::error::Error) -> PyErr {
 }
 
 /// The limits a caller sets (`refkv_core::limits`), from `{name: value}`: ValueError for a name of no
-/// limit, or a value below 0 or past 2^64 - 1.
+/// limit, or a value below 0 or past 2^64 - 1, the first by name.
 fn limits_of(given: Option<HashMap<String, i128>>) -> PyResult<refkv_core::limits::Limits> {
-    let given = given.unwrap_or_default();
+    // the names first, then the values, each by name: the first of several bad ones reported is
+    // the same each run
+    let mut given: Vec<(String, i128)> = given.unwrap_or_default().into_iter().collect();
+    given.sort();
+    given.iter().try_for_each(|(name, _)| refkv_core::limits::check(name)).map_err(PyValueError::new_err)?;
     let mut set = Vec::with_capacity(given.len());
     for (name, value) in &given {
         let v = u64::try_from(*value).map_err(|_| PyValueError::new_err(format!("the limit {name:?} is {value}, not an integer from 0 to 2^64 - 1")))?;

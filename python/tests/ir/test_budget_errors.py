@@ -58,6 +58,16 @@ def test_the_stored_arrays_have_no_undescribed_mark(key):
 OWN = ", ".join(n for n in _core.LIMITS if "." not in n)
 
 
+def test_the_core_reports_the_first_bad_name_by_name_then_the_first_bad_value():
+    """Of several limits the core is given, the first name of no limit by name is reported, and only
+    with every name known, the first value out of range: the same one whatever the mapping's order."""
+    for given in ({"zz": 1, "rows": -1, "aa": 1}, {"aa": 1, "rows": -1, "zz": 1}):
+        with pytest.raises(ValueError, match=r'^no limit "aa": '):
+            _core.StoreRun("zarr3", [("zarr.json", 10)], 4, limits=given)
+    with pytest.raises(ValueError, match=r'^the limit "objects" is -2, not an integer'):
+        _core.StoreRun("zarr3", [("zarr.json", 10)], 4, limits={"rows": -1, "objects": -2})
+
+
 def test_a_limit_of_no_name_refkv_has_is_refused():
     """The core's message: refkv's own limits, the rule a profile's follow, and the closest names;
     for a name of a profile's, that profile's limits alone."""
