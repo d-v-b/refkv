@@ -194,8 +194,8 @@ pub struct Plan {
 /// refkv's plan of the store the description describes, under the caller's `limits`.
 pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate::error::Res<Plan> {
     let rules = crate::rules::bound(PROFILE, limits);
-    // the parser read info within the caller's limits: read again within them, or the defaults
-    // where those are lower
+    // the parser read info within the caller's limits: read again as refkv wrote it
+    // (`json::Within::or_defaults`)
     let info = json::parse(description.info.as_bytes(), &json::Within::of(limits).or_defaults()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
     let data_type = info.get("data_type").and_then(Jv::as_str).unwrap_or("").to_string();
     // the parser's rules checked num_channels, from 1 to the caller's max_channels: past the

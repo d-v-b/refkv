@@ -478,8 +478,8 @@ pub struct Plan {
     images: Vec<Image>,
 }
 
-/// refkv's plan of the store the description describes, its documents read again within the
-/// caller's `limits`, or the defaults where those are lower (the parser read them within them).
+/// refkv's plan of the store the description describes, its documents read again as refkv wrote
+/// them (`json::Within::or_defaults`: the parser held them to the caller's `limits`).
 pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate::error::Res<Plan> {
     let within = json::Within::of(limits).or_defaults();
     let mut kinds: BTreeMap<String, bool> = BTreeMap::new();

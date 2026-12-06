@@ -32,9 +32,9 @@ const MAX_SAFE: f64 = 9007199254740991.0;
 /// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
 const SOURCE_GROUP: &str = "refkv_source";
 
-/// A document of the description, parsed again `within` the caller's limits (or the defaults
-/// where those are lower: the parser read it within them): Ok(None) where the store has none, the
-/// reason where it is not read or does not parse.
+/// A document of the description, parsed again `within` the bounds of a document read again
+/// (`json::Within::or_defaults`: the parser read it within the caller's limits): Ok(None) where
+/// the store has none, the reason where it is not read or does not parse.
 fn doc_of(within: &json::Within, d: Option<&Document>) -> Res<Option<Jv>> {
     match d.map(|d| &d.read) {
         None => Ok(None),

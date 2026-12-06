@@ -292,8 +292,9 @@ fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
 /// After Pixel Data, a sequence of undefined length is read within 64 levels of items whatever the
 /// caller's `dicom.max_depth` (formats/dicom/spec.md §5.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): the
-/// same output and description at the default and a raised value, and a lower value refuses the
-/// input with the budget's error rather than leave it to the trailing bytes.
+/// same output and description at the default and a raised value, a sequence nested past them is
+/// left to the trailing bytes at both alike, and a lower value refuses the input with the budget's
+/// error rather than leave it to the trailing bytes.
 #[test]
 fn a_sequence_after_pixel_data_is_read_within_the_fixed_depth() {
     // the file with Referenced Image Sequence (0008,1140) of undefined length after Pixel Data,

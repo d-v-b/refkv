@@ -86,8 +86,8 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
     let mut arrays: HashMap<String, &crate::formats::zarr3::nodes::Grid> = HashMap::new();
     let (mut groups, mut narrays, mut sharded) = (0u64, 0u64, 0u64);
-    // the documents the plan holds as text, read back within the caller's limits, or the
-    // defaults where those are lower
+    // the documents the plan holds as text, read back as refkv wrote them
+    // (`json::Within::or_defaults`: the parser held them to the caller's limits)
     let within = json::Within::of(ir.limits()).or_defaults();
     for n in &planned.nodes {
         let path = n.path.as_str();
