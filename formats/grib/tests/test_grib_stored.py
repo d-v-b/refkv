@@ -846,10 +846,10 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
     for path in FILES:
         seen += compared(path)[1]
     assert {k: v for k, v in seen.items() if v} == {
-        "fields": 79,
-        "fields at the offsets ecCodes gives": 71,
+        "fields": 80,
+        "fields at the offsets ecCodes gives": 72,
         "fields ecCodes gives no offsets of": 8,
-        "fields of rows": 65,
+        "fields of rows": 66,
         "fields of columns": 2,
         "fields of coded values, one axis": 12,
         "bitmaps": 7,
@@ -857,7 +857,7 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
         "fields under an earlier bitmap": 2,
         "fields of indicator 254 whose bitmap ecCodes applies": 1,
         "fields of indicator 254 whose bitmap ecCodes leaves": 1,
-        "fields of 5.0, integers": 36,
+        "fields of 5.0, integers": 37,
         "fields of 5.0, constant": 2,
         "fields of 5.2, packed": 1,
         "fields of 5.2, source": 2,
@@ -871,7 +871,7 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
         "constant fields whose decimal scale factor is not 0": 2,
         "fields with missing values of complex packing": 6,
         "fields ecCodes cannot decode": 3,
-        "units decoded": 70,
+        "units decoded": 71,
         "units whose integers ecCodes cannot read": 3,
         "source units decoded from their declarations": 6,
     }

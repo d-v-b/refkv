@@ -25,8 +25,9 @@ except (ImportError, RuntimeError):  # no eccodes library for this platform
 
 FIXTURES = paths.of("grib").fixtures
 
-# the fixtures the codec rejects (the tests below)
-ERRORS = {"grib_reject_truncated", "grib_reject_end"}
+# the fixtures the codec rejects (the tests below), and a file of a message and padding, which the
+# profile reads and which is no chunk (a chunk is one message)
+ERRORS = {"grib_reject_truncated", "grib_reject_end", "grib_padding"}
 # the fixtures eccodes 2.50 does not decode as the codec does, which are compared with the values
 # the generator wrote (from the 5.0 messages they were made from): PNG samples of 1, 2 and 4 bits
 # (its wheel's PNG decoder asserts whole-byte samples, and aborts), and a bitmap reused through

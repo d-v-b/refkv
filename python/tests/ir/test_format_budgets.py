@@ -65,6 +65,7 @@ CASES: dict[str, tuple[str, int]] = {
     "fits.max_header": ("fits/fits_primary_uint8.fits", 80),
     "fits.max_stream": ("fits/fits_gzip_image.fits.gz", 1),
     "fits.max_table": ("fits/fits_comp_gzip1.fits", 0),
+    "grib.max_padding": ("grib/grib_padding.grib2", 99),
     "grib.max_section": ("grib/grib_simple.grib2", 1),
     "h5j.max_channels": ("h5j/h5j_8bit.h5j", 0),
     "hdf4.chunk_table_bytes": ("hdf4/hdf4_small.hdf", 1),

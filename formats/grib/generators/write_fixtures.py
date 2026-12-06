@@ -43,6 +43,9 @@ encoder does not write:
   and `grib_reduced_ll` (3.0 with a list); `grib_unstructured` (3.101);
 - messages of three fields: `grib_fields_4to7` (sections 4–7 repeated) and `grib_fields_3to7`
   (sections 3–7 repeated, each field on another grid);
+- `grib_padding`: `grib_simple`'s message followed by 100 zero bytes, padding within the profile's
+  4096 bytes (the budget `grib.max_padding`, which a caller lowers below 100 to refuse it): a
+  file, not a message, so no chunk of the codec, and its field's values are `grib_simple`'s;
 - rejects, one per role of the profile's schema (rust/refkv-core/src/formats/grib/schema.json) a fixture can
   break: `grib_reject_truncated` (the message cut short), `grib_reject_end` (its last four
   bytes are not `7777`), `grib_reject_short` (a file shorter than a section 0),
@@ -695,6 +698,7 @@ def main() -> None:
         ec.codes_set(h, k, v)
     small = encode(h, field(9)[:48])
     write("grib_fields_3to7", fields([three[0], small, lambert], 3))
+    write("grib_padding", simple + bytes(100), decodes=False)
 
     # rejects
     write("grib_reject_truncated", simple[: len(simple) // 2], decodes=False)
