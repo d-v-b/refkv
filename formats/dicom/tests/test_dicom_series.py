@@ -135,6 +135,21 @@ def test_refuses_a_store_past_the_limit_of_objects_every_store_has():
     assert zarrify(str(SERIES / "slices"), URL, limits={"objects": 2**62}).mapping
 
 
+@pytest.mark.parametrize(("limit", "most", "what"),
+                         [("requests", 4, "object reads"), ("bytes_read", 3499, "bytes read")])
+def test_refuses_a_store_whose_files_read_past_a_limit_in_all(limit, most, what):
+    """The store form holds its files' reads to the store's limits `requests` and `bytes_read` in
+    all, as the core's store runs hold a store's (spec/zarrify.md §1.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): each of `slices`' five
+    files reads its 700 bytes in one request, within the limit, and the five together pass it."""
+    default = dict(zarrify(str(SERIES / "slices"), URL).mapping)
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(SERIES / "slices"), URL, limits={limit: most})
+    assert (e.value.limit, str(e.value)) == (limit, f'budget: more than {most} {what} (limit "{limit}")')
+    for raised in (most + 1, 2**62):
+        assert dict(zarrify(str(SERIES / "slices"), URL, limits={limit: raised}).mapping) == default
+
+
 @pytest.mark.parametrize("uid", ["refkv_source", "refkv_source/objects/x", "a/refkv_source"])
 def test_rejects_a_series_at_the_node_of_the_stores_objects(tmp_path, uid):
     """A series whose path, its UID, has a segment `refkv_source` would be a node at or under the

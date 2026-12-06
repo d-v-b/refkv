@@ -19,11 +19,11 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any, Protocol, runtime_checkable
 
 from refkv._modules import format_hooks, format_module
-from refkv.errors import Rejected
+from refkv.errors import BudgetExceeded, Rejected
 from refkv.host import Store as Listed
 from refkv.host import choose_profile, hub_endpoint, hub_page, object_urls, open_store
 from refkv.host.beside import VsiFiles, scope_keys
@@ -39,8 +39,8 @@ from refkv.profiles import BESIDE, CASE, ON_DEMAND, STORE_RUN
 from refkv.reader import Registry, Resolver
 from refkv.refstore import ReferenceStore
 
-__all__ = ["MAX_STORE_OBJECTS", "NOT_SUPPORTED", "Formed", "Parse", "parse_async", "parse_beside_async",
-           "parse_store_async", "store_output"]
+__all__ = ["MAX_STORE_OBJECTS", "NOT_SUPPORTED", "STORE_READS", "Formed", "Parse", "StoreReads", "parse_async",
+           "parse_beside_async", "parse_store_async", "store_output"]
 
 NOT_SUPPORTED = "not a file of any supported format"
 
@@ -48,6 +48,53 @@ NOT_SUPPORTED = "not a file of any supported format"
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which the core's store
 # runs hold to and a store form, which has none, too
 MAX_STORE_OBJECTS = 1 << 24
+
+# The limits of what a store's runs read that the core's store runs hold a store to in all (§1.10
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), and so a store form its files'
+# runs: each one's message, the core's for a store, and the run's count (`FileParse.stats`) it holds
+STORE_READS = {"requests": ("more than {} object reads", "requests"),
+               "bytes_read": ("more than {} bytes read", "bytes")}
+
+
+class StoreReads:
+    """What the runs of a store form's files read in all, held to the store's limits `requests` and
+    `bytes_read` (`STORE_READS`) as the core's store runs hold a store's reads: the caller's value,
+    else the core's default for a store of the listed `objects` (key: size), `2^20 + 4 × o` requests
+    and `2^24 + 2 × Z` bytes for `o` objects of `Z` bytes in all.
+
+    Each file's run is given what is left of each (`allowance`) when it starts, and its counts are
+    added when it is done (`spend`). A run past its allowance has read, with those done before it,
+    more than the store's limit; and runs that each stay within theirs, whose counts sum past the
+    limit, are refused once the last of them is added. So the store is refused exactly when its
+    files' runs read past the limit in all, whatever order they run in, and with the limit the
+    store's message names. `files`, the files a run probes beside its input, is the caller's for
+    each run: a store form's file is one of the store's listed objects, and its run probes none."""
+
+    def __init__(self, objects: Mapping[str, int], limits: Mapping[str, int] | None, fmt: str) -> None:
+        given = limits or {}
+        defaults = {"requests": (1 << 20) + 4 * len(objects), "bytes_read": (1 << 24) + 2 * sum(objects.values())}
+        # the defaults saturate at 2^64 - 1, as the core's do
+        self.most = {name: given.get(name, min(defaults[name], (1 << 64) - 1)) for name in STORE_READS}
+        self.spent = dict.fromkeys(STORE_READS, 0)
+        self.fmt = fmt
+
+    def allowance(self) -> dict[str, int]:
+        """What is left of each limit, the limits of a file's run that starts now."""
+        return {name: max(0, self.most[name] - self.spent[name]) for name in STORE_READS}
+
+    def refused(self, name: str) -> BudgetExceeded:
+        """The store's refusal past its limit `name`, the message the core's store runs give."""
+        what = STORE_READS[name][0].format(self.most[name])
+        return BudgetExceeded(f'budget: {what} (limit "{name}")', limit=name, format=self.fmt)
+
+    def spend(self, stats: Mapping[str, Any]) -> None:
+        """Adds a file's run's counts (`FileParse.stats`, or `StoreParse.stats` of a file read with
+        those beside it); `BudgetExceeded` once the store's reads pass a limit, `requests` first."""
+        for name, (_, count) in STORE_READS.items():
+            self.spent[name] += int(stats[count])
+        for name in STORE_READS:
+            if self.spent[name] > self.most[name]:
+                raise self.refused(name)
 
 
 @runtime_checkable
@@ -158,12 +205,28 @@ async def parse_store_async(location: str, options: Options, *,
         store.close()
         raise
     if form is not None:
+        reads = StoreReads(store.objects, limits_arg(options.limits), fmt)
+
         async def zarrify_file(where: str, named: str | None, profile: str) -> ReferenceStore:
-            """The file at `where` (named `named`) of the store, zarrified by the profile `profile`."""
+            """The file at `where` (named `named`) of the store, zarrified by the profile `profile`,
+            its run held to what is left of the store's reads (`StoreReads`)."""
+            limits = {**(limits_arg(options.limits) or {}), **reads.allowance()}
             each = Options(url=named, profile=profile, checksums=checksums, policy=policy, registry=registry,
-                           chunking=chunking, limits=options.limits)
-            parsed = await parse_async(where, each, written=written)
-            out = await parsed.output_async(written)
+                           chunking=chunking, limits=limits)
+            try:
+                parsed = await parse_async(where, each, written=written)
+                out = await parsed.output_async(written)
+            except BudgetExceeded as e:
+                if e.limit in STORE_READS:  # past what is left: the store's reads pass its limit
+                    raise reads.refused(e.limit) from None
+                raise
+            except Rejected as e:
+                if e.reads is not None:  # a file the form records as rejected read too
+                    reads.spend(e.reads)
+                raise
+            if parsed.parse is None:
+                raise TypeError(f"internal: {where} parsed as a store form's output, not a file")
+            reads.spend(parsed.parse.stats)
             return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
                                            info={"format": parsed.fmt, **out.summary})
 

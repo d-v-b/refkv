@@ -1443,7 +1443,15 @@ so every object of the store is referenced whole, by an instance's `refkv_source
 `refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, has a segment
 `refkv_source` (which no valid UID has) rejects the store (`the series '<uid>' would put a node at a
 refkv_source path, which is where the store's other objects go`). A store of more than 2^24 objects is rejected,
-as every store is ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)).
+as every store is ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)). The files' runs
+are held to the store's limits `requests` and `bytes_read` in all, as a store run is
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): their requests and the bytes they read,
+a rejected file's included, counted together, against the caller's value or the default for the
+store's `o` objects of `Z` bytes (`2^20 + 4 × o` requests, `2^24 + 2 × Z` bytes). A store past one
+is a budget error naming it, the message a store run gives (`budget: more than N object reads (limit
+"requests")`, `budget: more than N bytes read (limit "bytes_read")`), however its files' runs are
+ordered: each file's run is held to what is left of each limit when it starts. Its files' runs probe
+no file beside them, so `files` applies to each as the caller sets it.
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:
 

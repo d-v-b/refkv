@@ -112,6 +112,14 @@ class FileParse:
         self.chunking: _core.Chunking = run.chunking
 
     @property
+    def stats(self) -> dict[str, Any]:
+        """The read planner's counts and model, as of now (`refkv._core.Run.stats`): its `requests`
+        and the `bytes` they read, which the limits `requests` and `bytes_read` hold the run to,
+        an output's own reads counted."""
+        stats: dict[str, Any] = json.loads(self._run.stats())
+        return stats
+
+    @property
     def etag(self) -> str | None:
         """The source's ETag pin, as of now: the strong ETag every response so far gave, when
         the output names the URL that was read (`pinned`); else None. An output's own reads
@@ -130,20 +138,23 @@ class FileParse:
         `written` (the output is written as it is, not only built from), a payload over the limit
         only with them is `refkv._core.Failed`, as a bug of refkv's or a response that does not
         match its request is."""
-        try:
-            self._run.begin_projection()
-        except _core.Rejected as e:
-            raise rejection(e) from None
-        await drive_async(self._run, self._transport, self._connections)
-
         def output() -> Output:
             try:
                 return from_rust(self._run.project(self.url, layouts, bool(checksums), written))
             except _core.Rejected as e:
                 raise rejection(e) from None
 
-        # the projection, and its output's conversion, on a thread: both grow with the chunks
-        out = await asyncio.to_thread(output)
+        try:
+            try:
+                self._run.begin_projection()
+            except _core.Rejected as e:
+                raise rejection(e) from None
+            await drive_async(self._run, self._transport, self._connections)
+            # the projection, and its output's conversion, on a thread: both grow with the chunks
+            out = await asyncio.to_thread(output)
+        except Rejected as e:
+            e.reads = self.stats
+            raise
         out.ir = self.ir
         out.size = self.size
         out.etag = self.etag  # after the projection's reads
@@ -178,7 +189,11 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     run.defer_projection()
     if described:
         run.describe()
-    await drive_async(run, transport, connections)
+    try:
+        await drive_async(run, transport, connections)
+    except Rejected as e:
+        e.reads = json.loads(run.stats())  # what it read before it refused (`Rejected.reads`)
+        raise
     fmt = run.format  # a TIFF the core found to be NDPI is "ndpi"
     if run.beside:
         raise NamesSiblingsError(fmt)

@@ -10,6 +10,7 @@ A zarrify call's are `Rejected`, the input is not accepted, `Failed`, the Rust c
 an input it accepted, and `NoIrError`, an input `refkv.build.read` has no IR of."""
 
 import functools
+from typing import Any
 
 from refkv._core import Failed
 
@@ -72,11 +73,13 @@ class Rejected(Exception):  # noqa: N818 (public name)
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). `format`: the Rust
     core's store format that refused it once a store run was started, or the profile that run
     decided (`ome-zarr` once the 0.4 test passed) for a rejection of the output's checks; else
-    None."""
+    None. `reads`: the read planner's counts of the file's run that refused it, where one did
+    (`refkv.host.runs.FileParse.stats`), which a store form adds to its store's reads; else None."""
 
     def __init__(self, *args: object, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args)
         self.format = format
+        self.reads: dict[str, Any] | None = None
 
 
 class BudgetExceeded(Rejected):
