@@ -178,7 +178,8 @@ fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
 /// `nd2.lv_depth` is (formats/nd2/spec.md §5.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>): a profile
 /// chunk nested deeper reads with the budget raised past its levels, and is in the file's bytes
-/// only, the same output at every raised value.
+/// only, the same output at every raised value; a chunk within them past a lower value refuses the
+/// input with the budget's error.
 #[test]
 fn the_source_metadata_decodes_within_its_own_levels_whatever_the_depth_limit() {
     let (h, w) = (3u32, 4u32);
@@ -212,4 +213,19 @@ fn the_source_metadata_decodes_within_its_own_levels_whatever_the_depth_limit() 
     let (low, high) = (read(&deep, 200), read(&deep, 1 << 62));
     assert!(!decoded(&low.0));
     assert_eq!(low, high);
+    // another chunk decoded within the model's levels, past a lower budget: the budget's refusal
+    let mut other = lv_u32("x", 1);
+    for _ in 0..6 {
+        other = lv_level("d", &[other]);
+    }
+    let mut frame = 1.5f64.to_le_bytes().to_vec();
+    frame.extend((0..h * w * 2).map(|i| i as u8));
+    let attributes = lv_level("SLxImageAttributes", &[
+        lv_u32("uiWidth", w), lv_u32("uiHeight", h), lv_u32("uiWidthBytes", w * 2), lv_u32("uiComp", 1),
+        lv_u32("uiBpcInMemory", 16), lv_u32("uiBpcSignificant", 16),
+    ]);
+    let data = nd2_file(&[("ImageAttributesLV!", attributes), ("OtherLV!", other), ("ImageDataSeq|0!", frame)]);
+    assert_eq!(read(&data, 100), read(&data, 1 << 62));
+    let refused = common::file_read(refkv_core::run::Format::Nd2, &data, &[("nd2.lv_depth", 3)]).err().unwrap();
+    assert_eq!(refused, refkv_core::error::Error::over("nd2.lv_depth", "LV levels nested more than 3 deep"));
 }

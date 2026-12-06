@@ -465,7 +465,9 @@ U+0020).
 A chunk that does not decode is in the file's bytes only. A chunk decodes here within these
 bounds of the convention's own, whatever limits a caller set: its levels nested at most 100 deep
 ([§2.2](#22-lite-variant)), so that a chunk of the profile read with the budget `nd2.lv_depth` raised
-past its levels does not decode here, and the budget below.
+past its levels does not decode here, and the budget below. A chunk that decodes within them,
+nested deeper than a caller's lower `nd2.lv_depth`, refuses the input with that budget's error
+(`budget: LV levels nested more than <limit> deep (limit "nd2.lv_depth")`).
 
 **Budget.** The chunks above share a budget of 2^26 bytes (64 MiB), in the
 order above. A chunk is **tried** when its `d`, added to the bytes charged

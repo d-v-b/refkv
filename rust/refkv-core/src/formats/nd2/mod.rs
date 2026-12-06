@@ -712,6 +712,11 @@ impl Nd2 {
         let a = lv::decode(&data, Self::source_within(budget - self.used - d), !lv_named(name), Some(&mut room));
         self.used += d + a.inflated.unwrap_or(0);
         Ok(match a.result {
+            // decoded within the fixed levels, past a caller's lower nd2.lv_depth: the budget's refusal
+            Ok(dec) if dec.deepest as u64 > self.rules.limit_u64("lv_depth") => {
+                let most = self.rules.limit_u64("lv_depth");
+                return Err(Error::over("nd2.lv_depth", format!("LV levels nested more than {most} deep")));
+            }
             Ok(dec) => (Some(Tree::Lv(dec)), true),
             Err(_) => (None, false),
         })

@@ -20,4 +20,5 @@ than <limit> positions x components` (`nd2.position_channels`, by default 104857
 ([§7.3](../spec.md#73-frames)). The source metadata still decodes a chunk within 100 levels whatever the caller's `nd2.lv_depth`
 is ([§5.1](../spec.md#51-decoded-chunks)): a chunk nested deeper, one of the profile's read with the
 budget raised included, is in the file's bytes only, so that raising the budget does not change
-which chunks the root holds decoded.
+which chunks the root holds decoded, and a chunk that decodes within them, nested deeper than a
+caller's lower value, refuses the input with the budget's error.
