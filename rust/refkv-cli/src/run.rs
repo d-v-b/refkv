@@ -68,7 +68,7 @@ fn env_number<T: std::str::FromStr>(name: &str) -> Result<Option<T>, Fail> {
 pub type Seeds = Vec<(u64, Vec<u8>, f64)>;
 
 /// A run of `fmt` over the transport, seeded with the bytes that opened it and with `seeds`, what
-/// choosing its profile read (`chosen`). `byte_cost`: seconds of
+/// choosing its profile read (`chosen`), counted as the run's own reads. `byte_cost`: seconds of
 /// wall time a byte fetched costs the planner (default: the core's, 0.1 s per MB). For
 /// experiments, REFKV_AMPLIFICATION sets the amplification cap, REFKV_BYTE_COST the byte cost (in
 /// seconds per MB), REFKV_WHOLE_BELOW the size below which a file is read whole, and
@@ -91,8 +91,7 @@ pub fn new_run(fmt: Format, t: &Transport, connections: Option<usize>, byte_cost
         run.planner.observe(head.len() as u64, dt);
     }
     for (o, data, dt) in seeds {
-        run.planner.observe(data.len() as u64, dt);
-        run.planner.seed(o, data);
+        run.planner.seed_read(o, data, dt);
     }
     Ok(run)
 }

@@ -329,8 +329,10 @@ def test_summary(tmp_path):
     assert s["hdus"] == 7
     assert s["kinds"] == {"empty": 1, "image": 6}
     assert s["tables"] == 0
-    # one window holds the file
-    assert integer(at(s, "planner", "bytes")) <= (paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits").stat().st_size
+    # one window holds the file, past the first 552 bytes that choosing its profile read (spec/zarrify.md §1.2
+    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), which the run reads again
+    size = (paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits").stat().st_size
+    assert integer(at(s, "planner", "bytes")) <= 552 + size
 
 
 @pytest.mark.parametrize("path", REJECTED, ids=lambda p: p.name)

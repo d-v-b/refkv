@@ -487,8 +487,9 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
             seeds: Sequence[tuple[int, bytes, float]] = ()) -> _core.Run:
     """A Rust run of format `fmt` over the transport, seeded with the bytes that opened
     it and with `seeds`, each (offset, bytes, seconds): what choosing its profile read
-    (`refkv.host.runs.chosen`). `byte_cost`: seconds of wall time a byte fetched costs the planner (default:
-    the core's, 0.1 s per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments.
+    (`refkv.host.runs.chosen`), which counts as the run's own reads in its summary's `planner`.
+    `byte_cost`: seconds of wall time a byte fetched costs the planner (default: the core's, 0.1 s
+    per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments.
     `chunking`: how the run's projection cuts the source (default: the convention's); `limits`:
     limits of its budget, by name (`refkv._core.Run`)."""
     amp = os.environ.get("REFKV_AMPLIFICATION")  # for experiments
@@ -506,8 +507,7 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
         run.seed(o, head)
         run.observe(len(head), dt)
     for o, data, dt in seeds:
-        run.seed(o, data)
-        run.observe(len(data), dt)
+        run.seed_read(o, data, dt)
     return run
 
 

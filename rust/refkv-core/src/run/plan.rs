@@ -194,16 +194,28 @@ impl Planner {
         }
     }
 
-    /// Bytes the host already holds (such as those of the request that opened the source, then
-    /// what choosing the file's profile read): ranges inside any of them are served without a
-    /// request, until a batch that is neither a walk nor a small source's fill asks for a range
-    /// none holds (a walk replaces only the first seed).
+    /// Bytes the host already holds (such as those of the request that opened the source, or,
+    /// through `seed_read`, what choosing the file's profile read): ranges inside any of them are
+    /// served without a request, until a batch that is neither a walk nor a small source's fill
+    /// asks for a range none holds (a walk replaces only the first seed).
     pub fn seed(&mut self, offset: u64, data: Vec<u8>) {
         if self.ahead.1.is_empty() {
             self.ahead = (offset, data);
         } else {
             self.seeded.push((offset, data));
         }
+    }
+
+    /// Bytes the host read for the run before it began (what choosing the file's profile read):
+    /// a request of `seconds`, counted with its bytes as the planner's own requests are, toward
+    /// its counts and its budget (checked when its next response is counted), observed for the
+    /// cost model, and held as `seed` holds bytes. The bytes that opened the source are not such
+    /// a read: the transport holds them for every run over it (`seed`).
+    pub fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) {
+        self.stats.requests += 1;
+        self.stats.bytes += data.len() as u64;
+        self.observe(data.len() as u64, seconds);
+        self.seed(offset, data);
     }
 
     /// Whether the model has the server's latency and rate.
