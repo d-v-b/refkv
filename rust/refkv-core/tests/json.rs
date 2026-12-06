@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use refkv_core::ir::{Ir, VALUE, GAP};
 use refkv_core::run::store::StoreFormat;
 use refkv_core::error::Error;
-use refkv_core::infra::json::{hold, keyed, parse, parse_omissible, Within, MAX_DEPTH, MAX_MEMBERS};
+use refkv_core::infra::json::{hold, keyed, parse, parse_omissible, Within, MAX_DEPTH, MAX_DOCUMENT, MAX_MEMBERS};
 use refkv_core::limits::Limits;
 
 /// The children of the one object of a store IR holding `doc`: (name, name index, kind).
@@ -37,13 +37,16 @@ fn documents_are_held_a_value_per_member_named_apart() {
 /// `json_depth`; spec/zarrify.md §1.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), past which it is
 /// refused naming the limit; a document no caller's limit reaches (`Within::PLAIN`) is rejected past
-/// the defaults, naming none; and one refkv wrote of them (`Within::or_defaults`) never below the
-/// defaults.
+/// the defaults, naming none; and one read again or refkv wrote of them (`Within::or_defaults`)
+/// within levels never below the defaults' and any bytes, naming no limit.
 #[test]
 fn a_document_is_read_within_the_callers_limits() {
     let limits = |set: &[(&str, u64)]| Within::of(&Limits::new(set.iter().copied()).unwrap());
     let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
-    let cases: [(&str, Within, Result<(), Error>); 11] = [
+    // refkv's text of a document may be longer than the document: read again, its bytes unbounded
+    let long = format!("[\"{}\"]", "a".repeat(MAX_DOCUMENT as usize));
+    let cases: [(&str, Within, Result<(), Error>); 12] = [
+        (&long, limits(&[]).or_defaults(), Ok(())),
         ("[[1]]", limits(&[]), Ok(())),
         ("[[1]]", limits(&[("json_depth", 2), ("json_bytes", 5)]), Ok(())),
         ("[[1]]", limits(&[("json_depth", 1)]), Err(Error::over("json_depth", "JSON nests more than 1 deep"))),
@@ -53,7 +56,7 @@ fn a_document_is_read_within_the_callers_limits() {
         (&deep, limits(&[("json_depth", 1 << 62)]), Ok(())),
         (&deep, Within::PLAIN, Err(Error::rejected(format!("JSON nests more than {MAX_DEPTH} deep")))),
         ("[[1]]", limits(&[("json_depth", 1), ("json_bytes", 1)]).or_defaults(), Ok(())),
-        (&deep, limits(&[("json_depth", 1)]).or_defaults(), Err(Error::over("json_depth", format!("JSON nests more than {MAX_DEPTH} deep")))),
+        (&deep, limits(&[("json_depth", 1)]).or_defaults(), Err(Error::rejected(format!("JSON nests more than {MAX_DEPTH} deep")))),
         (&deep, limits(&[("json_depth", 1 << 62)]).or_defaults(), Ok(())),
     ];
     for (doc, within, want) in cases {

@@ -50,12 +50,15 @@ impl Within {
         Within { depth: self.depth.saturating_add(1), ..self }
     }
 
-    /// These bounds, but never below the defaults: those of a document refkv wrote of the
-    /// documents it read within these (a plan's text, which the projection reads back), whose
-    /// limits were the caller's when it read them. Lowered, they refuse no document refkv wrote;
-    /// raised, they bound it as they did what it was written of.
+    /// The bounds of a document read again that the parser read within these, or that refkv wrote
+    /// of such documents (a description's or a plan's text, which the plan or the projection reads
+    /// back): its levels never below the defaults' (lowered, they refuse no document read within
+    /// the defaults; raised, they bound it as they did what it was written of), and no bound on
+    /// its bytes, which refkv's text of a document may hold more of than the document (a number
+    /// written again). The caller's limits were held to when the source was read, so a document
+    /// past these is refused naming no limit.
     pub fn or_defaults(self) -> Within {
-        Within { bytes: self.bytes.max(MAX_DOCUMENT), depth: self.depth.max(MAX_DEPTH), ..self }
+        Within { bytes: u64::MAX, depth: self.depth.max(MAX_DEPTH), named: false }
     }
 
     /// The refusal of a document of `n` bytes, past `self.bytes`: `what` names it.
