@@ -12,6 +12,7 @@
 //! is written in, and [`to_text`] writes it.
 
 use crate::error::Error;
+use crate::infra::deep::grow;
 
 use serde_json::Value as J;
 use std::collections::HashMap;
@@ -96,8 +97,10 @@ impl PartialEq for Js {
     }
 }
 
-/// A JSON value. `Int` is an integer literal's digits (with its sign; `-0` is `0`).
-#[derive(Clone, Debug, PartialEq)]
+/// A JSON value. `Int` is an integer literal's digits (with its sign; `-0` is `0`). As deep as
+/// the document it was read from: it is copied and compared a level at a time
+/// (`crate::infra::deep`), and dropped with its arrays' and objects' values held in a list.
+#[derive(Debug)]
 pub enum Jv {
     Null,
     Bool(bool),
@@ -106,6 +109,50 @@ pub enum Jv {
     Str(Js),
     Arr(Vec<Jv>),
     Obj(Vec<(Js, Jv)>),
+}
+
+impl Clone for Jv {
+    fn clone(&self) -> Jv {
+        match self {
+            Jv::Null => Jv::Null,
+            Jv::Bool(b) => Jv::Bool(*b),
+            Jv::Int(d) => Jv::Int(d.clone()),
+            Jv::Float(x) => Jv::Float(*x),
+            Jv::Str(s) => Jv::Str(s.clone()),
+            Jv::Arr(a) => grow(|| Jv::Arr(a.clone())),
+            Jv::Obj(m) => grow(|| Jv::Obj(m.clone())),
+        }
+    }
+}
+
+impl PartialEq for Jv {
+    fn eq(&self, o: &Jv) -> bool {
+        match (self, o) {
+            (Jv::Null, Jv::Null) => true,
+            (Jv::Bool(a), Jv::Bool(b)) => a == b,
+            (Jv::Int(a), Jv::Int(b)) => a == b,
+            (Jv::Float(a), Jv::Float(b)) => a == b,
+            (Jv::Str(a), Jv::Str(b)) => a == b,
+            (Jv::Arr(a), Jv::Arr(b)) => grow(|| a == b),
+            (Jv::Obj(a), Jv::Obj(b)) => grow(|| a == b),
+            _ => false,
+        }
+    }
+}
+
+impl Drop for Jv {
+    fn drop(&mut self) {
+        let take = |v: &mut Jv, held: &mut Vec<Jv>| match v {
+            Jv::Arr(a) => held.append(a),
+            Jv::Obj(m) => held.extend(std::mem::take(m).into_iter().map(|(_, v)| v)),
+            _ => {}
+        };
+        let mut held = Vec::new();
+        take(self, &mut held);
+        while let Some(mut v) = held.pop() {
+            take(&mut v, &mut held);
+        }
+    }
 }
 
 impl Jv {
@@ -189,8 +236,8 @@ impl Jv {
             J::Number(n) if n.is_i64() || n.is_u64() || !n.to_string().contains(['.', 'e', 'E']) => Jv::Int(n.to_string()),
             J::Number(n) => Jv::Float(n.as_f64().unwrap_or(0.0)),
             J::String(s) => Jv::str(s),
-            J::Array(a) => Jv::Arr(a.iter().map(Jv::from_j).collect()),
-            J::Object(o) => Jv::Obj(o.iter().map(|(k, v)| (Js::new(k), Jv::from_j(v))).collect()),
+            J::Array(a) => grow(|| Jv::Arr(a.iter().map(Jv::from_j).collect())),
+            J::Object(o) => grow(|| Jv::Obj(o.iter().map(|(k, v)| (Js::new(k), Jv::from_j(v))).collect())),
         }
     }
 
@@ -202,8 +249,8 @@ impl Jv {
             Jv::Bool(b) => V::Bool(*b),
             Jv::Int(_) | Jv::Float(_) => V::Num(self.num().unwrap_or(f64::NAN)),
             Jv::Str(s) => V::Str(s.text.clone()),
-            Jv::Arr(a) => V::List(a.iter().map(|x| x.to_v()).collect()),
-            Jv::Obj(m) => V::Obj(m.iter().map(|(k, v)| (k.text.clone(), v.to_v())).collect()),
+            Jv::Arr(a) => grow(|| V::List(a.iter().map(|x| x.to_v()).collect())),
+            Jv::Obj(m) => grow(|| V::Obj(m.iter().map(|(k, v)| (k.text.clone(), v.to_v())).collect())),
         }
     }
 
@@ -215,7 +262,7 @@ impl Jv {
             Jv::Int(d) => out.push_str(d),
             Jv::Float(x) => out.push_str(&serde_json::to_string(x).unwrap_or_else(|_| "null".into())),
             Jv::Str(s) => out.push_str(&s.raw),
-            Jv::Arr(a) => {
+            Jv::Arr(a) => grow(|| {
                 out.push('[');
                 for (k, v) in a.iter().enumerate() {
                     if k > 0 {
@@ -224,8 +271,8 @@ impl Jv {
                     v.write(out);
                 }
                 out.push(']');
-            }
-            Jv::Obj(m) => {
+            }),
+            Jv::Obj(m) => grow(|| {
                 out.push('{');
                 for (k, (n, v)) in m.iter().enumerate() {
                     if k > 0 {
@@ -236,7 +283,7 @@ impl Jv {
                     v.write(out);
                 }
                 out.push('}');
-            }
+            }),
         }
     }
 
@@ -282,8 +329,8 @@ pub fn number_text(t: &str) -> Option<J> {
 pub fn binary64(j: J) -> Option<J> {
     Some(match j {
         J::Number(n) => number_text(&n.to_string())?,
-        J::Array(a) => J::Array(a.into_iter().map(binary64).collect::<Option<_>>()?),
-        J::Object(o) => J::Object(o.into_iter().map(|(k, v)| Some((k, binary64(v)?))).collect::<Option<_>>()?),
+        J::Array(a) => grow(|| a.into_iter().map(binary64).collect::<Option<_>>().map(J::Array))?,
+        J::Object(o) => grow(|| o.into_iter().map(|(k, v)| Some((k, binary64(v)?))).collect::<Option<_>>().map(J::Object))?,
         other => other,
     })
 }
@@ -443,8 +490,9 @@ impl P<'_> {
     fn value(&mut self, top: bool) -> crate::error::Res<Jv> {
         match self.peek() {
             None => Err(self.fail("expecting a value")),
-            Some(b'{') => self.object(top),
-            Some(b'[') => self.array(),
+            // a level of the document: its depth is the caller's limit's (`infra::deep`)
+            Some(b'{') => grow(|| self.object(top)),
+            Some(b'[') => grow(|| self.array()),
             Some(b'"') => Ok(Jv::Str(self.string()?)),
             Some(b't') if self.lit("true") => Ok(Jv::Bool(true)),
             Some(b'f') if self.lit("false") => Ok(Jv::Bool(false)),
@@ -764,7 +812,7 @@ pub fn js_string_size(s: &str) -> usize {
 /// JSON text as the hosts write documents: compact, UTF-8 (no \u escapes but
 /// for control characters), members in insertion order.
 pub fn to_text(v: &J) -> String {
-    serde_json::to_string(v).unwrap()
+    crate::infra::deep::to_text(v)
 }
 
 /// The length in UTF-8 bytes of `v` as JSON.stringify writes it, without whitespace.
@@ -777,8 +825,8 @@ pub fn json_size(v: &J) -> usize {
             _ => x.to_string().len(),
         },
         J::String(s) => js_string_size(s),
-        J::Array(a) => 2 + a.iter().map(json_size).sum::<usize>() + a.len().saturating_sub(1),
-        J::Object(o) => 2 + o.iter().map(|(k, x)| js_string_size(k) + 1 + json_size(x)).sum::<usize>() + o.len().saturating_sub(1),
+        J::Array(a) => grow(|| 2 + a.iter().map(json_size).sum::<usize>() + a.len().saturating_sub(1)),
+        J::Object(o) => grow(|| 2 + o.iter().map(|(k, x)| js_string_size(k) + 1 + json_size(x)).sum::<usize>() + o.len().saturating_sub(1)),
     }
 }
 

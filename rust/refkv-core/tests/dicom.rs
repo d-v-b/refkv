@@ -203,3 +203,35 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
 fn a_series_fixture_by_its_key() {
     assert!(fixture("dicom_series/slices/a.dcm").is_file());
 }
+
+/// A file whose sequences nest far deeper than the default limit reads once the caller raises
+/// `dicom.max_depth`, its output and description written, on a thread whose stack is small.
+#[test]
+fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
+    common::on_small_stack(|| {
+        let n = 3_000;
+        // Referenced Image Sequence (0008,1140), each item of undefined length holding the next
+        let (sequence, item) = ([0x08, 0x00, 0x40, 0x11, b'S', b'Q', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF], [0xFE, 0xFF, 0x00, 0xE0, 0xFF, 0xFF, 0xFF, 0xFF]);
+        let (item_end, sequence_end) = ([0xFE, 0xFF, 0x0D, 0xE0, 0, 0, 0, 0], [0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0]);
+        let mut body = Vec::new();
+        for _ in 0..n {
+            body.extend_from_slice(&sequence);
+            body.extend_from_slice(&item);
+        }
+        for _ in 0..n {
+            body.extend_from_slice(&item_end);
+            body.extend_from_slice(&sequence_end);
+        }
+        for (e, v) in [(2u16, 1u16), (0x10, 2), (0x11, 1), (0x100, 8), (0x101, 8), (0x103, 0)] {
+            body.extend(short(0x28, e, b"US", &v.to_le_bytes()));
+        }
+        body.extend(short(0x28, 4, b"CS", b"MONOCHROME2 "));
+        body.extend_from_slice(&[0xE0, 0x7F, 0x10, 0x00, b'O', b'B', 0, 0, 2, 0, 0, 0, 7, 9]);
+        let data = dicom("1.2.840.10008.1.2.1", &body);
+        let (out, description) = common::file_read(refkv_core::run::Format::Dicom, &data, &[("dicom.max_depth", 1 << 62)]).unwrap();
+        assert!(common::entry_text(&out, "0/zarr.json").contains("\"uint8\""));
+        assert!(description.matches("\"00081140\"").count() >= n);
+        let refused = common::file_read(refkv_core::run::Format::Dicom, &data, &[]).err();
+        assert_eq!(refused.and_then(|e| e.limit()), Some("dicom.max_depth"));
+    });
+}

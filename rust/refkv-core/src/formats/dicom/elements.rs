@@ -3,6 +3,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>):
 //! the bytes a parser was fed, element headers, and the profile's walk, which rejects.
 
+use crate::infra::deep::grow;
 use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
 
@@ -167,11 +168,30 @@ impl Bytes {
     }
 }
 
-/// A walked element: its header, and a walked sequence's items.
-#[derive(Clone, Debug)]
+/// A walked element: its header, and a walked sequence's items. As deep as the file nests items
+/// (the budget `dicom.max_depth`), so it is copied a level at a time (`crate::infra::deep`) and
+/// dropped with its items held in a list.
+#[derive(Debug)]
 pub struct Walked {
     pub el: El,
     pub items: Option<Vec<Dataset>>,
+}
+
+impl Clone for Walked {
+    fn clone(&self) -> Walked {
+        grow(|| Walked { el: self.el, items: self.items.clone() })
+    }
+}
+
+impl Drop for Walked {
+    fn drop(&mut self) {
+        let mut held = self.items.take().unwrap_or_default();
+        while let Some(ds) = held.pop() {
+            for (_, mut w) in ds {
+                held.extend(w.items.take().unwrap_or_default());
+            }
+        }
+    }
 }
 
 /// A dataset as the profile reads it: the first element of each tag.
@@ -291,15 +311,16 @@ impl Walker<'_> {
                 let most = self.depth;
                 return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
             }
+            // a level of the file: its depth is the caller's limit's (`infra::deep`)
             let ds = if el.undefined() {
-                let (ds, p) = self.dataset(el.value, container, false, enc, depth + 1, false)?;
+                let (ds, p) = grow(|| self.dataset(el.value, container, false, enc, depth + 1, false))?;
                 pos = p;
                 ds
             } else {
                 if el.end() > container {
                     return reject(format!("the item at {pos} runs past its container"));
                 }
-                let (ds, _) = self.dataset(el.value, el.end(), true, enc, depth + 1, false)?;
+                let (ds, _) = grow(|| self.dataset(el.value, el.end(), true, enc, depth + 1, false))?;
                 pos = el.end();
                 ds
             };

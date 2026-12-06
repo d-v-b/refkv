@@ -947,7 +947,7 @@ impl Fits {
             let name = str_of(&cards[0]);
             let mut env = rules::env([("hdu", num(hdu)), ("name", text(&name))]);
             self.rules.check("xtension", &mut env)?;
-            let kind = match env.0.iter().find(|(k, _)| *k == "kind").map(|(_, v)| v.clone()) {
+            let kind = match env.0.iter().find(|(k, _)| *k == "kind").map(|(_, v)| v) {
                 Some(V::Str(s)) if s == "image" => "image",
                 _ => "table",
             };
@@ -1114,8 +1114,8 @@ impl Fits {
         let name = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
         let mut env = rules::env([("hdu", num(hdu)), ("name", text(&name))]);
         self.rules.check("zcmptype", &mut env)?;
-        let codec = match env.0.iter().find(|(k, _)| *k == "codec").map(|(_, v)| v.clone()) {
-            Some(V::Str(s)) => s,
+        let codec = match env.0.iter().find(|(k, _)| *k == "codec").map(|(_, v)| v) {
+            Some(V::Str(s)) => s.clone(),
             _ => return Err(Error::internal("no codec")),
         };
         let zbitpix = self.opt_int(cards, "ZBITPIX")?.unwrap_or(0);

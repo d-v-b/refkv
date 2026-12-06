@@ -123,6 +123,17 @@ fn read(
     siblings: &[(String, V)],
     outer: &[(String, V)],
 ) -> Res<V> {
+    // an experiment's nodes nest as deep as the chunk's levels (`crate::infra::deep`)
+    crate::infra::deep::grow(|| read_at(item, spec, what, siblings, outer))
+}
+
+fn read_at(
+    item: Option<Item<'_>>,
+    spec: &J,
+    what: &str,
+    siblings: &[(String, V)],
+    outer: &[(String, V)],
+) -> Res<V> {
     let Some(item) = item else {
         return missing(spec, what);
     };
@@ -333,7 +344,7 @@ fn eval_str(s: &str, env: &Env) -> Res<V> {
 fn read_node(item: Item<'_>, what: &str) -> Res<V> {
     let node_spec = &nd2()["types"]["node"];
     let m = object_members(item, what)?;
-    let members = read_members(&m, &node_spec["members"], &[])?;
+    let mut members = read_members(&m, &node_spec["members"], &[])?;
     let get = |k: &str| {
         members
             .iter()
@@ -366,7 +377,7 @@ fn read_node(item: Item<'_>, what: &str) -> Res<V> {
         }
         if let Some(s) = case.get("stage").and_then(|s| s.as_str()) {
             let pts = env.get(s).cloned().unwrap_or(V::List(vec![]));
-            let stage = match pts {
+            let stage = match &pts {
                 V::List(v) => V::List(
                     v.iter()
                         .map(|q| V::List(vec![q.get("dPosX"), q.get("dPosY")]))
@@ -390,10 +401,12 @@ fn read_node(item: Item<'_>, what: &str) -> Res<V> {
             lp = V::Obj(loop_);
         }
     }
+    // the children moved, not copied: they hold the nodes below, as deep as the chunk's levels
+    let children = members.iter().position(|(n, _)| n == "ppNextLevelEx").map_or(V::Absent, |i| members.swap_remove(i).1);
     Ok(V::Obj(vec![
         ("eType".into(), V::Num(e_type)),
         ("loop".into(), lp),
-        ("children".into(), get("ppNextLevelEx")),
+        ("children".into(), children),
     ]))
 }
 
@@ -416,8 +429,8 @@ pub fn flatten(root: &V) -> Vec<Loop> {
         if lp == V::Absent {
             return;
         }
-        let kind = match lp.get("kind") {
-            V::Str(s) => s,
+        let kind = match &lp.get("kind") {
+            V::Str(s) => s.clone(),
             _ => return,
         };
         let mut child_depth = depth + 1;
@@ -430,7 +443,7 @@ pub fn flatten(root: &V) -> Vec<Loop> {
                 scale: lp.get("scale").num().unwrap_or(0.0),
                 depth,
                 flip: lp.get("flip").truthy(),
-                stage: match lp.get("stage") {
+                stage: match &lp.get("stage") {
                     V::List(v) => v
                         .iter()
                         .map(|q| match q {
@@ -450,9 +463,12 @@ pub fn flatten(root: &V) -> Vec<Loop> {
                 _ => {}
             }
         }
-        if let V::List(children) = node.get("children") {
-            for c in &children {
-                visit(c, child_depth, loops);
+        // the children borrowed, a level at a time (`crate::infra::deep`)
+        if let V::Obj(m) = node {
+            if let Some((_, V::List(children))) = m.iter().find(|(n, _)| n == "children") {
+                for c in children {
+                    crate::infra::deep::grow(|| visit(c, child_depth, loops));
+                }
             }
         }
     }

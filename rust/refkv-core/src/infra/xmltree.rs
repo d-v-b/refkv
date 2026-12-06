@@ -8,11 +8,14 @@
 //! nesting deeper than 256, or than a limit the caller sets ([`parse_within`]).
 
 use crate::error::Error;
+use crate::infra::deep::grow;
 
 /// How deep elements nest at most, unless the caller sets a limit ([`parse_within`]).
 pub const MAX_DEPTH: usize = 256;
 
-#[derive(Debug, Default, Clone)]
+/// An element, as deep as its document: copied and walked a level at a time
+/// (`crate::infra::deep`), and dropped with its descendants held in a list.
+#[derive(Debug, Default)]
 pub struct Element {
     pub name: String,
     pub children: Vec<Element>,
@@ -20,6 +23,36 @@ pub struct Element {
     pub text: Vec<String>,
     /// (name, value) in document order, values with references replaced
     pub attributes: Vec<(String, String)>,
+}
+
+impl Clone for Element {
+    fn clone(&self) -> Element {
+        grow(|| Element { name: self.name.clone(), children: self.children.clone(), text: self.text.clone(), attributes: self.attributes.clone() })
+    }
+}
+
+impl Drop for Element {
+    fn drop(&mut self) {
+        let mut held = std::mem::take(&mut self.children);
+        while let Some(mut e) = held.pop() {
+            held.append(&mut e.children);
+        }
+    }
+}
+
+/// The element as a description gives it ([`Element::to_json`]), serialized a level at a time.
+impl serde::Serialize for Element {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        grow(|| {
+            let mut m = s.serialize_map(Some(4))?;
+            m.serialize_entry("name", &self.name)?;
+            m.serialize_entry("attributes", &self.attributes.iter().map(|(n, v)| [n, v]).collect::<Vec<_>>())?;
+            m.serialize_entry("text", &self.text)?;
+            m.serialize_entry("children", &self.children)?;
+            m.end()
+        })
+    }
 }
 
 fn is_char(c: u32) -> bool {
@@ -165,14 +198,15 @@ impl<'a> Xml<'a> {
                 None => Error::Rejected(why),
             });
         }
-        let el = self.element_body()?;
+        // a level of the document: its depth is the caller's limit's (`infra::deep`)
+        let el = grow(|| self.element_body())?;
         self.depth -= 1;
         Ok(el)
     }
 
     fn element_body(&mut self) -> R<Element> {
         self.pos += 1;
-        let mut el = Element { name: self.name()?, ..Default::default() };
+        let mut el = Element { name: self.name()?, children: Vec::new(), text: Vec::new(), attributes: Vec::new() };
         let n = self.b.len();
         while self.pos < n && ws(self.b[self.pos]) {
             self.skip_ws();
@@ -284,24 +318,26 @@ impl Element {
     /// `name` as written, `attributes` as `[name, value]` pairs in document order, `text`, its
     /// character data in pieces, and `children`.
     pub fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({
+        grow(|| serde_json::json!({
             "name": self.name,
             "attributes": self.attributes.iter().map(|(n, v)| serde_json::json!([n, v])).collect::<Vec<_>>(),
             "text": self.text,
             "children": self.children.iter().map(Element::to_json).collect::<Vec<_>>(),
-        })
+        }))
     }
 
     /// The element a description gives ([`Element::to_json`]).
     pub fn from_json(v: &serde_json::Value) -> Element {
         let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
-        let list = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
-        Element {
+        fn list(v: &serde_json::Value) -> &[serde_json::Value] {
+            v.as_array().map_or(&[], |a| a.as_slice())
+        }
+        grow(|| Element {
             name: s(&v["name"]),
             attributes: list(&v["attributes"]).iter().map(|a| (s(&a[0]), s(&a[1]))).collect(),
             text: list(&v["text"]).iter().map(s).collect(),
             children: list(&v["children"]).iter().map(Element::from_json).collect(),
-        }
+        })
     }
 
     /// The value of the attribute `name` (as written), the first if repeated.

@@ -6,10 +6,14 @@
 //! with one is absent; `==` and `!=` compare strings and lists as values.
 
 use crate::error::Error;
+use crate::infra::deep::grow;
 
 use std::collections::HashMap;
 
-#[derive(Clone, Debug, PartialEq)]
+/// A value: as deep as the document it may be read from (`crate::infra::json::Jv::to_v`), so it is
+/// copied, compared and walked a level at a time (`crate::infra::deep`), and dropped with its lists'
+/// and objects' values held in a list.
+#[derive(Debug)]
 pub enum V {
     Absent,
     Num(f64),
@@ -17,6 +21,48 @@ pub enum V {
     Str(String),
     List(Vec<V>),
     Obj(Vec<(String, V)>),
+}
+
+impl Clone for V {
+    fn clone(&self) -> V {
+        match self {
+            V::Absent => V::Absent,
+            V::Num(x) => V::Num(*x),
+            V::Bool(b) => V::Bool(*b),
+            V::Str(s) => V::Str(s.clone()),
+            V::List(a) => grow(|| V::List(a.clone())),
+            V::Obj(m) => grow(|| V::Obj(m.clone())),
+        }
+    }
+}
+
+impl PartialEq for V {
+    fn eq(&self, o: &V) -> bool {
+        match (self, o) {
+            (V::Absent, V::Absent) => true,
+            (V::Num(a), V::Num(b)) => a == b,
+            (V::Bool(a), V::Bool(b)) => a == b,
+            (V::Str(a), V::Str(b)) => a == b,
+            (V::List(a), V::List(b)) => grow(|| a == b),
+            (V::Obj(a), V::Obj(b)) => grow(|| a == b),
+            _ => false,
+        }
+    }
+}
+
+impl Drop for V {
+    fn drop(&mut self) {
+        let take = |v: &mut V, held: &mut Vec<V>| match v {
+            V::List(a) => held.append(a),
+            V::Obj(m) => held.extend(std::mem::take(m).into_iter().map(|(_, v)| v)),
+            _ => {}
+        };
+        let mut held = Vec::new();
+        take(self, &mut held);
+        while let Some(mut v) = held.pop() {
+            take(&mut v, &mut held);
+        }
+    }
 }
 
 impl V {
@@ -27,7 +73,7 @@ impl V {
                 .find(|(n, _)| n == k)
                 .map(|(_, v)| v.clone())
                 .unwrap_or(V::Absent),
-            V::List(items) => V::List(items.iter().map(|x| x.get(k)).collect()),
+            V::List(items) => grow(|| V::List(items.iter().map(|x| x.get(k)).collect())),
             _ => V::Absent,
         }
     }
@@ -55,8 +101,8 @@ impl V {
                 .unwrap_or(J::Null),
             V::Bool(b) => J::Bool(*b),
             V::Str(s) => J::String(s.clone()),
-            V::List(v) => J::Array(v.iter().map(|x| x.to_json()).collect()),
-            V::Obj(m) => J::Object(m.iter().map(|(k, v)| (k.clone(), v.to_json())).collect()),
+            V::List(v) => grow(|| J::Array(v.iter().map(|x| x.to_json()).collect())),
+            V::Obj(m) => grow(|| J::Object(m.iter().map(|(k, v)| (k.clone(), v.to_json())).collect())),
         }
     }
     pub fn from_json(j: &serde_json::Value) -> V {
@@ -66,12 +112,12 @@ impl V {
             J::Bool(b) => V::Bool(*b),
             J::Number(n) => V::Num(n.as_f64().unwrap_or(f64::NAN)),
             J::String(s) => V::Str(s.clone()),
-            J::Array(a) => V::List(a.iter().map(V::from_json).collect()),
-            J::Object(o) => V::Obj(
+            J::Array(a) => grow(|| V::List(a.iter().map(V::from_json).collect())),
+            J::Object(o) => grow(|| V::Obj(
                 o.iter()
                     .map(|(k, v)| (k.clone(), V::from_json(v)))
                     .collect(),
-            ),
+            )),
         }
     }
 }

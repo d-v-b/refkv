@@ -55,6 +55,12 @@ arrow-array = { version = "60.1", optional = true, features = ["ffi"] }
 arrow-buffer = { version = "60.1", optional = true }
 arrow-schema = { version = "60.1", optional = true, features = ["ffi"] }
 
+# the stack of a walk that descends one level per level of an input, whose depth a limit the
+# caller raises bounds, grown onto the heap as it runs low (`infra::deep`): not in the wasm32
+# module, whose stack switching would need its own assembly, and whose walks stay on its stack
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+stacker = "0.1.23"
+
 # build.rs reads the registry (../../formats/<name>/profile.json)
 [build-dependencies]
 serde_json = "1"

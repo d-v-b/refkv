@@ -2,7 +2,11 @@
 //! formats share): a value per top-level member, named apart from the gaps and from the name of a
 //! document held whole; a document of more than `MAX_MEMBERS` members is one value `json`.
 
+mod common;
+
+use std::collections::BTreeMap;
 use refkv_core::ir::{Ir, VALUE, GAP};
+use refkv_core::run::store::StoreFormat;
 use refkv_core::error::Error;
 use refkv_core::infra::json::{hold, keyed, parse, reason, Within, MAX_DEPTH, MAX_MEMBERS};
 use refkv_core::limits::Limits;
@@ -75,4 +79,43 @@ fn a_documents_error_names_it_and_its_reason_raises_it_again() {
         let got = keyed(e, "k");
         assert_eq!((got.to_string().as_str(), got.limit()), (named, limit));
     }
+}
+
+/// A document nested far deeper than the default limit reads, in each store format that reads
+/// documents, once the caller raises `json_depth`: its value is copied into the output as written,
+/// and the description is written, on a thread whose stack is small.
+#[test]
+fn a_deeply_nested_document_reads_with_its_depth_limit_raised() {
+    common::on_small_stack(|| {
+        let n = 20_000;
+        let deep = format!("{}1{}", "[".repeat(n), "]".repeat(n));
+        let stores: [(StoreFormat, Vec<(&str, String)>); 3] = [
+            (StoreFormat::Zarr2, vec![(".zgroup", r#"{"zarr_format": 2}"#.into()), (".zattrs", format!(r#"{{"a": {deep}}}"#))]),
+            (StoreFormat::Zarr3, vec![("zarr.json", format!(r#"{{"zarr_format": 3, "node_type": "group", "attributes": {{"a": {deep}}}}}"#))]),
+            (StoreFormat::N5, vec![("attributes.json", format!(r#"{{"n5": "4.0.0", "a": {deep}}}"#))]),
+        ];
+        for (format, docs) in stores {
+            let files: BTreeMap<String, Vec<u8>> = docs.into_iter().map(|(k, v)| (k.to_string(), v.into_bytes())).collect();
+            let (out, description) = common::store_read(format, &files, &[("json_depth", 1 << 62)]).unwrap_or_else(|e| panic!("{format:?}: {e}"));
+            assert!(common::entry_text(&out, "zarr.json").contains(&format!(r#""a":{deep}"#)), "{format:?}");
+            assert!(!description.is_empty());
+            let refused = common::store_read(format, &files, &[]).err();
+            assert_eq!(refused.and_then(|e| e.limit()), Some("json_depth"), "{format:?}");
+        }
+    });
+}
+
+/// A deeply nested value is copied, compared, written and dropped, on a thread whose stack is small.
+#[test]
+fn a_deeply_nested_value_drops() {
+    common::on_small_stack(|| {
+        let n = 100_000;
+        let text = format!("{}1{}", "[{\"a\":".repeat(n), "}]".repeat(n));
+        let doc = parse(text.as_bytes(), &Within::of(&Limits::new([("json_depth", 1 << 62)]).unwrap())).unwrap();
+        let copy = doc.value.clone();
+        assert!(copy == doc.value);
+        assert_eq!(copy.text(), text);
+        drop(copy);
+        drop(doc);
+    });
 }

@@ -282,7 +282,7 @@ mod tests {
                 structure: Structure::Encapsulated { items, offset_table: false, bounds: vec![0, fragments], delimiter: None, extended_offset_table: None },
             },
             elements: Elements { pixel_data: 0, palette_tables: None, nested: None },
-            dicom_json: serde_json::Value::Null,
+            dicom_json: Default::default(),
             trailing: None,
         }
     }

@@ -652,7 +652,11 @@ impl AnyDescription for Listed {
         Ok(d)
     }
     fn to_text(&self) -> Res<String> {
-        Ok(self.to_json()?.to_string())
+        // written and dropped a level at a time: a description may be as deep as its input
+        let d = self.to_json()?;
+        let text = crate::infra::deep::to_text(&d);
+        crate::infra::deep::drop_json(d);
+        Ok(text)
     }
     fn unlisted(&self) -> crate::parsed::Unlisted {
         crate::parsed::Unlisted { ignored: self.ignored.clone(), ..self.description.unlisted() }

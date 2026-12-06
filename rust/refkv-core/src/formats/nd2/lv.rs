@@ -3,6 +3,7 @@
 //! decoder to a tree of records with their positions, the object reading
 //! the convention defines, and the records' emission as IR elements.
 
+use crate::infra::deep::grow;
 use crate::infra::text::base64;
 use crate::error::Error;
 
@@ -32,7 +33,9 @@ pub enum LvVal {
     },
 }
 
-#[derive(Debug, Clone)]
+/// A record: as deep as a chunk nests levels (the budget `nd2.lv_depth`), so it is copied a level
+/// at a time (`crate::infra::deep`) and dropped with its levels' records held in a list.
+#[derive(Debug)]
 pub struct Rec {
     pub start: usize,
     pub end: usize,
@@ -40,6 +43,24 @@ pub struct Rec {
     pub k: u8,
     pub units: Vec<u16>, // the name: its units up to the first NUL
     pub val: LvVal,
+}
+
+impl Clone for Rec {
+    fn clone(&self) -> Rec {
+        grow(|| Rec { start: self.start, end: self.end, typ: self.typ, k: self.k, units: self.units.clone(), val: self.val.clone() })
+    }
+}
+
+impl Drop for Rec {
+    fn drop(&mut self) {
+        let LvVal::Level { records, .. } = &mut self.val else { return };
+        let mut held = std::mem::take(records);
+        while let Some(mut r) = held.pop() {
+            if let LvVal::Level { records, .. } = &mut r.val {
+                held.append(records);
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -236,7 +257,8 @@ impl P<'_> {
                         return rej("LV level length outside the data");
                     };
                     let level_end = level_end as usize;
-                    let (members, after) = self.records(pos, level_end, Some(c), depth + 1)?;
+                    // a level of the chunk: its depth is the caller's limit's (`infra::deep`)
+                    let (members, after) = grow(|| self.records(pos, level_end, Some(c), depth + 1))?;
                     if members.len() as u64 != c as u64 || after != level_end {
                         return rej("LV level records do not end at its length");
                     }
@@ -570,7 +592,7 @@ fn emit_in(
                     (ext.0, hn as u64),
                     Some(&bytes[r.start..r.start + hn]),
                 )?;
-                emit_in(ir, s, space, base, bytes, members, &LEVEL_FIXED)?;
+                grow(|| emit_in(ir, s, space, base, bytes, members, &LEVEL_FIXED))?;
                 if *count > 0 {
                     ir.value(
                         s,

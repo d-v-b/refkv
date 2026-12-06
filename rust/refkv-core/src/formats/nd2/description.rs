@@ -177,9 +177,10 @@ fn maybe(v: &V) -> Option<f64> {
 
 /// A member of the schema's reading of an object.
 fn member<'a>(o: &'a V, name: &str) -> &'a V {
+    static ABSENT: V = V::Absent;
     match o {
-        V::Obj(m) => m.iter().find(|(n, _)| n == name).map_or(&V::Absent, |(_, v)| v),
-        _ => &V::Absent,
+        V::Obj(m) => m.iter().find(|(n, _)| n == name).map_or(&ABSENT, |(_, v)| v),
+        _ => &ABSENT,
     }
 }
 

@@ -8,6 +8,7 @@
 //! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]).
 
 use super::elements::*;
+use crate::infra::deep::{drop_json, grow, object, to_text};
 use crate::infra::fed::{Word, uint};
 use crate::infra::text::base64;
 use crate::infra::text::{is_decimal, latin1};
@@ -337,8 +338,8 @@ pub fn bulk_data_uri(offset: u64, n: u64) -> String {
 /// The `BulkDataURI`s `v` holds.
 fn uris(v: &J) -> usize {
     match v {
-        J::Object(m) => m.iter().map(|(k, v)| if k == "BulkDataURI" { 1 } else { uris(v) }).sum(),
-        J::Array(a) => a.iter().map(uris).sum(),
+        J::Object(m) => grow(|| m.iter().map(|(k, v)| if k == "BulkDataURI" { 1 } else { uris(v) }).sum()),
+        J::Array(a) => grow(|| a.iter().map(uris).sum()),
         _ => 0,
     }
 }
@@ -578,7 +579,7 @@ impl<'a> Translator<'a> {
         }
         if duplicate {
             let d = out.entry("duplicates").or_insert_with(|| json!([]));
-            d.as_array_mut().unwrap().push(json!({ key: attribute }));
+            d.as_array_mut().unwrap().push(object([(key.as_str(), attribute)]));
         } else {
             out.insert(key, attribute);
         }
@@ -645,13 +646,13 @@ impl<'a> Translator<'a> {
     fn items(&mut self, el: &El, end: Option<u64>, limit: u64, enc: Enc, depth: u32, path: &str, multibyte: bool, vr_if_bytes: &str) -> R<(J, u64)> {
         if self.within.is_some() {
             let (items, pos) = self.sequence(el.value, end, limit, enc, depth, path, multibyte, None)?;
-            return Ok((json!({"vr": "SQ", "Value": items.unwrap()}), pos));
+            return Ok((object([("vr", "SQ".into()), ("Value", J::Array(items.unwrap()))]), pos));
         }
         let mark = self.extents.len();
         if path != format!("dataset/{PER_FRAME}") {
             let (some, pos) = self.sequence(el.value, end, limit, enc, depth, path, multibyte, Some(GATHER_ITEMS))?;
             if let Some(items) = some {
-                return Ok((json!({"vr": "SQ", "Value": items}), pos));
+                return Ok((object([("vr", "SQ".into()), ("Value", J::Array(items))]), pos));
             }
             self.extents.truncate(mark);
         }
@@ -685,8 +686,10 @@ impl<'a> Translator<'a> {
         let mut structures: Vec<J> = Vec::new();
         let mut index: HashMap<String, usize> = HashMap::new();
         for item in items {
-            let k = serde_json::to_string(&item).unwrap();
-            if !index.contains_key(&k) {
+            let k = to_text(&item);
+            if index.contains_key(&k) {
+                drop_json(item);
+            } else {
                 index.insert(k, structures.len());
                 structures.push(item);
             }
@@ -694,10 +697,11 @@ impl<'a> Translator<'a> {
         let structures = J::Array(structures);
         let cost: u64 = columns.values().map(|m| gathered_cost(m, count as u64)).sum();
         if columns.len() > MAX_PATHS || json_size(&structures) + URI_PATH * uris(&structures) > MAX_STRUCTURES || cost > MAX_COST * length {
+            drop_json(structures);
             return None;
         }
         self.extents.truncate(mark);
-        Some(if count > 0 { json!({"vr": "SQ", "Structures": structures}) } else { json!({"vr": "SQ", "Value": []}) })
+        Some(object([("vr", "SQ".into()), (if count > 0 { "Structures" } else { "Value" }, structures)]))
     }
 
     /// A sequence's items and where it ends; with `most`, None at the item after the first `most`.
@@ -720,15 +724,16 @@ impl<'a> Translator<'a> {
                 return Ok((None, pos));
             }
             let path = format!("{base}/{}", items.len());
+            // a level of the file: its depth is the caller's limit's (`infra::deep`)
             let ds = if el.undefined() {
-                let (ds, p) = self.dataset(el.value, container, false, enc, depth + 1, &path, multibyte)?;
+                let (ds, p) = grow(|| self.dataset(el.value, container, false, enc, depth + 1, &path, multibyte))?;
                 pos = p;
                 ds
             } else {
                 if el.end() > container {
                     return reject(format!("the item at {pos} runs past its container"));
                 }
-                let (ds, _) = self.dataset(el.value, el.end(), true, enc, depth + 1, &path, multibyte)?;
+                let (ds, _) = grow(|| self.dataset(el.value, el.end(), true, enc, depth + 1, &path, multibyte))?;
                 pos = el.end();
                 ds
             };
@@ -801,7 +806,7 @@ impl<'a> Translator<'a> {
         }
         self.extents.truncate(mark);
         groups.finish(tail, &mut dataset, &mut self.extents);
-        let model = json!({"preamble": preamble, "meta": J::Object(sorted(meta)), "dataset": J::Object(sorted(dataset))});
+        let model = object([("preamble", preamble), ("meta", J::Object(sorted(meta))), ("dataset", J::Object(sorted(dataset)))]);
         Ok((model, tail))
     }
 }

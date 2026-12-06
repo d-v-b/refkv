@@ -1443,7 +1443,7 @@ fn describe(img: &Image, lay: &Layout, pixel: u32, dicom_json: J, trailing: Opti
             structure,
         },
         elements: Elements { pixel_data: pixel, palette_tables: None, nested: None },
-        dicom_json,
+        dicom_json: crate::infra::deep::Json(dicom_json),
         trailing,
     }
 }
@@ -1690,13 +1690,14 @@ impl Emit<'_> {
             }
             let item = self.ir.struct_(s, "", i, 0, Some((pos, 0))).map_err(hard)?;
             self.mark_value(item, "header", NO_INDEX, pos, enc.little)?;
+            // a level of the file: its depth is the caller's limit's (`infra::deep`)
             let next = if el.undefined() {
-                self.dataset(item, el.value, container, false, enc, depth + 1)?
+                crate::infra::deep::grow(|| self.dataset(item, el.value, container, false, enc, depth + 1))?
             } else {
                 if el.end() > container {
                     return reject(format!("the item at {pos} runs past its container"));
                 }
-                self.dataset(item, el.value, el.end(), true, enc, depth + 1)?;
+                crate::infra::deep::grow(|| self.dataset(item, el.value, el.end(), true, enc, depth + 1))?;
                 el.end()
             };
             self.ir.len[item as usize] = next - pos;

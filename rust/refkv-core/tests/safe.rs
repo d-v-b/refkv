@@ -214,3 +214,24 @@ fn an_empty_tile_whose_psot_passes_2_32_is_rejected_whatever_the_budget() {
     let want = Error::rejected("the empty tile 1 of a chunk of tile 1 would have a Psot above 2^32 − 1");
     assert_eq!(refkv_core::formats::safe::jp2::tail_length(&cs, 1, 1 << 62), Err(want));
 }
+
+/// A product whose metadata nests far deeper than the default limit reads once the caller raises
+/// `safe.max_xml_depth`, its tree written into the description, on a thread whose stack is small.
+#[test]
+fn a_deeply_nested_document_reads_with_its_depth_limit_raised() {
+    let mut files = walk(&fixtures().join("safe_l1c"));
+    common::on_small_stack(move || {
+        let n = 20_000;
+        // elements nested `n` deep as the first child of the product metadata's root
+        let doc = files.get_mut("MTD_MSIL1C.xml").unwrap();
+        let root = doc.windows(4).position(|w| w == b"<n1:").unwrap();
+        let at = root + doc[root..].iter().position(|&c| c == b'>').unwrap() + 1;
+        let nested = format!("{}{}", "<d>".repeat(n), "</d>".repeat(n));
+        doc.splice(at..at, nested.into_bytes());
+        let (out, description) = common::store_read(StoreFormat::Safe, &files, &[("safe.max_xml_depth", 1 << 62)]).unwrap();
+        assert!(common::entry_text(&out, "zarr.json").contains(r#""safe""#));
+        assert!(description.matches(r#"{"name":"d","attributes":[],"text":[],"children":"#).count() >= n);
+        let refused = common::store_read(StoreFormat::Safe, &files, &[]).err();
+        assert_eq!(refused.and_then(|e| e.limit()), Some("safe.max_xml_depth"));
+    });
+}

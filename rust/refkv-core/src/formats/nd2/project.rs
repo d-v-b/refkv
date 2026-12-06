@@ -68,7 +68,7 @@ fn pairs_or_object(records: Vec<(String, J)>) -> J {
         || (records.len() == 1 && TAGS.contains(&records[0].0.as_str()))
         || records.iter().any(|r| is_index(&r.0))
     {
-        return J::Array(records.into_iter().map(|(k, v)| json!([k, v])).collect());
+        return J::Array(records.into_iter().map(|(k, v)| J::Array(vec![J::String(k), v])).collect());
     }
     J::Object(records.into_iter().collect())
 }
@@ -181,17 +181,20 @@ impl Values<'_> {
         })
     }
 
+    /// A level's JSON, a level at a time (`crate::infra::deep`): as deep as the chunk's levels.
     fn level(&mut self, members: &[u32], top: bool) -> crate::error::Res<J> {
-        let names: Vec<String> = members.iter().map(|&m| self.source_name(m)).collect();
-        let items = members.iter().map(|&m| self.lv_json(m)).collect::<crate::error::Res<Vec<J>>>()?;
-        if !top && !members.is_empty() && names.iter().all(|n| n.is_empty()) {
-            return Ok(if items.iter().all(pair_like) {
-                J::Array(items.into_iter().map(|j| json!(["", j])).collect())
-            } else {
-                J::Array(items)
-            });
-        }
-        Ok(pairs_or_object(names.into_iter().zip(items).collect()))
+        crate::infra::deep::grow(|| {
+            let names: Vec<String> = members.iter().map(|&m| self.source_name(m)).collect();
+            let items = members.iter().map(|&m| self.lv_json(m)).collect::<crate::error::Res<Vec<J>>>()?;
+            if !top && !members.is_empty() && names.iter().all(|n| n.is_empty()) {
+                return Ok(if items.iter().all(pair_like) {
+                    J::Array(items.into_iter().map(|j| J::Array(vec![J::from(""), j])).collect())
+                } else {
+                    J::Array(items)
+                });
+            }
+            Ok(pairs_or_object(names.into_iter().zip(items).collect()))
+        })
     }
 
     fn xml_json(&mut self, i: u32) -> crate::error::Res<J> {
@@ -272,7 +275,9 @@ fn root_chunks(ir: &Ir, chunks: &[Chunk]) -> crate::error::Res<J> {
     }
     let mut out = Map::new();
     for (k, v) in values.into_iter().enumerate() {
-        if !on_node[k] {
+        if on_node[k] {
+            crate::infra::deep::drop_json(v);
+        } else {
             out.insert(texts[k].clone(), v);
         }
     }
@@ -358,7 +363,7 @@ pub fn project(ir: &Ir, description: &Description, p: &Plan, url: &str) -> crate
         .and_then(|s| child(s, "data"))
         .and_then(|d| ir.value_bytes(d))
         .ok_or_else(|| Error::internal("no signature"))?;
-    let root_meta = json!({"signature": json_text(sig), "chunks": root_chunks(ir, &description.chunks)?});
+    let root_meta = crate::infra::deep::object([("signature", json_text(sig)), ("chunks", root_chunks(ir, &description.chunks)?)]);
     // the layout, even of no positions
     bioformats2raw(&mut out, "nd2", url, root_meta, p.positions as usize, true);
     for pi in 0..p.positions {

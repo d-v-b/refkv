@@ -70,3 +70,103 @@ fn every_accepted_fixtures_descriptions_are_keyed_by_their_chunks() {
     }
     assert!(files >= 30 && past_arrays >= 5 && rows >= 14000, "{files} files, {past_arrays} arrays past the count, {rows} rows");
 }
+
+/// An LV record's name (formats/nd2/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>): its length in
+/// characters with the terminator, then UTF-16LE.
+fn lv_name(name: &str) -> Vec<u8> {
+    let mut out = vec![name.encode_utf16().count() as u8 + 1];
+    out.extend(name.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
+    out
+}
+
+/// An LV record of a 32-bit unsigned integer.
+fn lv_u32(name: &str, v: u32) -> Vec<u8> {
+    let mut out = vec![3];
+    out.extend(lv_name(name));
+    out.extend(v.to_le_bytes());
+    out
+}
+
+/// An LV level of `members`, as `level` of formats/nd2/generators/write_fixtures.py writes it.
+fn lv_level(name: &str, members: &[Vec<u8>]) -> Vec<u8> {
+    let mut head = vec![11];
+    head.extend(lv_name(name));
+    let body: Vec<u8> = members.concat();
+    let mut out = head.clone();
+    out.extend((members.len() as u32).to_le_bytes());
+    out.extend(((head.len() + 12 + body.len()) as u64).to_le_bytes());
+    out.extend(body);
+    out.extend(vec![0; 8 * members.len()]);
+    out
+}
+
+/// An ND2 file (format version 3, §7.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#71-chunks>) of `chunks`, with its
+/// chunk map, as `Nd2` of formats/nd2/generators/write_fixtures.py writes it.
+fn nd2_file(chunks: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    const MAGIC: u32 = 0x0ABE_CEDA;
+    let header = |out: &mut Vec<u8>, name_len: usize, data_len: usize| {
+        out.extend(MAGIC.to_le_bytes());
+        out.extend((name_len as u32).to_le_bytes());
+        out.extend((data_len as u64).to_le_bytes());
+    };
+    let mut out = Vec::new();
+    header(&mut out, 32, 64);
+    out.extend(b"ND2 FILE SIGNATURE CHUNK NAME01!");
+    let mut version = b"Ver3.0".to_vec();
+    version.resize(64, 0);
+    out.extend(version);
+    let mut map = Vec::new();
+    for (name, data) in chunks {
+        let offset = out.len();
+        let mut raw = name.as_bytes().to_vec();
+        raw.resize(4072, 0);
+        header(&mut out, raw.len(), data.len());
+        out.extend(raw);
+        out.extend(data);
+        map.extend(name.as_bytes());
+        map.extend((offset as u64).to_le_bytes());
+        map.extend((data.len() as u64).to_le_bytes());
+    }
+    let sig = b"ND2 CHUNK MAP SIGNATURE 0000001!";
+    map.extend(sig);
+    map.extend([0; 16]);
+    let offset = out.len();
+    let name = b"ND2 FILEMAP SIGNATURE NAME 0001!";
+    header(&mut out, name.len(), map.len());
+    out.extend(name);
+    out.extend(map);
+    out.extend(sig);
+    out.extend((offset as u64).to_le_bytes());
+    out
+}
+
+/// A file whose image attributes hold a member nested `n` levels deep reads with the budget
+/// `nd2.lv_depth` raised past `n`, its frame in the output; within the default the budget is
+/// named.
+#[test]
+fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
+    let n = 20_000;
+    let (h, w) = (3u32, 4u32);
+    let mut inner = lv_u32("x", 1);
+    for _ in 0..n {
+        inner = lv_level("d", &[inner]);
+    }
+    let attributes = lv_level("SLxImageAttributes", &[
+        lv_u32("uiWidth", w), lv_u32("uiHeight", h), lv_u32("uiWidthBytes", w * 2), lv_u32("uiComp", 1),
+        lv_u32("uiBpcInMemory", 16), lv_u32("uiBpcSignificant", 16), inner,
+    ]);
+    let mut frame = 1.5f64.to_le_bytes().to_vec();
+    frame.extend((0..h * w * 2).map(|i| i as u8));
+    let data = nd2_file(&[("ImageAttributesLV!", attributes), ("ImageDataSeq|0!", frame)]);
+    let read = data.clone();
+    let (out, description) = common::on_small_stack(move || {
+        common::file_read(refkv_core::run::Format::Nd2, &read, &[("nd2.lv_depth", 1 << 62)]).unwrap()
+    });
+    assert!(out.entries.iter().any(|e| e.0.ends_with("zarr.json") && e.0.contains('/')), "{:?}",
+        out.entries.iter().map(|e| &e.0).collect::<Vec<_>>());
+    assert!(!description.is_empty());
+    let refused = common::on_small_stack(move || common::file_read(refkv_core::run::Format::Nd2, &data, &[]).err().unwrap());
+    assert!(refused.to_string().contains("nd2.lv_depth"), "{refused}");
+}

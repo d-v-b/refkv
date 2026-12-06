@@ -98,8 +98,13 @@ pub fn show(v: &V) -> String {
         V::Str(s) => s.clone(),
         V::Bool(b) => b.to_string(),
         V::Absent => "none".into(),
-        V::List(v) => format!("[{}]", v.iter().map(show).collect::<Vec<_>>().join(", ")),
-        other => other.to_json().to_string(),
+        V::List(v) => crate::infra::deep::grow(|| format!("[{}]", v.iter().map(show).collect::<Vec<_>>().join(", "))),
+        other => {
+            let j = other.to_json();
+            let text = crate::infra::deep::to_text(&j);
+            crate::infra::deep::drop_json(j);
+            text
+        }
     }
 }
 

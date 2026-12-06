@@ -8,7 +8,6 @@ use super::ets::Sis;
 use super::tree::Value;
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
-use serde_json::Value as J;
 
 /// The description: the `.vsi` file, its TIFF header and IFDs, its metadata tree, its stacks, and
 /// the tile files read.
@@ -20,8 +19,9 @@ pub struct Description {
     pub element: u32,
     pub header: Header,
     pub ifds: Vec<Ifd>,
-    /// the metadata tree, as the root's source metadata writes it (`tree::container_json`)
-    pub tree: J,
+    /// the metadata tree, as the root's source metadata writes it (`tree::container_json`): as deep
+    /// as the file's containers nest, so held as `deep::Json`
+    pub tree: crate::infra::deep::Json,
     /// the second tag of the collection volume's `Default sample IFD` field
     pub macro_ifd: Option<u32>,
     pub stacks: Vec<Stack>,

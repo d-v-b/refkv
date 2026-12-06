@@ -17,6 +17,7 @@ use crate::formats::dicom::description::{Description, Palette, Structure};
 use crate::project::dicom::plan::{data_type_of, parts_of, Plan};
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
+use crate::infra::deep::{clone_json, drop_json, grow};
 use crate::infra::json::{js_string_size, json_size};
 use crate::out::{array_json, bytes_codec, image_ome, item_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
 use crate::project::refs::Refs;
@@ -84,15 +85,15 @@ fn placed(uri: &str) -> String {
 /// Each `BulkDataURI` of `v`, an attribute of the DICOM JSON Model, as the hierarchy has it.
 fn place_uris(v: &mut J) {
     match v {
-        J::Object(m) => {
+        J::Object(m) => grow(|| {
             for (k, v) in m.iter_mut() {
                 match v {
                     J::String(uri) if k == "BulkDataURI" => *uri = placed(uri),
                     v => place_uris(v),
                 }
             }
-        }
-        J::Array(a) => a.iter_mut().for_each(place_uris),
+        }),
+        J::Array(a) => grow(|| a.iter_mut().for_each(place_uris)),
         _ => {}
     }
 }
@@ -111,11 +112,13 @@ pub fn root(d: &Description) -> J {
         root.insert("preamble".into(), model["preamble"].clone());
     }
     let members = |k: &str| match &model[k] {
-        J::Object(m) => m.clone(),
+        J::Object(m) => m.iter().map(|(k, v)| (k.clone(), clone_json(v))).collect(),
         _ => Map::new(),
     };
     let (mut meta, mut dataset) = (members("meta"), members("dataset"));
-    dataset.swap_remove(PER_FRAME);
+    if let Some(v) = dataset.swap_remove(PER_FRAME) {
+        drop_json(v);
+    }
     // in the hierarchy before their sizes are counted
     meta.values_mut().chain(dataset.values_mut()).for_each(place_uris);
     move_large(&mut meta, &mut dataset);
@@ -165,7 +168,9 @@ fn move_large(meta: &mut Map<String, J>, dataset: &mut Map<String, J>) {
         for k in keys {
             let n = json_size(&members[&k]);
             if n > MAX_MEMBER {
-                members.swap_remove(&k);
+                if let Some(v) = members.swap_remove(&k) {
+                    drop_json(v);
+                }
             } else {
                 sizes[i].push((k, n));
             }
@@ -180,7 +185,9 @@ fn move_large(meta: &mut Map<String, J>, dataset: &mut Map<String, J>) {
         }
         let members = if i == 0 { &mut *meta } else { &mut *dataset };
         total -= js_string_size(&k) + 1 + n + usize::from(members.len() > 1);
-        members.swap_remove(&k);
+        if let Some(v) = members.swap_remove(&k) {
+            drop_json(v);
+        }
     }
 }
 
@@ -223,7 +230,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     if let Some(p) = &d.palette {
         own["palette"] = json!({"path": "palette", "first_mapped": p.first_mapped, "bits": p.bits});
     }
-    refs.out.json("zarr.json", &root_json(ome, "dicom", url, Some(own)));
+    refs.out.json_owned("zarr.json", root_json(ome, "dicom", url, Some(own)));
     let mut array = array_json(shape, data_type, json!(chunk), J::Array(codecs), axes);
     if data_type == "bool" {
         array["fill_value"] = json!(false);

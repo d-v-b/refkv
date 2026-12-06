@@ -634,7 +634,7 @@ fn find_value(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<tree::
     if let Some(v) = tree::value_of(rules, b, c, tag).filter(|v| v.number().is_some()) {
         return Some(v);
     }
-    c.fields.iter().filter_map(|f| f.child()).find_map(|child| find_value(rules, b, child, tag))
+    c.fields.iter().filter_map(|f| f.child()).find_map(|child| crate::infra::deep::grow(|| find_value(rules, b, child, tag)))
 }
 
 /// An Olympus VSI slide's file run: a `.vsi` file whose tile files lie beside it, zarrified as a
