@@ -22,4 +22,6 @@ longer than <limit> bytes`, `the LOF's XML of <c> characters is longer than 2^27
 LOF's XML of <c> characters is longer than <limit> bytes`, `the document "<key>" of <n> bytes is
 longer than 2^27 bytes` is `the document "<key>" of <n> bytes is longer than <limit> bytes`, and
 `the documents are more than 2^28 bytes` is `the documents are more than <limit> bytes` (by default
-134217728, 134217728, 134217728 and 268435456).
+134217728, 134217728, 134217728 and 268435456), and the planes and references of `image <k> (<name>)
+has <n> planes, more than the <r> references the file may have` are exact whole numbers, past 10^18
+too.
