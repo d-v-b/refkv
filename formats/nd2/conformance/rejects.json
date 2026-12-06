@@ -165,7 +165,7 @@
     {
       "test": "nd2_reject_too_many_components",
       "input": "nd2_reject_too_many_components.nd2",
-      "message": "budget: image width and height must be at least 1, and components from 1 to 1024 (limit \"nd2.components\")"
+      "message": "budget: more than 1024 components (limit \"nd2.components\")"
     },
     {
       "test": "nd2_reject_trailing_byte",

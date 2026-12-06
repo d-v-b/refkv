@@ -238,11 +238,11 @@
   "constraints": [
     {
       "require": "uiWidth >= 1 && uiHeight >= 1 && uiComp >= 1",
-      "message": "image width and height must be at least 1, and components from 1 to {components}"
+      "message": "image width and height must be at least 1, and components from 1 to 1024"
     },
     {
       "require": "uiComp <= components",
-      "message": "image width and height must be at least 1, and components from 1 to {components}",
+      "message": "more than {components} components",
       "kind": "budget",
       "limit": "components"
     },

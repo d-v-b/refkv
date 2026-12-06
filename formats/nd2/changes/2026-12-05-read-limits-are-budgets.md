@@ -8,10 +8,11 @@ pixel, and the 2^16 positions and 2^20 positions x components of the image are t
 past one is a budget error naming it, Python's `BudgetExceeded`, in place of a rejection no caller
 could raise: the messages `compressed LV data inflates to more than 67108864 bytes`, `the profile's
 chunks hold more than 1048576 LV records and byte-array bytes`, `LV levels nested more than 100
-deep`, `image width and height must be at least 1, and components from 1 to 1024` (more than 1024
-components) and `more than 2^16 positions, or more than 2^20 positions x components` gain the prefix
-`budget: ` and the suffix ` (limit "<name>")`. An image of no width, height or components is
-rejected as before. No ND2 input's output changes.
+deep` and `more than 2^16 positions, or more than 2^20 positions x components` gain the prefix
+`budget: ` and the suffix ` (limit "<name>")`, and a pixel of more than 1024 components, which was
+rejected as `image width and height must be at least 1, and components from 1 to 1024`, is
+`budget: more than <limit> components (limit "nd2.components")` ([§3](../spec.md#3-metadata)). An
+image of no width, height or components is rejected as before. No ND2 input's output changes.
 The two position budgets' message, `more than 2^16 positions, or more than 2^20 positions x
 components`, is now one message each that states the limit in force, the caller's or else the
 default, in decimal: `more than <limit> positions` (`nd2.positions`, by default 65536) and `more

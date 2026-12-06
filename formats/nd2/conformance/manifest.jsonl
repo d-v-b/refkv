@@ -62,7 +62,7 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_skipped_bad_etype.nd2", "plain": {"error": "Rejected", "message": "unsupported experiment loop type 7"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_tiled.nd2", "plain": {"error": "Rejected", "message": "tiled ND2 frames are not supported"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_tiny.nd2", "plain": {"error": "Rejected", "message": "not an ND2 file (too short for its signature chunk)"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_too_many_components.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: image width and height must be at least 1, and components from 1 to 1024 (limit \"nd2.components\")"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_too_many_components.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 1024 components (limit \"nd2.components\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_trailing_byte.nd2", "plain": {"error": "Rejected", "message": "truncated LV record"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_two_time_loops.nd2", "plain": {"error": "Rejected", "message": "repeated loop kinds"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_unused_calibration.nd2", "plain": {"error": "Rejected", "message": "dCalibration is not a number"}}

@@ -753,7 +753,7 @@ mod tests {
         let env: Env = [("components".to_string(), rules.limit_value("components"))].into();
         assert_eq!(
             refusal(components, &env, &rules),
-            Error::over("nd2.components", "image width and height must be at least 1, and components from 1 to 2048"),
+            Error::over("nd2.components", "more than 2048 components"),
         );
     }
 
