@@ -996,12 +996,16 @@ use the memory and time it bounds; a host that reads untrusted inputs keeps the 
 how deep an input nests (`json_depth`, `vsi.max_depth`, `dicom.max_depth`, `nd2.lv_depth`,
 `safe.max_xml_depth`) bounds that depth alone in a native build: an input as deep as a raised one
 allows is read, described and written as a shallow one is, using memory as it deepens. The wasm32
-module reads within its own stack, which a raised limit does not grow. A few
-bounds still mark a part of the description unread, or leave a node out, in place of refusing the
-source (an HDF5 dataset past `hdf5.max_storage_bytes` or `hdf5.max_strings`, a store's document
-other than its root's past `json_bytes`, and the bounds a format's document says it reads around);
-the output rejects such a part only where it presents it, and a caller who raises the limit reads
-it.
+module reads within its own stack, which a raised limit does not grow.
+
+**Bounds read around.** A few bounds mark a part of the description unread, or leave a node out,
+in place of refusing the source (an HDF5 dataset of strings or references past 2^20 strings or
+2^26 bytes, a store's document other than its root's past 2^24 bytes or 256 levels, and the bounds
+a format's document says it reads around); the output rejects such a part only where it presents
+it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
+no limit changes how a source within it is described: a limit raised past it reads no further
+there, and a part within it past a caller's lower limit refuses the source with that limit's budget
+error when it is read.
 
 ## 2. The Zarr layout
 

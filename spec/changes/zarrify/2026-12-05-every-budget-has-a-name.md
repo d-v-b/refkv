@@ -10,4 +10,8 @@ objects`), [§1.2](../../zarrify.md#12-input) (`budget: more than N refs`, `budg
 1048576 repeats`) and [§1.9](../../zarrify.md#19-sources-beside-the-input) (`budget: the input names
 more than 65536 files`, `budget: documents name documents more than 16 levels deep`) gain the
 `(limit …)` part, and [§1.6](../../zarrify.md#16-json-documents)'s document size and depth are the
-limits `json_bytes` and `json_depth`. No output of an input within its limits changes.
+limits `json_bytes` and `json_depth`. A bound a format reads around (marking a part of the
+description unread, or leaving a node out, in place of refusing the source, as an HDF5 dataset
+whose storage or strings pass theirs) stays the fixed bound it was whatever the caller's limits,
+and a part within it past a caller's lower limit refuses the source with that limit's budget error.
+No output of an input within its limits changes.
