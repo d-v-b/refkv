@@ -566,10 +566,10 @@ that fails.
 - **Fragments' size:** the file's `moof` boxes together are at most 64 MiB, the budget
   `mp4.max_moov`, which a caller raises
   ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past it, the input is rejected
-  with `budget: the moof boxes are 67108865 bytes in all, more than 64 MiB (limit
-  "mp4.max_moov")`.
+  with `budget: the moof boxes are 67108865 bytes in all, more than 67108864 bytes (limit
+  "mp4.max_moov")`, which states the limit in force (the caller's, else 2^26).
 - **One movie:** the file has exactly one `moov` box, of at most 64 MiB, the same budget
-  (`budget: the 67108865-byte moov box is larger than 64 MiB (limit "mp4.max_moov")`).
+  (`budget: the 67108865-byte moov box is larger than 67108864 bytes (limit "mp4.max_moov")`).
 - **Tables:** in every `stsd`, `stsz`, `elst`, `stts`, `ctts`, `stsc`,
   `stco`, `co64`, `stss`, `trex`, `tfhd`, `tfdt` and `trun` box, the fields fit in the payload, and
   the table's `n` entries in the bytes after them. (An `mvhd`, `tkhd`, `mdhd` or
@@ -580,7 +580,7 @@ that fails.
 - **Samples:** for every track: at most 2^24 samples, with its track fragments' (the budget
   `mp4.max_samples`, which a caller raises,
   [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits): `budget: track 1 has 16777217
-  samples, more than 2^24 (limit "mp4.max_samples")`), but for a PCM track of one sample size,
+  samples, more than 16777216 (limit "mp4.max_samples")`, the limit in force), but for a PCM track of one sample size,
   which has an element a chunk of its table and a `trun` box with no table
   ([formats/mp4/source-model.md](source-model.md)); and for one with an `stsz` box: its
   `stts` box, its `ctts` box (when it has one) and its sample-to-chunk

@@ -40,7 +40,7 @@
     "moofs": {
       "given": {"total": "the bytes of the moof boxes so far"},
       "constraints": [
-        {"require": "total <= max_moov", "message": "the moof boxes are {total} bytes in all, more than 64 MiB", "kind": "budget", "limit": "max_moov"}
+        {"require": "total <= max_moov", "message": "the moof boxes are {total} bytes in all, more than {max_moov} bytes", "kind": "budget", "limit": "max_moov"}
       ]
     },
     "fragment": {
@@ -61,7 +61,7 @@
       "constraints": [
         {"require": "moovs >= 1", "message": "no moov box"},
         {"require": "moovs <= 1", "message": "a second moov box at {second}"},
-        {"require": "size <= max_moov", "message": "the {size}-byte moov box is larger than 64 MiB", "kind": "budget", "limit": "max_moov"}
+        {"require": "size <= max_moov", "message": "the {size}-byte moov box is larger than {max_moov} bytes", "kind": "budget", "limit": "max_moov"}
       ]
     },
     "table": {
@@ -79,7 +79,7 @@
     "samples": {
       "given": {"track": "the track's ID", "n": "the samples of its stsz box"},
       "constraints": [
-        {"require": "n <= max_samples", "message": "track {track} has {n} samples, more than 2^24", "kind": "budget", "limit": "max_samples"}
+        {"require": "n <= max_samples", "message": "track {track} has {n} samples, more than {max_samples}", "kind": "budget", "limit": "max_samples"}
       ]
     },
     "counts": {
