@@ -1,11 +1,13 @@
 """The DICOM IR (revision 26): the Rust parser and its schema, the image projection against
 the frozen reference, the references to the file, runs of identical items and frames, the DICOM
 probes of gen_probes.py at the tests' sizes, and what the profile reads since the freeze:
-lossless JPEG frames and 1-bit images; and every accepted fixture's pixels, read through
-zarr-python, against pydicom and imagecodecs."""
+lossless JPEG frames and 1-bit images; every accepted fixture's pixels, read through
+zarr-python, against pydicom and imagecodecs; and a deeply nested file read with dicom.max_depth
+raised."""
 
 
 import json
+import struct
 from pathlib import Path
 
 import imagecodecs
@@ -19,8 +21,10 @@ from pydicom.data import get_testdata_file
 from pydicom.encaps import encapsulate, generate_frames
 from pydicom.uid import JPEG2000Lossless
 
+from refkv import _json
 from refkv._narrow import at, integer, ndarray, sequence
 from refkv.build import project, read
+from refkv.errors import BudgetExceeded
 from refkv.zarrify import Rejected, zarrify
 
 
@@ -399,3 +403,59 @@ def test_a_file_only_refkvs_output_refuses_is_read(change, reason, tmp_path):
     assert isinstance(document, bytes)
     rejected = json.loads(document)["attributes"]["refkv_zarrified"]["dicom"]["rejected"]
     assert rejected == [{"key": "a.dcm", "reason": reason}]
+
+
+def short(group: int, element: int, vr: bytes, value: bytes) -> bytes:
+    """One element of a short VR in explicit VR little endian."""
+    return struct.pack("<HH", group, element) + vr + struct.pack("<H", len(value)) + value
+
+
+def nested(levels: int) -> bytes:
+    """A file in explicit VR little endian whose Referenced Image Sequence (0008,1140) nests
+    `levels` deep, an item of undefined length in each holding the next, and an image of 2 x 1
+    pixels of 8 bits."""
+    sequence = struct.pack("<HH", 0x0008, 0x1140) + b"SQ\0\0" + b"\xff" * 4
+    item = b"\xfe\xff\x00\xe0" + b"\xff" * 4
+    item_end, sequence_end = b"\xfe\xff\x0d\xe0" + bytes(4), b"\xfe\xff\xdd\xe0" + bytes(4)
+    body = (sequence + item) * levels + (item_end + sequence_end) * levels
+    for element, value in [(0x2, 1), (0x10, 2), (0x11, 1), (0x100, 8), (0x101, 8), (0x103, 0)]:
+        body += short(0x28, element, b"US", struct.pack("<H", value))
+    body += short(0x28, 0x4, b"CS", b"MONOCHROME2 ")
+    body += struct.pack("<HH", 0x7FE0, 0x10) + b"OB\0\0" + struct.pack("<I", 2) + b"\x07\x09"
+    return bytes(128) + b"DICM" + short(0x2, 0x10, b"UI", b"1.2.840.10008.1.2.1\0") + body
+
+
+def json_reads(depth: int) -> bool:
+    """Whether `json.loads` reads arrays nested `depth` deep on this interpreter."""
+    try:
+        json.loads("[" * depth + "]" * depth)
+    except RecursionError:
+        return False
+    return True
+
+
+# three levels of the description's JSON each, past the 10,000 nested calls CPython 3.12 gives
+# `json.loads` (an interpreter whose limit is its stack's reads deeper)
+LEVELS = 3_400
+
+
+def test_a_deeply_nested_file_reads_with_dicom_max_depth_raised(tmp_path):
+    """§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>: a file whose
+    sequences nest past the default `dicom.max_depth` is refused at the default naming that budget,
+    and reads with it raised: its output, and its description, whose JSON nests past what
+    `json.loads` reads where its limit is CPython 3.12's."""
+    path = tmp_path / "nested.dcm"
+    path.write_bytes(nested(LEVELS))
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path))
+    assert e.value.limit == "dicom.max_depth"
+    with read(path, limits={"dicom.max_depth": 2**62}) as parsed:
+        array = project(parsed).document("0/zarr.json")
+        assert (array["data_type"], array["shape"]) == ("uint8", [2, 1])
+        assert parsed.description["attributes"]["rows"] == 2
+        text = _json.dumps(parsed.description)
+    assert text.count('"00081140"') >= LEVELS
+    if not json_reads(3 * LEVELS):
+        with pytest.raises(RecursionError):
+            json.loads(text)
+    assert _json.dumps(_json.loads(text)) == text
