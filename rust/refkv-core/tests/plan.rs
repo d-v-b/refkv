@@ -247,7 +247,7 @@ fn a_seeded_read_counts_as_the_runs_own() {
     assert!(p.stats.bytes >= 64_610);
 }
 
-/// A seeded read past the planner's budget of bytes (16 MiB, and twice the source's size) is a
+/// A seeded read past the planner's budget of bytes (16 MiB plus twice the source's size) is a
 /// budget error, as one of its own reads is.
 #[test]
 fn a_seeded_read_past_the_budget_is_a_budget_error() {
