@@ -67,6 +67,15 @@ def test_reads_writes_and_copies_as_json_at_any_depth():
     assert _json.dumps(deep_value({"x": shared, "y": shared})) == deep_text('{"x": [1], "y": [1]}')
 
 
+def test_deep_is_past_what_json_reads_here():
+    """The deep cases test the fallback only where `json` cannot read `DEEP` levels of them."""
+    try:
+        json.loads(deep_text("[]"))
+    except RecursionError:
+        return
+    pytest.skip("json reads the deep cases on this interpreter: they do not reach the fallback")
+
+
 def test_loads_refuses_text_that_is_not_json():
     with pytest.raises(ValueError, match="invalid JSON"):
         _json.loads("[" * DEEP + "]" * (DEEP - 1))

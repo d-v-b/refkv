@@ -23,7 +23,7 @@ from pydicom.uid import JPEG2000Lossless
 
 from refkv import _json
 from refkv._narrow import at, integer, ndarray, sequence
-from refkv.build import project, read
+from refkv.build import project, read, read_source
 from refkv.errors import BudgetExceeded
 from refkv.zarrify import Rejected, zarrify
 
@@ -459,3 +459,7 @@ def test_a_deeply_nested_file_reads_with_dicom_max_depth_raised(tmp_path):
         with pytest.raises(RecursionError):
             json.loads(text)
     assert _json.dumps(_json.loads(text)) == text
+    # the archive's root holds the description's metadata as deep: the source reads again from it
+    zarrify(str(path), limits={"dicom.max_depth": 2**62}).save_vzip(tmp_path / "out.vzip")
+    with read_source(tmp_path / "out.vzip", limits={"dicom.max_depth": 2**62}) as again:
+        assert again.description["attributes"]["rows"] == 2

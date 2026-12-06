@@ -10,7 +10,6 @@ refkv's:
 - a zipped Zarr store's own chunk key encoding, where the `ManifestStore` of `ZippedZarrParser`
   presents the default encoding with a `.` separator."""
 
-
 from refkv import _json
 from refkv.entries import dump, undeclared
 from refkv.pipeline.read import Parsed

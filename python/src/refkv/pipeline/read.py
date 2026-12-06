@@ -24,8 +24,7 @@ from typing import Any, Self, TypeVar, Unpack, cast, overload
 from refkv import Range, ReferenceStore, Source, _core, _json, _sync
 from refkv import open as open_archive
 from refkv.entries import MERGE_GAP, SOURCE_FILE
-from refkv.errors import NoIrError, RefkvError, Rejected, ResolutionError
-from refkv.host.documents import parse_json
+from refkv.errors import NoIrError, RefkvError, ResolutionError
 from refkv.host.inputs import is_store, local_path
 from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
@@ -852,11 +851,13 @@ async def read_source_async(archive: str | os.PathLike[str], **opts: Unpack[Read
     store = open_archive(os.fspath(archive), policy=options.policy or Policy(), registry=options.registry)
     root = await store.get_async("zarr.json")
     try:
-        # the archive's root is any archive's, read within the caller's JSON limits
-        doc: Any = parse_json(root if root is not None else b"null", options.limits)
+        # the archive's root is refkv's own text, read as deep as it was written and with no limit
+        # of a profile's documents (spec/zarrify.md §1.10
+        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)
+        doc: Any = _json.loads(root if root is not None else b"null")
         prop = doc["attributes"][CONVENTION_KEY]
         given, size = prop["source"]["url"], prop["source"].get("size")
-    except (TypeError, KeyError, ValueError, Rejected):
+    except (TypeError, KeyError, ValueError):
         raise ValueError(f"{os.fspath(archive)}: its root declares no refkv convention") from None
     whole = await store.value_async(SOURCE_FILE)
     sources = store.sources

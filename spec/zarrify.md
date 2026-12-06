@@ -1003,8 +1003,9 @@ module reads within its own stack, which a raised limit does not grow.
 **Bounds read around.** A few bounds mark a part of the description unread, or leave a node out,
 in place of refusing the source (an HDF5 dataset of strings or references past 2^20 strings or
 2^26 bytes, a Zarr store's documents below its root that its format's document says it leaves
-out past 2^24 bytes or 256 levels, and the other bounds a format's document says it reads around); the output rejects such a part only where it presents
-it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
+out past 2^24 bytes or 256 levels, an HDF5 store's linked file whose hierarchy does not read within
+the default limits, which is not followed, and the other bounds a format's document says it reads
+around); the output rejects such a part only where it presents it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
 no limit changes how a source within it is described: a limit raised past it reads no further
 there, and a part within it past a caller's lower limit refuses the source with that limit's budget
 error when it is read.
