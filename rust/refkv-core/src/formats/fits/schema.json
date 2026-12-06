@@ -199,7 +199,7 @@
       "constraints": [
         {
           "require": "found || !capped",
-          "message": "HDU {hdu}: no END card in the {scanned} bytes from {offset}",
+          "message": "HDU {hdu}: no END card in the {max_header} bytes from {offset}",
           "kind": "budget",
           "limit": "max_header"
         },

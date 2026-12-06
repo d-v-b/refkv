@@ -467,8 +467,9 @@ mod tests {
     }
 
     /// A limit's message is written without `budget: ` or the limit's name, which its rejection
-    /// (`Error::over`) puts around it, in every source model; every model is valid, and some
-    /// names a budget.
+    /// (`Error::over`) puts around it, and states the limit in force (`{<limit>}`, the caller's
+    /// value where it set one), in every source model; every model is valid, and some names a
+    /// budget.
     #[test]
     fn a_limit_declares_its_kind_and_not_its_prefix() {
         let mut budgets = 0;
@@ -478,6 +479,9 @@ mod tests {
                 for c in r["constraints"].as_array().into_iter().flatten() {
                     let message = c["message"].as_str().unwrap_or("");
                     assert!(!message.starts_with("budget:") && !message.contains("(limit \""), "{name} {role}: {message}");
+                    if let Some(limit) = c.get("limit").and_then(|l| l.as_str()) {
+                        assert!(message.contains(&format!("{{{limit}}}")), "{name} {role}: {message} does not state {limit}");
+                    }
                     budgets += usize::from(c.get("kind").is_some());
                 }
             }

@@ -739,6 +739,8 @@ mod tests {
             let key = c["limit"].as_str().unwrap();
             assert!(names.contains(&format!("nd2.{key}").as_str()), "{key}");
             assert!(!c["message"].as_str().unwrap().starts_with("budget:"));
+            // the limit in force, the caller's value where it set one
+            assert!(c["message"].as_str().unwrap().contains(&format!("{{{key}}}")), "{key}");
         }
         let components = nd2()["constraints"].as_array().unwrap().iter().find(|c| c["limit"] == "components").unwrap();
         let limits = crate::limits::Limits::new([("nd2.components", 2048)]).unwrap();
