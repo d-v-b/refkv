@@ -25,13 +25,28 @@ fn rules() -> &'static Rules {
 
 /// refkv's plan of a file (or of a shard): `own`, the source metadata, each tensor with its `path`
 /// or its `reason`; `arrays`, each presented tensor; `groups`, the groups the paths make; and
-/// `unpresented`, the reason of each tensor not presented, in the header's order.
-#[derive(Clone, Debug)]
+/// `unpresented`, the reason of each tensor not presented, in the header's order. Its source
+/// metadata is as deep as the header nests a tensor's other members: it is copied and dropped a
+/// level at a time.
+#[derive(Debug)]
 pub struct Plan {
     pub own: Map<String, J>,
     pub arrays: Vec<PlannedArray>,
     pub groups: BTreeSet<String>,
     pub unpresented: Vec<&'static str>,
+}
+
+impl Drop for Plan {
+    fn drop(&mut self) {
+        crate::infra::deep::drop_json(J::Object(std::mem::take(&mut self.own)));
+    }
+}
+
+impl Clone for Plan {
+    fn clone(&self) -> Plan {
+        let own = self.own.iter().map(|(k, v)| (k.clone(), crate::infra::deep::clone_json(v))).collect();
+        Plan { own, arrays: self.arrays.clone(), groups: self.groups.clone(), unpresented: self.unpresented.clone() }
+    }
 }
 
 /// A presented tensor: its `path`, `index` (its position in the header), `offset` and
@@ -112,16 +127,17 @@ pub fn plan(header: &Description) -> crate::error::Res<Plan> {
     }
     let groups: BTreeSet<String> = paths.iter().filter_map(|p| p.as_deref().ok()).flat_map(groups_of).map(str::to_string).collect();
     let mut arrays = Vec::new();
-    let mut listed = Vec::new();
+    // each tensor's record, which drops a level at a time should the plan stop
+    let mut listed = crate::infra::deep::Values::default();
     let mut unpresented = Vec::new();
     for (i, (t, p)) in tensors.iter().zip(&paths).enumerate() {
-        let mut j = Map::new();
+        let mut j = crate::infra::deep::Members::default();
         j.insert("name".into(), json!(t.name));
         j.insert("dtype".into(), json!(t.dtype));
         j.insert("shape".into(), json!(t.shape));
         j.insert("data_offsets".into(), json!(t.data_offsets));
         if let Some(extra) = &t.extra {
-            j.insert("extra".into(), J::Object(extra.clone()));
+            j.insert("extra".into(), crate::infra::deep::clone_json(extra));
         }
         match p {
             Ok(p) => {
@@ -140,14 +156,14 @@ pub fn plan(header: &Description) -> crate::error::Res<Plan> {
                 unpresented.push(*why);
             }
         }
-        listed.push(J::Object(j));
+        listed.push(J::Object(j.take()));
     }
     let mut own = Map::new();
     own.insert("header_length".into(), json!(n_header));
     if let Some(m) = header.metadata.as_ref().filter(|m| !m.is_null()) {
         own.insert("metadata".into(), m.clone());
     }
-    own.insert("tensors".into(), J::Array(listed));
+    own.insert("tensors".into(), J::Array(listed.take()));
     Ok(Plan { own, arrays, groups, unpresented })
 }
 

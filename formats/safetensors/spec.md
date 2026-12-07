@@ -381,7 +381,10 @@ The input is rejected unless all of these hold, checked in this order:
 - **Text:** the header is UTF-8.
 - **Start:** the header starts with `{`.
 - **JSON:** the header is JSON (RFC 8259, with its trailing spaces), whose objects have no member
-  twice ("Duplicate keys are disallowed", the format), and it is an object.
+  twice ("Duplicate keys are disallowed", the format), and it is an object. It is read as deep as
+  it nests within the caller's `json_depth` (256 unless the caller sets it,
+  [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a header nested deeper refuses the
+  file, naming the limit, and one read with it raised reads in full.
 - **Metadata:** `__metadata__`, when present, is an object whose values are strings.
 - **Entries:** every other member's value is an object with the members `dtype`, a string;
   `shape`, an array of integers from 0 to 2^53 − 1; and `data_offsets`, an array of two such
@@ -521,8 +524,8 @@ and configuration whole (one past the caller's `json_bytes` or `json_depth`, 2^2
 unless the caller sets them, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits), refuses the
 store, naming it: none is left out to stay within them); then, in a
 second batch, the rest of every header longer than the first read. Each shard's header is checked
-as [§8.2](#82-checks) checks a file's, each failure the shard's reason. A shard's tensors' data is
-never read.
+as [§8.2](#82-checks) checks a file's, each failure the shard's reason, but for a header past
+`json_depth`, which refuses the store, naming the limit. A shard's tensors' data is never read.
 
 ### 9.4 Chunks and sources
 

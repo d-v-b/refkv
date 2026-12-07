@@ -199,8 +199,11 @@ impl StoreParser for SafetensorsStore {
                     let (Some(n), None) = (s.n, &s.reason) else { continue };
                     let size = self.keys[s.k].1;
                     let raw = self.fed.get(&s.k).and_then(|f| f.get(8, n)).ok_or_else(|| Error::internal("a header was not fed"))?.to_vec();
+                    // a shard whose header fails a check is described by its message; one past a budget
+                    // refuses the store, naming the limit and the shard
                     match check(&self.rules, size, n, raw) {
                         Ok(h) => s.header = Some(h),
+                        Err(e) if e.limit().is_some() => return Err(crate::infra::json::keyed(e, &self.keys[s.k].0)),
                         Err(e) => s.reason = Some(e.to_string()),
                     }
                 }
