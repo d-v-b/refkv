@@ -178,7 +178,8 @@ A dataset's document MUST have these members, or the input is rejected:
 
 The parser holds a dataset whatever its number of dimensions: the bound `n ≤ 32` is the
 projection's, of the arrays it presents (the source model's `max_dimensions`), and it rejects the
-input with the same message at a dataset of more.
+input with the same message at a dataset of more, once the parser has read the container without
+finding another fault.
 
 | `dataType` | Zarr `data_type` | bytes per element `b` |
 |---|---|---|
