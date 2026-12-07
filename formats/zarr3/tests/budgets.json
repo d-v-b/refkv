@@ -1,0 +1,24 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "json_bytes": {
+      "input": "zarr3_hierarchy",
+      "value": 10
+    },
+    "json_depth": {
+      "input": "zarr3_hierarchy",
+      "value": 1
+    },
+    "objects": {
+      "input": "zarr3_hierarchy",
+      "value": 1
+    },
+    "zarr3.max_inflated": {
+      "input": "zarr3_deflated_documents.zip",
+      "value": 1
+    }
+  },
+  "ir": [
+    "zarr3_hierarchy"
+  ]
+}

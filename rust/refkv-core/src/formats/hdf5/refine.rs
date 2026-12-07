@@ -123,6 +123,10 @@ pub enum Refining {
     /// the store reads every file as HDF5; a
     /// replacing refinement still takes a file it claims, which the store then leaves out.
     Stored,
+    /// None's: the named file of a run of the HDF5 profile its caller named (spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>), a
+    /// file run or a store run, which reads it as HDF5's, an IMS or H5J file too: no test runs.
+    Named,
 }
 
 impl Refining {
@@ -131,6 +135,7 @@ impl Refining {
         match self {
             Refining::Requires(n) => n == name,
             Refining::Any | Refining::Stored => true,
+            Refining::Named => false,
         }
     }
 }

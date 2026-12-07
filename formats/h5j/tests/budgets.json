@@ -1,0 +1,9 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "h5j.max_channels": {
+      "input": "h5j_8bit.h5j",
+      "value": 0
+    }
+  }
+}

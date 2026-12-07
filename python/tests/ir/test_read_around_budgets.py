@@ -11,8 +11,8 @@ specification's, an output rule, or how refkv reads or lays out its output). A s
 spec has no list of bounds read around, and none of the markers of a bound that reads around (named
 one by one in `MARKERS`) is left in the code. And inputs built here that no fixture holds, each
 past a bound that a format read around, read with the limit at its default and raised. The inputs
-past a format's own budget that a fixture holds are python/tests/ir/test_format_budgets.py's
-`CASES`, which each new budget needs.
+past a format's own budget that a fixture holds are the cases of its formats/<p>/tests/budgets.json
+(python/tests/ir/test_format_budgets.py), which each new budget needs.
 
 `MARKERS` names formats' files one by one: a record of the bounds that read around when this test
 was written, kept as a check that none comes back."""

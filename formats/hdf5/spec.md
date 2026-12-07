@@ -523,7 +523,8 @@ profile reads its channels and the output is that profile's, unless the file fai
 profile's checks ([h5j.md §8.1](../h5j/spec.md#81-choosing-the-profile), [§8.3](../h5j/spec.md#83-checks); its
 `chosen_by` is `hdf5` too). Otherwise this
 profile reads it. A store run ([§8.6](#86-external-files)) takes no file for an H5J file. A file named as the IMS or H5J
-profile's input is read by that profile alone
+profile's input is read by that profile alone, and one named as this profile's by this profile
+alone, an Imaris or H5J file too: the root group's links are then not tested
 ([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)).
 
 ### 8.2 Reading

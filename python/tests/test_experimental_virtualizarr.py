@@ -358,8 +358,16 @@ def test_present_rejects_an_input_of_another_format(tmp_path, registry):
     path = tmp_path / "a.h5"
     with h5py.File(path, "w") as f:
         f.create_dataset("a", data=np.arange(4.0))
-    with pytest.raises(Rejected, match="read as the hdf5 profile, not fits"):
+    with pytest.raises(Rejected, match="not a FITS file"):  # by the profile named's own rules
         _present(path.as_uri(), registry, "fits")
+
+
+def test_present_rejects_a_store(registry):
+    """A store given to a file format's drop-in is rejected, as no file of the format."""
+    store = paths.fixture("zarr2/zarr2_hierarchy")
+    for url in (f"{store.as_uri()}/", store.as_uri()):
+        with pytest.raises(Rejected, match="a store, not a file of the hdf5 profile"):
+            _present(url, registry, "hdf5")
 
 
 @pytest.mark.parametrize("group", ["missing", "p"])
@@ -375,13 +383,6 @@ def test_a_group_the_input_does_not_have_raises(tmp_path, registry, group, entry
              "manifest_store": lambda: manifest_store(zarrify(str(path)), registry, group=group)}
     with pytest.raises(ValueError, match=f"'{group}' is not a group of the input"):
         calls[entry]()
-
-
-def test_present_rejects_a_store_of_dicom_files(registry):
-    """A store of DICOM files keeps no IR, so no layout presents it."""
-    series = min(p for p in paths.of("dicom_series").fixtures.iterdir() if p.is_dir())
-    with pytest.raises(Rejected, match="not a hdf5 input"):
-        _present(f"{series.as_uri()}/", registry, "hdf5")
 
 
 def test_present_raises_the_layout_s_refusal(tmp_path, registry):

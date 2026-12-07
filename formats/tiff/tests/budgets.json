@@ -1,0 +1,28 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "choose_rounds": {
+      "input": "ome_set_c.ome.tif",
+      "value": 0
+    },
+    "tiff.max_ifds": {
+      "input": "eer_v2_frames.tif",
+      "value": 1
+    },
+    "tiff.max_padding": {
+      "input": "bilevel_lzw_strips_short.tif",
+      "value": 0
+    },
+    "tiff.max_planes": {
+      "input": "eer_v2_frames.tif",
+      "value": 1
+    },
+    "tiff.max_tail_read": {
+      "input": "bilevel_lzw_strips_short.tif",
+      "value": 1
+    }
+  },
+  "resource": [
+    "tiff_edge_reject_plane_limit"
+  ]
+}

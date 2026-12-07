@@ -119,8 +119,9 @@ pub fn show(v: &V) -> String {
     }
 }
 
-/// `{name}` in a message, replaced by the value of `name`.
-fn format<S: Scope>(msg: &str, scope: &S) -> String {
+/// `{name}` in a message, replaced by the value of `name` (a dotted `{a.b}`, by member `b` of
+/// `a`): every model's constraint messages, the rules' and those a format checks itself (ND2's).
+pub(crate) fn format<S: Scope>(msg: &str, scope: &S) -> String {
     let mut out = String::new();
     let mut rest = msg;
     while let Some(a) = rest.find('{') {

@@ -1,0 +1,13 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "nrrd.max_header": {
+      "input": "nrrd_raw_uint8_2d.nrrd",
+      "value": 8
+    },
+    "nrrd.max_skip": {
+      "input": "nrrd_line_skip.nrrd",
+      "value": 1
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "netcdf3.header_bytes": {
+      "input": "netcdf3_classic.nc",
+      "value": 8
+    }
+  }
+}

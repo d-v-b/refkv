@@ -1,0 +1,37 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "hdf4.attribute_bytes": {
+      "input": "hdf4_methods.hdf",
+      "value": 1
+    },
+    "hdf4.chunk_table_bytes": {
+      "input": "hdf4_small.hdf",
+      "value": 1
+    },
+    "hdf4.header_bytes": {
+      "input": "hdf4_methods.hdf",
+      "value": 1
+    },
+    "hdf4.max_blocks": {
+      "input": "hdf4_methods.hdf",
+      "value": 0
+    },
+    "hdf4.max_chunks": {
+      "input": "hdf4_small.hdf",
+      "value": 0
+    },
+    "hdf4.max_descriptors": {
+      "input": "hdf4_methods.hdf",
+      "value": 1
+    },
+    "hdf4.max_linked_blocks": {
+      "input": "hdf4_tables.hdf",
+      "value": 0
+    },
+    "hdf4.max_rounds": {
+      "input": "hdf4_methods.hdf",
+      "value": 0
+    }
+  }
+}

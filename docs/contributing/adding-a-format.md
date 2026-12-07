@@ -217,7 +217,12 @@ the profile".
   refinement; TIFF asks only the one a run names), and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of
-  them, and the build fails for a container without a `refine.rs`. Where a refinement adds to
+  them, and the build fails for a container without a `refine.rs`. A run that names the
+  container reads the input as the container's alone
+  ([zarrify §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)). A container whose parser
+  tests its refinements unasked (HDF5, Zarr v2) turns them off in `Parser::named`
+  (`StoreParser::named` for a store parser), which the host calls before the first step of a run
+  whose profile its caller named; TIFF's asks only the one a run names. Where a refinement adds to
   the container's convention, as OME-Zarr adds its layer to Zarr v2's, those hooks are the
   container's `layer.rs`, declared by its `project.rs`, and the refinement's `project.rs`
   implements them as its `Refinement`: the refinement's `mod.rs` keeps only what its parser
@@ -820,6 +825,10 @@ valid inputs, comparing every value, and one test per error case.
 - **Add a case table for the example layout `bare`**, `formats/<p>/tests/cases.json`:
   a fixture or two of the profile, each with the module its arrays need to decode, if any
   (`python/tests/test_example_bare.py` says the form, and fails for a profile with none).
+- **Add a case for each budget**, `formats/<p>/tests/budgets.json`: for each limit the source
+  model declares under `budgets`, a fixture of the profile and a value of the limit it passes; and
+  the tests of `conformance/rejects.json` whose input passes a resource's limit
+  (`python/tests/ir/test_format_budgets.py` says the form, and fails for a budget with no case).
 - **A profile with a frozen reference that changes a fixture's layout or verdict** adds the fixture's name to
   `formats/<p>/conformance/revised.txt`, in sorted order, and says why in the file's top comment. See
   [REVISED.md](../../conformance/zarrify/REVISED.md).

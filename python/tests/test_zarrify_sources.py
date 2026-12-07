@@ -3,6 +3,8 @@
 source and store classes made from the registry, and `layouts=`."""
 
 
+import json
+
 import paths
 import pytest
 from proxy import Proxy
@@ -80,7 +82,8 @@ CASES = [
     (lambda _p: MrcSource(MRC), [Image()], "mrc", False),
     (lambda _p: MRC, [Image()], "mrc", False),
     (lambda p: Zarr2Store(store_url(p, "zarr2/zarr2_hierarchy"), policy=LOOPBACK), None, "zarr2", False),
-    (lambda p: Zarr2Store(store_url(p, "ome-zarr/ome_zarr_image_2d"), policy=LOOPBACK), None, "ome-zarr", False),
+    # read as the profile named, whose store it also is
+    (lambda p: Zarr2Store(store_url(p, "ome-zarr/ome_zarr_image_2d"), policy=LOOPBACK), None, "zarr2", False),
     (lambda p: OmeZarrStore(store_url(p, "ome-zarr/ome_zarr_image_2d"), policy=LOOPBACK), [Image()], "ome-zarr", False),
     (lambda p: N5Store(store_url(p, "n5/n5_hierarchy"), policy=LOOPBACK), None, "n5", False),
     (lambda p: SafeStore(store_url(p, "safe/safe_l2a_pb0207"), policy=LOOPBACK), None, "safe", False),
@@ -153,3 +156,35 @@ def test_a_file_of_another_profile_is_rejected():
 def test_a_read_option_beside_a_source_is_rejected(source, option):
     with pytest.raises(TypeError, match=f"{next(iter(option))}: a source's read options are its own"):
         zarrify(source, **option)
+
+
+def _class(name: str, kind: str):
+    """The source or store class of the profile `name` whose input is of `kind` (file or store)."""
+    return CLASSES["".join(p.capitalize() for p in name.split("-")) + ("Source" if kind == "file" else "Store")]
+
+
+def _specializations():
+    """Each profile whose registry `chosen_by` names another (a specialization of that container
+    profile), with an input of its own its conformance manifest lists: (container, specialization,
+    kind, input)."""
+    out = []
+    for entry in REGISTRY:
+        container = entry["chosen_by"]
+        if container is None:
+            continue
+        name = string(entry["name"])
+        with paths.of(name).manifest.open() as lines:
+            first = next(row for line in lines if (row := json.loads(line)).get("plain", {}).get("profile") == name)
+        out.append(pytest.param(string(container), name, string(entry["kind"]), str(paths.fixture(first["input"])),
+                                id=name))
+    return out
+
+
+@pytest.mark.parametrize(("container", "specialization", "kind", "location"), _specializations())
+def test_either_a_container_or_its_specialization_may_be_asked_for(container, specialization, kind, location):
+    """A file or store of a specialization (an IMS file, which is an HDF5 file) is read as the
+    container's when that profile is named, as the specialization's when it is named, and as the
+    specialization's when no profile is named."""
+    assert zarrify(_class(container, kind)(location)).info["format"] == container
+    assert zarrify(_class(specialization, kind)(location)).info["format"] == specialization
+    assert zarrify(location).info["format"] == specialization

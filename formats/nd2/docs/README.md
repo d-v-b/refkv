@@ -133,8 +133,8 @@ Supported:
 - ND2 format version 3 and later.
 - Time loops (including multi-phase ones), stage-position loops and z
   loops; spectral loops become channels.
-- 8- and 16-bit integer and 32-bit float pixels, with up to 1024
-  components.
+- 8- and 16-bit integer and 32-bit float pixels, with as many components as the budget
+  `nd2.components` allows.
 - Uncompressed frames, padded or not, and losslessly (zlib) compressed
   frames. Frames missing from the file read as zeros.
 
@@ -144,7 +144,13 @@ Rejected:
   3): `not a file of any supported format`.
 - Uncompressed files whose frame headers differ in name length, or whose
   frame data is shorter than the frame.
-- More than 65536 stage positions.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`nd2.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/nd2/schema.json](../../../rust/refkv-core/src/formats/nd2/schema.json)),
+  and [nd2 §2.2](../spec.md#22-lite-variant), [§7.1](../spec.md#71-chunks) and
+  [§7.2](../spec.md#72-rejection) say what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 - Lossy compression and tiled frames.
 - Other loop types, and two loops of the same kind.
 

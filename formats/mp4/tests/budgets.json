@@ -1,0 +1,21 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "mp4.jpeg_head": {
+      "input": "mov_mjpeg_late_header.mov",
+      "value": 4096
+    },
+    "mp4.max_group": {
+      "input": "mov_h264_aac.mov",
+      "value": 1
+    },
+    "mp4.max_moov": {
+      "input": "mp4_hevc_gray12.mp4",
+      "value": 1024
+    },
+    "mp4.max_samples": {
+      "input": "mp4_hevc_gray12.mp4",
+      "value": 1
+    }
+  }
+}

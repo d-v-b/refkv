@@ -19,7 +19,7 @@
 //! refinement's tables and source model, of this module's types and checks (its `pub(crate)`
 //! API).
 
-use crate::error::Error;
+use crate::error::{Error, Res};
 
 use crate::formats::tiff::refine::ViewIfd;
 use crate::formats::tiff::description::{ByteOrder, Description, FileSet, LzwTail, Pairs, Structures, Tail, TiffFile, TiffIfd};
@@ -79,6 +79,38 @@ fn units_element((tiles, strip_tables): (Option<u32>, Option<u32>), strips: bool
     if strips { strip_tables } else { tiles.or(strip_tables) }
 }
 
+/// `count` copies of `value`, one a plane, or a rejection where that many do not fit in this
+/// build's memory: a raised `tiff.max_planes` admits a description that declares more planes than
+/// an address space holds, which then refuses in place of truncating the count or aborting.
+fn per_plane<T: Clone>(count: u128, value: T) -> Res<Vec<T>> {
+    let mut out = Vec::new();
+    match usize::try_from(count) {
+        Ok(n) if out.try_reserve_exact(n).is_ok() => {
+            out.resize(n, value);
+            Ok(out)
+        }
+        _ => Err(Error::rejected(format!("{count} planes do not fit in memory"))),
+    }
+}
+
+/// The planes of the sizes `t` × `c` × `z`, counted against the budget `tiff.max_planes` (`ome_planes`,
+/// formats/tiff/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>):
+/// the exact total, or the budget error, which states the total exactly, or as binary64 where no
+/// 128-bit integer holds it. A total no 128-bit integer holds exceeds every value a caller can set.
+fn plane_total(rules: &Bound, t: u64, c: u64, z: u64) -> Res<u128> {
+    let exact = (t as u128).checked_mul(c as u128).and_then(|n| n.checked_mul(z as u128)).and_then(|n| i128::try_from(n).ok());
+    let planes = match exact {
+        Some(n) => int(n),
+        None => num(t as f64 * c as f64 * z as f64),
+    };
+    let shown = rules::show(&planes);
+    rules.check("ome_planes", rules::env([("planes", planes)]))?;
+    match exact {
+        Some(n) => Ok(n as u128),
+        None => Err(rules.over("max_planes", format!("{shown} planes is more than {}", rules.limit_u64("max_planes")))),
+    }
+}
+
 /// A Micro-Manager stack's planes across its files.
 struct MmStack {
     /// frames, channels, slices
@@ -89,15 +121,15 @@ struct MmStack {
 
 impl MmStack {
     /// Each plane's (file, main-chain index), in the plane order of (t, c, z).
-    fn plan(&self, plane_c: u64, size_z: u64, count: usize) -> Vec<Option<(usize, usize)>> {
-        let mut plan = vec![None; count];
+    fn plan(&self, plane_c: u64, size_z: u64, count: u128) -> Res<Vec<Option<(usize, usize)>>> {
+        let mut plan = per_plane(count, None)?;
         for &(t, c, z, f, i) in &self.entries {
             let at = ((t * plane_c + c) * size_z + z) as usize;
             if let Some(p) = plan.get_mut(at) {
                 *p = Some((f, i));
             }
         }
-        plan
+        Ok(plan)
     }
 }
 
@@ -1043,16 +1075,14 @@ impl Src<'_> {
             size_c = spp;
         }
         let plane_c = if spp > 1 { 1 } else { size_c };
-        let count = (size_t as u128) * (plane_c as u128) * (size_z as u128);
+        let count = plane_total(&self.rules, size_t, plane_c, size_z)?;
         let files = ome.as_ref().map(|o| {
             let mut u: Vec<&String> = o.tiff_data.iter().filter_map(|t| t.1.as_ref()).collect();
             u.sort();
             u.dedup();
             u.len()
         });
-        self.rules.check("ome_planes", rules::env([("planes", num(count as f64))]))?;
-        let count = count as usize;
-        let mut plane_ifd: Vec<i128> = vec![-1; count];
+        let mut plane_ifd: Vec<i128> = per_plane(count, -1)?;
         let plane = |t: u64, c: u64, z: u64| ((t * plane_c + c) * size_z + z) as usize;
         // the files the OME-XML names, by each TiffData (formats/tiff/spec.md §7.4
         // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>)
@@ -1060,7 +1090,7 @@ impl Src<'_> {
             Some(o) if files.unwrap() > 1 => Some(self.ome_files(o)?),
             _ => None,
         };
-        let mut plane_file: Vec<usize> = vec![0; if tiff_data_file.is_some() { count } else { 0 }];
+        let mut plane_file: Vec<usize> = per_plane(if tiff_data_file.is_some() { count } else { 0 }, 0)?;
         match &ome {
             None => match (&frames, &imagej) {
                 (Some(f), _) => plane_ifd.iter_mut().zip(f).for_each(|(p, &i)| *p = i as i128),
@@ -1087,7 +1117,7 @@ impl Src<'_> {
                 };
                 let default = vec![(vec![], None)];
                 let entries = if o.tiff_data.is_empty() { &default } else { &o.tiff_data };
-                let bound = 4 * count as u128 + 1000;
+                let bound = 4 * count + 1000;
                 let mut total: u128 = 0;
                 let ord = order.as_bytes();
                 for (entry, (a, _)) in entries.iter().enumerate() {
@@ -1112,7 +1142,7 @@ impl Src<'_> {
                     let (d0, d1, d2) = (ord[2], ord[3], ord[4]);
                     let first = pos[idx(d0)] as u128
                         + sizes(d0) as u128 * (pos[idx(d1)] as u128 + sizes(d1) as u128 * pos[idx(d2)] as u128);
-                    let mut n = n.min(count as u128 - first);
+                    let mut n = n.min(count - first);
                     total += n;
                     self.rules.check(
                         "tiff_data",
@@ -1141,7 +1171,7 @@ impl Src<'_> {
         }
         // each plane's (file, main-chain index), when a plane may lie in another file or be absent
         let plan: Option<Vec<Option<(usize, usize)>>> = match (&mm_stack, &tiff_data_file) {
-            (Some(s), _) => Some(s.plan(plane_c, size_z, count)),
+            (Some(s), _) => Some(s.plan(plane_c, size_z, count)?),
             (None, Some(_)) => Some(plane_ifd.iter().zip(&plane_file).map(|(&i, &f)| (i >= 0).then_some((f, i as usize))).collect()),
             _ => None,
         };
@@ -1704,7 +1734,44 @@ impl Src<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{shard_strips, Level};
+    use super::{per_plane, plane_total, shard_strips, Level};
+
+    #[test]
+    fn a_plane_count_is_filled_or_refused() {
+        assert_eq!(per_plane(3, -1i128).unwrap(), vec![-1, -1, -1]);
+        assert_eq!(per_plane(0, 0usize).unwrap(), Vec::<usize>::new());
+        // more than an address space: refused before any allocation, never truncated
+        for count in [1u128 << 62, u128::MAX] {
+            let e = per_plane(count, -1i128).unwrap_err();
+            assert_eq!(e.to_string(), format!("{count} planes do not fit in memory"));
+        }
+    }
+
+    #[test]
+    fn a_plane_total_of_any_size_is_counted_against_the_budget() {
+        let defaults = crate::rules::defaults("tiff");
+        let raised = crate::rules::bound("tiff", &crate::limits::Limits::new([("tiff.max_planes", u64::MAX)]).unwrap());
+        let big = (1u64 << 53) - 1;
+        // (t, c, z, the total)
+        for (t, c, z, total) in [(1, 1, 1, 1u128), (2, 3, 4, 24), (10, 100, 100, 100000), (big, 1, 1, big as u128)] {
+            assert_eq!(plane_total(&raised, t, c, z).unwrap(), total);
+            if total <= 100000 {
+                assert_eq!(plane_total(&defaults, t, c, z).unwrap(), total);
+            }
+        }
+        // past the budget, at the default and at the largest value a caller can set, whether or
+        // not a 128-bit integer holds the total
+        let shown = crate::rules::show(&crate::rules::num(big as f64 * big as f64 * big as f64));
+        for (rules, limit) in [(&defaults, 100000), (&raised, u64::MAX)] {
+            for (t, c, z, planes) in [(big, big, 1, ((big as u128) * (big as u128)).to_string()), (big, big, big, shown.clone())] {
+                let e = plane_total(rules, t, c, z).unwrap_err();
+                assert_eq!(e.limit(), Some("tiff.max_planes"));
+                assert_eq!(e.to_string(), format!("budget: {planes} planes is more than {limit} (limit \"tiff.max_planes\")"));
+            }
+        }
+        let e = plane_total(&defaults, 1, 1, 100001).unwrap_err();
+        assert_eq!(e.to_string(), "budget: 100001 planes is more than 100000 (limit \"tiff.max_planes\")");
+    }
 
     #[test]
     fn compressed_strips_shard_within_the_limits() {

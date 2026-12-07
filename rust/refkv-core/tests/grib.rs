@@ -237,6 +237,48 @@ fn sections_and_padding_are_bounded_by_their_budgets() {
     }
 }
 
+/// Padding between two messages is looked through a window at a time: the next message is found
+/// wherever it starts, in the first window or a later one, or with its `GRIB` across the end of a
+/// window, within the file's first read or past it (where the window's rest is asked for first).
+/// Each file reads as the two messages with no padding between them do, every reference of the
+/// second message shifted by the padding.
+#[test]
+fn the_message_after_padding_is_found_in_any_window() {
+    let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
+    let n = simple.len() as u64;
+    let joined = [simple.clone(), simple.clone()].concat();
+    let limits = Limits::new(Some(("grib.max_padding", 1 << 20))).unwrap();
+    let ran = |b: Vec<u8>| run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), b)]), &limits).unwrap().0;
+    let (docs, refs) = layout(&ran(joined));
+    // the windows end 4100, 8200, 16400 ... 65600, 131200 bytes past the padding's start, and each
+    // window after the first is looked through from 3 bytes before its start: `GRIB` across the
+    // first's end and the second's, starting 2 bytes before the end or 3 (which only an overlap of
+    // 3 bytes finds), within the first, in a later window, and past the first read of 64 KiB, in a
+    // window and across the end of one
+    for pad in [4098u64, 4097, 8198, 8197, 100, 20000, 70000, 65598, 65597] {
+        let padded = [simple.clone(), vec![0; pad as usize], simple.clone()].concat();
+        let (got_docs, got_refs) = layout(&ran(padded));
+        let shifted: Vec<(String, Vec<Part>)> = got_refs
+            .into_iter()
+            .map(|(k, parts)| {
+                let parts = parts
+                    .into_iter()
+                    .map(|p| match p {
+                        Part::Obj(key, o, len) if o >= n + pad => Part::Obj(key, o - pad, len),
+                        Part::Obj(_, o, _) => {
+                            assert!(o < n, "{pad}: a reference into the padding at {o}");
+                            p
+                        }
+                        other => other,
+                    })
+                    .collect();
+                (k, parts)
+            })
+            .collect();
+        assert_eq!((&got_docs, &shifted), (&docs, &refs), "{pad} bytes of padding");
+    }
+}
+
 /// Whether the file agrees with its index at a listed offset is decided within the profile's own
 /// limits, whatever the caller's grib.max_section (formats/grib/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>): a

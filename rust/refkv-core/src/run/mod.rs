@@ -190,6 +190,18 @@ impl Run {
         Ok(())
     }
 
+    /// The caller named the run's profile, before the first poll (`Parser::named`; spec/zarrify.md
+    /// §1.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
+    /// a container's run then reads the file as the container's, and becomes no run of a
+    /// specialization of it.
+    pub fn named(&mut self) -> Res<()> {
+        if self.planner.stats.batches > 0 || self.in_batch || self.done {
+            return Err(Error::internal("the profile named after the first poll"));
+        }
+        self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?.named();
+        Ok(())
+    }
+
     /// Leaves the built-in projection's reads out of the run, before its first poll: `poll` then
     /// gives None once the IR is whole (parsed, and the view's values read), and reads nothing
     /// for an output. A host that wants the built-in output asks for its reads later

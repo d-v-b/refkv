@@ -4,7 +4,7 @@ both directories are on sys.path)."""
 import contextlib
 import json
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
@@ -43,6 +43,29 @@ from revised_fixtures import REVISED as REVISED  # noqa: PLC0414 (the test modul
 # The entry that references a file input's bytes whole (spec/zarrify.md §1.1
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 SOURCE_FILE = "refkv_source/file"
+
+
+# the members a format's table of budgets (formats/<p>/tests/budgets.json) may have, which
+# python/tests/ir/test_format_budgets.py describes
+BUDGET_MEMBERS = frozenset({"about", "limits", "tables", "layouts", "resource", "ir"})
+
+
+def budget_tables() -> dict[str, dict[str, Any]]:
+    """Each format's table of budgets, by the format's name, refusing a member named twice at any
+    level: json.loads would keep the last, and the cases of the others would go untested."""
+
+    def unique(path: Path) -> Callable[[list[tuple[str, Any]]], dict[str, Any]]:
+        def members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            out: dict[str, Any] = {}
+            for key, value in pairs:
+                if key in out:
+                    raise ValueError(f"{path}: the member {key!r} is named twice")
+                out[key] = value
+            return out
+
+        return members
+
+    return {p: json.loads(t.read_text(), object_pairs_hook=unique(t)) for p, t in paths.each("budgets").items()}
 
 
 def assert_references_the_file(out, data: bytes, tmp_path, name: str = "a.vzip") -> None:

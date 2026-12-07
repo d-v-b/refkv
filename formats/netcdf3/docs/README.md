@@ -110,11 +110,17 @@ Supported:
 
 Rejected:
 
-- A header that runs past the file or past 64 MiB; a list of the wrong tag; an
+- A header that runs past the file; a list of the wrong tag; an
   unknown type, or one of CDF-5 in a CDF-1 or CDF-2 file; a dimension that is
   not the file's, or an unlimited one after a variable's first axis.
 - A variable of more than 2^64 bytes; data that runs past the file or begins
   inside the header; variables, record slices or records that overlap.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`netcdf3.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/netcdf3/schema.json](../../../rust/refkv-core/src/formats/netcdf3/schema.json)),
+  and [netcdf3 §7.4](../spec.md#74-checks) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 netCDF-C opens some of the rejected files, reading bytes past the file's end as
 zeros; refkv refuses to reference bytes the file does not hold.

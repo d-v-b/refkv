@@ -188,7 +188,8 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
                       transport: Transport | None = None, connections: int | None = None,
                       byte_cost: float | None = None, fmt: str | None = None,
                       chunking: _core.Chunking | None = None, described: bool = False,
-                      limits: Mapping[str, int] | None = None, seeds: Seeds | None = None) -> FileParse:
+                      limits: Mapping[str, int] | None = None, seeds: Seeds | None = None,
+                      named: bool = False) -> FileParse:
     """The source read through the read planner and parsed by the Rust parser of its format
     (`fmt`, whose parser rejects a file that is not its profile's, else the one `chosen` gives),
     with no output made of it: a `FileParse`. `seeds`: what choosing `fmt` read (`chosen`). Raises
@@ -196,7 +197,9 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     remote source (default 8); `byte_cost`: seconds of wall time the planner charges a byte
     fetched (default 0.1 s per MB); `chunking`: how its projection cuts the source (default: the
     convention's; `refkv._core.Chunking`); `described`: its stored arrays are described in full
-    (`refkv._core.Run.describe`); `limits`: limits of its budget, by name (`refkv._core.Run`)."""
+    (`refkv._core.Run.describe`); `limits`: limits of its budget, by name (`refkv._core.Run`);
+    `named`: the caller named `fmt` (`refkv._core.Run.named`), so a container's profile reads the
+    file as the container's, not as a specialization of it."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
         choice = await chosen(transport, limits)
@@ -204,6 +207,8 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
             raise Rejected("not a file of any supported format")
         fmt, seeds = choice
     run = new_run(fmt, transport, connections, byte_cost, chunking, limits, seeds or ())
+    if named:
+        run.named()
     run.defer_projection()
     if described:
         run.describe()
@@ -212,7 +217,7 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     except Rejected as e:
         e.reads = reads_of(run, transport)  # what it read before it refused (`Rejected.reads`)
         raise
-    fmt = run.format  # an HDF5 file the core found to be IMS is "ims"
+    fmt = run.format  # an HDF5 file the core found to be IMS is "ims", unless "hdf5" was named
     if run.beside:
         raise NamesSiblingsError(fmt)
     return FileParse(run, transport, fmt, url or (location if transport.remote else path_reference(location)),
@@ -350,7 +355,7 @@ class StoreParse:
 
 async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence[str] | None = None,
                             chunking: _core.Chunking | None = None, described: bool = False,
-                            limits: Mapping[str, int] | None = None) -> StoreParse:
+                            limits: Mapping[str, int] | None = None, named: bool = False) -> StoreParse:
     """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
     `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
     which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
@@ -359,7 +364,9 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
     run's projection cuts the store's arrays (default: the convention's), and `described` whether its
     stored arrays are described in full (`refkv._core.StoreRun.describe`), and `limits` limits of its
-    budget, by name (`refkv._core.StoreRun`). The calls that
+    budget, by name (`refkv._core.StoreRun`), and `named` whether the caller named `fmt` itself
+    (`refkv._core.StoreRun.named`): the run then reads the store as `fmt`'s, not as a specialization
+    of it. The calls that
     block (the core's, on a listing of millions of objects) run on a thread."""
 
     def start() -> _core.StoreRun:
@@ -369,6 +376,8 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             store._prefetch.drain()  # noqa: SLF001 (the store's reads)
         try:
             run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits_arg(limits))
+            if named:
+                run.named()
             run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
             if scope is not None:
                 run.scope(list(scope))

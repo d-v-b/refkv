@@ -26,25 +26,10 @@ pub fn limit(name: &str) -> f64 {
     crate::rules::defaults("nd2").limit(name)
 }
 
-/// A constraint's message, each `{name}` in it replaced by the value of `name` in `env` as a
-/// message shows it (`crate::rules::show`).
-fn message(msg: &str, env: &Env) -> String {
-    let mut out = String::new();
-    let mut rest = msg;
-    while let Some(a) = rest.find('{') {
-        let Some(b) = rest[a..].find('}') else { break };
-        out.push_str(&rest[..a]);
-        out.push_str(&crate::rules::show(env.get(&rest[a + 1..a + b]).unwrap_or(&V::Absent)));
-        rest = &rest[a + b + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
 /// The refusal of a file that fails the schema's constraint `c` in `env`: a budget's
 /// (`"kind": "budget"`) names its limit of the `rules`' budgets (`crate::error::Error::over`).
 fn refusal(c: &J, env: &Env, rules: &Bound) -> Error {
-    let m = message(c["message"].as_str().unwrap_or(""), env);
+    let m = crate::rules::format(c["message"].as_str().unwrap_or(""), env);
     match c.get("limit").and_then(J::as_str) {
         None => Error::Rejected(m),
         Some(key) => {
