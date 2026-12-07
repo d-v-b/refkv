@@ -9,7 +9,12 @@ The checks below are of two kinds. A source scan: the spec has no list of bounds
 none of the markers of a bound that reads around (named one by one in `MARKERS`, `READ_AROUND`) is
 left in the code. And inputs built here that no fixture holds, each past a bound that a format read
 around, read with the limit at its default and raised. The inputs past a format's own budget that a
-fixture holds are python/tests/ir/test_format_budgets.py's `CASES`, which each new budget needs."""
+fixture holds are python/tests/ir/test_format_budgets.py's `CASES`, which each new budget needs.
+
+`MARKERS` and `READ_AROUND` name formats' files and limits one by one: a record of the bounds that
+read around when this test was written, kept as a check that none comes back. A rule that names no
+format (each limit of a source model a budget, or marked as what else it is) would replace
+`READ_AROUND` once the source models can say so."""
 
 import json
 import shutil
@@ -65,7 +70,7 @@ MARKERS: list[tuple[str, str, str]] = [
      "a LIF image past its own chunk-map bound described with no grid, whatever rows"),
     ("rust/refkv-core/src/formats/grib/meta.rs", "MAX_PARALLELS",
      "a GRIB Gaussian grid past 8192 parallels not presented"),
-    ("rust/refkv-core/src/formats/grib/mod.rs", "rules::defaults(",
+    ("rust/refkv-core/src/formats/grib/mod.rs", "scan(&rules::defaults(",
      "a GRIB index's listed offset checked within the default limits, whatever the caller's, and set aside"),
     ("rust/refkv-core/src/formats/nifti/mod.rs", "const SCAN",
      "a gzipped NIfTI's extensions past 1 MiB of the chain left out"),
