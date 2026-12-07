@@ -387,7 +387,7 @@ pub fn plan_set(description: &FileSet, limits: &Limits) -> crate::error::Res<Tif
 pub(crate) fn done<T>(made: Got<T>) -> crate::error::Res<T> {
     match made {
         Ok(p) => Ok(p),
-        Err(Stop::Reject(m)) => Err(m),
+        Err(Stop::Reject(m) | Stop::Over(m)) => Err(m),
         Err(_) => Err(Error::internal("the plan asked for bytes the description does not hold")),
     }
 }

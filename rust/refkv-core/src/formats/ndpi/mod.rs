@@ -587,8 +587,8 @@ impl crate::formats::tiff::Refine for Refinement {
         describe::view(d)
     }
     /// What the layout read of each image's stream.
-    fn keep(&self, t: &Tiff) -> Option<Kept> {
-        Some(stored::keep(t))
+    fn keep(&self, t: &Tiff) -> crate::error::Res<Option<Kept>> {
+        stored::keep(t).map(Some)
     }
     /// A JPEG XR image's samples, its first stream's.
     fn stream_samples(&self, t: &Tiff, k: usize) -> Option<(u64, u64)> {

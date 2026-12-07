@@ -123,12 +123,15 @@ pub(super) fn stream_within(t: &Tiff, s0: u64, n: u64, most: u64) -> Result<(Opt
 fn stream(t: &Tiff, s0: u64, n: u64) -> Result<Res<Option<super::Stream>>, (u64, u64)> {
     let most = t.rules().limit_u64("max_stream_read");
     Ok(match stream_within(t, s0, n, most)? {
-        (None, true) => Err(t.rules().over(
-            "max_stream_read",
-            format!("an NDPI level's JPEG XR stream's container header continues past the {most} bytes read for it"),
-        )),
+        (None, true) => Err(past_stream_read(t, most)),
         (h, _) => Ok(h),
     })
+}
+
+/// The refusal of a JPEG XR stream's container header that continues past `most` bytes, the
+/// budget `max_stream_read`.
+pub(super) fn past_stream_read(t: &Tiff, most: u64) -> crate::error::Error {
+    t.rules().over("max_stream_read", format!("an NDPI level's JPEG XR stream's container header continues past the {most} bytes read for it"))
 }
 
 /// A JPEG XR level's first stream: its strip, or its first tile whose byte count is above 0.

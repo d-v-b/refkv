@@ -203,10 +203,16 @@ pub enum Loaded {
 }
 
 /// Why the layout, the description or refkv's plan stopped: the bytes to read first, a
-/// rejection, or the siblings the file names.
+/// rejection, a budget's refusal, or the siblings the file names. An `Error` becomes a rejection
+/// or a budget's refusal by its variant (`From<Error>`).
 pub(crate) enum Stop {
     Need(Vec<(u64, u64)>),
+    /// The input is rejected, by an error that is not a budget's: a step that tolerates a part
+    /// it cannot read (another page's format, say) matches this one alone.
     Reject(Error),
+    /// The input passes a budget (`Error::Budget`), which refuses it wherever the walk reads: no
+    /// step tolerates it.
+    Over(Error),
     /// The file names siblings (`Ask`, of the file's name when the parser knows it).
     Beside(Ask),
 }
@@ -328,9 +334,13 @@ pub(crate) enum Unit {
     Outside,
 }
 
+/// An error, as the walk stops at it: a budget's apart from any other rejection.
 impl From<Error> for Stop {
     fn from(e: Error) -> Self {
-        Stop::Reject(e)
+        match e {
+            Error::Budget(..) => Stop::Over(e),
+            e => Stop::Reject(e),
+        }
     }
 }
 
@@ -773,7 +783,7 @@ impl Tiff {
                             {
                                 match self.describe(l.imagej.as_ref()) {
                                     Ok(d) => self.description = Some(d),
-                                    Err(Stop::Reject(m)) => return Err(m),
+                                    Err(Stop::Reject(m) | Stop::Over(m)) => return Err(m),
                                     Err(Stop::Beside(_)) => return Err(Error::internal("the description names siblings")),
                                     Err(Stop::Need(mut r)) => {
                                         r.sort_unstable();
@@ -789,12 +799,15 @@ impl Tiff {
                             self.layout = Some(l);
                             self.emit_data()?;
                             self.keep_tables();
-                            self.kept = self.refinement().and_then(|r| r.keep(self));
+                            self.kept = match self.refinement() {
+                                Some(r) => r.keep(self)?,
+                                None => None,
+                            };
                             self.heads.clear();
                             self.start_pointers();
                             self.phase = Phase::Pointers;
                         }
-                        Err(Stop::Reject(m)) => return Err(m),
+                        Err(Stop::Reject(m) | Stop::Over(m)) => return Err(m),
                         Err(Stop::Need(mut r)) => {
                             r.sort_unstable();
                             r.dedup();
@@ -2537,5 +2550,20 @@ impl crate::formats::Store for Store {
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)])
               -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
         store_parser(ir, objects, keys)
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    /// An error stops the walk as a budget's refusal where it is one, which no step that tolerates
+    /// a rejection matches, and as a rejection otherwise.
+    #[test]
+    fn a_budget_error_stops_the_walk_apart_from_a_rejection() {
+        assert!(matches!(Stop::from(Error::over("tiff.max_ifds", "more")), Stop::Over(Error::Budget(..))));
+        for e in [Error::rejected("no"), Error::internal("bug")] {
+            assert!(matches!(Stop::from(e), Stop::Reject(_)));
+        }
     }
 }
