@@ -24,7 +24,6 @@
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
   "fixed": {
-    "attribute_bytes": {"kind": "output", "why": "the most bytes of an attribute's value the convention's documents present"},
     "max_fields": {"kind": "output", "why": "the most leaf fields of a table the convention presents as a table"},
     "max_depth": {"kind": "output", "why": "how many groups deep the convention presents a file's groups"}
   },

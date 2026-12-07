@@ -24,7 +24,6 @@
   },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
-    "max_channels": {"kind": "output", "why": "the most channels the convention's OME-NGFF metadata presents"},
     "max_name": {"kind": "output", "why": "the most characters of a name the convention presents"}
   },
   "tables": {
