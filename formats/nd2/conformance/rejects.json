@@ -153,6 +153,16 @@
       "message": "unsupported experiment loop type 7"
     },
     {
+      "test": "nd2_reject_source_charged",
+      "input": "nd2_reject_source_charged.nd2",
+      "message": "budget: the source metadata's chunks take more than 67108864 bytes (limit \"nd2.source_bytes\")"
+    },
+    {
+      "test": "nd2_reject_source_charged_invalid",
+      "input": "nd2_reject_source_charged_invalid.nd2",
+      "message": "budget: the source metadata's chunks take more than 67108864 bytes (limit \"nd2.source_bytes\")"
+    },
+    {
       "test": "nd2_reject_tiled",
       "input": "nd2_reject_tiled.nd2",
       "message": "tiled ND2 frames are not supported"
@@ -206,6 +216,11 @@
       "test": "nd2_reject_width_zero",
       "input": "nd2_reject_width_zero.nd2",
       "message": "image width, height and components must be at least 1"
+    },
+    {
+      "test": "nd2_reject_xml_depth",
+      "input": "nd2_reject_xml_depth.nd2",
+      "message": "budget: XML variant elements nested more than 100 deep (limit \"nd2.xml_depth\")"
     },
     {
       "test": "nd2_reject_z_step_overflow",

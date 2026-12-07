@@ -621,12 +621,19 @@ def revision7() -> None:
     deep = '<x runtype="lx_int32" value="1"/>'
     for depth in range(100, 0, -1):
         deep = f'<d{depth} runtype="CLxListVariant">{deep}</d{depth}>'
-    f.chunk("CustomDataVar|DeepV1_0!", variant(deep))  # an element at depth 101: not decoded
     f.chunk("CustomDataVar|DeepEnoughV1_0!", variant(deep.replace("<d1 ", "<e1 ").replace("</d1>", "</e1>")
                                                     .replace('<d100 runtype="CLxListVariant">', "")
                                                     .replace("</d100>", "")))  # depth 100: decoded
     expected = placed(f, 3, {1: b"TRAIL", 2: b"END"})
     write("nd2_source_values", f, expected)
+
+    # An XML variant element at depth 101, past nd2.xml_depth: the file is refused.
+    # (Its frame is zeros, so that the files after it are as they were.)
+    f = Nd2()
+    f.chunk("ImageAttributesLV!", attributes(w, h, 1, 16, sequence=1))
+    f.chunk("CustomDataVar|DeepV1_0!", variant(deep))
+    f.chunk("ImageDataSeq|0!", frame_bytes(np.zeros((h, w, 1), np.uint16), w * 2, False))
+    write("nd2_reject_xml_depth", f, {})
 
     # Chunks: frames the image does not place (f >= N, an unparsable name, an
     # empty one), a stream longer than N, paths that collide, are invalid or
@@ -854,24 +861,28 @@ def revision9() -> None:
     write("nd2_source_node_budget", f, frame0(f))
 
     # Charged decodes: three CustomData chunks that inflate to 30 MiB and are not
-    # lossless (the third inflates past what is left of the 64 MiB), then one
-    # that would decode, but the budget is spent.
+    # lossless, the third past what is left of the 64 MiB of nd2.source_bytes,
+    # which refuses the file; then one that would decode. (Its frame is written,
+    # so that the files after it are as they were.)
     f = Nd2()
     f.chunk("ImageAttributesLV!", attributes(w, h, 1, 16, sequence=1))
     failing = compressed(lv("b", bytes(30 << 20)) + record(1, "x", b"\x02"))
     for i in range(3):
         f.chunk(f"CustomData|F{i}!", failing)
     f.chunk("CustomData|Ok!", lv("a", 1))
-    write("nd2_source_charged", f, frame0(f))
+    frame0(f)
+    write("nd2_reject_source_charged", f, {})
 
     # An invalid (truncated) zlib stream of 70000 bytes is charged the most it
-    # could inflate to, 1032 x 70000 bytes, capped at what is left: the budget.
+    # could inflate to, 1032 x 70000 bytes, capped at what is left: the budget,
+    # past which the chunk after it refuses the file.
     f = Nd2()
     f.chunk("ImageAttributesLV!", attributes(w, h, 1, 16, sequence=1))
     noise = np.random.default_rng(9).integers(0, 256, 100_000, dtype=np.uint8).tobytes()
     f.chunk("CustomData|Truncated!", (bytes([76, 0]) + bytes(10) + zlib.compress(noise))[:70000])
     f.chunk("CustomData|Ok!", lv("a", 1))
-    write("nd2_source_charged_invalid", f, frame0(f))
+    frame0(f)
+    write("nd2_reject_source_charged_invalid", f, {})
 
     # The frame times of a time loop of 40 and a z loop of 2^21, with frame 0
     # of each time point: each in its own chunk of 8192 values (64 KiB).

@@ -24,6 +24,14 @@
     "nd2.profile_records": {
       "input": "nd2_float_uncalibrated.nd2",
       "value": 1
+    },
+    "nd2.source_bytes": {
+      "input": "nd2_streams.nd2",
+      "value": 1
+    },
+    "nd2.xml_depth": {
+      "input": "nd2_streams.nd2",
+      "value": 0
     }
   },
   "resource": [
@@ -32,7 +40,10 @@
     "nd2_reject_too_many_components",
     "nd2_reject_position_channels",
     "nd2_reject_positions",
-    "nd2_reject_nesting_101"
+    "nd2_reject_nesting_101",
+    "nd2_reject_source_charged",
+    "nd2_reject_source_charged_invalid",
+    "nd2_reject_xml_depth"
   ],
   "ir": [
     "nd2_compressed_positions.nd2"

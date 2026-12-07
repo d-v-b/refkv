@@ -9,7 +9,7 @@ from typing import ClassVar, override
 import numpy as np
 import paths
 import pytest
-from ir_helpers import as_the_reference, assert_covers, assert_references_the_file
+from ir_helpers import REVISED, as_the_reference, assert_covers, assert_references_the_file
 from outputs import built_in, file_run, ir_of
 
 from refkv._narrow import integer
@@ -21,7 +21,7 @@ LOOPBACK = Policy(allow_private_hosts=True)  # the test servers are on 127.0.0.1
 ND2S = sorted(paths.of("nd2").fixtures.glob("*.nd2"))
 
 
-@pytest.mark.parametrize("path", ND2S, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", [p for p in ND2S if p.name not in REVISED], ids=lambda p: p.name)
 def test_projects_as_today_and_rebuilds(path, tmp_path):
     as_the_reference(path, tmp_path, "nd2")
 

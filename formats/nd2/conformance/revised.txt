@@ -1,0 +1,7 @@
+# ND2 files whose source metadata is past a budget at its default (formats/nd2/spec.md §5.1
+# <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), which the profile
+# refuses since the freeze and the frozen reference reads, keeping the chunks past its bounds
+# from decoding.
+nd2_reject_source_charged.nd2
+nd2_reject_source_charged_invalid.nd2
+nd2_reject_xml_depth.nd2

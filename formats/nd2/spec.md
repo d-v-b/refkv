@@ -413,7 +413,7 @@ names read alike, the first in map order is the one `chunks` names.
 
 ### 5.1 Decoded chunks
 
-These chunks are decoded, unless the budget below is spent:
+These chunks are decoded, within the budgets below:
 
 | chunk | decoded as |
 |---|---|
@@ -453,8 +453,7 @@ size of its JSON), and of members of equal size the first in map order,
 leaves it (it is in the file's bytes only). The members of `chunks` are in map
 order, and its size counts 2 for the braces, each member's size, and 1
 between members. Since each LV record, and each byte of a byte array, is at
-least one byte of its chunk's JSON, a producer may stop decoding a chunk's
-LV data for the root once it has met more than 16384 of them.
+least one byte of its chunk's JSON, a chunk of more than 16384 of them is not in the root.
 
 The **size** of a chunk's JSON is the length in bytes of the UTF-8 encoding
 of the text that ECMAScript's `JSON.stringify` writes for it, without
@@ -463,24 +462,29 @@ whitespace: numbers in the form of ECMAScript's `Number::toString` (`1`,
 `\f`, `\n`, `\r`, `\t`, and `\u00XX` for the other code points below
 U+0020).
 
-A chunk that does not decode is in the file's bytes only. A chunk decodes here within these
-bounds of the convention's own, whatever limits a caller set: its levels nested at most 100 deep
-([§2.2](#22-lite-variant)), so that a chunk of the profile read with the budget `nd2.lv_depth` raised
-past its levels does not decode here, and the budget below. A chunk that decodes within them,
-nested deeper than a caller's lower `nd2.lv_depth`, refuses the input with that budget's error
-(`budget: LV levels nested more than <limit> deep (limit "nd2.lv_depth")`).
+A chunk that does not decode, being no lite variant or XML variant (or, guessed, failing the
+lossless test), is in the file's bytes only. Every chunk is decoded in full, within budgets a caller
+raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)); a chunk past one refuses the input
+with that budget's error, and with the budget raised it decodes as it would with no budget in the
+way:
 
-**Budget.** The chunks above share a budget of 2^26 bytes (64 MiB), in the
-order above. A chunk is **tried** when its `d`, added to the bytes charged
-before it, is at most 2^26; a compressed LV record may then inflate to at
-most the **limit**, what is left after its `d`. Every chunk tried is
-charged, whether or not it decodes: its `d`, plus, for a compressed LV
-record, the size of the data it inflates to, or, when its zlib stream does
-not inflate within the limit (the stream is invalid, does not end, is
-followed by other bytes, or inflates past the limit), the most it could
-have inflated to: `1032 × d` bytes (deflate makes at most 1032 bytes of each
-byte), capped at the limit. A chunk that is not tried, or that does not
-decode, is in the file's bytes only.
+| budget | default | bounds |
+|---|---|---|
+| `nd2.lv_depth` | 100 | a lite variant's levels, as [§2.2](#22-lite-variant) nests them (`budget: LV levels nested more than <limit> deep (limit "nd2.lv_depth")`) |
+| `nd2.xml_depth` | 100 | an XML variant's elements, the `variant` element at level 0 (`budget: XML variant elements nested more than <limit> deep (limit "nd2.xml_depth")`) |
+| `nd2.source_bytes` | 2^26 (64 MiB) | the chunks but the profile's together, as charged below, and so their LV records, each at least 3 bytes, which the IR's `records` hold (`budget: the source metadata's chunks take more than <limit> bytes (limit "nd2.source_bytes")`) |
+
+The profile's chunks (`ImageAttributesLV!`, `ImageMetadataLV!`, `ImageMetadataSeqLV|0!`), which it
+decoded within its own budgets ([§7.1](#71-chunks)), decode here as they did there, and are charged
+nothing.
+
+**Charges.** The other chunks above are charged in the order above, each its `d`, plus, for a
+compressed LV record, the size of the data it inflates to: a chunk whose charge takes the
+chunks past `nd2.source_bytes` refuses the input, and a compressed LV record may inflate to at most
+the **limit**, what is left of the budget after its `d`. When its zlib stream does not inflate (it is
+invalid, does not end, or is followed by other bytes), the chunk does not decode, and is charged the
+most the stream could have inflated to: `1032 × d` bytes (deflate makes at most 1032 bytes of each
+byte), capped at the limit.
 
 **The lossless test.** A chunk's data passes when it decodes as a lite
 variant ([§2.2](#22-lite-variant)) and its JSON keeps every byte of it, up to **layout**: what a
@@ -575,9 +579,9 @@ A value is:
 
 A chunk that is not valid UTF-8 does not decode. Neither does one with a
 mismatched or missing end tag, a tag after the `variant` element's end,
-a document element other than `variant`, a `variant` element with a
-`value` attribute, or an element nested more than 100 deep (the `variant`
-element is at depth 0, its children at depth 1).
+a document element other than `variant`, or a `variant` element with a
+`value` attribute. An element nested deeper than the budget `nd2.xml_depth` (the `variant`
+element is at depth 0, its children at depth 1) refuses the input (above).
 
 ## 6. Example
 
@@ -723,7 +727,8 @@ Except the rejections by the output below, the input is rejected when a rule of
 wherever its [§2.2](#22-lite-variant) (for the chunks that its [§3](#3-metadata) reads),
 [§3](#3-metadata) or [§4](#4-the-image) says that the input is rejected, or that something MUST hold
 and it does not. The chunks that only the source metadata reads
-([the convention §5](#5-source-metadata)) never reject the input.
+([the convention §5](#5-source-metadata)) never reject the input, but past a budget of the source
+metadata's ([the convention §5.1](#51-decoded-chunks)), which refuses it with that budget's error.
 
 **Rejected by the output.** These rejections are refkv's convention's, of the description the
 parser returned ([§7.5](#75-the-description)), for an output of refkv's: `uiComp` more than 1024
