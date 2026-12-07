@@ -9,6 +9,10 @@
       "input": "czi_gray8_single.czi",
       "value": 0
     },
+    "czi.max_header": {
+      "input": "czi_zstd.czi",
+      "value": 1
+    },
     "czi.max_images": {
       "input": "czi_gray8_single.czi",
       "value": 0
@@ -16,6 +20,14 @@
     "czi.max_levels": {
       "input": "czi_gray8_single.czi",
       "value": 0
+    },
+    "czi.max_walk": {
+      "input": "czi_deleted.czi",
+      "value": 1
+    },
+    "czi.max_xml": {
+      "input": "czi_gray8_single.czi",
+      "value": 8
     }
   }
 }

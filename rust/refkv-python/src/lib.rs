@@ -533,7 +533,7 @@ impl PyChunkMap {
 /// The values the CZI layout reads from a metadata XML (JSON), as the parser streams them.
 #[pyfunction]
 fn czi_xml_values(data: &[u8]) -> String {
-    refkv_core::formats::czi::cxml::values(data, 1 << 26).to_json().to_string()
+    refkv_core::formats::czi::cxml::values(data).to_json().to_string()
 }
 
 /// The y chunk lengths (JSON) and bands (rows a band holds, bands a tile row) of a
