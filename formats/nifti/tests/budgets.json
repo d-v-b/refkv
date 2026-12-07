@@ -5,6 +5,14 @@
       "input": "nifti_pair_n1_le_int16.hdr",
       "value": 0
     },
+    "nifti.gzip_chain": {
+      "input": "nifti_gzip_n1_be_ext.nii.gz",
+      "value": 1
+    },
+    "nifti.gzip_window": {
+      "input": "nifti_gzip_n1_be_ext.nii.gz",
+      "value": 1
+    },
     "nifti.max_header": {
       "input": "nifti_pair_n1_le_int16.hdr",
       "value": 1

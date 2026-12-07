@@ -14,10 +14,9 @@ const SIGNATURE: [u8; 3] = [0x1f, 0x8b, 8];
 /// trailer (after the CRC-32).
 const MEMBER_HEADER: usize = 10;
 const ISIZE: u64 = 4;
-/// The compressed bytes read first; a read that does not reach as far as needed doubles, up to
-/// `MAX_WINDOW`: a stream whose start holds more than that for what it inflates to is taken to end there.
+/// The compressed bytes read first; a read that does not reach as far as needed doubles, up to the
+/// caller's budget (`Reader::new`).
 const WINDOW: u64 = 1 << 16;
-const MAX_WINDOW: u64 = 1 << 24;
 
 /// The flags of a gzip member's header.
 const FHCRC: u8 = 2;
@@ -95,20 +94,23 @@ pub struct Inflated {
 }
 
 /// A parser's reads of a gzipped file of `size` bytes: its trailer, and as much of its start as
-/// inflates to the bytes it asks for.
+/// inflates to the bytes it asks for, within `most` bytes of the file, the budget `budget`.
 pub struct Reader {
     size: u64,
     window: u64,
+    most: u64,
+    budget: &'static str,
 }
 
 impl Reader {
-    pub fn new(size: u64) -> Reader {
-        Reader { size, window: size.min(WINDOW) }
+    pub fn new(size: u64, most: u64, budget: &'static str) -> Reader {
+        Reader { size, window: size.min(WINDOW).min(most), most, budget }
     }
 
     /// The first `want` bytes the file inflates to (fewer when the stream ends or breaks first),
-    /// and its trailer; or the reads that will give them.
-    pub fn inflate(&mut self, fed: &Fed, want: u64) -> Result<Inflated, Step> {
+    /// and its trailer; or the reads that will give them. A stream whose first `most` bytes do not
+    /// inflate to them, where the file goes on, is the budget's refusal.
+    pub fn inflate(&mut self, fed: &Fed, want: u64) -> crate::error::Res<Result<Inflated, Step>> {
         let trailer_at = self.size.saturating_sub(ISIZE);
         let trailer = fed.get(trailer_at, self.size - trailer_at);
         loop {
@@ -117,20 +119,24 @@ impl Reader {
                 if trailer.is_none() {
                     reads.push((trailer_at, self.size - trailer_at));
                 }
-                return Err(Step::Read(reads));
+                return Ok(Err(Step::Read(reads)));
             };
             let (bytes, more) = match deflate_start(window) {
                 Some(at) => inflate_prefix(&window[at..], want),
                 None => (Vec::new(), true),
             };
-            if !more || self.window == self.size || self.window >= MAX_WINDOW {
+            if !more || self.window == self.size {
                 let Some(trailer) = trailer else {
-                    return Err(Step::Read(vec![(trailer_at, self.size - trailer_at)]));
+                    return Ok(Err(Step::Read(vec![(trailer_at, self.size - trailer_at)])));
                 };
                 let isize = u32::from_le_bytes(trailer.try_into().unwrap_or_default());
-                return Ok(Inflated { bytes, isize });
+                return Ok(Ok(Inflated { bytes, isize }));
             }
-            self.window = (self.window * 2).min(self.size).min(MAX_WINDOW);
+            if self.window >= self.most {
+                let most = self.most;
+                return Err(crate::error::Error::over(self.budget, format!("the gzip stream's first {want} bytes are not within the file's first {most} bytes")));
+            }
+            self.window = (self.window * 2).min(self.size).min(self.most);
         }
     }
 }

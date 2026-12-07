@@ -1,0 +1,9 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "mrc.gzip_window": {
+      "input": "mrc_gzip_be_extended.mrc.gz",
+      "value": 1
+    }
+  }
+}

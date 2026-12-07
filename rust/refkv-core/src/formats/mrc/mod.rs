@@ -145,7 +145,7 @@ impl Mrc {
             Phase::Head => {
                 let got = self.fed.get(0, self.size.min(HEADER)).ok_or_else(|| Error::internal("no header"))?.to_vec();
                 if gz::is_member(&got) {
-                    self.gzip = Some(gz::Reader::new(self.size));
+                    self.gzip = Some(gz::Reader::new(self.size, self.rules.limit_u64("gzip_window"), "mrc.gzip_window"));
                     self.phase = Phase::Gzip;
                     return self.step();
                 }
@@ -155,7 +155,7 @@ impl Mrc {
             }
             Phase::Gzip => {
                 let reader = self.gzip.as_mut().ok_or_else(|| Error::internal("no gzip reader"))?;
-                let inflated = match reader.inflate(&self.fed, HEADER) {
+                let inflated = match reader.inflate(&self.fed, HEADER)? {
                     Ok(inflated) => inflated,
                     Err(reads) => return Ok(reads),
                 };

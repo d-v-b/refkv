@@ -12,8 +12,8 @@
 //!
 //! A file gzipped whole (§7.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>) takes
-//! other rounds: the start of the stream, inflated as far as the header (and as much of the
-//! chain as `SCAN` holds), and its trailer. Its IR is one `data` element, the whole file; what the
+//! other rounds: the start of the stream, inflated as far as the header and the extension chain,
+//! within the budgets `nifti.gzip_window` and `nifti.gzip_chain`, and its trailer. Its IR is one `data` element, the whole file; what the
 //! stream's start holds is in the description, as the file's bytes do not show it.
 //!
 //! The parser describes the voxels as the source stores them (spec/stored-array.md §7
@@ -38,8 +38,8 @@ use serde_json::json;
 
 /// The bytes a run reads first, of the file or of a gzipped file's stream.
 const HEAD: u64 = 552;
-/// The bytes of the chain read at a time.
-const SCAN: u64 = 1 << 20;
+/// The bytes of the chain read at a time, of the file or first of a gzipped file's stream.
+const CHAIN_BLOCK: u64 = 1 << 20;
 /// The largest value the parser keeps whatever its type (`ir::SMALL_VALUE`).
 const SHOWN: u64 = 1024;
 /// The ecodes of text extensions: AFNI, XCEDE and CIFTI XML, comments, MRS JSON.
@@ -266,7 +266,7 @@ impl Nifti {
                         return Ok(Step::Beside);
                     }
                     if gz::is_member(&got) {
-                        self.gzip = Some(gz::Reader::new(self.size));
+                        self.gzip = Some(gz::Reader::new(self.size, self.rules.limit_u64("gzip_window"), "nifti.gzip_window"));
                         self.phase = Phase::Gzip;
                     } else {
                         self.head(&got, None)?;
@@ -275,12 +275,13 @@ impl Nifti {
                 }
                 Phase::Gzip => {
                     let reader = self.gzip.as_mut().ok_or_else(|| Error::internal("no gzip reader"))?;
-                    let inflated = match reader.inflate(&self.fed, self.want) {
+                    let inflated = match reader.inflate(&self.fed, self.want)? {
                         Ok(inflated) => inflated,
                         Err(reads) => return Ok(reads),
                     };
-                    let want = stream_wanted(&inflated.bytes);
-                    if want > self.want {
+                    // more of the stream where its start asks for it, and the stream goes on
+                    let want = stream_wanted(&inflated.bytes, self.rules.limit_u64("gzip_chain"))?;
+                    if want > self.want && inflated.bytes.len() as u64 >= self.want {
                         self.want = want;
                         continue;
                     }
@@ -292,7 +293,7 @@ impl Nifti {
                         self.phase = Phase::Done;
                         continue;
                     }
-                    let n = SCAN.min(self.vox - self.q);
+                    let n = CHAIN_BLOCK.min(self.vox - self.q);
                     match self.fed.get(self.q, n).map(|b| b.to_vec()) {
                         Some(block) => {
                             self.fed.clear();
@@ -400,21 +401,51 @@ impl Nifti {
     }
 }
 
-/// How many of a gzipped file's stream's bytes its first `got` ask for: its first bytes, and when
-/// its extender says it has extensions, its chain as far as `SCAN` from where the chain starts, or
-/// the voxel data if that is first.
-fn stream_wanted(got: &[u8]) -> u64 {
-    let Some(version) = detect(got) else { return HEAD };
+/// How many of a gzipped file's stream's bytes its first `got` ask for (§7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>): its first
+/// bytes, and when its extender says it has extensions, its chain, from where the chain starts to
+/// where it ends or the voxel data starts. The chain is read `CHAIN_BLOCK` bytes first, then twice as many
+/// as `got` holds of it, until `got` holds where it ends; it takes at most `most` bytes, the budget
+/// `nifti.gzip_chain`: past it, its refusal.
+fn stream_wanted(got: &[u8], most: u64) -> Res<u64> {
+    let Some(version) = detect(got) else { return Ok(HEAD) };
     let length = if version == 1 { 348 } else { 540 };
     if got.len() < length + 4 || got[length] == 0 {
-        return HEAD;
+        return Ok(HEAD);
     }
-    let vox = match header(got, version).get("vox_offset") {
+    let h = header(got, version);
+    let vox = match h.get("vox_offset") {
         Num::Float(v) if v.is_finite() && v > 0.0 => v as u64,
         Num::Int(v) if v > 0 => v as u64,
-        _ => return HEAD,
+        _ => return Ok(HEAD),
     };
-    (length as u64 + 4 + SCAN).min(vox).max(HEAD)
+    let start = length as u64 + 4;
+    let held = (got.len() as u64).saturating_sub(start);
+    let need = chain_needs(got, start, vox, h.little).saturating_sub(start);
+    if need > most {
+        return Err(Error::over("nifti.gzip_chain", format!("the extension chain of the gzip stream takes more than {most} bytes")));
+    }
+    let chain = if need <= held { need } else { need.max(held.saturating_mul(2)).max(CHAIN_BLOCK).min(most) };
+    Ok((start + chain).min(vox).max(HEAD))
+}
+
+/// How far into a gzipped file's stream its extension chain reaches, as far as `got` shows it: from
+/// `start`, each extension's header, then its `esize` bytes, until one of an `esize` less than 8 or
+/// past `vox` stops it, or the voxel data starts; where `got` ends inside an extension's header,
+/// past its end.
+fn chain_needs(got: &[u8], start: u64, vox: u64, little: bool) -> u64 {
+    let mut p = start;
+    while p.saturating_add(8) <= vox {
+        if p + 8 > got.len() as u64 {
+            return p + 8;
+        }
+        let esize = i32::at(got, p as usize, little);
+        if esize < 8 || p + esize as u64 > vox {
+            return p;
+        }
+        p += esize as u64;
+    }
+    p.min(vox)
 }
 
 /// The extensions of a gzipped file's chain that `got` holds, from `start`, for the root's source
