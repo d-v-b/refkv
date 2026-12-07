@@ -1213,6 +1213,23 @@ def test_padding_of_more_than_2_22_bytes_refuses_and_raised_is_padded(tmp_path):
     assert np.array_equal(ndarray(g.get_array("0")[...]), data)
 
 
+@pytest.mark.parametrize(("width", "rows"), [
+    (4096, 1955),  # 8003584 zeros: past the chain of one LZW code table, and from a second table
+    (1024, 7196),  # 7367680: 639 past one table's chain, fewer than its next entry would hold
+])
+def test_padding_past_one_lzw_code_table_reads_through_the_codec(width, rows, tmp_path):
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: with
+    `tiff.max_padding` raised, a short last LZW strip padded with more zeros than one code table's
+    chain holds (7367041) is read through the reader's LZW codec as tifffile reads the image."""
+    path = tmp_path / "long.tif"
+    data = (np.arange((rows + 1) * width) % 251).astype(np.uint8).reshape(rows + 1, width)
+    tifffile.imwrite(path, data, rowsperstrip=rows, compression="lzw", metadata=None)
+    zarr.config.set({"array.rectilinear_chunks": True})
+    store = zarrify(str(path), limits={"tiff.max_padding": 2**62})
+    g = zarr.open_group(refkv.zarr.ZarrStore(store), mode="r", zarr_format=3)
+    assert np.array_equal(ndarray(g.get_array("0")[...]), data)
+
+
 def test_an_uncompressed_strip_that_lacks_more_than_2_22_bytes_is_rejected(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the limit
     is on the zeros a strip is padded with, `R × B − n`: a short last strip within it by its

@@ -186,8 +186,10 @@ fn put(bits: &mut Vec<u8>, nbits: &mut usize, code: u32, width: u32) {
 /// cut's byte before the cut. The literal is a Clear code (at the cut's width), then the run
 /// of zeros as the chain 0, 258, 259, ... (each code one zero longer than the last, the
 /// decoder's own KwKwK rule), with a final code for the remainder, then the end code; every
-/// code at the width the decoder has when it reads it. A run past what the chain of one code
-/// table holds (about 7.4 million zeros) continues after another Clear code with a new chain.
+/// code at the width the decoder has when it reads it. A chain that fills the code table (about
+/// 7.4 million zeros) is followed by another Clear code, as libtiff's encoder writes one when its
+/// table fills, so that the decoder never defines the table's last entry; the rest of the run is a
+/// new chain.
 pub fn tail(data: &[u8], cut: Cut, zeros: u64) -> crate::error::Res<(u64, Vec<u8>)> {
     let prefix = (cut.bit / 8) as u64;
     let mut bits: Vec<u8> = Vec::new();
@@ -214,6 +216,7 @@ pub fn tail(data: &[u8], cut: Cut, zeros: u64) -> crate::error::Res<(u64, Vec<u8
         // the chain: code 0 (one zero), then the entry the decoder just defined, each one longer
         let mut code = 0u32;
         let mut n = 1u32;
+        let mut full = false;
         while left >= n as u64 {
             emit(&mut bits, &mut nbits, &mut s, code);
             left -= n as u64;
@@ -225,11 +228,12 @@ pub fn tail(data: &[u8], cut: Cut, zeros: u64) -> crate::error::Res<(u64, Vec<u8
                 n += 1;
             }
             if code >= MAX_CODE - 1 {
-                break; // the table is full: what is left needs an entry it does not have
+                full = true; // what is left needs an entry the table does not have
+                break;
             }
         }
-        if left >= n as u64 {
-            // the rest after a Clear code, from a new table
+        if full {
+            // a Clear code, and the rest, if any, from a new table
             put(&mut bits, &mut nbits, CLEAR, s.width);
             s.clear();
         } else if left > 0 {
@@ -330,6 +334,45 @@ pub(crate) mod tests {
             let (prefix, lit) = tail(&e, cut, zeros).unwrap();
             let mut padded = e[..prefix as usize].to_vec();
             padded.extend_from_slice(&lit);
+            let got = decode(&padded, 300 + zeros).unwrap();
+            assert_eq!(&got[..300], &d[..], "{zeros}");
+            assert!(got[300..].iter().all(|&b| b == 0), "{zeros}");
+        }
+    }
+
+    /// Whether decoding `data` defines the code table's last entry, 4095, which libtiff's encoder
+    /// never does: it writes a Clear code when its table fills.
+    fn defines_the_last_entry(data: &[u8]) -> bool {
+        let mut s = State::new();
+        let mut bit = 0usize;
+        while let Some(code) = read(data, bit, s.width) {
+            bit += s.width as usize;
+            match code {
+                CLEAR => s.clear(),
+                EOI => break,
+                _ => {
+                    if s.prev.is_some() && s.next == MAX_CODE - 1 {
+                        return true;
+                    }
+                    s.take(code).unwrap();
+                }
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn a_tail_never_defines_the_last_entry_of_a_code_table() {
+        let d = sample(300);
+        let e = encode(&d);
+        // the chain of one table exactly, a remainder after it (the first and last of the window
+        // of remainders shorter than the next entry), and the next entry's length
+        for zeros in [7_367_041u64, 7_367_042, 7_367_680, 7_370_879, 7_370_880] {
+            let cut = scan(&e, 300).unwrap();
+            let (prefix, lit) = tail(&e, cut, zeros).unwrap();
+            let mut padded = e[..prefix as usize].to_vec();
+            padded.extend_from_slice(&lit);
+            assert!(!defines_the_last_entry(&padded), "{zeros}");
             let got = decode(&padded, 300 + zeros).unwrap();
             assert_eq!(&got[..300], &d[..], "{zeros}");
             assert!(got[300..].iter().all(|&b| b == 0), "{zeros}");

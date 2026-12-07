@@ -386,6 +386,8 @@ pub struct Tiff {
     /// IFD extents, for pointer targets: start -> end
     extents: BTreeMap<u64, u64>,
     tries: u64,
+    /// the offsets pointer tags led to that were tried and are not an IFD the walk reads
+    not_ifds: HashSet<u64>,
     todo: Vec<(usize, u16, String, u64)>,
     ptr_state: u8,
     made: Vec<usize>,
@@ -488,6 +490,7 @@ impl Tiff {
             imagej_strips: Vec::new(),
             extents: BTreeMap::new(),
             tries: 0,
+            not_ifds: HashSet::new(),
             todo: Vec::new(),
             ptr_state: 0,
             made: Vec::new(),
@@ -1609,10 +1612,23 @@ impl Tiff {
             return Err(self.rules.over("max_summary", what).into());
         }
         // its numbers as serde_json reads them without arbitrary_precision: a summary with a
-        // number not finite in binary64 (1e400), or with serde_json's number token, is not one
+        // number not finite in binary64 (1e400), or with serde_json's number token, is not one.
+        // It is read as deep as it nests within the caller's `json_depth`: a summary nested
+        // deeper refuses, naming the limit (its bytes are `max_summary`'s, checked above).
         let text = self.at(40, length)?;
-        let summary = std::str::from_utf8(&text).ok().and_then(crate::infra::json::parse_binary64);
-        let Some(summary @ J::Object(_)) = summary else { return Ok(None) };
+        let Ok(t) = std::str::from_utf8(&text) else { return Ok(None) };
+        let mut within = crate::infra::json::Within::of(self.rules.limits());
+        within.bytes = u64::MAX;
+        match crate::infra::json::parse(t.as_bytes(), &within) {
+            Err(e) if e.limit().is_some() => return Err(e.into()),
+            Err(_) => return Ok(None),
+            Ok(_) => {}
+        }
+        let summary = crate::infra::json::parse_binary64_deep(t);
+        let Some(summary @ J::Object(_)) = summary else {
+            summary.map(crate::infra::deep::drop_json);
+            return Ok(None);
+        };
         let b = self.at(index + 8, 20 * n)?;
         let entries = b.chunks_exact(20).map(|e| MmEntry {
             channel: word(e, 0),
@@ -2217,7 +2233,9 @@ impl Tiff {
                     // an IFD at the budget `max_depth`'s depth whose pointer may lead to an IFD
                     // (its offset within the file, not read yet), taken after the others: an
                     // offset a shallower IFD's pointer of the batch tries is read there, and this
-                    // one is an alias of it
+                    // one is an alias of it; an offset an earlier batch tried that is not an IFD
+                    // is tried again as a shallower pointer's would be, since raising the budget
+                    // reads nothing new of it
                     let mut deep = Vec::new();
                     let mut tried = HashSet::new();
                     for (k, _tag, name, o) in todo {
@@ -2239,7 +2257,7 @@ impl Tiff {
                         }
                     }
                     for (k, name, o) in deep {
-                        if !tried.contains(&o) {
+                        if !tried.contains(&o) && !self.not_ifds.contains(&o) {
                             return Err(self.too_deep(self.ifds[k].offset));
                         }
                         self.try_offset(max_tries)?;
@@ -2257,6 +2275,7 @@ impl Tiff {
                 1 => {
                     // keep the candidates whose entries are within the file and overlap no IFD read
                     let pending = std::mem::take(&mut self.pending);
+                    let tried_now: Vec<u64> = pending.iter().map(|p| p.offset).collect();
                     let mut keep = Vec::new();
                     let mut more = Vec::new();
                     let mut accepted = HashSet::new();
@@ -2287,6 +2306,7 @@ impl Tiff {
                     for o in &accepted {
                         self.extents.remove(o);
                     }
+                    self.not_ifds.extend(tried_now.into_iter().filter(|o| !accepted.contains(o) && !self.by_offset.contains_key(o)));
                     self.pending = keep;
                     self.ptr_state = 2;
                     if !more.is_empty() {

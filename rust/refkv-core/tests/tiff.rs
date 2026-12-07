@@ -167,6 +167,23 @@ fn a_pointer_at_the_depth_budget_reads_an_ifd_a_shallower_one_names() {
     read(&alone, 2).unwrap();
 }
 
+/// An IFD at the budget `tiff.max_depth`'s depth (1 here) whose pointer names an offset an earlier
+/// batch tried and found no IFD at (an IFD of no entries): the input reads as it reads with the
+/// budget raised, since raising it reads nothing new there.
+#[test]
+fn a_pointer_at_the_depth_budget_to_an_offset_tried_before_reads() {
+    let (e, blobs) = image();
+    let first = 8 + blobs.len() as u32;
+    // the tiles' first bytes, zeros: an IFD of no entries
+    let empty = 8;
+    let exif = first + 6 + 12 * (e.len() as u32 + 2);
+    let ifd0 = [e.clone(), vec![(34665, 4, 1, exif), (34853, 4, 1, empty)]].concat();
+    let data = tiff(&[ifd0, vec![(34665, 4, 1, empty)]], &blobs, &[None, None]);
+    let read = |depth: u64| common::file_read(refkv_core::run::Format::Tiff, &data, &[("tiff.max_depth", depth)]);
+    let (at, raised) = (read(1).unwrap(), read(1 << 62).unwrap());
+    assert_eq!((&at.0.entries, &at.1), (&raised.0.entries, &raised.1));
+}
+
 /// A value of a tag the profile reads is held as its element's value whatever its size: an EXIF
 /// IFD's ImageDescription of 70000 bytes, which the description does not read.
 #[test]

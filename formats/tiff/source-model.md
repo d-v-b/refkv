@@ -64,7 +64,8 @@ alias. Each offset not read yet is tried, at most 10000 of them, the budget `max
 an IFD read is at depth at most 4, the budget `max_depth`; and at most 100000 IFDs are read,
 the budget `max_ifds` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). The
 10001st offset tried, or an offset within the file that a pointer tag of an IFD at depth 4
-gives, refuses the input with a budget error naming the budget (`budget: more than 10000
+gives and that no pointer has tried before, refuses the input (one tried before is tried again: raising
+the budget would read nothing new there) with a budget error naming the budget (`budget: more than 10000
 offsets tried for the IFDs pointer tags lead to (limit "tiff.max_tries")`, `budget: the IFD at
 <offset> leads to IFDs more than 4 levels below the main chain (limit "tiff.max_depth")` at the
 defaults; a refinement's are named after it, `ndpi.max_tries`).

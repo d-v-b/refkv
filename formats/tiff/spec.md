@@ -710,8 +710,9 @@ whose tail would read more than 2^24 (16777216) of its bytes (its byte count, re
 of [§7.1](#71-reading)). Each is a budget, `tiff.max_padding` and `tiff.max_tail_read`
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is refused with a
 budget error naming it when the file is parsed ([§7.6](#76-the-description)), and with the budget
-raised the strip is padded. An LZW tail of more zeros than the codes of one table hold continues
-after a Clear code with a new table. The bytes the strips are read with count towards the run's
+raised the strip is padded. A tail whose chain of codes fills the table (code 4094, 7367041 zeros)
+writes a Clear code there, as libtiff's encoder does when its table fills, so that the decoder never
+defines entry 4095; the zeros left continue as a new chain. The bytes the strips are read with count towards the run's
 `bytes_read` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) like any other read.
 
 ## 5. Source metadata
@@ -980,7 +981,10 @@ are read, a budget, `tiff.max_summary`, which a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a longer summary within the file, in a
 file whose index map's header is as below, refuses the input with a budget error naming it before the
 summary is read (`budget: the Micro-Manager summary at 40 is <L> bytes, more than 16777216 (limit
-"tiff.max_summary")` at the default). The index map at `M` is the `u32`s
+"tiff.max_summary")` at the default). It is read as deep as it nests within the caller's
+`json_depth` (256 levels by default): a summary within its bytes' budget that nests deeper refuses the
+input with a budget error naming `json_depth` (`budget: JSON nests more than 256 deep (limit
+"json_depth")` at the default). The index map at `M` is the `u32`s
 `3453623` and `N`, with `N` at least 1, and `N` entries of 5 `u32`s: channel, slice, frame, position
 and an IFD's offset. A file that is not all of this, whatever its bytes 8–11, is a TIFF like any
 other. The profile reads each IFD an index map names ahead of walking the main chain, a batch of

@@ -31,7 +31,6 @@ use crate::formats::tiff::{
 use crate::infra::xml;
 use crate::limits::Limits;
 use crate::rules::{self, flag, int, num, text, Bound};
-use serde_json::Value as J;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::parsed::Refined;
 use serde::{Serialize, Serializer};
@@ -281,7 +280,7 @@ pub struct TiffPlan {
     /// what the OME-XML, or else a Micro-Manager summary, says of the image
     pub ome: Option<OmePlan>,
     /// a Micro-Manager file's summary, as source metadata
-    pub micromanager: Option<J>,
+    pub micromanager: Option<crate::infra::deep::Json>,
     pub imagej: Option<ImageJPlan>,
     /// IFD 0's PhotometricInterpretation
     pub interpretation: Option<u64>,
@@ -347,7 +346,7 @@ pub struct OmeChannel {
 /// A member of a Micro-Manager summary's `ChNames`, as written.
 #[derive(Clone, Debug, Serialize)]
 pub struct MmChannel {
-    pub name: J,
+    pub name: crate::infra::deep::Json,
 }
 
 /// An ImageJ hyperstack's sizes, and whether its planes are all in IFD 0.

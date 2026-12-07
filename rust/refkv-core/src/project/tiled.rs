@@ -270,11 +270,11 @@ pub fn ome(axes: &[&str], g: &Geometry, levels: usize, name: Option<&str>) -> cr
 }
 
 /// The root's source metadata: the byte order, whether the file is a BigTIFF, and a Micro-Manager
-/// file's summary.
+/// file's summary, copied a level at a time (it is as deep as the file's).
 pub fn own(f: &Format, micromanager: Option<&J>) -> J {
     let mut own = json!({"byte_order": if f.little { "little" } else { "big" }, "bigtiff": f.bigtiff});
     if let Some(m) = micromanager.filter(|m| !m.is_null()) {
-        own["micromanager"] = m.clone();
+        own["micromanager"] = crate::infra::deep::clone_json(m);
     }
     own
 }
