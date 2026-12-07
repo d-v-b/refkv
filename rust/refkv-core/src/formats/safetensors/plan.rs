@@ -213,11 +213,13 @@ pub fn plan_store(description: &StoreDescription, listing: &[(String, u64)]) -> 
             continue;
         };
         held.insert(key);
-        let value: J = serde_json::from_str(text).unwrap_or(J::Null);
+        // as deep as it nests (`deep::from_str`; the document was read within `json_depth`). serde
+        // holds no string with an unpaired surrogate escape: a document of one is null
+        let value: J = crate::infra::deep::from_str(text).unwrap_or_default();
         if is_index(key) {
             indexes.push(index_record(key, &value, &tensors_of));
         } else {
-            configs.push(json!({"key": key, "config": value}));
+            configs.push(crate::infra::deep::object([("key", json!(key)), ("config", value)]));
         }
     }
     let presented_keys: BTreeSet<&str> = presented.iter().map(|p| p.key.as_str()).collect();

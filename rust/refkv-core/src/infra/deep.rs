@@ -49,6 +49,92 @@ pub fn drop_json(v: J) {
     }
 }
 
+/// The JSON text `t`, parsed as `serde_json::from_slice` parses it into a value, but as deep as it
+/// nests: serde_json refuses text past 128 levels, and its value's reader calls itself for each
+/// level, which this one does through [`grow`]. Its depth is its caller's to bound: refkv's own text
+/// of what it read within a limit (`json_depth`), or text the caller checked first.
+pub fn from_slice(t: &[u8]) -> serde_json::Result<J> {
+    let mut de = serde_json::Deserializer::from_slice(t);
+    de.disable_recursion_limit();
+    let v = serde::de::DeserializeSeed::deserialize(Level, &mut de)?;
+    de.end()?;
+    Ok(v)
+}
+
+/// [`from_slice`] of text.
+pub fn from_str(t: &str) -> serde_json::Result<J> {
+    from_slice(t.as_bytes())
+}
+
+/// A level of a value [`from_slice`] reads: what serde_json's own reader of a value makes of it (an
+/// `arbitrary_precision` number, which it gives as a map of one member, its literal kept), each
+/// array's and object's values read through [`grow`].
+struct Level;
+
+impl<'de> serde::de::DeserializeSeed<'de> for Level {
+    type Value = J;
+    fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<J, D::Error> {
+        d.deserialize_any(self)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for Level {
+    type Value = J;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("any JSON value")
+    }
+    fn visit_bool<E>(self, b: bool) -> Result<J, E> {
+        Ok(J::Bool(b))
+    }
+    fn visit_i64<E>(self, n: i64) -> Result<J, E> {
+        Ok(J::from(n))
+    }
+    fn visit_u64<E>(self, n: u64) -> Result<J, E> {
+        Ok(J::from(n))
+    }
+    fn visit_f64<E>(self, x: f64) -> Result<J, E> {
+        Ok(serde_json::Number::from_f64(x).map_or(J::Null, J::Number))
+    }
+    fn visit_str<E>(self, s: &str) -> Result<J, E> {
+        Ok(J::String(s.to_string()))
+    }
+    fn visit_string<E>(self, s: String) -> Result<J, E> {
+        Ok(J::String(s))
+    }
+    fn visit_unit<E>(self) -> Result<J, E> {
+        Ok(J::Null)
+    }
+    fn visit_none<E>(self) -> Result<J, E> {
+        Ok(J::Null)
+    }
+    fn visit_some<D: serde::Deserializer<'de>>(self, d: D) -> Result<J, D::Error> {
+        d.deserialize_any(self)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<J, A::Error> {
+        let mut out = Values::default();
+        while let Some(v) = grow(|| seq.next_element_seed(Level))? {
+            out.push(v);
+        }
+        Ok(J::Array(out.take()))
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<J, A::Error> {
+        let Some(first) = map.next_key::<String>()? else { return Ok(J::Object(serde_json::Map::new())) };
+        if first == crate::infra::json::NUMBER_TOKEN {
+            let literal: String = map.next_value()?;
+            return literal.parse::<serde_json::Number>().map(J::Number).map_err(serde::de::Error::custom);
+        }
+        let mut out = Members::default();
+        let v = grow(|| map.next_value_seed(Level))?;
+        out.insert(first, v);
+        while let Some(k) = map.next_key::<String>()? {
+            let v = grow(|| map.next_value_seed(Level))?;
+            out.insert(k, v);
+        }
+        Ok(J::Object(out.take()))
+    }
+}
+
 /// `v`, serialized a level at a time through [`grow`] (serde_json's own `Serialize` of a value
 /// calls itself for each child): to text, to a value, or to any serializer.
 pub struct Ser<'a>(pub &'a J);
@@ -224,6 +310,36 @@ mod tests {
             drop_json(deep);
             drop_json(value);
         }).unwrap().join().unwrap();
+    }
+
+    /// Text is read into the value serde_json reads from it, as deep as it nests: numbers keep their
+    /// literal, a repeated member keeps its last value.
+    #[test]
+    fn text_is_read_as_serde_json_reads_it_as_deep_as_it_nests() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            for text in [r#"{"a": [1, -2, 3.25, 1e400, 12345678901234567890123, "b\u00e9", null, true, {}], "c": {"d": []}}"#,
+                         r#"{"a": 1, "a": 2}"#, "[]", "0.1", r#""x""#, "[[[[{\"z\": false}]]]]"] {
+                assert_eq!(from_str(text).unwrap(), serde_json::from_str::<J>(text).unwrap(), "{text}");
+            }
+            assert_eq!(from_str(r#"{"a": 1, "a": 2}"#).unwrap(), serde_json::json!({"a": 2}));
+            assert_eq!(to_text(&from_str("1e400").unwrap()), serde_json::from_str::<J>("1e400").unwrap().to_string());
+            let text = format!(r#"{}{{"a":[1,"b"]}}{}"#, "[".repeat(20_000), "]".repeat(20_000));
+            let v = from_slice(text.as_bytes()).unwrap();
+            assert_eq!(to_text(&v), text);
+            drop_json(v);
+        }).unwrap().join().unwrap();
+    }
+
+    /// Text that is not one JSON value is refused.
+    #[test]
+    fn text_that_is_not_json_is_refused() {
+        assert!(from_str(r#"{"a": }"#).is_err());
+    }
+
+    /// Text past its one JSON value is refused.
+    #[test]
+    fn text_past_its_value_is_refused() {
+        assert!(from_str("[1] 2").is_err());
     }
 
     /// Deep values a walk holds when it stops early drop a level at a time, on a thread with a

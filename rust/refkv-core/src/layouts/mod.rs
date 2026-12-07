@@ -254,12 +254,14 @@ pub fn write(input: &Input, options: &Options, selected: Option<&[String]>) -> R
 /// `layouts` lists them (where a convention with layouts beside it keeps the member's place).
 fn declare(out: &mut Out, nodes: &[&str]) -> Res<()> {
     let at = out.entries.iter().position(|(k, _)| k == "zarr.json").ok_or_else(|| Error::internal("a layout beside a hierarchy without a root"))?;
-    let mut root: J = serde_json::from_slice(&out.entries[at].1).map_err(Error::internal)?;
+    // as deep as the root nests (`deep::from_slice`), taken apart a level at a time
+    let mut root: J = crate::infra::deep::from_slice(&out.entries[at].1).map_err(Error::internal)?;
     let property = root.get_mut("attributes").and_then(|a| a.get_mut(CONVENTION_KEY)).filter(|p| p.is_object())
         .ok_or_else(|| Error::internal("a layout beside a root that declares no convention"))?;
     let named: Map<String, J> = nodes.iter().map(|n| (n.to_string(), json!(n))).collect();
     *property = insert_after(property, "source", "layouts", J::Object(named));
     out.json("zarr.json", &root);
+    crate::infra::deep::drop_json(root);
     out.summary["layouts"] = json!(nodes);
     Ok(())
 }

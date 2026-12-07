@@ -96,7 +96,7 @@ pub fn apply(out: &mut Out, path: &str, shard: &[u64], merge: bool) -> crate::er
         .entries
         .iter()
         .find(|e| e.0 == doc_key)
-        .and_then(|e| serde_json::from_slice(&e.1).ok())
+        .and_then(|e| crate::infra::deep::from_slice(&e.1).ok())
         .ok_or_else(|| Error::internal(format!("no array document {doc_key} to shard")))?;
     let nums = |v: &J| -> Option<Vec<u64>> { v.as_array()?.iter().map(|x| x.as_u64()).collect() };
     let shape = nums(&doc["shape"]).ok_or_else(|| Error::internal("an array without a shape"))?;
@@ -167,6 +167,7 @@ pub fn apply(out: &mut Out, path: &str, shard: &[u64], merge: bool) -> crate::er
     }}]);
     doc["chunk_grid"]["configuration"]["chunk_shape"] = json!(outer);
     out.bytes(&doc_key, to_text(&doc).into_bytes());
+    crate::infra::deep::drop_json(doc);
     Ok(())
 }
 
@@ -308,6 +309,28 @@ mod tests {
         let mut out = Out::new("u");
         apply_all(&mut out, true).unwrap();
         assert!(out.summary.get("joinRanges").is_none());
+    }
+
+    /// An array whose attributes nest past serde_json's recursion limit of 128 is sharded, its
+    /// attributes kept.
+    #[test]
+    fn an_array_whose_attributes_nest_past_128_levels_is_sharded() {
+        let mut deep = json!(1);
+        for _ in 0..300 {
+            deep = json!([deep]);
+        }
+        let mut d = doc(&[4], &[2]);
+        d["attributes"] = json!({"deep": deep.clone()});
+        let mut out = Out::new("u");
+        out.json("a/zarr.json", &d);
+        out.refs("a/c/0", vec![Part::Src(0, 1)]);
+        out.shard("a", &[2]);
+        apply_all(&mut out, true).unwrap();
+        let text = std::str::from_utf8(&out.entries.iter().find(|e| e.0 == "a/zarr.json").unwrap().1).unwrap();
+        let sharded = crate::infra::deep::from_str(text).unwrap();
+        assert_eq!(sharded["attributes"]["deep"], deep);
+        assert_eq!(sharded["chunk_grid"]["configuration"]["chunk_shape"], json!([4]));
+        crate::infra::deep::drop_json(sharded);
     }
 
     #[test]
