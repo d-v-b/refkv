@@ -323,8 +323,10 @@ def virtualize_nd2(url: str, read: Reader, size: int) -> Output:
     compression = integer(attrs.get("eCompression"), "eCompression", 2)
     tile_width = integer(attrs.get("uiTileWidth"), "uiTileWidth", 0)
     tile_height = integer(attrs.get("uiTileHeight"), "uiTileHeight", 0)
-    if min(width, height, comp) < 1 or comp > 1024:
-        raise Rejected("image width and height must be at least 1, and components from 1 to 1024")
+    if min(width, height, comp) < 1:
+        raise Rejected("image width, height and components must be at least 1")
+    if comp > 1024:
+        raise Rejected("more than 1024 components")
     data_type = {8: "uint8", 16: "uint16", 32: "float32"}.get(bpc)
     if data_type is None:
         raise Rejected(f"unsupported bits per component {bpc}")

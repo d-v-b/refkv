@@ -12,7 +12,8 @@ deep` and `more than 2^16 positions, or more than 2^20 positions x components` g
 `budget: ` and the suffix ` (limit "<name>")`, and a pixel of more than 1024 components, which was
 rejected as `image width and height must be at least 1, and components from 1 to 1024`, is
 `budget: more than <limit> components (limit "nd2.components")` ([§3](../spec.md#3-metadata)). An
-image of no width, height or components is rejected as before. No ND2 input's output changes.
+image of no width, height or components is rejected as `image width, height and components must be at least 1`, which no longer states the
+components' limit. No ND2 input's output changes.
 The two position budgets' message, `more than 2^16 positions, or more than 2^20 positions x
 components`, is now one message each that states the limit in force, the caller's or else the
 default, in decimal: `more than <limit> positions` (`nd2.positions`, by default 65536) and `more

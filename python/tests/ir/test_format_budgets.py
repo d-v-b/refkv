@@ -9,6 +9,7 @@ The rejection tables (formats/<dir>/conformance/rejects.json) say which inputs p
 message starting `budget: ` names its limit, and each input that passes a resource limit is one."""
 
 import json
+import re
 
 import paths
 import pytest
@@ -17,6 +18,15 @@ from outputs import zarrified
 from refkv import _core
 from refkv.build import read
 from refkv.errors import BudgetExceeded
+
+
+
+def states(limit: BudgetExceeded, value: int) -> bool:
+    """Whether the budget error's message states `value`, the limit in force, before its
+    `(limit "<name>")`: a caller who set the limit reads the value it set, not the default."""
+    body = str(limit).split(' (limit "')[0]
+    return re.search(rf"(?<![\d.]){value}(?![\d.])", body) is not None
+
 
 # the IR's own limits, which python/tests/ir/test_budget_errors.py covers
 IR = {"records", "elements", "descriptions", "rows"}
@@ -186,20 +196,21 @@ def test_every_format_limit_has_a_case():
 
 @pytest.mark.parametrize("limit", sorted(CASES))
 def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(limit):
-    """At the case's value the input passes the limit, `BudgetExceeded` naming it; raised, the input's
-    output is the one it has at the defaults."""
+    """At the case's value the input passes the limit, `BudgetExceeded` naming it and stating that
+    value; raised, the input's output is the one it has at the defaults."""
     key, low = CASES[limit]
     path = paths.fixture(key)
     with pytest.raises(BudgetExceeded) as e:
         output(path, limits={limit: low})
     assert e.value.limit == limit
+    assert states(e.value, low), str(e.value)
     assert output(path, limits={limit: 2**62}) == output(path)
 
 
 @pytest.mark.parametrize("limit", sorted(TABLE_CASES))
 def test_a_table_limit_passed_is_an_error_and_raised_reads_in_full(limit):
-    """At the case's value the parse result's table passes the limit, `BudgetExceeded` naming it;
-    raised, the table is the one it is at the defaults."""
+    """At the case's value the parse result's table passes the limit, `BudgetExceeded` naming it and
+    stating that value; raised, the table is the one it is at the defaults."""
     pa = pytest.importorskip("pyarrow")
     key, low = TABLE_CASES[limit]
     path = str(paths.fixture(key))
@@ -210,4 +221,5 @@ def test_a_table_limit_passed_is_an_error_and_raised_reads_in_full(limit):
     with pytest.raises(BudgetExceeded) as e:
         table(limits={limit: low})
     assert e.value.limit == limit
+    assert states(e.value, low), str(e.value)
     assert table(limits={limit: 2**62}).equals(table())

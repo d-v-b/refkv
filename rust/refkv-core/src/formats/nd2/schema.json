@@ -238,7 +238,7 @@
   "constraints": [
     {
       "require": "uiWidth >= 1 && uiHeight >= 1 && uiComp >= 1",
-      "message": "image width and height must be at least 1, and components from 1 to 1024"
+      "message": "image width, height and components must be at least 1"
     },
     {
       "require": "uiBpcInMemory == 8 || uiBpcInMemory == 16 || uiBpcInMemory == 32",

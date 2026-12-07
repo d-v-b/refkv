@@ -184,7 +184,7 @@ required):
 | `uiWidth` | integer | required | at least 1 |
 | `uiHeight` | integer | required | at least 1 |
 | `uiWidthBytes` | integer | required | |
-| `uiComp` | integer | required | the components per pixel: at least 1, and at most 1024 for an output ([§7.2](#72-rejection)), the budget `nd2.components`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); past it, an output refuses the input with a budget error naming it, `budget: more than 1024 components (limit "nd2.components")` at the default; an image of no width, height or components is rejected as `image width and height must be at least 1, and components from 1 to 1024`) |
+| `uiComp` | integer | required | the components per pixel: at least 1, and at most 1024 for an output ([§7.2](#72-rejection)), the budget `nd2.components`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); past it, an output refuses the input with a budget error naming it, `budget: more than 1024 components (limit "nd2.components")` at the default; an image of no width, height or components is rejected as `image width, height and components must be at least 1`) |
 | `uiBpcInMemory` | integer | required | 8, 16, 32, which give `uint8`, `uint16`, `float32`; other values are rejected |
 | `uiBpcSignificant` | number | required | |
 | `eCompression` | integer | 2 | 2 is uncompressed and 0 is lossless (zlib); any other value (1 is lossy) is rejected |

@@ -70,7 +70,7 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_validity_object.nd2", "plain": {"error": "Rejected", "message": "pItemValid is not a list"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_version2.nd2", "plain": {"error": "Rejected", "message": "unsupported ND2 version \"Ver2.0\\0\\0\""}}
 {"checksums": "plain", "input": "nd2/nd2_reject_width_bytes.nd2", "plain": {"error": "Rejected", "message": "uiWidthBytes is less than a row"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_width_zero.nd2", "plain": {"error": "Rejected", "message": "image width and height must be at least 1, and components from 1 to 1024"}}
+{"checksums": "plain", "input": "nd2/nd2_reject_width_zero.nd2", "plain": {"error": "Rejected", "message": "image width, height and components must be at least 1"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_z_step_overflow.nd2", "plain": {"error": "Rejected", "message": "the z step is not finite"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_zlib_trailing.nd2", "plain": {"error": "Rejected", "message": "compressed LV data does not end with its zlib stream"}}
 {"checksums": {"layout": "362834f4fe16", "source": "f9f89f1f776e"}, "input": "nd2/nd2_source_charged.nd2", "plain": {"entries": 6, "layout": "ffda071b1b19", "order": "7979bd16213d", "placement": "97e2d7806149", "profile": "nd2", "source": "d07b1afdd49d", "sources": "20d7575f3f70", "summary": "711b540c0445"}}

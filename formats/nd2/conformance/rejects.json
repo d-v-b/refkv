@@ -205,7 +205,7 @@
     {
       "test": "nd2_reject_width_zero",
       "input": "nd2_reject_width_zero.nd2",
-      "message": "image width and height must be at least 1, and components from 1 to 1024"
+      "message": "image width, height and components must be at least 1"
     },
     {
       "test": "nd2_reject_z_step_overflow",
