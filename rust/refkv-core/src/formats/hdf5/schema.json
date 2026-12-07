@@ -64,7 +64,7 @@
       "given": {"objects": "the objects reached so far", "depth": "the levels walked", "more": "the next level has objects"},
       "constraints": [
         {"require": "objects <= max_objects", "message": "more than {max_objects} objects", "kind": "budget", "limit": "max_objects"},
-        {"require": "!more || depth < walk_depth", "message": "objects more than {walk_depth} links deep", "kind": "budget", "limit": "walk_depth"}
+        {"require": "!more || depth <= walk_depth", "message": "objects more than {walk_depth} links deep", "kind": "budget", "limit": "walk_depth"}
       ]
     },
     "storage": {

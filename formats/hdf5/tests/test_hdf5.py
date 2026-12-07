@@ -24,6 +24,7 @@ from zarr.core.metadata import ArrayV3Metadata
 
 import refkv.zarr
 from refkv._narrow import mapping, number, sequence
+from refkv.errors import BudgetExceeded
 from refkv.ir import sniff
 from refkv.zarrify import Hdf5Source, Rejected, zarrify
 
@@ -341,6 +342,21 @@ def test_a_file_named_as_hdf5_is_read_as_hdf5_with_the_files_it_links(tmp_path):
     store = zarrify(Hdf5Source(str(tmp_path / "a.h5")))
     assert store.info["format"] == "hdf5"
     assert np.array_equal(zarr.open_array(refkv.zarr.store(store), path="ext", mode="r")[...], np.arange(3.0))
+
+
+def test_the_walk_reads_objects_as_many_links_deep_as_its_budget(tmp_path):
+    """No object more than `hdf5.walk_depth` links deep (formats/hdf5/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): a file whose deepest
+    group is 3 links from the root reads at 3 and above; at 2 it refuses, naming the budget."""
+    with h5py.File(tmp_path / "a.h5", "w") as f:
+        f.create_group("g0/g1/g2")
+    path = str(tmp_path / "a.h5")
+    full = zarrify(path)
+    for value in (3, 4):
+        assert dict(zarrify(path, limits={"hdf5.walk_depth": value}).mapping) == dict(full.mapping)
+    with pytest.raises(BudgetExceeded, match="objects more than 2 links deep") as e:
+        zarrify(path, limits={"hdf5.walk_depth": 2})
+    assert e.value.limit == "hdf5.walk_depth"
 
 
 @pytest.mark.parametrize("value", [0x01, 0xFF])
