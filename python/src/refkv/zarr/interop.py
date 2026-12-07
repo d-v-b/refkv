@@ -21,7 +21,6 @@ import base64
 import datetime as dt
 import importlib
 import itertools
-import json
 import os
 import shutil
 import tempfile
@@ -30,7 +29,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Unpack
 
-from refkv import _sync
+from refkv import _json, _sync
 from refkv.kerchunk import Unresolved, parse_kerchunk_json, to_kerchunk_json
 from refkv.pb import Range, Source
 from refkv.refstore import ReferenceStore
@@ -164,7 +163,7 @@ async def from_icechunk_async(session: object, *, copy_below: int | None = None,
     mapping: dict[str, bytes | tuple[str, int, int]] = dict(docs)
     problems: dict[str, str] = {}
     for doc in documents:
-        meta = json.loads(docs[doc])
+        meta = _json.loads(docs[doc])
         if meta.get("node_type") != "array":
             continue
         path = doc[: -len("zarr.json")].rstrip("/")
@@ -269,7 +268,7 @@ def _parquet_problems(refs: dict[str, Any]) -> dict[str, str]:
     arrays: dict[str, dict[str, Any]] = {}
     for k, v in refs.items():
         if k.rsplit("/", 1)[-1] == ".zarray" and isinstance(v, str) and _is_json_object(v):
-            arrays[k[: -len(".zarray")].rstrip("/")] = json.loads(v)
+            arrays[k[: -len(".zarray")].rstrip("/")] = _json.loads(v)
     problems: dict[str, str] = {}
     for k, v in refs.items():
         parent, _, last = k.rpartition("/")
@@ -302,7 +301,7 @@ def _read_back_problems(refs: dict[str, Any], out: Path) -> dict[str, str]:
     for k in wrote.keys() | back.keys():
         a, b = wrote.get(k), back.get(k)
         if k.rsplit("/", 1)[-1] in _V2_DOCUMENTS and isinstance(a, bytes) and isinstance(b, bytes):
-            equal = json.loads(a) == json.loads(b)  # held parsed, and written anew
+            equal = _json.equal(_json.loads(a), _json.loads(b))  # held parsed, and written anew
         else:
             equal = a == b
         if not equal:
@@ -314,7 +313,7 @@ def _read_back_problems(refs: dict[str, Any], out: Path) -> dict[str, str]:
 
 def _is_json_object(text: str) -> bool:
     try:
-        return isinstance(json.loads(text), dict)
+        return isinstance(_json.loads(text), dict)
     except ValueError:
         return False
 
@@ -348,7 +347,7 @@ def from_kerchunk_parquet(path: str | os.PathLike[str], *, url: str | None = Non
     # the metadata documents, from Parquet's own index (`.zmetadata`, not a key), and each array's
     # chunks by their place in its grid (fsspec's listing fails on a nested group); a row with no
     # reference and no bytes is a chunk not written
-    refs: dict[str, Any] = {k: json.dumps(doc).encode("utf-8") for k, doc in mapper.zmetadata.items()}
+    refs: dict[str, Any] = {k: _json.dumps(doc).encode("utf-8") for k, doc in mapper.zmetadata.items()}
     for k, doc in mapper.zmetadata.items():
         if k.rsplit("/", 1)[-1] != ".zarray" or "/" not in k:
             continue

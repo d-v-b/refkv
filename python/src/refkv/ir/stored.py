@@ -416,11 +416,48 @@ _TYPE_MEMBERS = {
 
 
 def _type(v: JSON, where: str) -> StoredType:
-    o = mapping(v, where)
-    if "kind" not in o:
-        raise ValueError(f"{where}: missing kind")
-    kind = _one_of(o["kind"], tuple(_TYPE_MEMBERS), f"{where}.kind")
-    m = _members(o, _TYPE_MEMBERS[kind], where)
+    """The stored type `v` (at `where`), read a level at a time: each type and the types it holds
+    checked first, outermost first, then each made once those it holds are."""
+    # each type: its kind, its members, where it is, and the types it holds (their places in `found`)
+    found: list[tuple[str, Mapping[str, JSON], str, list[int]]] = []
+    todo: list[tuple[JSON, str, int]] = [(v, where, -1)]
+    while todo:
+        t, at, parent = todo.pop()
+        o = mapping(t, at)
+        if "kind" not in o:
+            raise ValueError(f"{at}: missing kind")
+        kind = _one_of(o["kind"], tuple(_TYPE_MEMBERS), f"{at}.kind")
+        if parent >= 0:
+            found[parent][3].append(len(found))
+        found.append((kind, _members(o, _TYPE_MEMBERS[kind], at), at, []))
+        todo.extend(reversed(_held(kind, found[-1][1], at, len(found) - 1)))
+    made: list[StoredType | None] = [None] * len(found)
+    for k in reversed(range(len(found))):
+        kind, m, at, held = found[k]
+        made[k] = _made(kind, m, at, [t for t in (made[h] for h in held) if t is not None])
+    return made[0]  # type: ignore[return-value]
+
+
+def _held(kind: str, m: Mapping[str, JSON], where: str, k: int) -> list[tuple[JSON, str, int]]:
+    """The types a type of `kind` and members `m` holds, in order: its members' types (a struct),
+    what it is an array of, or its storage; each with where it is and `k`, the type's place."""
+    match kind:
+        case "int" | "float" | "bytes":
+            return []
+        case "struct":
+            held = []
+            for i, x in enumerate(sequence(m["members"], f"{where}.members")):
+                at = f"{where}.members[{i}]"
+                mm = _members(mapping(x, at), frozenset({"name", "offset", "type"}), at)
+                held.append((mm["type"], f"{at}.type", k))
+            return held
+        case "array":
+            return [(m["of"], f"{where}.of", k)]
+    return [(m["storage"], f"{where}.storage", k)]
+
+
+def _made(kind: str, m: Mapping[str, JSON], where: str, held: list[StoredType]) -> StoredType:
+    """The type of `kind` and members `m`, at `where`, of `held`, the types it holds ([`_held`])."""
     match kind:
         case "int":
             order = m["order"]
@@ -433,18 +470,17 @@ def _type(v: JSON, where: str) -> StoredType:
             return BytesType(_count(m["size"], f"{where}.size"))
         case "struct":
             members = []
-            for k, x in enumerate(sequence(m["members"], f"{where}.members")):
+            for k, (x, t) in enumerate(zip(sequence(m["members"], f"{where}.members"), held, strict=True)):
                 at = f"{where}.members[{k}]"
                 mm = _members(mapping(x, at), frozenset({"name", "offset", "type"}), at)
-                members.append(StructMember(string(mm["name"], f"{at}.name"), _count(mm["offset"], f"{at}.offset"),
-                                            _type(mm["type"], f"{at}.type")))
+                members.append(StructMember(string(mm["name"], f"{at}.name"), _count(mm["offset"], f"{at}.offset"), t))
             return StructType(_count(m["size"], f"{where}.size"), tuple(members))
         case "array":
             shape = _counts(m["shape"], f"{where}.shape")
             if not shape:
                 raise ValueError(f"{where}.shape: an array of no axes")
-            return ArrayType(shape, _type(m["of"], f"{where}.of"))
-    storage = _type(m["storage"], f"{where}.storage")
+            return ArrayType(shape, held[0])
+    (storage,) = held
     match kind:
         case "bool":
             return BoolType(storage)
