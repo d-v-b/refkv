@@ -617,7 +617,8 @@ The Zarr v2 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-zarr
 ## 7. Zarr v2 profile
 
 The profile was chosen because the store's root has a `.zarray` or a
-`.zgroup` and the store does not declare OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)); a store that
+`.zgroup` and the store does not declare OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)), a test made
+before the store is read, whose documents are not read again; a store that
 does is read by the OME-Zarr profile ([ome-zarr.md §11](../ome-zarr/spec.md#11-ome-zarr-profile), [ome-zarr.md](../ome-zarr/spec.md#part-2-the-profile)),
 which builds on this one. A store named as this profile's input is read by this profile, whether
 or not it declares OME-NGFF 0.4 ([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)).
@@ -685,7 +686,7 @@ with these members:
 
 | member | value |
 |---|---|
-| `profile` | `zarr2`, or `ome-zarr` where the root declares OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)) |
+| `profile` | `zarr2`, or `ome-zarr` where the store's profile, chosen or named, is OME-Zarr's ([§1.4](../../spec/zarrify.md#14-store-inputs)) |
 | `nodes` | each node ([the convention §2](#2-nodes)) in ascending order of its path, then each implicit group: `path`, `kind` (`array`, `group` or `implicit`), and, for an explicit node, `document`, its `.zarray` or `.zgroup`, and `attributes`, its `.zattrs`, where the listing has one |
 | `documents` | the keys of the documents the parser read, which the IR holds ([Zarr v2's source model](source-model.md#elements)), in the order it holds them: each node's, in the order of `nodes`, its own document first |
 | `ignored` | the keys the listing ignored, where there are any ([the convention §5](#5-other-objects)) |

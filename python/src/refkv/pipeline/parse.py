@@ -11,8 +11,7 @@ sources with.
 
 A store profile that the core does not run is a store form, a format's own code that joins the
 outputs of the store's files: the `store_form` module of the profile's package
-(`refkv._modules.format_module`), whose output (`Formed`) the parse holds instead of an IR. A
-format's `named_store` hook may refuse a store named as its profile whose run decided another.
+(`refkv._modules.format_module`), whose output (`Formed`) the parse holds instead of an IR.
 """
 
 from __future__ import annotations
@@ -22,14 +21,14 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, Protocol, runtime_checkable
 
-from refkv._modules import format_hooks, format_module
+from refkv._modules import format_module
 from refkv.errors import Rejected
 from refkv.host import Store as Listed
 from refkv.host import choose_profile, hub_endpoint, hub_page, object_urls, open_store
 from refkv.host.beside import VsiFiles, scope_keys
 from refkv.host.inputs import is_store, local_path
 from refkv.host.planner import Transport, open_transport
-from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, chosen
+from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, chosen, chosen_store
 from refkv.host.runs import parse_async as file_run_async
 from refkv.host.runs import parse_store_async as store_run_async
 from refkv.ir.output import Output
@@ -125,8 +124,9 @@ async def parse_store_async(location: str, options: Options, *,
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>). A store at an http(s) URL
     is listed and read under the reader policy `policy` (default: `Policy()`), at most
     `max_objects` objects, and one under a prefix of `registry` with the store registered for it.
-    The store profile is `profile`, when given, else the one its root keys select (§1.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>);
+    The store profile is `profile`, when given (§1.7
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>), else
+    the one its root keys and its store format's detectors choose (`chosen_store`);
     `layouts` the layouts it writes (`refkv.pipeline.options.layout_names`). A store of a store
     form's profile, which is joined from its files' outputs and keeps no IR, is its output already
     (`Parse.formed`, made for `written`). `chunking`: how the run cuts the store's arrays
@@ -139,19 +139,24 @@ async def parse_store_async(location: str, options: Options, *,
         _no_store_layouts(layouts, fmt)  # before the store is listed
     named = fmt
 
-    def listed() -> tuple[Listed, str]:
-        """The store listed, and its profile; on a thread, whose connections are closed after."""
+    def listed() -> tuple[Listed, str, list[tuple[str, bytes]]]:
+        """The store listed, its profile, and the documents choosing it read; on a thread, whose
+        connections are closed after."""
         store = open_store(location, url, max_objects=options.max_objects, workers=options.workers, policy=policy,
                            registry=registry)
         try:
-            return store, named or choose_profile(store)
+            if named is not None:
+                return store, named, []
+            # a profile the core's store chooser chooses, else (in this binding) a store form's
+            choice = chosen_store(store)
+            return (store, *choice) if choice is not None else (store, choose_profile(store), [])
         except BaseException:
             store.close()
             raise
         finally:
             store._release()  # noqa: SLF001 (this thread's connections)
 
-    store, fmt = await asyncio.to_thread(listed)
+    store, fmt, seeds = await asyncio.to_thread(listed)
     try:
         form = format_module(fmt, "store_form")
     except BaseException:
@@ -176,16 +181,14 @@ async def parse_store_async(location: str, options: Options, *,
     try:
         if named is None:
             _no_store_layouts(layouts, fmt)  # a named profile's were checked before the store was listed
-        # the core's store format that runs the profile (`STORE_RUN`), which decides the profile:
-        # its own, or one of its family's (a Zarr v2 store is OME-Zarr 0.4's or not), unless the
-        # profile named is the format's own, which reads the store as its own alone (§1.7
+        # the core's store format that runs the profile (`STORE_RUN`), named the profile chosen or
+        # named: the format's own, which reads the store as its own alone, or a refinement of it,
+        # which rejects a store its test does not claim (§1.7
         # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>)
         run = STORE_RUN.get(fmt, fmt)
         parsed = await store_run_async(store, run, chunking=chunking, described=options.described,
-                                       limits=options.limits, named=named == run)
-        if named is not None:
-            for refuse in format_hooks("named_store"):
-                refuse(named, parsed.profile)
+                                       limits=options.limits, named=fmt == run,
+                                       refinement=None if fmt == run else fmt, seeds=seeds)
         fmt = parsed.profile
     finally:
         store.close()

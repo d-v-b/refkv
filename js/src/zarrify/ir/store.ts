@@ -32,21 +32,68 @@ function rejection(w: IrExports, r: number, format: StoreProfile): Error {
   return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : new StoreError(text(out(w, -r)), format);
 }
 
+/**
+ * The profile of the listed `store`, chosen apart from parsing it by the core's store chooser
+ * (rust/refkv-core/src/run/choose.rs, `StoreChooser`; spec/zarrify.md §1.4
+ * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the store format
+ * its root keys choose, then that format's own profile or a refinement's whose detector claims the
+ * store (a Zarr v2 store is OME-Zarr's or not); with the documents the detectors read, (key,
+ * bytes), which the profile's run is seeded with (`zarrifyStoreIr`'s `seeds`). Undefined when no
+ * store format's keys choose the store. The twin of `chosen_store` in
+ * python/src/refkv/host/runs.py.
+ */
+export async function irStoreChoose(store: Store): Promise<{ profile: StoreProfile; seeds: [string, Uint8Array][] } | undefined> {
+  const w = await ir();
+  const listing = [...store.objects].sort((a, b) => compareKeys(a[0], b[0]));
+  const l = utf8.encode(JSON.stringify(listing));
+  const made = Number(w.vz_store_choose_new(put(w, l), l.length));
+  if (made < 0) throw rejection(w, made, "store");
+  const c = made;
+  const seeds: [string, Uint8Array][] = [];
+  try {
+    for (;;) {
+      const r = Number(w.vz_store_choose_step(c));
+      if (r < 0) throw rejection(w, r, "store");
+      const step = JSON.parse(text(out(w, r))) as { read?: string[]; chosen?: StoreProfile };
+      if (step.read === undefined) return step.chosen === undefined ? undefined : { profile: step.chosen, seeds };
+      for (const key of step.read) {
+        const data = await store.read(key);
+        seeds.push([key, data]);
+        const k = utf8.encode(key);
+        w.vz_store_choose_feed(c, put(w, k), k.length, put(w, data), data.length);
+      }
+    }
+  } finally {
+    w.vz_store_choose_free(c);
+  }
+}
+
 /** Zarrifies the listed `store` with the core's store format `format`: the keys its listing
  * ignores given to the run (the recorded ignored keys, which the projection records, and the
  * empty `d/` keys, a SAFE directory's directories), its objects read at most
  * `options.concurrency` (default `store.concurrency`) at a time. A store the core refuses is a
- * StoreError naming the format (or, for one of the output's checks, the profile the run
- * decided: OME-Zarr's for a Zarr v2 store whose root declares OME-NGFF 0.4); an object that
- * cannot be read, its own error. The result's `profile` is the profile the run decided: the
- * format's own, or one of its family's.
+ * StoreError naming the format (or, for one of the output's checks, the run's profile: the
+ * refinement it was given, OME-Zarr's for a Zarr v2 store); an object that cannot be read, its
+ * own error. The result's `profile` is the run's profile: the format's own, or the refinement of
+ * it that `options.refinement` names.
+ * @param options.refinement the refinement of `format` the store chooser chose or the caller
+ * named (`StoreRun::refinement`): the run reads the store as that refinement's, and rejects one its
+ * test does not claim.
+ * @param options.seeds the documents the store chooser read, (key, bytes), which the run is served
+ * from (`StoreRun::seed`).
  * @param options.scope the keys of the input's scope (spec/zarrify.md §1.9
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, Scope;
  * `scopeKeys` in vsi.ts): the run asks `store` to probe no key outside it. */
 export async function zarrifyStoreIr(
   format: StoreFormat,
   store: Store,
-  options: { concurrency?: number; checksums?: boolean; scope?: string[] } = {},
+  options: {
+    concurrency?: number;
+    checksums?: boolean;
+    scope?: string[];
+    refinement?: StoreProfile;
+    seeds?: [string, Uint8Array][];
+  } = {},
 ): Promise<ArchiveDesc & { profile: StoreProfile; summary: Record<string, unknown> }> {
   const w = await ir();
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
@@ -61,6 +108,16 @@ export async function zarrifyStoreIr(
   const p = made;
   let live = true;
   try {
+    if (options.refinement !== undefined) {
+      const name = utf8.encode(options.refinement);
+      const r = Number(w.vz_store_refinement(p, put(w, name), name.length));
+      if (r < 0) throw rejection(w, r, format);
+    }
+    for (const [key, data] of options.seeds ?? []) {
+      const k = utf8.encode(key);
+      const r = Number(w.vz_store_seed(p, put(w, k), k.length, put(w, data), data.length));
+      if (r < 0) throw rejection(w, r, format);
+    }
     const ig = utf8.encode(JSON.stringify([store.ignored ?? [], store.folders ?? []]));
     const g = Number(w.vz_store_ignore(p, put(w, ig), ig.length));
     if (g < 0) throw rejection(w, g, format);
@@ -93,8 +150,8 @@ export async function zarrifyStoreIr(
       }
       await perform(w, p, store, listing, reqs, concurrency, format);
     }
-    // the output's checks are the decided profile's (OME-Zarr's for a Zarr v2 store whose root
-    // declares OME-NGFF 0.4), which its rejection names
+    // the output's checks are the run's profile's (OME-Zarr's for a Zarr v2 store given that
+    // refinement), which its rejection names
     const decided: StoreProfile = text(out(w, Number(w.vz_store_profile(p))));
     live = false; // vz_store_output consumes the run
     const u = utf8.encode(store.url);

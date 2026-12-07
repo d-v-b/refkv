@@ -89,15 +89,16 @@ def is_doc(key: str, data: bytes) -> bool:
 def test_a_store_run_reads_each_document_once_and_references_every_object(root, tmp_path):
     objects = directory(root)
     s3 = FakeS3(objects)
+    # an OME-Zarr store is a Zarr v2 store to the core's format, whose run names OME-Zarr
+    refinement = "ome-zarr" if root.name.startswith("ome_zarr") else None
     if root.name.startswith(("zarr2_reject_", "ome_zarr_reject_")):
         # the Zarr v2 and OME-Zarr rejection fixtures (and only they) are rejected: from the
-        # listing, or after reading documents only (an OME-Zarr store is a Zarr v2 store to the
-        # core's format, which decides it is OME-Zarr's from its documents)
+        # listing, or after reading documents only
         with pytest.raises(Rejected):
-            store_run(URL, opener=s3, workers=4)
+            store_run(URL, opener=s3, workers=4, refinement=refinement)
         assert all(is_doc(k, objects[k]) and n == 1 for k, n in s3.reads.items()), s3.reads
         return
-    out, _ir, stats = store_run(URL, opener=s3, workers=4)
+    out, _ir, stats = store_run(URL, opener=s3, workers=4, refinement=refinement)
     # each document read once, in one batch, at most 4 at a time; no chunk object read
     docs = set(s3.reads)
     assert s3.reads == dict.fromkeys(docs, 1)
@@ -112,7 +113,7 @@ def test_a_store_run_reads_each_document_once_and_references_every_object(root, 
     assert len(out.sources) == len(set(out.sources))
     out.to_store().save_vzip(str(tmp_path / "s.vzip"))
     # a local directory gives the same output
-    local, _, _ = store_run(str(root), URL)
+    local, _, _ = store_run(str(root), URL, refinement=refinement)
     assert (local.bytes_entries, local.refs) == (out.bytes_entries, out.refs)
 
 

@@ -114,3 +114,59 @@ fn a_host_that_gives_fewer_first_bytes_than_asked_is_an_internal_error() {
     let e = c.step().unwrap_err().to_string();
     assert!(e.contains("the host gave 100 of the file's first 552 bytes"), "{e}");
 }
+
+/// The profile the store chooser gives the store whose objects are `files`, and the documents it
+/// read.
+fn choose_store(files: &std::collections::BTreeMap<String, Vec<u8>>) -> (Option<&'static str>, Vec<String>) {
+    use refkv_core::run::choose::{StoreChoice, StoreChooser};
+    let mut c = StoreChooser::new(&common::listing(files));
+    let mut read = Vec::new();
+    loop {
+        match c.step().unwrap() {
+            StoreChoice::Read(keys) => {
+                for k in keys {
+                    c.feed(&k, files[&k].clone());
+                    read.push(k);
+                }
+            }
+            StoreChoice::Chosen(p) => return (Some(p), read),
+            StoreChoice::None => return (None, read),
+        }
+    }
+}
+
+/// Over every store fixture a manifest gives a profile the core runs, the store chooser, from the
+/// store's keys and the documents its detectors read, gives that profile: OME-Zarr's detector
+/// chooses an OME-Zarr store, which Zarr v2's root keys would choose otherwise.
+#[test]
+fn the_store_chooser_gives_each_store_fixture_its_manifests_profile() {
+    use refkv_core::run::store::StoreFormat;
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    let mut ome = 0;
+    for e in std::fs::read_dir(common::root().join("formats")).unwrap() {
+        let manifest = e.unwrap().path().join("conformance/manifest.jsonl");
+        let Ok(text) = std::fs::read_to_string(&manifest) else { continue };
+        for line in text.lines() {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            let (Some(key), Some(profile)) = (v["input"].as_str(), v["plain"]["profile"].as_str()) else { continue };
+            // a store input of a profile the core runs: a store format's, or one of its family's
+            let runs = StoreFormat::from_name(profile).or_else(|| chosen_by(profile).and_then(StoreFormat::from_name));
+            if !key.ends_with('/') || runs.is_none() {
+                continue;
+            }
+            let path = common::fixture(key);
+            if !path.is_dir() {
+                continue;
+            }
+            let (got, _) = choose_store(&common::walk(&path));
+            checked += 1;
+            ome += usize::from(profile == "ome-zarr");
+            if got != Some(profile) {
+                wrong.push(format!("{key}: {got:?}, not {profile}"));
+            }
+        }
+    }
+    assert!(checked > 50 && ome > 5, "only {checked} store fixtures, {ome} of OME-Zarr");
+    assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
+}

@@ -85,6 +85,26 @@ async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
             chooser.feed(o, data)
 
 
+def chosen_store(store: Store) -> tuple[str, list[tuple[str, bytes]]] | None:
+    """The profile of the listed `store`, chosen apart from parsing it (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) by the core's
+    store chooser (`refkv._core.StoreChooser`): the store format its root keys choose, then that
+    format's own profile or a refinement's whose detector claims the store (a Zarr v2 store is
+    OME-Zarr's or not). With it, the documents the detectors read, (key, bytes), which the
+    profile's run is seeded with (`parse_store_async`); None when no store format's keys choose
+    the store. It blocks: a host calls it on a thread."""
+    chooser = _core.StoreChooser(listing(store))
+    while True:
+        try:
+            keys, name = chooser.step()
+        except _core.Rejected as e:
+            raise rejection(e) from None
+        if keys is None:
+            return None if name is None else (name, chooser.take_read())
+        for key in keys:
+            chooser.feed(key, store.read(key))
+
+
 class NamesSiblingsError(Exception):
     """A file that names siblings (spec/zarrify.md §1.9
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>): the
@@ -285,7 +305,7 @@ def drive_store(run: _core.StoreRun, store: Store, workers: int | None = None, f
 
 class StoreParse:
     """A store parsed, and its run kept: the core's store format it was read as (`fmt`), the
-    profile the run decided (`profile`: `ome-zarr` once the 0.4 test passed), its IR, the run's
+    run's profile (`profile`: `ome-zarr` when it was given that refinement), its IR, the run's
     counts, and its built-in output when asked for (`output`), as often as asked. The output
     reads nothing: the IR holds what its projection needs."""
 
@@ -294,7 +314,7 @@ class StoreParse:
         self.fmt = fmt
         self.url = url
         self.stats: dict[str, object] = json.loads(run.stats())
-        self.profile = run.profile()  # the output's checks are the decided profile's (OME-Zarr's, say)
+        self.profile = run.profile()  # the output's checks are the run's profile's (OME-Zarr's, say)
         self._listing_requests = listing_requests
         try:
             self.ir: _core.Ir = run.parse()
@@ -315,7 +335,7 @@ class StoreParse:
     def output(self, checksums: bool = False, written: bool = True) -> Output:
         """The built-in output: the format's projection and the references to the store's
         objects under refkv_source, the summary's `listingRequests` the store's requests. A
-        rejection by one of the output's checks names the profile the run decided. The output is
+        rejection by one of the output's checks names the run's profile. The output is
         sealed for ranges that carry checksums when `checksums` and `written` (the output is
         written as it is, not only built from: `refkv._core.Failed` for a payload over the limit
         only with them, as for a bug of refkv's or a response that does not match its request).
@@ -331,18 +351,22 @@ class StoreParse:
 
 async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence[str] | None = None,
                             chunking: _core.Chunking | None = None, described: bool = False,
-                            limits: Mapping[str, int] | None = None, named: bool = False) -> StoreParse:
+                            limits: Mapping[str, int] | None = None, named: bool = False,
+                            refinement: str | None = None, seeds: Sequence[tuple[str, bytes]] = ()) -> StoreParse:
     """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
     `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
     which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
     its objects are read at most `store.workers` at a time. A rejection names `fmt`
-    (`Rejected.format`), or the profile the run decided. `scope`, when given, is the input's
+    (`Rejected.format`), or the run's profile. `scope`, when given, is the input's
     scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
     run's projection cuts the store's arrays (default: the convention's), and `described` whether its
     stored arrays are described in full (`refkv._core.StoreRun.describe`), and `limits` limits of its
     budget, by name (`refkv._core.StoreRun`), and `named` whether the caller named `fmt` itself
     (`refkv._core.StoreRun.named`): the run then reads the store as `fmt`'s, not as a specialization
-    of it. The calls that
+    of it; `refinement`, when given, the refinement of `fmt` the store chooser chose or the caller
+    named (`refkv._core.StoreRun.refinement`), which the run reads the store as, rejecting one its
+    test does not claim; `seeds` the documents the store chooser read, (key, bytes), which the run
+    is served from (`refkv._core.StoreRun.seed`). The calls that
     block (the core's, on a listing of millions of objects) run on a thread."""
 
     def start() -> _core.StoreRun:
@@ -354,6 +378,10 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits_arg(limits))
             if named:
                 run.named()
+            if refinement is not None:
+                run.refinement(refinement)
+            for key, data in seeds:
+                run.seed(key, data)
             run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
             if scope is not None:
                 run.scope(list(scope))

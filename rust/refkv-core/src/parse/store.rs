@@ -47,6 +47,15 @@ pub trait StoreParser: Send + Sync {
     /// before the first step: a container's parser then reads the store as the container's, and
     /// chooses none of its specializations (`chosen` is None). A parser of no container ignores it.
     fn named(&mut self) {}
+    /// The caller named the refinement `profile` of the parser's format, which a detector chose or
+    /// the caller asked for (spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>), told
+    /// before the first step: the parser reads the store as that refinement's, rejects one the
+    /// refinement's test does not claim, and `chosen` gives it. It gives the refinement's name; a
+    /// format with no such refinement gives an internal error.
+    fn refinement(&mut self, profile: &str) -> crate::ir::Res<&'static str> {
+        Err(crate::error::Error::internal(format!("{profile} is no refinement of this store format")))
+    }
     /// The caller's limits (`crate::limits`), told before the first step: the run sets them on the
     /// listing's IR it gives the parser, and the parser passes them to each file parser it runs
     /// (`crate::Parser::limits`). A parser may not ignore them.

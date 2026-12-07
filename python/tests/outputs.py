@@ -8,9 +8,9 @@ import it, not conftest).
   profile by the file's first bytes, or `fmt`), with its IR as `out.ir` (`ir_of(out)`).
 - `file_run(fmt, transport)`: a file run alone, through the read planner: its IR, the parser's
   description and the planner's counts.
-- `store_run(location)`: a store run alone, of the core's store format named (no profile chosen),
-  over a store opened as the tests need (a fake S3 `opener`, a number of `workers`): its output,
-  its IR and the run's counts.
+- `store_run(location)`: a store run alone, of the core's store format named (no profile chosen;
+  a refinement of it when named), over a store opened as the tests need (a fake S3 `opener`, a
+  number of `workers`): its output, its IR and the run's counts.
 """
 
 from __future__ import annotations
@@ -97,15 +97,16 @@ def file_run(fmt: str, transport: Transport, conc: int | None = None,
 
 
 def store_run(location: str, url: str | None = None, fmt: str = "zarr2", *, opener: Opener | None = None,
-              workers: int | None = None,
-              chunking: _core.Chunking | None = None) -> tuple[Output, _core.Ir, dict[str, object]]:
+              workers: int | None = None, chunking: _core.Chunking | None = None,
+              refinement: str | None = None) -> tuple[Output, _core.Ir, dict[str, object]]:
     """(output, IR, the run's counts) of the store at `location` (an http(s) store URL, listed and
     read through `opener` when given, or a local directory served at `url`), run by the core's
-    store format `fmt` with at most `workers` reads at a time (default `refkv.host.WORKERS`)."""
+    store format `fmt`, named its refinement `refinement` when given (`StoreRun.refinement`), with
+    at most `workers` reads at a time (default `refkv.host.WORKERS`)."""
     store = open_store(location, url, opener=opener, workers=WORKERS if workers is None else workers)
 
     async def run() -> tuple[Output, _core.Ir, dict[str, object]]:
-        parsed = await parse_store_async(store, fmt, chunking=chunking)
+        parsed = await parse_store_async(store, fmt, chunking=chunking, refinement=refinement)
         out = await asyncio.to_thread(parsed.output)
         return out, parsed.ir, parsed.stats
 

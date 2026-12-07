@@ -1,7 +1,8 @@
 //! OME-Zarr, a refinement of the Zarr v2 store format (formats/ome-zarr/spec.md): whether a Zarr
 //! v2 store's root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which the Zarr v2
-//! parser asks (`crate::formats::zarr2::refine`). What refkv's convention writes of such a store,
+//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), its detector, which
+//! the store chooser asks before any parser, and a run that names OME-Zarr asks again
+//! (`crate::formats::zarr2::refine`). What refkv's convention writes of such a store,
 //! the OME groups, the checks of formats/ome-zarr/spec.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> and the OME
 //! layer, is its projection's (`project.rs`, `crate::project::ome_zarr`).
@@ -57,6 +58,11 @@ pub struct Refinement;
 impl crate::formats::zarr2::Refine for Refinement {
     fn claims(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<Claim> {
         declares_04(listed, doc)
+    }
+    fn unclaimed(&self) -> crate::error::Error {
+        crate::error::Error::rejected(
+            "not an OME-Zarr 0.4 store: the Zarr v2 store format found no OME-NGFF 0.4 image, plate or bioformats2raw layout at its root",
+        )
     }
 }
 

@@ -11,9 +11,10 @@ import { blockReader, type ByteReader, ImageError } from "./common.ts";
 import { type IrFormat, NamesSiblings, rejection, type Seed, zarrifyIr } from "./ir/run.ts";
 import { ir, out, put, rule, RuleError } from "./ir/wasm.ts";
 import { type RangeSource, readerSource } from "./ir/source.ts";
-import { type StoreProfile, zarrifyStoreIr } from "./ir/store.ts";
+import { irStoreChoose, type StoreProfile, zarrifyStoreIr } from "./ir/store.ts";
 import { BESIDE, type BesideFormat, ON_DEMAND, scopeKeys, zarrifyVsi } from "./ir/vsi.ts";
 import { chooseProfile, closeStore, objectUrls, openHttpStore, type Store } from "./store.ts";
+import { REGISTRY } from "./profiles.ts";
 import type { Policy } from "../archive.ts";
 import { crc32c } from "../deflate.ts";
 import type { ArchiveDesc } from "../writer.ts";
@@ -251,9 +252,17 @@ async function zarrifyStoreProfile(
   try {
     // the choice is a rule of the core, which a store built by its caller has not instantiated
     await ir();
-    const chosen = chooseProfile(store);
-    // the core decides the profile, the chosen one or one of its family's (Zarr v2 or OME-Zarr 0.4)
-    const { profile, ...desc } = await zarrifyStoreIr(chosen, store, options);
+    // the profile the core's store chooser chooses (a Zarr v2 store is OME-Zarr 0.4's or not),
+    // apart from parsing it, then the run of the store format that runs it, named that profile;
+    // the core's rule rejects a store no store format's keys choose
+    const choice = await irStoreChoose(store);
+    const chosen = choice?.profile ?? chooseProfile(store);
+    const format = REGISTRY.find((e) => e.name === chosen)?.chosen_by ?? chosen;
+    const { profile, ...desc } = await zarrifyStoreIr(format, store, {
+      ...options,
+      refinement: format === chosen ? undefined : chosen,
+      seeds: choice?.seeds,
+    });
     return { format: profile, ...desc };
   } finally {
     closeStore(store);

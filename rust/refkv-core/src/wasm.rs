@@ -634,5 +634,93 @@ pub unsafe extern "C" fn vz_store_free(p: *mut StoreRun) {
     drop(unsafe { Box::from_raw(p) });
 }
 
+/// The caller named the refinement `profile` (UTF-8 of `n` bytes, from `vz_alloc`, consumed) of the
+/// run's format, which the store chooser chose or the caller asked for, before the first poll
+/// (`StoreRun::refinement`). 0, or minus the length of an error's message.
+///
+/// # Safety
+/// `p` from `vz_store_new`; `profile`, `n` from `vz_alloc(n)`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_refinement(p: *mut StoreRun, profile: *mut u8, n: usize) -> i64 {
+    let name = String::from_utf8(unsafe { Vec::from_raw_parts(profile, n, n) }).unwrap_or_default();
+    match unsafe { &mut *p }.refinement(&name) {
+        Ok(()) => 0,
+        Err(e) => err_out(e),
+    }
+}
+
+/// An object read whole before the run, before the first poll (`StoreRun::seed`): its key (UTF-8
+/// of `nk` bytes) and its bytes (`n`), both from `vz_alloc`, consumed. 0, or minus the length of an
+/// error's message.
+///
+/// # Safety
+/// `p` from `vz_store_new`; `key`/`nk` and `data`/`n` from `vz_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_seed(p: *mut StoreRun, key: *mut u8, nk: usize, data: *mut u8, n: usize) -> i64 {
+    let key = String::from_utf8(unsafe { Vec::from_raw_parts(key, nk, nk) }).unwrap_or_default();
+    let data = unsafe { Vec::from_raw_parts(data, n, n) };
+    match unsafe { &mut *p }.seed(&key, data) {
+        Ok(()) => 0,
+        Err(e) => err_out(e),
+    }
+}
+
+// ---- choosing a store's profile, apart from parsing it (src/run/choose.rs)
+
+use crate::run::choose::{StoreChoice, StoreChooser};
+
+/// A chooser of the profile of the store whose listing is `listing` (the JSON `[[key, size],
+/// ...]`, from `vz_alloc`, consumed): the chooser (a pointer, positive), or minus the length of an
+/// error's message.
+///
+/// # Safety
+/// `listing`/`nl` from `vz_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_choose_new(listing: *mut u8, nl: usize) -> i64 {
+    let l = unsafe { Vec::from_raw_parts(listing, nl, nl) };
+    match serde_json::from_slice::<Vec<(String, u64)>>(&l) {
+        Ok(keys) => Box::into_raw(Box::new(StoreChooser::new(&keys))) as usize as i64,
+        Err(e) => err_out(Error::Internal(format!("the listing: {e}"))),
+    }
+}
+
+/// The store chooser's next step (`StoreChooser::step`), as JSON at `vz_out()`, whose length this
+/// gives: `{"read": [key, ...]}`, the documents to read whole and feed (`vz_store_choose_feed`);
+/// `{"chosen": name}`, the profile; or `{}`, when no store format's keys choose the store. Minus
+/// the length of an error's message.
+///
+/// # Safety
+/// `c` from `vz_store_choose_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_choose_step(c: *mut StoreChooser) -> i64 {
+    match unsafe { &mut *c }.step() {
+        Ok(StoreChoice::Read(keys)) => set_out(serde_json::json!({ "read": keys }).to_string().into_bytes()) as i64,
+        Ok(StoreChoice::Chosen(p)) => set_out(serde_json::json!({ "chosen": p }).to_string().into_bytes()) as i64,
+        Ok(StoreChoice::None) => set_out(b"{}".to_vec()) as i64,
+        Err(e) => err_out(e),
+    }
+}
+
+/// The bytes of a document the store chooser asked for: its key (UTF-8 of `nk` bytes) and its
+/// bytes (`n`), both from `vz_alloc`, consumed.
+///
+/// # Safety
+/// `c` from `vz_store_choose_new`; `key`/`nk` and `data`/`n` from `vz_alloc`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_choose_feed(c: *mut StoreChooser, key: *mut u8, nk: usize, data: *mut u8, n: usize) {
+    let key = String::from_utf8(unsafe { Vec::from_raw_parts(key, nk, nk) }).unwrap_or_default();
+    let data = unsafe { Vec::from_raw_parts(data, n, n) };
+    unsafe { &mut *c }.feed(&key, data);
+}
+
+/// Drops a store chooser.
+///
+/// # Safety
+/// `c` from `vz_store_choose_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_choose_free(c: *mut StoreChooser) {
+    drop(unsafe { Box::from_raw(c) });
+}
+
 // ---- test hooks (feature `test-hooks`, built by `wasm/build.sh test` into
 // rust/target/web-test; never in the shipped module)

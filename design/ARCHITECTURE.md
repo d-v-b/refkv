@@ -524,9 +524,10 @@ says what to write in each, in order.
 
 **Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
 H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). A refinement with a
-detector of its own (NDPI, QPTIFF) is chosen apart from parsing, by the chooser
-(`src/run/choose.rs`), and the container's parser reads it only in a run that names it; the
-container's parser still chooses the others. A container's module defines in `refine.rs` the
+detector of its own (NDPI, QPTIFF; OME-Zarr, over a store's documents) is chosen apart from parsing,
+by the chooser (`src/run/choose.rs`: `Chooser` for a file, `StoreChooser` for a store), and the
+container's parser reads it only in a run that names it; the container's parser still chooses the
+others (IMS, H5J). A container's module defines in `refine.rs` the
 hooks it asks a refinement, the trait `Refine`, and the refinement's
 module implements it as its `Refinement`. The core's `build.rs` lists each container's
 refinements from the registry (`crate::formats::refinements`), and fails for a container without a
@@ -535,7 +536,7 @@ container. There is no `families/` directory. The container's projection names n
 either: where a refinement adds to the container's convention, the container's `layer.rs`, a
 module of its projection, defines those hooks, and the refinement's projection implements them
 as its `Refinement`, which `build.rs` lists too (`crate::project::refinements`). So the plan of a
-Zarr v2 store asks the projection of the refinement that claimed it for its layer
+Zarr v2 store asks the projection of the refinement the run names for its layer
 (`layer::Refine::layer`), and OME-Zarr's parser holds only its claim. An OME image a host
 asks for apart is the format's own convention's (`Convention::gives_ome_image`).
 
