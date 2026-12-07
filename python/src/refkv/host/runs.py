@@ -42,7 +42,6 @@ import asyncio
 import contextlib
 import json
 import threading
-import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -63,9 +62,10 @@ async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
     §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's
     chooser (`refkv._core.Chooser`), from the first bytes the transport holds already and what the
     chooser reads: the rest of the file's first 552 bytes, of its first 65,600 when no detector
-    claims the file, and what the profiles' detectors read. With it, those reads, each (offset,
-    bytes, seconds), which the profile's run is seeded with (`new_run`); None when no profile's
-    detector claims the file."""
+    claims the file, and what the profiles' detectors read, each a request through the
+    transport's `fetch`, as the run's own are. With it, those reads, each (offset, bytes,
+    seconds), which the profile's run is seeded with and counts as its own (`new_run`); None when
+    no profile's detector claims the file."""
     offset, held, _ = transport.head
     chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size)
     seeds: Seeds = []
@@ -77,9 +77,11 @@ async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
         if ranges is None:
             return None if name is None else (name, seeds)
         for o, n in ranges:
-            start = time.perf_counter()
-            data = await asyncio.to_thread(transport.get, o, o + n)
-            seeds.append((o, data, time.perf_counter() - start))
+            parts, dt = await asyncio.to_thread(transport.fetch, [(o, o + n)])
+            if parts is None:  # a transport gives None only for a request of several ranges
+                raise OSError(f"no bytes for the range [{o}, {o + n})")
+            (data,) = parts
+            seeds.append((o, data, dt))
             chooser.feed(o, data)
 
 

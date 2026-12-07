@@ -625,6 +625,12 @@ impl PyRun {
         self.get()?.planner.seed(offset, data);
         Ok(())
     }
+    /// Bytes the host read for the run before it began (from offset, in `seconds`), such as
+    /// what choosing its profile read: counted as the run's own read (`Rejected`, a budget error,
+    /// past its budget), and held as `seed` holds them.
+    fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> PyResult<()> {
+        self.get()?.planner.seed_read(offset, data, seconds).map_err(refused)
+    }
     #[getter]
     fn multirange(&mut self) -> PyResult<Option<bool>> {
         Ok(self.get()?.planner.multirange)
