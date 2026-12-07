@@ -250,6 +250,16 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     assert out.refs[f"refkv_source/objects/{header.name}"] == [("object", header.name, 0, header.stat().st_size)]
 
 
+@pytest.mark.parametrize("header", PAIRS, ids=lambda p: p.name)
+def test_a_pair_reads_one_file_beside_its_header(header):
+    """A pair's header reads one file beside it, its image (the limit `files`, which its budgets'
+    exemption counts on): read within `files` of 1 as at the default, and refused at 0."""
+    assert via_named(header)[1].refs == zarrify_input(str(header), limits={"files": 1})[1].refs
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify_input(str(header), limits={"files": 0})
+    assert e.value.limit == "files"
+
+
 def pair_values(array: np.ndarray) -> np.ndarray:
     """nibabel's values as a plain array: the samples of a color type, each as a value."""
     if array.dtype.names is None:

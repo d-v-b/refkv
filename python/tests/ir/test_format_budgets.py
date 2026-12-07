@@ -244,6 +244,80 @@ def test_each_make_names_a_builder_of_its_format():
     assert missing == []
 
 
+# the Rust source of the formats' detectors, and of the chooser that asks them
+FORMATS_SOURCE = paths.ROOT / "rust/refkv-core/src/formats"
+CHOOSER = paths.ROOT / "rust/refkv-core/src/run/choose.rs"
+# a function that returns a detector's claim, `crate::formats::Claim` (the type a store's
+# refinement returns, zarr2's `refine::Claim`, is another, and returns `Res<Claim>`)
+CLAIMS = re.compile(r"\bfn (\w+)\b[^{;]*-> Claim \{")
+
+
+def body(text: str, start: int) -> str:
+    """The text of a block whose `{` ends just before `start`, up to its matching `}`."""
+    depth = 1
+    for at in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[at], 0)
+        if depth == 0:
+            return text[start:at]
+    raise ValueError("a block with no end")
+
+
+def detectors_that_ask() -> dict[str, int]:
+    """Each function of the formats' Rust source that returns a detector's claim and may ask for
+    reads, by `<file>:<name>`, and how many times it says `Claim::Need(`: the most rounds it asks
+    for, as each asks for a range its guard reads, and is passed once the range is held."""
+    asking = {}
+    for path in sorted(FORMATS_SOURCE.rglob("*.rs")):
+        text = path.read_text()
+        for m in CLAIMS.finditer(text):
+            n = body(text, m.end()).count("Claim::Need(")
+            if n:
+                asking[f"{path.relative_to(paths.ROOT)}:{m.group(1)}"] = n
+    return asking
+
+
+def test_the_choose_rounds_exemption_counts_the_detectors_that_ask_for_reads():
+    """An exemption of `choose_rounds` (no file's choice passes its default) states how many detectors
+    may ask for reads, the most rounds each asks for, and their product, the most a choice takes as
+    the chooser asks each in turn, less than the default: each as the formats' Rust source and the
+    chooser's (`MAX_ROUNDS`) have them."""
+    exempt = [past_of(case)["exempt"] for member in CASE_MEMBERS for (_, limit), case in cases(member).items()
+              if limit == "choose_rounds" and "exempt" in past_of(case)]
+    asking = detectors_that_ask()
+    assert asking, "no detector asks for reads"
+    rounds = re.search(r"pub const MAX_ROUNDS: u64 = (\d+);", CHOOSER.read_text())
+    assert rounds, "the chooser states no MAX_ROUNDS"
+    default = int(rounds[1])
+    for why in exempt:
+        numbers = [re.search(rx, why) for rx in (r"(\d+) detectors", r"at most (\d+) rounds each",
+                                                 r"more than (\d+) rounds", r"the default (\d+)")]
+        assert all(numbers), why
+        detectors, each, most, stated = (int(n[1]) for n in numbers if n)
+        assert (detectors, each) == (len(asking), max(asking.values())), asking
+        assert most == detectors * each < default == stated, why
+
+
+# a source file an exemption names at a line, `<path>.rs:<line>`, and a power of two it states
+CITED = re.compile(r"\b(rust/[\w/-]+\.rs):(\d+)\b")
+POWER = re.compile(r"\b2\^(\d+)\b")
+
+
+def test_each_line_an_exemption_names_holds_the_default_it_states():
+    """An exemption that names a line of refkv's source for a limit's default (`<path>.rs:<line>`)
+    states a default there: each power of two it states, `2^<k>`, is `1 << <k>` (or `1u64 << <k>`) at
+    that line or the three after it."""
+    wrong = {}
+    for member in CASE_MEMBERS:
+        for (p, limit), case in cases(member).items():
+            why = past_of(case).get("exempt", "")
+            for path, line in CITED.findall(why):
+                lines = (paths.ROOT / path).read_text().splitlines()[int(line) - 1 : int(line) + 3]
+                missing = [k for k in POWER.findall(why) if not re.search(rf"\b1(u64)? << {k}\b", "\n".join(lines))]
+                if not lines or missing:
+                    wrong[f"{p}: {limit}: {path}:{line}"] = missing or "no such line"
+    assert wrong == {}
+
+
 def test_no_table_names_a_test_twice():
     """No rejection table names a test twice: a case is its (fixture directory, test)."""
     assert len(REJECTS) == sum(len(json.loads(t.read_text())["cases"]) for t in TABLES.values())
