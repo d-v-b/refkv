@@ -51,12 +51,20 @@
     {
       "file": "rust/refkv-core/src/formats/nd2/mod.rs",
       "text": "SOURCE_DEPTH",
-      "bound": "a source-metadata chunk past 100 levels kept as bytes, whatever nd2.lv_depth"
+      "bound": "nd2.lv_depth",
+      "was": "a source-metadata chunk past 100 levels kept as bytes, whatever nd2.lv_depth"
     },
     {
       "file": "rust/refkv-core/src/infra/xml.rs",
       "text": "pub const MAX_XML_DEPTH",
-      "bound": "an XML chunk past 100 levels kept as bytes"
+      "bound": "nd2.xml_depth",
+      "was": "an XML chunk past 100 levels kept as bytes"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/nd2/mod.rs",
+      "text": "limit.min(lv::DEFLATE_RATIO * d)",
+      "bound": "nd2.source_bytes",
+      "was": "a deflated chunk the source metadata would decode charged a fixed ratio of its bytes, past the room left kept as bytes"
     }
   ]
 }

@@ -33,5 +33,13 @@
       "input": "hdf4_methods.hdf",
       "value": 0
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/hdf4/describe.rs",
+      "text": "if total > p.limit(\"attribute_bytes\") || h.interlace != 0",
+      "bound": "hdf4.attribute_bytes",
+      "was": "an attribute past hdf4.attribute_bytes described without its bytes and value"
+    }
+  ]
 }

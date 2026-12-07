@@ -42,12 +42,14 @@
     {
       "file": "rust/refkv-core/src/formats/lif/mod.rs",
       "text": "const MAX_BLOCKS",
-      "bound": "the walk of memory blocks stopped at 2^20, the rest held as its tail"
+      "bound": "lif.max_blocks",
+      "was": "the walk of memory blocks stopped at 2^20, the rest held as its tail"
     },
     {
       "file": "rust/refkv-core/src/formats/lif/mod.rs",
       "text": "let limit = (1u64 << 22).saturating_add(self.size.saturating_mul(4));",
-      "bound": "an image past its own chunk-map bound described with no grid, whatever rows"
+      "bound": "rows",
+      "was": "an image past its own chunk-map bound described with no grid, whatever rows"
     }
   ]
 }

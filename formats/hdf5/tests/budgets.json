@@ -56,27 +56,50 @@
     {
       "file": "rust/refkv-core/src/formats/hdf5/file.rs",
       "text": "const READ_STRINGS",
-      "bound": "a dataset of strings past 2^20 strings recorded unread, whatever hdf5.max_strings"
+      "bound": "hdf5.max_strings",
+      "was": "a dataset of strings past 2^20 strings recorded unread, whatever hdf5.max_strings"
     },
     {
       "file": "rust/refkv-core/src/formats/hdf5/file.rs",
       "text": "const READ_STORAGE",
-      "bound": "a dataset of strings or references past 2^26 bytes recorded unread, whatever hdf5.max_storage_bytes"
+      "bound": "hdf5.max_storage_bytes",
+      "was": "a dataset of strings or references past 2^26 bytes recorded unread, whatever hdf5.max_storage_bytes"
     },
     {
       "file": "rust/refkv-core/src/formats/hdf5/masks.rs",
       "text": "const SKIPPED_READ",
-      "bound": "a dataset's deflate-skipped chunks past 2^26 bytes: Adler-32s unread, the dataset not presented"
+      "bound": "hdf5.max_skipped_bytes",
+      "was": "a dataset's deflate-skipped chunks past 2^26 bytes: Adler-32s unread, the dataset not presented"
     },
     {
       "file": "rust/refkv-core/src/formats/hdf5/project.rs",
       "text": "at_defaults",
-      "bound": "a linked file not presented within the default limits: the link not followed"
+      "bound": "records",
+      "was": "a linked file not presented within the default limits: the link not followed"
     },
     {
       "file": "python/src/refkv/formats/hdf5/virtualizarr.py",
       "text": "raise Rejected(f\"an HDF5 file whose presentation",
-      "bound": "the VirtualiZarr layout past its budget refused as the layout's choice, and refkv's own output written"
+      "bound": "hdf5.layout_work",
+      "was": "the VirtualiZarr layout past its budget refused as the layout's choice, and refkv's own output written"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/mod.rs",
+      "text": "pub const MAX_BTREE2_DEPTH",
+      "bound": "hdf5.max_btree2_depth",
+      "was": "a version 2 B-tree deeper than 16 levels read leniently, its records past the depth left as gaps"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/mod.rs",
+      "text": "pub const MAX_BLOCKS",
+      "bound": "hdf5.max_header_blocks",
+      "was": "an object header of more than 1000 blocks read leniently, the blocks past it left as gaps"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/types.rs",
+      "text": "const MAX_DEPTH: usize = 16;",
+      "bound": "hdf5.max_datatype_depth",
+      "was": "a datatype nested deeper than 16 levels recorded unread, and its stored type dropped"
     }
   ]
 }

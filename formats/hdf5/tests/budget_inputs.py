@@ -4,13 +4,12 @@ its file into the directory it is given and returns its path (python/tests/ir/te
 
 from pathlib import Path
 
-import pytest
+import h5py
 
 
 def soft_link_chain(directory: Path) -> Path:
     """An HDF5 file of the groups g0, g1 and g2, each but the last with a soft link `next` to the one
     after: its own nodes 1 group deep, its links presenting g2 3 groups deep."""
-    h5py = pytest.importorskip("h5py")
     path = directory / "chain.h5"
     with h5py.File(path, "w") as f:
         for i in range(3):

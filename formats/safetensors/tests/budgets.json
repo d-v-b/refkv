@@ -4,7 +4,8 @@
     {
       "file": "rust/refkv-core/src/formats/safetensors/plan.rs",
       "text": "unwrap_or(J::Null)",
-      "bound": "a store's configuration nested past serde_json's 128 levels written as null"
+      "bound": "json_depth",
+      "was": "a store's configuration nested past serde_json's 128 levels written as null"
     }
   ]
 }

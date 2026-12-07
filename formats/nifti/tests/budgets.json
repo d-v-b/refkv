@@ -22,12 +22,14 @@
     {
       "file": "rust/refkv-core/src/formats/nifti/mod.rs",
       "text": "const SCAN",
-      "bound": "a gzipped file's extensions past 1 MiB of the chain left out"
+      "bound": "nifti.gzip_chain",
+      "was": "a gzipped file's extensions past 1 MiB of the chain left out"
     },
     {
       "file": "rust/refkv-core/src/infra/gz.rs",
       "text": "const MAX_WINDOW",
-      "bound": "a gzip stream that does not inflate its first bytes within 16 MiB taken to end there"
+      "bound": "nifti.gzip_window",
+      "was": "a gzip stream that does not inflate its first bytes within 16 MiB taken to end there"
     }
   ]
 }

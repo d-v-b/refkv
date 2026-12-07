@@ -5,7 +5,7 @@ its file into the directory it is given and returns its path (python/tests/ir/te
 from pathlib import Path
 
 import numpy as np
-import pytest
+import tifffile
 
 DESCRIPTION = (
     '<?xml version="1.0" encoding="utf-16"?>\n<PerkinElmer-QPI-ImageDescription>\n'
@@ -18,7 +18,6 @@ def pointers(directory: Path) -> Path:
     """A QPTIFF of one fluorescence channel whose IFD has one SubIFD, an IFD 1 level below the main
     chain, and a private tag of field type IFD whose offset, 1, is in the header: an offset tried
     that leads to no IFD. The profile reads both for the IR alone."""
-    tifffile = pytest.importorskip("tifffile")
     path = directory / "pointers.qptiff"
     pixels = np.arange(32 * 32, dtype=np.uint8).reshape(32, 32)
     with tifffile.TiffWriter(path) as tif:

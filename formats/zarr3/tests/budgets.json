@@ -31,7 +31,8 @@
     {
       "file": "rust/refkv-core/src/formats/zarr_stored.rs",
       "text": "MAX_SHARD_INDEXES",
-      "bound": "an array's shard indexes past 2^24 bytes: its units stay its shards"
+      "bound": "zarr3.max_shard_indexes",
+      "was": "an array's shard indexes past 2^24 bytes: its units stay its shards"
     }
   ]
 }

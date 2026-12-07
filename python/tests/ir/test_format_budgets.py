@@ -15,8 +15,10 @@ rejection table whose input passes a resource's limit. Its members, and no other
 - `about`: a note for the reader;
 - `limits`: by a limit of the profile's (`<profile>.<name>`) or of refkv's own, `{"input": <the
   fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`, or
-  with `"make": <a function of the format's tests/budget_inputs.py>` in place of `input`, which
-  writes an input no fixture is into a directory it is given and returns its path;
+  with `"make": <a function of the format's tests/budget_inputs.py>` in place of `input` (one of the
+  two, and no other member), which writes an input no fixture is into a directory it is given and
+  returns its path (`make(directory: Path) -> Path`, the signature of every public function of that
+  file);
 - `described`: the same, for a limit of what only a description in full reads (`refkv.build.read`,
   which describes the stored arrays in full, where `zarrify` does not: a sharded array's shard
   indexes);
@@ -28,13 +30,15 @@ rejection table whose input passes a resource's limit. Its members, and no other
 - `ir`: inputs that python/tests/ir/test_budget_errors.py reads past each of the IR's own limits;
 - `read_around`: the markers of the bounds that read around before the format's budgets replaced
   them, each `{"file": <a path from the repository's root>, "text": <a text the file had while the
-  bound read around>, "bound": <what it read around>}`, none of which
-  python/tests/ir/test_read_around_budgets.py finds left."""
+  bound read around>, "bound": <the limit that bounds it now>, "was": <what it read around>}`, none
+  of which python/tests/ir/test_read_around_budgets.py finds left."""
 
 import importlib.util
+import inspect
 import json
 import re
 from pathlib import Path
+from types import ModuleType
 
 import paths
 import pytest
@@ -108,17 +112,36 @@ TABLE_CASES = cases("tables")
 LAYOUT_CASES = cases("layouts")
 
 
+# the members of a case of each member of a table: its input (`input` or `make`, one of them), the
+# value of the limit it passes, and a layout's name
+CASE_MEMBERS = {"limits": {"input", "make", "value"}, "described": {"input", "make", "value"},
+                "tables": {"input", "make", "value"}, "layouts": {"input", "make", "value", "layout"}}
+
+
+# the one parameter of a builder of inputs, the directory it writes into
+ONE = inspect.Parameter.POSITIONAL_OR_KEYWORD
+
+
+def builders(p: str) -> ModuleType | None:
+    """The format `p`'s tests/budget_inputs.py, the builders of its inputs no fixture is, if it has one."""
+    path = paths.of(p).tests / "budget_inputs.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(f"{paths.module(p)}_budget_inputs", path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def case_input(p: str, case: dict, directory: Path) -> Path:
     """The input of the format `p`'s `case`: its fixture, or the file its `make` function of the
     format's tests/budget_inputs.py writes into `directory`."""
     if "input" in case:
         return paths.fixture(f"{p}/{case['input']}")
-    spec = importlib.util.spec_from_file_location(f"{paths.module(p)}_budget_inputs",
-                                                  paths.of(p).tests / "budget_inputs.py")
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = builders(p)
+    assert module is not None, f"{p} has no tests/budget_inputs.py"
     return getattr(module, case["make"])(directory)
 
 
@@ -139,6 +162,45 @@ def test_each_table_of_budgets_has_only_its_members():
     assert BUDGETS, "no format has a table of budgets"
     unknown = {p: sorted(set(b) - BUDGET_MEMBERS) for p, b in BUDGETS.items() if set(b) - BUDGET_MEMBERS}
     assert unknown == {}
+
+
+def test_each_case_names_one_input_and_only_its_members():
+    """A case has its input, `input` or `make` and not both, the value of the limit it passes, and
+    no member but those its tests read: a misspelled one would go unread."""
+    wrong = {}
+    for member, keys in CASE_MEMBERS.items():
+        for (p, limit), case in cases(member).items():
+            why = [f"no {k}" for k in sorted(keys - {"input", "make"}) if k not in case]
+            why += [f"{k}, not a member of a case" for k in sorted(set(case) - keys)]
+            if ("input" in case) == ("make" in case):
+                why.append("both input and make" if "input" in case else "neither input nor make")
+            if why:
+                wrong[f"{p}: {member}: {limit}"] = why
+    assert wrong == {}
+
+
+def test_each_builder_of_inputs_takes_the_directory_alone():
+    """Each public function of a format's tests/budget_inputs.py is a builder a case may name
+    (`make`): it takes the directory it writes into, and nothing else. A helper with other
+    parameters is private (`_name`)."""
+    wrong = {}
+    for p in BUDGETS:
+        module = builders(p)
+        if module is None:
+            continue
+        for name, f in inspect.getmembers(module, inspect.isfunction):
+            kinds = [q.kind for q in inspect.signature(f).parameters.values()]
+            if f.__module__ == module.__name__ and not name.startswith("_") and kinds != [ONE]:
+                wrong[f"{p}: {name}"] = str(inspect.signature(f))
+    assert wrong == {}
+
+
+def test_each_make_names_a_builder_of_its_format():
+    """A case's `make` is a public function of its format's tests/budget_inputs.py."""
+    named = {(p, case["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items() if "make" in case}
+    missing = sorted((p, name) for p, name in named if not inspect.isfunction(getattr(builders(p), name, None))
+                     or name.startswith("_"))
+    assert missing == []
 
 
 def test_no_table_names_a_test_twice():

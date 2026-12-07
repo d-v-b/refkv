@@ -4,12 +4,26 @@
     {
       "file": "rust/refkv-core/src/infra/json.rs",
       "text": "fn parse_omissible",
-      "bound": "a store's document below its root past 2^24 bytes or 256 levels left out, whatever json_bytes/json_depth"
+      "bound": "json_bytes",
+      "was": "a store's document below its root past 2^24 bytes or 256 levels left out, whatever json_bytes/json_depth"
     },
     {
       "file": "rust/refkv-core/src/formats/zarr_stored.rs",
       "text": "serde_json::from_str(&v.text()).ok()",
-      "bound": "a codec's parameters nested past serde_json's 128 levels dropped from the stored description"
+      "bound": "json_depth",
+      "was": "a codec's parameters nested past serde_json's 128 levels dropped from the stored description"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/zarr_stored.rs",
+      "text": "const MAX_DIMS: usize = 32;",
+      "bound": "json_bytes",
+      "was": "a stored description of more than 32 axes left out of the store's description"
+    },
+    {
+      "file": "rust/refkv-core/src/infra/json.rs",
+      "text": "pub const MAX_MEMBERS",
+      "bound": "elements",
+      "was": "a store's document of more than 4096 members held as one value, its members not elements"
     }
   ]
 }

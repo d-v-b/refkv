@@ -1,5 +1,6 @@
-"""Inputs of the NDPI budget tests (formats/ndpi/tests/test_ndpi.py) that no fixture is: each function
-writes its file into the directory it is given and returns its path."""
+"""Inputs of the NDPI budget tests (formats/ndpi/tests/test_ndpi.py and
+python/tests/ir/test_format_budgets.py) that no fixture is: each public function writes its file into
+the directory it is given and returns its path; the private ones are their helpers."""
 
 import struct
 from pathlib import Path
@@ -26,7 +27,7 @@ def _restripped(directory: Path, name: str, fixture: str, strip: bytes) -> Path:
     return path
 
 
-def strip_of(fixture: str) -> bytes:
+def _strip_of(fixture: str) -> bytes:
     """IFD 0's one strip of `fixture`."""
     data = paths.fixture(f"ndpi/{fixture}").read_bytes()
     first = struct.unpack_from("<I", data, 4)[0]
@@ -38,11 +39,11 @@ def strip_of(fixture: str) -> bytes:
     return data[fields[273]:fields[273] + fields[279]]
 
 
-def long_frame_header(directory: Path, before: int) -> Path:
+def _long_frame_header(directory: Path, before: int) -> Path:
     """edge_ndpi_frames.ndpi with its first level's strip, of no McuStarts, given comment segments of
     `before` bytes or more between its SOI and the rest of its stream: its frame header that many
     bytes further in."""
-    strip = strip_of("edge_ndpi_frames.ndpi")
+    strip = _strip_of("edge_ndpi_frames.ndpi")
     assert strip[:2] == b"\xff\xd8"
     comments = b""
     while len(comments) < before:
@@ -50,11 +51,11 @@ def long_frame_header(directory: Path, before: int) -> Path:
     return _restripped(directory, "long_frame_header.ndpi", "edge_ndpi_frames.ndpi", strip[:2] + comments + strip[2:])
 
 
-def long_stream_header(directory: Path, before: int) -> Path:
+def _long_stream_header(directory: Path, before: int) -> Path:
     """ndpi_jpegxr_cy5.ndpi with its level's JPEG XR stream's image directory moved `before` bytes or
     more into the stream, after zero bytes, its entries as they are (their offsets name the same
     bytes)."""
-    stream = strip_of("ndpi_jpegxr_cy5.ndpi")
+    stream = _strip_of("ndpi_jpegxr_cy5.ndpi")
     assert stream[:4] == b"II\xbc\x01"
     old = struct.unpack_from("<I", stream, 4)[0]
     n = struct.unpack_from("<H", stream, old)[0]
@@ -65,7 +66,7 @@ def long_stream_header(directory: Path, before: int) -> Path:
     return _restripped(directory, "long_stream_header.ndpi", "ndpi_jpegxr_cy5.ndpi", bytes(moved))
 
 
-def long_fluorescence(directory: Path, length: int) -> Path:
+def _long_fluorescence(directory: Path, length: int) -> Path:
     """ndpi_jpegxr_cy5.ndpi with its Fluorescence (tag 65434) the text `length` bytes long, then a NUL,
     appended to the file."""
     data = bytearray(paths.fixture("ndpi/ndpi_jpegxr_cy5.ndpi").read_bytes())
@@ -80,3 +81,18 @@ def long_fluorescence(directory: Path, length: int) -> Path:
     path = directory / "long_fluorescence.ndpi"
     path.write_bytes(bytes(data))
     return path
+
+
+def frame_header_past_the_default(directory: Path) -> Path:
+    """A strip whose frame header is 2^20 bytes or more in, past `ndpi.max_frame_read`'s default."""
+    return _long_frame_header(directory, 1 << 20)
+
+
+def stream_header_past_the_default(directory: Path) -> Path:
+    """A JPEG XR stream whose header is 2^16 bytes or more in, past `ndpi.max_stream_read`'s default."""
+    return _long_stream_header(directory, 1 << 16)
+
+
+def fluorescence_of_3000_bytes(directory: Path) -> Path:
+    """Level 0's Fluorescence 3000 bytes long, longer than 1024 bytes."""
+    return _long_fluorescence(directory, 3000)

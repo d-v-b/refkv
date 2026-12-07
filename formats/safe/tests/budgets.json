@@ -34,5 +34,13 @@
     "safe_reject_zip_deflated_too_large",
     "safe_reject_zip_inflated_total",
     "safe_reject_xml_too_deep"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/safe/mod.rs",
+      "text": "pub const MAX_HELD_XML",
+      "bound": "safe.max_xml",
+      "was": "an XML document past 2^16 bytes not fetched or held, but for the product's and the tile's"
+    }
   ]
 }

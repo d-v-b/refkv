@@ -16,7 +16,8 @@
     {
       "file": "rust/refkv-core/src/formats/dicom/elements.rs",
       "text": "SOFT_DEPTH",
-      "bound": "a sequence of defined length past 64 levels kept as bytes, whatever dicom.max_depth"
+      "bound": "dicom.max_depth",
+      "was": "a sequence of defined length past 64 levels kept as bytes, whatever dicom.max_depth"
     }
   ]
 }

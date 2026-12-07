@@ -422,20 +422,21 @@ def budget_inputs():
     return module
 
 
-@pytest.mark.parametrize(("make", "name", "raised"), [("long_frame_header", "ndpi.max_frame_read", 2**21),
-                                                      ("long_stream_header", "ndpi.max_stream_read", 2**20)])
+@pytest.mark.parametrize(("make", "name", "raised"),
+                         [("frame_header_past_the_default", "ndpi.max_frame_read", 2**21),
+                          ("stream_header_past_the_default", "ndpi.max_stream_read", 2**20)])
 def test_a_header_past_its_default_budget_refuses_and_raised_is_read(tmp_path, make, name, raised):
     """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: a strip's
     frame header more than 2^20 bytes in, and a JPEG XR stream's header more than 2^16 bytes in,
     refuse the input naming their budgets, `ndpi.max_frame_read` and `ndpi.max_stream_read`; with
     the budget raised the header is read and described."""
-    path = getattr(budget_inputs(), make)(tmp_path, 1 << (20 if make == "long_frame_header" else 16))
+    path = getattr(budget_inputs(), make)(tmp_path)
     with pytest.raises(BudgetExceeded) as e:
         shipped(str(path))
     assert e.value.limit == name
     with read(path, limits={name: raised}) as parsed:
         ifd = at(parsed.description, "ifds", 0)
-        header = at(ifd, "jpeg_frame") if make == "long_frame_header" else at(ifd, "jpegxr", "header")
+        header = at(ifd, "jpeg_frame") if name == "ndpi.max_frame_read" else at(ifd, "jpegxr", "header")
         assert header is not None
     assert shipped(str(path), limits={name: raised}).info["format"] == "ndpi"
 
@@ -444,7 +445,7 @@ def test_a_fluorescence_longer_than_1024_bytes_is_kept_whole(tmp_path):
     """§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>: level 0's
     Fluorescence of 3000 bytes is in the root's source metadata whole; past 256 bytes it does not
     label the channel, which is `C0`."""
-    path = budget_inputs().long_fluorescence(tmp_path, 3000)
+    path = budget_inputs().fluorescence_of_3000_bytes(tmp_path)
     _, out = built_in(str(path), "u")
     root = json.loads(out.bytes_entries["zarr.json"])["attributes"]
     want = "".join(chr(65 + k % 26) for k in range(3000))

@@ -29,5 +29,37 @@
       "input": "czi_gray8_single.czi",
       "value": 8
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "if o + 32 > self.size || self.scanned >= max_walk {",
+      "bound": "czi.max_walk",
+      "was": "the scan of a part with no directory stopped at 2^23 segments, the subblocks past it lost"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "if o >= size || self.walk_count >= max_walk {",
+      "bound": "czi.max_walk",
+      "was": "the walk of the segments stopped at 2^23, the rest held as the file's tail"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "self.rules.limit(\"max_decode\")",
+      "bound": "bytes_read",
+      "was": "the values of a TimeStamps or FocusPositions attachment, or the events of an EventList, past 2^16 bytes not held"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "self.rules.limit(\"max_events\")",
+      "bound": "bytes_read",
+      "was": "an EventList attachment of more than 2^20 events kept as bytes, its events not described"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "self.rules.limit(\"max_event_bytes\")",
+      "bound": "bytes_read",
+      "was": "an EventList attachment past its byte bound not read, kept as bytes"
+    }
+  ]
 }

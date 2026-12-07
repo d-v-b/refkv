@@ -17,5 +17,13 @@
       "input": "mp4_hevc_gray12.mp4",
       "value": 1
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/mp4/mod.rs",
+      "text": "const JPEG_HEAD",
+      "bound": "mp4.jpeg_head",
+      "was": "an MJPEG track whose JPEG header is not within 2^20 bytes of a sample dropped"
+    }
+  ]
 }

@@ -43,17 +43,32 @@
     {
       "file": "rust/refkv-core/src/formats/tiff/mod.rs",
       "text": "self.depth >= 4",
-      "bound": "a tree's SubIFDs past depth 4 not read, whatever max_depth"
+      "bound": "tiff.max_depth",
+      "was": "a tree's SubIFDs past depth 4 not read, whatever max_depth"
     },
     {
       "file": "rust/refkv-core/src/formats/tiff/mod.rs",
       "text": "f.depth < 4",
-      "bound": "a tree's SubIFDs past depth 4 not read, whatever max_depth"
+      "bound": "tiff.max_depth",
+      "was": "a tree's SubIFDs past depth 4 not read, whatever max_depth"
     },
     {
       "file": "rust/refkv-core/src/formats/tiff/mod.rs",
       "text": "length > 1 << 24",
-      "bound": "a Micro-Manager summary past 2^24 bytes: the file read as a plain TIFF"
+      "bound": "tiff.max_summary",
+      "was": "a Micro-Manager summary past 2^24 bytes: the file read as a plain TIFF"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "pub(crate) const MAX_PADDING",
+      "bound": "tiff.max_padding",
+      "was": "an LZW tail's padding held to 2^22 bytes under tiff.max_padding and qptiff.max_padding, whatever their values: past it the tail dropped and the plan's rejection plain"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "pub(crate) const MAX_TAIL_READ",
+      "bound": "tiff.max_tail_read",
+      "was": "an LZW tail's read held to 2^24 bytes under tiff.max_tail_read and qptiff.max_tail_read, whatever their values"
     }
   ]
 }

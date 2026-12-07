@@ -1355,6 +1355,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("Rejected", m.py().get_type::<Rejected>())?;
     m.add("BudgetExceeded", m.py().get_type::<BudgetExceeded>())?;
     m.add("LIMITS", refkv_core::limits::names())?;
+    m.add("FIXED_KINDS", refkv_core::rules::FIXED_KINDS.to_vec())?;
     m.add("Failed", m.py().get_type::<Failed>())?;
     m.add("SealRefused", m.py().get_type::<SealRefused>())?;
     m.add("Violation", m.py().get_type::<Violation>())?;

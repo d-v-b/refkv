@@ -33,6 +33,10 @@ class Rejected(Exception):  # noqa: N818 (the core's name)
 LIMITS: list[str]
 """The names of the limits of a run's budget a caller may set (`limits=` of `Run` and `StoreRun`)."""
 
+FIXED_KINDS: list[str]
+"""The kinds of a source model's limit no caller sets (its `fixed`): the format's own specification's
+(`spec`), an output rule (`output`), or how refkv reads or lays out its output (`design`)."""
+
 class BudgetExceeded(Rejected):
     """The input passes a limit of the run's budget that the caller may set (`limits=` of `Run` and
     `StoreRun`): `limit` is its name, which a run with that limit raised reads past."""
