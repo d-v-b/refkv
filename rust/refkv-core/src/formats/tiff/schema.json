@@ -8,8 +8,6 @@
     "max_depth": 4,
     "max_planes": 100000,
     "max_tries": 10000,
-    "max_decode": 65536,
-    "eager_decode": 16777216,
     "max_padding": 4194304,
     "max_tail_read": 16777216
   },

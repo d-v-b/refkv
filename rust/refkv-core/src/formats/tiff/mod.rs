@@ -380,7 +380,6 @@ pub struct Tiff {
     layout_asked: Vec<(u64, u64)>,
     chain_window: u64,
     last_window: (u64, u64),
-    eager: u64,
     layout: Option<Layout>,
     /// IFD 0's strips as `emit_ifd_data` made them, (index, offset, length, form): what the planes
     /// of an ImageJ stack in one IFD repeat (`emit_data`)
@@ -489,7 +488,6 @@ impl Tiff {
             layout_asked: Vec::new(),
             chain_window: WINDOW,
             last_window: (0, 0),
-            eager: 0,
             layout: None,
             strips0: Vec::new(),
             imagej_planes: Vec::new(),
@@ -948,8 +946,8 @@ impl Tiff {
         )
     }
 
-    /// The values the layout read whole (past the eager budget, such as a long
-    /// ImageDescription) become their elements' values, as smaller ones are.
+    /// The values the layout read whole that are not their elements' values yet (a tag's that
+    /// only the layout reads) become them.
     fn keep_tables(&mut self) {
         let mut put = Vec::new();
         for f in &self.ifds {
@@ -1213,12 +1211,13 @@ impl Tiff {
         )
     }
 
-    /// Asks for the out-of-line values of the IFDs read since the last time: those
-    /// the profile reads whatever their size, every IFD's tile and strip tables (the
-    /// source metadata lists the tiles of every IFD with both tables, formats/tiff/source-model.md
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), and
-    /// others up to 64 KiB (within the eager budget). None when there are none to read, or
-    /// once they are read.
+    /// Asks for the out-of-line values of the IFDs read since the last time, whatever their size:
+    /// every IFD's tile and strip tables (the source metadata lists the tiles of every IFD with
+    /// both tables, formats/tiff/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), the
+    /// values of the tags the profile reads (its table's, its layout's and the pointer tags'), and
+    /// the small numeric values of the others. None when there are none to read, or once they are
+    /// read.
     fn read_values(&mut self) -> Res<Option<Step>> {
         if !self.asked_values.is_empty() {
             let asked = std::mem::take(&mut self.asked_values);
@@ -1239,8 +1238,6 @@ impl Tiff {
             self.fed.clear();
             self.ir.sort_values();
         }
-        let max_decode = self.rules.limit("max_decode") as u64;
-        let eager_limit = self.rules.limit("eager_decode") as u64;
         let max_depth = self.rules.limit_u64("max_depth");
         let mut want: BTreeMap<(u64, u64), Vec<u32>> = BTreeMap::new();
         for k in 0..self.ifds.len() {
@@ -1263,16 +1260,11 @@ impl Tiff {
                 }
                 let required = (e.tag == 330 && f.tree && (f.depth as u64) < max_depth && !e.dup) || (!e.dup && tables.contains(&e.tag));
                 let describe = !e.dup && (self.table(e.tag) || self.layout_tag(e.tag) || self.is_pointer(e.tag, e.typ));
-                let eager = describe && n <= max_decode && (want.contains_key(&(e.off, n)) || self.eager + n <= eager_limit);
                 // every numeric value of at most 1024 bytes is held, whatever its tag
                 // (`ir::SMALL_VALUE`)
                 let shown = n <= crate::ir::SMALL_VALUE && e.typ != 7 && type_size(e.typ).is_some();
-                if required || eager || shown {
-                    let w = want.entry((e.off, n)).or_default();
-                    if w.is_empty() && !required && eager {
-                        self.eager += n;
-                    }
-                    w.push(v);
+                if required || describe || shown {
+                    want.entry((e.off, n)).or_default().push(v);
                 }
             }
         }

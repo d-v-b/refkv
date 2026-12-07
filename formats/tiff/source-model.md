@@ -73,4 +73,6 @@ defaults; a refinement's are named after it, `ndpi.max_tries`).
 
 An entry's value is an element when it lies within the file. Its bytes are
 in the source. A producer reads every IFD's tile and strip tables whose tiles or strips
-it lists ([Elements](#elements)), whatever their size, and holds them as their elements' values.
+it lists ([Elements](#elements)), and the values of the tags the profile reads (the table's of
+[tiff §2](../../formats/tiff/spec.md#2-the-source), the layout's, and the pointer tags' of
+[Which IFDs](#which-ifds)), whatever their size, and holds them as their elements' values.
