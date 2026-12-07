@@ -542,11 +542,13 @@ impl Ims {
             let a = attrs.as_deref();
             let mut read = Channel { name: self.attr_text(a, "Name")?, color: None, color_mode: None, color_table_length: None, color_table: None, color_table_size: None, color_range: None };
             // the color table is read only where the base color does not decide the color first
-            acc.take(self.channel_color(a, links.as_deref(), &mut read));
+            acc.take(self.channel_color(a, links.as_deref(), tables, &mut read));
             if acc.stopped() {
                 break;
             }
-            tables = tables.saturating_add(read.color_table.as_ref().map_or(0, |t| t.len() as u64));
+            // a dataset's table counts its data's bytes, which the parser read, whatever its text
+            let table = read.color_table.as_ref().map_or(0, |t| read.color_table_size.unwrap_or(t.len() as u64));
+            tables = tables.saturating_add(table);
             self.check("color_tables", rules::env([("bytes", num(tables as f64))]))?;
             read.color_range = decimals(self.attr_text(a, "ColorRange")?.as_deref(), 2);
             channel_info.push(read);
@@ -577,7 +579,8 @@ impl Ims {
     /// is decided from, which `crate::formats::ims::project` decides: in `read`, `color`,
     /// `color_mode`, `color_table_length`, and `color_table` and `color_table_size` (null when
     /// the color is decided without them).
-    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut Channel) -> R<()> {
+    /// `tables`: the bytes of the color tables read before the channel's.
+    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, tables: u64, read: &mut Channel) -> R<()> {
         let color = decimals(self.attr_text(attrs, "Color")?.as_deref(), 3);
         let base = unit_rgb(color.as_deref());
         let mode = self.optional_text(attrs, "ColorMode")?;
@@ -591,7 +594,7 @@ impl Ims {
         if (base.is_some() && !table_first) || integer(length_text.as_deref()).is_none() {
             return Ok(());
         }
-        if let Some((t, size)) = self.color_table(attrs, links)? {
+        if let Some((t, size)) = self.color_table(attrs, links, tables)? {
             read.color_table = Some(t);
             read.color_table_size = size;
         }
@@ -601,7 +604,9 @@ impl Ims {
     /// A channel's ColorTable, as text: its attribute, else the string dataset its link leads to,
     /// whole, with the bytes of its data; None if neither can be read, never rejecting
     /// (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>).
-    fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>) -> R<Option<(String, Option<u64>)>> {
+    /// A dataset's data, with the `tables` bytes read before it, past the budget
+    /// `ims.max_color_tables` refuses the file before it is read.
+    fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, tables: u64) -> R<Option<(String, Option<u64>)>> {
         if attrs.is_some_and(|a| a.get("ColorTable").is_some()) {
             return Ok(self.optional_text(attrs, "ColorTable")?.map(|t| (t, None)));
         }
@@ -615,17 +620,20 @@ impl Ims {
             }
             let n = hdf5::product(&ds.dims).saturating_mul(ds.datatype.size as u128);
             let Ok(n) = u64::try_from(n) else { return Ok(None) };
-            let data = if ds.layout == hdf5::Layout::Compact {
+            // the data's place: the header's (compact), or an address it lies within the file from
+            let at = if ds.layout == hdf5::Layout::Compact {
                 if ds.compact.1.len() as u64 != n {
                     return Ok(None);
                 }
-                ds.compact.1.clone()
+                None
             } else {
-                let Some(a) = ds.contiguous.0 else { return Ok(None) };
-                if a as u128 + n as u128 > self.h.size() as u128 {
-                    return Ok(None);
-                }
-                self.h.read(a, n)?
+                let Some(a) = ds.contiguous.0.filter(|&a| a as u128 + n as u128 <= self.h.size() as u128) else { return Ok(None) };
+                Some(a)
+            };
+            self.check("color_tables", rules::env([("bytes", num(tables.saturating_add(n) as f64))]))?;
+            let data = match at {
+                None => ds.compact.1.clone(),
+                Some(a) => self.h.read(a, n)?,
             };
             Ok(Some((decode_text(&data), Some(n))))
         })();

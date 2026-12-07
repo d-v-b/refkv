@@ -141,3 +141,29 @@ def test_an_implicit_index_outside_the_image_is_one_range(ims_probes):
     assert f["geometry"] == {"chunk": [4, 6], "size": 2, "grid": [16, 1]}
     # 10 chunks of 4 × 6 allocated over a maximum grid of 16 (maxshape 64 × 6)
     assert ir.extent(i)[1] == 10 * 4 * 6 * 2
+
+
+def test_a_color_table_dataset_counts_its_bytes_towards_the_budget(tmp_path):
+    """A ColorTable dataset of 4096 bytes whose text ends at a NUL after 6 counts its 4096 bytes, which
+    the parser reads, towards `ims.max_color_tables` (formats/ims/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>): at the total of
+    the tables read it reads, and one byte less refuses the file, naming the budget."""
+    path = tmp_path / "nul.ims"
+    path.write_bytes((paths.of("ims").fixtures / "ims_latest_table_color.ims").read_bytes())
+    data = np.frombuffer(b"0.000 " + bytes(4090), dtype="S1").reshape(-1, 1)
+    with h5py.File(path, "r+") as f:
+        del f["DataSetInfo/Channel 10/ColorTable"]
+        f["DataSetInfo/Channel 10"].create_dataset("ColorTable", data=data)
+    channels = sequence(at(read(str(path)).description, "info", "channels"))
+    with h5py.File(path, "r") as f:
+        def counted(c: int) -> int:
+            g = f[f"DataSetInfo/Channel {c}"]
+            return g["ColorTable"].nbytes if isinstance(g.get("ColorTable"), h5py.Dataset) else len(
+                string(at(channels[c], "color_table")).encode())
+        total = sum(counted(c) for c, ch in enumerate(channels) if at(ch, "color_table") is not None)
+    assert at(channels[10], "color_table") == "0.000 "
+    assert at(channels[10], "color_table_size") == 4096
+    read(str(path), limits={"ims.max_color_tables": total})
+    with pytest.raises(BudgetExceeded) as e:
+        read(str(path), limits={"ims.max_color_tables": total - 1})
+    assert e.value.limit == "ims.max_color_tables"

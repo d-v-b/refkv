@@ -227,7 +227,8 @@ never rejects the input. It is text, or absent:
   3), the dataspace is not null, there are no filters and the layout is compact
   or contiguous, however long it is ([§4](#4-output) takes a color only from a table of at most
   2^18 bytes); the color tables read, of every channel, are at most 2^24 bytes in all, the budget
-  `ims.max_color_tables`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
+  `ims.max_color_tables`, which a caller raises, a dataset's counted by its data's `n` bytes, whatever
+  its text, before they are read, and an attribute's by its text's bytes ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
   (`budget: the color tables are more than 16777216 bytes in all (limit "ims.max_color_tables")`).
   Otherwise (a chunked or
   filtered dataset, another datatype, an object that is not a dataset, or a

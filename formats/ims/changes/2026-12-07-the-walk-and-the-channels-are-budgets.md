@@ -9,6 +9,7 @@ color table its dataset holds, which the description gives with `color_table_siz
 [§7.10](../spec.md#710-the-description)); refkv's convention still presents labels and colors for at
 most 64 channels, and a table color only from a table of at most 2^18 bytes ([§4](../spec.md#4-output)),
 so no output within the defaults changes but a file of more than 1024 channels, or whose color tables
-are more than 2^24 bytes in all (the budget `ims.max_color_tables`, [§3](../spec.md#3-metadata)), which is
+are more than 2^24 bytes in all (the budget `ims.max_color_tables`, [§3](../spec.md#3-metadata), a
+dataset's table counted by its data's bytes, whatever its text, before they are read), which is
 refused, and a file of more than 64 channels whose channel metadata does not read, which is rejected as
 one of at most 64 channels is ([§3](../spec.md#3-metadata)).
