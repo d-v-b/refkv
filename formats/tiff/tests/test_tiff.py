@@ -27,8 +27,9 @@ from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 import refkv
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
+from refkv.errors import BudgetExceeded
 from refkv.policy import crc32c
-from refkv.zarrify import Rejected
+from refkv.zarrify import Rejected, zarrify
 
 TIFFS = sorted(paths.of("tiff").fixtures.iterdir())
 
@@ -1196,13 +1197,20 @@ def test_an_uncompressed_last_strip_written_whole_is_not_padded(tmp_path):
     assert np.array_equal(ndarray(g.get_array("0")[...]), data)
 
 
-def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
+def test_padding_of_more_than_2_22_bytes_refuses_and_raised_is_padded(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a short
-    last strip that lacks more than 2^22 bytes of its chunk is not padded."""
+    last LZW strip that lacks more than 2^22 bytes of its chunk refuses the input naming the budget
+    `tiff.max_padding`, and with the budget raised it is padded."""
     path = tmp_path / "big.tif"
-    tifffile.imwrite(path, np.zeros((1101, 4096), np.uint8), rowsperstrip=1100, compression="lzw", metadata=None)
-    with pytest.raises(Rejected, match="level 0 pads its last strip with 4501504 zero bytes, more than 4194304"):
+    data = np.arange(1101 * 4096, dtype=np.uint8).reshape(1101, 4096)
+    tifffile.imwrite(path, data, rowsperstrip=1100, compression="lzw", metadata=None)
+    with pytest.raises(BudgetExceeded, match="pads its last LZW strip with 4501504 zero bytes, more than 4194304") as e:
         built_in(str(path), "u")
+    assert e.value.limit == "tiff.max_padding"
+    zarr.config.set({"array.rectilinear_chunks": True})
+    store = zarrify(str(path), limits={"tiff.max_padding": 2**62})
+    g = zarr.open_group(refkv.zarr.ZarrStore(store), mode="r", zarr_format=3)
+    assert np.array_equal(ndarray(g.get_array("0")[...]), data)
 
 
 def test_an_uncompressed_strip_that_lacks_more_than_2_22_bytes_is_rejected(tmp_path):
@@ -1248,11 +1256,11 @@ def test_later_pages_of_another_size_or_format_are_left_out(tmp_path):
     assert np.array_equal(ndarray(g.get_array("0")[...]), data)
 
 
-def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
+def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_refuses(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a short
     last LZW strip whose tail would read more than 2^24 of its bytes (its byte count, within
-    3 × its 700 rows of 8192 bytes + 64) is not padded, though it lacks fewer zeros than the
-    padding's limit; one of a few bytes is."""
+    3 × its 700 rows of 8192 bytes + 64) refuses the input naming the budget `tiff.max_tail_read`,
+    though it lacks fewer zeros than the padding's budget; one of a few bytes is padded."""
     path = tmp_path / "long.tif"
     tifffile.imwrite(path, np.zeros((1900, 8192), np.uint8), rowsperstrip=1200, compression="lzw", metadata=None)
     built_in(str(path), "u")  # the zeros' last strip is a few bytes: read whole
@@ -1266,8 +1274,9 @@ def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
     b += bytes(2**24)  # after its stream, so that its byte count can claim them
     b[at_last:at_last + size] = (last_count + 2**24).to_bytes(size, "little")
     path.write_bytes(b)
-    with pytest.raises(Rejected, match=f"level 0's last LZW strip would be read up to {last_count + 2**24} bytes"):
+    with pytest.raises(BudgetExceeded, match=f"last LZW strip would be read up to {last_count + 2**24} bytes") as e:
         built_in(str(path), "u")
+    assert e.value.limit == "tiff.max_tail_read"
 
 
 def test_a_later_page_whose_values_do_not_load_is_not_a_page(tmp_path):
@@ -1291,10 +1300,11 @@ def test_a_later_page_whose_values_do_not_load_is_not_a_page(tmp_path):
     assert np.array_equal(ndarray(g.get_array("0")[...]), data)
 
 
-def test_lzw_tails_that_would_read_more_than_the_file_are_rejected(tmp_path):
+def test_lzw_tails_reads_count_towards_bytes_read(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the short
-    last LZW strips of two planes, made to overlap over almost all of the file, would be read
-    for their tails, together, past the file's size, which strips that do not overlap never are."""
+    last LZW strips of two planes, made to overlap over almost all of the file, are each read for
+    their tails, and the reads count towards `bytes_read` like any other: below their sum the input
+    refuses naming it, and at the default the strips are read and their streams checked."""
     path = tmp_path / "overlap.ome.tif"
     tifffile.imwrite(path, np.zeros((2, 40, 4096), np.uint8), rowsperstrip=16, compression="lzw", ome=True,
                      metadata={"axes": "ZYX"})
@@ -1310,7 +1320,10 @@ def test_lzw_tails_that_would_read_more_than_the_file_are_rejected(tmp_path):
         b[at_offset:at_offset + o_size] = start.to_bytes(o_size, "little")
         b[at_count:at_count + c_size] = (len(b) - start).to_bytes(c_size, "little")
     path.write_bytes(b)
-    with pytest.raises(Rejected, match=f"would be read for their tails {2 * len(b) - 17} bytes, more than the file's"):
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path), limits={"bytes_read": 2 * len(b) - 18})  # one byte short of the two strips
+    assert e.value.limit == "bytes_read"
+    with pytest.raises(Rejected, match="strip 2 of the IFD at 8 does not decode to its size"):
         built_in(str(path), "u")
 
 

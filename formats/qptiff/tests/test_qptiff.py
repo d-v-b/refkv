@@ -21,6 +21,7 @@ from ir_helpers import assert_references_the_file, omero_and_expected_windows
 from outputs import built_in, ir_of
 
 from refkv._narrow import at, mapping, ndarray, sequence
+from refkv.errors import BudgetExceeded
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
@@ -322,15 +323,17 @@ def test_a_tiff_and_an_ndpi_are_not_qptiff():
         assert fmt != "qptiff"
 
 
-def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
+def test_padding_of_more_than_2_22_bytes_refuses(tmp_path):
     """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>:
-    the TIFF convention's limit on the padding of a short last strip applies to QPTIFF too."""
+    the TIFF convention's budget on the padding of a short last strip applies to QPTIFF too, as
+    `qptiff.max_padding`."""
     path = tmp_path / "big.qptiff"
     desc = "<PerkinElmer-QPI-ImageDescription><ImageType>FullResolution</ImageType></PerkinElmer-QPI-ImageDescription>"
     tifffile.imwrite(path, np.zeros((1101, 4096), np.uint8), rowsperstrip=1100, compression="lzw", metadata=None,
                      software="PerkinElmer-QPI", description=desc)
-    with pytest.raises(Rejected, match="level 0 pads its last strip with 4501504 zero bytes, more than 4194304"):
+    with pytest.raises(BudgetExceeded, match="pads its last LZW strip with 4501504 zero bytes, more than 4194304") as e:
         built_in(str(path), "u")
+    assert e.value.limit == "qptiff.max_padding"
 
 
 def test_a_level_that_cannot_be_padded_is_left_out_whatever_it_lacks(tmp_path):
@@ -352,10 +355,10 @@ def test_a_level_that_cannot_be_padded_is_left_out_whatever_it_lacks(tmp_path):
         {"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 1.0]}]}]
 
 
-def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
+def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_refuses(tmp_path):
     """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>:
-    the TIFF convention's limit on the bytes of a short last LZW strip read for its tail applies to
-    QPTIFF too."""
+    the TIFF convention's budget on the bytes of a short last LZW strip read for its tail applies to
+    QPTIFF too, as `qptiff.max_tail_read`."""
     path = tmp_path / "long.qptiff"
     desc = "<PerkinElmer-QPI-ImageDescription><ImageType>FullResolution</ImageType></PerkinElmer-QPI-ImageDescription>"
     tifffile.imwrite(path, np.zeros((1900, 8192), np.uint8), rowsperstrip=1200, compression="lzw", metadata=None,
@@ -370,5 +373,6 @@ def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
     b += bytes(2**24)  # after its stream, so that its byte count can claim them
     b[at_last:at_last + size] = (last_count + 2**24).to_bytes(size, "little")
     path.write_bytes(b)
-    with pytest.raises(Rejected, match=f"level 0's last LZW strip would be read up to {last_count + 2**24} bytes"):
+    with pytest.raises(BudgetExceeded, match=f"last LZW strip would be read up to {last_count + 2**24} bytes") as e:
         built_in(str(path), "u")
+    assert e.value.limit == "qptiff.max_tail_read"
