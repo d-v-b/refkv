@@ -40,7 +40,8 @@ def fits_cards(parsed: Parsed, index: int) -> list[list[Any]]:
     each `[keyword, value, comment]` before `END`, an integer exact whatever its magnitude, a real
     as a float or `{"text": T}` where it has no finite value, a complex as `[re, im]`, no value
     as None; whatever their size (refkv's own source metadata leaves them out past its budget).
-    ValueError for an input that is not a FITS file, or no HDU `index`."""
+    ValueError for an input that is not a FITS file, or no HDU `index`; BudgetExceeded past a limit the
+    caller raises."""
     return list(json.loads(_fits(parsed).cards(index)))
 
 
@@ -56,7 +57,8 @@ def fits_arrays(parsed: Parsed, index: int) -> dict[str, Array]:
 
     An edge chunk whose padded reference would not fit in a payload has a `Copy`, which the caller
     writes as bytes (`refkv.build.filled`). It reads nothing, and asks for no output of refkv's.
-    ValueError for an input that is not a FITS file, or no HDU `index`."""
+    ValueError for an input that is not a FITS file, or no HDU `index`; BudgetExceeded past a limit the
+    caller raises."""
     out: dict[str, Array] = {}
     for path, text, chunks in _fits(parsed).arrays(index):
         doc: dict[str, Any] = json.loads(text)

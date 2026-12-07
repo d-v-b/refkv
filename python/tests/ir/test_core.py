@@ -48,6 +48,14 @@ def test_the_root_spans_the_source_and_every_path_is_its_own():
     assert [ir.path(i) for i in (4, 5, 7, 8, 9)] == ["tags/256/entry", "tags/256/a", "frames/0", "t0", "t4"]
 
 
+def test_a_check_past_the_records_budget_is_a_budget_error():
+    """An IR whose runs expand past its limit of records is checked as past that budget:
+    `BudgetExceeded` naming `records`, which the caller raises, not a Violation."""
+    with pytest.raises(_core.BudgetExceeded) as e:
+        table(runs=[(1, 2**23, 0)]).check()
+    assert e.value.limit == "records"
+
+
 def test_a_named_root_is_a_violation():
     with pytest.raises(_core.Violation, match=r'^the root \(element 0\) is named "r", not ""$'):
         table(name=["r", "a", "gaps/"]).check()

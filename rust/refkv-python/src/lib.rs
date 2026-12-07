@@ -43,6 +43,18 @@ pub(crate) fn refused(e: refkv_core::error::Error) -> PyErr {
     if e.is_rejection() { Rejected::new_err(e.to_string()) } else { Failed::new_err(e.to_string()) }
 }
 
+/// The error of an IR's check, `e`: a budget's, which the caller handles by raising its limit, as
+/// [`refused`] gives it, and any other a Violation of the IR's invariants.
+fn violation(e: refkv_core::error::Error) -> PyErr {
+    if e.limit().is_some() { refused(e) } else { Violation::new_err(e.to_string()) }
+}
+
+/// The error `e` of a request a view answers: a budget's as [`refused`] gives it, and any other a
+/// ValueError (a request that is not the view's, such as an HDU it does not have).
+pub(crate) fn valued(e: refkv_core::error::Error) -> PyErr {
+    if e.limit().is_some() { refused(e) } else { PyValueError::new_err(e.to_string()) }
+}
+
 /// The limits a caller sets (`refkv_core::limits`), from `{name: value}`: ValueError for a name of no
 /// limit, or a value below 0 or past 2^64 - 1, the first by name.
 fn limits_of(given: Option<HashMap<String, i128>>) -> PyResult<refkv_core::limits::Limits> {
@@ -295,13 +307,13 @@ impl PyIr {
     /// Coverage, injectivity, the root and the names, and the other invariants
     /// (design/IR.md §1
     /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
-    /// Violation.
+    /// Violation, or BudgetExceeded past a limit the caller raises (`records`, `objects`).
     fn check(&self) -> PyResult<()> {
-        check::check(&self.ir).map_err(|e| Violation::new_err(e.to_string()))
+        check::check(&self.ir).map_err(violation)
     }
-    /// The leaves in source order, as ranges (adjacent ones merged).
+    /// The leaves in source order, as ranges (adjacent ones merged); raises as `check` does.
     fn leaves(&self) -> PyResult<Vec<(u64, u64)>> {
-        check::leaves(&self.ir).map_err(|e| Violation::new_err(e.to_string()))
+        check::leaves(&self.ir).map_err(violation)
     }
     fn memory(&self) -> usize {
         self.ir.memory()

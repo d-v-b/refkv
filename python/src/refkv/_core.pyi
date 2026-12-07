@@ -133,9 +133,9 @@ class Ir:
         """Coverage, injectivity, the root and the names, and the other invariants
         (design/IR.md §1
         <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
-        Violation."""
+        Violation, or BudgetExceeded past a limit the caller raises (`records`, `objects`)."""
     def leaves(self) -> list[tuple[int, int]]:
-        """The leaves in source order, as ranges (adjacent ones merged)."""
+        """The leaves in source order, as ranges (adjacent ones merged); raises as `check` does."""
     def memory(self) -> int: ...
     def members(self, i: int) -> tuple[list[int], list[int], list[int], list[int]]:
         """The data members of element `i`, runs expanded: four lists (name index,
@@ -471,10 +471,12 @@ class Fits:
         declarations: each `(path, document JSON, chunks)`, `path` under the HDU's node (`""`,
         `rows`, `heap`), each chunk `(coords, parts)`: `("src", offset, length)` of the file,
         `("lit", bytes)`, `("zeros", length)` of an edge chunk's padding, or `("copy", offset,
-        length)` of the file, to be copied. ValueError for no HDU `index`."""
+        length)` of the file, to be copied. ValueError for no HDU `index`, BudgetExceeded past a
+        limit the caller raises."""
     def cards(self, index: int) -> str:
         """The cards of HDU `index` as the FITS convention writes them: JSON, each `[keyword,
-        value, comment]`. ValueError for no HDU `index`."""
+        value, comment]`. ValueError for no HDU `index`, BudgetExceeded past a limit the caller
+        raises."""
 
 class Zarr:
     """A Zarr v2 or v3 store a run parsed (`Run.view()` of a zipped Zarr v3 store,
@@ -535,7 +537,8 @@ class Envi:
     def image(self) -> tuple[str, str, list[tuple[list[int], int, int]], str, str]:
         """The ENVI convention's image: the root's source metadata (JSON), the array's document
         (JSON, with no attributes), its chunks, each `(coords, offset, length)` of the data file,
-        and the header and data files' keys."""
+        and the header and data files' keys. BudgetExceeded past a limit the caller raises,
+        ValueError for any other refusal."""
 
 def check_limits(names: list[str]) -> None:
     """Checks that each of `names` is a limit a caller may set (`LIMITS`): ValueError for the first
