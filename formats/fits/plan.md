@@ -419,7 +419,7 @@ The parser reads headers and main tables only, in rounds
    the header's blocks read so far, read on in 2^16-byte windows (a header
    ends within the budget `fits.max_header`, else the input is refused naming
    it only where the rest of the file holds more whole cards than the budget
-   does; a header without `END` in fewer whole cards is a plain rejection,
+   does; a header without `END` in no more whole cards is a plain rejection,
    [fits §9.3](spec.md#93-checks)); when
    the header is parsed and the HDU is a compressed image, read its
    main table (`NAXIS1 × NAXIS2` bytes, 98 KB for a DECam chip; within the
@@ -437,8 +437,9 @@ In this order, per HDU, every check applying whatever the other values are:
 - **Blocks:** the file's size is at least 2880; every HDU starts at a block
   boundary (by construction) and its header ends with an `END` card within
   the budget `fits.max_header` of its start, and within the file: a header
-  that reaches the end of the file without `END`, within the budget, is a
-  plain rejection, not the budget's error ([fits §9.3](spec.md#93-checks));
+  without `END` where the rest of the file holds no more whole cards than the
+  budget does is a plain rejection, not the budget's error
+  ([fits §9.3](spec.md#93-checks));
   a header card is 80 bytes of printable ASCII (bytes 32–126): a byte
   outside that range rejects (a NUL in the header, which happens in
   corrupted files).
