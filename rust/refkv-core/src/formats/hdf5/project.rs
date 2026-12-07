@@ -314,17 +314,14 @@ fn store_nodes(description: &Store, limits: &crate::limits::Limits) -> crate::er
     files.insert(named_key, named_nodes.clone());
     for (key, d) in &description.files {
         if key != named_key {
-            // a linked file whose nodes do not read within the default limits is not followed,
-            // whatever the caller's limits (a bound read around, which stays fixed); one that does
-            // but passes a lower limit the caller set refuses the store, naming it
-            let d = file(Some(d), &empty);
-            let at_defaults = if limits.is_empty() { None } else { Some(nodes(d, &crate::limits::Limits::default()).is_ok()) };
-            match (nodes(d, limits), at_defaults) {
-                (Ok(n), None | Some(true)) => {
+            // a linked file whose hierarchy rejects it is not followed; one past a limit of the
+            // caller's refuses the store, naming it
+            match nodes(file(Some(d), &empty), limits) {
+                Ok(n) => {
                     files.insert(key, n.nodes);
                 }
-                (Err(e), Some(true)) if e.limit().is_some() => return Err(e),
-                _ => {}
+                Err(e) if e.limit().is_some() => return Err(e),
+                Err(_) => {}
             }
         }
     }

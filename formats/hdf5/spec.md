@@ -595,16 +595,12 @@ chunk index, and the storage of a presented dataset of strings, references or re
   "hdf5.<key>")`: at most 131072 objects (`hdf5.max_objects`; `budget: more than 131072
   objects`); no object more than 64 links deep (`hdf5.walk_depth`; `budget: objects more than 64
   links deep`); the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
-- **Elements read:** the profile reads the elements of a dataset of strings, references or records
-  of at most 2^26 bytes, and of a dataset of strings within the first 2^20 strings of the string
-  datasets whose elements it decodes, in canonical order, presented or not
-  ([§8.7](#87-the-description)). Past either, whatever limits a caller sets, the dataset is
-  described as not read (`unread`: `a dataset of strings or references of more than 67108864
-  bytes`, `more than 1048576 strings`), which rejects the input only where the hierarchy presents
-  the dataset. Within them, a dataset past a lower value a caller sets of the budget
-  `hdf5.max_storage_bytes` or `hdf5.max_strings` refuses the input (`budget: a dataset of strings
-  or references of more than <n> bytes (limit "hdf5.max_storage_bytes")`, `budget: more than <n>
-  strings (limit "hdf5.max_strings")`), as do more than that many strings presented in all.
+- **Elements read:** the profile reads the elements of every dataset of strings, references or
+  records whose elements it decodes, in canonical order, presented or not
+  ([§8.7](#87-the-description)). A dataset of more than 2^26 bytes refuses the input
+  (`hdf5.max_storage_bytes`; `budget: a dataset of strings or references of more than 67108864
+  bytes`), as do more than 2^20 strings in the string datasets read so far (`hdf5.max_strings`;
+  `budget: more than 1048576 strings`) or presented in all; raised, the dataset is read.
 
 These limits bound what is read without rejecting: the walk reads at most 4096 of the global
 heap collections that one object's attributes name; and a node's attributes
@@ -657,11 +653,10 @@ at and below the link's path in that file, with the file's attributes, codecs an
 own object. One level is followed: the external links and external storage of a file a link names
 stay recorded. A file that does not read as HDF5 ([§8.3](#83-checks)), or that is an Imaris file
 ([§8.1](#81-choosing-the-profile)), and a path it does not present, leave the link recorded. The
-file is read within the caller's limits, and a budget its reading passes refuses the input, naming
-it ([§8.3](#83-checks)). Of a file that reads, one whose hierarchy is not presented within the
-default limits leaves the link recorded, whatever the caller's
-([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and one presented within them but past
-a lower limit the caller set refuses the input, naming it.
+file is read within the caller's limits, and a budget its reading or its hierarchy passes refuses
+the input, naming it ([§8.3](#83-checks), [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits));
+raised, the link is followed. Of a file that reads, one whose hierarchy rejects it leaves the link
+recorded.
 References and hard and soft links name paths of the found file, which the hierarchy does not hold,
 so that a dataset of object references or a compound with a reference member is not presented, nor
 is an attribute `_LINKS` or an attribute holding a reference: each is recorded as

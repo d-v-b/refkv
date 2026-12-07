@@ -69,14 +69,6 @@ const MAX_ROUNDS: &str = "hdf5.max_rounds";
 /// The filters the parser itself undoes, to read strings, references and records.
 const READABLE: [u64; 3] = [DEFLATE, SHUFFLE, FLETCHER32];
 
-/// The strings of the datasets of strings, and the bytes of one dataset of strings, references or
-/// records, that the profile reads to describe them: past them a dataset is described as not read,
-/// whatever the caller's `hdf5.max_strings` and `hdf5.max_storage_bytes`, which refuse the input
-/// past a lower value (formats/hdf5/spec.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
-const READ_STRINGS: u64 = 1 << 20;
-const READ_STORAGE: u64 = 1 << 26;
-
 pub struct Hdf5 {
     /// the keys the file names as siblings, and of them those its external links name
     names: BTreeSet<String>,
@@ -515,9 +507,8 @@ impl Hdf5 {
     fn elements(&mut self, at: u64, ds: &Dataset, size: u64) -> R<Vec<u8>> {
         let count = super::product(&ds.dims);
         let total = count.saturating_mul(size as u128);
-        if total > READ_STORAGE as u128 {
-            return super::bad(format!("a dataset of strings or references of more than {READ_STORAGE} bytes"));
-        }
+        // the budget `hdf5.max_storage_bytes` refuses a dataset past it (formats/hdf5/spec.md §8.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         self.check("storage", rules::env([("bytes", num(total as f64))]))?;
         let total = total as usize;
         match ds.layout {
@@ -586,8 +577,8 @@ impl Hdf5 {
 
     fn data(&mut self) -> R<()> {
         let mut acc = Acc::default();
-        // the strings decoded so far: a dataset past those the profile reads is not read, and one
-        // past the caller's lower budget refuses the input (formats/hdf5/spec.md §8.3
+        // the strings decoded so far: a dataset past the budget `hdf5.max_strings` refuses the
+        // input (formats/hdf5/spec.md §8.3
         // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         let mut strings = self.strings_before;
         for (at, _) in self.order.clone() {
@@ -610,9 +601,6 @@ impl Hdf5 {
                 }
                 let Some(p) = p else { return self.read_skipped(at, &ds, dt.size) };
                 if p == Present::Strings {
-                    if strings > READ_STRINGS as u128 {
-                        return super::bad(format!("more than {READ_STRINGS} strings"));
-                    }
                     self.check("strings", rules::env([("strings", num(strings as f64))]))?;
                 }
                 let b = self.elements(at, &ds, dt.size)?;
