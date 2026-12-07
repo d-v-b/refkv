@@ -168,9 +168,10 @@ Rejected:
   (`ZTABLE = T`), `HCOMPRESS_1` and `PLIO_1` compression, the deprecated
   `UNCOMPRESSED_DATA` column and `NULL_PIXEL_MASK`.
 - Cards with bytes outside printable ASCII, mandatory cards out of order or not integers, a header
-  that reaches the end of the file without an `END` card (a plain rejection, not the budget
-  `fits.max_header`'s error, [fits §9.3](../spec.md#93-checks)), data past the end of the file,
-  tiles stored out of order in the heap.
+  without an `END` card where the rest of the file holds no more whole cards than the budget
+  `fits.max_header` does (a plain rejection, not that budget's error,
+  [fits §9.3](../spec.md#93-checks)), data past the end of the file, tiles stored out of order in
+  the heap.
 - An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
   (`fits.<name>`), which a caller raises to read the input in full: the budgets and their defaults
   are the source model's `budgets` and `limits`

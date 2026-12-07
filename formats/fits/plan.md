@@ -418,8 +418,9 @@ The parser reads headers and main tables only, in rounds
 2. for each HDU in turn: if the window at its offset holds no `END` within
    the header's blocks read so far, read on in 2^16-byte windows (a header
    ends within the budget `fits.max_header`, else the input is refused naming
-   it; a header that reaches the end of the file without `END` is a plain
-   rejection, not that budget's error, [fits §9.3](spec.md#93-checks)); when
+   it only where the rest of the file holds more whole cards than the budget
+   does; a header without `END` in fewer whole cards is a plain rejection,
+   [fits §9.3](spec.md#93-checks)); when
    the header is parsed and the HDU is a compressed image, read its
    main table (`NAXIS1 × NAXIS2` bytes, 98 KB for a DECam chip; within the
    budget `fits.max_table`, else refused naming it); then
