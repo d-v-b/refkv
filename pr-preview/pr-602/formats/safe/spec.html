@@ -2294,16 +2294,16 @@ compressed, entries whose bytes overlap, a deflated XML document of more
 than 2^26 bytes, or deflated XML documents of more than 2^27 bytes
 together.</p></li>
 </ul>
-<p><strong>Budgets.</strong> Seven of these bounds are budgets, limits a caller raises
+<p><strong>Budgets.</strong> Six of these bounds and one of the output’s below are budgets, limits a caller raises
 (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): past one, the input is a budget error naming it,
 <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">&lt;message&gt;</span> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>, the message stating the limit in force, the caller’s or else
 the value below, in decimal (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">deflated</span> <span class="pre">XML</span> <span class="pre">documents</span> <span class="pre">are</span> <span class="pre">larger</span> <span class="pre">than</span> <span class="pre">134217728</span> <span class="pre">bytes</span> <span class="pre">together</span> <span class="pre">(limit</span> <span class="pre">&quot;safe.max_inflated&quot;)</span></code>), and raised, it reads on. They are the product and tile
 metadata’s bytes (<code class="docutils literal notranslate"><span class="pre">safe.max_xml</span></code>, 2^24) and how deep their elements nest (<code class="docutils literal notranslate"><span class="pre">safe.max_xml_depth</span></code>,
 256), a band file’s boxes before its <code class="docutils literal notranslate"><span class="pre">jp2c</span></code> box (<code class="docutils literal notranslate"><span class="pre">safe.max_boxes</span></code>, 1024), its main header rest
-(<code class="docutils literal notranslate"><span class="pre">safe.max_rest</span></code>, 65536 bytes), a chunk’s tail (<code class="docutils literal notranslate"><span class="pre">safe.max_tail</span></code>, 4096 bytes), and, in the zip form,
+(<code class="docutils literal notranslate"><span class="pre">safe.max_rest</span></code>, 65536 bytes), a chunk’s tail, which the output checks (<code class="docutils literal notranslate"><span class="pre">safe.max_tail</span></code>, 4096 bytes), and, in the zip form,
 a deflated XML document’s size (<code class="docutils literal notranslate"><span class="pre">safe.max_deflated</span></code>, 2^26 bytes) and the deflated XML documents’
 together (<code class="docutils literal notranslate"><span class="pre">safe.max_inflated</span></code>, 2^27 bytes). The other bounds are not: a component’s 16 bits, a
-codestream’s 65535 tiles and 32 decomposition levels, and a band file’s tails of at most its size.</p>
+codestream’s 65535 tiles and 32 decomposition levels, and the output’s bound of a band file’s tails to its size.</p>
 <p><strong>Rejected by the output.</strong> These rejections are refkv’s convention’s, of the description the
 parser returned (<a class="reference internal" href="#the-description">§8.11</a>), for an output of refkv’s, checked before any chunk
 is made: a band name that is not one or more ASCII letters and digits, or that an earlier band file

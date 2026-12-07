@@ -1028,17 +1028,17 @@ hold and it does not, except the rejections by the output below. In particular:
   than 2^26 bytes, or deflated XML documents of more than 2^27 bytes
   together.
 
-**Budgets.** Seven of these bounds are budgets, limits a caller raises
+**Budgets.** Six of these bounds and one of the output's below are budgets, limits a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is a budget error naming it,
 `budget: <message> (limit "<name>")`, the message stating the limit in force, the caller's or else
 the value below, in decimal (`budget: the deflated XML documents are larger than 134217728 bytes
 together (limit "safe.max_inflated")`), and raised, it reads on. They are the product and tile
 metadata's bytes (`safe.max_xml`, 2^24) and how deep their elements nest (`safe.max_xml_depth`,
 256), a band file's boxes before its `jp2c` box (`safe.max_boxes`, 1024), its main header rest
-(`safe.max_rest`, 65536 bytes), a chunk's tail (`safe.max_tail`, 4096 bytes), and, in the zip form,
+(`safe.max_rest`, 65536 bytes), a chunk's tail, which the output checks (`safe.max_tail`, 4096 bytes), and, in the zip form,
 a deflated XML document's size (`safe.max_deflated`, 2^26 bytes) and the deflated XML documents'
 together (`safe.max_inflated`, 2^27 bytes). The other bounds are not: a component's 16 bits, a
-codestream's 65535 tiles and 32 decomposition levels, and a band file's tails of at most its size.
+codestream's 65535 tiles and 32 decomposition levels, and the output's bound of a band file's tails to its size.
 
 **Rejected by the output.** These rejections are refkv's convention's, of the description the
 parser returned ([§8.11](#811-the-description)), for an output of refkv's, checked before any chunk
