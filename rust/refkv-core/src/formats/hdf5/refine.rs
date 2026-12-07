@@ -63,7 +63,7 @@ pub trait Replacement: Send + Sync {
     fn feed(&mut self, offset: u64, data: Vec<u8>);
     fn finish(self: Box<Self>) -> Res<Parsed<Description>>;
     /// The caller's limits (`crate::Parser::limits`), told before it is fed.
-    fn limits(&mut self, limits: &crate::limits::Limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()>;
 }
 
 impl<P: crate::Parser<Description = Description> + Send + Sync> Replacement for P {
@@ -76,7 +76,7 @@ impl<P: crate::Parser<Description = Description> + Send + Sync> Replacement for 
     fn finish(self: Box<Self>) -> Res<Parsed<Description>> {
         crate::Parser::finish(*self)
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         crate::Parser::limits(self, limits)
     }
 }
@@ -101,7 +101,7 @@ pub trait Extension: Send + Sync {
     fn description(&self, grafted: &HashMap<u64, Vec<u32>>) -> Res<Refined>;
     /// The caller's limits (`crate::Parser::limits`), told before its phase begins, for the IRs it
     /// grafts.
-    fn limits(&mut self, limits: &crate::limits::Limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()>;
 }
 
 /// Which refinements' claims count in a run; the module's precedence holds in each.

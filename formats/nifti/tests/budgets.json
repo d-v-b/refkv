@@ -1,0 +1,13 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "files": {
+      "input": "nifti_pair_n1_le_int16.hdr",
+      "value": 0
+    },
+    "nifti.max_header": {
+      "input": "nifti_pair_n1_le_int16.hdr",
+      "value": 1
+    }
+  }
+}

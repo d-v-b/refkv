@@ -1,0 +1,40 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "nd2.components": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.inflate": {
+      "input": "nd2_compressed_positions.nd2",
+      "value": 64
+    },
+    "nd2.lv_depth": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.position_channels": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.positions": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.profile_records": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 1
+    }
+  },
+  "resource": [
+    "nd2_reject_inflate_limit",
+    "nd2_reject_profile_records",
+    "nd2_reject_too_many_components",
+    "nd2_reject_position_channels",
+    "nd2_reject_positions",
+    "nd2_reject_nesting_101"
+  ],
+  "ir": [
+    "nd2_compressed_positions.nd2"
+  ]
+}

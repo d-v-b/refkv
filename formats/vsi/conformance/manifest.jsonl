@@ -57,10 +57,10 @@
 {"checksums": {"layout": "38eb78c9c009", "source": "b0e0722deeb6"}, "input": "vsi/vsi_raw_gray_pyramid.vsi", "plain": {"entries": 25, "layout": "a2848b2a0b44", "order": "a46491263c17", "placement": "2f9234fe5b9e", "profile": "vsi", "source": "e66d76d6fbdf", "sources": "b261c99fcb33", "summary": "486da06dde3b"}}
 {"checksums": {"layout": "bd48df50e9e4", "source": "3d7b1e5c3037"}, "input": "vsi/vsi_raw_types.vsi", "plain": {"entries": 62, "layout": "623839791d49", "order": "4cd8ca7349e3", "placement": "495b115b7dca", "profile": "vsi", "source": "17dcf6a2918f", "sources": "68eaa1218f99", "summary": "4d4407e481ed"}}
 {"checksums": {"layout": "a1d7c1f8cf55", "source": "c153f5c0fea2"}, "input": "vsi/vsi_raw_tzc.vsi", "plain": {"entries": 21, "layout": "960bcadc0bfb", "order": "3a49d14a7e8c", "placement": "d37a7c19d95f", "profile": "vsi", "source": "013d31114d15", "sources": "abd46ce4ce29", "summary": "ed53a414fb68"}}
-{"checksums": "plain", "input": "vsi/vsi_reject_channels.vsi", "plain": {"error": "Rejected", "message": "stack 10002 has 1025 channels, more than 1024"}}
-{"checksums": "plain", "input": "vsi/vsi_reject_container_count.vsi", "plain": {"error": "Rejected", "message": "the container at 8 declares 1048577 fields, more than 1048576"}}
+{"checksums": "plain", "input": "vsi/vsi_reject_channels.vsi", "plain": {"error": "BudgetExceeded", "message": "budget: stack 10002 has 1025 channels, more than 1024 (limit \"vsi.max_channels\")"}}
+{"checksums": "plain", "input": "vsi/vsi_reject_container_count.vsi", "plain": {"error": "BudgetExceeded", "message": "budget: the container at 8 declares 1048577 fields, more than 1048576 (limit \"vsi.max_fields\")"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_container_data_offset.vsi", "plain": {"error": "Rejected", "message": "the container at 8 has the data offset 32, not 24"}}
-{"checksums": "plain", "input": "vsi/vsi_reject_container_depth.vsi", "plain": {"error": "Rejected", "message": "containers nested more than 64 deep at 3032"}}
+{"checksums": "plain", "input": "vsi/vsi_reject_container_depth.vsi", "plain": {"error": "BudgetExceeded", "message": "budget: containers nested more than 64 deep at 3032 (limit \"vsi.max_depth\")"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_container_fields_fit.vsi", "plain": {"error": "Rejected", "message": "the container at 8 declares 100000 fields, which do not fit before 2488"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_container_header_size.vsi", "plain": {"error": "Rejected", "message": "the bytes at 48 are not a container (header size 23, version 21321)"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_container_version.vsi", "plain": {"error": "Rejected", "message": "the bytes at 48 are not a container (header size 24, version 21322)"}}
@@ -84,7 +84,7 @@
 {"checksums": "plain", "input": "vsi/vsi_reject_field_next_zero.vsi", "plain": {"error": "Rejected", "message": "field 1 (tag 99) of the container at 8 has next 0, but it is not the last of 3 fields"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_field_pset_size.vsi", "plain": {"error": "Rejected", "message": "field 1 (tag 99) of the container at 8 is a property set of size 4"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_first_ifd_outside.vsi", "plain": {"error": "Rejected", "message": "the first IFD at 2576 is outside the 2476-byte .vsi file"}}
-{"checksums": "plain", "input": "vsi/vsi_reject_ifd_count.vsi", "plain": {"error": "Rejected", "message": "more than 65536 IFDs"}}
+{"checksums": "plain", "input": "vsi/vsi_reject_ifd_count.vsi", "plain": {"error": "BudgetExceeded", "message": "budget: more than 65536 IFDs (limit \"vsi.max_ifds\")"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_ifd_loop.vsi", "plain": {"error": "Rejected", "message": "the IFD chain of the .vsi file returns to the IFD at 886"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_ifd_outside.vsi", "plain": {"error": "Rejected", "message": "the IFD at 2452 (5 entries) is outside the 2458-byte .vsi file"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_missing_tile_file.vsi", "plain": {"error": "Rejected", "message": "stack 10002 (s) has no tile file: neither _vsi_reject_missing_tile_file_/stack10002/frame_t.ets nor _vsi_reject_missing_tile_file_/stack10002/frame_t_0.ets exists"}}
@@ -103,7 +103,7 @@
 {"checksums": "plain", "input": "vsi/vsi_reject_stack_no_size.vsi", "plain": {"error": "Rejected", "message": "stack 10002 (s) has a tile file but no image size"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_tile_coordinate.vsi", "plain": {"error": "Rejected", "message": "_vsi_reject_tile_coordinate_/stack10002/frame_t.ets: tile 6 has a coordinate outside the dimension sizes"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_tile_duplicate.vsi", "plain": {"error": "Rejected", "message": "_vsi_reject_tile_duplicate_/stack10002/frame_t.ets: tile 8 repeats the coordinates of an earlier tile"}}
-{"checksums": "plain", "input": "vsi/vsi_reject_tile_level.vsi", "plain": {"error": "Rejected", "message": "_vsi_reject_tile_level_/stack10002/frame_t.ets: tile 7 is of level 64, so its image has more than 64 levels"}}
+{"checksums": "plain", "input": "vsi/vsi_reject_tile_level.vsi", "plain": {"error": "BudgetExceeded", "message": "budget: _vsi_reject_tile_level_/stack10002/frame_t.ets: tile 7 is of level 64, so its image has more than 64 levels (limit \"vsi.max_levels\")"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_tile_outside.vsi", "plain": {"error": "Rejected", "message": "_vsi_reject_tile_outside_/stack10002/frame_t.ets: tile 3 (64 bytes at 1073741824) is outside the 1060-byte file"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_tile_raw_size.vsi", "plain": {"error": "Rejected", "message": "_vsi_reject_tile_raw_size_/stack10002/frame_t.ets: raw tile 2 has 63 bytes, not 64"}}
 {"checksums": "plain", "input": "vsi/vsi_reject_undescribed_coordinate.vsi", "plain": {"error": "Rejected", "message": "stack 10002: coordinate 2 (no dimension) has 2 values, which the layout cannot place"}}

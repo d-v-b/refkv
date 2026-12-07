@@ -3,6 +3,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>):
 //! the bytes a parser was fed, element headers, and the profile's walk, which rejects.
 
+use crate::infra::deep::grow;
 use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
 
@@ -15,7 +16,6 @@ pub const PIXEL_DATA: u32 = 0x7FE0_0010;
 /// Pixel Measures (formats/dicom/spec.md §7.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>, rule 3).
 pub const WALKED: [u32; 2] = [0x5200_9229, 0x0028_9110];
-pub const MAX_DEPTH: u32 = 64;
 
 pub const LONG_VRS: [&str; 13] = ["OB", "OD", "OF", "OL", "OV", "OW", "SQ", "SV", "UC", "UN", "UR", "UT", "UV"];
 pub const SHORT_VRS: [&str; 21] =
@@ -168,11 +168,30 @@ impl Bytes {
     }
 }
 
-/// A walked element: its header, and a walked sequence's items.
-#[derive(Clone, Debug)]
+/// A walked element: its header, and a walked sequence's items. As deep as the file nests items
+/// (the budget `dicom.max_depth`), so it is copied a level at a time (`crate::infra::deep`) and
+/// dropped with its items held in a list.
+#[derive(Debug)]
 pub struct Walked {
     pub el: El,
     pub items: Option<Vec<Dataset>>,
+}
+
+impl Clone for Walked {
+    fn clone(&self) -> Walked {
+        grow(|| Walked { el: self.el, items: self.items.clone() })
+    }
+}
+
+impl Drop for Walked {
+    fn drop(&mut self) {
+        let mut held = self.items.take().unwrap_or_default();
+        while let Some(ds) = held.pop() {
+            for (_, mut w) in ds {
+                held.extend(w.items.take().unwrap_or_default());
+            }
+        }
+    }
 }
 
 /// A dataset as the profile reads it: the first element of each tag.
@@ -184,6 +203,32 @@ pub type Dataset = HashMap<u32, Walked>;
 /// every element it walks is checked, and a structure that breaks a rule rejects.
 pub struct Walker<'a> {
     pub b: &'a Bytes,
+    /// the levels of items it walks into, the budget `dicom.max_depth` (`most_depth`)
+    pub depth: u32,
+}
+
+/// The levels of items a sequence is read to where a failure inside it makes it its bytes rather
+/// than refusing the input (a sequence of defined length the source metadata or the IR reads, and
+/// the scan of one), or ends the elements after Pixel Data: 64, whatever the caller's
+/// `dicom.max_depth` is, so that raising that budget does not change what is read as bytes
+/// (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
+pub const SOFT_DEPTH: u32 = 64;
+
+/// An item at `depth` within such a sequence, where the caller's `dicom.max_depth`, `most`, is
+/// lower than `SOFT_DEPTH`: past `most`, the budget's refusal, which no sequence reads around.
+pub fn soft_past(depth: u32, most: u32) -> R<()> {
+    if depth >= most && depth < SOFT_DEPTH {
+        return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
+    }
+    Ok(())
+}
+
+/// The levels of items nested in sequences that the walks go into: the caller's `dicom.max_depth`,
+/// of the `rules` bound to its limits.
+pub fn most_depth(rules: &crate::rules::Bound) -> u32 {
+    // a raised value past a u32's range saturates
+    u32::try_from(rules.limit_u64("max_depth")).unwrap_or(u32::MAX)
 }
 
 impl Walker<'_> {
@@ -279,18 +324,20 @@ impl Walker<'_> {
             if el.tag != ITEM {
                 return reject(format!("expected an item at {pos}, found {}", tag_name(el.tag)));
             }
-            if depth + 1 > MAX_DEPTH {
-                return reject(format!("items nested more than {MAX_DEPTH} deep"));
+            if depth >= self.depth {
+                let most = self.depth;
+                return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
             }
+            // a level of the file: its depth is the caller's limit's (`infra::deep`)
             let ds = if el.undefined() {
-                let (ds, p) = self.dataset(el.value, container, false, enc, depth + 1, false)?;
+                let (ds, p) = grow(|| self.dataset(el.value, container, false, enc, depth + 1, false))?;
                 pos = p;
                 ds
             } else {
                 if el.end() > container {
                     return reject(format!("the item at {pos} runs past its container"));
                 }
-                let (ds, _) = self.dataset(el.value, el.end(), true, enc, depth + 1, false)?;
+                let (ds, _) = grow(|| self.dataset(el.value, el.end(), true, enc, depth + 1, false))?;
                 pos = el.end();
                 ds
             };

@@ -15,7 +15,7 @@ import stat
 import threading
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractContextManager
 from email.message import Message
 from pathlib import Path
@@ -25,7 +25,7 @@ from refkv._modules import format_hooks
 from refkv._narrow import JSON, integer, string
 from refkv._rules import DEFAULTS, rule
 from refkv.errors import Rejected
-from refkv.host.documents import MAX_DOCUMENT, parse_json
+from refkv.host.documents import MAX_DOCUMENT, parse_json, too_long
 from refkv.host.http import _retry, _ThreadConnections, follow
 from refkv.host.listing import next_link, parse_hub_revision, parse_hub_tree, parse_listing
 from refkv.host.planner import UA, Objects, registered
@@ -217,15 +217,16 @@ class Store:
             self._prefetch.close()
         self._release()
 
-    def document(self, key: str, *, keep: bool = False) -> JSON:
+    def document(self, key: str, *, keep: bool = False, limits: Mapping[str, int] | None = None) -> JSON:
         """The JSON document at `key` (§1.6
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>). With
-        `keep`, its bytes are kept for the next read of `key` (each document is read once)."""
+        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), within the
+        limits `json_bytes` and `json_depth` (`limits`' values, else the defaults). With `keep`, its
+        bytes are kept for the next read of `key` (each document is read once)."""
         size = self.objects[key]
-        if size > MAX_DOCUMENT:
-            raise Rejected(f"{key}: JSON document of {size} bytes exceeds {MAX_DOCUMENT}")
+        if (e := too_long(size, limits, key)) is not None:
+            raise e
         if not size:
-            return parse_json(b"")
+            return parse_json(b"", limits)
         if self._kept is None:
             self._kept = {}
         r = self._kept.get(key)
@@ -242,7 +243,7 @@ class Store:
             self._kept.pop(key, None)
         if r[0] is False:
             raise r[1]
-        return parse_json(r[1])
+        return parse_json(r[1], limits)
 
     def _add(self, listed: list[tuple[str, int]]) -> None:
         """Adds one page of the listing (key, size); `_finish` classifies them all."""

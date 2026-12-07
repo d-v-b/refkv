@@ -1,0 +1,21 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "czi.max_attachments": {
+      "input": "czi_parts_primary.czi",
+      "value": 0
+    },
+    "czi.max_entries": {
+      "input": "czi_gray8_single.czi",
+      "value": 0
+    },
+    "czi.max_images": {
+      "input": "czi_gray8_single.czi",
+      "value": 0
+    },
+    "czi.max_levels": {
+      "input": "czi_gray8_single.czi",
+      "value": 0
+    }
+  }
+}

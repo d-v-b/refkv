@@ -31,7 +31,7 @@ use crate::infra::gz;
 use crate::ir::*;
 use crate::parse::step::Step;
 use crate::infra::record::{Field, Header, Num};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans;
 use description::{Description, Elements, Extension, Gzip, Voxels};
 use serde_json::json;
@@ -130,7 +130,7 @@ pub(crate) struct Checked<'a> {
 
 /// The checks of the header of the given `version` at the start of `got`, of a file of `size` bytes, up to
 /// the voxel offset's, which is at least `first`; `voxel_data`'s is the caller's, which knows the voxels' file.
-pub(crate) fn check_header<'a>(rules: &Rules, got: &'a [u8], version: u8, size: u64, first: impl Fn(u64) -> u64) -> Res<Checked<'a>> {
+pub(crate) fn check_header<'a>(rules: &Bound, got: &'a [u8], version: u8, size: u64, first: impl Fn(u64) -> u64) -> Res<Checked<'a>> {
     let length: u64 = if version == 1 { 348 } else { 540 };
     rules.check(
         "file",
@@ -214,7 +214,7 @@ pub struct Nifti {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     little: bool,
     vox: u64,
     /// where the chain goes on, whether it does, and the next extension's index
@@ -236,7 +236,7 @@ impl Nifti {
             phase: Phase::Start,
             fed: Fed::default(),
             ir: Ir::new(size),
-            rules: rules::of("nifti"),
+            rules: rules::defaults("nifti"),
             little: true,
             vox: 0,
             q: 0,
@@ -315,7 +315,7 @@ impl Nifti {
     fn head(&mut self, got: &[u8], isize: Option<u32>) -> Res<()> {
         let version = detect(got).ok_or_else(|| Error::rejected("not a NIfTI-1 or NIfTI-2 single file"))?;
         let size = if isize.is_some() { got.len() as u64 } else { self.size };
-        let Checked { length, h, samples, vox, total, dims, bits } = check_header(self.rules, got, version, size, |length| length + 4)?;
+        let Checked { length, h, samples, vox, total, dims, bits } = check_header(&self.rules, got, version, size, |length| length + 4)?;
         self.rules.check(
             "voxel_data",
             rules::env([
@@ -449,8 +449,10 @@ fn py_float(v: f64) -> String {
 
 impl Nifti {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        self.rules = rules::bound("nifti", limits);
+        Ok(())
     }
 }
 

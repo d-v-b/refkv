@@ -8,6 +8,7 @@
 //! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]).
 
 use super::elements::*;
+use crate::infra::deep::{drop_json, grow, object, to_text, Members, Values};
 use crate::infra::fed::{Word, uint};
 use crate::infra::text::base64;
 use crate::infra::text::{is_decimal, latin1};
@@ -337,8 +338,8 @@ pub fn bulk_data_uri(offset: u64, n: u64) -> String {
 /// The `BulkDataURI`s `v` holds.
 fn uris(v: &J) -> usize {
     match v {
-        J::Object(m) => m.iter().map(|(k, v)| if k == "BulkDataURI" { 1 } else { uris(v) }).sum(),
-        J::Array(a) => a.iter().map(uris).sum(),
+        J::Object(m) => grow(|| m.iter().map(|(k, v)| if k == "BulkDataURI" { 1 } else { uris(v) }).sum()),
+        J::Array(a) => grow(|| a.iter().map(uris).sum()),
         _ => 0,
     }
 }
@@ -421,6 +422,12 @@ pub struct Pixel {
 /// Translates every element (the profile has accepted the file's structure).
 pub struct Translator<'a> {
     b: &'a Bytes,
+    /// the levels of items it walks into (`super::elements::most_depth`)
+    depth: u32,
+    /// the sequences it reads that are their bytes should they break a rule, around the one it
+    /// reads (`Translator::sequence_or_bytes`), and the elements after Pixel Data: within them,
+    /// items nest to `SOFT_DEPTH`
+    soft: u32,
     extents: Vec<Extent>,
     omitted: HashSet<String>,
     within: Option<String>,
@@ -429,8 +436,8 @@ pub struct Translator<'a> {
 type Obj = Map<String, J>;
 
 impl<'a> Translator<'a> {
-    pub fn new(b: &'a Bytes) -> Self {
-        Translator { b, extents: Vec::new(), omitted: HashSet::new(), within: None }
+    pub fn new(b: &'a Bytes, depth: u32) -> Self {
+        Translator { b, depth, soft: 0, extents: Vec::new(), omitted: HashSet::new(), within: None }
     }
 
     fn read(&self, o: u64, n: u64) -> R<&'a [u8]> {
@@ -503,7 +510,10 @@ impl<'a> Translator<'a> {
     fn sequence_or_bytes(&mut self, vr_if_bytes: &str, el: &El, enc: Enc, end: u64, depth: u32, path: &str, multibyte: bool) -> R<J> {
         let mark = self.extents.len();
         let within = self.within.clone();
-        match self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes) {
+        self.soft += 1;
+        let read = self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes);
+        self.soft -= 1;
+        match read {
             Ok((a, _)) => Ok(a),
             Err(Fail::Reject(_)) => {
                 self.extents.truncate(mark);
@@ -549,7 +559,7 @@ impl<'a> Translator<'a> {
                 return reject(format!("undefined length with VR {}", el.vr_text()));
             }
             if el.tag == PIXEL_DATA {
-                let (fragments, pos) = Walker { b: self.b }.fragments(el.value, end, enc.little)?;
+                let (fragments, pos) = Walker { b: self.b, depth: self.depth }.fragments(el.value, end, enc.little)?;
                 let vr = el.vr.map(|v| vr_str(&v).to_string()).unwrap_or_else(|| "OB".into());
                 let mut a = json!({"vr": vr});
                 if !fragments.is_empty() {
@@ -576,7 +586,7 @@ impl<'a> Translator<'a> {
         }
         if duplicate {
             let d = out.entry("duplicates").or_insert_with(|| json!([]));
-            d.as_array_mut().unwrap().push(json!({ key: attribute }));
+            d.as_array_mut().unwrap().push(object([(key.as_str(), attribute)]));
         } else {
             out.insert(key, attribute);
         }
@@ -598,7 +608,7 @@ impl<'a> Translator<'a> {
     }
 
     fn meta(&mut self, start: u64) -> R<Obj> {
-        let mut out = Obj::new();
+        let mut out = Members::default();
         let mut groups = GroupLengths::default();
         let mut pos = 132;
         while pos < start {
@@ -606,26 +616,27 @@ impl<'a> Translator<'a> {
             pos = self.translate(&el, EXPLICIT_LE, &mut out, start, 0, "meta", false, pos, &mut groups, false)?;
         }
         groups.finish(pos, &mut out, &mut self.extents);
-        Ok(sorted(out))
+        Ok(sorted(out.take()))
     }
 
     /// An item's dataset, under the character set of the dataset that holds it unless its
     /// own Specific Character Set says otherwise.
     #[allow(clippy::too_many_arguments)]
     fn dataset(&mut self, mut pos: u64, end: u64, defined: bool, enc: Enc, depth: u32, base: &str, mut multibyte: bool) -> R<(J, u64)> {
-        let mut out = Obj::new();
+        // the attributes read so far, dropped a level at a time should the dataset stop first
+        let mut out = Members::default();
         let mut groups = GroupLengths::default();
         let mut charset = false;
         loop {
             if defined && pos == end {
                 groups.finish(pos, &mut out, &mut self.extents);
-                return Ok((J::Object(sorted(out)), pos));
+                return Ok((J::Object(sorted(out.take())), pos));
             }
             let el = self.b.header(pos, end, enc)?;
             if el.tag >> 16 == 0xFFFE {
                 if el.tag == ITEM_END && !defined && el.length == 0 {
                     groups.finish(pos, &mut out, &mut self.extents);
-                    return Ok((J::Object(sorted(out)), el.value));
+                    return Ok((J::Object(sorted(out.take())), el.value));
                 }
                 return reject(format!("unexpected item tag at {pos}"));
             }
@@ -643,13 +654,13 @@ impl<'a> Translator<'a> {
     fn items(&mut self, el: &El, end: Option<u64>, limit: u64, enc: Enc, depth: u32, path: &str, multibyte: bool, vr_if_bytes: &str) -> R<(J, u64)> {
         if self.within.is_some() {
             let (items, pos) = self.sequence(el.value, end, limit, enc, depth, path, multibyte, None)?;
-            return Ok((json!({"vr": "SQ", "Value": items.unwrap()}), pos));
+            return Ok((object([("vr", "SQ".into()), ("Value", J::Array(items.unwrap()))]), pos));
         }
         let mark = self.extents.len();
         if path != format!("dataset/{PER_FRAME}") {
             let (some, pos) = self.sequence(el.value, end, limit, enc, depth, path, multibyte, Some(GATHER_ITEMS))?;
             if let Some(items) = some {
-                return Ok((json!({"vr": "SQ", "Value": items}), pos));
+                return Ok((object([("vr", "SQ".into()), ("Value", J::Array(items))]), pos));
             }
             self.extents.truncate(mark);
         }
@@ -683,8 +694,10 @@ impl<'a> Translator<'a> {
         let mut structures: Vec<J> = Vec::new();
         let mut index: HashMap<String, usize> = HashMap::new();
         for item in items {
-            let k = serde_json::to_string(&item).unwrap();
-            if !index.contains_key(&k) {
+            let k = to_text(&item);
+            if index.contains_key(&k) {
+                drop_json(item);
+            } else {
                 index.insert(k, structures.len());
                 structures.push(item);
             }
@@ -692,41 +705,51 @@ impl<'a> Translator<'a> {
         let structures = J::Array(structures);
         let cost: u64 = columns.values().map(|m| gathered_cost(m, count as u64)).sum();
         if columns.len() > MAX_PATHS || json_size(&structures) + URI_PATH * uris(&structures) > MAX_STRUCTURES || cost > MAX_COST * length {
+            drop_json(structures);
             return None;
         }
         self.extents.truncate(mark);
-        Some(if count > 0 { json!({"vr": "SQ", "Structures": structures}) } else { json!({"vr": "SQ", "Value": []}) })
+        Some(object([("vr", "SQ".into()), (if count > 0 { "Structures" } else { "Value" }, structures)]))
     }
 
     /// A sequence's items and where it ends; with `most`, None at the item after the first `most`.
     #[allow(clippy::too_many_arguments)]
     fn sequence(&mut self, mut pos: u64, end: Option<u64>, limit: u64, enc: Enc, depth: u32, base: &str, multibyte: bool, most: Option<usize>) -> R<(Option<Vec<J>>, u64)> {
         let container = end.unwrap_or(limit);
-        let mut items = Vec::new();
+        // the items read so far, each as deep as the file: dropped a level at a time should the
+        // sequence stop before it ends (`infra::deep`)
+        let mut items = Values::default();
         loop {
             if end == Some(pos) {
-                return Ok((Some(items), pos));
+                return Ok((Some(items.take()), pos));
             }
             let el = self.b.header(pos, container, enc)?;
             if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
-                return Ok((Some(items), el.value));
+                return Ok((Some(items.take()), el.value));
             }
-            if el.tag != ITEM || depth + 1 > MAX_DEPTH {
+            // within a sequence that is its bytes should it break a rule, the fixed levels; else the
+            // caller's, which the profile's walk refused the input past
+            let deepest = if self.soft > 0 { SOFT_DEPTH } else { self.depth };
+            if self.soft > 0 && el.tag == ITEM {
+                soft_past(depth, self.depth)?;
+            }
+            if el.tag != ITEM || depth >= deepest {
                 return reject(format!("expected an item at {pos}"));
             }
             if most == Some(items.len()) {
                 return Ok((None, pos));
             }
             let path = format!("{base}/{}", items.len());
+            // a level of the file: its depth is the caller's limit's (`infra::deep`)
             let ds = if el.undefined() {
-                let (ds, p) = self.dataset(el.value, container, false, enc, depth + 1, &path, multibyte)?;
+                let (ds, p) = grow(|| self.dataset(el.value, container, false, enc, depth + 1, &path, multibyte))?;
                 pos = p;
                 ds
             } else {
                 if el.end() > container {
                     return reject(format!("the item at {pos} runs past its container"));
                 }
-                let (ds, _) = self.dataset(el.value, el.end(), true, enc, depth + 1, &path, multibyte)?;
+                let (ds, _) = grow(|| self.dataset(el.value, el.end(), true, enc, depth + 1, &path, multibyte))?;
                 pos = el.end();
                 ds
             };
@@ -742,8 +765,8 @@ impl<'a> Translator<'a> {
         let size = self.b.size;
         let preamble = self.read(0, 128)?;
         let preamble = if preamble.iter().any(|&c| c != 0) { json!(base64(preamble)) } else { J::Null };
-        let meta = self.meta(start)?;
-        let mut dataset = Obj::new();
+        let meta = Members(self.meta(start)?);
+        let mut dataset = Members::default();
         let mut groups = GroupLengths::default();
         let mut seen: HashSet<u32> = HashSet::new();
         let (mut multibyte, mut charset) = (false, false);
@@ -775,6 +798,8 @@ impl<'a> Translator<'a> {
         let mut tail = pixel.end;
         pos = pixel.end;
         let mut mark = self.extents.len();
+        // what follows is bytes past where it breaks a rule: within the fixed levels
+        self.soft += 1;
         while pos < size {
             let el = match self.b.header(pos, size, enc) {
                 Ok(el) => el,
@@ -797,9 +822,10 @@ impl<'a> Translator<'a> {
             tail = pos;
             mark = self.extents.len();
         }
+        self.soft -= 1;
         self.extents.truncate(mark);
         groups.finish(tail, &mut dataset, &mut self.extents);
-        let model = json!({"preamble": preamble, "meta": J::Object(sorted(meta)), "dataset": J::Object(sorted(dataset))});
+        let model = object([("preamble", preamble), ("meta", J::Object(meta.take())), ("dataset", J::Object(sorted(dataset.take())))]);
         Ok((model, tail))
     }
 }
@@ -908,7 +934,7 @@ mod tests {
             let base = json_size(&J::Array(items(0)));
             let filled = items(MAX_STRUCTURES - 3 * URI_PATH - base + pad);
             assert_eq!(json_size(&J::Array(filled.clone())), MAX_STRUCTURES - 3 * URI_PATH + pad);
-            assert_eq!(Translator::new(&b).gathered(filled, 0, 1 << 20).is_some(), gathers, "{pad}");
+            assert_eq!(Translator::new(&b, 64).gathered(filled, 0, 1 << 20).is_some(), gathers, "{pad}");
         }
     }
 

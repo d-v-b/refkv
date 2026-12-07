@@ -59,7 +59,7 @@ pub trait StoreParser: Send + Sync {
     /// The caller's limits (`crate::limits`), told before the first step: the run sets them on the
     /// listing's IR it gives the parser, and the parser passes them to each file parser it runs
     /// (`crate::Parser::limits`). A parser may not ignore them.
-    fn limits(&mut self, limits: &crate::limits::Limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()>;
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
     /// description"), which its layouts read: its format's `formats::Store::Description`.

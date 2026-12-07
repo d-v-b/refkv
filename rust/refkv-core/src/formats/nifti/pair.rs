@@ -14,7 +14,7 @@ use crate::error::Error;
 
 use crate::ir::*;
 use crate::formats::nifti::{chain_values, check_header, detect_pair, stored};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::formats::nifti::description::{Description, Elements};
 use serde_json::json;
@@ -32,7 +32,7 @@ enum Phase {
 }
 
 pub struct NiftiPair {
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     ir: Option<Ir>,
     keys: Vec<(String, u64)>,
@@ -68,7 +68,7 @@ impl NiftiPair {
             return Err(Error::rejected(format!("a NIfTI pair's run starts from the header file alone, not {} objects", keys.len())));
         }
         Ok(NiftiPair {
-            rules: rules::of("nifti"),
+            rules: rules::defaults("nifti"),
             phase: Phase::Head,
             ir: Some(ir),
             keys: keys.to_vec(),
@@ -89,7 +89,7 @@ impl NiftiPair {
         let (key, size) = self.keys[0].clone();
         self.version = detect_pair(first).ok_or_else(|| Error::rejected("not a NIfTI header-and-image pair's header file"))?;
         self.rules.check("pair_name", rules::env([("key", text(&key)), ("named", flag(image_key(&key).is_some()))]))?;
-        let c = check_header(self.rules, first, self.version, size, |_| 0)?;
+        let c = check_header(&self.rules, first, self.version, size, |_| 0)?;
         self.rules.check("pair_header", rules::env([("key", text(&key)), ("size", num(size as f64))]))?;
         self.vox = c.vox;
         self.rules.check("voxel_size", rules::env([("total", num(c.total as f64)), ("total_shown", text(&c.total.to_string()))]))?;
@@ -178,8 +178,11 @@ impl NiftiPair {
 }
 
 impl StoreParser for NiftiPair {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    /// The caller's limits, which its rules are bound to; its IR is the run's, which the run
+    /// limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("nifti", limits);
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {

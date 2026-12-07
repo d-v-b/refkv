@@ -16,6 +16,14 @@
     "source_room": 65536,
     "deflate_ratio": 1032
   },
+  "budgets": {
+    "inflate": "the bytes a compressed LV record of the profile's chunks inflates to, which the parser holds",
+    "profile_records": "the LV records and byte-array bytes of the profile's chunks together, which the parser holds",
+    "lv_depth": "the levels of LV records nested in a chunk, the chunk's top level being level 0",
+    "positions": "the positions of the position loop, each an image of the output",
+    "position_channels": "the positions times the components, each an array of the output's images",
+    "components": "the components of a pixel (uiComp)"
+  },
   "elements": {
     "about": "The IR of an ND2 file. Names in angle brackets are variables; `run` marks where a parser folds consecutive identically shaped siblings into one run.",
     "signature": {
@@ -230,7 +238,7 @@
   "constraints": [
     {
       "require": "uiWidth >= 1 && uiHeight >= 1 && uiComp >= 1",
-      "message": "image width and height must be at least 1, and components from 1 to 1024"
+      "message": "image width, height and components must be at least 1"
     },
     {
       "require": "uiBpcInMemory == 8 || uiBpcInMemory == 16 || uiBpcInMemory == 32",
@@ -273,12 +281,22 @@
   "convention_constraints": [
     {
       "require": "uiComp <= components",
-      "message": "image width and height must be at least 1, and components from 1 to 1024"
+      "message": "more than {components} components",
+      "kind": "budget",
+      "limit": "components"
     },
     {"require": "loops_distinct", "message": "repeated loop kinds"},
     {
-      "require": "P <= positions && P * uiComp <= position_channels",
-      "message": "more than 2^16 positions, or more than 2^20 positions x components"
+      "require": "P <= positions",
+      "message": "more than {positions} positions",
+      "kind": "budget",
+      "limit": "positions"
+    },
+    {
+      "require": "P * uiComp <= position_channels",
+      "message": "more than {position_channels} positions x components",
+      "kind": "budget",
+      "limit": "position_channels"
     },
     {
       "require": "finite(scale_y) && finite(scale_x) && finite(scale_z) && finite(scale_t)",

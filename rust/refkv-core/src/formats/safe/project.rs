@@ -83,9 +83,11 @@ pub struct Plan {
 /// whose chunks' empty tiles take more than 4096 bytes in a chunk or more than the band file's size
 /// in all, or reach beyond 2^32 − 1 (§8.6
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>), checked before any
-/// chunk is made.
-pub fn admit(d: &Description) -> crate::error::Res<()> {
-    let rules = rules::of(PROFILE);
+/// chunk is made. Its rules are bound to the caller's `limits` (those the parse kept,
+/// `crate::ir::Ir::limits`): a chunk's tail is at most the budget `safe.max_tail`.
+pub fn admit(d: &Description, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+    let rules = rules::bound(PROFILE, limits);
+    let max_tail = rules.limit_u64("max_tail");
     let mut names: HashSet<(u64, &str)> = HashSet::new();
     for b in &d.bands {
         let ascii = !b.name.is_empty() && b.name.bytes().all(|c| c.is_ascii_alphanumeric());
@@ -99,7 +101,7 @@ pub fn admit(d: &Description) -> crate::error::Res<()> {
         let cs = &b.codestream;
         let mut total = 0u64;
         for t in 0..cs.tiles.len() as u64 {
-            total = total.saturating_add(jp2::tail_length(cs, t)?);
+            total = total.saturating_add(jp2::tail_length(cs, t, max_tail)?);
         }
         let short: String = b.key.chars().take(200).collect();
         rules.check("tails", &mut rules::env([("key", text(&short)), ("total", num(total as f64)), ("n", num(cs.n as f64))]))?;
@@ -150,8 +152,10 @@ pub fn plan(d: &Description) -> Plan {
 }
 
 /// The projection of the product the description `d` describes, through refkv's plan of it
-/// ([`plan`]).
-pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<Out> {
+/// ([`plan`]), each chunk's tail at most the budget `safe.max_tail` of the caller's `limits`
+/// (the parse's).
+pub fn project(d: &Description, planned: &Plan, url: &str, limits: &crate::limits::Limits) -> crate::error::Res<Out> {
+    let max_tail = crate::rules::bound(PROFILE, limits).limit_u64("max_tail");
     let mut out = Out::new(url);
     let store = d.form == Form::Store;
     let l2a = d.level == "L2A";
@@ -217,7 +221,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
         let base = b.base;
         let (nx, _) = cs.grid();
         for t in 0..cs.tiles.len() as u64 {
-            let (head, sot, (o, len), tail, padded) = jp2::chunk_parts(cs, t)?;
+            let (head, sot, (o, len), tail, padded) = jp2::chunk_parts(cs, t, max_tail)?;
             let body = if store { Part::Obj(key.clone(), o, len) } else { Part::Src(base + o, len) };
             let tail = if padded { Pre::Shared(tail) } else { Pre::Part(Part::Lit(tail)) };
             let parts = vec![Pre::Part(Part::Lit(head)), Pre::Shared(cs.rest.clone()), Pre::Part(Part::Lit(sot)), Pre::Part(body), tail];
@@ -268,16 +272,16 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        admit(description)?;
+    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        admit(description, ir.limits())?;
         Ok(plan(description))
     }
-    fn admit(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        admit(description)
+    fn admit(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        admit(description, ir.limits())
     }
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        project(description, &plan, url)
+        project(description, &plan, url, ir.limits())
     }
 }
 
@@ -287,16 +291,16 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        admit(description)?;
+    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        admit(description, ir.limits())?;
         Ok(plan(description))
     }
-    fn admit(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        admit(description)
+    fn admit(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        admit(description, ir.limits())
     }
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
-        project(description, &plan, url)
+        project(description, &plan, url, ir.limits())
     }
 }

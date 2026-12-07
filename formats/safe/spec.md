@@ -191,8 +191,9 @@ objects.
 **Reading XML.** The product metadata and the tile metadata ([§2.2](#22-the-product-metadata), [§2.4](#24-the-tile-geocoding))
 are read as the subset of XML 1.0 of
 [spec/zarrify.md §1.5](../../spec/zarrify.md#15-listing-a-store). They MUST be
-at most 2^24 bytes, and the input is rejected if they are not in that
-subset. In this convention, an element is named by its **local name**: its
+at most 2^24 bytes, and their elements MUST NOT nest more than 256 deep (the
+budgets `safe.max_xml` and `safe.max_xml_depth`, [§8.5](#85-rejection-and-limits)), and the input is
+rejected if they are not in that subset. In this convention, an element is named by its **local name**: its
 name after the last `:` (so `n1:General_Info` is `General_Info`). A name
 below also matches its alias in the product specification (PSD) 14.2, which
 the Level-2A products of processing baselines 02.04–02.06 use:
@@ -880,7 +881,8 @@ or reaching beyond `n`, rejects the input. The boxes are read from offset 0,
 one after another (superboxes are not entered). The first MUST be
 `LBox = 12`, `TBox = "jP  "` (`6A 50 20 20`), content `0D 0A 87 0A`, and the
 second MUST have `TBox = "ftyp"`. The boxes are read until the first whose
-`TBox` is `"jp2c"`, which MUST be within the first 1024 boxes, MUST end at
+`TBox` is `"jp2c"`, which MUST be within the first 1024 boxes (the budget
+`safe.max_boxes`, [§8.5](#85-rejection-and-limits)), MUST end at
 `n`, and whose contents (after its header), `[c0, c1)` with `c1 = n`, are
 the **codestream**. The bytes `[0, c0)` are the band file's **JP2 header**.
 
@@ -908,8 +910,9 @@ input is rejected.
   PLM describe the file's tile-parts and would be wrong in a chunk, and PPM
   moves the packet headers out of the tiles. The bytes from the end of the
   SIZ segment to the first SOT are the **main header rest** `R`, which is
-  at least the COD and QCD segments, and MUST be at most 65536 bytes (it is
-  a data source, [§8.6](#86-chunks), copied into the output; Kakadu's is 148 bytes).
+  at least the COD and QCD segments, and MUST be at most 65536 bytes (the
+  budget `safe.max_rest`, [§8.5](#85-rejection-and-limits); it is a data source, [§8.6](#86-chunks),
+  copied into the output; Kakadu's is 148 bytes).
 - **COD**: `Scod` (`u8`), which MUST be 0 or 1 (no SOP or EPH markers, and
   default precinct anchors), the progression order (`u8`), the number of
   layers `Lay` (`u16`, at least 1), the multiple component transform
@@ -987,7 +990,8 @@ integers are little-endian.
   An object with method 8 (deflate) MUST be an XML document
   ([the convention §2.1](#21-objects)), with
   `us` at most 2^26 (a datastrip metadata is 15–25 MB), and the `us` of all
-  of them together MUST be at most 2^27; both are checked before anything is
+  of them together MUST be at most 2^27 (the budgets `safe.max_deflated` and
+  `safe.max_inflated`, [§8.5](#85-rejection-and-limits)); both are checked before anything is
   inflated. Each is read whole and inflated once, one at a time, not all at
   once (the product and tile metadata when they are parsed, the others
   after them). The raw deflate stream
@@ -1024,11 +1028,23 @@ hold and it does not, except the rejections by the output below. In particular:
   than 2^26 bytes, or deflated XML documents of more than 2^27 bytes
   together.
 
+**Budgets.** Six of these bounds and one of the output's below are budgets, limits a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is a budget error naming it,
+`budget: <message> (limit "<name>")`, the message stating the limit in force, the caller's or else
+the value below, in decimal (`budget: the deflated XML documents are larger than 134217728 bytes
+together (limit "safe.max_inflated")`), and raised, it reads on. They are the product and tile
+metadata's bytes (`safe.max_xml`, 2^24) and how deep their elements nest (`safe.max_xml_depth`,
+256), a band file's boxes before its `jp2c` box (`safe.max_boxes`, 1024), its main header rest
+(`safe.max_rest`, 65536 bytes), a chunk's tail, which the output checks (`safe.max_tail`, 4096 bytes), and, in the zip form,
+a deflated XML document's size (`safe.max_deflated`, 2^26 bytes) and the deflated XML documents'
+together (`safe.max_inflated`, 2^27 bytes). The other bounds are not: a component's 16 bits, a
+codestream's 65535 tiles and 32 decomposition levels, and the output's bound of a band file's tails to its size.
+
 **Rejected by the output.** These rejections are refkv's convention's, of the description the
 parser returned ([§8.11](#811-the-description)), for an output of refkv's, checked before any chunk
 is made: a band name that is not one or more ASCII letters and digits, or that an earlier band file
 of its resolution has ([§2.5](#25-band-files)); and a band file whose chunks would need empty tiles
-of more than 4096 bytes in one chunk, or more than the band file's size in all, or whose chunk's
+of more than 4096 bytes in one chunk (the budget `safe.max_tail`), or more than the band file's size in all, or whose chunk's
 image area reaches beyond 2^32 − 1 ([§8.6](#86-chunks)). An input that only these reject has an IR
 and a description.
 
@@ -1084,11 +1100,15 @@ segment `siz` of the source metadata.)
 
 **Bounds.** A tail is `2 + Σ_k (14 + e_k)` bytes. Before it is made, its
 length is computed (first `2 + 14 × (a × b − 1)`, then with each `e_k`),
-and it MUST be at most 4096 bytes. The tails of all the chunks of a band
+and it MUST be at most 4096 bytes (the budget `safe.max_tail`,
+[§8.5](#85-rejection-and-limits)). The tails of all the chunks of a band
 file MUST be at most the band file's size `n` in all, which is checked
-before any chunk of it is made. An output checks both ([§8.5](#85-rejection-and-limits)). (So an `e_k` above 2^32 − 15, whose `Psot`
-would not fit, is rejected, and the output's literals and data sources stay
-within the input's size.)
+before any chunk of it is made. An output checks both ([§8.5](#85-rejection-and-limits)). (So the
+output's literals and data sources stay within the input's size.) With the budget raised past its
+tail, a chunk of more than 65535 tiles
+(`a × b`), whose `Isot` would not fit, is rejected (`a chunk of tile {t} would have {a × b} tiles, more than 65535`),
+and so is an empty tile whose `Psot` would not fit, an `e_k` above 2^32 − 15 (`the empty tile {k}
+of a chunk of tile {t} would have a Psot above 2^32 − 1`).
 
 **Empty tiles.** The tile `k` covers `[ex0, ex1) × [ey0, ey1)`, with
 `ex0 = x0 + i × w`, `ex1 = min(x0 + (i + 1) × w, x0 + T)`, and `ey0`,

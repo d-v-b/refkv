@@ -36,7 +36,7 @@ fn planned(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_jso
 fn with_plan(description: &Description) -> refkv_core::error::Res<serde_json::Value> {
     use refkv_core::formats::mp4::coding::Coding;
     use refkv_core::project::mp4::plan;
-    let p = plan(description, &Default::default())?;
+    let p = plan(description, &Default::default(), &Default::default())?;
     let tracks: Vec<serde_json::Value> = description.tracks.iter().zip(&p.tracks)
         .map(|(t, f)| {
             let mut m = serde_json::to_value(t).unwrap();
@@ -221,16 +221,31 @@ fn a_fragment_takes_one_read() {
     assert!(common::rebuilt(&ir, &data) == data);
 }
 
-/// The moof boxes together are at most 64 MiB, checked before the one past it is read.
+/// The moof boxes together are at most 64 MiB by default, checked before the one past it is read: a budget,
+/// `mp4.max_moov`, which a caller sets, and whose refusal states the limit in force.
 #[test]
 fn moof_boxes_past_the_limit_fail() {
     let size = 1u64 << 28;
     let head = [&((1u32 << 26) + 1).to_be_bytes()[..], b"moof", &[0; 8]].concat();
     let mut parser = Mp4::new(size);
     parser.step().unwrap();
-    parser.feed(0, head);
+    parser.feed(0, head.clone());
     let m = parser.step().err().unwrap();
-    assert_eq!(m, Error::rejected("the moof boxes are 67108865 bytes in all, more than 64 MiB"));
+    assert_eq!(m, Error::over("mp4.max_moov", "the moof boxes are 67108865 bytes in all, more than 67108864 bytes"));
+    // set by the caller, the refusal states the caller's limit
+    let mut parser = Mp4::new(size);
+    parser.limits(&refkv_core::limits::Limits::new([("mp4.max_moov", 1 << 25)]).unwrap()).unwrap();
+    parser.step().unwrap();
+    parser.feed(0, head.clone());
+    let m = parser.step().err().unwrap();
+    assert_eq!(m, Error::over("mp4.max_moov", "the moof boxes are 67108865 bytes in all, more than 33554432 bytes"));
+    // raised, the parser reads the moof box
+    let mut parser = Mp4::new(size);
+    parser.limits(&refkv_core::limits::Limits::new([("mp4.max_moov", 1 << 27)]).unwrap()).unwrap();
+    parser.step().unwrap();
+    parser.feed(0, head);
+    let step = parser.step().unwrap();
+    assert!(matches!(step, refkv_core::parse::step::Step::Read(r) if r == [(0, (1 << 26) + 1 + 16)]));
 }
 
 /// Each video or audio track of an accepted fixture names its descriptions by their key, the

@@ -6,6 +6,9 @@
     "first_read": 65536,
     "header_bytes": 67108864
   },
+  "budgets": {
+    "header_bytes": "the bytes of the header, which the parser reads and holds"
+  },
   "tables": {},
   "elements": {
     "about": "The IR of a netCDF3 file: its header, the data of each fixed-size variable, and the records. Bytes no element claims are gaps.",

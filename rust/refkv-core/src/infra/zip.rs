@@ -5,14 +5,14 @@
 //! end records, the central directory, the local headers, and deflated entries; and the SAFE
 //! product's own checks of its entries (`product_entries`, `methods`). The functions are pure:
 //! the parser reads the bytes they name, and checks the roles `zip_end` and `zip_entry` of its
-//! profile's rules.
+//! profile's rules, bound to the caller's limits (`rules::Bound`).
 
 use crate::error::Error;
 
 use crate::infra::fed::{Word, uint};
 use crate::ir::transform::Transform;
 use crate::ir::{Form, Ir, NO_INDEX};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 
 pub const EOCD: &[u8; 4] = b"PK\x05\x06";
 pub const ZIP64_LOCATOR: &[u8; 4] = b"PK\x06\x07";
@@ -21,10 +21,6 @@ pub const CENTRAL: &[u8; 4] = b"PK\x01\x02";
 pub const LOCAL: &[u8; 4] = b"PK\x03\x04";
 /// an EOCD record (22 bytes) and the longest comment
 pub const MAX_TAIL: u64 = 65557;
-/// the largest deflated XML document
-pub const MAX_DEFLATED: u64 = 1 << 26;
-/// the most bytes of all the deflated XML documents together
-pub const MAX_INFLATED: u64 = 1 << 27;
 
 /// A central directory file header, as §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form> reads it, with where it is.
 #[derive(Clone, Debug, Default)]
@@ -67,7 +63,7 @@ pub struct End {
 
 /// The EOCD record in the file's last `tail.len()` bytes (file of `n` bytes): the last
 /// occurrence of its signature whose record and comment end exactly at the end of the file.
-pub fn eocd(rules: &Rules, tail: &[u8], n: u64) -> crate::error::Res<End> {
+pub fn eocd(rules: &Bound, tail: &[u8], n: u64) -> crate::error::Res<End> {
     let mut at = tail.len();
     let found = loop {
         let Some(k) = tail[..at].windows(4).rposition(|w| w == EOCD) else { break None };
@@ -101,7 +97,7 @@ pub fn zip64_locator(loc: &[u8], end: &End) -> crate::error::Res<u64> {
 }
 
 /// The ZIP64 record's counts (`end` updated).
-pub fn zip64_record(rules: &Rules, body: &[u8], end: &mut End, rec: u64) -> crate::error::Res<()> {
+pub fn zip64_record(rules: &Bound, body: &[u8], end: &mut End, rec: u64) -> crate::error::Res<()> {
     if &body[0..4] != ZIP64_EOCD {
         return Err(Error::rejected("a zip file has no ZIP64 end of central directory record where its locator says"));
     }
@@ -139,7 +135,7 @@ fn zip64_extra(extra: &[u8], wanted: usize) -> crate::error::Res<Vec<u64>> {
 }
 
 /// The entries of the central directory `cd` (at `cd_offset`).
-pub fn central_directory(rules: &Rules, cd: &[u8], end: &End) -> crate::error::Res<Vec<Entry>> {
+pub fn central_directory(rules: &Bound, cd: &[u8], end: &End) -> crate::error::Res<Vec<Entry>> {
     let mut out = Vec::new();
     let mut p = 0usize;
     for _ in 0..end.count {
@@ -227,7 +223,7 @@ pub fn product_entries(entries: &[Entry]) -> crate::error::Res<Product> {
 
 /// The method checks of the objects (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>, Methods), before anything is read: which are
 /// deflated (an XML document each).
-pub fn methods(rules: &Rules, entries: &[Entry], objects: &[(String, usize)], is_xml: &dyn Fn(&str) -> bool) -> crate::error::Res<Vec<bool>> {
+pub fn methods(rules: &Bound, entries: &[Entry], objects: &[(String, usize)], is_xml: &dyn Fn(&str) -> bool) -> crate::error::Res<Vec<bool>> {
     let mut deflated = vec![false; entries.len()];
     let mut total = 0u64;
     for (k, i) in objects {
@@ -282,7 +278,10 @@ pub fn inflate(data: &[u8], e: &Entry) -> crate::error::Res<Vec<u8>> {
     use miniz_oxide::inflate::stream::{InflateState, inflate as step};
     use miniz_oxide::{DataFormat, MZFlush, MZStatus};
     let mut st = InflateState::new_boxed(DataFormat::Raw);
-    let mut out = vec![0u8; e.us as usize + 1];
+    // a deflate stream gives at most 1032 bytes per byte of it (RFC 1951: a match of 258 bytes in
+    // two bits), so the buffer is the entry's size and one byte, or that bound if it is smaller
+    let most = e.us.min((data.len() as u64).saturating_mul(1032).saturating_add(258));
+    let mut out = vec![0u8; usize::try_from(most).unwrap_or(usize::MAX - 1) + 1];
     let r = step(&mut st, data, &mut out, MZFlush::Finish);
     let bad = || Error::rejected("a zip entry's deflate stream does not end at its compressed size with its size");
     match r.status {

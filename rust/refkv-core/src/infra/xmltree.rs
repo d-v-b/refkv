@@ -5,13 +5,17 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#21-objects>). Elements,
 //! attributes, character data, the five entities and character references, and comments;
 //! anything else (CDATA, processing instructions, a DOCTYPE) is not in the subset, nor is
-//! nesting deeper than 256.
+//! nesting deeper than 256, or than a limit the caller sets ([`parse_within`]).
 
 use crate::error::Error;
+use crate::infra::deep::grow;
 
+/// How deep elements nest at most, unless the caller sets a limit ([`parse_within`]).
 pub const MAX_DEPTH: usize = 256;
 
-#[derive(Debug, Default, Clone)]
+/// An element, as deep as its document: copied and walked a level at a time
+/// (`crate::infra::deep`), and dropped with its descendants held in a list.
+#[derive(Debug, Default)]
 pub struct Element {
     pub name: String,
     pub children: Vec<Element>,
@@ -19,6 +23,36 @@ pub struct Element {
     pub text: Vec<String>,
     /// (name, value) in document order, values with references replaced
     pub attributes: Vec<(String, String)>,
+}
+
+impl Clone for Element {
+    fn clone(&self) -> Element {
+        grow(|| Element { name: self.name.clone(), children: self.children.clone(), text: self.text.clone(), attributes: self.attributes.clone() })
+    }
+}
+
+impl Drop for Element {
+    fn drop(&mut self) {
+        let mut held = std::mem::take(&mut self.children);
+        while let Some(mut e) = held.pop() {
+            held.append(&mut e.children);
+        }
+    }
+}
+
+/// The element as a description gives it ([`Element::to_json`]), serialized a level at a time.
+impl serde::Serialize for Element {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        grow(|| {
+            let mut m = s.serialize_map(Some(4))?;
+            m.serialize_entry("name", &self.name)?;
+            m.serialize_entry("attributes", &self.attributes.iter().map(|(n, v)| [n, v]).collect::<Vec<_>>())?;
+            m.serialize_entry("text", &self.text)?;
+            m.serialize_entry("children", &self.children)?;
+            m.end()
+        })
+    }
 }
 
 fn is_char(c: u32) -> bool {
@@ -42,7 +76,10 @@ struct Xml<'a> {
     b: &'a [u8],
     pos: usize,
     what: &'a str,
-    depth: usize,
+    depth: u64,
+    /// how deep elements may nest, and the caller's limit that sets it, if any
+    max_depth: u64,
+    limit: Option<&'static str>,
 }
 
 type R<T> = crate::error::Res<T>;
@@ -154,17 +191,22 @@ impl<'a> Xml<'a> {
             return self.fail("expected an element");
         }
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
-            return self.fail(&format!("elements nest more than {MAX_DEPTH} deep"));
+        if self.depth > self.max_depth {
+            let why = format!("{} is not well formed: elements nest more than {} deep at {}", self.what, self.max_depth, self.pos);
+            return Err(match self.limit {
+                Some(limit) => Error::over(limit, why),
+                None => Error::Rejected(why),
+            });
         }
-        let el = self.element_body()?;
+        // a level of the document: its depth is the caller's limit's (`infra::deep`)
+        let el = grow(|| self.element_body())?;
         self.depth -= 1;
         Ok(el)
     }
 
     fn element_body(&mut self) -> R<Element> {
         self.pos += 1;
-        let mut el = Element { name: self.name()?, ..Default::default() };
+        let mut el = Element { name: self.name()?, children: Vec::new(), text: Vec::new(), attributes: Vec::new() };
         let n = self.b.len();
         while self.pos < n && ws(self.b[self.pos]) {
             self.skip_ws();
@@ -261,7 +303,13 @@ impl<'a> Xml<'a> {
 
 /// The root element of a document in the subset, or the rejection (naming `what`).
 pub fn parse(s: &str, what: &str) -> crate::error::Res<Element> {
-    Xml { s, b: s.as_bytes(), pos: 0, what, depth: 0 }.document()
+    Xml { s, b: s.as_bytes(), pos: 0, what, depth: 0, max_depth: MAX_DEPTH as u64, limit: None }.document()
+}
+
+/// [`parse`], its elements nesting at most `max_depth` deep, the value of the caller's limit
+/// `limit`: a document nesting deeper is refused naming it.
+pub fn parse_within(s: &str, what: &str, max_depth: u64, limit: &'static str) -> crate::error::Res<Element> {
+    Xml { s, b: s.as_bytes(), pos: 0, what, depth: 0, max_depth, limit: Some(limit) }.document()
 }
 
 impl Element {
@@ -270,24 +318,29 @@ impl Element {
     /// `name` as written, `attributes` as `[name, value]` pairs in document order, `text`, its
     /// character data in pieces, and `children`.
     pub fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({
-            "name": self.name,
-            "attributes": self.attributes.iter().map(|(n, v)| serde_json::json!([n, v])).collect::<Vec<_>>(),
-            "text": self.text,
-            "children": self.children.iter().map(Element::to_json).collect::<Vec<_>>(),
-        })
+        use serde_json::Value as J;
+        // the children's values moved in, not copied (`json!` copies a value through its
+        // serializer)
+        grow(|| crate::infra::deep::object([
+            ("name", J::String(self.name.clone())),
+            ("attributes", J::Array(self.attributes.iter().map(|(n, v)| J::Array(vec![J::String(n.clone()), J::String(v.clone())])).collect())),
+            ("text", J::Array(self.text.iter().cloned().map(J::String).collect())),
+            ("children", J::Array(self.children.iter().map(Element::to_json).collect())),
+        ]))
     }
 
     /// The element a description gives ([`Element::to_json`]).
     pub fn from_json(v: &serde_json::Value) -> Element {
         let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
-        let list = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
-        Element {
+        fn list(v: &serde_json::Value) -> &[serde_json::Value] {
+            v.as_array().map_or(&[], |a| a.as_slice())
+        }
+        grow(|| Element {
             name: s(&v["name"]),
             attributes: list(&v["attributes"]).iter().map(|a| (s(&a[0]), s(&a[1]))).collect(),
             text: list(&v["text"]).iter().map(s).collect(),
             children: list(&v["children"]).iter().map(Element::from_json).collect(),
-        }
+        })
     }
 
     /// The value of the attribute `name` (as written), the first if repeated.
@@ -324,9 +377,23 @@ mod tests {
     }
 
     #[test]
-    fn rejects_deep_nesting() {
-        let s = "<a>".repeat(257) + &"</a>".repeat(257);
-        assert!(parse(&s, "d").unwrap_err().to_string().contains("nest more than 256"));
+    fn nesting_is_bounded_by_the_caller_s_limit() {
+        let (deep, shallow) = ("<a>".repeat(257) + &"</a>".repeat(257), "<a><a/></a>");
+        let cases: [(&str, Option<u64>, Option<Error>); 6] = [
+            (&deep, None, Some(Error::rejected("d is not well formed: elements nest more than 256 deep at 768"))),
+            (&deep, Some(256), Some(Error::over("x.depth", "d is not well formed: elements nest more than 256 deep at 768"))),
+            (&deep, Some(257), None),
+            (shallow, Some(1), Some(Error::over("x.depth", "d is not well formed: elements nest more than 1 deep at 3"))),
+            (shallow, Some(2), None),
+            (shallow, None, None),
+        ];
+        for (s, most, want) in cases {
+            let got = match most {
+                None => parse(s, "d"),
+                Some(m) => parse_within(s, "d", m, "x.depth"),
+            };
+            assert_eq!(got.err(), want, "{most:?}");
+        }
     }
 
     #[test]

@@ -43,9 +43,10 @@ pub struct QptiffChannel {
 /// refkv's plan of the QPTIFF image a description describes: its levels, each with its channels'
 /// tiles or strips and the IFDs that declare them, its axes, its data type's and codecs' fields,
 /// its strips' pads, its scales, units and translation, and its channels' names and colors. An
-/// error for an input the convention rejects, with the profile's message.
-pub fn plan(description: &Description) -> crate::error::Res<QptiffPlan> {
-    done(derive(&Src::of(description, Some(&crate::formats::qptiff::Refinement), rules::of("qptiff"))?))
+/// error for an input the convention rejects, with the profile's message, or past a budget of the
+/// caller's `limits` (those the parse kept, `crate::ir::Ir::limits`).
+pub fn plan(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<QptiffPlan> {
+    done(derive(&Src::of(description, Some(&crate::formats::qptiff::Refinement), rules::bound("qptiff", limits))?))
 }
 
 /// A QPTIFF level of the IFDs `ks` (one per channel), each checked (the `size`, `samples`,

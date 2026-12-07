@@ -12,12 +12,64 @@
 //! is written in, and [`to_text`] writes it.
 
 use crate::error::Error;
+use crate::infra::deep::grow;
 
 use serde_json::Value as J;
 use std::collections::HashMap;
 
+/// A document's most bytes, and how deep its arrays and objects nest at most, unless the caller
+/// sets the limits `json_bytes` and `json_depth` (`crate::limits`; [`Within`]).
 pub const MAX_DOCUMENT: u64 = 1 << 24;
 pub const MAX_DEPTH: usize = 256;
+
+/// The bounds a document is read within: its bytes and its depth, each a limit the caller may set
+/// (`json_bytes`, `json_depth`), or the defaults of a document no caller's limit reaches (a
+/// listing's, [`Within::PLAIN`]), past which it is rejected naming none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Within {
+    pub bytes: u64,
+    pub depth: usize,
+    /// whether the bounds are the caller's limits, which a document past them is refused naming
+    named: bool,
+}
+
+impl Within {
+    /// The bounds of a document no caller's limit reaches, at the defaults: one past them is
+    /// rejected, naming no limit.
+    pub const PLAIN: Within = Within { bytes: MAX_DOCUMENT, depth: MAX_DEPTH, named: false };
+
+    /// The bounds of a store's documents under the caller's `limits`.
+    pub fn of(limits: &crate::limits::Limits) -> Within {
+        let depth = limits.or("json_depth", MAX_DEPTH as u64);
+        Within { bytes: limits.or("json_bytes", MAX_DOCUMENT), depth: usize::try_from(depth).unwrap_or(usize::MAX), named: true }
+    }
+
+    /// These bounds, nesting one level deeper: a document the parser built from documents it read
+    /// (such as a node's source metadata, which nests its attributes one level deeper).
+    pub fn deeper(self) -> Within {
+        Within { depth: self.depth.saturating_add(1), ..self }
+    }
+
+    /// The bounds of a document read again that the parser read within these, or that refkv wrote
+    /// of such documents (a description's or a plan's text, which the plan or the projection reads
+    /// back): its levels never below the defaults' (lowered, they refuse no document read within
+    /// the defaults; raised, they bound it as they did what it was written of), and no bound on
+    /// its bytes, which refkv's text of a document may hold more of than the document (a number
+    /// written again). The caller's limits were held to when the source was read, so a document
+    /// past these is refused naming no limit.
+    pub fn or_defaults(self) -> Within {
+        Within { bytes: u64::MAX, depth: self.depth.max(MAX_DEPTH), named: false }
+    }
+
+    /// The refusal of a document of `n` bytes, past `self.bytes`: `what` names it.
+    pub fn too_long(&self, what: String) -> Error {
+        if self.named { Error::over("json_bytes", what) } else { Error::Rejected(what) }
+    }
+
+    fn too_deep(&self, what: String) -> Error {
+        if self.named { Error::over("json_depth", what) } else { Error::Rejected(what) }
+    }
+}
 
 /// A string: its text, its literal as written, and where its unpaired surrogate escapes are
 /// (`lone`: the byte offsets in `text` of each one's marker, `\u{FFFD}` and the escape's four
@@ -48,8 +100,10 @@ impl PartialEq for Js {
     }
 }
 
-/// A JSON value. `Int` is an integer literal's digits (with its sign; `-0` is `0`).
-#[derive(Clone, Debug, PartialEq)]
+/// A JSON value. `Int` is an integer literal's digits (with its sign; `-0` is `0`). As deep as
+/// the document it was read from: it is copied and compared a level at a time
+/// (`crate::infra::deep`), and dropped with its arrays' and objects' values held in a list.
+#[derive(Debug)]
 pub enum Jv {
     Null,
     Bool(bool),
@@ -58,6 +112,50 @@ pub enum Jv {
     Str(Js),
     Arr(Vec<Jv>),
     Obj(Vec<(Js, Jv)>),
+}
+
+impl Clone for Jv {
+    fn clone(&self) -> Jv {
+        match self {
+            Jv::Null => Jv::Null,
+            Jv::Bool(b) => Jv::Bool(*b),
+            Jv::Int(d) => Jv::Int(d.clone()),
+            Jv::Float(x) => Jv::Float(*x),
+            Jv::Str(s) => Jv::Str(s.clone()),
+            Jv::Arr(a) => grow(|| Jv::Arr(a.clone())),
+            Jv::Obj(m) => grow(|| Jv::Obj(m.clone())),
+        }
+    }
+}
+
+impl PartialEq for Jv {
+    fn eq(&self, o: &Jv) -> bool {
+        match (self, o) {
+            (Jv::Null, Jv::Null) => true,
+            (Jv::Bool(a), Jv::Bool(b)) => a == b,
+            (Jv::Int(a), Jv::Int(b)) => a == b,
+            (Jv::Float(a), Jv::Float(b)) => a == b,
+            (Jv::Str(a), Jv::Str(b)) => a == b,
+            (Jv::Arr(a), Jv::Arr(b)) => grow(|| a == b),
+            (Jv::Obj(a), Jv::Obj(b)) => grow(|| a == b),
+            _ => false,
+        }
+    }
+}
+
+impl Drop for Jv {
+    fn drop(&mut self) {
+        let take = |v: &mut Jv, held: &mut Vec<Jv>| match v {
+            Jv::Arr(a) => held.append(a),
+            Jv::Obj(m) => held.extend(std::mem::take(m).into_iter().map(|(_, v)| v)),
+            _ => {}
+        };
+        let mut held = Vec::new();
+        take(self, &mut held);
+        while let Some(mut v) = held.pop() {
+            take(&mut v, &mut held);
+        }
+    }
 }
 
 impl Jv {
@@ -141,8 +239,8 @@ impl Jv {
             J::Number(n) if n.is_i64() || n.is_u64() || !n.to_string().contains(['.', 'e', 'E']) => Jv::Int(n.to_string()),
             J::Number(n) => Jv::Float(n.as_f64().unwrap_or(0.0)),
             J::String(s) => Jv::str(s),
-            J::Array(a) => Jv::Arr(a.iter().map(Jv::from_j).collect()),
-            J::Object(o) => Jv::Obj(o.iter().map(|(k, v)| (Js::new(k), Jv::from_j(v))).collect()),
+            J::Array(a) => grow(|| Jv::Arr(a.iter().map(Jv::from_j).collect())),
+            J::Object(o) => grow(|| Jv::Obj(o.iter().map(|(k, v)| (Js::new(k), Jv::from_j(v))).collect())),
         }
     }
 
@@ -154,8 +252,8 @@ impl Jv {
             Jv::Bool(b) => V::Bool(*b),
             Jv::Int(_) | Jv::Float(_) => V::Num(self.num().unwrap_or(f64::NAN)),
             Jv::Str(s) => V::Str(s.text.clone()),
-            Jv::Arr(a) => V::List(a.iter().map(|x| x.to_v()).collect()),
-            Jv::Obj(m) => V::Obj(m.iter().map(|(k, v)| (k.text.clone(), v.to_v())).collect()),
+            Jv::Arr(a) => grow(|| V::List(a.iter().map(|x| x.to_v()).collect())),
+            Jv::Obj(m) => grow(|| V::Obj(m.iter().map(|(k, v)| (k.text.clone(), v.to_v())).collect())),
         }
     }
 
@@ -167,7 +265,7 @@ impl Jv {
             Jv::Int(d) => out.push_str(d),
             Jv::Float(x) => out.push_str(&serde_json::to_string(x).unwrap_or_else(|_| "null".into())),
             Jv::Str(s) => out.push_str(&s.raw),
-            Jv::Arr(a) => {
+            Jv::Arr(a) => grow(|| {
                 out.push('[');
                 for (k, v) in a.iter().enumerate() {
                     if k > 0 {
@@ -176,8 +274,8 @@ impl Jv {
                     v.write(out);
                 }
                 out.push(']');
-            }
-            Jv::Obj(m) => {
+            }),
+            Jv::Obj(m) => grow(|| {
                 out.push('{');
                 for (k, (n, v)) in m.iter().enumerate() {
                     if k > 0 {
@@ -188,7 +286,7 @@ impl Jv {
                     v.write(out);
                 }
                 out.push('}');
-            }
+            }),
         }
     }
 
@@ -234,8 +332,8 @@ pub fn number_text(t: &str) -> Option<J> {
 pub fn binary64(j: J) -> Option<J> {
     Some(match j {
         J::Number(n) => number_text(&n.to_string())?,
-        J::Array(a) => J::Array(a.into_iter().map(binary64).collect::<Option<_>>()?),
-        J::Object(o) => J::Object(o.into_iter().map(|(k, v)| Some((k, binary64(v)?))).collect::<Option<_>>()?),
+        J::Array(a) => grow(|| a.into_iter().map(binary64).collect::<Option<_>>().map(J::Array))?,
+        J::Object(o) => grow(|| o.into_iter().map(|(k, v)| Some((k, binary64(v)?))).collect::<Option<_>>().map(J::Object))?,
         other => other,
     })
 }
@@ -315,22 +413,17 @@ pub fn has_number_token(t: &str) -> bool {
 }
 
 /// The document `data` by spec/zarrify.md §1.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, or the reason it is rejected.
-pub fn parse(data: &[u8]) -> crate::error::Res<Doc> {
-    parse_within(data, MAX_DEPTH)
-}
-
-/// [`parse`], nesting at most `max_depth` deep (a document the parser built from documents it
-/// read, such as a node's source metadata, which nests its attributes one level deeper).
-pub fn parse_within(data: &[u8], max_depth: usize) -> crate::error::Res<Doc> {
-    if data.len() as u64 > MAX_DOCUMENT {
-        return Err(Error::rejected(format!("JSON document of {} bytes exceeds {MAX_DOCUMENT}", data.len())));
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, read `within` its
+/// bounds of bytes and depth, or the reason it is rejected.
+pub fn parse(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
+    if data.len() as u64 > within.bytes {
+        return Err(within.too_long(format!("JSON document of {} bytes exceeds {}", data.len(), within.bytes)));
     }
     if data.starts_with(b"\xef\xbb\xbf") {
         return Err(Error::rejected("JSON document starts with a byte order mark"));
     }
     let text = std::str::from_utf8(data).map_err(|_| Error::rejected("JSON document is not UTF-8"))?;
-    let mut p = P { s: text.as_bytes(), at: 0, depth: 0, max_depth, members: Vec::new() };
+    let mut p = P { s: text.as_bytes(), at: 0, depth: 0, within, members: Vec::new() };
     p.ws();
     let value = p.value(true)?;
     p.ws();
@@ -340,11 +433,40 @@ pub fn parse_within(data: &[u8], max_depth: usize) -> crate::error::Res<Doc> {
     Ok(Doc { value, members: p.members })
 }
 
+/// [`parse`] of a store's document that the store leaves out where it cannot be read, rather than
+/// refusing the store (a node below the root): within the defaults ([`Within::PLAIN`]) first, past
+/// which it is rejected in the words they have, and so left out, whatever the caller's limits, so
+/// that raising them changes no document left out; then, where the caller's `within` is lower,
+/// within it, past which the store is refused naming the limit. Bounds that name no limit (the
+/// defaults, or those of a document read again, [`Within::or_defaults`]) are read within as given.
+pub fn parse_omissible(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
+    if !within.named {
+        return parse(data, within);
+    }
+    let doc = parse(data, &Within::PLAIN)?;
+    if within.bytes < MAX_DOCUMENT || within.depth < MAX_DEPTH {
+        parse(data, within)?;
+    }
+    Ok(doc)
+}
+
+/// The error `e` of the store's document `key`, naming it: `<key>: <message>`, a budget's
+/// `budget: <key>: <what> (limit "<name>")` (`Error::over`).
+pub fn keyed(e: Error, key: &str) -> Error {
+    match e {
+        Error::Budget(m, limit) => match m.strip_prefix("budget: ") {
+            Some(what) => Error::Budget(format!("budget: {key}: {what}"), limit),
+            None => Error::Budget(format!("{key}: {m}"), limit),
+        },
+        e => e.context(|m| format!("{key}: {m}")),
+    }
+}
+
 struct P<'a> {
     s: &'a [u8],
     at: usize,
     depth: usize,
-    max_depth: usize,
+    within: &'a Within,
     members: Vec<(String, u64, u64)>,
 }
 
@@ -375,8 +497,9 @@ impl P<'_> {
     fn value(&mut self, top: bool) -> crate::error::Res<Jv> {
         match self.peek() {
             None => Err(self.fail("expecting a value")),
-            Some(b'{') => self.object(top),
-            Some(b'[') => self.array(),
+            // a level of the document: its depth is the caller's limit's (`infra::deep`)
+            Some(b'{') => grow(|| self.object(top)),
+            Some(b'[') => grow(|| self.array()),
             Some(b'"') => Ok(Jv::Str(self.string()?)),
             Some(b't') if self.lit("true") => Ok(Jv::Bool(true)),
             Some(b'f') if self.lit("false") => Ok(Jv::Bool(false)),
@@ -391,8 +514,8 @@ impl P<'_> {
 
     fn enter(&mut self) -> crate::error::Res<()> {
         self.depth += 1;
-        if self.depth > self.max_depth {
-            return Err(Error::rejected(format!("JSON nests more than {} deep", self.max_depth)));
+        if self.depth > self.within.depth {
+            return Err(self.within.too_deep(format!("JSON nests more than {} deep", self.within.depth)));
         }
         self.at += 1;
         Ok(())
@@ -696,7 +819,7 @@ pub fn js_string_size(s: &str) -> usize {
 /// JSON text as the hosts write documents: compact, UTF-8 (no \u escapes but
 /// for control characters), members in insertion order.
 pub fn to_text(v: &J) -> String {
-    serde_json::to_string(v).unwrap()
+    crate::infra::deep::to_text(v)
 }
 
 /// The length in UTF-8 bytes of `v` as JSON.stringify writes it, without whitespace.
@@ -709,8 +832,8 @@ pub fn json_size(v: &J) -> usize {
             _ => x.to_string().len(),
         },
         J::String(s) => js_string_size(s),
-        J::Array(a) => 2 + a.iter().map(json_size).sum::<usize>() + a.len().saturating_sub(1),
-        J::Object(o) => 2 + o.iter().map(|(k, x)| js_string_size(k) + 1 + json_size(x)).sum::<usize>() + o.len().saturating_sub(1),
+        J::Array(a) => grow(|| 2 + a.iter().map(json_size).sum::<usize>() + a.len().saturating_sub(1)),
+        J::Object(o) => grow(|| 2 + o.iter().map(|(k, x)| js_string_size(k) + 1 + json_size(x)).sum::<usize>() + o.len().saturating_sub(1)),
     }
 }
 

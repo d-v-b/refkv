@@ -129,7 +129,7 @@
     {
       "test": "n5_reject_json_too_deep",
       "input": "n5_reject_json_too_deep",
-      "message": "JSON nests more than 256 deep"
+      "message": "budget: attributes.json: JSON nests more than 256 deep (limit \"json_depth\")"
     },
     {
       "test": "n5_reject_json_trailing_comma",

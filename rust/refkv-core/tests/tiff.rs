@@ -174,7 +174,7 @@ fn a_tile_table_count_past_the_file_is_rejected() {
 fn more_than_100000_ifds_are_rejected() {
     let ifds = vec![vec![(256u16, 4u16, 1u32, 1u32)]; 100001];
     let next: Vec<Option<usize>> = (0..ifds.len()).map(|k| (k + 1 < ifds.len()).then_some(k + 1)).collect();
-    rejects(&tiff(&ifds, &[], &next), "too many IFDs");
+    rejects(&tiff(&ifds, &[], &next), "budget: more than 100000 IFDs (limit \"tiff.max_ifds\")");
 }
 
 /// What the facts' levels say of their planes against the stored arrays of `ir`: each plane that
@@ -281,7 +281,7 @@ fn a_sets_planes_name_their_descriptions_in_their_files() {
     let key = "ome_set_a.ome.tif";
     let parsed = run_set(key, Vec::new());
     let set = parsed.description.get::<refkv_core::formats::tiff::description::FileSet>().unwrap();
-    let facts = serde_json::to_value(refkv_core::project::tiff::plan::plan_set(set).unwrap()).unwrap();
+    let facts = serde_json::to_value(refkv_core::project::tiff::plan::plan_set(set, &Default::default()).unwrap()).unwrap();
     let (ir, _, _, _) = parsed.into_json().unwrap();
     let (planes, unmodeled, holders) = planes_name_their_descriptions(key, &ir, &facts);
     assert!(planes >= 2 && unmodeled == 0, "{planes} planes, {unmodeled} with no grid");
@@ -416,6 +416,29 @@ fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_me
     let Description::Tiff(file) = &mut description else { panic!("not a TIFF's description") };
     // the level's tail left out, and another range read to the file's size in its place
     file.lzw_tails = vec![LzwTail { ifd: 0, strip: 999, offset: 0, read: file.size, tail: Tail::Tail { prefix: 0, tail: Vec::new() } }];
-    let e = refkv_core::project::tiff::plan::plan_tiff(&description).unwrap_err();
+    let e = refkv_core::project::tiff::plan::plan_tiff(&description, &Default::default()).unwrap_err();
     assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
+}
+
+/// A short last LZW strip's tail is read within 2^22 zero bytes and 2^24 bytes of the strip whatever
+/// `tiff.max_padding` and `tiff.max_tail_read` are (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): a raised budget reads
+/// the same output and description, and a strip past a lowered one refuses the input with a budget
+/// error naming it.
+#[test]
+fn an_lzw_tail_is_read_within_its_fixed_bounds_and_a_lower_budget_refuses() {
+    let data = std::fs::read(common::fixture("tiff/bilevel_lzw_strips_short.tif")).unwrap();
+    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
+    let default = read(&[]).unwrap();
+    assert!(default.1.contains("\"lzw_tails\":[{"), "{}", default.1);
+    for most in [1 << 30, 1 << 62] {
+        let raised = read(&[("tiff.max_padding", most), ("tiff.max_tail_read", most)]).unwrap();
+        assert_eq!((&raised.0.entries, &raised.1), (&default.0.entries, &default.1), "{most}");
+    }
+    for (name, what) in [("tiff.max_padding", "pads its last LZW strip with"), ("tiff.max_tail_read", "would be read up to")] {
+        let e = read(&[(name, 0)]).err().unwrap();
+        assert_eq!(e.limit(), Some(name));
+        let text = e.to_string();
+        assert!(text.starts_with("budget: the image at ") && text.contains(what), "{text}");
+    }
 }

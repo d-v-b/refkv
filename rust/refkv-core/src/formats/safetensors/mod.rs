@@ -23,7 +23,7 @@ mod stored;
 use crate::infra::fed::{Fed, Overlap, uint};
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans::{self, Asked};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value as J};
@@ -147,14 +147,14 @@ fn entry(name: &str, value: &J) -> Result<Tensor, &'static str> {
 }
 
 /// The bytes of a file the first read takes: its length and, in every file surveyed, its header.
-pub fn first_read(rules: &Rules) -> u64 {
+pub fn first_read(rules: &Bound) -> u64 {
     rules.limit("first_read") as u64
 }
 
 /// The header's length `N`, from the first 8 bytes `first` of a file of `size` bytes, checked
 /// against the library's limit and the file (formats/safetensors/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>).
-pub fn header_length(rules: &Rules, size: u64, first: &[u8]) -> crate::error::Res<u64> {
+pub fn header_length(rules: &Bound, size: u64, first: &[u8]) -> crate::error::Res<u64> {
     rules.check("length", rules::env([("size", num(size as f64))]))?;
     let n = uint(first, 0, 8, true);
     rules.check("header", rules::env([("length", num(n as f64)), ("size", num(size as f64))]))?;
@@ -174,7 +174,7 @@ pub struct Header {
 /// The header `raw`, of `n` bytes, of a file of `size` bytes, read by the profile's checks in
 /// their order (formats/safetensors/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>).
-pub fn check(r: &Rules, size: u64, n: u64, raw: Vec<u8>) -> crate::error::Res<Header> {
+pub fn check(r: &Bound, size: u64, n: u64, raw: Vec<u8>) -> crate::error::Res<Header> {
     let header = std::str::from_utf8(&raw).ok();
     r.check("text", rules::env([("utf8", flag(header.is_some())), ("brace", flag(raw.first() == Some(&b'{')))]))?;
     let parsed = parse_header(header.unwrap_or_default());
@@ -228,7 +228,7 @@ impl Header {
     /// What each tensor's description is built from, in the header's order, before its data has
     /// an element: where the header writes its `dtype`, its shape, its element's bits and its
     /// data's range of the file.
-    fn reached(&self, r: &Rules) -> crate::error::Res<Vec<stored::Tensor>> {
+    fn reached(&self, r: &Bound) -> crate::error::Res<Vec<stored::Tensor>> {
         let spans = stored::dtype_spans(&self.raw, METADATA).filter(|s| s.len() == self.tensors.len());
         let spans = spans.ok_or_else(|| Error::internal("the header's dtype values were not found"))?;
         let tensor = |(t, dtype): (&Tensor, (u64, u64))| {
@@ -246,7 +246,7 @@ impl Header {
     /// and what the tensors' descriptions are built from, keyed by the `header` element, a
     /// tensor's index its position in the header (spec/stored-array.md §2.1
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#21-keys>).
-    fn emit(&self, r: &Rules, ir: &mut Ir, parent: u32) -> crate::error::Res<(description::Description, stored::Tensors)> {
+    fn emit(&self, r: &Bound, ir: &mut Ir, parent: u32) -> crate::error::Res<(description::Description, stored::Tensors)> {
         let (n, tensors) = (self.n, &self.tensors);
         let length = ir.value(parent, "length", NO_INDEX, "<u8", 0, (0, 8), Some(&n.to_le_bytes()))?;
         // a checked header is an object, of two bytes at least
@@ -297,7 +297,7 @@ pub struct Safetensors {
     phase: Phase,
     fed: Fed,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     asked: Asked,
     description: Option<description::Description>,
     /// the header's tensors, described at finish
@@ -307,7 +307,7 @@ pub struct Safetensors {
 impl Safetensors {
     pub fn new(size: u64) -> Self {
         Safetensors {
-            size, phase: Phase::Start, fed: Fed::new(Overlap::MergeKeep), ir: Ir::new(size), rules: rules::of("safetensors"),
+            size, phase: Phase::Start, fed: Fed::new(Overlap::MergeKeep), ir: Ir::new(size), rules: rules::defaults("safetensors"),
             asked: Asked::default(), description: None, reached: None,
         }
     }
@@ -321,15 +321,15 @@ impl Safetensors {
         let reads = match self.phase {
             Phase::Start => {
                 self.phase = Phase::Head;
-                vec![(0, size.min(first_read(self.rules)))]
+                vec![(0, size.min(first_read(&self.rules)))]
             }
             Phase::Head => {
-                let n = header_length(self.rules, size, self.fed.get(0, 8.min(size)).unwrap_or(&[]))?;
+                let n = header_length(&self.rules, size, self.fed.get(0, 8.min(size)).unwrap_or(&[]))?;
                 match self.fed.get(8, n) {
                     Some(raw) => {
-                        let header = check(self.rules, size, n, raw.to_vec())?;
+                        let header = check(&self.rules, size, n, raw.to_vec())?;
                         self.phase = Phase::Done;
-                        let (description, reached) = header.emit(self.rules, &mut self.ir, 0)?;
+                        let (description, reached) = header.emit(&self.rules, &mut self.ir, 0)?;
                         self.reached = Some(reached);
                         self.description = Some(description);
                         return Ok(Step::Done);
@@ -360,8 +360,10 @@ impl Safetensors {
 
 impl Safetensors {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        self.rules = rules::bound("safetensors", limits);
+        Ok(())
     }
 }
 

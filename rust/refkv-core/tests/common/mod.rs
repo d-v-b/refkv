@@ -55,6 +55,55 @@ pub fn drive(r: &mut StoreRun, objects: &[impl AsRef<[u8]>]) -> refkv_core::erro
     Ok(())
 }
 
+/// `f`, run on a thread of its own with a stack of 2 MiB: what reads there reads whatever the stack
+/// of the thread that runs the test.
+pub fn on_small_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new().stack_size(2 << 20).spawn(f).unwrap().join().unwrap()
+}
+
+/// A store run of `format` over `files` within the caller's limits `set`, as a host drives it:
+/// the output, and the description as its text.
+pub fn store_read(format: refkv_core::run::store::StoreFormat, files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)])
+    -> refkv_core::error::Res<(refkv_core::out::Out, String)> {
+    let limits = refkv_core::limits::Limits::new(set.iter().copied()).unwrap();
+    let mut r = StoreRun::with_limits(format, listing(files), 4, refkv_core::out::Chunking::default(), &limits)?;
+    let objects: Vec<&Vec<u8>> = files.values().collect();
+    while let Some(reqs) = r.poll()? {
+        if reqs.is_empty() {
+            // probes for files beside the listing's: none is there
+            for _ in r.probes() {
+                r.found(None)?;
+            }
+            continue;
+        }
+        for (k, q) in reqs.iter().enumerate() {
+            let b = &objects[q.object];
+            r.complete(k, q.spans.iter().map(|&(a, e)| b[a as usize..e as usize].to_vec()).collect())?;
+        }
+    }
+    let p = r.finish()?;
+    Ok((p.output("https://data.test/s/", false)?, p.description.to_text()?))
+}
+
+/// A file run of `format` over `data` within the caller's limits `set`, as a host drives it: the
+/// output, and the description as its text.
+pub fn file_read(format: refkv_core::run::Format, data: &[u8], set: &[(&str, u64)]) -> refkv_core::error::Res<(refkv_core::out::Out, String)> {
+    let limits = refkv_core::limits::Limits::new(set.iter().copied()).unwrap();
+    let mut r = refkv_core::run::Run::with_limits(format, data.len() as u64, false, 4, refkv_core::out::Chunking::default(), &limits);
+    while let Some(reqs) = r.poll()? {
+        for (k, q) in reqs.iter().enumerate() {
+            r.complete(k, Some(q.spans.iter().map(|&(a, e)| data[a as usize..e as usize].to_vec()).collect()), 0.0)?;
+        }
+    }
+    let f = r.finish_copied()?;
+    Ok((f.output("https://data.test/f", &refkv_core::run::Options::default())?, f.description.to_text()?))
+}
+
+/// The output's document `key` as text.
+pub fn entry_text(out: &refkv_core::out::Out, key: &str) -> String {
+    String::from_utf8(out.entries.iter().find(|e| e.0 == key).unwrap_or_else(|| panic!("no {key}")).1.clone()).unwrap()
+}
+
 /// A test that parser `$p` rejects the fixture `$file` with a message that starts with `$msg`
 /// (the role the schema names).
 macro_rules! reject {
@@ -108,9 +157,9 @@ pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, ser
     };
     let d = &parsed.description;
     let plan = match profile {
-        "ndpi" => tagged(json(serde_json::to_value(refkv_core::project::ndpi::plan::plan(d)?))?),
-        "qptiff" => tagged(json(serde_json::to_value(refkv_core::project::qptiff::plan::plan(d)?))?),
-        _ => json(serde_json::to_value(refkv_core::project::tiff::plan::plan_tiff(d)?))?,
+        "ndpi" => tagged(json(serde_json::to_value(refkv_core::project::ndpi::plan::plan(d, &Default::default())?))?),
+        "qptiff" => tagged(json(serde_json::to_value(refkv_core::project::qptiff::plan::plan(d, &Default::default())?))?),
+        _ => json(serde_json::to_value(refkv_core::project::tiff::plan::plan_tiff(d, &Default::default())?))?,
     };
     let (ir, description) = parsed.erase().into_json()?;
     Ok((ir, description, plan))

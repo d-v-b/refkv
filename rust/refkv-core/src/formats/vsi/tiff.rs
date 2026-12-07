@@ -9,7 +9,7 @@ use crate::error::Error;
 
 use crate::infra::fed::Word;
 use crate::ir::{GAP, Ir, NO_INDEX, Res};
-use crate::rules::{self, Rules, num};
+use crate::rules::{self, Bound, num};
 use crate::formats::tiff::{jpeg_frame, tile_forms, type_size, Unit};
 use serde_json::json;
 use std::collections::HashMap;
@@ -90,7 +90,7 @@ impl Ifd {
 }
 
 /// Reads the IFD at `o` (the file's bytes `b`), checking it.
-fn read_ifd(rules: &Rules, b: &[u8], o: u64, index: usize, exif: bool, seen: usize) -> Res<Ifd> {
+fn read_ifd(rules: &Bound, b: &[u8], o: u64, index: usize, exif: bool, seen: usize) -> Res<Ifd> {
     let size = b.len() as u64;
     let count = if o + 2 <= size { u16::le_at(b, o as usize) as u64 } else { 0 };
     rules.check("ifd", &mut rules::env([("offset", num(o as f64)), ("count", num(count as f64)), ("size", num(size as f64)), ("ifds", num(seen as f64))]))?;
@@ -112,7 +112,7 @@ fn read_ifd(rules: &Rules, b: &[u8], o: u64, index: usize, exif: bool, seen: usi
 }
 
 /// The main chain of IFDs, each followed by its EXIF IFD when it has one (tag 34665).
-pub fn chain(rules: &Rules, b: &[u8], first: u64) -> Res<Vec<Ifd>> {
+pub fn chain(rules: &Bound, b: &[u8], first: u64) -> Res<Vec<Ifd>> {
     let mut out: Vec<Ifd> = Vec::new();
     let mut at: HashMap<u64, ()> = HashMap::new();
     let mut o = first;

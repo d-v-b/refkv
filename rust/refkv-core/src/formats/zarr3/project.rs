@@ -74,7 +74,7 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
 /// layout that presents the store otherwise calls this (`refkv.build.zarr_hierarchy`).
 pub fn hierarchy(ir: &Ir, description: &Description) -> crate::error::Res<(Vec<J>, Out)> {
     let mut nodes = Vec::new();
-    let out = build(ir, &super::zarr3_nodes::hierarchy(description)?, "", false, &mut nodes)?;
+    let out = build(ir, &super::zarr3_nodes::hierarchy(ir.limits(), description)?, "", false, &mut nodes)?;
     Ok((nodes, out))
 }
 
@@ -86,11 +86,14 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
     let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
     let mut arrays: HashMap<String, &crate::formats::zarr3::nodes::Grid> = HashMap::new();
     let (mut groups, mut narrays, mut sharded) = (0u64, 0u64, 0u64);
+    // the documents the plan holds as text, read back as refkv wrote them
+    // (`json::Within::or_defaults`: the parser held them to the caller's limits)
+    let within = json::Within::of(ir.limits()).or_defaults();
     for n in &planned.nodes {
         let path = n.path.as_str();
         let s = match n.s.as_deref() {
             // S nests a document's attributes one level deeper than the document
-            Some(t) => Some(json::parse_within(t.as_bytes(), json::MAX_DEPTH + 1)?.value),
+            Some(t) => Some(json::parse(t.as_bytes(), &within.deeper())?.value),
             None => None,
         };
         let url = path.is_empty().then_some(url);
@@ -99,7 +102,7 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
         let attrs = |kept: Jv, s: Option<Jv>| if declared { attributes(kept, url, s) } else { kept };
         let doc = match &n.kind {
             PlannedKind::Array { doc, .. } | PlannedKind::Group { doc } => {
-                let mut d = json::parse(doc.as_bytes())?.value;
+                let mut d = json::parse(doc.as_bytes(), &within)?.value;
                 let kept = d.get("attributes").cloned().unwrap_or(Jv::obj(vec![]));
                 d.set("attributes", attrs(kept, s));
                 if let PlannedKind::Array { grid, sharded: is_sharded, .. } = &n.kind {
@@ -197,8 +200,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = crate::project::zarr3_nodes::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::zarr3_nodes::hierarchy(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(ir.limits(), description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -212,8 +215,8 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = crate::project::zarr3_nodes::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::zarr3_nodes::hierarchy(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(ir.limits(), description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

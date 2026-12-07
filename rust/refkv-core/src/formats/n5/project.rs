@@ -478,13 +478,15 @@ pub struct Plan {
     images: Vec<Image>,
 }
 
-/// refkv's plan of the store the description describes.
-pub fn plan(description: &Description) -> crate::error::Res<Plan> {
+/// refkv's plan of the store the description describes, its documents read again as refkv wrote
+/// them (`json::Within::or_defaults`: the parser held them to the caller's `limits`).
+pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate::error::Res<Plan> {
+    let within = json::Within::of(limits).or_defaults();
     let mut kinds: BTreeMap<String, bool> = BTreeMap::new();
     let mut docs: HashMap<String, Jv> = HashMap::new();
     for n in &description.nodes {
         let path = n.path.clone();
-        docs.insert(path.clone(), json::parse(n.json.as_bytes()).map_err(|e| Error::internal(format!("{}: {e}", document_key(&path))))?.value);
+        docs.insert(path.clone(), json::parse(n.json.as_bytes(), &within).map_err(|e| Error::internal(format!("{}: {e}", document_key(&path))))?.value);
         kinds.insert(path, n.kind == Kind::Dataset);
     }
     let nodes: BTreeSet<String> = kinds.keys().cloned().collect();
@@ -646,8 +648,8 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir.limits(), description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

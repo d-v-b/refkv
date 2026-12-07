@@ -1,0 +1,17 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "ims.max_datasets": {
+      "input": "ims_latest_extensible.ims",
+      "value": 0
+    },
+    "ims.max_levels": {
+      "input": "ims_latest_extensible.ims",
+      "value": 0
+    },
+    "ims.max_rounds": {
+      "input": "ims_latest_long_names.ims",
+      "value": 1
+    }
+  }
+}

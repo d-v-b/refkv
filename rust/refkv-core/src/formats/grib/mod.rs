@@ -25,7 +25,7 @@ mod stored;
 
 use crate::infra::fed::{Fed, Overlap};
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use meta::{Grid, Ident, Product};
 use sections::{END, INDICATOR, Section};
@@ -36,6 +36,9 @@ use std::collections::BTreeMap;
 const HEAD: u64 = 1 << 14;
 /// The window read at the next message's start when walking the file.
 const WALK: u64 = 1 << 16;
+/// The bytes of padding read first, in which the next message is looked for: a padding longer than
+/// them, which the budget `grib.max_padding` may allow, is read on, each window twice the last.
+const PADDING_READ: u64 = 4100;
 
 /// Whether a file's first bytes are a GRIB edition 2 message's: `GRIB`, then edition 2 at
 /// octet 8 (formats/grib/spec.md §8.1
@@ -115,7 +118,7 @@ fn wanted(s: &Section) -> u64 {
 }
 
 /// Reads the message at `start` of a file of `size` bytes from `fed`.
-fn scan(rules: &Rules, fed: &Fed, start: u64, size: u64) -> Res<Scan> {
+fn scan(rules: &Bound, fed: &Fed, start: u64, size: u64) -> Res<Scan> {
     let Some(head) = fed.get(start, INDICATOR.min(size - start)) else { return Ok(Scan::Need(vec![(start, HEAD.min(size - start))])) };
     if head.len() < 4 || &head[..4] != b"GRIB" {
         return Ok(Scan::NotGrib);
@@ -194,7 +197,7 @@ struct Field {
 /// The fields of message `m` (its index `i`), each with what of it the parser does not interpret, if any
 /// (formats/grib/spec.md §2.6
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#26-what-is-not-presented>).
-fn fields_of(rules: &Rules, i: usize, m: &Message) -> Res<Vec<Field>> {
+fn fields_of(rules: &Bound, i: usize, m: &Message) -> Res<Vec<Field>> {
     let body = |s: Option<Section>| -> &[u8] {
         let k = s.and_then(|s| m.sections.iter().position(|x| *x == s)).unwrap_or(0);
         &m.bytes[k]
@@ -240,7 +243,7 @@ enum Phase {
 }
 
 pub struct Grib {
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     ir: Option<Ir>,
     keys: Vec<(String, u64)>,
@@ -269,7 +272,7 @@ impl Grib {
             return Err(Error::rejected(format!("a GRIB run starts from the GRIB file alone, not {} objects", keys.len())));
         }
         Ok(Grib {
-            rules: rules::of("grib"), phase: Phase::Probe, ir: Some(ir), keys: keys.to_vec(), elems: objects,
+            rules: rules::defaults("grib"), phase: Phase::Probe, ir: Some(ir), keys: keys.to_vec(), elems: objects,
             fed: Fed::new(Overlap::MergeKeep), indexes: Vec::new(), listed: None, used: None, messages: BTreeMap::new(),
             gaps: Vec::new(), pos: 0, asked: Vec::new(), batches: 0, ignored: Vec::new(),
         })
@@ -319,16 +322,16 @@ impl Grib {
             };
             let mut need = Vec::new();
             for s in starts {
-                let scanned = match scan(self.rules, &self.fed, s, size) {
-                    // a listed offset past here that is not a message the profile reads: the walk
-                    // says whether the run reaches it, and rejects the input only if it does
-                    Err(_) if s != self.pos => {
-                        self.set_aside(self.pos);
-                        need.clear();
-                        break;
-                    }
-                    r => r?,
-                };
+                // a listed offset past here that is not a message the profile reads within its
+                // own limits, whatever the caller's: the walk says whether the run reaches it, and
+                // rejects the input only if it does; one that is, past a caller's lower limit,
+                // refuses the input
+                if s != self.pos && scan(&rules::defaults(self.rules.profile()), &self.fed, s, size).is_err() {
+                    self.set_aside(self.pos);
+                    need.clear();
+                    break;
+                }
+                let scanned = scan(&self.rules, &self.fed, s, size)?;
                 match scanned {
                     Scan::Need(r) => need.extend(r.into_iter().map(|(o, n)| {
                         // a head from 4 bytes before, for the previous message's end
@@ -338,16 +341,32 @@ impl Grib {
                         self.messages.insert(s, m);
                     }
                     Scan::NotGrib if s == self.pos => {
-                        // padding: bytes before the next message, or after the last
-                        let limit = self.rules.limit("max_padding") as u64;
-                        let window = (limit + 4).min(size - s);
-                        let Some(b) = self.fed.get(s, window) else {
-                            need.push((s, window));
-                            continue;
+                        // padding: bytes before the next message, or after the last, looked through
+                        // up to the budget max_padding (and the next message's 4 bytes), in a window
+                        // of PADDING_READ bytes and then, past it, each window twice the last
+                        let most = self.rules.limit_u64("max_padding").saturating_add(4).min(size - s);
+                        let (mut read, mut window) = (0u64, PADDING_READ.min(most));
+                        let at = loop {
+                            let Some(b) = self.fed.get(s, window) else { break Err(window) };
+                            let from = read.saturating_sub(3) as usize;
+                            if let Some(p) = b[from..].windows(4).position(|w| w == b"GRIB") {
+                                break Ok(Some((from + p) as u64));
+                            }
+                            if window == most {
+                                break Ok(None);
+                            }
+                            (read, window) = (window, window.saturating_mul(2).min(most));
                         };
-                        let at = b.windows(4).position(|w| w == b"GRIB").map(|p| p as u64);
+                        let at = match at {
+                            Ok(at) => at,
+                            Err(window) => {
+                                need.push((s + read, window - read));
+                                continue;
+                            }
+                        };
+                        // no message within them: the file must end there
                         let gap = at.unwrap_or(size - s);
-                        self.rules.check("padding", rules::env([("at", num(s as f64)), ("length", num(gap as f64)), ("found", flag(at.is_some() || window == size - s))]))?;
+                        self.rules.check("padding", rules::env([("at", num(s as f64)), ("length", num(gap as f64)), ("found", flag(at.is_some() || most == size - s))]))?;
                         self.gaps.push((s, gap));
                         self.set_aside(s);
                         self.pos = s + gap;
@@ -381,7 +400,7 @@ impl Grib {
             let s = ir.struct_(file, "messages/", i as u64, 0, Some((m.start, m.length)))?;
             ir.value(s, "indicator", NO_INDEX, "{magic:ascii[4],reserved:bytes[2],discipline:u1,edition:u1,length:>u8}", 0,
                      (m.start, INDICATOR), Some(&m.head))?;
-            let mut found = fields_of(self.rules, i, m)?;
+            let mut found = fields_of(&self.rules, i, m)?;
             let mut field = 0usize;
             // what the message's arrays are described from (`stored.rs`): the elements of the
             // sections 3, 5 and 6 in effect, the arrays the message has declared so far, and the
@@ -563,8 +582,11 @@ fn gaussian_json(r: &meta::GaussianRows) -> J {
 }
 
 impl StoreParser for Grib {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    /// The caller's limits, which its rules are bound to; its IR is the run's, which the run
+    /// limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("grib", limits);
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {

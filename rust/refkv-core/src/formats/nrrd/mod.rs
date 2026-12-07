@@ -17,7 +17,7 @@ use crate::error::Error;
 
 use crate::expr::V;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
 use serde_json::{Map, Value as J, json};
@@ -141,7 +141,7 @@ fn trim(b: &[u8]) -> &[u8] {
 /// Parses the header's lines (formats/nrrd/spec.md §8.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#81-the-header>): `b` is the
 /// header, through the blank line that ends it, or to its file's end.
-pub fn parse(rules: &Rules, b: &[u8]) -> Res<Header> {
+pub fn parse(rules: &Bound, b: &[u8]) -> Res<Header> {
     let mut h = Header::default();
     for (k, (start, n, t)) in lines(b).enumerate() {
         h.lines.push((start as u64, n as u64));
@@ -171,7 +171,7 @@ pub fn parse(rules: &Rules, b: &[u8]) -> Res<Header> {
 
 /// One line of the header after the magic, a comment, a key/value pair or a field, added to
 /// `h`: what is wrong with it, if anything.
-fn line(rules: &Rules, h: &mut Header, t: &[u8]) -> Option<String> {
+fn line(rules: &Bound, h: &mut Header, t: &[u8]) -> Option<String> {
     if t[0] == b'#' {
         let c = &t[t.iter().position(|&c| c != b'#' && c != b' ').unwrap_or(t.len())..];
         if !c.is_empty() {
@@ -377,12 +377,12 @@ impl Fields {
 }
 
 /// The value check of a field: a problem rejects, naming the field and its descriptor.
-fn check_value(rules: &Rules, field: &str, d: &[u8], p: Option<String>) -> Res<()> {
+fn check_value(rules: &Bound, field: &str, d: &[u8], p: Option<String>) -> Res<()> {
     rules.check("value", rules::env([("field", text(field)), ("shown", text(&shown(d))), ("problem", problem(p))]))
 }
 
 /// The descriptor of a field the header must have (`why`: why, when it says).
-fn required<'a>(rules: &Rules, h: &'a Header, field: &str, why: &str) -> Res<&'a [u8]> {
+fn required<'a>(rules: &Bound, h: &'a Header, field: &str, why: &str) -> Res<&'a [u8]> {
     let d = h.field(field);
     rules.check("required", rules::env([("field", text(field)), ("present", flag(d.is_some())), ("why", text(why))]))?;
     Ok(d.unwrap_or_default())
@@ -399,7 +399,7 @@ struct Shape<'a> {
 
 /// A field of `shape.n` values (one per axis, or per space coordinate), each `one` of its words or
 /// quoted strings, checked: None when the header lacks it.
-fn values<T>(rules: &Rules, h: &Header, field: &str, shape: Shape, one: impl Fn(&[u8]) -> Option<T>) -> Res<Option<Vec<T>>> {
+fn values<T>(rules: &Bound, h: &Header, field: &str, shape: Shape, one: impl Fn(&[u8]) -> Option<T>) -> Res<Option<Vec<T>>> {
     let Shape { n, of, split, what } = shape;
     let Some(d) = h.field(field) else { return Ok(None) };
     let v: Option<Vec<T>> = split(d).and_then(|w| w.iter().map(|x| one(x)).collect());
@@ -415,7 +415,7 @@ fn values<T>(rules: &Rules, h: &Header, field: &str, shape: Shape, one: impl Fn(
 /// The fields the layout reads, each checked, in this order (formats/nrrd/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#82-the-fields>); `header_key`
 /// is the header file's key, which the data file must not be.
-pub fn fields(rules: &Rules, h: &Header, header_key: &str) -> Res<Fields> {
+pub fn fields(rules: &Bound, h: &Header, header_key: &str) -> Res<Fields> {
     let max_dim = rules.limit("max_dimension") as i64;
     let max_safe = rules.limit("max_safe") as i64;
     let d = required(rules, h, "dimension", "")?;
@@ -534,7 +534,7 @@ pub fn fields(rules: &Rules, h: &Header, header_key: &str) -> Res<Fields> {
 /// The key of a detached header's one data file (formats/nrrd/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>), relative to
 /// the header's directory: its descriptor without `.` segments.
-fn data_file(rules: &Rules, d: &[u8], header_key: &str) -> Res<String> {
+fn data_file(rules: &Bound, d: &[u8], header_key: &str) -> Res<String> {
     let d = trim(d);
     let s = shown(d);
     let w = words(d);
@@ -560,7 +560,7 @@ enum Phase {
 }
 
 pub struct Nrrd {
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     ir: Option<Ir>,
     keys: Vec<(String, u64)>,
@@ -594,7 +594,7 @@ impl Nrrd {
             return Err(Error::rejected(format!("a NRRD run starts from the header file alone, not {} objects", keys.len())));
         }
         Ok(Nrrd {
-            rules: rules::of("nrrd"),
+            rules: rules::defaults("nrrd"),
             phase: Phase::Head,
             ir: Some(ir),
             keys: keys.to_vec(),
@@ -637,13 +637,12 @@ impl Nrrd {
         } else {
             self.rules.check("magic", rules::env([("ok", flag(false))]))?;
         }
-        if let Some(end) = header_end(&self.head) {
+        // the budget `nrrd.max_header` bounds the header, however much of the file a read held
+        let max = self.rules.limit_u64("max_header");
+        if let Some(end) = header_end(&self.head).or((have == size).then_some(self.head.len())) {
+            self.rules.check("header", rules::env([("within", flag(end as u64 <= max))]))?;
             return Ok(Some(end));
         }
-        if have == size {
-            return Ok(Some(self.head.len()));
-        }
-        let max = self.rules.limit("max_header") as u64;
         self.rules.check("header", rules::env([("within", flag(have < max))]))?;
         self.asked.push((0, have, have.min(size - have).min(max - have)));
         Ok(None)
@@ -654,10 +653,10 @@ impl Nrrd {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>): the data
     /// file to probe, when the header is detached.
     fn read_header(&mut self, end: usize) -> Res<Option<String>> {
-        let h = parse(self.rules, &self.head[..end])?;
+        let h = parse(&self.rules, &self.head[..end])?;
         let blank = header_end(&self.head).is_some();
         self.rules.check("attached", rules::env([("detached", flag(h.field("data file").is_some())), ("blank", flag(blank))]))?;
-        let f = fields(self.rules, &h, &self.keys[0].0)?;
+        let f = fields(&self.rules, &h, &self.keys[0].0)?;
         let probe = f.data_file.clone();
         self.base = if probe.is_some() { 0 } else { end as u64 };
         self.header = Some(h);
@@ -682,7 +681,7 @@ impl Nrrd {
             self.scan += w.len() as u64;
         }
         let scanned = self.scan - self.scan_from;
-        let max = self.rules.limit("max_skip") as u64;
+        let max = self.rules.limit_u64("max_skip");
         self.rules.check("line_skip", rules::env([("lines", num(wanted as f64)), ("key", text(&key)),
                                                    ("end", flag(self.scan >= size)), ("within", flag(scanned < max))]))?;
         Ok(Some((self.data, self.scan, WINDOW.min(size - self.scan).min(max - scanned))))
@@ -913,8 +912,11 @@ fn key_values(h: &Header) -> J {
 }
 
 impl StoreParser for Nrrd {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    /// The caller's limits, which its rules are bound to; its IR is the run's, which the run
+    /// limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("nrrd", limits);
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         self.advance()

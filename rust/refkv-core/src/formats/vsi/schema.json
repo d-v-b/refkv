@@ -15,6 +15,16 @@
     "sis_header": 64,
     "ets_header": 228
   },
+  "budgets": {
+    "max_vsi": "the .vsi file's bytes, which the parser reads whole and holds",
+    "max_depth": "the depth of nested containers of the metadata tree, which the parser descends",
+    "max_fields": "the fields a container of the metadata tree declares, which the parser reads and holds",
+    "max_ifds": "the IFDs of the .vsi file's chain (EXIF IFDs counted), which the parser reads and holds",
+    "max_tiles": "the tiles a tile file's directory declares, which the parser reads and holds",
+    "max_channels": "the channels of a stack's c dimension, which the output lists",
+    "max_levels": "the levels of an image, each an array of the output",
+    "max_coordinates": "the integers of each tile record of a tile file's directory, which the parser reads and holds for each tile"
+  },
   "tables": {
     "pixel_types": {
       "about": "the ETS header's pixel type: the Zarr data type and the bytes per sample",
@@ -226,7 +236,7 @@
       "given": {"size": "the .vsi file's size"},
       "constraints": [
         {"require": "size >= 32", "message": "the .vsi file of {size} bytes is too short for a TIFF header and a metadata tree"},
-        {"require": "size <= max_vsi", "message": "the .vsi file of {size} bytes is larger than {max_vsi}"}
+        {"require": "size <= max_vsi", "message": "the .vsi file of {size} bytes is larger than {max_vsi}", "kind": "budget", "limit": "max_vsi"}
       ]
     },
     "tiff_header": {
@@ -242,8 +252,8 @@
       "constraints": [
         {"require": "offset + 24 <= end", "message": "the container at {offset} runs past its region's end {end}"},
         {"require": "header_size == 24 && version == 21321", "message": "the bytes at {offset} are not a container (header size {header_size}, version {version})"},
-        {"require": "depth <= max_depth", "message": "containers nested more than {max_depth} deep at {offset}"},
-        {"require": "count <= max_fields", "message": "the container at {offset} declares {count} fields, more than {max_fields}"},
+        {"require": "depth <= max_depth", "message": "containers nested more than {max_depth} deep at {offset}", "kind": "budget", "limit": "max_depth"},
+        {"require": "count <= max_fields", "message": "the container at {offset} declares {count} fields, more than {max_fields}", "kind": "budget", "limit": "max_fields"},
         {"require": "(count == 0 && data_offset == 0) || data_offset == 24", "message": "the container at {offset} has the data offset {data_offset}, not 24"},
         {"require": "offset + 24 + 16 * count <= end", "message": "the container at {offset} declares {count} fields, which do not fit before {end}"}
       ]
@@ -263,7 +273,7 @@
     "ifd": {
       "given": {"offset": "the IFD's offset", "count": "its entry count", "size": "the file's size", "ifds": "IFDs read so far"},
       "constraints": [
-        {"require": "ifds < max_ifds", "message": "more than {max_ifds} IFDs"},
+        {"require": "ifds < max_ifds", "message": "more than {max_ifds} IFDs", "kind": "budget", "limit": "max_ifds"},
         {"require": "offset + 2 + 12 * count + 4 <= size", "message": "the IFD at {offset} ({count} entries) is outside the {size}-byte .vsi file"}
       ]
     },
@@ -285,9 +295,11 @@
       "constraints": [
         {"require": "magic == 'SIS'", "message": "{key} is not an ETS file (magic {magic})"},
         {"require": "header_size == sis_header", "message": "{key}: SIS header size {header_size}, not {sis_header}"},
-        {"require": "coordinates >= 2 && coordinates <= max_coordinates", "message": "{key}: {coordinates} coordinates per tile"},
+        {"require": "coordinates >= 2", "message": "{key}: {coordinates} coordinates per tile"},
+        {"require": "coordinates <= max_coordinates", "message": "{key}: {coordinates} coordinates per tile, more than {max_coordinates}", "kind": "budget", "limit": "max_coordinates"},
         {"require": "ets_offset >= sis_header && ets_size >= ets_header && ets_offset + ets_size <= size", "message": "{key}: the ETS header ({ets_size} bytes at {ets_offset}) is outside the {size}-byte file, or too short"},
-        {"require": "tiles >= 0 && tiles <= max_tiles", "message": "{key}: {tiles} tiles"},
+        {"require": "tiles >= 0", "message": "{key}: {tiles} tiles"},
+        {"require": "tiles <= max_tiles", "message": "{key}: {tiles} tiles, more than {max_tiles}", "kind": "budget", "limit": "max_tiles"},
         {"require": "tiles_offset >= sis_header && tiles_offset + tiles * record <= size", "message": "{key}: the tile directory ({tiles} tiles at {tiles_offset}) is outside the {size}-byte file"}
       ]
     },
@@ -311,7 +323,7 @@
       "given": {"id": "the stack's id", "index": "the coordinate's index", "meaning": "its meaning (the table dimension_meanings, or the code)", "size": "its size"},
       "constraints": [
         {"require": "size >= 1", "message": "stack {id}: coordinate {index} has the size {size}"},
-        {"require": "meaning != 'c' || size <= max_channels", "message": "stack {id} has {size} channels, more than {max_channels}"}
+        {"require": "meaning != 'c' || size <= max_channels", "message": "stack {id} has {size} channels, more than {max_channels}", "kind": "budget", "limit": "max_channels"}
       ]
     },
     "placed": {
@@ -332,7 +344,7 @@
       "constraints": [
         {"require": "bytes >= 1 && offset + bytes <= size", "message": "{key}: tile {index} ({bytes} bytes at {offset}) is outside the {size}-byte file"},
         {"require": "inside", "message": "{key}: tile {index} has a coordinate outside the dimension sizes"},
-        {"require": "level < max_levels", "message": "{key}: tile {index} is of level {level}, so its image has more than {max_levels} levels"},
+        {"require": "level < max_levels", "message": "{key}: tile {index} is of level {level}, so its image has more than {max_levels} levels", "kind": "budget", "limit": "max_levels"},
         {"require": "!duplicate", "message": "{key}: tile {index} repeats the coordinates of an earlier tile"},
         {"require": "raw == 0 || bytes == raw", "message": "{key}: raw tile {index} has {bytes} bytes, not {raw}"}
       ]

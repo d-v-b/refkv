@@ -256,7 +256,8 @@ below. With OME-XML:
 
 Let `Cp` be 1 if `spp > 1`, else `SizeC`. Planes have positions (z, c, t)
 with `z < SizeZ`, `c < Cp`, `t < SizeT`; the plane count is
-`SizeZ × Cp × SizeT`, which MUST be at most 100000. Planes are mapped to main-chain IFDs (by their index
+`SizeZ × Cp × SizeT`, at most 100000: that is a budget, `tiff.max_planes`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and past it the input is refused with a budget error naming it. Planes are mapped to main-chain IFDs (by their index
 in the main chain, IFD 0 being index 0) by the `TiffData` elements, in
 document order (with one implicit `TiffData` without attributes if there
 are none):
@@ -296,7 +297,8 @@ planes (a Micro-Manager stack file, [§7.5](#75-micro-manager-stacks), is read a
 description says). The description's lines `frames=`, `channels=` and `slices=` (each an integer; 1
 without its line, but `slices` is `N` when none of the three has a line) are `SizeT`, `SizeC` and
 `SizeZ`, and MUST multiply to `N`; with `spp > 1` the channels are the samples, so `channels` MUST
-be 1 (an RGB stack ImageJ writes has no `channels` line). `N` MUST be at most 100000. ImageJ orders
+be 1 (an RGB stack ImageJ writes has no `channels` line). `N` is at most 100000, the budget
+`tiff.max_planes` of the OME-XML's plane count above. ImageJ orders
 its planes channels first, then slices, then frames: the plane at (z, c, t) is ImageJ's plane
 `p = (t × SizeZ + z) × Cp + c`. The planes lie in one of two layouts, and any other main-chain
 length is rejected:
@@ -703,11 +705,17 @@ its chunk does not; zarrifying reads no strip, so it cannot tell. The reader nee
 says, and TensorStore refuses this grid.
 
 A strip padded with more than 2^22 (4194304) zero bytes
-rejects the input, so that no archive holds more zeros than that, and an LZW tail stays within
+refuses the input, so that no archive holds more zeros than that, and an LZW tail stays within
 one code table; so does a short last LZW strip whose tail would read more than 2^24
-(16777216) of its bytes (its byte count, read up to the bound of [§7.1](#71-reading)), and so do
-short last LZW strips whose distinct ranges read for their tails hold more bytes, together, than
-the file (which strips that do not overlap never do).
+(16777216) of its bytes (its byte count, read up to the bound of [§7.1](#71-reading)). Each is a
+budget, `tiff.max_padding` and `tiff.max_tail_read` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the
+input is refused with a budget error naming it (raised past one code table, an LZW tail's
+zeros reject the input). An LZW tail is read within 2^22 zero bytes and 2^24 bytes whatever
+the budgets are: past either, a short last LZW strip rejects the input with the message above,
+without a budget's prefix, and a budget raised past it reads no further; a lower budget refuses
+a strip past it when the file is parsed ([§7.6](#76-the-description)). Short last LZW strips whose distinct ranges read for their tails hold
+more bytes, together, than the file (which strips that do not overlap never do) reject the
+input.
 
 ## 5. Source metadata
 
@@ -782,7 +790,10 @@ reserved word 0), in either byte order. The NDPI profile reads its files as belo
 - **Limits:** every IFD offset read (main chain or SubIFD) MUST be at least
   8 (16 for BigTIFF) and MUST differ from every other IFD offset read, so a
   cycle, or a SubIFD shared by two IFDs, rejects the input. At most 100000
-  IFDs are read; reading the 100001st rejects the input. (The IFDs that
+  IFDs are read, a budget, `tiff.max_ifds`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): reading the 100001st refuses the input with a budget error naming
+  it, which states the limit in force (`budget: more than 100000 IFDs (limit "tiff.max_ifds")` at
+  the default). (The IFDs that
   other pointer tags lead to are read for the source metadata only, and
   never reject the input:
   [the convention §5](#5-source-metadata).)
@@ -1048,10 +1059,14 @@ chain's IFDs), and `planes`, of such a stack, each later plane's IR struct (`ima
 order.
 
 A **short last LZW strip** is the last strip of a sample plane of an IFD in strips under compression
-5 whose rows are fewer than RowsPerStrip, at most `max_padding` bytes short of a strip of
+5 whose rows are fewer than RowsPerStrip, at most 2^22 (4194304) bytes short of a strip of
 RowsPerStrip rows, of at least a byte, within the file, and read to at most 3 × its decoded size +
-64 bytes, at most `eager_decode` ([§4.5](#45-strips)); with the strips past the file's size in such
-reads left out, in tree order. Each is `ifd` (an index into `ifds`), `strip` (its index in the IFD's
+64 bytes, at most 2^24 (16777216) ([§4.5](#45-strips)); with the strips past the file's size in
+such reads left out, in tree order. Such a strip past the caller's lower budget `tiff.max_padding`
+or `tiff.max_tail_read` (QPTIFF's `qptiff.` ones in a QPTIFF file) refuses the input with a budget
+error naming it, `the image at <offset> pads its last LZW strip with <n> zero bytes, more than
+<limit>` or `the image at <offset>'s last LZW strip would be read up to <n> bytes for its tail,
+more than <limit>`. Each is `ifd` (an index into `ifds`), `strip` (its index in the IFD's
 strip tables), `offset`, `read` (the bytes read), and either `prefix` and `tail` or `problem`: its
 stream cut where its output reaches its rows, keeping its first `prefix` bytes, and the codes in
 base64 that then continue it with zero rows to RowsPerStrip rows; or why the stream does not reach

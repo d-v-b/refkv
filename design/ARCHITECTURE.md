@@ -289,9 +289,19 @@ ends at "readable".
   the output, in one table generated into both languages. As built there is no such
   budget or table: each limit is a constant where its quantity is counted, and passing
   one rejects the input. The core is one implementation, so they need no generating.
-  The IR's four limits (records, elements, descriptions, rows) have names a caller sets
-  in place of their defaults (`limits=`, `--limit`; [spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)),
-  and passing one is `Error::Budget` naming it (Python's `BudgetExceeded`, with `limit`).
+  Every limit an input its format allows can pass has a name a caller sets in place of
+  its default (`limits=`, `--limit`; [spec/zarrify.md §1.10](../spec/zarrify.md#110-limits)):
+  refkv's own plain (`limits::NAMES`, [limits.rs](../rust/refkv-core/src/limits.rs)), a
+  format's `<profile>.<name>`, a limit of its source model that the model's `budgets`
+  names. `Limits::new` refuses a name neither declares. Passing one is `Error::Budget`,
+  which always names its limit (`Error::over`; Python's `BudgetExceeded`, with `limit`); a
+  bound no caller may raise is `Error::Rejected`. A parser holds its rules as a
+  `rules::Bound`, the model bound to the caller's limits, which its `limits()` rebinds;
+  `Bound` has no `Deref` to `Rules`, and the model's JSON is private to `rules`, so a
+  check cannot read a budget's default in place of the caller's value by mistake:
+  `Bound::limit_u64` reads a budget, and `Bound::limit`, the binary64 value of a limit no
+  caller sets, stops the run on a budget's name in every build. Plans and projections bind with `Ir::limits()`, the limits the IR was read
+  with, and refkv's own limits read `Limits::or(name, default)` where they are counted.
 
   | limit | at most | where |
   |---|---|---|
@@ -304,18 +314,20 @@ ends at "readable".
   | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-core/src/run/store.rs) |
   | a store's bytes read | 2^24 + 2 × the listed sizes' sum | store.rs |
   | a store's objects | 2^24 | `MAX_OBJECTS`, ir.rs |
+  | files probed beside the named one | 2^16 | `beside::MAX_FILES`, store.rs |
+  | the manifest's and the arrays table's bytes | 2^26 + 16 × size each | [manifest.rs](../rust/refkv-core/src/manifest.rs) |
+  | a JSON document's bytes and depth | 2^24, and 256 | [json.rs](../rust/refkv-core/src/infra/json.rs) |
   | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/project/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
   | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-core/src/mirror.rs) |
   | the view's documents | 2^24 bytes | `TOTAL`, mirror.rs |
-  | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json` |
+  | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json`, those a caller sets named in its `budgets` |
 
   A store IR's size is the sum of its objects' sizes, and its limits are of that sum
   and the count of its objects (`Budget::store`, ir.rs), never a sum over the objects:
   2^22 + size / 4 + 4 × objects rows, the limit of its mirror's table
   ([design/IR.md §4](IR.md#4-store-irs)), and 2^30 + size / 4 +
-  4 × objects elements. `Budget` also has the fields `read` and `reads`, which
-  nothing charges: the planners keep their own counts. Nothing bounds wall time or a
-  run's output entries as such.
+  4 × objects elements. The planners keep their own counts of requests and bytes read.
+  Nothing bounds wall time or a run's output entries as such.
 - One **read planner**, sans-IO ([plan.rs](../rust/refkv-core/src/run/plan.rs)): a parser
   gives the ranges of each step, never single reads in loops, and the planner
   coalesces them with a gap cost model calibrated from the first requests, detects

@@ -1,0 +1,9 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "precomputed.max_channels": {
+      "input": "precomputed_jpeg_rgb",
+      "value": 2
+    }
+  }
+}

@@ -270,7 +270,7 @@ fn project_named(ir: &Ir, planned: &Plan, url: &str, named: &str) -> crate::erro
 
 /// The projection of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_project(ir: &Ir, description: &SetDescription, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project_set(ir, &crate::project::czi::plan::plan_set(description)?, url)
+    project_set(ir, &crate::project::czi::plan::plan_set(description, ir.limits())?, url)
 }
 
 /// refkv's convention of the profile's files (`crate::layouts::Convention`).
@@ -279,8 +279,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = crate::project::czi::plan::Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::czi::plan::Plan> {
-        crate::project::czi::plan::plan(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<crate::project::czi::plan::Plan> {
+        crate::project::czi::plan::plan(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -298,8 +298,8 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = crate::formats::czi::description::SetDescription;
     type Plan = crate::project::czi::plan::Plan;
-    fn plan(&self, _: &Ir, description: &crate::formats::czi::description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<crate::project::czi::plan::Plan> {
-        crate::project::czi::plan::plan_set(description)
+    fn plan(&self, ir: &Ir, description: &crate::formats::czi::description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<crate::project::czi::plan::Plan> {
+        crate::project::czi::plan::plan_set(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &crate::formats::czi::description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

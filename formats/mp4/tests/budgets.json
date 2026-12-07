@@ -1,0 +1,13 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "mp4.max_moov": {
+      "input": "mp4_hevc_gray12.mp4",
+      "value": 1024
+    },
+    "mp4.max_samples": {
+      "input": "mp4_hevc_gray12.mp4",
+      "value": 1
+    }
+  }
+}

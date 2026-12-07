@@ -18,6 +18,12 @@
     "max_event_bytes": 67108864,
     "max_decode": 65536
   },
+  "budgets": {
+    "max_entries": "the subblock directory's entries, which the parser reads a subblock header of each of and holds",
+    "max_attachments": "the attachment directory's entries, which the parser reads and holds",
+    "max_images": "the series with an image, which the output lists",
+    "max_levels": "the resolution levels of an image, which the output lists"
+  },
   "tables": {
     "pixel_types": {
       "about": "PixelType: name, data type, samples p, bytes per pixel q",
@@ -165,12 +171,19 @@
       ]
     },
     "entry_count": {
-      "given": {"what": "", "count": "", "maximum": ""},
+      "about": "the subblock directory's EntryCount (formats/czi/spec.md §2.3 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#23-the-subblock-directory>)",
+      "given": {"count": ""},
       "constraints": [
-        {
-          "require": "count >= 0 && count <= maximum",
-          "message": "{what}'s EntryCount {count} is not from 0 to {maximum}"
-        }
+        {"require": "count >= 0", "message": "the directory's EntryCount {count} is not from 0 to {max_entries}"},
+        {"require": "count <= max_entries", "message": "the directory's EntryCount {count} is not from 0 to {max_entries}", "kind": "budget", "limit": "max_entries"}
+      ]
+    },
+    "attachment_count": {
+      "about": "the attachment directory's EntryCount (formats/czi/spec.md §2.6 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#26-attachments>)",
+      "given": {"count": ""},
+      "constraints": [
+        {"require": "count >= 0", "message": "the attachment directory's EntryCount {count} is not from 0 to {max_attachments}"},
+        {"require": "count <= max_attachments", "message": "the attachment directory's EntryCount {count} is not from 0 to {max_attachments}", "kind": "budget", "limit": "max_attachments"}
       ]
     },
     "entry": {
@@ -299,14 +312,16 @@
     "image": {
       "about": "a series with an image: its levels (formats/czi/spec.md §3.5 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#35-regular-levels>)",
       "given": {"levels": ""},
-      "constraints": [{"require": "levels <= max_levels", "message": "an image of {levels} levels, more than {max_levels}"}]
+      "constraints": [{"require": "levels <= max_levels", "message": "an image of {levels} levels, more than {max_levels}", "kind": "budget", "limit": "max_levels"}]
     },
     "images": {
       "given": {"images": "series with an image"},
       "constraints": [
         {
           "require": "images <= max_images",
-          "message": "{images} series with an image, more than {max_images}"
+          "message": "{images} series with an image, more than {max_images}",
+          "kind": "budget",
+          "limit": "max_images"
         }
       ]
     },

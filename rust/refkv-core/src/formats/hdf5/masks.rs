@@ -5,6 +5,12 @@
 
 use super::{CHECKSUM, DEFLATE, FLETCHER32};
 
+/// The bytes of a dataset's chunks that deflate skipped which the parser reads (for their
+/// Adler-32s), past which their dataset is not presented (`filter_mask`), whatever the caller's
+/// limits: a fixed bound, which no caller's value moves (formats/hdf5/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
+pub const SKIPPED_READ: u64 = 1 << 26;
+
 /// A chunk as it is stored: its bytes before any checksum, and the filter that skipped it, if one
 /// did.
 #[derive(Clone, Copy, Debug, PartialEq)]

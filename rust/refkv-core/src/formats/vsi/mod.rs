@@ -26,7 +26,7 @@ pub mod tree;
 
 use crate::infra::fed::Word;
 use crate::ir::{Ir, NO_INDEX, Res, key_name};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
@@ -132,7 +132,7 @@ struct EtsFile {
 }
 
 pub struct Vsi {
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     ir: Option<Ir>,
     keys: Vec<(String, u64)>,
@@ -166,7 +166,7 @@ impl Vsi {
             return Err(Error::rejected(format!("the key {key:?} is not the name of a .vsi file")));
         }
         Ok(Vsi {
-            rules: rules::of("vsi"),
+            rules: rules::defaults("vsi"),
             phase: Phase::Start,
             ir: Some(ir),
             keys: keys.to_vec(),
@@ -201,12 +201,11 @@ impl Vsi {
     fn read_vsi(&mut self) -> Res<Vec<String>> {
         let size = self.keys[self.vsi].1;
         let b = self.take((self.vsi, 0, size))?;
-        self.rules.check("file", rules::env([("size", num(size as f64))]))?;
         let order = String::from_utf8_lossy(&b[..2]).to_string();
         let (magic, first) = (u16::le_at(&b, 2), u32::le_at(&b, 4) as u64);
         self.rules.check("tiff_header", rules::env([("order", text(&order)), ("magic", num(magic as f64)), ("first_ifd", num(first as f64)), ("size", num(size as f64))]))?;
-        let root = tree::parse(self.rules, &b, 8, size, 0)?;
-        self.ifds = tiff::chain(self.rules, &b, first)?;
+        let root = tree::parse(&self.rules, &b, 8, size, 0)?;
+        self.ifds = tiff::chain(&self.rules, &b, first)?;
         self.file = b;
         self.stacks = self.find_stacks(&root)?;
         self.tree = Some(root);
@@ -232,7 +231,7 @@ impl Vsi {
     /// The stacks of the tree: each `Multidimensional image volume` of the collection volume
     /// (§2.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>).
     fn find_stacks(&self, root: &Container) -> Res<Vec<Stack>> {
-        let (rules, b) = (self.rules, self.file.as_slice());
+        let (rules, b) = (&self.rules, self.file.as_slice());
         let mut out = Vec::new();
         let Some(coll) = root.volume(COLLECTION_VOLUME) else { return Ok(out) };
         for f in coll.fields.iter().filter(|f| f.tag == MULTIDIM_IMAGE_VOLUME && f.kind == Kind::Volume) {
@@ -367,7 +366,7 @@ impl Vsi {
         for f in 0..self.files.len() {
             let (o, size) = (self.files[f].object, self.files[f].size);
             let head = self.take((o, 0, ets::SIS_HEADER))?;
-            let sis = ets::sis(self.rules, &self.files[f].key, &head, size)?;
+            let sis = ets::sis(&self.rules, &self.files[f].key, &head, size)?;
             self.asked.push((o, sis.ets_offset as u64, sis.ets_size as u64));
             let n = sis.record() * sis.tiles as u64;
             if n > 0 {
@@ -384,7 +383,7 @@ impl Vsi {
             let o = self.files[f].object;
             let sis = self.files[f].sis.clone();
             let header = self.take((o, sis.ets_offset as u64, sis.ets_size as u64))?;
-            let e = ets::ets(self.rules, &self.files[f].key, &sis, &header)?;
+            let e = ets::ets(&self.rules, &self.files[f].key, &sis, &header)?;
             let n = sis.record() * sis.tiles as u64;
             let dir = if n > 0 { self.take((o, sis.tiles_offset as u64, n))? } else { Vec::new() };
             let tiles = ets::directory(&sis, &dir);
@@ -457,7 +456,7 @@ impl Vsi {
     }
 
     fn emit(&mut self) -> Res<Description> {
-        let rules = self.rules;
+        let rules = self.rules.clone();
         let file = std::mem::take(&mut self.file);
         let tree = self.tree.take().ok_or_else(|| Error::internal("no tree"))?;
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
@@ -465,7 +464,7 @@ impl Vsi {
         ir.describe_in_place(vsi)?;
         let header = ir.value(vsi, "header", NO_INDEX, VSI_HEADER_TYPE, 0, (0, 8), Some(&file[..8]))?;
         let mut regions = Vec::new();
-        tree::emit(rules, &mut ir, &file, &tree, vsi, "tree", &mut regions)?;
+        tree::emit(&rules, &mut ir, &file, &tree, vsi, "tree", &mut regions)?;
         let mut made: HashMap<usize, tiff::Emitted> = HashMap::new();
         for r in &regions {
             tiff::emit_region(&mut ir, &file, &self.ifds, r.start, r.end, r.parent, &mut made)?;
@@ -496,8 +495,10 @@ impl Vsi {
             self.asked.clear();
             match self.phase {
                 Phase::Start => {
-                    self.phase = Phase::Vsi;
+                    // the .vsi file's size, from the listing, before it is read whole
                     let size = self.keys[self.vsi].1;
+                    self.rules.check("file", rules::env([("size", num(size as f64))]))?;
+                    self.phase = Phase::Vsi;
                     self.asked.push((self.vsi, 0, size));
                 }
                 Phase::Vsi => {
@@ -549,8 +550,11 @@ impl Vsi {
 }
 
 impl StoreParser for Vsi {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    /// Its IR is the run's, which the run limits, and it runs no file parser: the caller's limits
+    /// bind its rules, so that a budget of the profile's the caller set holds the input to its value.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("vsi", limits);
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         self.advance()
@@ -612,7 +616,7 @@ fn coord_size(e: &ets::Ets, c: usize) -> i64 {
 
 /// A channel's color (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>):
 /// the last entry of its display LUT (a BGR array), as `RRGGBB`.
-fn lut_color(rules: &Rules, b: &[u8], p: &Container) -> Option<String> {
+fn lut_color(rules: &Bound, b: &[u8], p: &Container) -> Option<String> {
     let v = p.fields.iter().find(|f| f.tag == STACK_DISPLAY_LUT && f.kind == Kind::MdimVolume)?.child()?;
     let f = v.fields.iter().find(|f| f.tag == 268435458 && f.kind == Kind::Value)?;
     let d = &b[f.data.0 as usize..f.data.1 as usize];
@@ -626,11 +630,11 @@ fn lut_color(rules: &Rules, b: &[u8], p: &Container) -> Option<String> {
 }
 
 /// The first value of `tag` anywhere under `c` (depth first) that is a number.
-fn find_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<tree::Value> {
+fn find_value(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<tree::Value> {
     if let Some(v) = tree::value_of(rules, b, c, tag).filter(|v| v.number().is_some()) {
         return Some(v);
     }
-    c.fields.iter().filter_map(|f| f.child()).find_map(|child| find_value(rules, b, child, tag))
+    c.fields.iter().filter_map(|f| f.child()).find_map(|child| crate::infra::deep::grow(|| find_value(rules, b, child, tag)))
 }
 
 /// An Olympus VSI slide's file run: a `.vsi` file whose tile files lie beside it, zarrified as a

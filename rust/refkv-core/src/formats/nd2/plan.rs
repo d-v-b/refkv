@@ -63,7 +63,7 @@ fn members<T: serde::Serialize>(v: &T) -> crate::error::Res<Vec<(String, V)>> {
 
 /// The schema's environment of a description, its derived quantities with it, and its loops as the
 /// schema reads them, once refkv's convention admits it ([`admit`]).
-fn checked(description: &Description) -> crate::error::Res<(crate::expr::Env, Vec<Loop>)> {
+fn checked(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<(crate::expr::Env, Vec<Loop>)> {
     let loops: Vec<Loop> = description.loops.iter().map(|l| l.schema()).collect();
     let picture = match &description.picture {
         None => schema::picture_defaults()?,
@@ -75,23 +75,25 @@ fn checked(description: &Description) -> crate::error::Res<(crate::expr::Env, Ve
     schema::derive(&mut env)?;
     let (_, finite) = schema::translations(&env, &loops);
     env.insert("finite_translations".into(), V::Bool(finite));
-    schema::convention_check(&env)?;
+    schema::convention_check(&env, &crate::rules::bound("nd2", limits))?;
     Ok((env, loops))
 }
 
 /// Refuses a file refkv's output cannot hold, whose parse the IR describes (formats/nd2/spec.md
 /// §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>): more than
-/// 1024 components, or two loops of one kind, which OME-NGFF's axes cannot hold; more than 2^16
-/// positions or 2^20 positions × components, whose images' documents and channels the output
-/// bounds; or a scale or stage translation that is not finite, which its coordinate
-/// transformations cannot hold.
-pub fn admit(description: &Description) -> crate::error::Res<()> {
-    checked(description).map(drop)
+/// `nd2.components` components, or two loops of one kind, which OME-NGFF's axes cannot hold; more
+/// than `nd2.positions` positions or `nd2.position_channels` positions × components, whose images'
+/// documents and channels the output holds, each a budget the caller's `limits` (those the parse
+/// kept, `crate::ir::Ir::limits`) raise; or a scale or stage translation that is not finite, which
+/// its coordinate transformations cannot hold.
+pub fn admit(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+    checked(description, limits).map(drop)
 }
 
-/// refkv's plan of the file the description describes, once it admits it ([`admit`]).
-pub fn plan(description: &Description) -> crate::error::Res<Plan> {
-    let (env, loops) = checked(description)?;
+/// refkv's plan of the file the description describes, under the caller's `limits`, once it
+/// admits it ([`admit`]).
+pub fn plan(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<Plan> {
+    let (env, loops) = checked(description, limits)?;
     let get = |k: &str| env.get(k).and_then(|v| v.num());
     let num = |k: &str| get(k).unwrap_or(0.0);
     let bits = num("uiBpcInMemory") as u64;
@@ -188,13 +190,13 @@ mod tests {
             }),
             chunks: Vec::new(),
         };
-        let p = plan(&d).unwrap();
+        let p = plan(&d, &crate::limits::Limits::default()).unwrap();
         assert_eq!((p.row, p.compressed, p.data_type, p.positions, p.frames), (20, false, "uint16", 1, Some(12.0)));
         assert_eq!(p.scales, [Some(0.25), Some(0.5), Some(0.5), Some(2.5)]);
         assert!(p.calibrated && p.timed && p.stepped && p.translations.is_empty());
         assert_eq!((p.labels, p.colors), (vec!["DAPI".to_string(), "GFP".into()], vec!["0000FF".to_string(), "00FF00".into()]));
         let none = Description { attributes, loops: Vec::new(), picture: None, chunks: Vec::new() };
-        let p = plan(&none).unwrap();
+        let p = plan(&none, &crate::limits::Limits::default()).unwrap();
         assert_eq!((p.calibrated, p.timed, p.stepped, p.labels), (false, false, false, vec!["C0".to_string(), "C1".into()]));
     }
 
@@ -217,10 +219,10 @@ mod tests {
     /// dAspect` past binary64.
     #[test]
     fn a_scale_that_is_not_finite_is_refused() {
-        assert!(admit(&calibrated(0.5, 2.0, 1.0, Some((3.0, 4.0)))).is_ok());
-        let m = admit(&calibrated(1e308, 10.0, 1.0, None)).unwrap_err().to_string();
+        assert!(admit(&calibrated(0.5, 2.0, 1.0, Some((3.0, 4.0))), &crate::limits::Limits::default()).is_ok());
+        let m = admit(&calibrated(1e308, 10.0, 1.0, None), &crate::limits::Limits::default()).unwrap_err().to_string();
         assert_eq!(m, "a scale is not finite");
-        assert!(plan(&calibrated(1e308, 10.0, 1.0, None)).is_err());
+        assert!(plan(&calibrated(1e308, 10.0, 1.0, None), &crate::limits::Limits::default()).is_err());
     }
 
     /// refkv's convention refuses a stage translation that is not finite (formats/nd2/spec.md §7.2
@@ -228,7 +230,7 @@ mod tests {
     /// matrix's inverse of a stage position past binary64.
     #[test]
     fn a_stage_translation_that_is_not_finite_is_refused() {
-        let m = admit(&calibrated(1.0, 1.0, 10.0, Some((1e308, 0.0)))).unwrap_err().to_string();
+        let m = admit(&calibrated(1.0, 1.0, 10.0, Some((1e308, 0.0))), &crate::limits::Limits::default()).unwrap_err().to_string();
         assert_eq!(m, "a stage position is not finite");
     }
 }

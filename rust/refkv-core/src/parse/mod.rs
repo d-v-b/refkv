@@ -26,7 +26,7 @@ pub trait Parser {
     /// The caller's limits (`crate::limits`), told before the first step: the parser sets them on
     /// each IR it builds (`Ir::limit`), and passes them to each parser it runs within its own, so
     /// that a source passes a limit only as a refusal naming it. A parser may not ignore them.
-    fn limits(&mut self, limits: &crate::limits::Limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()>;
     /// The caller wants the IR's stored arrays described in full, told before the first step: the
     /// parser may then read what only that description needs, which no output does
     /// (spec/stored-array.md §6
@@ -66,7 +66,7 @@ macro_rules! parser {
             fn finish(self) -> crate::error::Res<$crate::parsed::Parsed<$d>> {
                 <$t>::finish(self)
             }
-            fn limits(&mut self, limits: &$crate::limits::Limits) {
+            fn limits(&mut self, limits: &$crate::limits::Limits) -> crate::error::Res<()> {
                 <$t>::limits(self, limits)
             }
         }
@@ -111,7 +111,7 @@ trait Parse: Send + Sync {
     fn chosen(&self) -> Option<&'static str>;
     fn describe_in_full(&mut self);
     fn named(&mut self);
-    fn limits(&mut self, limits: &crate::limits::Limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()>;
 }
 
 impl<P: Parser + Send + Sync> Parse for P {
@@ -133,7 +133,7 @@ impl<P: Parser + Send + Sync> Parse for P {
     fn named(&mut self) {
         Parser::named(self)
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         Parser::limits(self, limits)
     }
 }
@@ -174,7 +174,7 @@ impl Parse for Refused {
     }
     fn describe_in_full(&mut self) {}
     fn named(&mut self) {}
-    fn limits(&mut self, _: &crate::limits::Limits) {}
+    fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
 }
 
 impl AnyParser {
@@ -200,7 +200,7 @@ impl AnyParser {
         self.0.named()
     }
     /// The caller's limits (`Parser::limits`), told before the first step.
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.0.limits(limits)
     }
 }

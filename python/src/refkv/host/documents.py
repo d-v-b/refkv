@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from typing import NoReturn
 
+from refkv import _core
 from refkv._narrow import JSON
-from refkv.errors import Rejected
+from refkv.errors import BudgetExceeded, Rejected, rejection
 
 MAX_SAFE = 2**53 - 1
 MAX_DOCUMENT = 1 << 24
@@ -46,11 +48,28 @@ def _int(s: str) -> int:
 
 _TOKENS = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]', re.DOTALL)
 
-def parse_json(data: bytes) -> JSON:
+def too_long(n: int, limits: Mapping[str, int] | None = None, key: str | None = None) -> BudgetExceeded | None:
+    """The refusal of a document of `n` bytes past the limit `json_bytes` (`limits`' value, else
+    MAX_DOCUMENT; spec/zarrify.md §1.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), `key` naming it; None
+    within it."""
+    most = (limits or {}).get("json_bytes", MAX_DOCUMENT)
+    if n <= most:
+        return None
+    what = f"{key}: JSON document of {n} bytes exceeds {most}" if key else f"JSON document of {n} bytes exceeds {most}"
+    return BudgetExceeded(f'budget: {what} (limit "json_bytes")', limit="json_bytes")
+
+
+def parse_json(data: bytes, limits: Mapping[str, int] | None = None) -> JSON:
     """A metadata document by §1.6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, or Rejected."""
-    if len(data) > MAX_DOCUMENT:
-        raise Rejected(f"JSON document of {len(data)} bytes exceeds {MAX_DOCUMENT}")
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>, or Rejected: past
+    the limits `json_bytes` or `json_depth` (`limits`' values, else the defaults) as
+    `BudgetExceeded`, naming the limit. A document nested past the default depth, which only a
+    raised `json_depth` lets through, is read by the Rust core's reader (`refkv._core.parse_json`),
+    whose values are those `json.loads` gives here and whose depth is the limit's alone; it words
+    its rejections of malformed JSON in its own way."""
+    if (e := too_long(len(data), limits)) is not None:
+        raise e
     if data.startswith(b"\xef\xbb\xbf"):
         raise Rejected("JSON document starts with a byte order mark")
     try:
@@ -65,8 +84,16 @@ def parse_json(data: bytes) -> JSON:
             deepest = max(deepest, depth)
         elif t in "]}":
             depth -= 1
+    most = (limits or {}).get("json_depth", MAX_DEPTH)
+    if deepest > most:
+        raise BudgetExceeded(f'budget: JSON nests more than {most} deep (limit "json_depth")', limit="json_depth")
     if deepest > MAX_DEPTH:
-        raise Rejected(f"JSON nests more than {MAX_DEPTH} deep")
+        # nested past the default, within a raised `json_depth`: read by the core's reader, to the
+        # same values, at any depth the limit allows
+        try:
+            return _core.parse_json(data)
+        except _core.Rejected as e:
+            raise rejection(e) from None
     try:
         return json.loads(text, parse_constant=_bad_constant, parse_float=_float, parse_int=_int)
     except json.JSONDecodeError as e:

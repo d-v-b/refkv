@@ -28,7 +28,7 @@ mod stored;
 
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use jp2::{BandReader, Codestream};
@@ -104,7 +104,7 @@ pub struct Band {
 pub struct Safe {
     /// the caller's limits (`crate::Parser::limits`), on the IR it builds
     limits: crate::limits::Limits,
-    rules: &'static Rules,
+    rules: Bound,
     store: bool,
     size: u64,
     phase: Phase,
@@ -150,7 +150,7 @@ fn whole_key(o: usize, n: u64) -> (usize, u64, u64) {
 impl Safe {
     fn blank(store: bool, size: u64) -> Safe {
         Safe {
-            rules: rules::of("safe"), limits: Default::default(), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
+            rules: rules::defaults("safe"), limits: Default::default(), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
             listed_dirs: Vec::new(), store_ignored: Vec::new(), end: zip::End::default(), entries: Vec::new(), zprod: None,
             deflated: Vec::new(), raw: HashMap::new(), objs: Vec::new(), by_key: HashMap::new(), markers: HashSet::new(),
             empty_dirs: Vec::new(), asked: Vec::new(), got: HashMap::new(), level: 0, product_obj: 0, tile_obj: 0, metadata: None,
@@ -217,7 +217,7 @@ impl Safe {
             Phase::ZipTail => {
                 let t = n.min(zip::MAX_TAIL);
                 let tail = self.got.remove(&(FILE, n - t, t)).ok_or_else(|| Error::internal("no tail"))?;
-                self.end = zip::eocd(self.rules, &tail, n)?;
+                self.end = zip::eocd(&self.rules, &tail, n)?;
                 self.raw.insert("tail", tail);
                 if let Some((loc, _)) = self.end.zip64 {
                     self.phase = Phase::ZipLocator;
@@ -238,21 +238,21 @@ impl Safe {
             Phase::ZipRecord => {
                 let rec = self.end.zip64.unwrap().1;
                 let b = self.got.remove(&(FILE, rec, 56)).ok_or_else(|| Error::internal("no ZIP64 record"))?;
-                zip::zip64_record(self.rules, &b, &mut self.end, rec)?;
+                zip::zip64_record(&self.rules, &b, &mut self.end, rec)?;
                 self.raw.insert("record", b);
                 self.ask_cd()?;
             }
             Phase::ZipCd => {
                 let (o, len) = (self.end.cd_offset, self.end.cd_size);
                 let cd = if len == 0 { Vec::new() } else { self.got.remove(&(FILE, o, len)).ok_or_else(|| Error::internal("no central directory"))? };
-                self.entries = zip::central_directory(self.rules, &cd, &self.end)?;
+                self.entries = zip::central_directory(&self.rules, &cd, &self.end)?;
                 self.raw.insert("cd", cd);
                 let p = zip::product_entries(&self.entries)?;
                 for (k, i) in &p.objects {
                     self.by_key.insert(k.clone(), self.objs.len());
                     self.objs.push(Obj { key: k.clone(), size: self.entries[*i].us, entry: *i });
                 }
-                self.deflated = zip::methods(self.rules, &self.entries, &p.objects, &is_xml)?;
+                self.deflated = zip::methods(&self.rules, &self.entries, &p.objects, &is_xml)?;
                 self.zprod = Some(p);
                 let cd_offset = self.end.cd_offset;
                 for k in 0..self.objs.len() {
@@ -317,7 +317,7 @@ impl Safe {
         self.markers = markers.iter().filter_map(|m| self.by_key.get(m).copied()).collect();
         self.empty_dirs = empty;
         let has = |k: &str| self.has(k);
-        self.level = product::product_level(self.rules, &has)?;
+        self.level = product::product_level(&self.rules, &has)?;
         let key = product::LEVELS[self.level].0;
         self.product_obj = self.by_key[key];
         self.rules.check("xml_size", &mut rules::env([("what", text(key)), ("size", num(self.objs[self.product_obj].size as f64))]))?;
@@ -329,9 +329,9 @@ impl Safe {
     fn product(&mut self) -> crate::error::Res<()> {
         let key = product::LEVELS[self.level].0;
         let b = self.whole(self.product_obj)?;
-        let root = product::parse_document(&b, key)?;
+        let root = product::parse_document(&self.rules, &b, key)?;
         let has = |k: &str| self.has(k);
-        let (images, g) = product::images(self.rules, &root, self.level, &has)?;
+        let (images, g) = product::images(&self.rules, &root, self.level, &has)?;
         let tile_key = format!("GRANULE/{g}/MTD_TL.xml");
         let short: String = tile_key.chars().take(200).collect();
         self.rules.check("tile_metadata", &mut rules::env([("key", text(&short)), ("present", flag(self.has(&tile_key)))]))?;
@@ -346,11 +346,11 @@ impl Safe {
 
     fn tile(&mut self) -> crate::error::Res<()> {
         let b = self.whole(self.tile_obj)?;
-        let tile = product::parse_document(&b, "MTD_TL.xml")?;
+        let tile = product::parse_document(&self.rules, &b, "MTD_TL.xml")?;
         let expected = product::LEVELS[self.level].3;
         let found = tile.name.rsplit(':').next().unwrap_or("").to_string();
         self.rules.check("root_element", &mut rules::env([("what", text("the tile metadata")), ("found", text(&found)), ("expected", text(expected))]))?;
-        self.geo = Some(product::geocoding(self.rules, &tile)?);
+        self.geo = Some(product::geocoding(&self.rules, &tile)?);
         self.tile = Some(tile);
         for (k, im) in self.images.iter().enumerate() {
             let o = self.by_key[&im.key];
@@ -393,7 +393,7 @@ impl Safe {
             }
         }
         for k in 0..self.readers.len() {
-            if let Some((off, n)) = self.readers[k].step(self.rules)? {
+            if let Some((off, n)) = self.readers[k].step(&self.rules)? {
                 let o = self.by_key[&self.images[k].key];
                 self.ask(o, off, n);
             }
@@ -494,7 +494,7 @@ impl Safe {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size).limited(&self.limits) };
+        let mut ir = if self.store { self.ir.take().ok_or_else(|| Error::internal("no IR"))? } else { Ir::new(self.size).limited(&self.limits)? };
         let reached = if self.store { self.emit_store(&mut ir)? } else { self.emit_zip(&mut ir)? };
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
@@ -655,8 +655,8 @@ fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::err
 
 impl StoreParser for Safe {
     /// The caller's limits, on the IR it builds (`Safe::limits`).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
-        crate::Parser::limits(self, limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        crate::Parser::limits(self, limits)
     }
     fn step(&mut self) -> crate::error::Res<StoreStep> {
         let asked = self.advance()?;
@@ -685,11 +685,13 @@ impl StoreParser for Safe {
 
 impl Safe {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        self.rules = rules::bound("safe", limits);
         if let Some(ir) = self.ir.as_mut() {
-            ir.limit(limits);
+            ir.limit(limits)?;
         }
+        Ok(())
     }
 }
 
@@ -732,6 +734,14 @@ mod tests {
         m.sort();
         assert_eq!(m, vec!["AUX_DATA_$folder$", "a_$folder$", "x/_$folder$"]);
         assert_eq!(e, vec!["AUX_DATA", "a/c", "q", "x/"]);
+    }
+
+    #[test]
+    fn the_budgets_the_code_names_are_the_model_s() {
+        let declared: Vec<&str> = rules::of("safe").budgets().map(|(name, _)| name).collect();
+        for name in [jp2::BOXES, jp2::REST, jp2::TAIL, product::XML_DEPTH] {
+            assert!(declared.contains(&name), "{name} is not one of {declared:?}");
+        }
     }
 }
 

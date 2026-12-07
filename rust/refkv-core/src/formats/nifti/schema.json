@@ -6,6 +6,9 @@
     "max_safe": 9007199254740991,
     "max_header": 16777216
   },
+  "budgets": {
+    "max_header": "the bytes of a pair's header file, which the parser reads whole and holds"
+  },
   "tables": {
     "datatypes": {
       "about": "datatype: Zarr data type, bitpix, samples per voxel",
@@ -102,7 +105,7 @@
     "pair_header": {
       "given": {"key": "the header file's key", "size": "its size"},
       "constraints": [
-        {"require": "size <= max_header", "message": "the header file \"{key}\" of {size} bytes is more than 16777216, which the profile reads whole"}
+        {"require": "size <= max_header", "message": "the header file \"{key}\" of {size} bytes is more than {max_header}, which the profile reads whole", "kind": "budget", "limit": "max_header"}
       ]
     },
     "voxel_size": {

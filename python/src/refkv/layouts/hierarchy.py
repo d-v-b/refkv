@@ -36,6 +36,7 @@ try:
 except ImportError as e:  # the extra is not installed
     raise ImportError("refkv.layouts.hierarchy needs zarr-metadata: pip install refkv[layouts]") from e
 
+from refkv import _json
 from refkv.build import Parsed, Projected, SealError, Written, seal, source
 from refkv.build import Value as Reference
 from refkv.entries import DOCUMENTS, REFKV_MEMBERS, REFKV_UUIDS, SOURCE, chunk_coords, chunk_key, dump
@@ -409,7 +410,7 @@ def _copy_of(base: Projected, doc: Mapping[str, Any], held: Mapping[str, Value],
                     entries = copy(base, path, order=list(candidate))
                 except (ValueError, KeyError, TypeError):
                     continue
-                document = json.loads(entries.pop("zarr.json"))  # type: ignore[arg-type]
+                document = _json.loads(entries.pop("zarr.json"))  # type: ignore[arg-type]
                 copies[path, candidate] = (document, entries)
             made, chunks = copies[path, candidate]
             if _models_equal(made, doc) and dict(held) == chunks:

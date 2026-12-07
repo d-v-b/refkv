@@ -21,7 +21,8 @@ use crate::formats::vsi::tree::Value;
 use crate::formats::vsi::MACRO_NAME;
 use crate::infra::fed::Word;
 use crate::out::{payload_size, Part, MAX_PAYLOAD};
-use crate::rules::{self, flag, num, Rules};
+use crate::limits::Limits;
+use crate::rules::{self, flag, num, Bound};
 use serde::Serialize;
 use serde_json::{json, Value as J};
 
@@ -266,9 +267,10 @@ impl<'a> Stack<'a> {
     }
 }
 
-/// refkv's plan of the slide a description describes.
-pub fn plan(description: &Description) -> crate::error::Res<Plan> {
-    let rules = rules::of("vsi");
+/// refkv's plan of the slide a description describes, its rules bound to the caller's `limits`
+/// (the IR's, `crate::ir::Ir::limits`).
+pub fn plan(description: &Description, limits: &Limits) -> crate::error::Res<Plan> {
+    let rules = &rules::bound("vsi", limits);
     let d = description;
     let stacks: Vec<Stack> = d.stacks.iter().map(Stack::of).collect();
     let tile_files = &d.tile_files;
@@ -364,7 +366,7 @@ fn segments(ifd: &description::Ifd, offsets: u16, counts: u16) -> Option<Vec<(u6
 
 /// IFD `k` of the chain as an image the layout can present, or the first reason it cannot (§4.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>).
-fn ifd_image(rules: &Rules, d: &Description, k: usize, what: &str) -> crate::error::Res<IfdImage> {
+fn ifd_image(rules: &Bound, d: &Description, k: usize, what: &str) -> crate::error::Res<IfdImage> {
     let ifd = d
         .ifds
         .iter()
@@ -469,9 +471,10 @@ fn fill_value(data_type: &str, b: &[u8]) -> J {
 
 /// Refuses the slides refkv's output cannot hold, which the parser reads (§9.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>): a stack
-/// with a tile file whose coordinates the image does not place (`placed`).
-pub fn admit(description: &Description) -> crate::error::Res<()> {
-    let rules = rules::of("vsi");
+/// with a tile file whose coordinates the image does not place (`placed`), its rules bound to the
+/// caller's `limits`.
+pub fn admit(description: &Description, limits: &Limits) -> crate::error::Res<()> {
+    let rules = &rules::bound("vsi", limits);
     for sd in &description.stacks {
         if let Some(f) = sd.tile_file {
             let file = description.tile_files.get(f).ok_or_else(|| Error::internal(format!("no tile file {f}")))?;
@@ -496,7 +499,7 @@ fn presented(s: &Stack, level_coord: Option<usize>, nc: usize) -> [Option<usize>
 /// coordinate of several values that the image does not present would give the tiles of its
 /// values the keys of one chunk: a second dimension of a meaning, or a tile record's coordinate
 /// that no dimension describes. x, y and the level have no size here.
-fn placed(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<()> {
+fn placed(rules: &Bound, s: &Stack, f: &TileFile) -> crate::error::Res<()> {
     let (sis, e) = (&f.sis, &f.ets);
     let nc = (sis.coordinates as i64).max(0) as usize;
     let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));
@@ -527,7 +530,7 @@ fn placed(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<()> {
 
 /// A stack's pyramid from its tile file (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>).
-fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid> {
+fn pyramid(rules: &Bound, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid> {
     let (sis, e) = (&f.sis, &f.ets);
     let nc = (sis.coordinates as i64).max(0) as usize;
     let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));

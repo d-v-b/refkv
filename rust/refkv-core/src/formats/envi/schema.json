@@ -6,6 +6,9 @@
     "max_safe": 9007199254740991,
     "max_header": 16777216
   },
+  "budgets": {
+    "max_header": "the bytes of the header file, which the parser reads whole and holds"
+  },
   "tables": {
     "types": {
       "about": "the data type field's codes: the Zarr data type and its bytes (codes 7, 8, 10 and 11, and any above 15, are no flat array's)",
@@ -42,7 +45,7 @@
     "header_size": {
       "given": {"size": "the header file's size", "within": "whether it is at most max_header"},
       "constraints": [
-        {"require": "within", "message": "the ENVI header file is {size} bytes, more than 16777216"}
+        {"require": "within", "message": "the ENVI header file is {size} bytes, more than {max_header}", "kind": "budget", "limit": "max_header"}
       ]
     },
     "magic": {

@@ -4,7 +4,7 @@
 //! XR image, whose samples are its stream's. What the layout read of each image's stream is kept
 //! past the layout (`tiff::refine::Refine::keep`), and read through the container's API.
 
-use super::describe::{mcu_starts, stream};
+use super::describe::{mcu_starts, stream_within};
 use crate::array::{AxisUnits, Chain, Codec, Edge, Grid, Param, Place, Row};
 use crate::formats::tiff::refine::Kept;
 use crate::formats::tiff::stored::Image;
@@ -78,7 +78,7 @@ fn jpegxr_pixels(t: &Tiff, k: usize, f: &Ifd) -> Option<(u64, u64)> {
     } else {
         (t.first(f, 273)?, t.first(f, 279)?, (w, t.first(f, 278).unwrap_or(u32::MAX as u64).min(h)))
     };
-    let (guid, width, height) = stream(t, at, length).ok()??;
+    let (guid, width, height) = stream_within(t, at, length, super::MAX_STREAM_READ).ok()?.0?;
     let (bits, samples) = super::pixel_format(&guid)?;
     ((width, height) == unit).then_some((samples, bits))
 }

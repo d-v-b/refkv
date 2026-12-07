@@ -69,7 +69,7 @@ fn admit(ir: &Ir, description: &Description) -> crate::error::Res<()> {
     }
     let (raw, _) = parts(ir, description)?;
     let h = header(raw);
-    let rules = crate::rules::of("mrc");
+    let rules = crate::rules::bound("mrc", ir.limits());
     match rules.table("modes")[h.get("mode").i().to_string()]["bits"].as_u64() {
         Some(k) => rules.check("gzip_packed", rules::env([("nx", num(h.get("nx").i() as f64)), ("bits", num(k as f64))])),
         None => Ok(()),

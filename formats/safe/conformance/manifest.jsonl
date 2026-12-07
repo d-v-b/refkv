@@ -40,7 +40,7 @@
 {"checksums": "plain", "input": "safe/safe_reject_size_matches_two_resolutions/", "plain": {"error": "Rejected", "message": "the band file GRANULE/L1C_T32TNS_A035655_20240103T101328/IMG_DATA/T32TNS_20240103T101329_B01.jp2 (19 × 19) matches several resolution of the tile geocoding"}}
 {"checksums": "plain", "input": "safe/safe_reject_sop/", "plain": {"error": "Rejected", "message": "a band file's COD uses SOP or EPH markers, or precinct anchors (Scod)"}}
 {"checksums": "plain", "input": "safe/safe_reject_subsampled/", "plain": {"error": "Rejected", "message": "a band file's components are subsampled"}}
-{"checksums": "plain", "input": "safe/safe_reject_tail_too_long/", "plain": {"error": "Rejected", "message": "the empty tiles of a chunk of tile 15 would take more than 4096 bytes"}}
+{"checksums": "plain", "input": "safe/safe_reject_tail_too_long/", "plain": {"error": "BudgetExceeded", "message": "budget: the empty tiles of a chunk of tile 15 would take more than 4096 bytes (limit \"safe.max_tail\")"}}
 {"checksums": "plain", "input": "safe/safe_reject_tails_over_band_size/", "plain": {"error": "Rejected", "message": "the empty tiles of GRANULE/L1C_T32TNS_A035655_20240103T101328/IMG_DATA/T32TNS_20240103T101329_B01.jp2's chunks would take 4342 bytes, more than the band file's 3116"}}
 {"checksums": "plain", "input": "safe/safe_reject_tile_origin/", "plain": {"error": "Rejected", "message": "a band file's image or tile origin is not 0"}}
 {"checksums": "plain", "input": "safe/safe_reject_tile_parts_out_of_order/", "plain": {"error": "Rejected", "message": "a band file's tile-parts are not in raster order (tile 1 where 0 is)"}}
@@ -52,7 +52,7 @@
 {"checksums": "plain", "input": "safe/safe_reject_wrong_root_element/", "plain": {"error": "Rejected", "message": "MTD_MSIL1C.xml's root element is not Level-1C_User_Product"}}
 {"checksums": "plain", "input": "safe/safe_reject_xml_doctype/", "plain": {"error": "Rejected", "message": "MTD_MSIL1C.xml is not well formed: expected a name at 56"}}
 {"checksums": "plain", "input": "safe/safe_reject_xml_not_utf8_metadata/", "plain": {"error": "Rejected", "message": "MTD_MSIL1C.xml is not UTF-8"}}
-{"checksums": "plain", "input": "safe/safe_reject_xml_too_deep/", "plain": {"error": "Rejected", "message": "MTD_MSIL1C.xml is not well formed: elements nest more than 256 deep at 12649"}}
+{"checksums": "plain", "input": "safe/safe_reject_xml_too_deep/", "plain": {"error": "BudgetExceeded", "message": "budget: MTD_MSIL1C.xml is not well formed: elements nest more than 256 deep at 12649 (limit \"safe.max_xml_depth\")"}}
 {"checksums": "plain", "input": "safe/safe_reject_xml_unclosed_tile_metadata/", "plain": {"error": "Rejected", "message": "MTD_TL.xml is not well formed: unterminated element at 4066"}}
 {"checksums": "plain", "input": "safe/safe_reject_zero_xdim/", "plain": {"error": "Rejected", "message": "a Geoposition's XDIM or YDIM is 0"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_bad_crc.SAFE.zip", "plain": {"error": "Rejected", "message": "a zip entry's CRC-32 does not match its bytes"}}
@@ -60,11 +60,11 @@
 {"checksums": "plain", "input": "safe/safe_reject_zip_comment_misaligned.SAFE.zip", "plain": {"error": "Rejected", "message": "not a zip file: no end of central directory record"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_deflated_band.SAFE.zip", "plain": {"error": "Rejected", "message": "the zip entry GRANULE/L1C_T32TNS_A035655_20240103T101328/IMG_DATA/T32TNS_20240103T101329_B01.jp2 is compressed: only XML documents may be"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_deflated_mask.SAFE.zip", "plain": {"error": "Rejected", "message": "the zip entry GRANULE/L1C_T32TNS_A035655_20240103T101328/QI_DATA/MSK_CLASSI_B00.jp2 is compressed: only XML documents may be"}}
-{"checksums": "plain", "input": "safe/safe_reject_zip_deflated_too_large.SAFE.zip", "plain": {"error": "Rejected", "message": "the deflated XML document MTD_MSIL1C.xml is larger than 2^26 bytes"}}
+{"checksums": "plain", "input": "safe/safe_reject_zip_deflated_too_large.SAFE.zip", "plain": {"error": "BudgetExceeded", "message": "budget: the deflated XML document MTD_MSIL1C.xml is larger than 67108864 bytes (limit \"safe.max_deflated\")"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_dotdot.SAFE.zip", "plain": {"error": "Rejected", "message": "a zip entry's name \"S2B_MSIL1C_20240103T101329_N0510_R022_T32TNS_20240103T110304.SAFE/GRANULE/../x.txt\" has an empty, . or .. segment, or a backslash"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_duplicate_name.SAFE.zip", "plain": {"error": "Rejected", "message": "a zip file has two entries named \"S2B_MSIL1C_20240103T101329_N0510_R022_T32TNS_20240103T110304.SAFE/manifest.safe\""}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_encrypted.SAFE.zip", "plain": {"error": "Rejected", "message": "a zip entry is encrypted"}}
-{"checksums": "plain", "input": "safe/safe_reject_zip_inflated_total.SAFE.zip", "plain": {"error": "Rejected", "message": "the deflated XML documents are larger than 2^27 bytes together"}}
+{"checksums": "plain", "input": "safe/safe_reject_zip_inflated_total.SAFE.zip", "plain": {"error": "BudgetExceeded", "message": "budget: the deflated XML documents are larger than 134217728 bytes together (limit \"safe.max_inflated\")"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_no_eocd.SAFE.zip", "plain": {"error": "Rejected", "message": "not a zip file: no end of central directory record"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_not_safe_root.SAFE.zip", "plain": {"error": "Rejected", "message": "not a Zarr v3 store: the root has no zarr.json"}}
 {"checksums": "plain", "input": "safe/safe_reject_zip_overlapping_entries.SAFE.zip", "plain": {"error": "Rejected", "message": "two zip entries' local headers and data overlap"}}

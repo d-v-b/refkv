@@ -12,7 +12,8 @@ use crate::formats::czi::coding;
 use crate::formats::czi::cxml;
 use crate::formats::czi::description::{Description, Entry, FileHeader, Part, SetDescription};
 use crate::ir::Res;
-use crate::rules::{self, Rules, flag, num};
+use crate::limits::Limits;
+use crate::rules::{self, Bound, flag, num};
 use serde::Serialize;
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap};
@@ -131,21 +132,24 @@ pub struct Cell {
     pub h: i64,
 }
 
-/// The plan of the image a file's description describes.
-pub fn plan(d: &Description) -> Res<Plan> {
-    plan_of(d, &[])
+/// The plan of the image a file's description describes, its budgets the caller's `limits` (the
+/// IR's, `crate::ir::Ir::limits`).
+pub fn plan(d: &Description, limits: &Limits) -> Res<Plan> {
+    plan_of(d, &[], limits)
 }
 
-/// The plan of an image across files (its named file's description, with each part's).
-pub fn plan_set(d: &SetDescription) -> Res<Plan> {
-    let mut plan = plan_of(&d.named, &d.files)?;
+/// The plan of an image across files (its named file's description, with each part's), its
+/// budgets the caller's `limits`.
+pub fn plan_set(d: &SetDescription, limits: &Limits) -> Res<Plan> {
+    let mut plan = plan_of(&d.named, &d.files, limits)?;
     plan.root.parts = Some(d.files.iter().map(|f| f.key.clone()).collect());
     plan.named_key = Some(d.named_key.clone());
     Ok(plan)
 }
 
-/// The plan of the image of the named file `d` and its parts `parts`.
-fn plan_of(d: &Description, parts: &[Part]) -> Res<Plan> {
+/// The plan of the image of the named file `d` and its parts `parts`, its budgets the caller's
+/// `limits`.
+fn plan_of(d: &Description, parts: &[Part], limits: &Limits) -> Res<Plan> {
     let files: Vec<&Description> = std::iter::once(d).chain(parts.iter().map(|f| &f.description)).collect();
     let mut ps = Vec::new();
     let mut index = 0;
@@ -160,7 +164,7 @@ fn plan_of(d: &Description, parts: &[Part]) -> Res<Plan> {
         }
     }
     let values = d.metadata.as_ref().map(|m| values(&m.values.0)).unwrap_or_default();
-    image(ps, subblocks, values, &d.file_header, rules::of("czi"))
+    image(ps, subblocks, values, &d.file_header, &rules::bound("czi", limits))
 }
 
 /// The XML's values as the plan reads them: each number that is not finite none.
@@ -435,7 +439,7 @@ fn plane_axes(planes: &[(i64, i64, i64)], p: u64) -> (Vec<&'static str>, [i64; 3
 }
 
 
-fn checked_extent(rules: &Rules, v: i128) -> Res<i128> {
+fn checked_extent(rules: &Bound, v: i128) -> Res<i128> {
     rules.check("extent", rules::env([("extent", num(v as f64))]))?;
     Ok(v)
 }
@@ -452,7 +456,7 @@ fn cell(s: &Placed, lo: [i64; 3], col: i64, row: i64) -> Cell {
 
 /// The image of the subblocks `ps` placed, of `subblocks` subblocks in all, with the named file's
 /// header and XML values.
-fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader, rules: &Rules) -> Res<Plan> {
+fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader, rules: &Bound) -> Res<Plan> {
     let max_band = rules.limit("max_band") as u64;
     let floor = rules.limit("band_floor") as u64;
     // series, layers and levels (§3.3

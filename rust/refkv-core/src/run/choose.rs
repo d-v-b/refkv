@@ -230,7 +230,7 @@ impl StoreChooser {
 
     /// The bytes of a document the chooser asked for, whole.
     pub fn feed(&mut self, key: &str, data: Vec<u8>) {
-        let doc = crate::infra::json::parse(&data).map(|d| d.value);
+        let doc = crate::infra::json::parse(&data, &crate::infra::json::Within::PLAIN).map(|d| d.value);
         self.docs.insert(key.to_string(), doc);
         self.read.push((key.to_string(), data));
     }

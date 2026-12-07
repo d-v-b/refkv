@@ -22,7 +22,7 @@ use crate::infra::number::{float_json, int_of};
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, grid_chunks, Chunk, Out, Part};
 use crate::project::refs::Refs;
-use crate::rules::Rules;
+use crate::rules::Bound;
 use crate::infra::text::{text_json, unhex};
 use serde::Serialize;
 use serde_json::{json, Map, Value as J};
@@ -247,12 +247,12 @@ struct Doc<'a> {
     vgs: BTreeMap<u16, &'a Vgroup>,
     members: HashMap<u16, &'a [(u16, u16)]>,
     vds: BTreeMap<u16, &'a Vdata>,
-    rules: &'static Rules,
+    rules: Bound,
 }
 
 impl Doc<'_> {
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     fn is_attribute(&self, r: u16) -> bool {
@@ -359,13 +359,14 @@ pub struct PlannedChunk {
     pub segments: Vec<Segment>,
 }
 
-/// refkv's plan of the file the description `d` describes.
-pub fn plan(d: &Description) -> crate::error::Res<Plan> {
+/// refkv's plan of the file the description `d` describes, under the caller's `limits` (those the
+/// parse kept, `crate::ir::Ir::limits`).
+pub fn plan(d: &Description, limits: &crate::limits::Limits) -> crate::error::Res<Plan> {
     let doc = Doc {
         vgs: d.vgroups.iter().map(|v| (v.rf, v)).collect(),
         members: d.vgroups.iter().map(|v| (v.rf, v.members.as_slice())).collect(),
         vds: d.vdatas.iter().map(|v| (v.rf, v)).collect(),
-        rules: crate::rules::of(PROFILE),
+        rules: crate::rules::bound(PROFILE, limits),
     };
     let vars: Vec<&Dataset> = d.datasets.iter().collect();
     let cdf = doc.vgs.iter().find(|(_, v)| v.class.utf8() == Some("CDF0.0")).map(|(&r, _)| r);
@@ -1301,8 +1302,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

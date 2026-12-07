@@ -144,8 +144,9 @@ fn same_type(a: &Datatype, b: &Datatype) -> bool {
 /// array per level cannot hold; a chunk whose filter mask is not 0, which one codec chain cannot
 /// decode; a level of more than one z plane where level 0 has one, which the
 /// levels' one z axis cannot hold; and an extent that is not finite, which gives no scale.
-pub fn admit(d: &Description) -> crate::error::Res<()> {
-    let rules = crate::rules::of("ims");
+/// Its rules are bound to the caller's `limits` (those the parse kept, `crate::ir::Ir::limits`).
+pub fn admit(d: &Description, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+    let rules = crate::rules::bound("ims", limits);
     for data in &d.data {
         let dt = &data.datatype;
         let level = d.levels.get(data.level).ok_or_else(|| Error::internal(format!("a dataset of level {} past the levels", data.level)))?;
@@ -177,9 +178,10 @@ pub fn admit(d: &Description) -> crate::error::Res<()> {
     Ok(())
 }
 
-/// refkv's plan of the image `d` describes.
-pub fn plan(d: &Description) -> Plan {
-    let rules = crate::rules::of("ims");
+/// refkv's plan of the image `d` describes, under the caller's `limits` (those the parse kept,
+/// `crate::ir::Ir::limits`).
+pub fn plan(d: &Description, limits: &crate::limits::Limits) -> Plan {
+    let rules = crate::rules::bound("ims", limits);
     let max_name = rules.limit("max_name") as usize;
     let level_info: Vec<Level> = d.levels.iter().map(|l| (l.image_size, l.chunk, l.filters.clone())).collect();
     let (levels, times, channels) = (level_info.len() as u64, d.times, d.channels);
@@ -372,13 +374,13 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = crate::formats::hdf5::description::Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+    fn plan(&self, ir: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
         let d = own(description)?;
-        admit(d)?;
-        Ok(plan(d))
+        admit(d, ir.limits())?;
+        Ok(plan(d, ir.limits()))
     }
-    fn admit(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        admit(own(description)?)
+    fn admit(&self, ir: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        admit(own(description)?, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
@@ -423,8 +425,8 @@ mod tests {
     /// past binary64, of two finite numbers.
     #[test]
     fn an_infinite_extent_is_refused() {
-        assert!(admit(&extent(-3.0, 5.0)).is_ok());
-        let m = admit(&extent(-1e308, 1e308)).unwrap_err().to_string();
+        assert!(admit(&extent(-3.0, 5.0), &crate::limits::Limits::default()).is_ok());
+        let m = admit(&extent(-1e308, 1e308), &crate::limits::Limits::default()).unwrap_err().to_string();
         assert_eq!(m, "ExtMax0 - ExtMin0 is not finite");
     }
 

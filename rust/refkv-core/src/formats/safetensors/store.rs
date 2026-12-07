@@ -19,7 +19,7 @@ use super::{check, first_read, header_length, stored, Header};
 use crate::infra::fed::{Fed, Overlap};
 use crate::ir::{Ir, Res};
 use crate::infra::json;
-use crate::rules::{self, Rules};
+use crate::rules::{self, Bound};
 use crate::parse::store::{StoreParser, StoreStep};
 use super::description::{self as described, Document, StoreDescription};
 use std::collections::{BTreeSet, HashMap};
@@ -62,7 +62,7 @@ enum Phase {
 }
 
 pub struct SafetensorsStore {
-    rules: &'static Rules,
+    rules: Bound,
     phase: Phase,
     ir: Option<Ir>,
     keys: Vec<(String, u64)>,
@@ -86,7 +86,7 @@ impl SafetensorsStore {
             .map(|k| Doc { k, bytes: None })
             .collect();
         Ok(SafetensorsStore {
-            rules: rules::of("safetensors"), phase: Phase::Start, ir: Some(ir), keys: keys.to_vec(), elems: objects,
+            rules: rules::defaults("safetensors"), phase: Phase::Start, ir: Some(ir), keys: keys.to_vec(), elems: objects,
             fed: HashMap::new(), shards, docs, ignored: Vec::new(),
         })
     }
@@ -110,7 +110,7 @@ impl SafetensorsStore {
             match (&s.header, &s.reason) {
                 (Some(h), None) => {
                     ir.describe_in_place(e)?;
-                    let (header, tensors) = h.emit(self.rules, &mut ir, e)?;
+                    let (header, tensors) = h.emit(&self.rules, &mut ir, e)?;
                     reached.push(tensors);
                     entry.header = Some(header);
                 }
@@ -119,15 +119,19 @@ impl SafetensorsStore {
             }
             shards.push(entry);
         }
-        // the documents: each index and configuration read whole and held, or why not
+        // the documents: each index and configuration read whole and held, or why not, by the
+        // defaults whatever the caller's limits (`json::parse_omissible`); one within them but past
+        // the caller's lower limits refuses the store, naming the limit
         let mut documents = Vec::new();
+        let within = json::Within::of(self.rules.limits());
         for d in &self.docs {
             let (key, size) = (&keys[d.k].0, keys[d.k].1);
             let parsed = match &d.bytes {
-                Some(b) => json::parse(b),
+                Some(b) => json::parse_omissible(b, &within),
                 None => Err(Error::rejected(format!("a JSON document of {size} bytes is longer than {}", json::MAX_DOCUMENT))),
             };
             match parsed {
+                Err(e) if e.limit().is_some() => return Err(json::keyed(e, key)),
                 Ok(doc) => {
                     json::hold(&mut ir, self.elems[d.k], size, &doc.members)?;
                     documents.push(Document { key: key.clone(), object: self.elems[d.k], json: Some(doc.value.text()), error: None });
@@ -144,11 +148,16 @@ impl SafetensorsStore {
 }
 
 impl StoreParser for SafetensorsStore {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    /// The caller's limits, which its rules and the documents it reads are bound to; its IR is
+    /// the run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("safetensors", limits);
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
-        let window = first_read(self.rules);
+        let window = first_read(&self.rules);
+        // the documents read: those within the defaults, whatever the caller's limits (`emit`)
+        let most = json::MAX_DOCUMENT;
         let mut asked = Vec::new();
         match self.phase {
             Phase::Start => {
@@ -161,7 +170,7 @@ impl StoreParser for SafetensorsStore {
                 }
                 for d in &self.docs {
                     let size = self.keys[d.k].1;
-                    if size > 0 && size <= json::MAX_DOCUMENT {
+                    if size > 0 && size <= most {
                         asked.push((d.k, 0, size));
                     }
                 }
@@ -172,7 +181,7 @@ impl StoreParser for SafetensorsStore {
                     let size = self.keys[s.k].1;
                     let fed = self.fed.get(&s.k);
                     let first = fed.and_then(|f| f.get(0, 8.min(size))).unwrap_or(&[]);
-                    match header_length(self.rules, size, first) {
+                    match header_length(&self.rules, size, first) {
                         Err(e) => s.reason = Some(e.to_string()),
                         Ok(n) => {
                             s.n = Some(n);
@@ -189,7 +198,7 @@ impl StoreParser for SafetensorsStore {
                     let (Some(n), None) = (s.n, &s.reason) else { continue };
                     let size = self.keys[s.k].1;
                     let raw = self.fed.get(&s.k).and_then(|f| f.get(8, n)).ok_or_else(|| Error::internal("a header was not fed"))?.to_vec();
-                    match check(self.rules, size, n, raw) {
+                    match check(&self.rules, size, n, raw) {
                         Ok(h) => s.header = Some(h),
                         Err(e) => s.reason = Some(e.to_string()),
                     }

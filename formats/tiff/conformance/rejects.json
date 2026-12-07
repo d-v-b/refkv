@@ -227,7 +227,7 @@
     {
       "test": "tiff_edge_reject_plane_limit",
       "input": "edge_reject_plane_limit.tif",
-      "message": "100001 planes is more than 100000"
+      "message": "budget: 100001 planes is more than 100000 (limit \"tiff.max_planes\")"
     },
     {
       "test": "tiff_edge_reject_plane_size",

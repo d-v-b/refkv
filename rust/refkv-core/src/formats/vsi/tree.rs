@@ -21,9 +21,10 @@
 //! coarse-level IFDs sit there, after an inline `Coarse pyramid level` field) holds TIFF
 //! structures too, or padding.
 
+use crate::infra::deep::grow;
 use crate::infra::fed::Word;
 use crate::ir::{Ir, NO_INDEX, Res};
-use crate::rules::{self, Rules, flag, num};
+use crate::rules::{self, Bound, flag, num};
 use serde::Serialize;
 use serde_json::{Value as J, json};
 
@@ -72,7 +73,9 @@ pub struct Field {
     pub container: Option<Box<Container>>,
 }
 
-#[derive(Clone, Debug)]
+/// A container: as deep as the file nests them (the budget `vsi.max_depth`), so it is copied a
+/// level at a time (`crate::infra::deep`) and dropped with its descendants held in a list.
+#[derive(Debug)]
 pub struct Container {
     pub offset: u64,
     pub end: u64,
@@ -82,6 +85,22 @@ pub struct Container {
     pub data_offset: i64,
     pub flags: u32,
     pub fields: Vec<Field>,
+}
+
+impl Clone for Container {
+    fn clone(&self) -> Container {
+        let Container { offset, end, header_size, version, volume_version, data_offset, flags, .. } = *self;
+        grow(|| Container { offset, end, header_size, version, volume_version, data_offset, flags, fields: self.fields.clone() })
+    }
+}
+
+impl Drop for Container {
+    fn drop(&mut self) {
+        let mut held: Vec<Box<Container>> = self.fields.iter_mut().filter_map(|f| f.container.take()).collect();
+        while let Some(mut c) = held.pop() {
+            held.extend(c.fields.iter_mut().filter_map(|f| f.container.take()));
+        }
+    }
 }
 
 impl Field {
@@ -117,7 +136,7 @@ impl Container {
 
 /// Parses the container at `fp` with the region end `end`, checking each container and field
 /// against the schema (§9.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#91-the-vsi-file>).
-pub fn parse(rules: &Rules, b: &[u8], fp: u64, end: u64, depth: u32) -> Res<Container> {
+pub fn parse(rules: &Bound, b: &[u8], fp: u64, end: u64, depth: u32) -> Res<Container> {
     let fits = fp.checked_add(CONTAINER_HEADER).is_some_and(|e| e <= end && end <= b.len() as u64);
     let (header_size, version, volume_version, data_offset, flags) = if fits {
         let h = &b[fp as usize..(fp + CONTAINER_HEADER) as usize];
@@ -198,11 +217,11 @@ pub fn parse(rules: &Rules, b: &[u8], fp: u64, end: u64, depth: u32) -> Res<Cont
         match kind {
             Kind::Volume => {
                 // one container fills the volume's data (§2.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#21-containers-and-fields>)
-                f.container = Some(Box::new(parse(rules, b, q, data_end, depth + 1)?));
+                f.container = Some(Box::new(grow(|| parse(rules, b, q, data_end, depth + 1))?));
             }
             Kind::PropertySet | Kind::MdimVolume => {
                 f.data = (q, region_end);
-                f.container = Some(Box::new(parse(rules, b, q, region_end, depth + 1)?));
+                f.container = Some(Box::new(grow(|| parse(rules, b, q, region_end, depth + 1))?));
             }
             _ => {}
         }
@@ -216,7 +235,7 @@ pub fn parse(rules: &Rules, b: &[u8], fp: u64, end: u64, depth: u32) -> Res<Cont
 
 /// The IR type of a value field of `real` type and `n` bytes: the table's base type, as an
 /// array when `n` is a multiple of its size, else `bytes[n]`.
-pub fn value_type(rules: &Rules, real: u32, n: u64) -> String {
+pub fn value_type(rules: &Bound, real: u32, n: u64) -> String {
     let base = rules.table("field_types").get(real.to_string()).and_then(|t| t["type"].as_str());
     match base {
         Some("utf16") => format!("utf16[{n}]"),
@@ -339,7 +358,7 @@ fn utf16(d: &[u8]) -> Value {
 }
 
 /// A value field's data, decoded by its field type `real` (`Value`).
-pub fn decode(rules: &Rules, real: u32, d: &[u8]) -> Value {
+pub fn decode(rules: &Bound, real: u32, d: &[u8]) -> Value {
     let base = rules.table("field_types").get(real.to_string()).and_then(|t| t["type"].as_str());
     let Some(t) = base else { return opaque(d) };
     if t == "utf16" {
@@ -391,12 +410,17 @@ fn opaque(d: &[u8]) -> Value {
 /// field's number, with `"inline": true`), `fields` (a volume's, property set's or mdim
 /// volume's container) or `ifd` (a TIFF IFD field: the IFD index its second tag names, and
 /// the length of its data region).
-pub fn container_json(rules: &Rules, b: &[u8], c: &Container) -> J {
-    let fields: Vec<J> = c.fields.iter().map(|f| field_json(rules, b, f)).collect();
-    json!({"fields": fields})
+pub fn container_json(rules: &Bound, b: &[u8], c: &Container) -> J {
+    // the fields moved in, not copied (`json!` copies a value through its serializer)
+    crate::infra::deep::object([("fields", fields_json(rules, b, c))])
 }
 
-fn field_json(rules: &Rules, b: &[u8], f: &Field) -> J {
+/// A container's fields as JSON, a level at a time (`crate::infra::deep`).
+fn fields_json(rules: &Bound, b: &[u8], c: &Container) -> J {
+    grow(|| J::Array(c.fields.iter().map(|f| field_json(rules, b, f)).collect()))
+}
+
+fn field_json(rules: &Bound, b: &[u8], f: &Field) -> J {
     let mut m = serde_json::Map::new();
     m.insert("tag".into(), json!(f.tag));
     if let Some(t2) = f.tag2 {
@@ -415,7 +439,7 @@ fn field_json(rules: &Rules, b: &[u8], f: &Field) -> J {
             m.insert("value".into(), json!(decode(rules, f.real, &b[f.data.0 as usize..f.data.1 as usize])));
         }
         Kind::Volume | Kind::PropertySet | Kind::MdimVolume => {
-            m.insert("fields".into(), f.child().map(|c| container_json(rules, b, c)["fields"].clone()).unwrap_or(J::Array(vec![])));
+            m.insert("fields".into(), f.child().map_or(J::Array(vec![]), |c| fields_json(rules, b, c)));
         }
         Kind::TiffIfd => {
             let mut v = serde_json::Map::new();
@@ -442,7 +466,7 @@ pub struct TiffRegion {
 
 /// Emits a container's elements under `parent` (an object, or a field's struct) as the
 /// struct `name`, and collects the TIFF regions.
-pub fn emit(rules: &Rules, ir: &mut Ir, b: &[u8], c: &Container, parent: u32, name: &str, regions: &mut Vec<TiffRegion>) -> Res<u32> {
+pub fn emit(rules: &Bound, ir: &mut Ir, b: &[u8], c: &Container, parent: u32, name: &str, regions: &mut Vec<TiffRegion>) -> Res<u32> {
     let s = ir.struct_(parent, name, NO_INDEX, 0, Some((c.offset, c.end - c.offset)))?;
     let h = &b[c.offset as usize..(c.offset + CONTAINER_HEADER) as usize];
     ir.value(s, "header", NO_INDEX, CONTAINER_TYPE, 0, (c.offset, CONTAINER_HEADER), Some(h))?;
@@ -462,7 +486,7 @@ pub fn emit(rules: &Rules, ir: &mut Ir, b: &[u8], c: &Container, parent: u32, na
             }
             Kind::Volume | Kind::PropertySet | Kind::MdimVolume => {
                 if let Some(child) = f.child() {
-                    emit(rules, ir, b, child, fs, "container", regions)?;
+                    grow(|| emit(rules, ir, b, child, fs, "container", regions))?;
                 }
             }
             Kind::TiffIfd if f.data.1 > f.data.0 => {
@@ -480,28 +504,28 @@ pub fn emit(rules: &Rules, ir: &mut Ir, b: &[u8], c: &Container, parent: u32, na
 // ---- queries
 
 /// The first value field of `tag` in `c` (its data decoded, or an inline field's number), if any.
-pub fn value_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<Value> {
+pub fn value_of(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<Value> {
     let f = c.fields.iter().find(|f| f.tag == tag && matches!(f.kind, Kind::Value | Kind::Inline))?;
     Some(if f.kind == Kind::Inline { Value::Number(Number::U(f.size as u64)) } else { decode(rules, f.real, &b[f.data.0 as usize..f.data.1 as usize]) })
 }
 
 /// A number from the first value field of `tag` in `c`.
-pub fn number_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<f64> {
+pub fn number_of(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<f64> {
     value_of(rules, b, c, tag)?.number()
 }
 
 /// The numbers of the first value field of `tag` in `c` (one number as a list of one).
-pub fn numbers_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<Vec<f64>> {
+pub fn numbers_of(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<Vec<f64>> {
     value_of(rules, b, c, tag)?.numbers()
 }
 
 /// The text of the first value field of `tag` in `c`.
-pub fn text_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<String> {
+pub fn text_of(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<String> {
     value_of(rules, b, c, tag)?.text().map(str::to_string)
 }
 
 /// The `Value` (tag 268435458) of an mdim volume field of `tag` in `c`, and its `Units` text.
-pub fn mdim_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<(Value, Option<String>)> {
+pub fn mdim_value(rules: &Bound, b: &[u8], c: &Container, tag: u32) -> Option<(Value, Option<String>)> {
     let v = c.fields.iter().find(|f| f.tag == tag && f.kind == Kind::MdimVolume)?.child()?;
     let value = value_of(rules, b, v, 268435458)?;
     Some((value, text_of(rules, b, v, 268435456)))

@@ -137,9 +137,10 @@ fn place(r: &mut Resolver, p: &Place) -> Res<FillAt> {
 
 /// The arrays table of an IR's descriptions. An internal error for a description the checks would
 /// refuse (a fill value that is not base64), or a fill's place the manifest could not resolve (in a
-/// derived space within a derived space); a budget error past `budget` (super::budget).
+/// derived space within a derived space); a budget error past `budget` (super::budget), or the
+/// limit `arrays` the caller sets (`crate::limits`).
 pub fn arrays(ir: &Ir) -> Res<Arrays> {
-    arrays_within(ir, budget(ir))
+    arrays_within(ir, ir.limits().or("arrays", budget(ir)))
 }
 
 /// The arrays table of an IR's descriptions, charged at most `limit`: `ROW` for each row, each text
@@ -222,7 +223,7 @@ pub(crate) fn arrays_within(ir: &Ir, limit: u64) -> Res<Arrays> {
             + a.grid.as_ref().map_or(0, |g| 2 * g.axes.len() + g.axes.iter().map(|u| if let AxisUnits::List(runs) = u { 2 * runs.len() } else { 0 }).sum::<usize>());
         spent = spent.saturating_add(ROW).saturating_add(8 * lists as u64);
         if spent > limit {
-            return Err(Error::budget(format!("the arrays table: more than {limit} bytes (rows, texts, fill values and lists)")));
+            return Err(Error::over("arrays", format!("the arrays table: more than {limit} bytes (rows, texts, fill values and lists)")));
         }
     }
     out.texts = r.texts;

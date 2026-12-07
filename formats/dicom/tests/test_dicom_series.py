@@ -5,7 +5,11 @@ one test per thing that keeps a series apart. Every plane is compared with pydic
 file."""
 
 import json
-from typing import Any
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, override
+from xml.sax.saxutils import escape
 
 import numpy as np
 import paths
@@ -20,7 +24,7 @@ from refkv._sync import run
 from refkv.errors import BudgetExceeded
 from refkv.formats.dicom.store_form import zarrify_series_async
 from refkv.pb import Range
-from refkv.policy import crc32c
+from refkv.policy import Policy, crc32c
 from refkv.zarrify import DicomSource, Rejected, zarrify, zarrify_async, zarrify_store
 
 SERIES = paths.of("dicom_series").fixtures
@@ -126,12 +130,81 @@ def test_references_every_object_no_instance_references(tmp_path):
         assert r.crc32c == crc32c((tmp_path / k.removeprefix("refkv_source/objects/")).read_bytes())
 
 
-def test_rejects_a_store_of_more_objects_than_a_store_has(monkeypatch):
-    """The store form holds to the limit of objects every store has (spec/zarrify.md §1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
-    monkeypatch.setattr("refkv.pipeline.parse.MAX_STORE_OBJECTS", 3)
-    with pytest.raises(Rejected, match="budget: more than 3 objects"):
-        zarrify(str(SERIES / "slices"), URL)
+def test_refuses_a_store_past_the_limit_of_objects_every_store_has():
+    """The store form holds to the limit `objects` every store has, which the caller raises
+    (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>)."""
+    with pytest.raises(BudgetExceeded, match="budget: more than 3 objects") as e:
+        zarrify(str(SERIES / "slices"), URL, limits={"objects": 3})
+    assert e.value.limit == "objects"
+    assert zarrify(str(SERIES / "slices"), URL, limits={"objects": 2**62}).mapping
+
+
+@pytest.mark.parametrize(("limit", "most", "what"),
+                         [("requests", 4, "object reads"), ("bytes_read", 3499, "bytes read")])
+def test_refuses_a_store_whose_files_read_past_a_limit_in_all(limit, most, what):
+    """The store form holds its files' reads to the store's limits `requests` and `bytes_read` in
+    all, as the core's store runs hold a store's (spec/zarrify.md §1.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): each of `slices`' five
+    files reads its 700 bytes in one request, within the limit, and the five together pass it."""
+    default = dict(zarrify(str(SERIES / "slices"), URL).mapping)
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(SERIES / "slices"), URL, limits={limit: most})
+    assert (e.value.limit, str(e.value)) == (limit, f'budget: more than {most} {what} (limit "{limit}")')
+    for raised in (most + 1, 2**62):
+        assert dict(zarrify(str(SERIES / "slices"), URL, limits={limit: raised}).mapping) == default
+
+
+@pytest.fixture
+def slices_bucket() -> Iterator[str]:
+    """`slices` served on 127.0.0.1 as the objects under `s/` of an S3-like bucket `b`: its URL."""
+    objects = {f.name: f.read_bytes() for f in (SERIES / "slices").iterdir()}
+
+    class Handler(BaseHTTPRequestHandler):
+        @override
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/b/":
+                contents = "".join(f"<Contents><Key>s/{escape(k)}</Key><Size>{len(v)}</Size></Contents>"
+                                   for k, v in sorted(objects.items()))
+                body, status = (f'<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>{contents}'
+                                "</ListBucketResult>").encode(), 200
+            else:
+                data = objects[path.removeprefix("/b/s/")]
+                a, b = (int(x) for x in self.headers["Range"].removeprefix("bytes=").split("-"))
+                body, status = data[a:b + 1], 206
+                self.send_response(status)
+                self.send_header("Content-Range", f"bytes {a}-{a + len(body) - 1}/{len(data)}")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/b/s/"
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize(("limit", "most", "what"),
+                         [("requests", 5, "object reads"), ("bytes_read", 3515, "bytes read")])
+def test_counts_the_reads_that_open_a_remote_store_s_files(slices_bucket, limit, most, what):
+    """A remote store's files are each read whole by the request that opens them, which the store's
+    reads count, a rejected file's too: `slices`' six files, `broken.dcm`'s 16 bytes among them, in
+    six requests of 3516 bytes."""
+    policy = Policy(allow_private_hosts=True)  # the server is on 127.0.0.1
+    default = dict(zarrify(slices_bucket, policy=policy).mapping)
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(slices_bucket, policy=policy, limits={limit: most})
+    assert (e.value.limit, str(e.value)) == (limit, f'budget: more than {most} {what} (limit "{limit}")')
+    assert dict(zarrify(slices_bucket, policy=policy, limits={limit: most + 1}).mapping) == default
 
 
 @pytest.mark.parametrize("uid", ["refkv_source", "refkv_source/objects/x", "a/refkv_source"])

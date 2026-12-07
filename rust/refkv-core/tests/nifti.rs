@@ -147,13 +147,15 @@ fn a_pairs_copied_edge_chunk_is_of_its_image_file() {
     assert!(chunk(Chunking::new(Some(64), None, None)) == Some(want));
 }
 
-/// A header file past the limit of what the parser holds is rejected; no fixture is that long.
+/// A header file past the budget of what the parser holds, `nifti.max_header`, is refused as that
+/// budget; no fixture is that long.
 #[test]
-fn a_header_file_past_the_limit_is_rejected() {
+fn a_header_file_past_the_budget_is_refused() {
     let mut data = fixture("nifti_pair_n1_le_int16.hdr").unwrap();
     data.resize((1 << 24) + 1, 0);
     let m = run_pair("long.hdr", &data, fixture).err().unwrap();
-    assert!(m.to_string().starts_with("the header file \"long.hdr\" of 16777217 bytes"), "{m}");
+    assert_eq!(m.limit(), Some("nifti.max_header"));
+    assert!(m.to_string().starts_with("budget: the header file \"long.hdr\" of 16777217 bytes"), "{m}");
 }
 
 /// A gzip stream that holds a pair's header file matches no signature, as it has no image file to read.

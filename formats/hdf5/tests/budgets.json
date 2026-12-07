@@ -1,0 +1,31 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "hdf5.max_objects": {
+      "input": "hdf5_fill_out_of_range.h5",
+      "value": 1
+    },
+    "hdf5.max_rounds": {
+      "input": "hdf5_fill_out_of_range.h5",
+      "value": 1
+    },
+    "hdf5.max_storage_bytes": {
+      "input": "hdf5_strings.h5",
+      "value": 1
+    },
+    "hdf5.max_strings": {
+      "input": "hdf5_strings.h5",
+      "value": 1
+    },
+    "hdf5.walk_depth": {
+      "input": "hdf5_links_latest.h5",
+      "value": 1
+    }
+  },
+  "resource": [
+    "hdf5_reject_too_deep"
+  ],
+  "ir": [
+    "hdf5_compounds.h5"
+  ]
+}

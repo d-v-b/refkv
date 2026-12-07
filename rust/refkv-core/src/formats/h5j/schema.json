@@ -5,6 +5,9 @@
   "limits": {
     "max_channels": 1024
   },
+  "budgets": {
+    "max_channels": "the channels a file holds"
+  },
   "tables": {},
   "elements": {
     "about": "The IR of the HDF5 file (src/formats/hdf5/schema.json), but that the contiguous data of each channel the profile presents, the dataset Channels/Channel_<n>, is a struct `data` of the same extent instead of a data element: the elements of its MP4 file's IR (src/formats/mp4/schema.json) but its root, their extents moved by the dataset's address."
@@ -14,7 +17,7 @@
       "about": "the channels of /Channels (formats/h5j/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>)",
       "given": {"channels": "the links Channel_<n> of /Channels"},
       "constraints": [
-        {"require": "channels <= max_channels", "message": "more than {max_channels} channels", "kind": "budget"}
+        {"require": "channels <= max_channels", "message": "more than {max_channels} channels", "kind": "budget", "limit": "max_channels"}
       ]
     },
     "presented": {

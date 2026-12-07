@@ -6,7 +6,7 @@
 use super::description::{Description, Entry, Track};
 use super::{pcm_of_entry, PcmEntry};
 use crate::error::Error;
-use crate::rules::{self, num, text};
+use crate::rules::{self, Bound, num, text};
 use std::collections::HashSet;
 
 /// A described track's presentation times, none when the description gives none.
@@ -73,7 +73,7 @@ impl Coding {
 /// decodes none (formats/mp4/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>). A PCM track's frames are
 /// 0 until [`codings`] counts them.
-fn entry_coding(t: &Track) -> crate::error::Res<Coding> {
+fn entry_coding(t: &Track, rules: &Bound) -> crate::error::Res<Coding> {
     let kind = match t.handler.as_str() {
         "vide" => "video",
         "soun" => "audio",
@@ -195,7 +195,7 @@ fn entry_coding(t: &Track) -> crate::error::Res<Coding> {
             return Err(Error::rejected("a sample entry of width or height 0"));
         }
         untimed()?;
-        super::gops(pts, sync_of(t))?;
+        super::gops(pts, sync_of(t), rules)?;
         let data_type = if luma > 8 { "uint16" } else { "uint8" };
         let (chroma, planes) = match chroma {
             0 => ("4:0:0", 1),
@@ -281,14 +281,14 @@ fn ragged(t: &Track, frame: u64) -> Option<String> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): after the reasons of
 /// its own ([`entry_coding`]), a track whose ID an earlier track of a coding has is not zarrified, nor
 /// a PCM track a sample of which is not a whole number of its frames. Without the check that one
-/// track is ([`check_tracks`]).
-pub fn codings(description: &Description) -> Vec<Result<Coding, String>> {
+/// track is ([`check_tracks`]). `rules` are the profile's, bound to the caller's limits.
+pub fn codings(description: &Description, rules: &Bound) -> Vec<Result<Coding, String>> {
     let mut ids = HashSet::new();
     description
         .tracks
         .iter()
         .map(|t| {
-            let mut c = entry_coding(t).map_err(|e| e.to_string())?;
+            let mut c = entry_coding(t, rules).map_err(|e| e.to_string())?;
             if !ids.insert(t.id) {
                 return Err(format!("its track ID {} is an earlier zarrified track's", t.id));
             }
@@ -306,8 +306,8 @@ pub fn codings(description: &Description) -> Vec<Result<Coding, String>> {
 
 /// refkv's convention's check (an output's, formats/mp4/spec.md §8.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>) that the profile zarrifies
-/// a track, of its tracks' `codings` ([`codings`]).
-pub fn check_tracks(description: &Description, codings: &[Result<Coding, String>]) -> crate::error::Res<()> {
+/// a track, of its tracks' `codings` ([`codings`]), against the `rules` bound to the caller's limits.
+pub fn check_tracks(description: &Description, codings: &[Result<Coding, String>], rules: &Bound) -> crate::error::Res<()> {
     let listed: Vec<String> = description
         .tracks
         .iter()
@@ -319,5 +319,5 @@ pub fn check_tracks(description: &Description, codings: &[Result<Coding, String>
         })
         .collect();
     let projected = codings.len() - listed.len();
-    rules::of("mp4").check("tracks", rules::env([("projected", num(projected as f64)), ("reasons", text(&listed.join("; ")))]))
+    rules.check("tracks", rules::env([("projected", num(projected as f64)), ("reasons", text(&listed.join("; ")))]))
 }

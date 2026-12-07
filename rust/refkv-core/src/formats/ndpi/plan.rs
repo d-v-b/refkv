@@ -127,10 +127,13 @@ pub fn levels(images: &[Image]) -> Levels {
     let mut offsets = None;
     if levels.iter().any(|l| l.len() > 1) {
         let set = |l: &[usize]| l.iter().map(|&i| images[i].offset).collect::<Vec<_>>();
+        // the pixels of each set of offsets, a total of any size counted as at most u128::MAX
         let mut pixels: HashMap<Vec<Option<i64>>, u128> = HashMap::new();
         for l in &levels {
             let im = &images[l[0]];
-            *pixels.entry(set(l)).or_default() += im.width as u128 * im.height as u128 * l.len() as u128;
+            let held = (im.width as u128).saturating_mul(im.height as u128).saturating_mul(l.len() as u128);
+            let total = pixels.entry(set(l)).or_default();
+            *total = total.saturating_add(held);
         }
         let mut best: Option<(Vec<Option<i64>>, u128)> = None;
         for l in &levels {
@@ -223,11 +226,12 @@ pub enum NdpiPlane {
 /// refkv's plan of the NDPI image a description describes (NDPI's own, `describe.rs`): its
 /// levels, each with its planes' chunks and the IFDs that declare them, its axes, its pixels' data
 /// type and codec, its scales, units and translation, and its root's source metadata. An error
-/// for an input the convention rejects, with the profile's message.
-pub fn plan(description: &Description) -> crate::error::Res<NdpiPlan> {
+/// for an input the convention rejects, with the profile's message, or past a budget of the
+/// caller's `limits` (those the parse kept, `crate::ir::Ir::limits`).
+pub fn plan(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<NdpiPlan> {
     let Description::Refined(r) = description else { return Err(Error::internal("an NDPI's plan of a description that is not NDPI's")) };
     let file = r.description.get::<NdpiFile>()?;
-    let mut s = Src::of(description, Some(&crate::formats::ndpi::Refinement), rules::of("ndpi"))?;
+    let mut s = Src::of(description, Some(&crate::formats::ndpi::Refinement), rules::bound("ndpi", limits))?;
     // an NDPI's tree is its main chain, every IFD of its description
     s.chain = (0..s.ifds.len()).collect();
     done(Planner { s, file }.derive())
@@ -495,6 +499,7 @@ impl Planner<'_> {
                 };
                 let first = self.ndpi_first(k).filter(|x| x.1 > 0);
                 let header = if first.is_some() { self.ndpi_stream(k) } else { None };
+                let past = matches!(self.stream(k), Some(Stream::Jpegxr { past_limit: true, .. }));
                 let format = header.map(|x| x.0);
                 if li == 0 {
                     format0 = format;
@@ -504,6 +509,7 @@ impl Planner<'_> {
                     "jpegxr",
                     rules::env([
                         ("stream", flag(first.is_some())),
+                        ("past", flag(first.is_some() && past)),
                         ("header", flag(header.is_some())),
                         ("format", text(&format.as_ref().map(crate::formats::ndpi::hex).unwrap_or_default())),
                         ("supported", flag(format.as_ref().and_then(crate::formats::ndpi::pixel_format).is_some())),
@@ -572,9 +578,9 @@ impl Planner<'_> {
                     let Some(hb) = self.jpeg_header(k) else {
                         return Err(Stop::Reject(Error::internal("a strip header the description does not hold passed the checks")));
                     };
-                    let hd = crate::formats::ndpi::header(&hb, self.s.rules)?;
+                    let hd = crate::formats::ndpi::header(&hb, &self.s.rules)?;
                     let (before, after) = (piece(&mut pieces, &hb[..hd.sof.0]), piece(&mut pieces, &hb[hd.sof.1..]));
-                    Some(Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.s.rules)?)
+                    Some(Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, &self.s.rules)?)
                 }
             };
             let high = if added { self.ent_facts(k, 65432) } else { None };
@@ -601,7 +607,7 @@ impl Planner<'_> {
                         planes.push((g, before, after));
                     }
                 }
-                Grid::one_height(&mut planes, self.s.rules)?;
+                Grid::one_height(&mut planes, &self.s.rules)?;
                 for (i, (g, _, _)) in at.into_iter().zip(planes) {
                     grids[i] = Some(g);
                 }
@@ -735,6 +741,9 @@ mod tests {
              vec![(1, "offsets"), (2, "offsets"), (3, "offsets")]),
             // even over the first image's, when a coarser level's planes hold more pixels
             (vec![at(a, 0), at(big, -1), at(big, 0), at(big, 1)], vec![vec![1, 2, 3]], Some(vec![-1, 0, 1]), vec![(0, "offsets")]),
+            // the pixels of a level of any size count
+            (vec![at(image(20.0, u64::MAX, None), 0), at(image(20.0, u64::MAX, None), 1), at(b, 5)], vec![vec![0, 1]],
+             Some(vec![0, 1]), vec![(2, "offsets")]),
             // of equal pixels, the earliest level's offsets
             (vec![at(a, 0), at(a, 1), at(same, 2), at(same, 3)], vec![vec![0, 1]], Some(vec![0, 1]),
              vec![(2, "offsets"), (3, "offsets")]),

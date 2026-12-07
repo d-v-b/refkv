@@ -478,7 +478,7 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
         }
         let parsed = parsed(&path).unwrap_or_else(|m| panic!("{name}: {m}")).0;
         let description: &Description = parsed.description.get().unwrap_or_else(|m| panic!("{name}: {m}"));
-        let plan = refkv_core::project::vsi::plan::plan(description).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let plan = refkv_core::project::vsi::plan::plan(description, &Default::default()).unwrap_or_else(|m| panic!("{name}: {m}"));
         let ir = &parsed.ir;
         let s = &ir.stored;
         let described = |key: u32| -> Vec<usize> { (0..s.arrays.len()).filter(|&k| s.arrays[k].element == key).collect() };
@@ -575,4 +575,52 @@ fn every_reject_fixture_has_a_test() {
             assert!(src.contains(&format!("\"{name}\"")), "{name} has no test");
         }
     }
+}
+
+/// The `.vsi` file `data` with a chain of `n` property sets (extended fields of type 1, each a
+/// container filling its region) as the new last field of its root container, each holding the
+/// next.
+fn with_nested_containers(data: &[u8], n: usize) -> Vec<u8> {
+    let mut b = data.to_vec();
+    let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    let flags = u32_at(&b, 8 + 16);
+    // the root's last field, whose region runs to the file's end, now runs to the chain
+    let mut p = 8 + 24;
+    for _ in 1..flags & 0x0fff_ffff {
+        p = 8 + u32_at(&b, p + 8) as usize;
+    }
+    let end = (b.len() - 8) as u32;
+    b[p + 8..p + 12].copy_from_slice(&end.to_le_bytes());
+    b[8 + 16..8 + 20].copy_from_slice(&(flags + 1).to_le_bytes());
+    for k in 0..n {
+        for v in [(1u32 << 28) | 1, 99, 0, 0] {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        let count: u32 = if k + 1 == n { 0 } else { 1 };
+        b.extend_from_slice(&24u16.to_le_bytes());
+        b.extend_from_slice(&21321u16.to_le_bytes());
+        b.extend_from_slice(&0i32.to_le_bytes());
+        b.extend_from_slice(&(24 * count as i64).to_le_bytes());
+        b.extend_from_slice(&count.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+    }
+    b
+}
+
+/// A slide whose metadata tree nests far deeper than the default limit reads once the caller
+/// raises `vsi.max_depth`, the tree written into the root and the description, on a thread whose
+/// stack is small.
+#[test]
+fn a_deeply_nested_tree_reads_with_its_depth_limit_raised() {
+    let data = std::fs::read(fixtures().join("vsi_left_out_only_image.vsi")).unwrap();
+    common::on_small_stack(move || {
+        let n = 3_000;
+        let files = BTreeMap::from([("s.vsi".to_string(), with_nested_containers(&data, n))]);
+        let (out, description) = common::store_read(StoreFormat::Vsi, &files, &[("vsi.max_depth", 1 << 62)]).unwrap();
+        let tree = r#"{"tag":99,"type":1,"fields":[{"tag":99,"type":1,"fields":"#;
+        assert!(common::entry_text(&out, "zarr.json").contains(tree));
+        assert!(description.matches(r#"{"tag":99,"type":1,"fields":"#).count() >= n);
+        let refused = common::store_read(StoreFormat::Vsi, &files, &[]).err();
+        assert_eq!(refused.and_then(|e| e.limit()), Some("vsi.max_depth"));
+    });
 }

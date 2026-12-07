@@ -358,8 +358,10 @@ for ([§8.3](#83-the-data-file)), and the root's `source.url` is the header file
 
 ### 8.1 The header file
 
-The header file is checked to be at most 2^24 bytes (`the ENVI header file is <size> bytes, more
-than 16777216`) and its key is checked ([§8.3](#83-the-data-file)) before it is read, whole, in one
+The header file is checked to be at most 2^24 bytes, the budget `envi.max_header`, which a caller
+raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: the ENVI header file is
+<size> bytes, more than 16777216 (limit "envi.max_header")`, the limit's value in place of
+16777216), and its key is checked ([§8.3](#83-the-data-file)) before it is read, whole, in one
 request. Its first line must be the magic ([§2](#2-the-header)): `not an ENVI header: its first line
 is not ENVI`. No other line is rejected: a line that is no field, comment or blank line is not read
 ([§2](#2-the-header)).

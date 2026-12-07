@@ -17,7 +17,7 @@ use crate::ir::Ir;
 use crate::formats::nrrd::description::Description;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};
 use crate::project::refs::Refs;
-use crate::rules::{self, num, Rules};
+use crate::rules::{self, num, Bound};
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of a chunk of the image (formats/nrrd/spec.md §4.1
@@ -130,7 +130,7 @@ fn placement(a: &Description, axes: &[&str]) -> (Map<String, J>, Map<String, J>,
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
 /// axis order (fastest first): `x`, `y` and `z` for the spatial axes in that order, `t` and `c`. A
 /// header whose roles the image cannot hold is refused (the role `axes`), though its parse stands.
-fn axes(rules: &Rules, dimension: usize, kinds: Option<&[String]>, none_direction: impl Fn(usize) -> bool) -> crate::error::Res<Vec<&'static str>> {
+fn axes(rules: &Bound, dimension: usize, kinds: Option<&[String]>, none_direction: impl Fn(usize) -> bool) -> crate::error::Res<Vec<&'static str>> {
     let roles: Vec<&str> = (0..dimension)
         .map(|i| match kinds.and_then(|k| rules.entry("kinds", &k[i])).and_then(J::as_str).unwrap_or("unknown") {
             "unknown" if none_direction(i) => "channel",
@@ -152,9 +152,9 @@ fn axes(rules: &Rules, dimension: usize, kinds: Option<&[String]>, none_directio
 /// Each header axis's image axis (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
 /// order: its role from its kind, or, of an unknown kind, from whether its space direction is `none`.
-fn header_axes(d: &Description) -> crate::error::Res<Vec<&'static str>> {
+fn header_axes(ir: &Ir, d: &Description) -> crate::error::Res<Vec<&'static str>> {
     let none = |i: usize| d.directions.as_ref().is_some_and(|v| v.get(i).is_some_and(Option::is_none));
-    axes(rules::of("nrrd"), d.dimension, d.kinds.as_deref(), none)
+    axes(&rules::bound("nrrd", ir.limits()), d.dimension, d.kinds.as_deref(), none)
 }
 
 /// The root's source metadata (§5.1
@@ -197,8 +197,8 @@ pub struct Plan {
 }
 
 /// refkv's plan of the input the description describes.
-pub fn plan(a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
-    let header_axes = header_axes(a)?;
+pub fn plan(ir: &Ir, a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let header_axes = header_axes(ir, a)?;
     let sizes = &a.sizes;
     let types = rules::of("nrrd").entry("types", &a.type_name).ok_or_else(|| Error::internal("a type the schema does not name"))?;
     let data_type = types["dtype"].as_str().unwrap_or("uint8");
@@ -349,11 +349,11 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description, chunking)
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir, description, chunking)
     }
-    fn admit(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
-        header_axes(description).map(drop)
+    fn admit(&self, ir: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        header_axes(ir, description).map(drop)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied,
                chunking: &Chunking) -> crate::error::Res<Out> {

@@ -157,9 +157,10 @@ impl CziSet {
 
 impl StoreParser for CziSet {
     /// The caller's limits, on each file parser it runs (its own IR is the run's).
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
-        self.named.limits(limits);
+        self.named.limits(limits)?;
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         loop {
@@ -170,8 +171,10 @@ impl StoreParser for CziSet {
                     Step::Beside => return Err(Error::internal("a named file ended its store run")),
                     Step::Done => {
                         self.highest = self.named.highest();
-                        if self.highest as u64 > MAX_FILES {
-                            return Err(Error::budget(format!("the input names more than {MAX_FILES} files")));
+                        // the parts are files beside the named one: refkv's budget `files`
+                        let most = self.limits.or("files", MAX_FILES);
+                        if self.highest as u64 > most {
+                            return Err(Error::over("files", format!("the input names more than {most} files")));
                         }
                         self.planes = Some(self.named.planes());
                         self.phase = Phase::Next;
@@ -252,7 +255,7 @@ impl StoreParser for CziSet {
         let given = self.named.given_to(self.next);
         let complete = self.planes.as_ref().is_none_or(Planes::complete);
         let mut part = Czi::part(size, key, self.next, self.named.master()?, given, complete);
-        part.limits(&self.limits);
+        part.limits(&self.limits)?;
         self.parts.push(part);
         self.phase = Phase::Part;
         Ok(Some(e))
