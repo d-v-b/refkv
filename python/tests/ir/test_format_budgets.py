@@ -9,7 +9,14 @@ The rejection tables (formats/<dir>/conformance/rejects.json) say which inputs p
 message starting `budget: ` names its limit. Each format's table of budgets
 (formats/<p>/tests/budgets.json, `paths.of(p).budgets`) names an input of its own that passes each
 of its profile's limits (and refkv's own, where its input is the case), and the tests of its
-rejection table whose input passes a resource's limit."""
+rejection table whose input passes a resource's limit. Its members, each a fixture of the format's:
+
+- `limits`: by a limit of the profile's (`<profile>.<name>`) or of refkv's own, `{"input": <the
+  fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`;
+- `tables`: the same, for a limit of a table a parse result makes on request (`arrays`, `manifest`);
+- `resource`: the tests of the format's conformance/rejects.json whose input passes a limit a valid
+  input can pass too, each a budget's refusal;
+- `ir`: inputs that python/tests/ir/test_budget_errors.py reads past each of the IR's own limits."""
 
 import json
 import re
