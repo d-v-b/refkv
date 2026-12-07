@@ -417,9 +417,10 @@ The parser reads headers and main tables only, in rounds
 1. a window of `min(size, 2^16)` bytes at offset 0;
 2. for each HDU in turn: if the window at its offset holds no `END` within
    the header's blocks read so far, read on in 2^16-byte windows (a header
-   MUST end within 2^24 bytes, else rejected); when the header is parsed and
-   the HDU is a compressed image, read its main table (`NAXIS1 × NAXIS2`
-   bytes, 98 KB for a DECam chip; at most 2^26 bytes, else rejected); then
+   ends within the budget `fits.max_header`, else the input is refused naming
+   it); when the header is parsed and the HDU is a compressed image, read its
+   main table (`NAXIS1 × NAXIS2` bytes, 98 KB for a DECam chip; within the
+   budget `fits.max_table`, else refused naming it); then
    read the window at the next HDU's offset. The next header's window and
    the current table are requested in one round.
 
@@ -432,7 +433,7 @@ In this order, per HDU, every check applying whatever the other values are:
 
 - **Blocks:** the file's size is at least 2880; every HDU starts at a block
   boundary (by construction) and its header ends with an `END` card within
-  2^24 bytes of its start; a header card is 80 bytes of printable ASCII
+  the budget `fits.max_header` of its start; a header card is 80 bytes of printable ASCII
   (bytes 32–126): a byte outside that range rejects (a NUL in the header,
   which happens in corrupted files).
 - **Mandatory cards:** the primary begins `SIMPLE`, `BITPIX`, `NAXIS`,
@@ -462,7 +463,11 @@ In this order, per HDU, every check applying whatever the other values are:
   (absent tile); the tiles of each chunk are in storage order in the heap
   (a tile starting before the previous one ends, or before the previous
   tile, rejects in version 0).
-- **Limits:** at most 2^16 HDUs; a main table at most 2^26 bytes.
+- **Limits:** the HDUs and a main table's bytes are within the budgets `fits.max_hdus` and
+  `fits.max_table`, else the input is refused with `BudgetExceeded` naming the limit, which a caller
+  raises. Their defaults are the source model's `limits`
+  ([rust/refkv-core/src/formats/fits/schema.json](../../rust/refkv-core/src/formats/fits/schema.json)),
+  and [fits §9.3](spec.md#93-checks) says what each bounds.
 
 A rejection names the HDU and the card: `HDU 3 (SCI,1): BITPIX 12 is not
 one of 8, 16, 32, 64, -32, -64`.

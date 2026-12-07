@@ -135,8 +135,12 @@ Rejected:
   ref, a special element of an unknown code, link tables in a loop, a chunk
   outside its dataset's grid, a compressed stream held in a special element other than linked
   blocks.
-- More than 2^16 descriptor blocks, 2^20 descriptors, 2^20 chunks a dataset (or
-  64 MiB of chunk table) or 2^20 blocks of a linked element.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`hdf4.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/hdf4/schema.json](../../../rust/refkv-core/src/formats/hdf4/schema.json)),
+  and [hdf4 §9.3](../spec.md#93-checks) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 [formats/hdf4/spec.md §9.3](../../../formats/hdf4/spec.md#93-checks) has
 the messages.

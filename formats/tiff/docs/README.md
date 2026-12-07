@@ -244,9 +244,9 @@ Supported:
 
 Rejected:
 
-- Images in strips whose last strip is shorter than the others, when they would need more than
-  4 MiB (2^22 bytes) of zeros, or a short last LZW strip of more than 16 MiB (2^24 bytes), which is
-  read to pad it.
+- Images in strips whose last strip is shorter than the others, when they would need more zeros
+  than the budget `tiff.max_padding`, or a short last LZW strip longer than the budget
+  `tiff.max_tail_read`, which is read to pad it.
 - Old-style JPEG (compression 6).
 - Predictor 2 of float samples (whose bits are differenced as integers), Predictor 3 of
   integer samples, either without compression (libtiff stores such a file undifferenced) or with
@@ -255,7 +255,12 @@ Rejected:
   ([§7.4](../../../formats/tiff/spec.md#74-several-files)).
 - An OME-TIFF with several RGB channels (`SizeC` other than 1 or the
   samples per pixel).
-- More than 100000 IFDs or planes.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`tiff.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/tiff/schema.json](../../../rust/refkv-core/src/formats/tiff/schema.json)),
+  and [tiff §7.2](../spec.md#72-rejection) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 - An ImageJ hyperstack whose description's frames, channels and slices do not multiply to its
   images, or whose IFD count is neither 1 nor its images; one in one IFD that is tiled, compressed,
   or whose strips are not contiguous; and one whose channels have several samples each.

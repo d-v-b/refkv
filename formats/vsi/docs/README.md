@@ -179,8 +179,14 @@ Rejected:
   value.
 - A tile file that sets `use_pyramid` with only the column and the row as
   coordinates.
-- A `.vsi` file over 256 MB, and any file whose containers, fields, IFDs or
-  tile directories are inconsistent (the profile lists every check).
+- Any file whose containers, fields, IFDs or tile directories are inconsistent (the profile lists
+  every check).
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`vsi.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/vsi/schema.json](../../../rust/refkv-core/src/formats/vsi/schema.json)),
+  and [vsi §9.1](../spec.md#91-the-vsi-file) and [§9.3](../spec.md#93-tiles-and-levels) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ### In the browser
 
