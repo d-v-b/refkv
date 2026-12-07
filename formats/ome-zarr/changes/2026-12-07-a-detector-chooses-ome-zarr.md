@@ -3,5 +3,4 @@ read ([§11](../spec.md#11-ome-zarr-profile)); the store's run is given the docu
 makes the test again. A store named as `ome-zarr` (which only the Python binding can name) that
 the test does not find OME-NGFF 0.4 in is rejected by the core, with the message that binding
 gave; the rejection now names the store format `zarr2` (`Rejected.format`), where it named none.
-The output of an
-OME-Zarr store is unchanged, its summary's counts included.
+The output of an OME-Zarr store is unchanged, its summary's counts included.
