@@ -356,20 +356,19 @@ impl Channels {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>), which chooses
     /// the profile (formats/h5j/spec.md §8.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>); else
-    /// None.
-    pub fn none_presented(&self) -> Option<Error> {
-        let described = self.described(|_, e| Ok(e)).ok()?;
+    /// None. Past a budget of a channel's MP4 file ([`coded`]), the file's error, whichever profile
+    /// takes the file: never a choice of the HDF5 profile's.
+    pub fn none_presented(&self) -> crate::error::Res<Option<Error>> {
+        let described = self.described(|_, e| Ok(e))?;
         let mp4 = rules::bound("mp4", self.rules.limits());
         let mut reasons = Vec::new();
         for c in &described {
-            match coded(c, &self.pad, &mp4) {
-                Err(e) => return Some(e),
-                Ok(Err(r)) => reasons.push(format!("{}: {r}", c.name)),
-                Ok(Ok(_)) => {}
+            if let Err(r) = coded(c, &self.pad, &mp4)? {
+                reasons.push(format!("{}: {r}", c.name));
             }
         }
         let presented = described.len() - reasons.len();
-        self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
+        Ok(self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err())
     }
 
     /// The description's `h5j` member (formats/h5j/spec.md §8.6
@@ -434,7 +433,7 @@ impl Extension for ReadChannels {
         if !channels.advance(store, want).map_err(Fail::Bad)? {
             return Err(Fail::Miss);
         }
-        Ok(channels.none_presented())
+        channels.none_presented().map_err(Fail::Bad)
     }
     fn inner(&self) -> HashMap<u64, &Ir> {
         self.channels.as_ref().map(Channels::inner).unwrap_or_default()
