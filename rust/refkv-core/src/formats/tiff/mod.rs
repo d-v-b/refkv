@@ -1624,11 +1624,11 @@ impl Tiff {
             Err(_) => return Ok(None),
             Ok(_) => {}
         }
-        let summary = crate::infra::json::parse_binary64_deep(t);
-        let Some(summary @ J::Object(_)) = summary else {
-            summary.map(crate::infra::deep::drop_json);
+        // held so that a read the parse waits on drops it a level at a time
+        let summary = crate::infra::deep::Json(crate::infra::json::parse_binary64_deep(t).unwrap_or(J::Null));
+        if !summary.is_object() {
             return Ok(None);
-        };
+        }
         let b = self.at(index + 8, 20 * n)?;
         let entries = b.chunks_exact(20).map(|e| MmEntry {
             channel: word(e, 0),
@@ -1637,7 +1637,7 @@ impl Tiff {
             position: word(e, 12),
             ifd: word(e, 16),
         }).collect();
-        Ok(Some(Mm::new(summary, entries)))
+        Ok(Some(Mm::new(summary.take(), entries)))
     }
 
     /// The next read of a Micro-Manager file's IFDs ahead of the main chain, so that a stack of
