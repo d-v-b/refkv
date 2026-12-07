@@ -407,6 +407,29 @@ fn gaussian_past_its_parallels_budget_refuses() {
     assert_eq!(past_a_pole, none_presented("gaussian"));
 }
 
+/// `b` with octet `at` of its section `number` set to `v`.
+fn with_octet(mut b: Vec<u8>, number: u8, at: usize, v: u8) -> Vec<u8> {
+    let ind = refkv_core::formats::grib::sections::indicator(&b).unwrap();
+    let all = refkv_core::formats::grib::sections::sections(&b, ind.length).unwrap();
+    let offset = all.iter().find(|s| s.number == number).unwrap().offset as usize;
+    b[offset + at - 1] = v;
+    b
+}
+
+/// A Gaussian grid past grib.max_parallels in a field whose reference time is no date (month 13):
+/// the field's rejection is the time's, as it is where the grid is within the budget, and not the
+/// budget's.
+#[test]
+fn gaussian_past_its_parallels_budget_is_checked_after_the_rest_of_the_field() {
+    let reject = |n: u32| {
+        let file = with_octet(with_section3("grib_gaussian.grib2", |s| set4(s, 68, n)), 1, 15, 13);
+        run_files("f.grib2", BTreeMap::from([("f.grib2".to_string(), file)])).err().expect("the file was accepted")
+    };
+    let (within, past) = (reject(8), reject(8193));
+    assert_eq!(past.limit(), None, "{past}");
+    assert_eq!(past.to_string(), within.to_string());
+}
+
 /// A Gaussian grid whose first latitude is halfway between two rows.
 #[test]
 fn gaussian_off_its_rows_is_not_presented() {
