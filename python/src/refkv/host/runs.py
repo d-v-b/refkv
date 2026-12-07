@@ -48,7 +48,7 @@ from typing import Any
 
 from refkv import _core, _json, _sync
 from refkv.errors import Rejected, rejection
-from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
+from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport, opened_reads
 from refkv.host.stores import Store
 from refkv.ir.output import Output, from_rust
 from refkv.policy import Policy
@@ -75,9 +75,7 @@ async def chosen(transport: Transport, limits: Mapping[str, int] | None = None) 
             ranges, name = chooser.step()
         except _core.Rejected as e:
             refused = rejection(e)
-            requests, read = chooser.reads()
-            # what it read, as `reads_of` counts a run's: the read that opened a remote source too
-            refused.reads = {"requests": requests + int(transport.remote), "bytes": read + len(transport.head[1])}
+            refused.reads = opened_reads(transport, *chooser.reads())  # what it read
             raise refused from None
         if ranges is None:
             return None if name is None else (name, seeds)
@@ -102,8 +100,7 @@ def reads_of(run: _core.Run, transport: Transport) -> dict[str, int]:
     the run to, and the read that opened a remote source (`Transport.head`), which the planner did
     not make, as one request of its bytes."""
     stats = json.loads(run.stats())
-    return {"requests": int(stats["requests"]) + int(transport.remote),
-            "bytes": int(stats["bytes"]) + len(transport.head[1])}
+    return opened_reads(transport, int(stats["requests"]), int(stats["bytes"]))
 
 
 class FileParse:

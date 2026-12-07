@@ -483,6 +483,14 @@ def limits_arg(limits: Mapping[str, int] | None) -> dict[str, int] | None:
     return given
 
 
+def opened_reads(transport: Transport, requests: int, read: int) -> dict[str, int]:
+    """What a file's reads through `transport` came to: `requests` requests of `read` bytes, and the
+    read that opened a remote source (`Transport.head`), which no planner made, as one request of
+    its bytes: `Rejected.reads`, and what the limits `requests` and `bytes_read` are reported
+    against."""
+    return {"requests": requests + int(transport.remote), "bytes": read + len(transport.head[1])}
+
+
 def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: float | None = None,
             chunking: _core.Chunking | None = None, limits: Mapping[str, int] | None = None,
             seeds: Sequence[tuple[int, bytes, float]] = ()) -> _core.Run:
@@ -512,10 +520,8 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
             run.seed_read(o, data, dt)
     except _core.Rejected as e:
         refused = rejection(e)
-        # what it read before it refused (`Rejected.reads`), as `refkv.host.runs.reads_of` counts it
         stats = json.loads(run.stats())
-        refused.reads = {"requests": int(stats["requests"]) + int(transport.remote),
-                         "bytes": int(stats["bytes"]) + len(transport.head[1])}
+        refused.reads = opened_reads(transport, int(stats["requests"]), int(stats["bytes"]))  # what it read
         raise refused from None
     return run
 
