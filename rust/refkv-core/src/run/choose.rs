@@ -246,19 +246,15 @@ impl StoreChooser {
             if self.docs.contains_key(&key) {
                 return Err(Error::internal(format!("{}'s detector asked for {key} again", format.name())));
             }
-            // a document empty, or longer than the bounds, is not read: the detector is told it
-            // cannot be, and one past a limit the caller set refuses the store
+            // an empty document is not read: the detector is told it cannot be; one longer than
+            // `json_bytes` (the caller's, or its default) refuses the store, naming the limit, as
+            // the run's read of it does
             if n == 0 {
                 self.docs.insert(key.clone(), Err(Error::rejected(format!("{key}: invalid JSON: an empty document"))));
                 continue;
             }
             if n > self.bounds.bytes {
-                let e = self.bounds.too_long(format!("{key}: JSON document of {n} bytes exceeds {}", self.bounds.bytes));
-                if e.limit().is_some() {
-                    return Err(e);
-                }
-                self.docs.insert(key, Err(e));
-                continue;
+                return Err(self.bounds.too_long(format!("{key}: JSON document of {n} bytes exceeds {}", self.bounds.bytes)));
             }
             let (requests, bytes) = (self.spent.0 + 1, self.spent.1.saturating_add(n));
             if requests > self.limits.0 {

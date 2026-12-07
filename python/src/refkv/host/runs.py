@@ -95,10 +95,7 @@ def chosen_store(store: Store, limits: Mapping[str, int] | None = None) -> tuple
     the store. The documents are read within the caller's `limits`, as the run's (`StoreRun`):
     a refusal names the store format the root keys chose. It blocks: a host calls it on a
     thread."""
-    try:
-        chooser = _core.StoreChooser(listing(store), limits_arg(limits))
-    except _core.Rejected as e:
-        raise rejection(e) from None
+    chooser = _core.StoreChooser(listing(store), limits_arg(limits))
     while True:
         try:
             keys, name = chooser.step()
