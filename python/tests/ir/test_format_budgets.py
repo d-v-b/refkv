@@ -129,6 +129,13 @@ PAST_MEMBERS = {"input", "make", "exempt"}
 ONE = inspect.Parameter.POSITIONAL_OR_KEYWORD
 
 
+def past_of(case: dict) -> dict:
+    """The case's input past its limit's default (`past`) where it is an object, else none: a
+    malformed one is `test_each_budget_has_an_input_past_its_default_or_says_why_not`'s to report."""
+    past = case.get("past")
+    return past if isinstance(past, dict) else {}
+
+
 def builders(p: str) -> ModuleType | None:
     """The format `p`'s tests/budget_inputs.py, the builders of its inputs no fixture is, if it has one."""
     path = paths.of(p).tests / "budget_inputs.py"
@@ -220,8 +227,8 @@ def test_each_make_names_a_builder_of_its_format():
     """A case's `make`, and its input past the default's, is a public function of its format's
     tests/budget_inputs.py."""
     named = {(p, case["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items() if "make" in case}
-    named |= {(p, case["past"]["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items()
-              if "make" in case.get("past", {})}
+    named |= {(p, past_of(case)["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items()
+              if isinstance(past_of(case).get("make"), str)}
     missing = sorted((p, name) for p, name in named if not inspect.isfunction(getattr(builders(p), name, None))
                      or name.startswith("_"))
     assert missing == []
@@ -307,7 +314,7 @@ def ran(member: str, limit: str, case: dict, path: Path, **options) -> object:
 
 # each case with an input past its limit's default, by (member, format, limit)
 PAST = sorted((member, p, limit) for member in CASE_MEMBERS for (p, limit), case in cases(member).items()
-              if not {"input", "make"}.isdisjoint(case.get("past", {})))
+              if not {"input", "make"}.isdisjoint(past_of(case)))
 
 
 @pytest.mark.parametrize("past", PAST, ids="/".join)
