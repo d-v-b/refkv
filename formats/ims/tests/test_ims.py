@@ -19,6 +19,8 @@ from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 from refkv_reference.legacy import Output
 
 from refkv._narrow import at, ndarray, sequence, string
+from refkv.build import read
+from refkv.errors import BudgetExceeded
 
 IMS = sorted(paths.of("ims").fixtures.rglob("*.ims"))
 
@@ -95,7 +97,6 @@ def test_every_level_reads_as_h5py_reads_it(path, tmp_path):
     ("ims_fill_size_image", True),  # the walk reads it as the layout does
     ("ims_continuation_loop_extra", True),
     ("ims_continuation_loop_root", False),
-    ("ims_deep_groups", True),
     ("ims_wide_group", True),
 ])
 def test_probes_decide_as_the_reference(ims_probes, tmp_path, name, accepted):
@@ -116,11 +117,14 @@ def reference_objects(path) -> int:
     return json.loads(out.bytes_entries["vzip_source/objects/parent/zarr.json"])["shape"][0]
 
 
-def test_the_walk_stops_at_its_depth_and_reads_a_shared_group_once(ims_probes):
-    # 80 nested groups under Deep (level 1): levels 0 to 64 are read, so d0 to d62
+def test_the_walk_reads_within_its_depth_and_a_shared_group_once(ims_probes):
+    # 80 nested groups under Deep (level 1): past the budget's 64 levels the walk refuses, naming
+    # it; raised, it reads every object, as the reference's table lists them
     path = ims_probes / "ims_deep_groups.ims"
-    ir = ir_of(built_in(str(path), "https://data.test/x")[1])
-    assert reference_objects(path) - len(objects(ir)) == 80 - 63
+    with pytest.raises(BudgetExceeded) as e:
+        read(str(path))
+    assert e.value.limit == "ims.walk_depth"
+    assert len(objects(read(str(path), limits={"ims.walk_depth": 100}).ir)) == reference_objects(path)
     # 2000 hard links to DataSet: one object, as the reference's table has it
     path = ims_probes / "ims_wide_group.ims"
     ir = ir_of(built_in(str(path), "https://data.test/x")[1])

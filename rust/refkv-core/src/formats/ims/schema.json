@@ -6,10 +6,11 @@
     "max_safe": 9007199254740991,
     "max_levels": 64,
     "max_datasets": 100000,
-    "max_channels": 64,
+    "max_channels": 1024,
+    "max_omero": 64,
     "max_name": 256,
     "max_color_table": 262144,
-    "walk_objects": 100000,
+    "max_objects": 100000,
     "walk_per_image": 5,
     "walk_depth": 64,
     "max_rounds": 4096
@@ -17,11 +18,17 @@
   "budgets": {
     "max_levels": "the resolution levels the parser reads",
     "max_datasets": "the datasets of every level, time point and channel, which the parser reads",
+    "max_channels": "the channels, whose metadata groups the parser reads",
+    "max_objects": "the objects the walk from the root reaches, beside walk_per_image for each Data dataset",
+    "walk_depth": "how many links deep the walk from the root goes",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
-    "max_name": {"kind": "output", "why": "the most characters of a name the convention presents"}
+    "max_name": {"kind": "output", "why": "the most characters of a name the convention presents"},
+    "max_omero": {"kind": "output", "why": "the most channels whose labels and colors the convention presents, in omero and the summary: with more, the root has none, so that it does not grow with the channels"},
+    "max_color_table": {"kind": "output", "why": "the most bytes of a ColorTable dataset the convention takes a table color from: the parser reads the whole table"},
+    "walk_per_image": {"kind": "design", "why": "the objects the walk may reach for each Data dataset, beside max_objects, so that its budget grows with the image"}
   },
   "tables": {
     "image_filters": {"about": "the filters an image dataset may have: none, or deflate (1)", "none": [], "deflate": [1]}
@@ -68,7 +75,10 @@
     },
     "channels": {
       "given": {"channels": "consecutive links Channel 0, 1, ... of TimePoint 0"},
-      "constraints": [{"require": "channels >= 1", "message": "no Channel 0"}]
+      "constraints": [
+        {"require": "channels >= 1", "message": "no Channel 0"},
+        {"require": "channels <= max_channels", "message": "more than {max_channels} channels", "kind": "budget", "limit": "max_channels"}
+      ]
     },
     "datasets": {
       "given": {"levels": "", "times": "", "channels": ""},
@@ -131,7 +141,15 @@
       "about": "an axis's extent, which refkv's convention checks: its scale is the extent over the size (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>)",
       "given": {"i": "", "finite": "ExtMax<i> − ExtMin<i> is finite"},
       "constraints": [{"require": "finite", "message": "ExtMax{i} - ExtMin{i} is not finite"}]
+    },
+    "objects": {
+      "about": "the walk (formats/ims/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#the-walk>), after each level",
+      "given": {"objects": "the objects reached so far", "images": "the Data datasets", "depth": "the levels walked", "more": "the next level has objects"},
+      "constraints": [
+        {"require": "objects <= max_objects + walk_per_image * images", "message": "more than {max_objects} objects, and {walk_per_image} for each of the {images} Data datasets", "kind": "budget", "limit": "max_objects"},
+        {"require": "!more || depth <= walk_depth", "message": "objects more than {walk_depth} links deep", "kind": "budget", "limit": "walk_depth"}
+      ]
     }
   },
-  "about_builtins": "Which groups are opened and in what order, the text of an attribute (UTF-8, else Latin-1, up to the first NUL), decimals, timestamps, the color and the walk of the IR (objects by level from the root group, the objects the layout reads first, at most walk_objects + walk_per_image × the Data datasets, to walk_depth) are code: formats/ims/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#2-the-source>–§5 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata> state them."
+  "about_builtins": "Which groups are opened and in what order, the text of an attribute (UTF-8, else Latin-1, up to the first NUL), decimals, timestamps, the color and the walk of the IR (objects by level from the root group, the objects the layout reads first, within the budgets max_objects, beside walk_per_image × the Data datasets, and walk_depth) are code: formats/ims/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#2-the-source>–§5 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata> state them."
 }

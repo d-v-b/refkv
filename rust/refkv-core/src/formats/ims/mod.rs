@@ -10,9 +10,9 @@
 //!    description of the file (formats/ims/spec.md §7.10
 //!    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>), from
 //!    which refkv's plan (`crate::project::ims::plan`) makes the output's decisions.
-//! 2. **The walk**, which never rejects: every object reachable from the root group by hard
-//!    links (by level, at most `walk_objects` + `walk_per_image` × the Data datasets, to
-//!    `walk_depth` levels), its header, the structures that hold its links and attributes, its
+//! 2. **The walk**, which never rejects but refuses past a budget: every object reachable from
+//!    the root group by hard links (by level, within the budgets `ims.max_objects`, beside
+//!    `walk_per_image` for each Data dataset, and `ims.walk_depth`), its header, the structures that hold its links and attributes, its
 //!    chunk index and chunks, and the global heap collections its attributes name. A structure
 //!    outside the reader's subset is not described: its bytes are gaps. Every structure the walk
 //!    read is described, within the IR's own limits (`records`, `elements`).
@@ -509,14 +509,13 @@ impl Ims {
         };
         let mut acc = Acc::default();
         let image = acc.take(self.meta_group(meta.as_deref(), "Image"));
+        // every channel's group: the budget `ims.max_channels` bounds them
         let mut groups = Vec::new();
-        if channels <= self.limit("max_channels") {
-            for c in 0..channels {
-                let g = self.meta_group(meta.as_deref(), &format!("Channel {c}"));
-                groups.push(acc.take(g));
-                if acc.stopped() {
-                    break;
-                }
+        for c in 0..channels {
+            let g = self.meta_group(meta.as_deref(), &format!("Channel {c}"));
+            groups.push(acc.take(g));
+            if acc.stopped() {
+                break;
             }
         }
         let time = if acc.stopped() { None } else { acc.take(self.meta_group(meta.as_deref(), "TimeInfo")) };
@@ -539,7 +538,7 @@ impl Ims {
         for g in groups {
             let (attrs, links) = g.unwrap();
             let a = attrs.as_deref();
-            let mut read = Channel { name: self.attr_text(a, "Name")?, color: None, color_mode: None, color_table_length: None, color_table: None, color_range: None };
+            let mut read = Channel { name: self.attr_text(a, "Name")?, color: None, color_mode: None, color_table_length: None, color_table: None, color_table_size: None, color_range: None };
             // the color table is read only where the base color does not decide the color first
             acc.take(self.channel_color(a, links.as_deref(), &mut read));
             if acc.stopped() {
@@ -570,10 +569,11 @@ impl Ims {
         Ok((attrs, links))
     }
 
-    /// A channel's omero color (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>).
-    /// What it read goes in `read`: `color`, `color_mode`, `color_table_length` and
-    /// `color_table` (null when the color is decided without it).
-    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut Channel) -> R<String> {
+    /// What a channel's omero color (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)
+    /// is decided from, which `crate::formats::ims::project` decides: in `read`, `color`,
+    /// `color_mode`, `color_table_length`, and `color_table` and `color_table_size` (null when
+    /// the color is decided without them).
+    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut Channel) -> R<()> {
         let color = decimals(self.attr_text(attrs, "Color")?.as_deref(), 3);
         let base = unit_rgb(color.as_deref());
         let mode = self.optional_text(attrs, "ColorMode")?;
@@ -582,32 +582,27 @@ impl Ims {
         read.color_mode = mode.clone();
         read.color_table_length = length_text.clone();
         read.color_table = None;
+        read.color_table_size = None;
         let table_first = mode.as_deref().is_some_and(|m| m.trim_matches(WS) == "TableColor");
-        if base.is_some() && !table_first {
-            return Ok(base.unwrap());
+        if (base.is_some() && !table_first) || integer(length_text.as_deref()).is_none() {
+            return Ok(());
         }
-        let length = integer(length_text.as_deref());
-        let table = match length {
-            Some(l) => {
-                let t = self.color_table(attrs, links)?;
-                read.color_table = t.clone();
-                decimals(t.as_deref(), 3 * l)
-            }
-            None => None,
-        };
-        let top = table.as_ref().and_then(|t| unit_rgb(Some(&t[t.len() - 3..])));
-        Ok(top.or(base).unwrap_or_else(|| "FFFFFF".into()))
+        if let Some((t, size)) = self.color_table(attrs, links)? {
+            read.color_table = Some(t);
+            read.color_table_size = size;
+        }
+        Ok(())
     }
 
-    /// A channel's ColorTable, as text: its attribute, else the small string dataset its link
-    /// leads to; None if neither can be read, never rejecting (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>).
-    fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>) -> R<Option<String>> {
+    /// A channel's ColorTable, as text: its attribute, else the string dataset its link leads to,
+    /// whole, with the bytes of its data; None if neither can be read, never rejecting
+    /// (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>).
+    fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>) -> R<Option<(String, Option<u64>)>> {
         if attrs.is_some_and(|a| a.get("ColorTable").is_some()) {
-            return self.optional_text(attrs, "ColorTable");
+            return Ok(self.optional_text(attrs, "ColorTable")?.map(|t| (t, None)));
         }
         let Some(links) = links.filter(|l| l.has("ColorTable")) else { return Ok(None) };
-        let max = self.limit("max_color_table") as u128;
-        let r = (|| -> R<Option<String>> {
+        let r = (|| -> R<Option<(String, Option<u64>)>> {
             let at = self.h.follow(links, b"ColorTable")?;
             self.core.insert(at);
             let ds = self.h.dataset(at, true)?;
@@ -615,10 +610,7 @@ impl Ims {
                 return Ok(None);
             }
             let n = hdf5::product(&ds.dims).saturating_mul(ds.datatype.size as u128);
-            if n > max {
-                return Ok(None);
-            }
-            let n = n as u64;
+            let Ok(n) = u64::try_from(n) else { return Ok(None) };
             let data = if ds.layout == hdf5::Layout::Compact {
                 if ds.compact.1.len() as u64 != n {
                     return Ok(None);
@@ -631,7 +623,7 @@ impl Ims {
                 }
                 self.h.read(a, n)?
             };
-            Ok(Some(decode_text(&data)))
+            Ok(Some((decode_text(&data), Some(n))))
         })();
         Ok(lenient(r)?.flatten())
     }
@@ -657,8 +649,6 @@ impl Ims {
                 self.extension = Some(Visit::default());
             }
         }
-        let budget = self.limit("walk_objects").saturating_add(self.limit("walk_per_image").saturating_mul(self.images));
-        let max_depth = self.limit("walk_depth");
         loop {
             let mut acc = Acc::default();
             for at in self.level.clone() {
@@ -671,9 +661,6 @@ impl Ims {
             }
             acc.done()?;
             self.depth += 1;
-            if self.depth > max_depth {
-                return Ok(());
-            }
             let mut next = BTreeSet::new();
             for at in &self.level {
                 if let Some(l) = self.visited.get(at).and_then(|v| v.links.as_ref()) {
@@ -686,12 +673,13 @@ impl Ims {
                     }
                 }
             }
-            let room = budget.saturating_sub(self.visited.len() as u64) as usize;
-            let next: Vec<u64> = next.into_iter().take(room).collect();
+            let objects = self.visited.len() as u64 + next.len() as u64;
+            self.check("objects", rules::env([("objects", num(objects as f64)), ("images", num(self.images as f64)),
+                ("depth", num(self.depth as f64)), ("more", flag(!next.is_empty()))]))?;
             if next.is_empty() {
                 return Ok(());
             }
-            self.level = next;
+            self.level = next.into_iter().collect();
         }
     }
 
