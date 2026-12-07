@@ -20,7 +20,6 @@ from refkv.build import read
 from refkv.errors import BudgetExceeded
 
 
-
 def states(limit: BudgetExceeded, value: int) -> bool:
     """Whether the budget error's message states `value`, the limit in force, before its
     `(limit "<name>")`: a caller who set the limit reads the value it set, not the default."""
