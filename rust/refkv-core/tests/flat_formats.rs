@@ -95,7 +95,6 @@ struct Entry {
     module: String,
     layout: bool,
     chosen_by: Option<String>,
-    root_keys: bool,
 }
 
 fn registry() -> Vec<Entry> {
@@ -108,7 +107,6 @@ fn registry() -> Vec<Entry> {
             module: name.replace('-', "_"),
             layout: j["kind"] == "layout",
             chosen_by: j["chosen_by"].as_str().map(str::to_string),
-            root_keys: !j["store_run"]["root_keys"].is_null(),
             name,
         });
     }
@@ -537,11 +535,24 @@ fn reach(uses: &BTreeMap<(String, String), Vec<String>>, from: &str, to: &str) -
     None
 }
 
-/// Whether a source's code holds a parent's hooks for its children: a `Refine` trait, or a path
-/// into the generated `refinements` tables.
+/// Whether a source's code holds a parent's hooks for its children: a `Refine` trait, the mount of
+/// the generated `refinements` tables (`mod refinements`), or a path into them.
 fn hooks(t: &[Token], paths: &[Vec<String>]) -> bool {
-    let refine = t.windows(2).any(|w| w == [Token::Ident("trait".into()), Token::Ident("Refine".into())]);
-    refine || paths.iter().any(|p| p.len() >= 2 && ROOTS.contains(&p[0].as_str()) && p[1] == "refinements")
+    let pair = |a: &str, b: &str| t.windows(2).any(|w| w == [Token::Ident(a.into()), Token::Ident(b.into())]);
+    pair("trait", "Refine") || pair("mod", "refinements") || paths.iter().any(|p| p.iter().any(|s| s == "refinements"))
+}
+
+/// The sources anywhere under `src/` that hold hooks, by path under `src/`.
+fn hooks_anywhere() -> Vec<String> {
+    let mut found = Vec::new();
+    for path in files(&src()) {
+        let text = std::fs::read_to_string(&path).unwrap();
+        if hooks(&tokens(&text), &read(&text, &[], &BTreeSet::new()).paths) {
+            found.push(path.strip_prefix(src()).unwrap().display().to_string());
+        }
+    }
+    found.sort();
+    found
 }
 
 /// What keeps `f` from being flat: a child the registry still gives a parent, the parent's hooks
@@ -567,7 +578,7 @@ fn not_flat(f: &Family, registry: &[Entry], s: &Scan) -> Vec<String> {
         }
         let own = match Format::from_name(child) {
             Some(format) => Format::SNIFFED.contains(&format),
-            None => StoreFormat::from_name(child).is_some() && e.root_keys,
+            None => StoreFormat::from_name(child).is_some_and(|s| StoreFormat::CHOSEN.iter().any(|(f, _)| *f == s)),
         };
         if !own {
             why.push(format!("{child}: no format of its own that a detector chooses"));
@@ -599,10 +610,8 @@ fn every_profile_is_its_own_format() {
         }
     }
     if PENDING.is_empty() {
-        for (rel, _, paths, text) in &s.sources {
-            if hooks(&tokens(text), paths) {
-                wrong.push(format!("src/{}: hooks remain, though no family is pending", rel.display()));
-            }
+        for rel in hooks_anywhere() {
+            wrong.push(format!("src/{rel}: hooks remain, though no family is pending"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -664,14 +673,16 @@ fn file_named(format: Format, path: &Path) -> Result<&'static str, String> {
 /// The profile a store run of `format`, named, reads the file at `path` as, with the files beside
 /// it that it names (spec/zarrify.md §1.9
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>): a
-/// file that names siblings is read so. A probe is found at its key, or at a sibling whose name
-/// differs only in case.
+/// file that names siblings is read so. A probe is found as a host that lists finds it (the
+/// section's **Case**, `beside::found_key`).
 fn beside_named(format: Format, path: &Path) -> refkv_core::error::Res<&'static str> {
+    use refkv_core::error::Error;
     let store = StoreFormat::from_name(format.name())
-        .ok_or_else(|| refkv_core::error::Error::internal(format!("{} has no store run", format.name())))?;
+        .ok_or_else(|| Error::internal(format!("{} has no store run", format.name())))?;
     let dir = path.parent().unwrap();
-    let names: Vec<String> =
-        std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_str().unwrap().to_string()).collect();
+    let list = |d: &str| -> Option<Vec<String>> {
+        std::fs::read_dir(dir.join(d)).ok().map(|e| e.map(|e| e.unwrap().file_name().into_string().unwrap()).collect())
+    };
     let read = |key: &str| std::fs::read(dir.join(key)).ok();
     let name = path.file_name().unwrap().to_str().unwrap().to_string();
     let size = std::fs::metadata(path).unwrap().len();
@@ -680,9 +691,11 @@ fn beside_named(format: Format, path: &Path) -> refkv_core::error::Res<&'static 
     while let Some(reqs) = r.poll()? {
         if reqs.is_empty() {
             for k in r.probes() {
-                match names.iter().find(|n| n.eq_ignore_ascii_case(&k)) {
-                    Some(n) if *n == k => r.found(Some(std::fs::metadata(dir.join(n)).unwrap().len()))?,
-                    Some(n) => r.found_as(std::fs::metadata(dir.join(n)).unwrap().len(), n)?,
+                let found = refkv_core::parse::beside::found_key(&k, list)
+                    .map_err(|(a, b)| Error::Rejected(format!("{a} {b}")))?;
+                match found.filter(|f| dir.join(f).is_file()) {
+                    Some(f) if f == k => r.found(Some(std::fs::metadata(dir.join(&f)).unwrap().len()))?,
+                    Some(f) => r.found_as(std::fs::metadata(dir.join(&f)).unwrap().len(), &f)?,
                     None => r.found(None)?,
                 }
             }
@@ -815,4 +828,15 @@ fn the_scan_resolves_paths_mounts_sources_and_names_units() {
     assert_eq!(reach(&uses, "ndpi", "tiff"), Some(way));
     assert_eq!(reach(&uses, "qptiff", "tiff"), None, "a format is no shared module to reach through");
     assert_eq!(reach(&uses, "tiff", "ndpi"), None);
+
+    for (text, want) in [
+        ("let f = |x| crate::formats::refinements::chosen_by(x);", true),
+        ("use crate::formats::refinements::TIFF as REFINEMENTS;", true),
+        ("pub mod refinements { include!(concat!(env!(\"OUT_DIR\"), \"/refinements.rs\")); }", true),
+        ("pub trait Refine: Sync {}", true),
+        ("fn refine() {} // crate::formats::refinements", false),
+    ] {
+        let paths = read(text, &p("run"), &BTreeSet::new()).paths;
+        assert_eq!(hooks(&tokens(text), &paths), want, "{text}");
+    }
 }
