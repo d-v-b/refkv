@@ -246,9 +246,9 @@ def test_each_make_names_a_builder_of_its_format():
 # the Rust source of the formats' detectors, and of the chooser that asks them
 FORMATS_SOURCE = paths.ROOT / "rust/refkv-core/src/formats"
 CHOOSER = paths.ROOT / "rust/refkv-core/src/run/choose.rs"
-# a function that returns a detector's claim, `crate::formats::Claim` (the type a store's
-# refinement returns, zarr2's `refine::Claim`, is another, and returns `Res<Claim>`)
-CLAIMS = re.compile(r"\bfn (\w+)\b[^{;]*-> Claim \{")
+# a function that returns a detector's claim, `crate::formats::Claim`, by that name or a path to it
+# (the type a store's refinement returns is another, and returns `Res<Claim>`)
+CLAIMS = re.compile(r"\bfn (\w+)\b[^{;]*-> (?:[\w:]+::)?Claim\b[^{;]*\{")
 
 
 def body(text: str, start: int) -> str:
@@ -301,7 +301,7 @@ CITED = re.compile(r"\b(rust/[\w/-]+\.rs):(\d+)\b")
 POWER = re.compile(r"\b2\^(\d+)\b")
 
 
-def test_each_line_an_exemption_names_holds_the_default_it_states():
+def test_each_line_an_exemption_names_holds_each_power_it_states():
     """An exemption that names a line of refkv's source for a limit's default (`<path>.rs:<line>`)
     states a default there: each power of two it states, `2^<k>`, is `1 << <k>` (or `1u64 << <k>`) at
     that line or the three after it."""

@@ -132,9 +132,9 @@ def deflated_report_past_2_26_bytes(directory: Path) -> Path:
 
 
 def deflated_reports_past_2_27_bytes(directory: Path) -> Path:
-    """safe_l2a_deflated_xml.SAFE.zip, three of its datastrip's quality reports 45 MiB each, within
-    `safe.max_deflated`'s default of 2^26 bytes: its deflated XML documents together more than
-    `safe.max_inflated`'s default of 2^27 bytes."""
+    """safe_l2a_deflated_xml.SAFE.zip, three of its datastrip's quality reports about 43 MiB each
+    (2^27 / 3 bytes and one), within `safe.max_deflated`'s default of 2^26 bytes: its deflated XML
+    documents together more than `safe.max_inflated`'s default of 2^27 bytes."""
     each = MAX_INFLATED // len(REPORTS) + 1
     assert each <= MAX_DEFLATED
     return _padded_reports(directory, REPORTS, each)

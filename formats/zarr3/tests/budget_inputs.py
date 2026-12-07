@@ -63,8 +63,9 @@ def long_shard_index(directory: Path) -> Path:
 
 def deflated_documents_past_2_27_bytes(directory: Path) -> Path:
     """A zipped store of a root group and eight groups below it, each document deflated and padded
-    with spaces to 15 MiB, within `json_bytes`' default of 2^24 bytes: together more than
-    `zarr3.max_inflated`'s default of 2^27 bytes, in a file of a few hundred KiB."""
+    with spaces to about 14 MiB (2^27 / 9 bytes and one), within `json_bytes`' default of 2^24
+    bytes: together more than `zarr3.max_inflated`'s default of 2^27 bytes, in a file of about
+    130 KiB."""
     groups = ["", *(f"g{k}/" for k in range(8))]
     each = MAX_INFLATED // len(groups) + 1
     assert each <= JSON_BYTES
