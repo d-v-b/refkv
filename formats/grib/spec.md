@@ -199,7 +199,10 @@ from 0 north to south, and `Nj` of them may be presented: its first row is the o
 and the rows that follow run south, or north with the scanning mode's bit 2. Such a field whose `N`
 is 0, whose `La1` is not within `9 / N` degrees (a tenth of the rows' spacing) of a row, or whose rows run past a pole,
 is not presented (`gaussian`). `N` is at most 8192, the budget `grib.max_parallels`, a bound on the
-time the rows take to compute ([§8.4](#84-checks-and-rejection)). Its longitude increment comes from its corners, not from `Di`, which
+time the rows take to compute ([§8.4](#84-checks-and-rejection)): a field past it refuses the input
+only when nothing that computes no latitude rules it out (an `N` of 0, an `La1` or rows past a pole),
+and when no other check of the field rejects the input; whether `La1` is a row is known only from the
+latitudes the budget bounds. Its longitude increment comes from its corners, not from `Di`, which
 producers round (CFSv2 writes 0.938 for 0.9375, which puts its last point 0.19° off): `360 / Ni` when
 `(Lo2 − Lo1) + 360 / Ni` is within a tenth of `360 / Ni` of 360, else `(Lo2 − Lo1) / (Ni − 1)`, with
 360 added or subtracted so that the span runs `i`'s way, and 0 when `Ni` is 1.

@@ -390,7 +390,8 @@ fn gaussian_of_no_parallels_is_not_presented() {
 }
 
 /// A Gaussian grid of more parallels than grib.max_parallels: refused at the default, naming it;
-/// with the budget raised, read, its `La1` then not one of its rows.
+/// with the budget raised, read, its `La1` then not one of its rows. One whose `La1` is past a pole
+/// is not presented at any budget, so it is not refused: that check computes no latitude.
 #[test]
 fn gaussian_past_its_parallels_budget_refuses() {
     let m = rejection_with_section3("grib_gaussian.grib2", |s| set4(s, 68, 8193));
@@ -399,6 +400,11 @@ fn gaussian_past_its_parallels_budget_refuses() {
     let file = with_section3("grib_gaussian.grib2", |s| set4(s, 68, 8193));
     let raised = run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), file)]), &Limits::new(Some(("grib.max_parallels", 8193))).unwrap());
     assert_eq!(raised.err().map(|e| e.to_string()), Some(none_presented("gaussian")));
+    let past_a_pole = rejection_with_section3("grib_gaussian.grib2", |s| {
+        set4(s, 68, 8193);
+        set4(s, 47, 95_000_000);
+    });
+    assert_eq!(past_a_pole, none_presented("gaussian"));
 }
 
 /// A Gaussian grid whose first latitude is halfway between two rows.

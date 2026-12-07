@@ -220,25 +220,23 @@ fn fields_of(rules: &Bound, i: usize, m: &Message) -> Res<Vec<Field>> {
     let single = all.len() == 1;
     for (k, f) in all.into_iter().enumerate() {
         let ident = meta::ident(body(f.s1));
-        // a Gaussian grid's parallels past the budget max_parallels refuse the input
+        // a Gaussian grid's parallels past the budget max_parallels refuse the input, once nothing
+        // else of the field rejects it: raised, the budget would read it in full
         let grid = meta::grid(body(f.s3), rules.limit_u64("max_parallels"));
-        if let Err(e) = &grid
-            && e.limit().is_some()
-        {
-            return Err(e.clone());
-        }
+        let over = grid.as_ref().err().filter(|e| e.limit().is_some());
         let packing = meta::packing(body(f.s5));
         let bitmap = meta::bitmap(body(f.s6));
-        let problem = [ident.as_ref().err(), grid.as_ref().err(), packing.as_ref().err(), bitmap.as_ref().err()].into_iter().flatten().next();
+        let problem = [ident.as_ref().err(), grid.as_ref().err().filter(|_| over.is_none()), packing.as_ref().err(), bitmap.as_ref().err()].into_iter().flatten().next();
         if let Some(p) = problem {
             rules.check("order", rules::env([("at", num(m.start as f64)), ("problem", text(&p.to_string()))]))?;
         }
-        let (ident, grid, packing, bitmap) = (ident?, grid?, packing?, bitmap?);
+        let (ident, packing, bitmap) = (ident?, packing?, bitmap?);
         let product = meta::product(body(f.s4), ident.reference);
         if let Err(p) = &product {
             rules.check("order", rules::env([("at", num(m.start as f64)), ("problem", text(&p.to_string()))]))?;
         }
         let product = product?;
+        let grid = grid?;
         // what of the field's grid and product the parser does not interpret, if anything; the
         // convention's own reasons are its plan's (`project::grib::plan`)
         let reason = grid.reason.or(product.reason);

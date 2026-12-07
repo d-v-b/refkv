@@ -208,10 +208,9 @@ pub fn gaussian_latitude(n: u64, k: u64) -> f64 {
 /// is at most `most`, the budget `grib.max_parallels` (formats/grib/spec.md §2.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#24-grids>): computing a latitude
 /// takes time in proportion to `n`, and every row's in proportion to `n²`; past it, its refusal.
+/// The checks that compute no latitude come first, so that a grid they rule out is None at any
+/// budget; only whether `lat0` is a row needs the latitude the budget bounds.
 fn gaussian_rows(n: u64, lat0: f64, nj: u64, sj: f64, most: u64) -> crate::error::Res<Option<GaussianRows>> {
-    if n > most {
-        return Err(Error::over("grib.max_parallels", format!("a Gaussian grid of {n} parallels between a pole and the equator, more than {most}")));
-    }
     if n == 0 {
         return Ok(None);
     }
@@ -220,11 +219,17 @@ fn gaussian_rows(n: u64, lat0: f64, nj: u64, sj: f64, most: u64) -> crate::error
         return Ok(None);
     }
     let first = libm::round(estimate) as u64;
+    let fits = if sj < 0.0 { first.checked_add(nj).is_some_and(|e| e <= 2 * n) } else { nj <= first + 1 };
+    if !fits {
+        return Ok(None);
+    }
+    if n > most {
+        return Err(Error::over("grib.max_parallels", format!("a Gaussian grid of {n} parallels between a pole and the equator, more than {most}")));
+    }
     if (lat0 - gaussian_latitude(n, first)).abs() >= 9.0 / n as f64 {
         return Ok(None);
     }
-    let fits = if sj < 0.0 { first.checked_add(nj).is_some_and(|e| e <= 2 * n) } else { nj <= first + 1 };
-    Ok(fits.then_some(GaussianRows { parallels: n, first, step: if sj < 0.0 { 1 } else { -1 } }))
+    Ok(Some(GaussianRows { parallels: n, first, step: if sj < 0.0 { 1 } else { -1 } }))
 }
 
 /// Section 3, the grid definition section.
@@ -709,5 +714,12 @@ mod tests {
     fn a_gaussian_grid_past_its_parallels_budget_refuses() {
         assert_eq!(gaussian_rows(768, 89.910324, 1536, -1.0, 767),
                    Err(Error::over("grib.max_parallels", "a Gaussian grid of 768 parallels between a pole and the equator, more than 767")));
+    }
+
+    #[test]
+    fn a_gaussian_grid_ruled_out_before_its_latitudes_is_none_at_any_budget() {
+        // rows past the south pole, and a first latitude past the north pole
+        assert_eq!(gaussian_rows(768, 89.910324, 1537, -1.0, 767), Ok(None));
+        assert_eq!(gaussian_rows(768, 95.0, 1536, -1.0, 767), Ok(None));
     }
 }
