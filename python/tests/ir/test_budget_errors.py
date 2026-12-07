@@ -185,10 +185,3 @@ def test_a_linked_file_past_a_limit_refuses_the_file_that_links_it(tmp_path):
     assert read(a, scope=scope, limits={"records": 2**62}).ir.stored_arrays_json() == full
     assert len(json.loads(full)["arrays"]) == 200
 
-
-def test_a_choice_refused_carries_what_the_chooser_read():
-    """Choosing a file's profile reads within the caller's limits: a choice past one is refused
-    naming it, with what the chooser read (`Rejected.reads`)."""
-    with pytest.raises(BudgetExceeded) as e:
-        zarrify(str(paths.fixture("tiff/ome_set_c.ome.tif")), limits={"choose_rounds": 0})
-    assert (e.value.limit, e.value.reads) == ("choose_rounds", {"requests": 1, "bytes": 552})

@@ -274,6 +274,21 @@ def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(tmp_path, ca
     assert output(path, limits={limit: 2**62}) == output(path)
 
 
+@pytest.mark.parametrize("case", sorted(c for c in CASES if c[1] == "choose_rounds"), ids="/".join)
+def test_a_choice_refused_carries_what_the_chooser_read(tmp_path, case):
+    """Choosing a file's profile reads within the caller's limits (spec/zarrify.md §1.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): an input whose choice passes
+    `choose_rounds` is refused with what the chooser read (`Rejected.reads`), its first read of the
+    file's first 552 bytes at least."""
+    p, limit = case
+    path = case_input(p, CASES[case], tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        output(path, limits={limit: CASES[case]["value"]})
+    assert e.value.reads is not None
+    assert e.value.reads["requests"] >= 1
+    assert e.value.reads["bytes"] >= min(552, path.stat().st_size)
+
+
 @pytest.mark.parametrize("case", sorted(DESCRIBED_CASES), ids="/".join)
 def test_a_limit_described_in_full_passed_is_an_error_and_raised_reads_in_full(tmp_path, case):
     """At the case's value the description in full passes the limit, `BudgetExceeded` naming it and

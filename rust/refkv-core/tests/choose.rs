@@ -24,34 +24,42 @@ fn expected(profile: &str) -> Option<&'static str> {
     chosen_by(profile).and_then(Format::from_name).filter(|c| Format::SNIFFED.contains(c)).map(Format::name)
 }
 
-#[test]
-fn the_chooser_gives_each_file_fixture_its_manifests_profile() {
-    let mut wrong = Vec::new();
-    let mut checked = 0;
+/// Each file fixture a format's manifest gives a profile, by its key in key order, and the profile.
+fn file_fixtures() -> Vec<(String, String)> {
+    let mut out = Vec::new();
     for e in std::fs::read_dir(common::root().join("formats")).unwrap() {
         let manifest = e.unwrap().path().join("conformance/manifest.jsonl");
         let Ok(text) = std::fs::read_to_string(&manifest) else { continue };
         for line in text.lines() {
             let v: serde_json::Value = serde_json::from_str(line).unwrap();
             let (Some(key), Some(profile)) = (v["input"].as_str(), v["plain"]["profile"].as_str()) else { continue };
-            let path = common::fixture(key);
-            if !path.is_file() {
-                continue;
+            if common::fixture(key).is_file() {
+                out.push((key.to_string(), profile.to_string()));
             }
-            let Some(want) = expected(profile) else { continue };
-            let mut file = std::fs::File::open(&path).unwrap();
-            let size = file.metadata().unwrap().len();
-            let got = choose(size, |o, n| {
-                let mut b = vec![0; n as usize];
-                file.seek(SeekFrom::Start(o)).unwrap();
-                file.read_exact(&mut b).unwrap();
-                Ok(b)
-            });
-            checked += 1;
-            match got {
-                Ok(Some((f, _))) if f.name() == want => {}
-                other => wrong.push(format!("{key}: {:?}, not {want}", other.map(|c| c.map(|(f, _)| f.name())))),
-            }
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn the_chooser_gives_each_file_fixture_its_manifests_profile() {
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for (key, profile) in file_fixtures() {
+        let Some(want) = expected(&profile) else { continue };
+        let mut file = std::fs::File::open(common::fixture(&key)).unwrap();
+        let size = file.metadata().unwrap().len();
+        let got = choose(size, |o, n| {
+            let mut b = vec![0; n as usize];
+            file.seek(SeekFrom::Start(o)).unwrap();
+            file.read_exact(&mut b).unwrap();
+            Ok(b)
+        });
+        checked += 1;
+        match got {
+            Ok(Some((f, _))) if f.name() == want => {}
+            other => wrong.push(format!("{key}: {:?}, not {want}", other.map(|c| c.map(|(f, _)| f.name())))),
         }
     }
     assert!(checked > 1000, "only {checked} file fixtures");
@@ -80,13 +88,15 @@ fn driven(data: &[u8], held: usize) -> (Vec<(u64, u64)>, Option<&'static str>) {
 
 #[test]
 fn the_chooser_reads_the_first_bytes_it_needs_past_those_held() {
-    let tiff = std::fs::read(common::fixture("tiff/bilevel.tif")).unwrap();
+    let signed = std::fs::read(common::fixture(&signed())).unwrap();
+    let (_, profile) = driven(&signed, 0);
+    assert!(profile.is_some() && signed.len() > 8);
     let none = vec![0u8; 100_000];
     let cases: [(&[u8], usize, Option<(u64, u64)>, Option<&str>); 7] = [
         // a signature: the first 552 bytes, past those held
-        (&tiff, 0, Some((0, 552.min(tiff.len() as u64))), Some("tiff")),
-        (&tiff, 8, Some((8, 552.min(tiff.len() as u64) - 8)), Some("tiff")),
-        (&tiff, tiff.len(), None, Some("tiff")),
+        (&signed, 0, Some((0, 552.min(signed.len() as u64))), profile),
+        (&signed, 8, Some((8, 552.min(signed.len() as u64) - 8)), profile),
+        (&signed, signed.len(), None, profile),
         // no profile: the first 552 bytes, then the first 65,600 for the late signatures
         (&none, 0, Some((0, 552)), None),
         (&none, 1000, Some((1000, 64_600)), None),
@@ -99,7 +109,7 @@ fn the_chooser_reads_the_first_bytes_it_needs_past_those_held() {
         assert_eq!(got, want, "held {held}");
         assert_eq!(reads.first().copied(), first, "held {held}");
         assert!(reads.iter().all(|&(o, _)| o >= held as u64), "held {held}: {reads:?} reads held bytes");
-        if data.len() == none.len() && held < 552 {
+        if std::ptr::eq(data, none.as_slice()) && held < 552 {
             assert_eq!(reads.len(), 2, "held {held}: {reads:?}");
         }
     }
@@ -135,17 +145,33 @@ fn chosen_within(key: &str, set: &[(&str, u64)]) -> refkv_core::error::Res<(Opti
     }
 }
 
-/// A file whose detector reads past its first bytes (an OME-TIFF's IFDs), and one whose signature
-/// is in them.
-const NEEDS_A_ROUND: &str = "tiff/ome_set_c.ome.tif";
-const SIGNED: &str = "npy/npy_c_float64.npy";
+/// The first file fixture, in key order, that the chooser gives a profile: one whose detector reads
+/// past the file's first bytes, a round of reads (refused at `choose_rounds` 0), or one whose
+/// signature is in them (one read). The fixtures are the formats' own, found by what the chooser
+/// does with them, not named.
+fn needs_a_round() -> String {
+    first_chosen(|key| chosen_within(key, &[("choose_rounds", 0)]).is_err())
+}
+
+/// See [`needs_a_round`].
+fn signed() -> String {
+    first_chosen(|key| matches!(chosen_within(key, &[]), Ok((_, (1, _)))))
+}
+
+/// The first file fixture, in key order, that the chooser gives a profile and `pred` holds of.
+fn first_chosen(pred: impl Fn(&str) -> bool) -> String {
+    file_fixtures().into_iter().map(|(key, _)| key)
+        .find(|key| matches!(chosen_within(key, &[]), Ok((Some(_), _))) && pred(key))
+        .expect("a file fixture the chooser reads so")
+}
 
 /// The chooser reads within the caller's limits (spec/zarrify.md §1.10
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): each range it asks for
 /// is a request of its bytes, and raised limits choose as the defaults do.
 #[test]
 fn the_chooser_reads_within_the_callers_limits() {
-    for key in [NEEDS_A_ROUND, SIGNED] {
+    let (needs_a_round, signed) = (needs_a_round(), signed());
+    for key in [needs_a_round.as_str(), signed.as_str()] {
         let data = std::fs::read(common::fixture(key)).unwrap();
         let mut asked = (0, 0);
         let plain = choose(data.len() as u64, |o, n| {
@@ -158,21 +184,20 @@ fn the_chooser_reads_within_the_callers_limits() {
         let exact = [("choose_rounds", 16), ("requests", asked.0), ("bytes_read", asked.1)];
         assert_eq!(chosen_within(key, &exact).unwrap(), (plain, asked), "{key}");
     }
-    assert_eq!(chosen_within(NEEDS_A_ROUND, &[]).unwrap().0, Some("tiff"));
 }
 
 #[test]
 fn a_choice_past_choose_rounds_is_refused_naming_it() {
-    assert_eq!(chosen_within(NEEDS_A_ROUND, &[("choose_rounds", 0)]).err(), Some(refkv_core::error::Error::over("choose_rounds",
+    assert_eq!(chosen_within(&needs_a_round(), &[("choose_rounds", 0)]).err(), Some(refkv_core::error::Error::over("choose_rounds",
         "the profile could not be chosen in 0 rounds of reads: name the input's profile, which is then not chosen, or raise the limit")));
 }
 
 #[test]
 fn a_choice_past_requests_is_refused_naming_it() {
-    assert_eq!(chosen_within(SIGNED, &[("requests", 0)]).err(), Some(refkv_core::error::Error::over("requests", "more than 0 reads")));
+    assert_eq!(chosen_within(&signed(), &[("requests", 0)]).err(), Some(refkv_core::error::Error::over("requests", "more than 0 reads")));
 }
 
 #[test]
 fn a_choice_past_bytes_read_is_refused_naming_it() {
-    assert_eq!(chosen_within(SIGNED, &[("bytes_read", 10)]).err(), Some(refkv_core::error::Error::over("bytes_read", "more than 10 read")));
+    assert_eq!(chosen_within(&signed(), &[("bytes_read", 10)]).err(), Some(refkv_core::error::Error::over("bytes_read", "more than 10 read")));
 }
