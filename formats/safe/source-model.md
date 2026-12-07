@@ -17,9 +17,9 @@ a listing's empty `d/` keys and ignored keys are not objects of a store IR
 
   | object | in the IR |
   |---|---|
-  | the **XML documents read whole** ([formats/safe/spec.md §8.2](../../formats/safe/spec.md#82-objects-and-reading)): the product metadata, the tile metadata, and every other XML document of at most 65536 bytes | **held**: each has one child, a value `xml` of type `ascii[n]` spanning it |
+  | the **XML documents read whole** ([formats/safe/spec.md §8.2](../../formats/safe/spec.md#82-objects-and-reading)): the product metadata, the tile metadata, and every other XML document (the datastrip metadata, 15–25 MB, among them) | **held**: each has one child, a value `xml` of type `ascii[n]` spanning it |
   | the **band files** | **described in place**: each has the band file's elements below, its leaves partitioning it |
-  | every **other object** (the other XML documents, such as the datastrip metadata, 15–25 MB, and the other objects of [formats/safe/spec.md §2.1](../../formats/safe/spec.md#21-objects)) | **referenced**: it has no children |
+  | every **other object** (the objects of [formats/safe/spec.md §2.1](../../formats/safe/spec.md#21-objects) that are not XML documents or band files) | **referenced**: it has no children |
   | a **folder marker** | it has no children |
   | an **empty object** | it has no children |
 

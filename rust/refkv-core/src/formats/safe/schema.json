@@ -10,7 +10,6 @@
     "max_precision": 16,
     "max_deflated": 67108864,
     "max_inflated": 134217728,
-    "max_held_xml": 65536,
     "max_boxes": 1024,
     "max_tail": 4096,
     "max_xml_depth": 256
