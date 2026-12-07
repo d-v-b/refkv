@@ -183,7 +183,12 @@ fn bytes_within(o: &Object, d: &Dataset, dt: &types::Dt) -> Result<(u64, u64), S
 #[allow(clippy::type_complexity)]
 pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> crate::error::Res<Result<(&'a Mp4Description, &'a Track, Coding), String>> {
     let Some(d) = c.mp4.as_ref().filter(|_| c.unread.is_none()) else { return Ok(coded_of(c, pad, mp4, None)) };
-    let codings = codings(d, mp4)?;
+    let codings = match codings(d, mp4) {
+        Ok(codings) => codings,
+        // a file of other than one track holds no channel's pictures, whatever its tracks' budgets
+        Err(_) if d.tracks.len() != 1 => return Ok(Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()))),
+        Err(e) => return Err(e),
+    };
     Ok(coded_of(c, pad, mp4, Some((d, codings))))
 }
 

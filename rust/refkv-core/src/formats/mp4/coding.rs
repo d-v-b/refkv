@@ -290,7 +290,9 @@ pub fn codings(description: &Description, rules: &Bound) -> crate::error::Res<Ve
         .iter()
         .map(|t| {
             let c = match entry_coding(t, rules) {
-                Err(e) if e.limit().is_some() => return Err(e),
+                // a track another reason leaves unzarrified is no budget's to refuse
+                Err(e) if e.limit().is_some() && !ids.contains(&t.id) => return Err(e),
+                Err(e) if e.limit().is_some() => return Ok(Err(format!("its track ID {} is an earlier zarrified track's", t.id))),
                 c => c,
             };
             Ok((|| {

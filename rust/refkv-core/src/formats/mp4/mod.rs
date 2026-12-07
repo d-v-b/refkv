@@ -1281,14 +1281,6 @@ pub fn gops(pts: &[i64], sync: &[u64], rules: &Bound) -> crate::error::Res<()> {
     if sorted.windows(2).any(|w| w[0] == w[1]) {
         return Err(Error::rejected("two samples share a presentation time"));
     }
-    let limit = rules.limit_u64("max_group");
-    let mut prev = 0u64;
-    for &s in sync.iter().skip(1).chain(std::iter::once(&(n as u64))) {
-        if s > prev.saturating_add(limit) {
-            return Err(Error::over("mp4.max_group", format!("a group of pictures of {} samples, more than {limit}", s - prev)));
-        }
-        prev = s;
-    }
     // the most presentation time before each decode index, and the least from it on
     let mut before = vec![i64::MIN; n + 1];
     for d in 0..n {
@@ -1311,6 +1303,15 @@ pub fn gops(pts: &[i64], sync: &[u64], rules: &Bound) -> crate::error::Res<()> {
                 return Err(Error::rejected(format!("sample {early}, after the sync sample {s} in decode order, is presented before the sync sample {p}")));
             }
         }
+    }
+    // last, so that the budget refuses only a track the other checks pass
+    let limit = rules.limit_u64("max_group");
+    let mut prev = 0u64;
+    for &s in sync.iter().skip(1).chain(std::iter::once(&(n as u64))) {
+        if s > prev.saturating_add(limit) {
+            return Err(Error::over("mp4.max_group", format!("a group of pictures of {} samples, more than {limit}", s - prev)));
+        }
+        prev = s;
     }
     Ok(())
 }

@@ -226,7 +226,10 @@ never rejects the input. It is text, or absent:
   rule for an attribute's text ([§2.1](#21-attributes-as-text)), if the datatype is a string (class
   3), the dataspace is not null, there are no filters and the layout is compact
   or contiguous, however long it is ([§4](#4-output) takes a color only from a table of at most
-  2^18 bytes). Otherwise (a chunked or
+  2^18 bytes); the color tables read, of every channel, are at most 2^24 bytes in all, the budget
+  `ims.max_color_tables`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
+  (`budget: the color tables are more than 16777216 bytes in all (limit "ims.max_color_tables")`).
+  Otherwise (a chunked or
   filtered dataset, another datatype, an object that is not a dataset, or a
   structure that breaks a rule of [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes) or [§7.9](#79-source-metadata-structures)) it is absent.
 - Otherwise it is absent.

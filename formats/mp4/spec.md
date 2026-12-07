@@ -662,7 +662,8 @@ and the track has no group:
   only the first that no other reason keeps from being zarrified is zarrified.
 
 A video track whose two sync samples (or the last one and the end) are more than 1024 samples apart,
-where the checks of its sample entry before the groups of pictures pass, refuses the input: the
+where every other check above passes (the groups of pictures' are its last) and no earlier zarrified
+track has its ID, refuses the input: the
 budget `mp4.max_group`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
 (`budget: a group of pictures of 1025 samples, more than 1024 (limit "mp4.max_group")`, the limit in
 force), as a chunk decodes from the sync sample of the group it starts in ([§8.3](#83-chunks)).

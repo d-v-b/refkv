@@ -10,6 +10,7 @@
     "max_omero": 64,
     "max_name": 256,
     "max_color_table": 262144,
+    "max_color_tables": 16777216,
     "max_objects": 100000,
     "walk_per_image": 5,
     "walk_depth": 64,
@@ -19,6 +20,7 @@
     "max_levels": "the resolution levels the parser reads",
     "max_datasets": "the datasets of every level, time point and channel, which the parser reads",
     "max_channels": "the channels, whose metadata groups the parser reads",
+    "max_color_tables": "the bytes of the channels' color tables in all, which the parser reads and holds",
     "max_objects": "the objects the walk from the root reaches, beside walk_per_image for each Data dataset",
     "walk_depth": "how many links deep the walk from the root goes",
     "max_rounds": "the rounds of dependent reads the parser asks for"
@@ -141,6 +143,11 @@
       "about": "an axis's extent, which refkv's convention checks: its scale is the extent over the size (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>)",
       "given": {"i": "", "finite": "ExtMax<i> − ExtMin<i> is finite"},
       "constraints": [{"require": "finite", "message": "ExtMax{i} - ExtMin{i} is not finite"}]
+    },
+    "color_tables": {
+      "about": "the channels' color tables (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>), after each channel's",
+      "given": {"bytes": "the bytes of the color tables read so far"},
+      "constraints": [{"require": "bytes <= max_color_tables", "message": "the color tables are more than {max_color_tables} bytes in all", "kind": "budget", "limit": "max_color_tables"}]
     },
     "objects": {
       "about": "the walk (formats/ims/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#the-walk>), after each level",

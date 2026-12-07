@@ -535,6 +535,8 @@ impl Ims {
         let image_info = ImageInfo { ext_min, ext_max, unit, name };
         let mut channel_info = Vec::new();
         let mut acc = Acc::default();
+        // the bytes of the color tables read so far, within the budget `ims.max_color_tables`
+        let mut tables = 0u64;
         for g in groups {
             let (attrs, links) = g.unwrap();
             let a = attrs.as_deref();
@@ -544,6 +546,8 @@ impl Ims {
             if acc.stopped() {
                 break;
             }
+            tables = tables.saturating_add(read.color_table.as_ref().map_or(0, |t| t.len() as u64));
+            self.check("color_tables", rules::env([("bytes", num(tables as f64))]))?;
             read.color_range = decimals(self.attr_text(a, "ColorRange")?.as_deref(), 2);
             channel_info.push(read);
         }

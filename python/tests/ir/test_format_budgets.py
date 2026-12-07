@@ -98,6 +98,7 @@ CASES: dict[str, tuple[str, int]] = {
     "hdf5.max_strings": ("hdf5/hdf5_strings.h5", 1),
     "hdf5.walk_depth": ("hdf5/hdf5_links_latest.h5", 1),
     "ims.max_channels": ("ims/ims_latest_extensible.ims", 0),
+    "ims.max_color_tables": ("ims/ims_latest_table_color.ims", 1),
     "ims.max_datasets": ("ims/ims_latest_extensible.ims", 0),
     "ims.max_levels": ("ims/ims_latest_extensible.ims", 0),
     "ims.max_objects": ("ims/ims_latest_extensible.ims", 0),

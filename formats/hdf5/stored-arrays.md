@@ -50,7 +50,8 @@ attribute's value is not described yet.
   where it has any. Each chunk the index holds is a row: its element; or, where the chunks of
   an implicit index are one `data` element, its range of that element (no range where the chunk
   is all of the element); or, where the IR holds no element of it (a chunk past the end of the
-  parsed source), its range of the source.
+  parsed source, or any chunk of an implicit index whose chunks run past it), its range of the
+  source.
   `skips` is the chunk's filter mask, less the bits past the pipeline; an edge chunk the dataset
   stores unfiltered skips every codec. A chunk the index does not hold has no row.
 - **A contiguous or compact dataset** is one unit in an empty chain: each axis `Each` of its
