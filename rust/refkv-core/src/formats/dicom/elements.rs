@@ -207,18 +207,12 @@ pub struct Walker<'a> {
     pub depth: u32,
 }
 
-/// The levels of items a sequence is read to where a failure inside it makes it its bytes rather
-/// than refusing the input (a sequence of defined length the source metadata or the IR reads, and
-/// the scan of one), or ends the elements after Pixel Data: 64, whatever the caller's
-/// `dicom.max_depth` is, so that raising that budget does not change what is read as bytes
-/// (formats/dicom/spec.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
-pub const SOFT_DEPTH: u32 = 64;
-
-/// An item at `depth` within such a sequence, where the caller's `dicom.max_depth`, `most`, is
-/// lower than `SOFT_DEPTH`: past `most`, the budget's refusal, which no sequence reads around.
-pub fn soft_past(depth: u32, most: u32) -> R<()> {
-    if depth >= most && depth < SOFT_DEPTH {
+/// An item at `depth`, past the caller's `dicom.max_depth`, `most`: the budget's refusal, wherever
+/// the item is, a sequence that would be its bytes should it break a rule included (formats/dicom/spec.md
+/// §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>,
+/// §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>).
+pub fn past_depth(depth: u32, most: u32) -> R<()> {
+    if depth >= most {
         return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
     }
     Ok(())
@@ -324,10 +318,7 @@ impl Walker<'_> {
             if el.tag != ITEM {
                 return reject(format!("expected an item at {pos}, found {}", tag_name(el.tag)));
             }
-            if depth >= self.depth {
-                let most = self.depth;
-                return Err(Fail::Hard(crate::error::Error::over("dicom.max_depth", format!("items nested more than {most} deep"))));
-            }
+            past_depth(depth, self.depth)?;
             // a level of the file: its depth is the caller's limit's (`infra::deep`)
             let ds = if el.undefined() {
                 let (ds, p) = grow(|| self.dataset(el.value, container, false, enc, depth + 1, false))?;

@@ -55,7 +55,9 @@ YBR_FULL = [p for p in DICOMS if p.name.startswith("dicom_ybr_full_")
 # and the one 1-bit segmentation pydicom's package holds; the others, frames off bytes among them,
 # which pydicom downloads, are in the corpus (formats/dicom/conformance/corpus.txt)
 ONE_BIT = [*(p for p in DICOMS if p.name.startswith("dicom_bits1_")), pydicom_file("liver_1frame.dcm")]
-PROBES = ["dicom_big_private.dcm", "dicom_chain_bot.dcm", "dicom_chain_nobot.dcm", "dicom_deep_defined.dcm",
+# (dicom_deep_defined.dcm, whose sequences nest past dicom.max_depth, is refused since the freeze:
+# test_sequences_of_defined_length_past_max_depth_are_read_with_it_raised)
+PROBES = ["dicom_big_private.dcm", "dicom_chain_bot.dcm", "dicom_chain_nobot.dcm",
           "dicom_eot_many.dcm", "dicom_fragments_many.dcm", "dicom_frames_many.dcm", "dicom_items_distinct.dcm",
           "dicom_items_same.dcm", "dicom_many_elements.dcm"]
 
@@ -263,6 +265,18 @@ def test_one_bit_frames_read_as_pydicom_reads_them(path, tmp_path):
 @pytest.mark.parametrize("name", PROBES)
 def test_probes_decide_as_today(probes, name, tmp_path):
     decides_as_today(probes / name, tmp_path)
+
+
+def test_sequences_of_defined_length_past_max_depth_are_read_with_it_raised(probes):
+    """§5.2 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>:
+    sequences of defined length nested 200 deep, which the profile does not walk, are refused past
+    the default dicom.max_depth naming it, and read whole with it raised."""
+    path = str(probes / "dicom_deep_defined.dcm")
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(path)
+    assert e.value.limit == "dicom.max_depth"
+    with read(path, limits={"dicom.max_depth": 256}) as parsed:
+        assert _json.dumps(parsed.description).count('"0040A730"') == 200
 
 
 def test_identical_items_and_frames_fold_into_runs(probes, tmp_path):

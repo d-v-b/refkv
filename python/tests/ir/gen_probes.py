@@ -230,7 +230,7 @@ write("dicom_items_same.dcm", dcm(el(0x0040, 0x0275, b"SQ", items) + image(1, 1)
 items = b"".join(item(el(0x0008, 0x0018, b"UI", f"1.2.3.{k}".encode())) for k in range(n))
 write("dicom_items_distinct.dcm",
       dcm(el(0x0040, 0x0275, b"SQ", items) + image(1, 1) + el(0x7FE0, 0x10, b"OB", b"\0\0")))
-# 3. sequences of defined length nested 200 deep: past 64, the innermost walked one keeps its bytes
+# 3. sequences of defined length nested 200 deep: past dicom.max_depth (64), refused
 body = el(0x0008, 0x0100, b"SH", b"X")
 for _ in range(200):
     body = el(0x0040, 0xA730, b"SQ", item(body))
