@@ -1016,8 +1016,9 @@ an earlier reference’s, whatever structures or pieces of structures they are c
 source that two others share. The references to the source’s bytes
 (<a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>) are not counted. A zarrifier MUST reject an input
 whose output would have more than <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span></code> references, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the source’s size (for a
-store, its objects’ total size), with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">refs</span></code>, or more than
-2^20 repeats, with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1048576</span> <span class="pre">repeats</span></code> (<code class="docutils literal notranslate"><span class="pre">N</span></code> in decimal). The budget bounds the base a plugin layout is built from, not the plugin’s
+store, its objects’ total size), with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">refs</span> <span class="pre">(limit</span> <span class="pre">&quot;references&quot;)</span></code>,
+or more than 2^20 repeats, with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1048576</span> <span class="pre">repeats</span> <span class="pre">(limit</span> <span class="pre">&quot;repeats&quot;)</span></code>
+(<code class="docutils literal notranslate"><span class="pre">N</span></code> in decimal, the limit’s value where the caller sets it, <a class="reference internal" href="#limits">§1.10</a>). The budget bounds the base a plugin layout is built from, not the plugin’s
 output, which may put one reference at many keys and make references of its own. The
 budget applies to the CZI, DICOM, FITS, FLAC, HDF5, IMS, LIF, MP3, MP4, MRC, NDPI, NIfTI,
 NumPy, NRRD, QPTIFF, safetensors (both its forms), TIFF and VSI profiles; the GRIB, ND2 and
@@ -1065,7 +1066,8 @@ listed objects that are not ignored, each with its relative key and its
 is a key prefix that ends just before a <code class="docutils literal notranslate"><span class="pre">/</span></code>: the store’s directories are
 the root (the empty path) and every <code class="docutils literal notranslate"><span class="pre">d</span></code> such that some key starts with
 <code class="docutils literal notranslate"><span class="pre">d/</span></code>. The path of a node of the output is a directory’s path. A store of more than 2^24 objects
-is rejected, with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span></code>.</p>
+is rejected, with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span> <span class="pre">(limit</span> <span class="pre">&quot;objects&quot;)</span></code>, a limit the
+caller sets (<a class="reference internal" href="#limits">§1.10</a>).</p>
 <p><strong>Choosing the profile.</strong> The store’s profile is chosen before it is read, and apart from that
 reading, as a file’s is (<a class="reference internal" href="#input">§1.2</a>). The keys at the root (keys without a <code class="docutils literal notranslate"><span class="pre">/</span></code>)
 decide, by the first row that matches:</p>
@@ -1105,7 +1107,9 @@ decide, by the first row that matches:</p>
 </table>
 </div>
 <p><strong>Declaring OME-NGFF 0.4.</strong> The test is OME-Zarr’s detector, made before the store is read. It
-reads at most three documents, by <a class="reference internal" href="#json-documents">§1.6</a>, in this order. A document that
+reads at most three documents, by <a class="reference internal" href="#json-documents">§1.6</a>, in this order, within the
+caller’s limits (<a class="reference internal" href="#limits">§1.10</a>) as the profile’s run reads, whose reads they count toward: a
+document or a read past one of them refuses the store, naming the limit. A document that
 <a class="reference internal" href="#json-documents">§1.6</a> rejects makes the store not declare OME-NGFF 0.4: the Zarr v2 profile
 then reads the store, and rejects that document if it reads it. A store named as <code class="docutils literal notranslate"><span class="pre">ome-zarr</span></code>
 (<a class="reference internal" href="#named-inputs-and-layouts">§1.7</a>) is tested again once read, and such a document rejects it.
@@ -1408,12 +1412,20 @@ instead of being followed forever.)
 <p>The metadata documents of a store (N5’s <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code>, Zarr’s
 <code class="docutils literal notranslate"><span class="pre">.zarray</span></code>, <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> and <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code>) are read as JSON, with these rules:</p>
 <ul class="simple">
-<li><p>The object MUST be at most 16777216 (2^24) bytes. Its bytes MUST be UTF-8
+<li><p>The object MUST be at most 16777216 (2^24) bytes, or the limit <code class="docutils literal notranslate"><span class="pre">json_bytes</span></code> a caller sets
+(<a class="reference internal" href="#limits">§1.10</a>). Its bytes MUST be UTF-8
 and MUST NOT start with a byte order mark (<code class="docutils literal notranslate"><span class="pre">EF</span> <span class="pre">BB</span> <span class="pre">BF</span></code>).</p></li>
 <li><p>The text MUST be one JSON value as RFC 8259 defines it (whitespace is
 space, tab, LF and CR). There are no other literals: <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code>,
 comments and trailing commas reject the input. Arrays and objects MUST
-NOT nest more than 256 deep (a top-level object is depth 1).</p></li>
+NOT nest more than 256 deep (a top-level object is depth 1), or the limit <code class="docutils literal notranslate"><span class="pre">json_depth</span></code> a caller
+sets. Past either limit, the input is refused as <a class="reference internal" href="#limits">§1.10</a> says, naming it. A document
+that a profile leaves out where it cannot be read, in place of rejecting the input (a node’s below
+the root, say), is left out past 2^24 bytes or 256 levels whatever limits a caller sets, so that
+raising them leaves out no other document; one within those but past a lower limit the caller set
+is refused, naming it. These limits hold for the document as the store has it: refkv’s own text
+of a document it read within them (its numbers written again), read back to present it, is held
+to no bound on its bytes, and to its levels only as the document was.</p></li>
 <li><p>Every number is converted to binary64 by correct rounding (<a class="reference internal" href="#arithmetic">§1.3</a>), and a
 number whose value is then infinite rejects the input. A value that this
 document calls an <strong>integer</strong> is a number whose binary64 value is
@@ -1676,10 +1688,10 @@ lies within its object.</p>
 <p><strong>Bounds.</strong> Whoever writes a small file chooses what it names, so these hold before anything is
 read of what it named:</p>
 <ul class="simple">
-<li><p><strong>Files:</strong> a run probes at most 2^16 distinct keys, the named file not counted, else <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">input</span> <span class="pre">names</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">files</span></code>. A key already known is not probed or read again, so a file
+<li><p><strong>Files:</strong> a run probes at most 2^16 distinct keys, the named file not counted, else <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">input</span> <span class="pre">names</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">files</span> <span class="pre">(limit</span> <span class="pre">&quot;files&quot;)</span></code>, a limit the caller sets (<a class="reference internal" href="#limits">§1.10</a>). A key already known is not probed or read again, so a file
 that names itself or an earlier file adds nothing, and that also ends a cycle of documents.</p></li>
 <li><p><strong>Depth:</strong> documents that name documents (an XLEF that names an XLIF that names a LOF) go at most
-16 levels deep, the named file being level 1, else <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">documents</span> <span class="pre">name</span> <span class="pre">documents</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16</span> <span class="pre">levels</span> <span class="pre">deep</span></code>.</p></li>
+16 levels deep, the named file being level 1, else <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">documents</span> <span class="pre">name</span> <span class="pre">documents</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16</span> <span class="pre">levels</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;lif.max_depth&quot;)</span></code>, a limit of the profile’s that the caller sets.</p></li>
 <li><p><strong>Reads:</strong> the budget of a store run holds, each object found adding to it as a listed one does. A profile reads from a sibling only the ranges its
 document gives, and a document it reads whole has a size limit of its own.</p></li>
 <li><p><strong>References</strong> stay within their objects: every reference’s <code class="docutils literal notranslate"><span class="pre">offset</span> <span class="pre">+</span> <span class="pre">length</span></code> is at most the
@@ -1733,10 +1745,18 @@ the ones its listing gives.</p>
 </section>
 <section id="limits">
 <span id="110-limits"></span><h3>1.10 Limits<a class="headerlink" href="#limits" title="Link to this heading">¶</a></h3>
-<p>Four limits of refkv’s budget have names, and a caller may set any of them in place of its
-default, for a file or a store alike (Python’s <code class="docutils literal notranslate"><span class="pre">limits={&quot;rows&quot;:</span> <span class="pre">2**30}</span></code> on <code class="docutils literal notranslate"><span class="pre">zarrify</span></code>,
-<code class="docutils literal notranslate"><span class="pre">zarrify_store</span></code>, <code class="docutils literal notranslate"><span class="pre">read</span></code>, <code class="docutils literal notranslate"><span class="pre">read_source</span></code>, <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> and the runs; <code class="docutils literal notranslate"><span class="pre">refkv</span> <span class="pre">zarrify</span> <span class="pre">--limit</span> <span class="pre">rows=1073741824</span></code>). The Rust CLI and the
-browser binding read with the defaults for now.</p>
+<p>Every limit of refkv’s budget has a name, and a caller may set any of them in place of its default,
+for a file or a store alike (Python’s <code class="docutils literal notranslate"><span class="pre">limits={&quot;rows&quot;:</span> <span class="pre">2**30}</span></code> on <code class="docutils literal notranslate"><span class="pre">zarrify</span></code>, <code class="docutils literal notranslate"><span class="pre">zarrify_store</span></code>,
+<code class="docutils literal notranslate"><span class="pre">read</span></code>, <code class="docutils literal notranslate"><span class="pre">read_source</span></code>, <code class="docutils literal notranslate"><span class="pre">RefkvParser</span></code> and the runs; <code class="docutils literal notranslate"><span class="pre">refkv</span> <span class="pre">zarrify</span> <span class="pre">--limit</span> <span class="pre">rows=1073741824</span></code>). The
+Rust CLI and the browser binding read with the defaults for now.</p>
+<p><strong>What is a limit.</strong> A bound is a limit of the budget when an input that its format’s own
+specification allows can pass it: it bounds what refkv spends on the input, the bytes it reads or
+holds, the structures, records or documents it counts, how deep it recurses, how many rounds of
+reads it makes. A bound that the format’s own specification or ecosystem sets (FITS’s 999 axes, a
+JPEG 2000 codestream’s 32 decomposition levels, a 32-bit field’s range, CZI’s int32 extents) is no
+limit: an input past it is invalid, a plain rejection that no caller raises. A setting that changes
+only how refkv reads (the bytes of a first read, a window’s size) is neither.</p>
+<p>refkv’s own limits have plain names:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1762,25 +1782,86 @@ browser binding read with the defaults for now.</p>
 <td><p>the chunk map’s entries (the same section)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span></code> (<code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>)</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects</span></code></p></td>
+<td><p>a store’s objects, listed or found</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^24</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">references</span></code></p></td>
+<td><p>the references an output’s projection makes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">repeats</span></code></p></td>
+<td><p>the references a projection makes as exact repeats of one</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^20</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">manifest</span></code></p></td>
+<td><p>the manifest’s bytes beyond the chunk map’s (<a class="reference internal" href="stored-array.html#the-manifest"><span class="std std-ref">stored-array.md §4.3</span></a>), which a host asks an IR for</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^26</span> <span class="pre">+</span> <span class="pre">16</span> <span class="pre">×</span> <span class="pre">Z</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">arrays</span></code></p></td>
+<td><p>the arrays table’s bytes (<a class="reference internal" href="stored-array.html#the-arrays-table"><span class="std std-ref">stored-array.md §4.4</span></a>), which a host asks an IR for</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^26</span> <span class="pre">+</span> <span class="pre">16</span> <span class="pre">×</span> <span class="pre">Z</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">files</span></code></p></td>
+<td><p>the files a run probes beside the named one (<a class="reference internal" href="#sources-beside-the-input">§1.9</a>, <strong>Bounds</strong>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^16</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">requests</span></code></p></td>
+<td><p>a run’s requests</p></td>
+<td><p>a file: <code class="docutils literal notranslate"><span class="pre">2^20</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">64)</span></code>; a store: <code class="docutils literal notranslate"><span class="pre">2^20</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bytes_read</span></code></p></td>
+<td><p>the bytes a run’s requests read</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^24</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">×</span> <span class="pre">Z</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">json_bytes</span></code></p></td>
+<td><p>the bytes of a JSON document a store’s profile reads (<a class="reference internal" href="#json-documents">§1.6</a>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2^24</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">json_depth</span></code></p></td>
+<td><p>how deep the arrays and objects of such a document nest</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">256</span></code></p></td>
+</tr>
 </tbody>
 </table>
 </div>
-<p>A format may raise a default for its own sources where its profile needs more (ND2’s <code class="docutils literal notranslate"><span class="pre">records</span></code>
-by what its decode limits allow); a limit the caller sets is that value, raised by nothing.</p>
+<p>A format’s limits have its profile’s name before theirs, <code class="docutils literal notranslate"><span class="pre">&lt;profile&gt;.&lt;name&gt;</span></code> (<code class="docutils literal notranslate"><span class="pre">tiff.max_ifds</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hdf5.walk_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">lif.max_depth</span></code>). Each is a limit of the profile’s source model that the model’s
+<code class="docutils literal notranslate"><span class="pre">budgets</span></code> names, with what it bounds (<code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/&lt;m&gt;/schema.json</span></code>), and each
+format’s document gives its own, with their defaults, where it states its limits. Python’s
+<code class="docutils literal notranslate"><span class="pre">refkv._core.LIMITS</span></code> lists every name, refkv’s own first.</p>
+<p>A format may raise a default of refkv’s for its own sources where its profile needs more (ND2’s
+<code class="docutils literal notranslate"><span class="pre">records</span></code> by what its decode limits allow); a limit the caller sets is that value, raised by
+nothing.</p>
 <p>A limit is a whole number from 0 to 2^64 − 1; a name refkv has not is refused before anything is
-read (<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">limit</span> <span class="pre">&quot;x&quot;:</span> <span class="pre">refkv's</span> <span class="pre">limits</span> <span class="pre">are</span> <span class="pre">records,</span> <span class="pre">elements,</span> <span class="pre">descriptions,</span> <span class="pre">rows</span></code>). A store’s limits
-the caller sets do not grow as it lists its objects; their defaults do.</p>
-<p>An input that passes a limit is rejected, a budget error naming it: <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">&lt;what&gt;</span> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>, Python’s <code class="docutils literal notranslate"><span class="pre">refkv.errors.BudgetExceeded</span></code> (a <code class="docutils literal notranslate"><span class="pre">Rejected</span></code>, its <code class="docutils literal notranslate"><span class="pre">limit</span></code> the name). None of
-these four limits changes the output of an input within it: refkv describes an input in full or
-rejects it, and never leaves out an array, a row or an object to stay within one of them, so an
-input read with one raised past what it needs has the output it has with no limit in the way.
-Raising a limit lets refkv use the memory and time it bounds; a host that reads untrusted inputs
-keeps the defaults. Other limits (a format’s own, a store’s objects, a run’s requests and bytes,
-and the bytes of the manifest and the arrays table a host may ask an IR for,
-<a class="reference internal" href="stored-array.html#the-chunk-map"><span class="std std-ref">stored-array.md §4</span></a>) are not set this way yet. Passing one is
-a rejection that names no limit, which a caller cannot raise; a few of a format’s own mark a part
-of the description unread in place of refusing the source (an HDF5 dataset whose storage or strings
-pass theirs), which the output rejects only where it presents that part.</p>
+read, by refkv’s own names and the rule a profile’s follow (<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">limit</span> <span class="pre">&quot;x&quot;:</span> <span class="pre">refkv's</span> <span class="pre">own</span> <span class="pre">limits</span> <span class="pre">are</span> <span class="pre">records,</span> <span class="pre">elements,</span> <span class="pre">…,</span> <span class="pre">and</span> <span class="pre">a</span> <span class="pre">profile's</span> <span class="pre">are</span> <span class="pre">named</span> <span class="pre">after</span> <span class="pre">it,</span> <span class="pre">&lt;profile&gt;.&lt;name&gt;</span></code>), or for a name with a
+profile’s before it, by that profile: that no profile of that name has limits, that the profile has
+none, or its own limits. The message ends with up to three of the limits closest to the name, the
+profile’s own first (<code class="docutils literal notranslate"><span class="pre">;</span> <span class="pre">did</span> <span class="pre">you</span> <span class="pre">mean</span> <span class="pre">&quot;rows&quot;?</span></code>). A store’s limits the caller sets do not grow as it
+lists its objects; their defaults do.</p>
+<p>An input that passes a limit is rejected, a budget error naming it: <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">&lt;what&gt;</span> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>, Python’s <code class="docutils literal notranslate"><span class="pre">refkv.errors.BudgetExceeded</span></code> (a <code class="docutils literal notranslate"><span class="pre">Rejected</span></code>, its <code class="docutils literal notranslate"><span class="pre">limit</span></code> the name). <code class="docutils literal notranslate"><span class="pre">&lt;what&gt;</span></code> is
+the text the format’s document gives; where it states the limit, it states the limit in force, in
+decimal and exactly, past 2^53 too: the caller’s value, or else the default (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span> <span class="pre">(limit</span> <span class="pre">&quot;objects&quot;)</span></code> at the default, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1000</span> <span class="pre">objects</span> <span class="pre">(limit</span> <span class="pre">&quot;objects&quot;)</span></code> with <code class="docutils literal notranslate"><span class="pre">objects</span></code> set to
+1000). A limit set below what the run has already spent when the caller sets it (the IR’s root is
+spent first) is passed at once. A limit is held to exactly: what an input counts is compared with
+the caller’s value as it is, not rounded.</p>
+<p>No limit changes the output of an input within it: refkv describes an input in full or rejects it,
+and never leaves out an array, a row or an object to stay within one, so an input read with a limit
+raised past what it needs has the output it has with no limit in the way. Raising a limit lets refkv
+use the memory and time it bounds; a host that reads untrusted inputs keeps the defaults. A limit on
+how deep an input nests (<code class="docutils literal notranslate"><span class="pre">json_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">vsi.max_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">dicom.max_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">nd2.lv_depth</span></code>,
+<code class="docutils literal notranslate"><span class="pre">safe.max_xml_depth</span></code>) bounds that depth alone in a native build: an input as deep as a raised one
+allows is read, described and written as a shallow one is, using memory as it deepens. The wasm32
+module reads within its own stack, which a raised limit does not grow.</p>
+<p><strong>Bounds read around.</strong> A few bounds mark a part of the description unread, or leave a node out,
+in place of refusing the source (an HDF5 dataset of strings or references past 2^20 strings or
+2^26 bytes, a Zarr store’s documents below its root that its format’s document says it leaves
+out past 2^24 bytes or 256 levels, an HDF5 store’s linked file whose hierarchy is not presented within
+the default limits, which is not followed, and the other bounds a format’s document says it reads
+around); the output rejects such a part only where it presents it. Each is a fixed bound, the default of the limit beside it, whatever the caller’s limits, so that
+no limit changes how a source within it is described: a limit raised past it reads no further
+there, and a part within it past a caller’s lower limit refuses the source with that limit’s budget
+error when it is read.</p>
 </section>
 </section>
 <section id="the-zarr-layout">
@@ -2068,7 +2149,7 @@ a store whose listing has more than 100000 objects (counting every listed
 1000 keys, so the limit bounds the archive at about 25 MB and the listing at
 100 sequential requests. The same limit applies to a SAFE zip file’s
 entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
-rejects the store (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span></code>);
+rejects the store (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span> <span class="pre">(limit</span> <span class="pre">&quot;objects&quot;)</span></code>);
 its run on a 470000-chunk OpenOrganelle level is recorded in
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-12-store-inputs-n5-and-zarr-v2">revision 12 of the revision log</a>. Store profiles do not shard
 (<a class="reference internal" href="#virtual-shards">§2.1</a>): no store convention asks for shards.</p>

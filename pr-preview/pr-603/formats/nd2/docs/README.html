@@ -637,8 +637,8 @@ file is shown as one layer per position, placed at its stage coordinates.</p>
 <li><p>ND2 format version 3 and later.</p></li>
 <li><p>Time loops (including multi-phase ones), stage-position loops and z
 loops; spectral loops become channels.</p></li>
-<li><p>8- and 16-bit integer and 32-bit float pixels, with up to 1024
-components.</p></li>
+<li><p>8- and 16-bit integer and 32-bit float pixels, with as many components as the budget
+<code class="docutils literal notranslate"><span class="pre">nd2.components</span></code> allows.</p></li>
 <li><p>Uncompressed frames, padded or not, and losslessly (zlib) compressed
 frames. Frames missing from the file read as zeros.</p></li>
 </ul>
@@ -648,7 +648,13 @@ frames. Frames missing from the file read as zeros.</p></li>
 3): <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">a</span> <span class="pre">file</span> <span class="pre">of</span> <span class="pre">any</span> <span class="pre">supported</span> <span class="pre">format</span></code>.</p></li>
 <li><p>Uncompressed files whose frame headers differ in name length, or whose
 frame data is shorter than the frame.</p></li>
-<li><p>More than 65536 stage positions.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">nd2.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/nd2/schema.json">rust/refkv-core/src/formats/nd2/schema.json</a>),
+and <a class="reference internal" href="../spec.html#lite-variant"><span class="std std-ref">nd2 §2.2</span></a>, <a class="reference internal" href="../spec.html#id1"><span class="std std-ref">§7.1</span></a> and
+<a class="reference internal" href="../spec.html#rejection"><span class="std std-ref">§7.2</span></a> say what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 <li><p>Lossy compression and tiled frames.</p></li>
 <li><p>Other loop types, and two loops of the same kind.</p></li>
 </ul>

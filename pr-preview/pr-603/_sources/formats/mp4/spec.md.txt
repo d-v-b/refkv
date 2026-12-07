@@ -563,8 +563,13 @@ that fails.
   bytes, too few for its 8 bytes of fields`. The first `ftyp` box of at
   most 4096 bytes is read, for its fields, its brands and `brand`
   ([§5.1](#51-the-root)); any other is opaque.
-- **Fragments' size:** the file's `moof` boxes together are at most 64 MiB.
-- **One movie:** the file has exactly one `moov` box, of at most 64 MiB.
+- **Fragments' size:** the file's `moof` boxes together are at most 64 MiB, the budget
+  `mp4.max_moov`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past it, the input is rejected
+  with `budget: the moof boxes are 67108865 bytes in all, more than 67108864 bytes (limit
+  "mp4.max_moov")`, which states the limit in force (the caller's, else 2^26).
+- **One movie:** the file has exactly one `moov` box, of at most 64 MiB, the same budget
+  (`budget: the 67108865-byte moov box is larger than 67108864 bytes (limit "mp4.max_moov")`).
 - **Tables:** in every `stsd`, `stsz`, `elst`, `stts`, `ctts`, `stsc`,
   `stco`, `co64`, `stss`, `trex`, `tfhd`, `tfdt` and `trun` box, the fields fit in the payload, and
   the table's `n` entries in the bytes after them. (An `mvhd`, `tkhd`, `mdhd` or
@@ -572,9 +577,12 @@ that fails.
 - **Track fragments:** in the file's order, every `traf` box has a `tfhd` box, whose
   track ID is a track's of the `moov` box with a `trex` box; and every `trun` box's data starts
   within the file (from its start to its end).
-- **Samples:** for every track: at most 2^24 samples, with its track fragments', but for a PCM
-  track of one sample size, which has an element a chunk of its table and a `trun` box with no
-  table ([formats/mp4/source-model.md](source-model.md)); and for one with an `stsz` box: its
+- **Samples:** for every track: at most 2^24 samples, with its track fragments' (the budget
+  `mp4.max_samples`, which a caller raises,
+  [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits): `budget: track 1 has 16777217
+  samples, more than 16777216 (limit "mp4.max_samples")`, the limit in force), but for a PCM track of one sample size,
+  which has an element a chunk of its table and a `trun` box with no table
+  ([formats/mp4/source-model.md](source-model.md)); and for one with an `stsz` box: its
   `stts` box, its `ctts` box (when it has one) and its sample-to-chunk
   layout count as many samples as its `stsz` box; its `stsc` table is not
   empty (when it has samples), starts at chunk 1, its `first_chunk`s

@@ -852,7 +852,8 @@ image’s block.)</p>
 <span id="24-dimensions-and-channels"></span><h3>2.4 Dimensions and channels<a class="headerlink" href="#dimensions-and-channels" title="Link to this heading">¶</a></h3>
 <p>An image’s <strong>dimensions</strong> are the children <code class="docutils literal notranslate"><span class="pre">DimensionDescription</span></code> of its
 <code class="docutils literal notranslate"><span class="pre">Data/Image/ImageDescription/Dimensions</span></code>, 1 to 16 of them, in document order; its <strong>channels</strong>
-the children <code class="docutils literal notranslate"><span class="pre">ChannelDescription</span></code> of <code class="docutils literal notranslate"><span class="pre">Data/Image/ImageDescription/Channels</span></code>, 1 to 1024.</p>
+the children <code class="docutils literal notranslate"><span class="pre">ChannelDescription</span></code> of <code class="docutils literal notranslate"><span class="pre">Data/Image/ImageDescription/Channels</span></code>, 1 to 1024. The upper
+bounds are budgets, which a caller raises (<a class="reference internal" href="#rejection">§7.3</a>).</p>
 <p>A dimension’s attributes:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1123,7 +1124,8 @@ scan over time, <code class="docutils literal notranslate"><span class="pre">x</
 of them, one when <code class="docutils literal notranslate"><span class="pre">q</span></code> is 0, at most 65536. The image’s <strong>planes</strong> are <code class="docutils literal notranslate"><span class="pre">N_T</span> <span class="pre">×</span> <span class="pre">n'</span> <span class="pre">×</span> <span class="pre">N_Z</span> <span class="pre">×</span> <span class="pre">F</span></code>
 (<code class="docutils literal notranslate"><span class="pre">n'</span></code> the number of channels, or 1 when they are interleaved: a band of each is a chunk), at
 most the references a run makes, <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span></code> the file’s size: a dimension whose <code class="docutils literal notranslate"><span class="pre">BytesInc</span></code>
-is 0 repeats a plane without growing the extent. Each field is an image of the output
+is 0 repeats a plane without growing the extent. Both bounds are budgets, which a caller raises
+(<a class="reference internal" href="#rejection">§7.3</a>). Each field is an image of the output
 (<a class="reference internal" href="#id1">§4.2</a>): OME-NGFF 0.5 has no axis for a mosaic’s tile, a wavelength or a rotation.</p>
 </section>
 <section id="rows-and-bands">
@@ -1690,39 +1692,53 @@ it alone; <a class="reference internal" href="#dimensions-and-channels">§2.4</a
 attributes; <a class="reference internal" href="#placement">§3</a>: its data type, channels, X, rows, extent, shape and planes), the images in
 document order. The walk (<a class="reference internal" href="#reading">§7.2</a> step 2) never
 rejects, and neither does what only the source metadata reads.</p>
-<p><strong>Limits.</strong> These bound memory, time and the documents; exceeding one rejects the input:</p>
+<p><strong>Limits.</strong> These bound memory, time and the documents; exceeding one rejects the input. Each but
+the array extent is a budget, by the name below, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): an input past one is a budget error
+naming it, its message the check’s with the prefix <code class="docutils literal notranslate"><span class="pre">budget:</span> </code> and the suffix <code class="docutils literal notranslate"> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>
+(<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">image</span> <span class="pre">&lt;k&gt;</span> <span class="pre">(&lt;name&gt;)</span> <span class="pre">has</span> <span class="pre">&lt;F&gt;</span> <span class="pre">fields,</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">(limit</span> <span class="pre">&quot;lif.max_series&quot;)</span></code>); a message
+states the limit in force, the caller’s or else the value below, in decimal (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">XML</span> <span class="pre">header</span> <span class="pre">of</span> <span class="pre">&lt;c&gt;</span> <span class="pre">characters</span> <span class="pre">is</span> <span class="pre">longer</span> <span class="pre">than</span> <span class="pre">134217728</span> <span class="pre">bytes</span> <span class="pre">(limit</span> <span class="pre">&quot;lif.max_xml&quot;)</span></code>). The array
+extent, as CZI’s (<a class="reference internal" href="../czi/spec.html#rejection"><span class="std std-ref">formats/czi/spec.md §7.3</span></a>), is no budget: an input
+past it is rejected.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>limit</p></th>
 <th class="head"><p>value</p></th>
 <th class="head"><p>bounds</p></th>
+<th class="head"><p>budget</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>the XML header, a LOF’s XML</p></td>
 <td><p>2^27 bytes</p></td>
 <td><p>the parse, which reads it whole</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lif.max_xml</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>dimensions of an image</p></td>
 <td><p>16</p></td>
 <td><p>an image’s documents</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lif.max_dimensions</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>channels of an image</p></td>
 <td><p>1024</p></td>
 <td><p>an image’s documents (<code class="docutils literal notranslate"><span class="pre">omero</span></code> lists at most 64)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lif.max_channels</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>array extent</p></td>
 <td><p>each number of an image’s shape at most 2^31</p></td>
 <td><p>shapes</p></td>
+<td><p>none</p></td>
 </tr>
 <tr class="row-even"><td><p>fields of an image, and series</p></td>
 <td><p>65536</p></td>
 <td><p>the <code class="docutils literal notranslate"><span class="pre">OME</span></code> series list, as for CZI and ND2</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">lif.max_series</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>planes of an image</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span></code> the file’s size</p></td>
 <td><p>its chunks, before they are listed</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">references</span></code>, refkv’s own</p></td>
 </tr>
 </tbody>
 </table>
@@ -1940,11 +1956,11 @@ S3 stores are not listed for this today.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>a document</p></td>
-<td><p>2^27 bytes</p></td>
+<td><p>2^27 bytes, the budget <code class="docutils literal notranslate"><span class="pre">lif.max_document</span></code></p></td>
 <td><p>its parse</p></td>
 </tr>
 <tr class="row-odd"><td><p>the documents of an input</p></td>
-<td><p>2^28 bytes in total</p></td>
+<td><p>2^28 bytes in total, the budget <code class="docutils literal notranslate"><span class="pre">lif.max_documents</span></code></p></td>
 <td><p>the same</p></td>
 </tr>
 <tr class="row-even"><td><p>names</p></td>
@@ -1952,7 +1968,7 @@ S3 stores are not listed for this today.</p>
 <td><p>requests</p></td>
 </tr>
 <tr class="row-odd"><td><p>depth</p></td>
-<td><p>16 levels of documents, the named file being level 1: <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">documents</span> <span class="pre">name</span> <span class="pre">documents</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16</span> <span class="pre">levels</span> <span class="pre">deep</span></code>. A level is the fewest references from the named file; the walk of <a class="reference internal" href="#id2">§8.4</a> also holds to it</p></td>
+<td><p>16 levels of documents, the named file being level 1, the budget <code class="docutils literal notranslate"><span class="pre">lif.max_depth</span></code>: <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">documents</span> <span class="pre">name</span> <span class="pre">documents</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16</span> <span class="pre">levels</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;lif.max_depth&quot;)</span></code>. A level is the fewest references from the named file; the walk of <a class="reference internal" href="#id2">§8.4</a> also holds to it</p></td>
 <td><p>requests, and an image’s <code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>a LOF</p></td>
@@ -1962,6 +1978,8 @@ S3 stores are not listed for this today.</p>
 </tbody>
 </table>
 </div>
+<p>The document, documents and depth limits are budgets, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>), as <a class="reference internal" href="#rejection">§7.3</a>’s are.</p>
 <p>A document’s or LOF’s limits are the store run’s besides: its reads (<a class="reference internal" href="../../spec/zarrify.html#sources-beside-the-input"><span class="std std-ref">zarrify §1.9</span></a>, <strong>Bounds</strong>).</p>
 </section>
 <section id="id2">

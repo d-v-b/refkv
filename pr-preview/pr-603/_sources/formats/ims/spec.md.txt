@@ -142,12 +142,16 @@ to reach them:
   link `ResolutionLevel 0` (else the file is not an Imaris file).
 - **Levels:** `R` is the number of consecutive links `ResolutionLevel 0`,
   `ResolutionLevel 1`, ... of `DataSet`, which MUST be at most 64 (a link
-  `ResolutionLevel 64` after 64 consecutive ones rejects the input).
+  `ResolutionLevel 64` after 64 consecutive ones rejects the input): the budget
+  `ims.max_levels`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: more than 64 resolution
+  levels (limit "ims.max_levels")`).
 - **Time points:** `T` is the number of consecutive links `TimePoint 0`,
   `TimePoint 1`, ... of the group `ResolutionLevel 0` (at least 1).
 - **Channels:** `C` is the number of consecutive links `Channel 0`, ... of
   the group `ResolutionLevel 0/TimePoint 0` (at least 1).
-- `R × T × C` MUST be at most 100000.
+- `R × T × C` MUST be at most 100000, the budget `ims.max_datasets` (`budget: more than 100000
+  datasets (limit "ims.max_datasets")`).
 - For every level `r < R`, time point `t < T` and channel `c < C`, the
   link `ResolutionLevel r` of `DataSet`, `TimePoint t` of the group it
   leads to and `Channel c` of the group that leads to MUST exist; each group
@@ -861,9 +865,10 @@ A zarrifier MUST reject the input when a rule of [§7.1](#71-hdf5-structures)–
 the convention's [§2](#2-the-source)–[§4](#4-output) read, and when the convention gives it no layout:
 wherever it says that the input is rejected, or that something MUST hold
 and it does not, except the rejections by the output below, which refkv's convention makes. It
-also rejects an input whose reads need more than 4096 rounds (each round
-the reads that what was read so far calls for, all at once: `more than 4096 rounds of
-dependent reads`), and one past the references' budget
+also rejects an input whose reads need more than 4096 rounds (each round the reads that what was
+read so far calls for, all at once), the budget `ims.max_rounds`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: more than 4096 rounds of
+dependent reads (limit "ims.max_rounds")`), and one past the references' budget
 ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). The walk of the source metadata
 ([formats/ims/source-model.md](source-model.md#the-walk)) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.

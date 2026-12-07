@@ -114,10 +114,11 @@ detector that reads a little more), or for a store by the objects at its root. O
 - `--workers N`: how many of a store's metadata documents are read at a time
   (default 16);
 - `--limit NAME=N`: a limit of refkv's budget in place of its default, repeated
-  for several (`records`, `elements`, `descriptions`, `rows`;
-  [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). An input past a
-  limit is rejected with a message naming it, and raising that limit reads it
-  in full: no limit changes the output of an input within it.
+  for several: refkv's own (`records`, `rows`, `objects`, `files`, `requests`,
+  `json_bytes`, …) or a format's, named `<profile>.<name>` (`tiff.max_ifds`;
+  [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits) lists them). An
+  input past a limit is rejected with a message naming it, and raising that
+  limit reads it in full: no limit changes the output of an input within it.
 
 Every `url` source records the size of the object it names. The input
 file's source also records its ETag when every response gave the same

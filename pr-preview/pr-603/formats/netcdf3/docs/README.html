@@ -617,11 +617,17 @@ replace, as netCDF-C’s documentation says.</p></li>
 </ul>
 <p>Rejected:</p>
 <ul class="simple">
-<li><p>A header that runs past the file or past 64 MiB; a list of the wrong tag; an
+<li><p>A header that runs past the file; a list of the wrong tag; an
 unknown type, or one of CDF-5 in a CDF-1 or CDF-2 file; a dimension that is
 not the file’s, or an unlimited one after a variable’s first axis.</p></li>
 <li><p>A variable of more than 2^64 bytes; data that runs past the file or begins
 inside the header; variables, record slices or records that overlap.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">netcdf3.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/netcdf3/schema.json">rust/refkv-core/src/formats/netcdf3/schema.json</a>),
+and <a class="reference internal" href="../spec.html#checks"><span class="std std-ref">netcdf3 §7.4</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 <p>netCDF-C opens some of the rejected files, reading bytes past the file’s end as
 zeros; refkv refuses to reference bytes the file does not hold.

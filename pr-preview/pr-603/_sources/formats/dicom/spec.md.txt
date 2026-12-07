@@ -712,8 +712,13 @@ The source metadata also walks the other sequences of defined length, by
 the same rules. It never rejects the input.
 
 When one of them breaks a rule (an element runs past its container, an
-unknown VR, items nested more than 64 deep, a tag other than an item where
-one is expected), it is `SQ` with its bytes by the binary rule above:
+unknown VR, items nested deeper than 64, the depth of [§7.3](#73-datasets-and-sequences) whatever a
+caller's `dicom.max_depth`, a tag other than an item where one is expected), it is `SQ` with its
+bytes by the binary rule above. Every sequence of defined length is read so here, the two the
+profile walks included (which the profile itself walks within the caller's `dicom.max_depth`);
+items within one nested deeper than a caller's lower `dicom.max_depth` refuse the input with that
+budget's error, `budget: items nested more than <limit> deep (limit "dicom.max_depth")`. The
+bytes are:
 `{"vr": "SQ", "InlineBinary": B}` when they are at most 64 bytes, else
 `{"vr": "SQ", "BulkDataURI": U}` (gathered, in the item of a gathered
 sequence). A sequence that only the dictionary types (an implicit or `UN`
@@ -732,7 +737,9 @@ in the rest of the dataset; if it breaks a rule outside the sequences of
 defined length that it holds (which keep their bytes instead), it ends
 them, since where it ends is not known. The element that ends them is not
 translated, and the bytes from its start to the end of the file, if any,
-are `trailing`.
+are `trailing`. Items after Pixel Data are read within 64 levels whatever a caller's
+`dicom.max_depth`, and items nested deeper than a caller's lower one refuse the input with that
+budget's error.
 
 Pixel Data ends:
 
@@ -1081,7 +1088,8 @@ be 0, within the item's own container.
 
 **Depth.** The top-level dataset has depth 0, and an item's dataset has the
 depth of the dataset holding its sequence, plus 1. An item at a depth above
-64 rejects the input.
+64 is past the budget `dicom.max_depth`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): the input is a budget error naming it.
 
 Of elements with the same tag in a dataset, the first is used (the
 convention's source metadata keeps the others); tags are not otherwise
@@ -1441,7 +1449,15 @@ so every object of the store is referenced whole, by an instance's `refkv_source
 `refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, has a segment
 `refkv_source` (which no valid UID has) rejects the store (`the series '<uid>' would put a node at a
 refkv_source path, which is where the store's other objects go`). A store of more than 2^24 objects is rejected,
-as every store is ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)).
+as every store is ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)). The files' runs
+are held to the store's limits `requests` and `bytes_read` in all, as a store run is
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): their requests and the bytes they read,
+a rejected file's and the request that opens a remote file included, counted together, against the caller's value or the default for the
+store's `o` objects of `Z` bytes (`2^20 + 4 × o` requests, `2^24 + 2 × Z` bytes). A store past one
+is a budget error naming it, the message a store run gives (`budget: more than N object reads (limit
+"requests")`, `budget: more than N bytes read (limit "bytes_read")`), however its files' runs are
+ordered: each file's run is held to what is left of each limit when it starts. Its files' runs probe
+no file beside them, so `files` applies to each as the caller sets it.
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:
 

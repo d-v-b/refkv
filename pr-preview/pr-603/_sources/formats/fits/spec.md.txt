@@ -677,7 +677,7 @@ windows. The output depends on the stream's structure and the headers, not on a 
 2^16 bytes, extended by such windows until the header's `END` card is in
 it; the bytes of the window past the header are the next HDU's first bytes
 when they reach them. A header MUST end within 2^24 bytes of its first
-byte, else the input is rejected ([§9.3](#93-checks)). A tile-compressed
+byte, the budget `fits.max_header`, else the input is refused ([§9.3](#93-checks)). A tile-compressed
 image's main table (`NAXIS1 × NAXIS2` bytes at its data offset, at most 2^26
 bytes) is read in one range, requested with the next HDU's window when the
 current window does not reach it.
@@ -686,16 +686,19 @@ current window does not reach it.
 
 The input is rejected unless all of these hold, checked in this order, HDU by
 HDU, every check applying whatever the other cards hold. A rejection names
-the HDU by its number.
+the HDU by its number. A check that names a budget, `fits.<name>`, a limit a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), refuses as that budget: its message
+starts `budget: ` and ends ` (limit "fits.<name>")`, and gives the limit's value where it gives one.
 
-- **Compression:** a compressed file is at most 2^31 bytes, since it is held while it is walked
-  and any reader would hold it whole; it decodes to its end, and each gzip member's or bzip2
-  block's checksum holds. Nothing may follow its last member or stream.
+- **Compression:** a compressed file is at most 2^31 bytes, the budget `fits.max_stream`, since it
+  is held while it is walked and any reader would hold it whole; it decodes to its end, and each
+  gzip member's or bzip2 block's checksum holds. Nothing may follow its last member or stream.
 - **File:** the file's size (a compressed file's decoded size, as in every check below) is at
   least 2880; a file that does not begin with `SIMPLE  =` and a `T` at byte 29 is not a FITS file.
 - **Header:** every card scanned, up to and including `END`, is 80 bytes of
   printable ASCII (bytes 32–126); an `END` card is found within the lesser
-  of the file's remaining bytes and 2^24.
+  of the file's remaining bytes and 2^24, the budget `fits.max_header` where the remaining bytes
+  hold more whole cards than 2^24 does (`HDU <i>: no END card in the <n> bytes from <offset>`).
 - **Mandatory cards**, at these positions, each with the keyword the
   standard requires there and an integer value where one is required
   (`'sixteen'` as a `BITPIX` is rejected): card 0 `SIMPLE` (the primary) or
@@ -718,7 +721,7 @@ the HDU by its number.
   when absent) is at least `NAXIS1 × NAXIS2` and at most `NAXIS1 × NAXIS2 +
   PCOUNT`; a card `ZTABLE = T` (a tile-compressed table) is rejected.
 - **Tile-compressed images** (`BINTABLE` with `ZIMAGE = T`), in this order:
-  the file is not compressed ([§2.1](#21-a-compressed-file)); the table is at most 2^26 bytes; `ZCMPTYPE` is `RICE_1`, `RICE_ONE`,
+  the file is not compressed ([§2.1](#21-a-compressed-file)); the table is at most 2^26 bytes, the budget `fits.max_table`; `ZCMPTYPE` is `RICE_1`, `RICE_ONE`,
   `GZIP_1`, `GZIP_2` or `NOCOMPRESS` (`HCOMPRESS_1` and `PLIO_1` are
   rejected and named; any other is rejected); `ZBITPIX` is a `BITPIX` value;
   `ZNAXIS` in 1 … 999; each `ZNAXISn` at least 0 and `ZTILEn` (defaulted)
@@ -735,7 +738,7 @@ the HDU by its number.
   present tiles are in storage order in the heap (a tile starting before
   the previous present tile ends is rejected). Every integer card named
   here is an integer.
-- **Count:** at most 65536 HDUs.
+- **Count:** at most 65536 HDUs, the budget `fits.max_hdus` (`more than 65536 HDUs`).
 
 After an HDU, if the next block boundary is within the file and the file
 has at least 80 bytes from it that begin `XTENSION=`, they start the next

@@ -753,7 +753,10 @@ versions</strong>.</p>
 <p>The <strong>candidates</strong> are the directories <code class="docutils literal notranslate"><span class="pre">D</span></code> (the root included) for which
 the store has an object <code class="docutils literal notranslate"><span class="pre">D/attributes.json</span></code> (<code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> for the
 root). Each candidate’s document is read (<a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>) and MUST be a JSON object;
-otherwise the input is rejected.</p>
+otherwise the input is rejected. A document longer than the caller’s limit <code class="docutils literal notranslate"><span class="pre">json_bytes</span></code>, or nesting
+deeper than its limit <code class="docutils literal notranslate"><span class="pre">json_depth</span></code> (2^24 bytes and 256 unless the caller sets them,
+<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>), is refused as past that budget, naming it, as in
+<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">attributes.json:</span> <span class="pre">JSON</span> <span class="pre">nests</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">256</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;json_depth&quot;)</span></code>.</p>
 <p>Candidates are classified from the root down (in order of their number of
 segments):</p>
 <ul class="simple">

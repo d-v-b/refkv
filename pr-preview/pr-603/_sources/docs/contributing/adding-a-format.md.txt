@@ -822,6 +822,10 @@ valid inputs, comparing every value, and one test per error case.
 - **Add a case table for the example layout `bare`**, `formats/<p>/tests/cases.json`:
   a fixture or two of the profile, each with the module its arrays need to decode, if any
   (`python/tests/test_example_bare.py` says the form, and fails for a profile with none).
+- **Add a case for each budget**, `formats/<p>/tests/budgets.json`: for each limit the source
+  model declares under `budgets`, a fixture of the profile and a value of the limit it passes; and
+  the tests of `conformance/rejects.json` whose input passes a resource's limit
+  (`python/tests/ir/test_format_budgets.py` says the form, and fails for a budget with no case).
 - **A profile with a frozen reference that changes a fixture's layout or verdict** adds the fixture's name to
   `formats/<p>/conformance/revised.txt`, in sorted order, and says why in the file's top comment. See
   [REVISED.md](../../conformance/zarrify/REVISED.md).

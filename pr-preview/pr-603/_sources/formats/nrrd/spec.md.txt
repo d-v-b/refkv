@@ -470,18 +470,21 @@ the header file's object URL.
 
 The header file is read from its start: its first `min(size, 65536)` bytes, then, while the
 bytes read hold no blank line after the magic and do not reach the file's end, as many bytes
-again as are held (each read doubling them), up to 2^24 bytes in all. A detached header's file,
-which `refkv_source/objects/<k>` references whole, is read whole: by its first
-read when it is at most 65536 bytes, by the reads of its header when they reach its end, else in
-one request in the parser's last batch. The header
+again as are held (each read doubling them), up to 2^24 bytes in all, the budget
+`nrrd.max_header`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)).
+A detached header's file, which `refkv_source/objects/<k>` references whole, is read whole: by its
+first read when it is at most 65536 bytes, by the reads of its header when they reach its end, else
+in one request in the parser's last batch. The header
 ([§2](#2-the-header)) is the bytes through the blank line that ends it, or, when none does, the
 whole file. The input is rejected when:
 
 - its first line is not `NRRD0001` to `NRRD0005` (the file's first line is checked as soon as it
   is read, or its first 8 bytes when the line is longer): `not a NRRD header: its first line is
   not NRRD0001 to NRRD0005`;
-- 2^24 bytes do not hold a blank line and the file is longer: `no blank line ends the NRRD
-  header within its first 16777216 bytes`;
+- the header is longer than 2^24 bytes, `nrrd.max_header`: 2^24 bytes do not hold a blank line
+  and the file is longer, or the header the reads held ends past them, `budget: no blank line ends
+  the NRRD header within its first 16777216 bytes (limit "nrrd.max_header")`, the limit's value in
+  place of 16777216;
 - a line is none of a comment, a key/value pair and a field; a key/value pair's key is empty; a
   field's identifier is not followed by a space or the line's end, is not a field's of
   [§2](#2-the-header) in any case, or names a field the header has given already: `line <n> of
@@ -559,7 +562,10 @@ one; its **start** is the header's end for an attached header, and 0 for a detac
 
 **Line skip.** When `line skip` is `L > 0` and `byte skip` is not −1, the file is read in windows
 of 65536 bytes from the start, and the start moves past the `L`-th LF. The input is rejected when
-the file ends first (`line skip <L> passes the end of <file>`), or when 2^24 bytes are read first.
+the file ends first (`line skip <L> passes the end of <file>`), or when 2^24 bytes are read first,
+the budget `nrrd.max_skip`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
+(`budget: line skip <L>: its lines are more than 16777216 bytes of <file> (limit "nrrd.max_skip")`,
+the limit's value in place of 16777216).
 
 **Byte skip.** The data starts at `D`: the start plus `byte skip`, or, for `byte skip` −1, at
 `size − B` of its file, `B` the raw data's bytes ([§3](#3-data-types-and-encodings)), so that the

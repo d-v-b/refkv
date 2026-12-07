@@ -1457,8 +1457,10 @@ or, when it is empty, named in <code class="docutils literal notranslate"><span 
 the first index, in that order, that lists offsets, the first 0 and all below the file’s size.
 With one, the run reads the first 16 KiB of each listed message, from 4 bytes before it, at
 once; with none, or from the first offset where the file and the index disagree (a listed offset
-at which no message starts, or none the checks of <a class="reference internal" href="#checks-and-rejection">§8.4</a> accept, or that
-lies inside a message), it walks the file: 64 KiB from where the last message ended (more, where a
+at which no message starts, or none the checks of <a class="reference internal" href="#checks-and-rejection">§8.4</a> accept at the
+default limits whatever the caller’s budgets, or that lies inside a message), it walks the file
+(a listed message those checks accept at the defaults, past a caller’s lower <code class="docutils literal notranslate"><span class="pre">grib.max_section</span></code>,
+refuses the input with its budget error): 64 KiB from where the last message ended (more, where a
 section is longer), a message’s length taking it to the next. Every
 message is read and checked (<a class="reference internal" href="#checks-and-rejection">§8.4</a>) whichever way it was found, so an
 index changes the reads and not the output, but for <a class="reference internal" href="#the-root">§5.1</a>’s <code class="docutils literal notranslate"><span class="pre">index</span></code> and the
@@ -1466,7 +1468,9 @@ references to the index files. The index files are optional siblings
 (<a class="reference internal" href="../../spec/zarrify.html#sources-beside-the-input"><span class="std std-ref">spec/zarrify.md §1.9</span></a>): one outside the input’s scope is
 absent.</p>
 <p>Bytes where a message is due that do not start with <code class="docutils literal notranslate"><span class="pre">GRIB</span></code> are padding: the bytes to the next
-<code class="docutils literal notranslate"><span class="pre">GRIB</span></code>, or to the file’s end, which MUST be at most 4096 bytes (<a class="reference internal" href="#checks-and-rejection">§8.4</a>).</p>
+<code class="docutils literal notranslate"><span class="pre">GRIB</span></code>, or to the file’s end, which MUST be at most 4096 bytes, the budget <code class="docutils literal notranslate"><span class="pre">grib.max_padding</span></code>
+(<a class="reference internal" href="#checks-and-rejection">§8.4</a>). The run looks for the next <code class="docutils literal notranslate"><span class="pre">GRIB</span></code> in the 4100 bytes from the
+padding’s start and, where the budget is raised past 4096, reads on, each window twice the last.</p>
 </section>
 <section id="reading-each-message">
 <span id="83-reading-each-message"></span><h3>8.3 Reading each message<a class="headerlink" href="#reading-each-message" title="Link to this heading">¶</a></h3>
@@ -1503,8 +1507,8 @@ file, in decimal), when:</p>
 <tr class="row-odd"><td><p>a section (its length, the first 4 octets, and its number, the fifth) is shorter than 5 octets, or ends after the message’s section 8 begins</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">section</span> <span class="pre">{number}</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{offset}</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">GRIB</span> <span class="pre">message</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}</span> <span class="pre">has</span> <span class="pre">the</span> <span class="pre">length</span> <span class="pre">{length},</span> <span class="pre">past</span> <span class="pre">the</span> <span class="pre">message's</span> <span class="pre">end</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>a section 1 to 5 is longer than 1 MiB (2^20 octets)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">section</span> <span class="pre">{number}</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">GRIB</span> <span class="pre">message</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}</span> <span class="pre">has</span> <span class="pre">{length}</span> <span class="pre">octets,</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">the</span> <span class="pre">profile</span> <span class="pre">reads</span></code></p></td>
+<tr class="row-even"><td><p>a section 1 to 5 is longer than 1 MiB (2^20 octets), the budget <code class="docutils literal notranslate"><span class="pre">grib.max_section</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">section</span> <span class="pre">{number}</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">GRIB</span> <span class="pre">message</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}</span> <span class="pre">has</span> <span class="pre">{length}</span> <span class="pre">octets,</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">{max_section}</span> <span class="pre">(limit</span> <span class="pre">&quot;grib.max_section&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">{max_section}</span></code> the limit in force (the caller’s, else 1048576)</p></td>
 </tr>
 <tr class="row-odd"><td><p>the sections are not in FM 92’s order (section 1 first; after a section 7, the message may restate sections 2, 3 or 4 on, for the next field; sections 5, 6 and 7 always follow 4, 5 and 6), or the last before section 8 is not a section 7</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">GRIB</span> <span class="pre">message</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}:</span> <span class="pre">its</span> <span class="pre">section</span> <span class="pre">{n}</span> <span class="pre">follows</span> <span class="pre">section</span> <span class="pre">{m}</span></code>, or <code class="docutils literal notranslate"><span class="pre">…:</span> <span class="pre">it</span> <span class="pre">ends</span> <span class="pre">after</span> <span class="pre">section</span> <span class="pre">{m},</span> <span class="pre">not</span> <span class="pre">section</span> <span class="pre">7</span></code></p></td>
@@ -1512,8 +1516,8 @@ file, in decimal), when:</p>
 <tr class="row-even"><td><p>a field’s section 1 is shorter than 21 octets, its section 3 than 14 (for 3.0, 3.10 and 3.40, 72; for 3.1, 84; for 3.20, 65; for 3.30, 81; for 3.101, 35), its section 4 than 9 (for 4.0, 4.2, 4.5 and 4.6, 34; 4.1, 36; 4.8, 58; 4.9, 71; 4.10, 59; 4.11, 61; 4.12, 60), its section 5 than 11, or its section 6 than 6</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">GRIB</span> <span class="pre">message</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}:</span> <span class="pre">a</span> <span class="pre">GRIB</span> <span class="pre">section</span> <span class="pre">{n}</span> <span class="pre">…</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>padding (<a class="reference internal" href="#finding-the-messages">§8.2</a>) is longer than 4096 bytes, or is not followed by a message or the file’s end</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">bytes</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}</span> <span class="pre">are</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">GRIB</span> <span class="pre">message</span></code></p></td>
+<tr class="row-odd"><td><p>padding (<a class="reference internal" href="#finding-the-messages">§8.2</a>) is longer than 4096 bytes, the budget <code class="docutils literal notranslate"><span class="pre">grib.max_padding</span></code>: it is not followed by a message or the file’s end within them</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">bytes</span> <span class="pre">at</span> <span class="pre">byte</span> <span class="pre">{at}</span> <span class="pre">are</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">GRIB</span> <span class="pre">message,</span> <span class="pre">nor</span> <span class="pre">padding</span> <span class="pre">of</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">{max_padding}</span> <span class="pre">bytes</span> <span class="pre">(limit</span> <span class="pre">&quot;grib.max_padding&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">{max_padding}</span></code> the limit in force (the caller’s, else 4096)</p></td>
 </tr>
 <tr class="row-even"><td><p>the file holds no message</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">GRIB</span> <span class="pre">message</span></code></p></td>
@@ -1524,7 +1528,10 @@ file, in decimal), when:</p>
 </tbody>
 </table>
 </div>
-<p>A field that is not presented (<a class="reference internal" href="#what-is-not-presented">§2.6</a>) does not reject the file.
+<p>A field that is not presented (<a class="reference internal" href="#what-is-not-presented">§2.6</a>) does not reject the file. The
+bounds of sections 1 to 5 and of padding are budgets, limits a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): past one, the input is a budget
+error naming it, and raised, it reads on.
 The checks are those of the profile’s rules, <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/grib/schema.json</span></code>, and of the
 section reader they name.</p>
 </section>

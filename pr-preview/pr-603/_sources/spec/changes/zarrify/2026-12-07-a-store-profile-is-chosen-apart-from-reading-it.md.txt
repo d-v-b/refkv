@@ -1,6 +1,7 @@
 Changed 2026-12-07: a store's profile is chosen before the store is read, and apart from that reading
 ([§1.4](../../zarrify.md#14-store-inputs)), as a file's is: by its root keys, then by OME-Zarr's
-detector, the test of OME-NGFF 0.4, for a store they give to Zarr v2. A document that test cannot
+detector, the test of OME-NGFF 0.4, for a store they give to Zarr v2. The test reads within the
+caller's limits, as the run does, whose reads it counts toward. A document that test cannot
 parse no longer rejects an unnamed store: the store is then Zarr v2's, whose output rejects the
 document, as before, if Zarr v2 reads it. A store whose unparsable document Zarr v2 does not read
 (one inside an array, say) is read where it was rejected, and a parse alone, with no output, no

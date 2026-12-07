@@ -1975,7 +1975,7 @@ windows. The output depends on the stream’s structure and the headers, not on 
 2^16 bytes, extended by such windows until the header’s <code class="docutils literal notranslate"><span class="pre">END</span></code> card is in
 it; the bytes of the window past the header are the next HDU’s first bytes
 when they reach them. A header MUST end within 2^24 bytes of its first
-byte, else the input is rejected (<a class="reference internal" href="#checks">§9.3</a>). A tile-compressed
+byte, the budget <code class="docutils literal notranslate"><span class="pre">fits.max_header</span></code>, else the input is refused (<a class="reference internal" href="#checks">§9.3</a>). A tile-compressed
 image’s main table (<code class="docutils literal notranslate"><span class="pre">NAXIS1</span> <span class="pre">×</span> <span class="pre">NAXIS2</span></code> bytes at its data offset, at most 2^26
 bytes) is read in one range, requested with the next HDU’s window when the
 current window does not reach it.</p>
@@ -1984,16 +1984,19 @@ current window does not reach it.</p>
 <span id="93-checks"></span><h3>9.3 Checks<a class="headerlink" href="#checks" title="Link to this heading">¶</a></h3>
 <p>The input is rejected unless all of these hold, checked in this order, HDU by
 HDU, every check applying whatever the other cards hold. A rejection names
-the HDU by its number.</p>
+the HDU by its number. A check that names a budget, <code class="docutils literal notranslate"><span class="pre">fits.&lt;name&gt;</span></code>, a limit a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>), refuses as that budget: its message
+starts <code class="docutils literal notranslate"><span class="pre">budget:</span> </code> and ends <code class="docutils literal notranslate"> <span class="pre">(limit</span> <span class="pre">&quot;fits.&lt;name&gt;&quot;)</span></code>, and gives the limit’s value where it gives one.</p>
 <ul class="simple">
-<li><p><strong>Compression:</strong> a compressed file is at most 2^31 bytes, since it is held while it is walked
-and any reader would hold it whole; it decodes to its end, and each gzip member’s or bzip2
-block’s checksum holds. Nothing may follow its last member or stream.</p></li>
+<li><p><strong>Compression:</strong> a compressed file is at most 2^31 bytes, the budget <code class="docutils literal notranslate"><span class="pre">fits.max_stream</span></code>, since it
+is held while it is walked and any reader would hold it whole; it decodes to its end, and each
+gzip member’s or bzip2 block’s checksum holds. Nothing may follow its last member or stream.</p></li>
 <li><p><strong>File:</strong> the file’s size (a compressed file’s decoded size, as in every check below) is at
 least 2880; a file that does not begin with <code class="docutils literal notranslate"><span class="pre">SIMPLE</span>&#160; <span class="pre">=</span></code> and a <code class="docutils literal notranslate"><span class="pre">T</span></code> at byte 29 is not a FITS file.</p></li>
 <li><p><strong>Header:</strong> every card scanned, up to and including <code class="docutils literal notranslate"><span class="pre">END</span></code>, is 80 bytes of
 printable ASCII (bytes 32–126); an <code class="docutils literal notranslate"><span class="pre">END</span></code> card is found within the lesser
-of the file’s remaining bytes and 2^24.</p></li>
+of the file’s remaining bytes and 2^24, the budget <code class="docutils literal notranslate"><span class="pre">fits.max_header</span></code> where the remaining bytes
+hold more whole cards than 2^24 does (<code class="docutils literal notranslate"><span class="pre">HDU</span> <span class="pre">&lt;i&gt;:</span> <span class="pre">no</span> <span class="pre">END</span> <span class="pre">card</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">&lt;n&gt;</span> <span class="pre">bytes</span> <span class="pre">from</span> <span class="pre">&lt;offset&gt;</span></code>).</p></li>
 <li><p><strong>Mandatory cards</strong>, at these positions, each with the keyword the
 standard requires there and an integer value where one is required
 (<code class="docutils literal notranslate"><span class="pre">'sixteen'</span></code> as a <code class="docutils literal notranslate"><span class="pre">BITPIX</span></code> is rejected): card 0 <code class="docutils literal notranslate"><span class="pre">SIMPLE</span></code> (the primary) or
@@ -2014,7 +2017,7 @@ rejection with the extension’s type); a card <code class="docutils literal not
 in <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">…</span> <span class="pre">TFIELDS</span></code>; <code class="docutils literal notranslate"><span class="pre">THEAP</span></code> (an integer when present; <code class="docutils literal notranslate"><span class="pre">NAXIS1</span> <span class="pre">×</span> <span class="pre">NAXIS2</span></code>
 when absent) is at least <code class="docutils literal notranslate"><span class="pre">NAXIS1</span> <span class="pre">×</span> <span class="pre">NAXIS2</span></code> and at most <code class="docutils literal notranslate"><span class="pre">NAXIS1</span> <span class="pre">×</span> <span class="pre">NAXIS2</span> <span class="pre">+</span> <span class="pre">PCOUNT</span></code>; a card <code class="docutils literal notranslate"><span class="pre">ZTABLE</span> <span class="pre">=</span> <span class="pre">T</span></code> (a tile-compressed table) is rejected.</p></li>
 <li><p><strong>Tile-compressed images</strong> (<code class="docutils literal notranslate"><span class="pre">BINTABLE</span></code> with <code class="docutils literal notranslate"><span class="pre">ZIMAGE</span> <span class="pre">=</span> <span class="pre">T</span></code>), in this order:
-the file is not compressed (<a class="reference internal" href="#a-compressed-file">§2.1</a>); the table is at most 2^26 bytes; <code class="docutils literal notranslate"><span class="pre">ZCMPTYPE</span></code> is <code class="docutils literal notranslate"><span class="pre">RICE_1</span></code>, <code class="docutils literal notranslate"><span class="pre">RICE_ONE</span></code>,
+the file is not compressed (<a class="reference internal" href="#a-compressed-file">§2.1</a>); the table is at most 2^26 bytes, the budget <code class="docutils literal notranslate"><span class="pre">fits.max_table</span></code>; <code class="docutils literal notranslate"><span class="pre">ZCMPTYPE</span></code> is <code class="docutils literal notranslate"><span class="pre">RICE_1</span></code>, <code class="docutils literal notranslate"><span class="pre">RICE_ONE</span></code>,
 <code class="docutils literal notranslate"><span class="pre">GZIP_1</span></code>, <code class="docutils literal notranslate"><span class="pre">GZIP_2</span></code> or <code class="docutils literal notranslate"><span class="pre">NOCOMPRESS</span></code> (<code class="docutils literal notranslate"><span class="pre">HCOMPRESS_1</span></code> and <code class="docutils literal notranslate"><span class="pre">PLIO_1</span></code> are
 rejected and named; any other is rejected); <code class="docutils literal notranslate"><span class="pre">ZBITPIX</span></code> is a <code class="docutils literal notranslate"><span class="pre">BITPIX</span></code> value;
 <code class="docutils literal notranslate"><span class="pre">ZNAXIS</span></code> in 1 … 999; each <code class="docutils literal notranslate"><span class="pre">ZNAXISn</span></code> at least 0 and <code class="docutils literal notranslate"><span class="pre">ZTILEn</span></code> (defaulted)
@@ -2031,7 +2034,7 @@ descriptors non-null; each tile’s stream lies within the heap; the
 present tiles are in storage order in the heap (a tile starting before
 the previous present tile ends is rejected). Every integer card named
 here is an integer.</p></li>
-<li><p><strong>Count:</strong> at most 65536 HDUs.</p></li>
+<li><p><strong>Count:</strong> at most 65536 HDUs, the budget <code class="docutils literal notranslate"><span class="pre">fits.max_hdus</span></code> (<code class="docutils literal notranslate"><span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">HDUs</span></code>).</p></li>
 </ul>
 <p>After an HDU, if the next block boundary is within the file and the file
 has at least 80 bytes from it that begin <code class="docutils literal notranslate"><span class="pre">XTENSION=</span></code>, they start the next

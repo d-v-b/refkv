@@ -756,10 +756,11 @@ a single <strong>compressed</strong> record, type 76: the type byte, a name-leng
 (RFC 1950) that MUST end exactly at the end of the chunk’s data. The stream
 inflates to the chunk’s LV structure (which MUST NOT itself start with a
 compressed record).</p>
-<p>Levels MUST NOT be nested more than 100 deep: a chunk’s top-level records
-are at depth 0, the records of a level at depth <code class="docutils literal notranslate"><span class="pre">d</span></code> are at depth <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">+</span> <span class="pre">1</span></code>,
-and a level record (type 11) at depth 100 or more rejects the input, even
-if it is empty.</p>
+<p>Levels are nested at most 100 deep, the budget <code class="docutils literal notranslate"><span class="pre">nd2.lv_depth</span></code>, which a caller
+raises (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): a chunk’s
+top-level records are at depth 0, the records of a level at depth <code class="docutils literal notranslate"><span class="pre">d</span></code> are at
+depth <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">+</span> <span class="pre">1</span></code>, and a level record (type 11) at the limit’s depth (100) or more
+is past it, even if it is empty: the input is a budget error naming it.</p>
 <p><strong>Text.</strong> A name or a string is <strong>well-formed</strong> when its code units hold
 no unpaired surrogate. As this section and <a class="reference internal" href="#metadata">§3</a> read them, a name or a string
 is its text with each unpaired surrogate replaced by U+FFFD; the source
@@ -853,7 +854,7 @@ required):</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uiComp</span></code></p></td>
 <td><p>integer</p></td>
 <td><p>required</p></td>
-<td><p>the components per pixel: at least 1, and at most 1024 for an output (<a class="reference internal" href="#rejection">§7.2</a>)</p></td>
+<td><p>the components per pixel: at least 1, and at most 1024 for an output (<a class="reference internal" href="#rejection">§7.2</a>), the budget <code class="docutils literal notranslate"><span class="pre">nd2.components</span></code>, which a caller raises (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>; past it, an output refuses the input with a budget error naming it, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1024</span> <span class="pre">components</span> <span class="pre">(limit</span> <span class="pre">&quot;nd2.components&quot;)</span></code> at the default; an image of no width, height or components is rejected as <code class="docutils literal notranslate"><span class="pre">image</span> <span class="pre">width,</span> <span class="pre">height</span> <span class="pre">and</span> <span class="pre">components</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">at</span> <span class="pre">least</span> <span class="pre">1</span></code>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uiBpcInMemory</span></code></p></td>
 <td><p>integer</p></td>
@@ -1383,7 +1384,12 @@ whitespace: numbers in the form of ECMAScript’s <code class="docutils literal 
 <code class="docutils literal notranslate"><span class="pre">2.5</span></code>, <code class="docutils literal notranslate"><span class="pre">1e-7</span></code>, <code class="docutils literal notranslate"><span class="pre">1e+21</span></code>), and strings with its escapes (<code class="docutils literal notranslate"><span class="pre">\&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">\\</span></code>, <code class="docutils literal notranslate"><span class="pre">\b</span></code>,
 <code class="docutils literal notranslate"><span class="pre">\f</span></code>, <code class="docutils literal notranslate"><span class="pre">\n</span></code>, <code class="docutils literal notranslate"><span class="pre">\r</span></code>, <code class="docutils literal notranslate"><span class="pre">\t</span></code>, and <code class="docutils literal notranslate"><span class="pre">\u00XX</span></code> for the other code points below
 U+0020).</p>
-<p>A chunk that does not decode is in the file’s bytes only.</p>
+<p>A chunk that does not decode is in the file’s bytes only. A chunk decodes here within these
+bounds of the convention’s own, whatever limits a caller set: its levels nested at most 100 deep
+(<a class="reference internal" href="#lite-variant">§2.2</a>), so that a chunk of the profile read with the budget <code class="docutils literal notranslate"><span class="pre">nd2.lv_depth</span></code> raised
+past its levels does not decode here, and the budget below. A chunk that decodes within them,
+nested deeper than a caller’s lower <code class="docutils literal notranslate"><span class="pre">nd2.lv_depth</span></code>, refuses the input with that budget’s error
+(<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">LV</span> <span class="pre">levels</span> <span class="pre">nested</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">&lt;limit&gt;</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;nd2.lv_depth&quot;)</span></code>).</p>
 <p><strong>Budget.</strong> The chunks above share a budget of 2^26 bytes (64 MiB), in the
 order above. A chunk is <strong>tried</strong> when its <code class="docutils literal notranslate"><span class="pre">d</span></code>, added to the bytes charged
 before it, is at most 2^26; a compressed LV record may then inflate to at
@@ -1716,14 +1722,18 @@ names, the last is used. An offset is checked (≤ 2^53 − 1, chunk magic)
 only when that chunk is read.</p></li>
 <li><p><strong>Inflation limit:</strong> a chunk that the convention’s <a class="reference internal" href="#metadata">§3</a> reads
 (<code class="docutils literal notranslate"><span class="pre">ImageAttributesLV!</span></code>, <code class="docutils literal notranslate"><span class="pre">ImageMetadataLV!</span></code>, <code class="docutils literal notranslate"><span class="pre">ImageMetadataSeqLV|0!</span></code>) and
-that is a compressed record (<a class="reference internal" href="#lite-variant">the convention §2.2</a>) MUST inflate to at most
+that is a compressed record (<a class="reference internal" href="#lite-variant">the convention §2.2</a>) inflates to at most
 2^26 bytes (64 MiB, the source metadata’s budget, <a class="reference internal" href="#decoded-chunks">the convention §5.1</a>),
-else the input is rejected; a zarrifier stops inflating there.</p></li>
+the budget <code class="docutils literal notranslate"><span class="pre">nd2.inflate</span></code>, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): past it, the input is a
+budget error naming it; a zarrifier stops inflating there.</p></li>
 <li><p><strong>Record budget:</strong> those three chunks, read in that order, hold at most
 2^20 LV records and byte-array bytes together: each record counts 1, at
 every depth (a level and each of its records), and a byte array (type 9)
-counts its length too. A file whose three chunks hold more is rejected; a
-zarrifier stops decoding there.</p></li>
+counts its length too. This is the budget <code class="docutils literal notranslate"><span class="pre">nd2.profile_records</span></code>, which a caller
+raises (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): a file
+whose three chunks hold more is a budget error naming it; a zarrifier stops
+decoding there.</p></li>
 </ul>
 </section>
 <section id="rejection">
@@ -1738,7 +1748,10 @@ and it does not. The chunks that only the source metadata reads
 parser returned (<a class="reference internal" href="#the-description">§7.5</a>), for an output of refkv’s: <code class="docutils literal notranslate"><span class="pre">uiComp</span></code> more than 1024
 (<a class="reference internal" href="#metadata">§3</a>); two loops of one kind in the flattened list (<a class="reference internal" href="#metadata">§3</a>); more than
 2^16 positions, or more than 2^20 positions × components (<a class="reference internal" href="#id2">§7.3</a>); and a scale or
-stage translation that is not finite (<a class="reference internal" href="#output">§4.3</a>). An input that only these reject has an IR and a description.</p>
+stage translation that is not finite (<a class="reference internal" href="#output">§4.3</a>). The components, positions and positions
+× components are budgets a caller raises, and their rejections are budget errors naming them
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>). An input that only these reject has an
+IR and a description.</p>
 </section>
 <section id="id2">
 <span id="73-frames"></span><h3>7.3 Frames<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
@@ -1810,7 +1823,10 @@ its row blocks, in order; exactly one of these cases applies:</p>
 (<a class="reference internal" href="#output">the convention §4.3</a>), whether or not
 any frame is placed at it, and its <code class="docutils literal notranslate"><span class="pre">omero</span></code> lists every component. The number
 of positions <code class="docutils literal notranslate"><span class="pre">P</span></code> (the position loop’s count, 1 without one) MUST be at most
-2^16, and <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">×</span> <span class="pre">uiComp</span></code> at most 2^20, else an output rejects the input (<a class="reference internal" href="#rejection">§7.2</a>).</p>
+2^16, and <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">×</span> <span class="pre">uiComp</span></code> at most 2^20, else an output rejects the input (<a class="reference internal" href="#rejection">§7.2</a>):
+these are the budgets <code class="docutils literal notranslate"><span class="pre">nd2.positions</span></code> and <code class="docutils literal notranslate"><span class="pre">nd2.position_channels</span></code>, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>), and the rejection is a budget error
+naming the one passed, which states the limit in force (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">positions</span> <span class="pre">(limit</span> <span class="pre">&quot;nd2.positions&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1048576</span> <span class="pre">positions</span> <span class="pre">x</span> <span class="pre">components</span> <span class="pre">(limit</span> <span class="pre">&quot;nd2.position_channels&quot;)</span></code> at the defaults).</p>
 </section>
 <section id="chunk-references">
 <span id="74-chunk-references"></span><h3>7.4 Chunk references<a class="headerlink" href="#chunk-references" title="Link to this heading">¶</a></h3>

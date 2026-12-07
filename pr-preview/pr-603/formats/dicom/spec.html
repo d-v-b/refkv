@@ -1883,8 +1883,13 @@ structure of every element it walks:</p>
 <p>The source metadata also walks the other sequences of defined length, by
 the same rules. It never rejects the input.</p>
 <p>When one of them breaks a rule (an element runs past its container, an
-unknown VR, items nested more than 64 deep, a tag other than an item where
-one is expected), it is <code class="docutils literal notranslate"><span class="pre">SQ</span></code> with its bytes by the binary rule above:
+unknown VR, items nested deeper than 64, the depth of <a class="reference internal" href="#datasets-and-sequences">§7.3</a> whatever a
+caller’s <code class="docutils literal notranslate"><span class="pre">dicom.max_depth</span></code>, a tag other than an item where one is expected), it is <code class="docutils literal notranslate"><span class="pre">SQ</span></code> with its
+bytes by the binary rule above. Every sequence of defined length is read so here, the two the
+profile walks included (which the profile itself walks within the caller’s <code class="docutils literal notranslate"><span class="pre">dicom.max_depth</span></code>);
+items within one nested deeper than a caller’s lower <code class="docutils literal notranslate"><span class="pre">dicom.max_depth</span></code> refuse the input with that
+budget’s error, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">items</span> <span class="pre">nested</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">&lt;limit&gt;</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;dicom.max_depth&quot;)</span></code>. The
+bytes are:
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;InlineBinary&quot;:</span> <span class="pre">B}</span></code> when they are at most 64 bytes, else
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;BulkDataURI&quot;:</span> <span class="pre">U}</span></code> (gathered, in the item of a gathered
 sequence). A sequence that only the dictionary types (an implicit or <code class="docutils literal notranslate"><span class="pre">UN</span></code>
@@ -1902,7 +1907,9 @@ in the rest of the dataset; if it breaks a rule outside the sequences of
 defined length that it holds (which keep their bytes instead), it ends
 them, since where it ends is not known. The element that ends them is not
 translated, and the bytes from its start to the end of the file, if any,
-are <code class="docutils literal notranslate"><span class="pre">trailing</span></code>.</p>
+are <code class="docutils literal notranslate"><span class="pre">trailing</span></code>. Items after Pixel Data are read within 64 levels whatever a caller’s
+<code class="docutils literal notranslate"><span class="pre">dicom.max_depth</span></code>, and items nested deeper than a caller’s lower one refuse the input with that
+budget’s error.</p>
 <p>Pixel Data ends:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -2282,7 +2289,8 @@ undefined length, they run until an element <code class="docutils literal notran
 be 0, within the item’s own container.</p>
 <p><strong>Depth.</strong> The top-level dataset has depth 0, and an item’s dataset has the
 depth of the dataset holding its sequence, plus 1. An item at a depth above
-64 rejects the input.</p>
+64 is past the budget <code class="docutils literal notranslate"><span class="pre">dicom.max_depth</span></code>, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): the input is a budget error naming it.</p>
 <p>Of elements with the same tag in a dataset, the first is used (the
 convention’s source metadata keeps the others); tags are not otherwise
 required to be in order. Every element walked is checked as this
@@ -2699,7 +2707,14 @@ empty objects and of those the listing ignored are the root <code class="docutil
 so every object of the store is referenced whole, by an instance’s <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> or at
 <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, or named in <code class="docutils literal notranslate"><span class="pre">empty</span></code>. A series whose path, its UID, has a segment
 <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (which no valid UID has) rejects the store (<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">series</span> <span class="pre">'&lt;uid&gt;'</span> <span class="pre">would</span> <span class="pre">put</span> <span class="pre">a</span> <span class="pre">node</span> <span class="pre">at</span> <span class="pre">a</span> <span class="pre">refkv_source</span> <span class="pre">path,</span> <span class="pre">which</span> <span class="pre">is</span> <span class="pre">where</span> <span class="pre">the</span> <span class="pre">store's</span> <span class="pre">other</span> <span class="pre">objects</span> <span class="pre">go</span></code>). A store of more than 2^24 objects is rejected,
-as every store is (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>).</p>
+as every store is (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>). The files’ runs
+are held to the store’s limits <code class="docutils literal notranslate"><span class="pre">requests</span></code> and <code class="docutils literal notranslate"><span class="pre">bytes_read</span></code> in all, as a store run is
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): their requests and the bytes they read,
+a rejected file’s and the request that opens a remote file included, counted together, against the caller’s value or the default for the
+store’s <code class="docutils literal notranslate"><span class="pre">o</span></code> objects of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes (<code class="docutils literal notranslate"><span class="pre">2^20</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> requests, <code class="docutils literal notranslate"><span class="pre">2^24</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">×</span> <span class="pre">Z</span></code> bytes). A store past one
+is a budget error naming it, the message a store run gives (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">object</span> <span class="pre">reads</span> <span class="pre">(limit</span> <span class="pre">&quot;requests&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">bytes</span> <span class="pre">read</span> <span class="pre">(limit</span> <span class="pre">&quot;bytes_read&quot;)</span></code>), however its files’ runs are
+ordered: each file’s run is held to what is left of each limit when it starts. Its files’ runs probe
+no file beside them, so <code class="docutils literal notranslate"><span class="pre">files</span></code> applies to each as the caller sets it.</p>
 <p><span id="type-dicomstore"></span><strong><code class="docutils literal notranslate"><span class="pre">DicomStore</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">

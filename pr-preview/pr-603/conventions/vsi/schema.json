@@ -587,8 +587,7 @@
                     },
                     "coordinates": {
                       "type": "integer",
-                      "minimum": 2,
-                      "maximum": 16
+                      "minimum": 2
                     },
                     "tiles": {
                       "type": "integer",

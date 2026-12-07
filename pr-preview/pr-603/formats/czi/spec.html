@@ -894,7 +894,7 @@ order, in lowercase hexadecimal (as Windows and libCZI write a GUID).</p>
 <span id="23-the-subblock-directory"></span><h3>2.3 The subblock directory<a class="headerlink" href="#the-subblock-directory" title="Link to this heading">¶</a></h3>
 <p>At SubBlockDirectoryPosition, which MUST be the offset of a
 <code class="docutils literal notranslate"><span class="pre">ZISRAWDIRECTORY</span></code> segment, the data is <code class="docutils literal notranslate"><span class="pre">i32</span></code> EntryCount <code class="docutils literal notranslate"><span class="pre">N</span></code> (0 ≤ <code class="docutils literal notranslate"><span class="pre">N</span></code> ≤
-2^21), 124 spare bytes, then <code class="docutils literal notranslate"><span class="pre">N</span></code> <strong>entries</strong> back to back, all within the
+2^21, a budget, <a class="reference internal" href="#rejection">§7.3</a>), 124 spare bytes, then <code class="docutils literal notranslate"><span class="pre">N</span></code> <strong>entries</strong> back to back, all within the
 segment’s used bytes. Each entry has schema <code class="docutils literal notranslate"><span class="pre">DV</span></code> (an entry of schema <code class="docutils literal notranslate"><span class="pre">DE</span></code>,
 or of any other schema, rejects the input):</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -1108,7 +1108,7 @@ segment, whose data is, within the file:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>0–3</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">i32</span></code> EntryCount <code class="docutils literal notranslate"><span class="pre">K</span></code> (0 ≤ <code class="docutils literal notranslate"><span class="pre">K</span></code> ≤ 2^16)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">i32</span></code> EntryCount <code class="docutils literal notranslate"><span class="pre">K</span></code> (0 ≤ <code class="docutils literal notranslate"><span class="pre">K</span></code> ≤ 2^16, a budget, <a class="reference internal" href="#rejection">§7.3</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p>4–255</p></td>
 <td><p>252 spare bytes</p></td>
@@ -2456,35 +2456,46 @@ size) never rejects: such a subblock is unplaced. The walk (<a class="reference 
 never rejects. Neither does what only the source metadata reads (the
 attachment forms, the budget), nor the metadata XML.</p>
 <p><strong>Limits.</strong> These bound memory, time and the documents; exceeding one
-rejects the input:</p>
+rejects the input. Each but the array extent is a budget, by the name below, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): an input past one is a budget error
+naming it, its message the check’s with the prefix <code class="docutils literal notranslate"><span class="pre">budget:</span> </code> and the suffix <code class="docutils literal notranslate"> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>
+(<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">directory's</span> <span class="pre">EntryCount</span> <span class="pre">&lt;N&gt;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">from</span> <span class="pre">0</span> <span class="pre">to</span> <span class="pre">2097152</span> <span class="pre">(limit</span> <span class="pre">&quot;czi.max_entries&quot;)</span></code>). A
+negative EntryCount is a plain rejection, with the same message, and so is the array extent, the
+32-bit range of the file’s sizes:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>limit</p></th>
 <th class="head"><p>value</p></th>
 <th class="head"><p>bounds</p></th>
+<th class="head"><p>budget</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>directory entries <code class="docutils literal notranslate"><span class="pre">N</span></code></p></td>
 <td><p>2^21</p></td>
 <td><p>requests (one subblock header each), the parse</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">czi.max_entries</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>attachment entries <code class="docutils literal notranslate"><span class="pre">K</span></code></p></td>
 <td><p>2^16</p></td>
 <td><p>the parse</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">czi.max_attachments</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>series with an image</p></td>
 <td><p>2^16</p></td>
 <td><p>the <code class="docutils literal notranslate"><span class="pre">OME</span></code> series list (about 7 bytes per series), as for ND2 positions</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">czi.max_images</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>levels per image</p></td>
 <td><p>64</p></td>
 <td><p>the image’s <code class="docutils literal notranslate"><span class="pre">multiscales</span></code> (the layer tables give at most 18)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">czi.max_levels</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>array extent</p></td>
 <td><p>every dimension of an image’s or tile array’s shape (<code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code> with its samples, <code class="docutils literal notranslate"><span class="pre">z</span></code>, and the stored extent of <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">x</span></code>) at most 2^31</p></td>
 <td><p>shapes</p></td>
+<td><p>none</p></td>
 </tr>
 </tbody>
 </table>
@@ -2766,7 +2777,9 @@ master named first. The hierarchy’s <code class="docutils literal notranslate"
 rejected as an input, its message naming the master from its own name:
 <code class="docutils literal notranslate"><span class="pre">name(1).czi</span> <span class="pre">is</span> <span class="pre">part</span> <span class="pre">1</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">file</span> <span class="pre">name.czi:</span> <span class="pre">zarrify</span> <span class="pre">that</span> <span class="pre">one</span></code>. When its name has no number in
 parentheses the message says <code class="docutils literal notranslate"><span class="pre">of</span> <span class="pre">another</span> <span class="pre">file</span></code>. A negative FilePart is rejected: <code class="docutils literal notranslate"><span class="pre">FilePart</span> <span class="pre">-1</span> <span class="pre">is</span> <span class="pre">negative</span></code>.</p>
-<p><strong>Bounds.</strong> An entry naming a part above 2^16 is rejected before anything is probed: <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">input</span> <span class="pre">names</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">files</span></code>. A part with no directory stops being walked at the limit of
+<p><strong>Bounds.</strong> An entry naming a part above 2^16 is refused before anything is probed: the parts are
+files beside the named one, so this is refkv’s budget <code class="docutils literal notranslate"><span class="pre">files</span></code>, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>) (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">input</span> <span class="pre">names</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65536</span> <span class="pre">files</span> <span class="pre">(limit</span> <span class="pre">&quot;files&quot;)</span></code>). A part with no directory stops being walked at the limit of
 <a class="reference internal" href="#rejection">§7.3</a>.</p>
 </section>
 <section id="the-description">

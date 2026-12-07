@@ -123,7 +123,7 @@ says. These members hold for every volume, or the input is rejected:
 | `@type` | string | absent, or `"neuroglancer_multiscale_volume"`. A store of meshes, skeletons or annotations has another `@type` and no volume to present |
 | `type` | string | any string; `"image"` adds the image's channel windows ([§5](#5-the-image)), and `"segmentation"` is the other value real volumes use |
 | `data_type` | string | one of `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32`, `uint64`, `int64`, `float32`, `float64`, the Zarr `data_type` of the same name |
-| `num_channels` | integer | from 1 to 65535 |
+| `num_channels` | integer | from 1 to 65535, the budget `precomputed.max_channels`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) |
 | `scales` | array | not empty |
 
 Every other member (`mesh`, `skeletons`, `segment_properties` and those a writer adds) is kept in
@@ -535,13 +535,13 @@ These reject the input, in this order:
 | check | message |
 |---|---|
 | the root has `info` | `not a Neuroglancer precomputed store: the root has no info` (the host's own message first, when the store was not named as precomputed) |
-| `info` is at most 2^24 bytes | `info: JSON document of S bytes exceeds 16777216` |
+| `info` is at most the caller's limit `json_bytes`, 2^24 bytes unless it sets it ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) | `budget: info: JSON document of S bytes exceeds 16777216 (limit "json_bytes")` |
 | `info` is not empty | `info: invalid JSON: the document is empty` |
-| `info` is JSON, by [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) | `info: invalid JSON...` |
+| `info` is JSON, by [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents), nesting at most the caller's limit `json_depth` deep | `info: invalid JSON...`; past `json_depth`, `budget: info: JSON nests more than 256 deep (limit "json_depth")` |
 | it is an object | `info is not a JSON object` |
 | `@type` | `info: @type T is not a volume` |
 | `data_type` | `info: data_type T is not supported` |
-| `num_channels` | `info: num_channels N is not 1 to 65535 channels` |
+| `num_channels` | `info: num_channels N is not 1 to 65535 channels`; past `precomputed.max_channels`, `budget: info: num_channels N is not 1 to 65535 channels (limit "precomputed.max_channels")` |
 | `type` | `info: type T is not a string` |
 | `scales` | `info: scales is not a nonempty array` |
 
