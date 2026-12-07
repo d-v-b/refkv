@@ -7,6 +7,6 @@ whose presentation, its links followed, takes more than <n> times the work ... (
 "hdf5.layout_work")`, where the same bound had been a rejection of the layout), and links that
 present a node at most 64 groups deep, or as deep as the file's own nodes,
 `hdf5.layout_depth` (`budget: a link that presents an HDF5 node more than <n> groups deep (limit
-"hdf5.layout_depth")`, where the same message without `budget: ` and the limit had been). Either refuses the input as `BudgetExceeded` naming the budget, where the layout's
+"hdf5.layout_depth")`, `<n>` the budget's value also where the file's own nodes are deeper, where the same message without `budget: ` and the limit had been). Either refuses the input as `BudgetExceeded` naming the budget, where the layout's
 rejection had been, and with it raised the file is presented; `RefkvParser` does not write refkv's
 own output in its place.

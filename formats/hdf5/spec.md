@@ -616,7 +616,9 @@ chunk index, and the storage of a presented dataset of strings, references or re
   ([§8.7](#87-the-description)). A dataset of more than 2^26 bytes refuses the input
   (`hdf5.max_storage_bytes`; `budget: a dataset of strings or references of more than 67108864
   bytes`), as do more than 2^20 strings in the string datasets read so far (`hdf5.max_strings`;
-  `budget: more than 1048576 strings`) or presented in all; raised, the dataset is read.
+  `budget: more than 1048576 strings`) or presented in all; raised, the dataset is read, where one
+  buffer of the platform holds its bytes (a 32-bit platform's may not), and otherwise rejected (`a
+  dataset of strings or references of <n> bytes, more than one buffer holds`).
 
 A node's attributes take at most 2^16 bytes ([§6](#6-attributes), **Budget**), an output rule.
 

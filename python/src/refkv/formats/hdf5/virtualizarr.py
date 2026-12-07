@@ -592,7 +592,7 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]], copies
             children[above][name] = path
     deepest = max([depth, *(path.count("/") + 1 for path in nodes if path)])
     alone = _Budget(None)
-    _walk(entries, children, parent, deepest, alone, None)
+    _walk(entries, children, parent, deepest, depth, alone, None)
     budget = _Budget(alone.spent + sum(STEP + len(target) for named in links.values() for target in named.values()),
                      copies)
     members = {group: dict(named) for group, named in children.items()}
@@ -614,18 +614,19 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]], copies
                                                                        allow_nan=token)
 
     out = Written()
-    _walk(entries, members, parent, deepest, budget, out, again)
+    _walk(entries, members, parent, deepest, depth, budget, out, again)
     return out
 
 
 def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str]], parent: Mapping[str, str],
-          deepest: int, budget: _Budget, out: Written | None,
+          deepest: int, limit: int, budget: _Budget, out: Written | None,
           again: Callable[[str, str], bytes | None] | None = None) -> None:
     """Each node's `entries` into `out` (None to spend alone) at each path the walk of each
     group's `members` from the root reaches it by, depth first, a member that holds (or is) a
     group the walk is in not followed, its `zarr.json` the one `again` gives for it at that path
     where it gives one; each step spent from `budget`. `BudgetExceeded` for a node deeper than
-    `deepest` groups (`hdf5.layout_depth`, or the file's own nodes)."""
+    `deepest` groups: the budget `hdf5.layout_depth`'s value `limit`, which the message states, or
+    the file's own nodes' depth where they are deeper."""
     held: dict[str, int] = {}  # each group that holds (or is) a group the walk is in, how many times
     # ("enter", node, its key's prefix, depth) and ("leave", group); a prefix is made on entering
     stack: list[tuple[str, str, str, int]] = [("enter", "", "", 0)]
@@ -639,7 +640,7 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
         if group and held.get(node):
             continue  # it holds a group the walk is in: it would present that group again below itself
         if depth > deepest:
-            raise BudgetExceeded(f"budget: a link that presents an HDF5 node more than {deepest} groups deep "
+            raise BudgetExceeded(f"budget: a link that presents an HDF5 node more than {limit} groups deep "
                                  '(limit "hdf5.layout_depth")', limit="hdf5.layout_depth", format="hdf5")
         for k, v in entries[node].items():
             if k == "zarr.json" and again is not None and (redone := again(node, prefix[:-1])) is not None:

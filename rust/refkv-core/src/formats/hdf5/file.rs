@@ -511,7 +511,10 @@ impl Hdf5 {
         // the budget `hdf5.max_storage_bytes` refuses a dataset past it (formats/hdf5/spec.md §8.3
         // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         self.check("storage", rules::env([("bytes", num(total as f64))]))?;
-        let total = total as usize;
+        // a caller's budget may pass what one buffer of the platform holds
+        let Ok(total) = usize::try_from(total) else {
+            return super::bad(format!("a dataset of strings or references of {total} bytes, more than one buffer holds"));
+        };
         match ds.layout {
             Layout::Compact => Ok(ds.compact.1.clone()),
             Layout::Contiguous => match ds.contiguous.0 {
@@ -521,7 +524,9 @@ impl Hdf5 {
             _ => {
                 let ch = self.h.chunks(at, ds, true)?;
                 let mut out = vec![0u8; total];
-                let cb = super::product(&ds.chunk) as usize * size as usize;
+                let Some(cb) = usize::try_from(super::product(&ds.chunk).saturating_mul(size as u128)).ok() else {
+                    return super::bad("a chunk of more bytes than one buffer holds");
+                };
                 let mut acc = Acc::default();
                 let mut got = Vec::new();
                 for (coords, a, n, mask) in &ch.list {

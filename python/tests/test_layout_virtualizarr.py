@@ -13,6 +13,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -976,6 +977,21 @@ def test_links_presenting_a_node_deeper_than_the_depth_pass_it(tmp_path):
         zarrify(str(path), layout=Layout(NAME))
     assert e.value.limit == "hdf5.layout_depth"
     assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.layout_depth": 100})
+
+
+def test_a_link_past_the_depth_states_the_budgets_value(tmp_path):
+    """In a file whose own nodes are 70 groups deep (read with `hdf5.walk_depth` raised), a link that
+    presents a node deeper than they are passes `hdf5.layout_depth`, and the message states the
+    budget's value, 64, which the caller raises; read with it raised, the file is presented."""
+    path = tmp_path / "own.h5"
+    with h5py.File(path, "w") as f:
+        f.create_group("b").create_dataset("a", data=np.arange(4.0))
+        f.create_group("/".join(["n"] * 70))["x"] = h5py.SoftLink("/b")
+    message = 'budget: a link that presents an HDF5 node more than 64 groups deep (limit "hdf5.layout_depth")'
+    with pytest.raises(BudgetExceeded, match=f"^{re.escape(message)}$") as e:
+        zarrify(str(path), layout=Layout(NAME), limits={"hdf5.walk_depth": 100})
+    assert e.value.limit == "hdf5.layout_depth"
+    assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.walk_depth": 100, "hdf5.layout_depth": 100})
 
 
 def test_hard_links_whose_own_paths_are_deeper_than_the_depth_are_presented(tmp_path):
