@@ -61,7 +61,6 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_short_frame.nd2", "plain": {"error": "Rejected", "message": "a frame's chunk is too short for its pixels"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_skipped_bad_etype.nd2", "plain": {"error": "Rejected", "message": "unsupported experiment loop type 7"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_source_charged.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: the source metadata's chunks take more than 67108864 bytes (limit \"nd2.source_bytes\")"}}
-{"checksums": "plain", "input": "nd2/nd2_reject_source_charged_invalid.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: the source metadata's chunks take more than 67108864 bytes (limit \"nd2.source_bytes\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_tiled.nd2", "plain": {"error": "Rejected", "message": "tiled ND2 frames are not supported"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_tiny.nd2", "plain": {"error": "Rejected", "message": "not an ND2 file (too short for its signature chunk)"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_too_many_components.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: more than 1024 components (limit \"nd2.components\")"}}
@@ -76,6 +75,8 @@
 {"checksums": "plain", "input": "nd2/nd2_reject_xml_depth.nd2", "plain": {"error": "BudgetExceeded", "message": "budget: XML variant elements nested more than 100 deep (limit \"nd2.xml_depth\")"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_z_step_overflow.nd2", "plain": {"error": "Rejected", "message": "the z step is not finite"}}
 {"checksums": "plain", "input": "nd2/nd2_reject_zlib_trailing.nd2", "plain": {"error": "Rejected", "message": "compressed LV data does not end with its zlib stream"}}
+{"checksums": {"layout": "4a536253b81e", "source": "4f6988638c7d"}, "input": "nd2/nd2_source_charged_invalid.nd2", "plain": {"entries": 6, "layout": "db3209048104", "order": "7979bd16213d", "placement": "97e2d7806149", "profile": "nd2", "source": "2692dd9b342b", "sources": "b2fd4da7487d", "summary": "1fab86996288"}}
+{"checksums": {"layout": "8236763b1a5c", "source": "cdb07690c585"}, "input": "nd2/nd2_source_charged_invalid.npz", "plain": {"entries": 4, "layout": "261eb4a0a94d", "order": "1a28b8dde42e", "placement": "61362a0036c0", "profile": "npy", "source": "1133b4c39838", "sources": "d0a859066af3", "summary": "7253829eafc3"}}
 {"checksums": {"layout": "18781e68416b", "source": "98f30f6e6539"}, "input": "nd2/nd2_source_chunks.nd2", "plain": {"entries": 7, "layout": "c5bd6daec250", "order": "2a217ecac463", "placement": "97e2d7806149", "profile": "nd2", "source": "f29a32a66bb0", "sources": "cb7f9042af7a", "summary": "e0c4135a6899"}}
 {"checksums": {"layout": "92a0a8e6077b", "source": "c7258de4c997"}, "input": "nd2/nd2_source_chunks.npz", "plain": {"entries": 6, "layout": "d2c872e00419", "order": "e63827971c62", "placement": "5e98591654dd", "profile": "npy", "source": "3e3713b09c9d", "sources": "2cd4cdce0c00", "summary": "27d1625ba609"}}
 {"checksums": {"layout": "0df064428053", "source": "42f29b4fcd8d"}, "input": "nd2/nd2_source_document_names.nd2", "plain": {"entries": 6, "layout": "2cb08eae4d89", "order": "7979bd16213d", "placement": "97e2d7806149", "profile": "nd2", "source": "1b43d49355ff", "sources": "06331fff74a3", "summary": "057cd8596406"}}

@@ -8,4 +8,6 @@ source metadata's chunks take more than 67108864 bytes (limit "nd2.source_bytes"
 chunk had been left in the file's bytes, its levels held to 100 whatever `nd2.lv_depth` was; with
 the budget raised it is decoded. A chunk of more than 65536 LV records and byte-array bytes is
 decoded, where it had been left in the file's bytes, and the profile's chunks are decoded as the
-profile decoded them and charged nothing.
+profile decoded them and charged nothing. A compressed LV record whose zlib stream
+does not inflate is charged the bytes it inflated to before it stopped, where it had been charged
+1032 times its chunk's bytes.

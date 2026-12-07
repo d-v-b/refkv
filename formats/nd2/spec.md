@@ -483,8 +483,7 @@ compressed LV record, the size of the data it inflates to: a chunk whose charge 
 chunks past `nd2.source_bytes` refuses the input, and a compressed LV record may inflate to at most
 the **limit**, what is left of the budget after its `d`. When its zlib stream does not inflate (it is
 invalid, does not end, or is followed by other bytes), the chunk does not decode, and is charged the
-most the stream could have inflated to: `1032 × d` bytes (deflate makes at most 1032 bytes of each
-byte), capped at the limit.
+bytes the stream inflated to before it stopped, capped at the limit.
 
 **The lossless test.** A chunk's data passes when it decodes as a lite
 variant ([§2.2](#22-lite-variant)) and its JSON keeps every byte of it, up to **layout**: what a

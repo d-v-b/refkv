@@ -278,3 +278,30 @@ fn the_source_metadata_past_a_budget_refuses_and_raised_reads_in_full() {
         assert_eq!(read(&[(limit, 1 << 62)]).unwrap().0.entries, at_defaults.0.entries, "{limit}");
     }
 }
+
+#[test]
+fn a_stream_that_does_not_inflate_is_charged_what_it_inflated_to() {
+    // formats/nd2/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>:
+    // a CustomData chunk of 65012 bytes that starts as a compressed LV record, but whose stream is
+    // not zlib, is charged the bytes it inflated to (none), not 1032 times its bytes, so that the
+    // chunk after it decodes within the default nd2.source_bytes
+    let (h, w) = (3u32, 4u32);
+    let attributes = lv_level("SLxImageAttributes", &[
+        lv_u32("uiWidth", w), lv_u32("uiHeight", h), lv_u32("uiWidthBytes", w * 2), lv_u32("uiComp", 1),
+        lv_u32("uiBpcInMemory", 16), lv_u32("uiBpcSignificant", 16),
+    ]);
+    let mut frame = 1.5f64.to_le_bytes().to_vec();
+    frame.extend((0..h * w * 2).map(|i| i as u8));
+    let mut noise = vec![0x4cu8];
+    noise.extend(std::iter::repeat_n(0u8, 11));
+    let mut x = 1u32;
+    noise.extend((0..65000).map(|_| {
+        x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (x >> 16) as u8
+    }));
+    let data = nd2_file(&[("ImageAttributesLV!", attributes), ("CustomData|X!", noise),
+                          ("CustomData|Ok!", lv_u32("a", 1)), ("ImageDataSeq|0!", frame)]);
+    let out = common::file_read(refkv_core::run::Format::Nd2, &data, &[]).unwrap();
+    let root = String::from_utf8_lossy(&out.0.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1).to_string();
+    assert!(root.contains("\"CustomData|Ok!\"") && !root.contains("\"CustomData|X!\""), "{root}");
+}

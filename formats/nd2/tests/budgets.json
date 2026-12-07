@@ -42,7 +42,6 @@
     "nd2_reject_positions",
     "nd2_reject_nesting_101",
     "nd2_reject_source_charged",
-    "nd2_reject_source_charged_invalid",
     "nd2_reject_xml_depth"
   ],
   "ir": [

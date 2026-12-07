@@ -158,11 +158,6 @@
       "message": "budget: the source metadata's chunks take more than 67108864 bytes (limit \"nd2.source_bytes\")"
     },
     {
-      "test": "nd2_reject_source_charged_invalid",
-      "input": "nd2_reject_source_charged_invalid.nd2",
-      "message": "budget: the source metadata's chunks take more than 67108864 bytes (limit \"nd2.source_bytes\")"
-    },
-    {
       "test": "nd2_reject_tiled",
       "input": "nd2_reject_tiled.nd2",
       "message": "tiled ND2 frames are not supported"

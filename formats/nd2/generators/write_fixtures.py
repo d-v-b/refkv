@@ -873,16 +873,14 @@ def revision9() -> None:
     frame0(f)
     write("nd2_reject_source_charged", f, {})
 
-    # An invalid (truncated) zlib stream of 70000 bytes is charged the most it
-    # could inflate to, 1032 x 70000 bytes, capped at what is left: the budget,
-    # past which the chunk after it refuses the file.
+    # An invalid (truncated) zlib stream of 70000 bytes is charged what it
+    # inflated to before it stopped, so that the chunk after it decodes.
     f = Nd2()
     f.chunk("ImageAttributesLV!", attributes(w, h, 1, 16, sequence=1))
     noise = np.random.default_rng(9).integers(0, 256, 100_000, dtype=np.uint8).tobytes()
     f.chunk("CustomData|Truncated!", (bytes([76, 0]) + bytes(10) + zlib.compress(noise))[:70000])
     f.chunk("CustomData|Ok!", lv("a", 1))
-    frame0(f)
-    write("nd2_reject_source_charged_invalid", f, {})
+    write("nd2_source_charged_invalid", f, frame0(f))
 
     # The frame times of a time loop of 40 and a z loop of 2^21, with frame 0
     # of each time point: each in its own chunk of 8192 values (64 KiB).

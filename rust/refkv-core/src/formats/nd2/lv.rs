@@ -10,7 +10,6 @@ use crate::error::Error;
 use crate::infra::fed::Word;
 use crate::ir::*;
 
-pub const DEFLATE_RATIO: u64 = 1032;
 const QUIET_NAN: u64 = 0x7FF8000000000000;
 
 #[derive(Debug, Clone)]
@@ -313,8 +312,8 @@ pub struct Decoded {
     pub deepest: u32,
 }
 
-/// The outcome of an attempt, for the convention's budget: the bytes inflated
-/// (or, when the stream does not inflate within the limit, the most it could).
+/// The outcome of an attempt, for the convention's budget: the bytes inflated (when the stream
+/// does not inflate, those it inflated to before it stopped, at most the limit).
 pub struct Attempt {
     pub inflated: Option<u64>,
     pub result: Result<Decoded, LvErr>,
@@ -331,8 +330,9 @@ pub struct Within {
 }
 
 /// What a compressed record's zlib stream inflates to, within `limit` bytes: past it, the record is
-/// refused, a budget's refusal where the limit is the `budget` named.
-pub fn inflate(data: &[u8], limit: Option<u64>, budget: Option<&'static str>) -> crate::error::Res<Vec<u8>> {
+/// refused, a budget's refusal where the limit is the `budget` named. A stream that does not
+/// inflate gives, with its error, the bytes it inflated to before it stopped.
+pub fn inflate(data: &[u8], limit: Option<u64>, budget: Option<&'static str>) -> Result<Vec<u8>, (Error, u64)> {
     use miniz_oxide::inflate::stream::{InflateState, inflate as step};
     use miniz_oxide::{DataFormat, MZFlush, MZStatus};
     let mut st = InflateState::new_boxed(DataFormat::Zlib);
@@ -346,28 +346,29 @@ pub fn inflate(data: &[u8], limit: Option<u64>, budget: Option<&'static str>) ->
         out.extend_from_slice(&buf[..r.bytes_written]);
         if out.len() as u64 >= cap {
             let what = format!("compressed LV data inflates to more than {} bytes", limit.unwrap());
-            return Err(match budget {
+            let made = out.len() as u64;
+            return Err((match budget {
                 Some(name) => Error::over(name, what),
                 None => Error::rejected(what),
-            });
+            }, made));
         }
         match r.status {
             Ok(MZStatus::StreamEnd) => {
                 if !input.is_empty() {
-                    return Err(Error::rejected("compressed LV data does not end with its zlib stream"));
+                    return Err((Error::rejected("compressed LV data does not end with its zlib stream"), out.len() as u64));
                 }
                 return Ok(out);
             }
             Ok(_) => {
                 if r.bytes_consumed == 0 && r.bytes_written == 0 {
-                    return Err(Error::rejected("compressed LV data does not end with its zlib stream"));
+                    return Err((Error::rejected("compressed LV data does not end with its zlib stream"), out.len() as u64));
                 }
             }
             Err(e) => {
                 if matches!(e, miniz_oxide::MZError::Buf) && input.is_empty() {
-                    return Err(Error::rejected("compressed LV data does not end with its zlib stream"));
+                    return Err((Error::rejected("compressed LV data does not end with its zlib stream"), out.len() as u64));
                 }
-                return Err(Error::rejected(format!("invalid zlib stream in compressed LV data: {e:?}")));
+                return Err((Error::rejected(format!("invalid zlib stream in compressed LV data: {e:?}")), out.len() as u64));
             }
         }
     }
@@ -397,9 +398,8 @@ pub fn decode(data: &[u8], within: Within, exact: bool, room: Option<&mut i64>) 
                 }
                 (inner, true)
             }
-            Err(m) => {
-                let most = DEFLATE_RATIO * data.len() as u64;
-                inflated = Some(limit.map(|l| l.min(most)).unwrap_or(most));
+            Err((m, made)) => {
+                inflated = Some(limit.map(|l| l.min(made)).unwrap_or(made));
                 return Attempt {
                     inflated,
                     result: Err(match m {

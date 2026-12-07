@@ -204,11 +204,11 @@ def test_the_fixtures_hold_every_case_the_profile_is_compared_in():
     for path in FILES:
         seen += compared(path)[1]
     assert {k: v for k, v in seen.items() if v} == {
-        "files": 31,
+        "files": 32,
         "files of several positions": 5,
         "files of row blocks shorter than a frame": 1,
-        "arrays": 37,
-        "chunks of a frame": 2100,
+        "arrays": 38,
+        "chunks of a frame": 2101,
         "chunks of a zlib stream": 8,
         "chunks of rows apart": 4,
         "frames at a flipped index": 18,

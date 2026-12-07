@@ -383,7 +383,7 @@ def test_a_failed_decode_is_charged():
 
 def test_an_invalid_stream_is_charged_the_most_it_could_inflate_to():
     """1032 bytes per byte of the chunk, capped at what is left (formats/nd2/spec.md §5.1)."""
-    _out, root, _, arrays = _source("nd2_reject_source_charged_invalid.nd2")
+    _out, root, _, arrays = _source("nd2_source_charged_invalid.nd2")
     assert list(root["chunks"]) == ["ImageAttributesLV!"]
     assert arrays["CustomData/Ok"]["data_type"] == "uint8"
 

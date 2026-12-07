@@ -12,8 +12,7 @@
     "positions": 65536,
     "position_channels": 1048576,
     "components": 1024,
-    "source_bytes": 67108864,
-    "deflate_ratio": 1032
+    "source_bytes": 67108864
   },
   "budgets": {
     "inflate": "the bytes a compressed LV record of the profile's chunks inflates to, which the parser holds",
@@ -27,8 +26,7 @@
   },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
-    "chunk_magic": {"kind": "spec", "why": "the magic number of an ND2 chunk's header"},
-    "deflate_ratio": {"kind": "spec", "why": "DEFLATE's largest ratio, 1032 to 1: what a stream of n bytes inflates to at most"}
+    "chunk_magic": {"kind": "spec", "why": "the magic number of an ND2 chunk's header"}
   },
   "elements": {
     "about": "The IR of an ND2 file. Names in angle brackets are variables; `run` marks where a parser folds consecutive identically shaped siblings into one run.",

@@ -380,25 +380,25 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
     for path in FILES:
         seen += compared(path)[1]
     assert {k: v for k, v in seen.items() if v} == {
-        "files": 31,
+        "files": 32,
         "files nd2 loads the attributes of": 10,
-        "files nd2's frame reader is given the attributes of": 21,
-        "files whose loops nd2 counts": 22,
+        "files nd2's frame reader is given the attributes of": 22,
+        "files whose loops nd2 counts": 23,
         "files whose loops nd2 does not read": 8,
         "files whose loops nd2 counts otherwise": 1,
         "files whose frame names nd2 does not read": 1,
         "files of 8-bit samples": 6,
-        "files of 16-bit samples": 24,
+        "files of 16-bit samples": 25,
         "files of 32-bit samples": 1,
         "files of several components": 4,
         "files with a frame the map does not name": 4,
-        "frames compared": 2116,
-        "frames nd2's frame reader reads": 111,
+        "frames compared": 2117,
+        "frames nd2's frame reader reads": 112,
         "frames nd2's chunk reader alone reads": 2005,
         "frames of rows apart": 3,
         "frames of a zlib stream": 8,
         "frame chunks past the loops' count": 5,
-        "units": 14121,
+        "units": 14122,
         "units in a run": 55,
     }
 
