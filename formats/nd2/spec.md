@@ -579,8 +579,10 @@ A value is:
 A chunk that is not valid UTF-8 does not decode. Neither does one with a
 mismatched or missing end tag, a tag after the `variant` element's end,
 a document element other than `variant`, or a `variant` element with a
-`value` attribute. An element nested deeper than the budget `nd2.xml_depth` (the `variant`
-element is at depth 0, its children at depth 1) refuses the input (above).
+`value` attribute. An element of a document whose element is a `variant` without a `value`
+attribute, nested deeper than the budget `nd2.xml_depth` (the `variant` element is at depth 0, its
+children at depth 1), refuses the input (above); a document of another element does not decode,
+however deep it nests.
 
 ## 6. Example
 

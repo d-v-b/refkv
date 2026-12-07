@@ -342,8 +342,8 @@ pub fn decode_refs(s: &str) -> String {
 /// An element of a variant document: its name, its span, and either its value
 /// attribute (runtype, value, raw span) or its child elements. As deep as the document nests its
 /// elements (a limit the caller may raise), it is copied a level at a time
-/// (`crate::infra::deep`) and dropped with its levels' children held in a list.
-#[derive(Debug)]
+/// (`crate::infra::deep`) and dropped with its levels' children held in a list; its debug form is
+/// its own level's, its children counted.
 pub struct El {
     pub name: String,
     pub span: (usize, usize),
@@ -354,6 +354,17 @@ pub struct El {
 impl Clone for El {
     fn clone(&self) -> El {
         crate::infra::deep::grow(|| El { name: self.name.clone(), span: self.span, value: self.value.clone(), children: self.children.clone() })
+    }
+}
+
+impl std::fmt::Debug for El {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("El")
+            .field("name", &self.name)
+            .field("span", &self.span)
+            .field("value", &self.value)
+            .field("children", &self.children.len())
+            .finish()
     }
 }
 
@@ -372,8 +383,10 @@ pub struct TooDeep;
 
 /// The `variant` document element, or None when the chunk is not a variant
 /// document (not UTF-8, mismatched or missing end tags, content after the
-/// document element, another document element, a `variant` with a value); an element nested
-/// deeper than `most` levels (the `variant` element at level 0) is `TooDeep`, whatever follows it.
+/// document element, another document element, a `variant` with a value); an element of a
+/// document whose element is a `variant` without a value, nested deeper than `most` levels (the
+/// `variant` element at level 0), is `TooDeep`, whatever follows it. A document whose element is
+/// anything else is None at any depth, so it is never `TooDeep`.
 pub fn variant(data: &[u8], most: usize) -> Result<Option<El>, TooDeep> {
     let Ok(x) = std::str::from_utf8(data) else { return Ok(None) };
     let mut stack: Vec<El> = Vec::new();
@@ -390,6 +403,11 @@ pub fn variant(data: &[u8], most: usize) -> Result<Option<El>, TooDeep> {
             e.span.1 = t.end;
             e
         } else {
+            // the document element: a document of any other is not a variant document, however
+            // deep it nests
+            if stack.is_empty() && (t.name != "variant" || t.attr("value").is_some()) {
+                return Ok(None);
+            }
             if stack.len() > most {
                 return Err(TooDeep);
             }
@@ -592,5 +610,21 @@ mod tests {
         assert_eq!(variant(nested(3).as_bytes(), 3).err(), Some(TooDeep));
         // whatever follows the element past them
         assert_eq!(variant(format!("{}<", nested(3)).as_bytes(), 3).err(), Some(TooDeep));
+    }
+
+    #[test]
+    fn a_document_of_another_element_is_none_however_deep() {
+        let other = format!("<other>{}</other>", "<e>".repeat(10) + &"</e>".repeat(10));
+        assert!(matches!(variant(other.as_bytes(), 3), Ok(None)));
+        let valued = format!("<variant value=\"1\">{}</variant>", "<e>".repeat(10) + &"</e>".repeat(10));
+        assert!(matches!(variant(valued.as_bytes(), 3), Ok(None)));
+    }
+
+    #[test]
+    fn a_deep_element_is_debugged_at_its_own_level() {
+        let text = nested(3);
+        let el = variant(text.as_bytes(), 4).unwrap().unwrap();
+        let want = format!(r#"El {{ name: "variant", span: (0, {}), value: None, children: 1 }}"#, text.len());
+        assert_eq!(format!("{el:?}"), want);
     }
 }

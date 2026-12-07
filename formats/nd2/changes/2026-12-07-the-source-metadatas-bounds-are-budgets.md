@@ -1,6 +1,7 @@
 Changed 2026-12-07: the source metadata decodes every chunk in full, within budgets a caller raises
 ([§5.1](../spec.md#51-decoded-chunks), [§7.2](../spec.md#72-rejection)): its LV levels within
-`nd2.lv_depth`, as the profile's are; an XML variant's elements within `nd2.xml_depth` (100); and the
+`nd2.lv_depth`, as the profile's are; an XML variant's elements within `nd2.xml_depth` (100), a chunk whose document element is not a
+`variant` without a `value` staying the file's bytes at any depth; and the
 chunks' bytes but the profile's, with what their compressed LV records inflate to, within
 `nd2.source_bytes` (2^26), which also bounds their records. Past one the input refuses naming it
 (`budget: XML variant elements nested more than 100 deep (limit "nd2.xml_depth")`, `budget: the
