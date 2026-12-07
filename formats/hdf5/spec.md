@@ -609,7 +609,9 @@ chunk index, and the storage of a presented dataset of strings, references or re
   the work of presenting the file's own nodes and parsing its links' paths, or of 2^23 units where
   that is more (`hdf5.layout_work`), and no link presenting a node more than 64 groups deep, or
   than the file's own nodes where they are deeper (`hdf5.layout_depth`; `budget: a link that
-  presents an HDF5 node more than 64 groups deep`); the references
+  presents an HDF5 node more than 64 groups deep`, then `, and deeper than the file's own nodes,
+  <m> groups deep` where they are deeper, their depth, past which the limit is raised); the
+  references
   ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 - **Elements read:** the profile reads the elements of every dataset of strings, references or
   records whose elements it decodes, in canonical order, presented or not
