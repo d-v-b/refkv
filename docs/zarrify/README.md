@@ -219,7 +219,9 @@ is. It is a store when it is a directory or a URL ending in `/`, and otherwise a
 file whose first bytes, not its name, select the profile. A source or store class
 names the profile instead
 ([spec](../../spec/zarrify.md#17-named-inputs-and-layouts)). The input must then
-be in that format, and a store's URL needs no trailing `/`. There is one class
+be in that format, and a store's URL needs no trailing `/`. A class of a format that
+others specialize reads their inputs as its own: `Hdf5Source` reads an Imaris file as
+HDF5, and `Zarr2Store` an OME-Zarr store as Zarr v2. There is one class
 per profile in the registry. `<Name>Source` is for a file (`TiffSource`,
 `Mp4Source`, `NdpiSource`, ...). `<Name>Store` is for a store (`Zarr2Store`,
 `OmeZarrStore`, `N5Store`, `PrecomputedStore`, `SafetensorsStore`). SAFE has both, `SafeSource` for a `.SAFE.zip` file

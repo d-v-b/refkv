@@ -25,7 +25,7 @@ from zarr.core.metadata import ArrayV3Metadata
 import refkv.zarr
 from refkv._narrow import mapping, number, sequence
 from refkv.ir import sniff
-from refkv.zarrify import Rejected, zarrify
+from refkv.zarrify import Hdf5Source, Rejected, zarrify
 
 USER_BLOCKS = {"hdf5_user_block_512.h5": 512, "hdf5_user_block_1024.h5": 1024, "hdf5_user_block_4096.h5": 4096}
 ACCEPTED = sorted(p for p in paths.of("hdf5").fixtures.iterdir()
@@ -325,6 +325,22 @@ def test_a_link_to_a_file_whose_root_is_no_group_stays_recorded(tmp_path):
     assert np.array_equal(root["group/g/x"][()], np.arange(3))  # pyrefly: ignore
     assert [link["name"] for link in own(root)["external_links"]] == ["dataset", "datatype", "group", "references"]
     assert "unpresented" not in own(root)  # a link not followed is recorded among the links alone
+
+
+def test_a_file_named_as_hdf5_is_read_as_hdf5_with_the_files_it_links(tmp_path):
+    """A file IMS's test claims, named as this profile's input, is read as HDF5 (formats/hdf5/spec.md
+    §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#81-choosing-the-profile>), its
+    named file too when an external link makes the read a store run, which follows the link."""
+    with h5py.File(tmp_path / "other.h5", "w") as f:
+        f["x"] = np.arange(3.0)
+    with h5py.File(tmp_path / "a.h5", "w") as f:
+        f.create_group("DataSet").create_group("ResolutionLevel 0")
+        f["ext"] = h5py.ExternalLink("other.h5", "x")
+    with pytest.raises(Rejected, match="TimePoint 0"):  # unnamed, the IMS profile reads it
+        zarrify(str(tmp_path / "a.h5"))
+    store = zarrify(Hdf5Source(str(tmp_path / "a.h5")))
+    assert store.info["format"] == "hdf5"
+    assert np.array_equal(zarr.open_array(refkv.zarr.store(store), path="ext", mode="r")[...], np.arange(3.0))
 
 
 @pytest.mark.parametrize("value", [0x01, 0xFF])

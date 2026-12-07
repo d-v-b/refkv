@@ -42,6 +42,11 @@ pub trait StoreParser: Send + Sync {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>, "In full").
     /// Without it, the parser reads only what its output needs.
     fn describe_in_full(&mut self) {}
+    /// The caller named the run's profile (spec/zarrify.md §1.7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>), told
+    /// before the first step: a container's parser then reads the store as the container's, and
+    /// chooses none of its specializations (`chosen` is None). A parser of no container ignores it.
+    fn named(&mut self) {}
     /// The caller's limits (`crate::limits`), told before the first step: the run sets them on the
     /// listing's IR it gives the parser, and the parser passes them to each file parser it runs
     /// (`crate::Parser::limits`). A parser may not ignore them.

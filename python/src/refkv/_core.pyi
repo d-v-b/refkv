@@ -275,6 +275,11 @@ class Run:
     def describe(self) -> None:
         """Asks for the stored arrays described in full, before the run is done (`Run::describe`):
         the parser may read what only that description needs."""
+    def named(self) -> None:
+        """The caller named the run's profile, before the first poll (`Run::named`; spec/zarrify.md
+        §1.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>): a
+        container's run reads the file as the container's alone, and becomes no run of a
+        specialization of it."""
     def defer_projection(self) -> None:
         """Leaves the built-in projection's reads out of the run, before its first poll:
         `poll()` gives None once the IR is whole, `ir()` gives it, and a host that wants the
@@ -343,6 +348,10 @@ class StoreRun:
     def describe(self) -> None:
         """Asks for the stored arrays described in full, before the first poll
         (`StoreRun::describe`): the parser may read what only that description needs."""
+    def named(self) -> None:
+        """The caller named the run's profile, before the first poll (`StoreRun::named`;
+        spec/zarrify.md §1.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
+        a container's run reads the store as the container's alone."""
     def ignore(self, keys: Sequence[str], folders: Sequence[str] = ...) -> None:
         """The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
         relative keys the store reader ignored and recorded (`Store.ignored`), which the
