@@ -601,8 +601,10 @@ order, [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 The run probes for two index files beside the GRIB file, in this order: `<key>.idx` (NOAA's:
 lines `n:offset:…`, or `n.k:offset:…` for each field of a message of several) and, when the key
 ends in `.grib2`, `.grb2`, `.grib` or `.grb`, the key with that suffix replaced by `.index`
-(ECMWF's: JSON lines with `_offset`). It reads every index found that is not empty and at most 16 MiB
-(2^24 bytes) long, whole. Each index file found is referenced whole at `refkv_source/objects/<k>`,
+(ECMWF's: JSON lines with `_offset`, each read as deep as it nests within the caller's
+`json_depth`, 256 unless the caller sets it: a line past it refuses the input, naming it,
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). It reads every index found that is not
+empty and at most 16 MiB (2^24 bytes) long, whole. Each index file found is referenced whole at `refkv_source/objects/<k>`,
 or, when it is empty, named in `refkv_source`'s member `empty`
 ([§11](#11-the-sources-bytes)). The run uses
 the first index, in that order, that lists offsets, the first 0 and all below the file's size.

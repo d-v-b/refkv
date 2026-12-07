@@ -279,6 +279,31 @@ fn an_index_is_checked_within_the_default_limits_whatever_the_section_budget() {
     assert_eq!(run(&small, Some(("grib.max_section", 199))).err(), Some(section(199)));
 }
 
+/// An ECMWF index's JSON line is read within the caller's `json_depth` (formats/grib/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>): one
+/// nested past serde_json's 128 levels is used, and one past the limit is used with it raised.
+#[test]
+fn an_index_line_is_read_within_the_callers_json_depth() {
+    let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
+    let run = |n: usize, limits: &Limits| {
+        let index = format!("{{\"_offset\": 0, \"x\": {}1{}}}\n", "[".repeat(n), "]".repeat(n));
+        let files = BTreeMap::from([("f.grib2".to_string(), simple.clone()), ("f.index".to_string(), index.into_bytes())]);
+        run_limited("f.grib2", files, limits)
+    };
+    let used = |r: &Ran| String::from_utf8_lossy(&entry(&r.0)("zarr.json").unwrap()).contains("\"index\":\"f.index\"");
+    assert!(used(&run(200, &Limits::default()).unwrap()));
+    assert!(used(&run(300, &Limits::new([("json_depth", 512)]).unwrap()).unwrap()));
+}
+
+#[test]
+fn an_index_line_past_json_depth_refuses_the_input() {
+    let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
+    let index = format!("{{\"_offset\": 0, \"x\": {}1{}}}\n", "[".repeat(300), "]".repeat(300));
+    let files = BTreeMap::from([("f.grib2".to_string(), simple), ("f.index".to_string(), index.into_bytes())]);
+    assert_eq!(run_limited("f.grib2", files, &Limits::default()).err(),
+               Some(Error::over("json_depth", "f.index: JSON nests more than 256 deep")));
+}
+
 /// The fixture `name` with `patch` applied to its section 3 (its bytes from its length on): the
 /// rejection of a file whose one field is then not presented.
 fn rejection_with_section3(name: &str, patch: impl Fn(&mut Vec<u8>)) -> String {

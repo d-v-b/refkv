@@ -24,6 +24,7 @@ pub mod sections;
 mod stored;
 
 use crate::infra::fed::{Fed, Overlap};
+use crate::infra::json;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res, key_name};
 use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::store::{StoreParser, StoreStep};
@@ -64,27 +65,38 @@ pub fn index_keys(key: &str) -> Vec<String> {
 
 /// The message offsets an index lists, sorted and each once, or None when it is neither form:
 /// NOAA's lines `n:offset:…` (`n.k:offset:…` for the fields of a message of several, each at the
-/// message's offset), or ECMWF's JSON lines with `_offset`.
-fn index_offsets(b: &[u8]) -> Option<Vec<u64>> {
-    let t = std::str::from_utf8(b).ok()?;
+/// message's offset), or ECMWF's JSON lines with `_offset`, each read as deep as it nests within the
+/// caller's `json_depth` (`limits`): a line past it refuses the input, naming the limit.
+fn index_offsets(b: &[u8], limits: &crate::limits::Limits) -> Res<Option<Vec<u64>>> {
+    let Ok(t) = std::str::from_utf8(b) else { return Ok(None) };
+    // a line's depth, the caller's to bound; its bytes are the index's (`grib.max_index`)
+    let mut within = json::Within::of(limits);
+    within.bytes = u64::MAX;
     let mut out = Vec::new();
     for line in t.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let o = if line.starts_with('{') {
-            crate::infra::json::parse_binary64(line)?.get("_offset")?.as_u64()?
+            match json::parse(line.as_bytes(), &within) {
+                Err(e) if e.limit().is_some() => return Err(e),
+                Err(_) => return Ok(None),
+                Ok(_) => {}
+            }
+            let Some(v) = json::parse_binary64_deep(line) else { return Ok(None) };
+            let o = v.get("_offset").and_then(J::as_u64);
+            crate::infra::deep::drop_json(v);
+            o
         } else {
             // `n`, or `n.k` for the k-th field of a message of several
             let mut f = line.split(':');
-            let n = f.next()?;
+            let n = f.next().unwrap_or_default();
             let (m, k) = n.split_once('.').unwrap_or((n, "1"));
-            m.parse::<u64>().ok()?;
-            k.parse::<u64>().ok()?;
-            f.next()?.parse::<u64>().ok()?
+            (m.parse::<u64>().is_ok() && k.parse::<u64>().is_ok()).then(|| f.next()?.parse::<u64>().ok()).flatten()
         };
+        let Some(o) = o else { return Ok(None) };
         out.push(o);
     }
     out.sort_unstable();
     out.dedup();
-    (!out.is_empty()).then_some(out)
+    Ok((!out.is_empty()).then_some(out))
 }
 
 /// A message, read: its offset and length, its discipline, its sections, and the bytes of its
@@ -617,10 +629,15 @@ impl StoreParser for Grib {
                     if self.listed.is_none() && self.messages.is_empty() && self.pos == 0 {
                         // the first index, in probe order, whose offsets start at 0 and lie within the file
                         let size = self.size();
-                        let found = self.indexes.iter().find_map(|(k, b)| {
-                            let l = b.as_deref().and_then(index_offsets)?;
-                            (l.first() == Some(&0) && l.iter().all(|&o| o < size)).then_some((*k, l))
-                        });
+                        let mut found = None;
+                        for (k, b) in &self.indexes {
+                            let Some(b) = b.as_deref() else { continue };
+                            let listed = index_offsets(b, self.rules.limits()).map_err(|e| json::keyed(e, &self.keys[*k].0))?;
+                            if let Some(l) = listed.filter(|l| l.first() == Some(&0) && l.iter().all(|&o| o < size)) {
+                                found = Some((*k, l));
+                                break;
+                            }
+                        }
                         (self.used, self.listed) = found.map_or((None, None), |(k, l)| (Some(k), Some(l)));
                     }
                     let need = self.advance_messages()?;
@@ -725,19 +742,36 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 mod tests {
     use super::*;
 
+    /// [`index_offsets`] within the default limits.
+    fn offsets(b: &[u8]) -> Option<Vec<u64>> {
+        index_offsets(b, &crate::limits::Limits::default()).unwrap()
+    }
+
     #[test]
     fn index_keys_and_offsets() {
         assert_eq!(index_keys("gfs.t00z.pgrb2.0p25.f006"), vec!["gfs.t00z.pgrb2.0p25.f006.idx"]);
         assert_eq!(index_keys("a/b-fc.grib2"), vec!["a/b-fc.grib2.idx", "a/b-fc.index"]);
-        assert_eq!(index_offsets(b"1:0:d=2026102900:PRMSL:mean sea level:6 hour fcst:\n2:1003:d=x\n"), Some(vec![0, 1003]));
-        assert_eq!(index_offsets(b"{\"_offset\": 10, \"_length\": 5}\n{\"_offset\": 0, \"_length\": 10}\n"), Some(vec![0, 10]));
-        assert_eq!(index_offsets(b"1:0:d=x\n2.1:50:d=x\n2.2:50:d=x\n3:90:d=x\n"), Some(vec![0, 50, 90]));
-        assert_eq!(index_offsets(b"not an index"), None);
+        assert_eq!(offsets(b"1:0:d=2026102900:PRMSL:mean sea level:6 hour fcst:\n2:1003:d=x\n"), Some(vec![0, 1003]));
+        assert_eq!(offsets(b"{\"_offset\": 10, \"_length\": 5}\n{\"_offset\": 0, \"_length\": 10}\n"), Some(vec![0, 10]));
+        assert_eq!(offsets(b"1:0:d=x\n2.1:50:d=x\n2.2:50:d=x\n3:90:d=x\n"), Some(vec![0, 50, 90]));
+        assert_eq!(offsets(b"not an index"), None);
         // a line with a number not finite in binary64, or serde_json's number token: no index
-        assert_eq!(index_offsets(b"{\"_offset\": 0, \"x\": 1e400}\n"), None);
-        assert_eq!(index_offsets(b"{\"_offset\": 0, \"x\": {\"$serde_json::private::Number\": \"1\"}}\n"), None);
+        assert_eq!(offsets(b"{\"_offset\": 0, \"x\": 1e400}\n"), None);
+        assert_eq!(offsets(b"{\"_offset\": 0, \"x\": {\"$serde_json::private::Number\": \"1\"}}\n"), None);
         // an exponent of -0 is a number
-        assert_eq!(index_offsets(b"{\"_offset\": 7, \"x\": 1e-0}\n"), Some(vec![7]));
+        assert_eq!(offsets(b"{\"_offset\": 7, \"x\": 1e-0}\n"), Some(vec![7]));
+        // a line as deep as it nests within `json_depth`, past serde_json's 128 levels too
+        let deep = |n: usize| format!("{{\"_offset\": 0, \"x\": {}1{}}}\n", "[".repeat(n), "]".repeat(n)).into_bytes();
+        assert_eq!(offsets(&deep(200)), Some(vec![0]));
+        let raised = crate::limits::Limits::new([("json_depth", 1 << 20)]).unwrap();
+        assert_eq!(index_offsets(&deep(5_000), &raised).unwrap(), Some(vec![0]));
+    }
+
+    #[test]
+    fn an_index_line_past_json_depth_refuses() {
+        let line = format!("{{\"_offset\": 0, \"x\": {}1{}}}\n", "[".repeat(300), "]".repeat(300));
+        assert_eq!(index_offsets(line.as_bytes(), &crate::limits::Limits::default()),
+                   Err(Error::over("json_depth", "JSON nests more than 256 deep")));
     }
 }
 

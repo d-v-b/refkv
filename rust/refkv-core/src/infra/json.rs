@@ -343,6 +343,17 @@ pub fn binary64(j: J) -> Option<J> {
 /// the integer 0. None when it is not JSON, has [`NUMBER_TOKEN`] (which serde_json would read as a
 /// number), or a number not finite in binary64.
 pub fn parse_binary64(t: &str) -> Option<J> {
+    binary64_with(t, |text| serde_json::from_str::<J>(text).ok())
+}
+
+/// [`parse_binary64`], read as deep as `t` nests (`crate::infra::deep::from_str`): for text whose
+/// depth its caller bounded first.
+pub fn parse_binary64_deep(t: &str) -> Option<J> {
+    binary64_with(t, |text| crate::infra::deep::from_str(text).ok())
+}
+
+/// [`parse_binary64`] with `read` the reader of the text.
+fn binary64_with(t: &str, read: impl Fn(&str) -> Option<J>) -> Option<J> {
     if has_number_token(t) {
         return None;
     }
@@ -374,8 +385,7 @@ pub fn parse_binary64(t: &str) -> Option<J> {
         i += 1;
     }
     let text = if replaced { String::from_utf8(out).ok()? } else { t.to_string() };
-    let text = text.as_str();
-    serde_json::from_str::<J>(text).ok().and_then(binary64)
+    read(text.as_str()).and_then(binary64)
 }
 
 /// The key of the map serde_json's `arbitrary_precision` makes of a number, which a document
