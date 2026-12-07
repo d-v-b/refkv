@@ -425,11 +425,6 @@ def test_an_index_changes_the_reads_not_the_output(tmp_path):
 # message, which the profile rejects; and, in its data section (7), which the run does not read, a
 # whole message past the first 64 KiB, still to read when the outer one is read
 SIMPLE = (GRIB / "grib_simple.grib2").read_bytes()
-INSIDE = {"message": (2, b"", SIMPLE), "past the first window": (2, bytes(70000), SIMPLE),
-          "edition 1": (2, b"", b"GRIB" + (100).to_bytes(3, "big") + b"\x01" + bytes(92)),
-          "in the data, past the first window": (7, bytes(70000), SIMPLE)}
-
-
 def holding(section: int, before: bytes, inner: bytes) -> tuple[bytes, int]:
     """grib_simple's message with `before` and `inner` in section 2 (a section of their own) or at
     the end of section 7, and the offset of `inner`."""
@@ -452,6 +447,13 @@ def holding(section: int, before: bytes, inner: bytes) -> tuple[bytes, int]:
     return bytes(out), offset
 
 
+INSIDE = {"message": (2, b"", SIMPLE), "past the first window": (2, bytes(70000), SIMPLE),
+          "edition 1": (2, b"", b"GRIB" + (100).to_bytes(3, "big") + b"\x01" + bytes(92)),
+          "in the data, past the first window": (7, bytes(70000), SIMPLE),
+          # a message whose section 2 is past grib.max_section, which the run never reaches
+          "in the data, past a budget": (7, b"", holding(2, bytes((1 << 20) + 16), b"")[0])}
+
+
 @pytest.mark.parametrize("case", INSIDE)
 def test_an_index_that_lists_an_offset_inside_a_message_changes_no_output(case, tmp_path):
     """§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>: a
@@ -471,6 +473,7 @@ def test_an_index_that_lists_an_offset_inside_a_message_changes_no_output(case, 
     assert kept(out_a) == kept(out_i)
     assert fields(out_a.refs) == fields(out_i.refs)
     assert sorted(k.split("/")[1] for k in fields(out_a.refs)) == ["t_surface"]
+
 
 def test_a_listed_message_is_checked_within_the_callers_limits(tmp_path):
     """§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>: two

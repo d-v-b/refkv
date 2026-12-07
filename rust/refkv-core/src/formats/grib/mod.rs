@@ -340,11 +340,11 @@ impl Grib {
             };
             let mut need = Vec::new();
             for s in starts {
-                // a listed offset past here that is not a message the profile reads: the walk says
-                // whether the run reaches it, and rejects the input only if it does; one past a
-                // budget refuses the input, naming it
+                // a listed offset past here that is not a message the profile reads, within the
+                // caller's limits: the walk says whether the run reaches it, and rejects the input
+                // (or refuses it, past a budget) only if it does
                 let scanned = match scan(&self.rules, &self.fed, s, size) {
-                    Err(e) if s != self.pos && e.limit().is_none() => {
+                    Err(_) if s != self.pos => {
                         self.set_aside(self.pos);
                         need.clear();
                         break;

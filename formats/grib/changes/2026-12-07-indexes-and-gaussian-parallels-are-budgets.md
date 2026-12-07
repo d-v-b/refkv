@@ -6,4 +6,5 @@ and the equator, more than 8192 (limit "grib.max_parallels")`), where its fields
 presented (`gaussian`); with either raised the input reads on ([§2.4](../spec.md#24-grids),
 [§8.2](../spec.md#82-finding-the-messages), [§8.4](../spec.md#84-checks-and-rejection)). A listed
 offset is checked within the caller's limits, where it had been checked within the defaults, so a
-caller's raised `grib.max_section` no longer sets the index aside.
+caller's raised `grib.max_section` no longer sets the index aside; one past a budget sets it
+aside, as any other offset the checks do not accept does.

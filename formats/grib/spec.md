@@ -612,9 +612,9 @@ or, when it is empty, named in `refkv_source`'s member `empty`
 the first index, in that order, that lists offsets, the first 0 and all below the file's size.
 With one, the run reads the first 16 KiB of each listed message, from 4 bytes before it, at
 once; with none, or from the first offset where the file and the index disagree (a listed offset
-at which no message starts, or none the checks of [§8.4](#84-checks-and-rejection) accept, or that
-lies inside a message), it walks the file (a listed message past a budget of those checks refuses
-the input with its budget error): 64 KiB from where the last message ended (more, where a
+at which no message starts, or none the checks of [§8.4](#84-checks-and-rejection) accept within
+the caller's limits, or that lies inside a message), it walks the file (and refuses the input
+with its budget error only if the walk reaches a message past a budget of those checks): 64 KiB from where the last message ended (more, where a
 section is longer), a message's length taking it to the next. Every
 message is read and checked ([§8.4](#84-checks-and-rejection)) whichever way it was found, so an
 index changes the reads and not the output, but for [§5.1](#51-the-root)'s `index` and the
