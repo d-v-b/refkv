@@ -21,6 +21,10 @@
       "input": "eer_v2_frames.tif",
       "value": 1
     },
+    "tiff.max_summary": {
+      "input": "mm_single_MMStack_Pos0.ome.tif",
+      "value": 1
+    },
     "tiff.max_tail_read": {
       "input": "bilevel_lzw_strips_short.tif",
       "value": 1

@@ -1588,7 +1588,8 @@ impl Tiff {
     /// The file's Micro-Manager header, when it has one (formats/tiff/spec.md §7.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
     /// the index map's and the summary's headers at their places, a summary that is a JSON object.
-    /// Anything else is a TIFF like another.
+    /// Anything else is a TIFF like another. A summary past the budget `max_summary` refuses the
+    /// input.
     fn micromanager(&self) -> Got<Option<Mm>> {
         if !self.le || self.big || !self.within(0, 40) {
             return Ok(None);
@@ -1599,8 +1600,13 @@ impl Tiff {
             return Ok(None);
         }
         let (index, length) = (word(&head, 4) as u64, word(&head, 28) as u64);
-        if length > 1 << 24 || !self.within(40, length) || !self.within(index, 8) {
+        if !self.within(40, length) || !self.within(index, 8) {
             return Ok(None);
+        }
+        let most = self.rules.limit_u64("max_summary");
+        if length > most {
+            let what = format!("the Micro-Manager summary at 40 is {length} bytes, more than {most}");
+            return Err(self.rules.over("max_summary", what).into());
         }
         // its numbers as serde_json reads them without arbitrary_precision: a summary with a
         // number not finite in binary64 (1e400), or with serde_json's number token, is not one
