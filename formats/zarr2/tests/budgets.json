@@ -1,0 +1,15 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/infra/json.rs",
+      "text": "fn parse_omissible",
+      "bound": "a store's document below its root past 2^24 bytes or 256 levels left out, whatever json_bytes/json_depth"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/zarr_stored.rs",
+      "text": "serde_json::from_str(&v.text()).ok()",
+      "bound": "a codec's parameters nested past serde_json's 128 levels dropped from the stored description"
+    }
+  ]
+}

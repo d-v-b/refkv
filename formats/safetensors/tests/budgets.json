@@ -1,0 +1,10 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/safetensors/plan.rs",
+      "text": "unwrap_or(J::Null)",
+      "bound": "a store's configuration nested past serde_json's 128 levels written as null"
+    }
+  ]
+}

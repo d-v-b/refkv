@@ -20,13 +20,16 @@ import numpy as np
 import paths
 import pytest
 import zarr
+from ir_helpers import json_entry, nested_json
 from outputs import zarrified as zarrify
 from proxy import Proxy
 from zarr.storage import LocalStore
 
 import refkv.zarr
+import refkv.zarrify
 from refkv._narrow import mapping, ndarray
 from refkv.build import read
+from refkv.errors import BudgetExceeded
 from refkv.policy import Policy
 
 FIXTURES = paths.of("zarr3").fixtures
@@ -117,3 +120,18 @@ def test_an_array_of_more_than_32_axes_is_a_stored_array(tmp_path):
     _, both = zarrify(str(tmp_path))
     assert not any(k.startswith("wide/") for k in {**alone.refs, **alone.bytes_entries})
     assert any(k.startswith("narrow/") for k in {**both.refs, **both.bytes_entries})
+
+
+def test_a_document_past_the_default_depth_refuses_and_raised_is_presented(tmp_path):
+    """A group below the root whose `zarr.json` nests past `json_depth`'s default is `BudgetExceeded`
+    naming it, not a node left out, and with the limit raised it is presented with its attributes."""
+    attributes = {"deep": nested_json(300)}
+    group = {"zarr_format": 3, "node_type": "group", "attributes": {}}
+    (tmp_path / "a").mkdir()
+    (tmp_path / "zarr.json").write_text(json.dumps(group))
+    (tmp_path / "a" / "zarr.json").write_text(json.dumps({**group, "attributes": attributes}))
+    with pytest.raises(BudgetExceeded) as e:
+        refkv.zarrify.zarrify(str(tmp_path))
+    assert e.value.limit == "json_depth"
+    out = refkv.zarrify.zarrify(str(tmp_path), limits={"json_depth": 512}).mapping
+    assert json_entry(out, "a/zarr.json")["attributes"]["deep"] == attributes["deep"]

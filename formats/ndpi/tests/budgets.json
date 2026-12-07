@@ -21,5 +21,12 @@
       "input": "ndpi_pointers.ndpi",
       "value": 0
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/ndpi/mod.rs",
+      "text": "MAX_FRAME_READ",
+      "bound": "a strip whose JPEG frame header is not within 2^20 bytes taken as one range"
+    }
+  ]
 }

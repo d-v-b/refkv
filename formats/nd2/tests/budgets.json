@@ -46,5 +46,17 @@
   ],
   "ir": [
     "nd2_compressed_positions.nd2"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/nd2/mod.rs",
+      "text": "SOURCE_DEPTH",
+      "bound": "a source-metadata chunk past 100 levels kept as bytes, whatever nd2.lv_depth"
+    },
+    {
+      "file": "rust/refkv-core/src/infra/xml.rs",
+      "text": "pub const MAX_XML_DEPTH",
+      "bound": "an XML chunk past 100 levels kept as bytes"
+    }
   ]
 }

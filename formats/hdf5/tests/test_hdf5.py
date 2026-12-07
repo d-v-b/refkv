@@ -611,3 +611,32 @@ def test_every_array_is_a_variable_of_xarray_and_virtualizarr(path, monkeypatch)
             empty = ChunkManifest(entries={}, shape=array.cdata_shape)
             manifests[k] = ManifestArray(metadata=array.metadata, chunkmanifest=empty)
         assert set(ManifestGroup(arrays=manifests, attributes={}).to_virtual_dataset().variables) == set(arrays), name
+
+
+def test_strings_past_the_default_refuse_and_raised_read_in_full(tmp_path):
+    """A dataset of more strings than `hdf5.max_strings`'s default is `BudgetExceeded` naming it, not
+    a dataset recorded unread, and with the limit raised it is read and presented."""
+    path = tmp_path / "s.h5"
+    with h5py.File(path, "w") as f:
+        # one chunk never written: the strings count by the shape, before any is read
+        f.create_dataset("s", shape=(2**20 + 1,), dtype=h5py.string_dtype(), chunks=(2**20 + 1,))
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path))
+    assert e.value.limit == "hdf5.max_strings"
+    assert "s/zarr.json" in dict(zarrify(str(path), limits={"hdf5.max_strings": 2**21}).mapping)
+
+
+def test_a_linked_file_past_a_default_refuses_and_raised_is_followed(tmp_path):
+    """A file an external link names whose strings are past `hdf5.max_strings`'s default is
+    `BudgetExceeded` naming it, not a link left unfollowed, and raised, the link is followed."""
+    with h5py.File(tmp_path / "b.h5", "w") as f:
+        f.create_dataset("s", shape=(2**20 + 1,), dtype=h5py.string_dtype(), chunks=(2**20 + 1,))
+    with h5py.File(tmp_path / "a.h5", "w") as f:
+        f["b"] = h5py.ExternalLink("b.h5", "/")
+    a, scope = str(tmp_path / "a.h5"), str(tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(a, scope=scope)
+    assert e.value.limit == "hdf5.max_strings"
+    raised = dict(zarrify(a, scope=scope, limits={"hdf5.max_strings": 2**21}).mapping)
+    assert "b/zarr.json" in raised
+    assert "b/s/zarr.json" in raised

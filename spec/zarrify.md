@@ -1019,11 +1019,12 @@ how deep an input nests (`json_depth`, `vsi.max_depth`, `dicom.max_depth`, `nd2.
 allows is read, described and written as a shallow one is, using memory as it deepens. The wasm32
 module reads within its own stack, which a raised limit does not grow.
 
-**Bounds read around.** A few bounds mark a part of the description unread, or leave a node out,
-in place of refusing the source (the bounds a format's document says it reads around); the output rejects such a part only where it presents it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
-no limit changes how a source within it is described: a limit raised past it reads no further
-there, and a part within it past a caller's lower limit refuses the source with that limit's budget
-error when it is read.
+**No bound reads around.** No bound changes how a source within the limits is parsed or
+described: a bound a valid source can pass is a budget, which refuses the source past it with its
+budget error, and with the limit raised the source is read in full; every other bound is fixed, the
+format's own specification's, an output's rule or how refkv lays out its output. A part of the
+description is never marked unread, left out, or held as bytes in place of its decoding, nor a walk
+stopped or a link left unfollowed, to stay within a bound.
 
 ## 2. The Zarr layout
 

@@ -17,5 +17,17 @@
       "input": "grib_simple.grib2",
       "value": 1
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/grib/meta.rs",
+      "text": "MAX_PARALLELS",
+      "bound": "a Gaussian grid past 8192 parallels not presented"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/grib/mod.rs",
+      "text": "scan(&rules::defaults(",
+      "bound": "an index's listed offset checked within the default limits, whatever the caller's, and set aside"
+    }
+  ]
 }

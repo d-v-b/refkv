@@ -26,5 +26,12 @@
   },
   "ir": [
     "zarr3_hierarchy"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/zarr_stored.rs",
+      "text": "MAX_SHARD_INDEXES",
+      "bound": "an array's shard indexes past 2^24 bytes: its units stay its shards"
+    }
   ]
 }

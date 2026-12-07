@@ -51,5 +51,32 @@
   ],
   "ir": [
     "hdf5_compounds.h5"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/file.rs",
+      "text": "const READ_STRINGS",
+      "bound": "a dataset of strings past 2^20 strings recorded unread, whatever hdf5.max_strings"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/file.rs",
+      "text": "const READ_STORAGE",
+      "bound": "a dataset of strings or references past 2^26 bytes recorded unread, whatever hdf5.max_storage_bytes"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/masks.rs",
+      "text": "const SKIPPED_READ",
+      "bound": "a dataset's deflate-skipped chunks past 2^26 bytes: Adler-32s unread, the dataset not presented"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/hdf5/project.rs",
+      "text": "at_defaults",
+      "bound": "a linked file not presented within the default limits: the link not followed"
+    },
+    {
+      "file": "python/src/refkv/formats/hdf5/virtualizarr.py",
+      "text": "raise Rejected(f\"an HDF5 file whose presentation",
+      "bound": "the VirtualiZarr layout past its budget refused as the layout's choice, and refkv's own output written"
+    }
   ]
 }

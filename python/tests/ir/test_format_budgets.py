@@ -25,7 +25,11 @@ rejection table whose input passes a resource's limit. Its members, and no other
   `"layout": <the layout's name>`;
 - `resource`: the tests of the format's conformance/rejects.json whose input passes a limit a valid
   input can pass too, each a budget's refusal;
-- `ir`: inputs that python/tests/ir/test_budget_errors.py reads past each of the IR's own limits."""
+- `ir`: inputs that python/tests/ir/test_budget_errors.py reads past each of the IR's own limits;
+- `read_around`: the markers of the bounds that read around before the format's budgets replaced
+  them, each `{"file": <a path from the repository's root>, "text": <a text the file had while the
+  bound read around>, "bound": <what it read around>}`, none of which
+  python/tests/ir/test_read_around_budgets.py finds left."""
 
 import importlib.util
 import json
