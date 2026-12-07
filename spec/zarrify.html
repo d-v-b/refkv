@@ -1429,18 +1429,24 @@ binary64 value.</p>
 <section id="named-inputs-and-layouts">
 <span id="17-named-inputs-and-layouts"></span><h3>1.7 Named inputs and layouts<a class="headerlink" href="#named-inputs-and-layouts" title="Link to this heading">¶</a></h3>
 <p>A zarrifier MAY be told, with its input, the input’s profile, and the layouts its output
-holds, or a plugin layout in their place. None changes what a profile accepts; the first two do
-not change what it writes for a layout.</p>
+holds, or a plugin layout in their place. None changes a profile’s rules: naming a profile changes
+which profile reads the input, and the first two do not change what it writes for a layout.</p>
 <ul class="simple">
 <li><p><strong>A named profile.</strong> The input is read by the named profile without the test that would
 otherwise choose one: a file’s signature or detector (<a class="reference internal" href="#input">§1.2</a>) or a store’s root keys
 (<a class="reference internal" href="#store-inputs">§1.4</a>). An input that is not the profile’s format is rejected by the
-profile’s own rules. A file named as a TIFF variant’s (<code class="docutils literal notranslate"><span class="pre">ndpi</span></code>, <code class="docutils literal notranslate"><span class="pre">qptiff</span></code>) is rejected unless
-the variant’s detector matches it; a file named as <code class="docutils literal notranslate"><span class="pre">tiff</span></code> is read as TIFF, whichever variant’s
-detector would match it. A store named as <code class="docutils literal notranslate"><span class="pre">ome-zarr</span></code> is read as Zarr v2
-and is rejected unless that profile finds OME-NGFF 0.4 metadata at its root; a store
-named as <code class="docutils literal notranslate"><span class="pre">zarr2</span></code> is OME-Zarr’s when it holds that metadata. A named store input’s URL
-need not end in <code class="docutils literal notranslate"><span class="pre">/</span></code>: the zarrifier appends one when it does not.</p></li>
+profile’s own rules. A profile whose registry entry names another as its <code class="docutils literal notranslate"><span class="pre">chosen_by</span></code> is a
+<strong>specialization</strong> of that other, its <strong>container</strong>: it reads a kind of the container’s inputs.
+An input named as a container’s profile is read as the container’s format alone, whichever
+specialization would read it otherwise: a file named as <code class="docutils literal notranslate"><span class="pre">hdf5</span></code> is read as HDF5 when it is an
+Imaris file too, one named as <code class="docutils literal notranslate"><span class="pre">tiff</span></code> as TIFF when NDPI’s detector would match it, and a store
+named as <code class="docutils literal notranslate"><span class="pre">zarr2</span></code> as Zarr v2 when it holds OME-NGFF 0.4 metadata. An input named as a
+specialization’s profile is rejected unless that profile finds its kind in the input: a file
+named as <code class="docutils literal notranslate"><span class="pre">ndpi</span></code> unless NDPI’s detector matches it, and a store named as <code class="docutils literal notranslate"><span class="pre">ome-zarr</span></code>, which is
+read as Zarr v2, unless that profile finds OME-NGFF 0.4 metadata at its root. Naming changes
+nothing for an input whose profile is not named: the tests of <a class="reference internal" href="#input">§1.2</a> and
+<a class="reference internal" href="#store-inputs">§1.4</a> choose its profile, a specialization’s where they choose one. A named store
+input’s URL need not end in <code class="docutils literal notranslate"><span class="pre">/</span></code>: the zarrifier appends one when it does not.</p></li>
 <li><p><strong>Layouts.</strong> The image layout (<a class="reference internal" href="#the-zarr-layout">§2</a>) is the hierarchy’s root and is
 always written. A format’s dataset layout (<a class="reference internal" href="conventions.html#dataset-layouts"><span class="std std-ref">conventions §9</span></a>)
 is written unless the zarrifier is told to leave it out: the output then has no

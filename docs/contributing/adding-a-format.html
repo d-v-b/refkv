@@ -724,7 +724,12 @@ defines in <code class="docutils literal notranslate"><span class="pre">refine.r
 refinement; TIFF asks only the one a run names), and
 the refinement’s module implements it as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>. The core’s build script lists each
 container’s refinements from the registry, so the container’s module imports none of
-them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>. Where a refinement adds to
+them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>. A run that names the
+container reads the input as the container’s alone
+(<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">zarrify §1.7</span></a>). A container whose parser
+tests its refinements unasked (HDF5, Zarr v2) turns them off in <code class="docutils literal notranslate"><span class="pre">Parser::named</span></code>
+(<code class="docutils literal notranslate"><span class="pre">StoreParser::named</span></code> for a store parser), which the host calls before the first step of a run
+whose profile its caller named; TIFF’s asks only the one a run names. Where a refinement adds to
 the container’s convention, as OME-Zarr adds its layer to Zarr v2’s, those hooks are the
 container’s <code class="docutils literal notranslate"><span class="pre">layer.rs</span></code>, declared by its <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>, and the refinement’s <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>
 implements them as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>: the refinement’s <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code> keeps only what its parser

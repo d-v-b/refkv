@@ -1646,7 +1646,9 @@ which can have no children, <code class="docutils literal notranslate"><span cla
 <p>The profile was chosen because the store’s root has a <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or a
 <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> and the store does not declare OME-NGFF 0.4 (<a class="reference internal" href="../../spec/zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>); a store that
 does is read by the OME-Zarr profile (<a class="reference internal" href="../ome-zarr/spec.html#ome-zarr-profile"><span class="std std-ref">ome-zarr.md §11</span></a>, <a class="reference internal" href="../ome-zarr/spec.html#part-2-the-profile"><span class="std std-ref">ome-zarr.md</span></a>),
-which builds on this one. The store is listed (<a class="reference internal" href="../../spec/zarrify.html#listing-a-store"><span class="std std-ref">§1.5</span></a>), and the documents
+which builds on this one. A store named as this profile’s input is read by this profile, whether
+or not it declares OME-NGFF 0.4 (<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).
+The store is listed (<a class="reference internal" href="../../spec/zarrify.html#listing-a-store"><span class="std std-ref">§1.5</span></a>), and the documents
 that <a class="reference internal" href="#nodes">the convention §2</a> reads are
 read as JSON (<a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">§1.6</span></a>).</p>
 <p><strong>Consolidated metadata.</strong> A <code class="docutils literal notranslate"><span class="pre">.zmetadata</span></code> object (consolidated metadata) is

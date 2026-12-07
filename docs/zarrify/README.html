@@ -874,7 +874,9 @@ is. It is a store when it is a directory or a URL ending in <code class="docutil
 file whose first bytes, not its name, select the profile. A source or store class
 names the profile instead
 (<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec</span></a>). The input must then
-be in that format, and a store’s URL needs no trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>. There is one class
+be in that format, and a store’s URL needs no trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>. A class of a format that
+others specialize reads their inputs as its own: <code class="docutils literal notranslate"><span class="pre">Hdf5Source</span></code> reads an Imaris file as
+HDF5, and <code class="docutils literal notranslate"><span class="pre">Zarr2Store</span></code> an OME-Zarr store as Zarr v2. There is one class
 per profile in the registry. <code class="docutils literal notranslate"><span class="pre">&lt;Name&gt;Source</span></code> is for a file (<code class="docutils literal notranslate"><span class="pre">TiffSource</span></code>,
 <code class="docutils literal notranslate"><span class="pre">Mp4Source</span></code>, <code class="docutils literal notranslate"><span class="pre">NdpiSource</span></code>, …). <code class="docutils literal notranslate"><span class="pre">&lt;Name&gt;Store</span></code> is for a store (<code class="docutils literal notranslate"><span class="pre">Zarr2Store</span></code>,
 <code class="docutils literal notranslate"><span class="pre">OmeZarrStore</span></code>, <code class="docutils literal notranslate"><span class="pre">N5Store</span></code>, <code class="docutils literal notranslate"><span class="pre">PrecomputedStore</span></code>, <code class="docutils literal notranslate"><span class="pre">SafetensorsStore</span></code>). SAFE has both, <code class="docutils literal notranslate"><span class="pre">SafeSource</span></code> for a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code> file
