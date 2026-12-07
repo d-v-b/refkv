@@ -210,17 +210,20 @@ the profile".
   name TIFF), whose parser then reads it only in a run that names it.
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
   it, as HDF5 chooses IMS and H5J. A store profile that no root keys choose names
-  one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs)).
+  its container the same way, and its detector is a test over the store's documents, which
+  the store chooser runs once the container's root keys match
+  ([zarrify §1.4](../../spec/zarrify.md#14-store-inputs); the container's `Store::detect`).
   The profile is then a refinement of that profile's container, as a detector's profile
   that names a `chosen_by` is: the container's module
   defines in `refine.rs` the hooks it asks a refinement, by the trait `Refine` (HDF5 asks each
-  refinement; TIFF asks only the one a run names), and
+  refinement; TIFF asks only the one a run names, as a store container does, by
+  `StoreParser::refinement`), and
   the refinement's module implements it as its `Refinement`. The core's build script lists each
   container's refinements from the registry, so the container's module imports none of
   them, and the build fails for a container without a `refine.rs`. A run that names the
   container reads the input as the container's alone
   ([zarrify §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)). A container whose parser
-  tests its refinements unasked (HDF5, Zarr v2) turns them off in `Parser::named`
+  tests its refinements unasked (HDF5) turns them off in `Parser::named`
   (`StoreParser::named` for a store parser), which the host calls before the first step of a run
   whose profile its caller named; TIFF's asks only the one a run names. Where a refinement adds to
   the container's convention, as OME-Zarr adds its layer to Zarr v2's, those hooks are the

@@ -352,6 +352,14 @@ class StoreRun:
         """The caller named the run's profile, before the first poll (`StoreRun::named`;
         spec/zarrify.md §1.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
         a container's run reads the store as the container's alone."""
+    def refinement(self, profile: str) -> None:
+        """The caller named the refinement `profile` of the run's format, which the store chooser
+        chose or the caller asked for, before the first poll (`StoreRun::refinement`): the run reads
+        the store as that refinement's, and rejects one its test does not claim."""
+    def seed(self, key: str, data: bytes) -> None:
+        """An object read whole before the run (a document the store chooser read), before the first
+        poll (`StoreRun::seed`): a read of it is served from these bytes, and counts as the run's
+        own reads count."""
     def ignore(self, keys: Sequence[str], folders: Sequence[str] = ...) -> None:
         """The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
         relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -415,6 +423,22 @@ class Chooser:
     def __init__(self, held: bytes, size: int) -> None: ...
     def step(self) -> tuple[list[tuple[int, int]] | None, str | None]: ...
     def feed(self, offset: int, data: bytes) -> None: ...
+
+class StoreChooser:
+    """The choice of a store's profile, apart from parsing it (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): from its listing
+    (relative keys, sizes), by the store format its root keys choose, then by the detectors of that
+    format's refinements, over the documents they read, within the caller's `limits` (`StoreRun`'s:
+    a document past `json_bytes` or `json_depth`, or a read past `requests` or `bytes_read`, is
+    refused as the run refuses it, naming the store format `format()`). The host loops
+    `step()`: (keys, None) the documents to read whole and `feed`, (None, name) the chosen profile,
+    and (None, None) when no store format's keys choose the store; then `take_read()` gives the
+    documents read, (key, bytes), which the store's run is seeded with (`StoreRun.seed`)."""
+    def __init__(self, keys: Sequence[tuple[str, int]], limits: Mapping[str, int] | None = None) -> None: ...
+    def format(self) -> str | None: ...
+    def step(self) -> tuple[list[str] | None, str | None]: ...
+    def feed(self, key: str, data: bytes) -> None: ...
+    def take_read(self) -> list[tuple[str, bytes]]: ...
 
 def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its

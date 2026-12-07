@@ -751,7 +751,7 @@ impl PyRun {
 /// after it is gone.
 #[pyclass(name = "SourceEntries", module = "refkv._core", frozen)]
 pub struct PySourceEntries {
-    /// the convention's profile: a store's, the one the run decided the store to be
+    /// the convention's profile: a store's, the run's profile
     profile: String,
     ir: Arc<Ir>,
     /// the store's keys no object holds, which `refkv_source` records (`Description::unlisted`)
@@ -788,7 +788,7 @@ pub struct PyStoreRun {
 }
 
 /// A store run finished without an output (`StoreRun.parse`): its format, IR, description, the
-/// profile it decided the store to be, and the run's counts with what it read for the projection.
+/// run's profile, and the run's counts with what it read for the projection.
 struct StoreParsed {
     format: refkv_core::run::store::StoreFormat,
     ir: Arc<Ir>,
@@ -859,6 +859,17 @@ impl PyStoreRun {
     /// container's run reads the store as the container's alone.
     fn named(&mut self) -> PyResult<()> {
         self.get()?.named().map_err(refused)
+    }
+    /// The caller named the refinement `profile` of the run's format, which the store chooser
+    /// chose or the caller asked for, before the first poll (`StoreRun::refinement`): the run reads
+    /// the store as that refinement's, and rejects one its test does not claim.
+    fn refinement(&mut self, profile: &str) -> PyResult<()> {
+        self.get()?.refinement(profile).map_err(refused)
+    }
+    /// An object read whole before the run (a document the store chooser read), before the first
+    /// poll (`StoreRun::seed`): a read of it is served from these bytes.
+    fn seed(&mut self, key: &str, data: Vec<u8>) -> PyResult<()> {
+        self.get()?.seed(key, data).map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -1081,6 +1092,49 @@ impl PyChooser {
     }
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         self.0.feed(offset, data)
+    }
+}
+
+/// The choice of a store's profile, apart from parsing it (`refkv_core::run::choose::StoreChooser`;
+/// spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
+/// from its listing (relative keys, sizes) and the documents its detectors read. The host loops
+/// `step()`, (keys, None) the documents to read whole and `feed`, (None, name) the chosen profile,
+/// and (None, None) when no store format's keys choose the store.
+#[pyclass(name = "StoreChooser", module = "refkv._core")]
+pub struct PyStoreChooser(Option<refkv_core::run::choose::StoreChooser>);
+
+#[pymethods]
+impl PyStoreChooser {
+    #[new]
+    #[pyo3(signature = (keys, limits=None))]
+    fn new(keys: Vec<(String, u64)>, limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
+        Ok(PyStoreChooser(Some(refkv_core::run::choose::StoreChooser::new(&keys, &limits_of(limits)?))))
+    }
+    /// The store format the store's root keys choose, which a refusal of the choice names; None
+    /// when no store format's keys choose it.
+    fn format(&self) -> PyResult<Option<&'static str>> {
+        let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        Ok(c.format())
+    }
+    fn step(&mut self) -> PyResult<(Option<Vec<String>>, Option<&'static str>)> {
+        use refkv_core::run::choose::StoreChoice;
+        let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        Ok(match c.step().map_err(refused)? {
+            StoreChoice::Read(keys) => (Some(keys), None),
+            StoreChoice::Chosen(p) => (None, Some(p)),
+            StoreChoice::None => (None, None),
+        })
+    }
+    fn feed(&mut self, key: &str, data: Vec<u8>) -> PyResult<()> {
+        let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        c.feed(key, data);
+        Ok(())
+    }
+    /// The documents read, (key, bytes) in the order read, which the store's run is seeded with
+    /// (`StoreRun.seed`); the chooser is done after.
+    fn take_read(&mut self) -> PyResult<Vec<(String, Vec<u8>)>> {
+        let c = self.0.take().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        Ok(c.into_read())
     }
 }
 
@@ -1315,6 +1369,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyRun>()?;
     m.add_class::<PyStoreRun>()?;
     m.add_class::<PyChooser>()?;
+    m.add_class::<PyStoreChooser>()?;
     m.add_function(wrap_pyfunction!(plan_spans, m)?)?;
     m.add_function(wrap_pyfunction!(range_crc32c, m)?)?;
     m.add_function(wrap_pyfunction!(object_key, m)?)?;

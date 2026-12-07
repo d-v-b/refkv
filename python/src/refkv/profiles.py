@@ -45,7 +45,7 @@ def _listed(e: Mapping[str, JSON]) -> bool:
 _LISTED = {string(e["name"], "name") for e in REGISTRY if _listed(e)}
 # The store format of the core that runs each store profile: its own listed store run, or, for a
 # profile of a family that no keys choose (OME-Zarr), the run of the profile whose reading chooses
-# it (Zarr v2's), which decides between them (the registry's `chosen_by`).
+# it (Zarr v2's), named as that refinement (the registry's `chosen_by`).
 STORE_RUN: dict[str, str] = {
     name: name if name in _LISTED else string(e["chosen_by"], "chosen_by")
     for e in REGISTRY

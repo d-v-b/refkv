@@ -229,18 +229,18 @@ def test_planted_breaches_are_found(tmp_path):
     """A format's module importing another format's, or a module of `refkv.zarrify` (through a
     relative import, too), and a pipeline stage importing `refkv.build`."""
     pkg = _copy(tmp_path)
-    _plant(pkg / "formats" / "dicom" / "hooks.py", "from refkv.formats.ome_zarr import hooks")
-    _plant(pkg / "formats" / "ome_zarr" / "hooks.py", "from ... import zarrify")
+    _plant(pkg / "formats" / "dicom" / "hooks.py", "from refkv.formats.envi import hooks")
+    _plant(pkg / "formats" / "envi" / "hooks.py", "from ... import zarrify")
     _plant(pkg / "pipeline" / "parse.py", "from refkv.build import read")
     edges = graph(pkg)
     found = breaches(edges)
-    planted = {"refkv.formats.dicom.hooks", "refkv.formats.ome_zarr.hooks", "refkv.pipeline.parse"}
+    planted = {"refkv.formats.dicom.hooks", "refkv.formats.envi.hooks", "refkv.pipeline.parse"}
     # and the other stages and the formats' modules that import the parse stage, through which they
     # reach refkv.build too
     assert set(found) == planted | {m for m in edges if m.startswith(("refkv.pipeline.", "refkv.formats."))
                                     and "refkv.pipeline.parse" in reached(edges, m)}
-    # each of the formats' hooks reaches refkv.zarrify, the dicom one through the ome_zarr one
-    assert {"refkv.formats.ome_zarr", "refkv.formats.ome_zarr.hooks", "refkv.zarrify"} <= set(
+    # each of the formats' hooks reaches refkv.zarrify, the dicom one through the envi one
+    assert {"refkv.formats.envi", "refkv.formats.envi.hooks", "refkv.zarrify"} <= set(
         found["refkv.formats.dicom.hooks"])
-    assert "refkv.zarrify" in found["refkv.formats.ome_zarr.hooks"]
+    assert "refkv.zarrify" in found["refkv.formats.envi.hooks"]
     assert found["refkv.pipeline.parse"] == ["refkv.build"]

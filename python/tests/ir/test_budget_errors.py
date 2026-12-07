@@ -217,3 +217,24 @@ def test_a_linked_file_is_followed_by_the_default_limits_and_refused_past_a_lowe
     for limits in ({}, {"hdf5.max_strings": 2**62}):
         # the linked file's root is not presented: the link is not followed
         assert "b/zarr.json" not in entries("many", **limits)
+
+
+def test_choosing_a_store_profile_reads_within_the_limits(tmp_path):
+    """The store chooser reads the documents its detectors test within the caller's limits, as the
+    run does: an OME-NGFF 0.4 image whose root attributes nest past the default depth is OME-Zarr's
+    with `json_depth` raised, and below the nesting it is refused naming the limit and the store
+    format the root keys chose."""
+    deep = "[" * 300 + "]" * 300
+    axes = [{"name": "y", "type": "space"}, {"name": "x", "type": "space"}]
+    level = {"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1, 1]}]}
+    multiscales = json.dumps([{"version": "0.4", "axes": axes, "datasets": [level]}])
+    (tmp_path / ".zgroup").write_text('{"zarr_format": 2}')
+    (tmp_path / ".zattrs").write_text(f'{{"pad": {deep}, "multiscales": {multiscales}}}')
+    (tmp_path / "0").mkdir()
+    (tmp_path / "0" / ".zarray").write_text(json.dumps({"zarr_format": 2, "shape": [4, 4], "chunks": [2, 2],
+                                                        "dtype": "|u1", "order": "C", "compressor": None,
+                                                        "fill_value": 0, "filters": None}))
+    assert read(str(tmp_path), limits={"json_depth": 400}).profile == "ome-zarr"
+    with pytest.raises(BudgetExceeded) as e:
+        read(str(tmp_path), limits={"json_depth": 8})
+    assert (e.value.limit, e.value.format) == ("json_depth", "zarr2")

@@ -1,19 +1,19 @@
 // Zarrifying an image file by the profile the core's chooser gives by its bytes
 // (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>),
-// or a store by the profile its root keys select (§1.4
+// or a store by the profile the core's store chooser gives by its root keys and documents (§1.4
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>); the formats are
 // those of docs/zarrify/README.md (the registry, formats/<name>/profile.json). Every one is
 // zarrified by the Rust core (ir/, rust/refkv-core), whose runs may still decide between a
-// container and a refinement with no detector (its Zarr v2 store format finds OME-Zarr 0.4);
-// store.ts holds the store machinery.
+// container and a refinement with no detector; store.ts holds the store machinery.
 
 import { blockReader, type ByteReader, ImageError } from "./common.ts";
 import { type IrFormat, NamesSiblings, rejection, type Seed, zarrifyIr } from "./ir/run.ts";
 import { ir, out, put, rule, RuleError } from "./ir/wasm.ts";
 import { type RangeSource, readerSource } from "./ir/source.ts";
-import { type StoreProfile, zarrifyStoreIr } from "./ir/store.ts";
+import { irStoreChoose, type StoreProfile, zarrifyStoreIr } from "./ir/store.ts";
 import { BESIDE, type BesideFormat, ON_DEMAND, scopeKeys, zarrifyVsi } from "./ir/vsi.ts";
 import { chooseProfile, closeStore, objectUrls, openHttpStore, type Store } from "./store.ts";
+import { REGISTRY } from "./profiles.ts";
 import type { Policy } from "../archive.ts";
 import { crc32c } from "../deflate.ts";
 import type { ArchiveDesc } from "../writer.ts";
@@ -211,7 +211,7 @@ export function isStoreUrl(url: string): boolean {
   }
 }
 
-/** Zarrifies a store by the profile its root keys select (§1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): a listed one, or the
+/** Zarrifies a store by the profile the core's store chooser chooses (§1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): a listed one, or the
  * one at an http(s) URL, listed and read by `openHttpStore` under the reader policy
  * `options.policy` (spec/refkv.md §6.7
  * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>; default: private and
@@ -251,9 +251,17 @@ async function zarrifyStoreProfile(
   try {
     // the choice is a rule of the core, which a store built by its caller has not instantiated
     await ir();
-    const chosen = chooseProfile(store);
-    // the core decides the profile, the chosen one or one of its family's (Zarr v2 or OME-Zarr 0.4)
-    const { profile, ...desc } = await zarrifyStoreIr(chosen, store, options);
+    // the profile the core's store chooser chooses (a Zarr v2 store is OME-Zarr 0.4's or not),
+    // apart from parsing it, then the run of the store format that runs it, named that profile;
+    // the core's rule rejects a store no store format's keys choose
+    const choice = await irStoreChoose(store);
+    const chosen = choice?.profile ?? chooseProfile(store);
+    const format = REGISTRY.find((e) => e.name === chosen)?.chosen_by ?? chosen;
+    const { profile, ...desc } = await zarrifyStoreIr(format, store, {
+      ...options,
+      refinement: format === chosen ? undefined : chosen,
+      seeds: choice?.seeds,
+    });
     return { format: profile, ...desc };
   } finally {
     closeStore(store);

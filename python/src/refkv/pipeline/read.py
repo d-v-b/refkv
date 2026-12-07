@@ -99,7 +99,7 @@ class Parsed:
         #: how the run cut the input, which refkv's own output and the routines cut it with too
         #: (`refkv.build.grid` among them): `read`'s `chunking`, by default the convention's
         self.chunking: _core.Chunking = run.chunking
-        # the profile the run decided, and the version of its convention, as an output's root
+        # the run's profile, and the version of its convention, as an output's root
         # declares them
         self.profile: str = parse.fmt
         self.version: int = PROFILES[parse.fmt][1]

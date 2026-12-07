@@ -212,8 +212,9 @@ same order. Any other file that no signature or detector matches is rejected.
 A file profile whose `sniff` is null has neither: the reading of another profile, its registry
 entry's `chosen_by`, chooses it (the HDF5 profile's chooses IMS and H5J). A profile with a
 detector may name a `chosen_by` too, the profile whose reading it refines (TIFF's, for NDPI and
-QPTIFF), which then does not choose it. A store profile is chosen the same way when no root keys
-choose it: the Zarr v2 profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
+QPTIFF), which then does not choose it. A store's profile is chosen before it is read too, by its
+root keys and then by the detectors of the specializations of the profile they choose (OME-Zarr's,
+of Zarr v2: [§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
 profile name:
 
 <!-- profiles:sniff-table -->
@@ -348,7 +349,8 @@ the root (the empty path) and every `d` such that some key starts with
 is rejected, with the message `budget: more than 16777216 objects (limit "objects")`, a limit the
 caller sets ([§1.10](#110-limits)).
 
-**Choosing the profile.** The keys at the root (keys without a `/`)
+**Choosing the profile.** The store's profile is chosen before it is read, and apart from that
+reading, as a file's is ([§1.2](#12-input)). The keys at the root (keys without a `/`)
 decide, by the first row that matches:
 
 | root keys | |
@@ -362,9 +364,14 @@ decide, by the first row that matches:
 | none of these, and a key at any depth that ends in `.dcm` | DICOM profile ([dicom.md §9](../formats/dicom/spec.md#9-the-store-form)), store form, in the Python binding alone: other implementations reject such a store |
 | anything else, including an empty store | rejected |
 
-**Declaring OME-NGFF 0.4.** The test reads at most three documents, by
-[§1.6](#16-json-documents), in this order; a document that [§1.6](#16-json-documents) rejects rejects the input. In
-it, a **relative path** is a string of one or more segments separated by
+**Declaring OME-NGFF 0.4.** The test is OME-Zarr's detector, made before the store is read. It
+reads at most three documents, by [§1.6](#16-json-documents), in this order, within the
+caller's limits ([§1.10](#110-limits)) as the profile's run reads, whose reads they count toward: a
+document or a read past one of them refuses the store, naming the limit. A document that
+[§1.6](#16-json-documents) rejects makes the store not declare OME-NGFF 0.4: the Zarr v2 profile
+then reads the store, and rejects that document if it reads it. A store named as `ome-zarr`
+([§1.7](#17-named-inputs-and-layouts)) is tested again once read, and such a document rejects it.
+In it, a **relative path** is a string of one or more segments separated by
 `/`, none of them empty, `.` or `..`; the **attributes** of a path `p` are
 read only if the store has both objects `p/.zgroup` and `p/.zattrs`
 (`.zgroup` and `.zattrs` for the root), and are then the document
