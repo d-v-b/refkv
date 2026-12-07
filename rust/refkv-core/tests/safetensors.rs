@@ -125,15 +125,20 @@ fn with_config(config: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
 }
 
 /// A store's configuration is read within the caller's limits: one nested past the default
-/// `json_depth` reads with the limit raised, its text as written in the description, and an empty
-/// one is described as empty.
+/// `json_depth` reads with the limit raised, as written in the description and the output (on a
+/// thread whose stack is small), and an empty one is described as empty.
 #[test]
 fn a_configuration_is_read_within_the_callers_limits() {
     use refkv_core::run::store::StoreFormat;
-    let deep = format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300));
-    let (_, description) = common::store_read(StoreFormat::Safetensors, &with_config(deep.as_bytes()), &[("json_depth", 512)]).unwrap();
-    let text = format!(r#"{{"a":{}1{}}}"#, "[".repeat(300), "]".repeat(300));
-    assert!(description.contains(&serde_json::to_string(&text).unwrap()), "{}", &description[..200]);
+    common::on_small_stack(|| {
+        for n in [300, 20_000] {
+            let deep = format!(r#"{{"a": {}1{}}}"#, "[".repeat(n), "]".repeat(n));
+            let (out, description) = common::store_read(StoreFormat::Safetensors, &with_config(deep.as_bytes()), &[("json_depth", 1 << 62)]).unwrap();
+            let text = format!(r#"{{"a":{}1{}}}"#, "[".repeat(n), "]".repeat(n));
+            assert!(description.contains(&serde_json::to_string(&text).unwrap()), "{}", &description[..200]);
+            assert!(common::entry_text(&out, "zarr.json").contains(&format!(r#""config":{text}"#)), "{n}");
+        }
+    });
     let (_, description) = common::store_read(StoreFormat::Safetensors, &with_config(b""), &[]).unwrap();
     assert!(description.contains(r#""error":"invalid JSON: an empty document""#), "{description}");
 }

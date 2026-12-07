@@ -62,6 +62,14 @@ pub struct StorePlan {
     pub unpresented: usize,
 }
 
+/// `own` holds the store's configurations, as deep as they nest: it drops a level at a time
+/// (`crate::infra::deep`).
+impl Drop for StorePlan {
+    fn drop(&mut self) {
+        crate::infra::deep::drop_json(J::Object(std::mem::take(&mut self.own)));
+    }
+}
+
 /// A presented shard: its key, its group's path, and its file plan.
 #[derive(Clone, Debug)]
 pub struct PlannedShard {
@@ -218,6 +226,7 @@ pub fn plan_store(description: &StoreDescription, listing: &[(String, u64)]) -> 
         let value: J = crate::infra::deep::from_str(text).unwrap_or_default();
         if is_index(key) {
             indexes.push(index_record(key, &value, &tensors_of));
+            crate::infra::deep::drop_json(value);
         } else {
             configs.push(crate::infra::deep::object([("key", json!(key)), ("config", value)]));
         }

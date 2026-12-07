@@ -177,6 +177,29 @@ pub fn clone_json(v: &J) -> J {
     }
 }
 
+/// Whether `a` and `b` are equal as serde_json compares values, compared a level at a time
+/// (serde_json's `eq` of a value calls itself for each child).
+pub fn eq_json(a: &J, b: &J) -> bool {
+    let mut pairs = vec![(a, b)];
+    while let Some((a, b)) = pairs.pop() {
+        match (a, b) {
+            (J::Array(x), J::Array(y)) if x.len() == y.len() => pairs.extend(x.iter().zip(y)),
+            (J::Object(x), J::Object(y)) if x.len() == y.len() => {
+                for (k, v) in x {
+                    match y.get(k) {
+                        Some(w) => pairs.push((v, w)),
+                        None => return false,
+                    }
+                }
+            }
+            (J::Array(_) | J::Object(_), _) | (_, J::Array(_) | J::Object(_)) => return false,
+            (a, b) if a != b => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
 /// An object of `members`, their values moved in: `serde_json::json!` copies a value it is given
 /// through its serializer, a frame per level.
 pub fn object<const N: usize>(members: [(&str, J); N]) -> J {
@@ -327,6 +350,28 @@ mod tests {
             let v = from_slice(text.as_bytes()).unwrap();
             assert_eq!(to_text(&v), text);
             drop_json(v);
+        }).unwrap().join().unwrap();
+    }
+
+    /// Values compare as serde_json compares them, as deep as they nest, on a thread with a small
+    /// stack.
+    #[test]
+    fn values_compare_as_serde_json_compares_them() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            use serde_json::json;
+            let values = [json!(null), json!(1), json!(1.0), json!("a"), json!([1, 2]), json!([2, 1]), json!([1]),
+                          json!({"a": 1, "b": [2]}), json!({"b": [2], "a": 1}), json!({"a": 1}), json!({"a": 1, "c": [2]}),
+                          json!({"a": [1, 2]}), json!([{"a": 1}])];
+            for a in &values {
+                for b in &values {
+                    assert_eq!(eq_json(a, b), a == b, "{a} {b}");
+                }
+            }
+            let (x, y, z) = (nested(20_000), nested(20_000), nested(19_999));
+            assert!(eq_json(&x, &y) && !eq_json(&x, &z));
+            for v in [x, y, z] {
+                drop_json(v);
+            }
         }).unwrap().join().unwrap();
     }
 

@@ -422,8 +422,8 @@ mod tests {
     /// The codec of `f`, each place parameter shown as the (first, count) of its client data values.
     fn codec_of(f: &Filter) -> (String, Vec<(String, J)>) {
         let c = codec(f, |j, n| Param::Value(json!([j, n])));
-        let shown = |p: Param| match p {
-            Param::Value(v) => v,
+        let shown = |mut p: Param| match &mut p {
+            Param::Value(v) => std::mem::take(v),
             Param::Source(_) => unreachable!(),
         };
         (c.name, c.parameters.into_iter().map(|(k, p)| (k, shown(p))).collect())

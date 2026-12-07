@@ -267,3 +267,33 @@ fn a_node_at_refkv_source_rejects_the_output_alone() {
 
 // one test per case of formats/zarr2/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_zarr2.rs"));
+
+/// A filter that refkv's codecs do not name keeps its configuration as deep as it nests within the
+/// caller's `json_depth`: in the stored arrays' description, the manifest and the output, on a
+/// thread whose stack is small.
+#[test]
+fn a_filters_configuration_is_kept_as_deep_as_it_nests() {
+    common::on_small_stack(|| {
+        for n in [140, 20_000] {
+            let deep = format!("{}1{}", "[".repeat(n), "]".repeat(n));
+            let array = format!(r#"{{"zarr_format": 2, "shape": [2], "chunks": [2], "dtype": "<u1", "compressor": null, "fill_value": 0, "order": "C", "filters": [{{"id": "refkv_test_filter", "deep": {deep}}}]}}"#);
+            let files: BTreeMap<String, Vec<u8>> = [(".zgroup".to_string(), br#"{"zarr_format": 2}"#.to_vec()), ("x/.zarray".to_string(), array.into_bytes()),
+                                                    ("x/0".to_string(), vec![0, 0])].into_iter().collect();
+            let limits = Limits::new([("json_depth", 1u64 << 62)]).unwrap();
+            let mut r = StoreRun::with_limits(StoreFormat::Zarr2, listing(&files), 4, Chunking::default(), &limits).unwrap();
+            drive(&mut r, &files.values().collect::<Vec<_>>()).unwrap();
+            let p = r.finish().unwrap();
+            let doc = p.ir.stored.document(&p.ir);
+            let text = refkv_core::infra::deep::to_text(&doc);
+            refkv_core::infra::deep::drop_json(doc);
+            assert!(text.contains(&format!(r#""parameters":{{"value":{{"deep":{deep}}}}}"#)), "{n}");
+            let manifest = refkv_core::manifest::manifest(&p.ir).unwrap();
+            assert!(manifest.texts.values.iter().any(|t| t.contains(&format!(r#""deep":{deep}"#))), "{n}");
+            drop(manifest);
+            let copy = p.ir.stored.chains.clone();
+            assert_eq!(copy, p.ir.stored.chains);
+            drop(copy);
+            p.output("https://data.test/s/", false).unwrap();
+        }
+    });
+}

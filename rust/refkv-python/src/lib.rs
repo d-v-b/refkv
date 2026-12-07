@@ -336,7 +336,10 @@ impl PyIr {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
     /// document, the chain table and the descriptions.
     fn stored_arrays(&self) -> String {
-        self.ir.stored.document(&self.ir).to_string()
+        let doc = self.ir.stored.document(&self.ir);
+        let text = refkv_core::infra::deep::to_text(&doc);
+        refkv_core::infra::deep::drop_json(doc);
+        text
     }
     /// The Zarr v3 data type that refkv's convention presents the elements of the stored array at
     /// position `array` as, from its stored type alone (`refkv_core::project::data_type::of`): a
