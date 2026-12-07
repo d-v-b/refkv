@@ -398,8 +398,8 @@ def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_
     """A dataset and an attribute of a compound nested 4000 levels deep (formats/hdf5/spec.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): at the defaults the
     file refuses, naming `hdf5.max_datatype_depth`; with it raised, the file reads as deep, on a
-    thread whose stack is 2 MiB, alone or with a file it links (a store run): the dataset's data type
-    nests 4000 structs deep, and the attribute's value 4000 members deep."""
+    thread whose stack is 2 MiB, alone or with a file it links (a store run): each dataset's data type
+    nests 4000 structs deep, and each attribute's value 4000 members deep."""
     levels = 4_000
     dt = deep_compound(levels)
     path = str(tmp_path / "deep.h5")
@@ -411,6 +411,7 @@ def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_
     if linked:
         with h5py.File(tmp_path / "other.h5", "w", libver="latest") as f:
             f.create_dataset("e", data=np.zeros(2, dtype=dt))
+            f.attrs.create("y", np.zeros((), dtype=dt))
     source = Hdf5Source(path) if linked else path
     with pytest.raises(BudgetExceeded) as e:
         zarrify(source)
@@ -421,6 +422,7 @@ def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_
     assert mapping["zarr.json"].decode().count('{"a":') == levels
     if linked:
         assert mapping["ext/e/zarr.json"].decode().count(struct) == levels
+        assert mapping["ext/zarr.json"].decode().count('{"a":') == levels
 
 
 def test_a_dataset_after_a_deep_datatype_refuses_with_the_budget_raised(tmp_path):

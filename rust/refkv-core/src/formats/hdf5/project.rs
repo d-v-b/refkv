@@ -234,13 +234,19 @@ pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunkin
 const EXTERNAL_REFERENCE: &str = "external_reference";
 
 /// Whether `v` holds an object reference (formats/hdf5/spec.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>), a level at
+/// a time: a compound attribute's value nests as deep as its datatype.
 fn holds_reference(v: &J) -> bool {
-    match v {
-        J::Object(m) => m.contains_key("_REFERENCE") || m.values().any(holds_reference),
-        J::Array(a) => a.iter().any(holds_reference),
-        _ => false,
+    let mut left = vec![v];
+    while let Some(v) = left.pop() {
+        match v {
+            J::Object(m) if m.contains_key("_REFERENCE") => return true,
+            J::Object(m) => left.extend(m.values()),
+            J::Array(a) => left.extend(a),
+            _ => {}
+        }
     }
+    false
 }
 
 /// The nodes of a file at and below `target` (an HDF5 path) moved to the path `at`, without what
@@ -273,8 +279,8 @@ fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Values, Vec<(String, Op
             .map(|(k, _)| k.clone())
             .collect();
         for k in names {
-            if let Some(m) = node["attributes"].as_object_mut() {
-                m.remove(&k);
+            if let Some(v) = node["attributes"].as_object_mut().and_then(|m| m.remove(&k)) {
+                drop_json(v);
             }
             node["own"]["unpresented_attributes"][k] = json!(EXTERNAL_REFERENCE);
         }
@@ -688,5 +694,31 @@ mod tests {
     fn scalar_chunks_are_keyed_c() {
         assert_eq!(chunk_key("a/b", &[]), "a/b/c");
         assert_eq!(chunk_key("a", &[1, 2]), "a/c/1/2");
+    }
+
+    /// A value nested 100,000 levels deep holds a reference when its innermost object is one, and
+    /// not otherwise, found a level at a time on a 2 MiB thread.
+    #[test]
+    fn a_reference_is_found_a_level_at_a_time() {
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(|| {
+                let nested = |inner: J| {
+                    let mut v = inner;
+                    for k in 0..100_000 {
+                        v = if k % 2 == 0 { J::Array(vec![json!(1), v]) } else { object([("a", v)]) };
+                    }
+                    v
+                };
+                for (inner, want) in [(json!({"_REFERENCE": {"path": "/x"}}), true), (json!({"x": 1}), false)] {
+                    let v = nested(inner);
+                    assert_eq!(holds_reference(&v), want);
+                    drop_json(v);
+                }
+                assert!(!holds_reference(&json!([1, {"a": "b"}])));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }
