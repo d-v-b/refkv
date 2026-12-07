@@ -1,9 +1,17 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "grib.max_index": {
+      "make": "indexed",
+      "value": 10
+    },
     "grib.max_padding": {
       "input": "grib_padding.grib2",
       "value": 99
+    },
+    "grib.max_parallels": {
+      "input": "grib_gaussian.grib2",
+      "value": 1
     },
     "grib.max_section": {
       "input": "grib_simple.grib2",

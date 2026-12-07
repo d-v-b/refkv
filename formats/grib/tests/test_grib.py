@@ -21,6 +21,7 @@ from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
+from refkv.errors import BudgetExceeded
 from refkv.host import object_url
 from refkv.ir.output import Output
 
@@ -67,8 +68,8 @@ GRIDS = {
 }
 
 
-def zarrified(path: Path) -> tuple[Output, zarr.Group]:
-    fmt, out = zarrify(str(path))
+def zarrified(path: Path, **options) -> tuple[Output, zarr.Group]:
+    fmt, out = zarrify(str(path), **options)
     assert fmt == "grib"
     assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
@@ -470,6 +471,23 @@ def test_an_index_that_lists_an_offset_inside_a_message_changes_no_output(case, 
     assert kept(out_a) == kept(out_i)
     assert fields(out_a.refs) == fields(out_i.refs)
     assert sorted(k.split("/")[1] for k in fields(out_a.refs)) == ["t_surface"]
+
+def test_a_listed_message_is_checked_within_the_callers_limits(tmp_path):
+    """§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>: two
+    messages whose section 2 is past the default `grib.max_section`, and an index that lists both.
+    At the defaults the input is refused, naming the budget; raised, the index's second offset is
+    checked within the raised limit, so the run uses the index and the root names it."""
+    big, _ = holding(2, bytes((1 << 20) + 16), b"")
+    path = tmp_path / "f.grib2"
+    path.write_bytes(big * 2)
+    line = ":d=2026102900:X:surface:anl:\n"
+    (tmp_path / "f.grib2.idx").write_text(f"1:0{line}2:{len(big)}{line}")
+    with pytest.raises(BudgetExceeded) as e:
+        zarrified(path)
+    assert e.value.limit == "grib.max_section"
+    _, root = zarrified(path, limits={"grib.max_section": 1 << 21})
+    assert at(root.attrs, "refkv_zarrified", "grib", "index") == "f.grib2.idx"
+
 
 def test_xarray_opens_a_grid_as_a_dataset():
     """A grid's group opens in xarray, its time decoded as datetimes and its grid's coordinates

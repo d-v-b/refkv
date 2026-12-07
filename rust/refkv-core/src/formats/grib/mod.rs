@@ -220,7 +220,13 @@ fn fields_of(rules: &Bound, i: usize, m: &Message) -> Res<Vec<Field>> {
     let single = all.len() == 1;
     for (k, f) in all.into_iter().enumerate() {
         let ident = meta::ident(body(f.s1));
-        let grid = meta::grid(body(f.s3));
+        // a Gaussian grid's parallels past the budget max_parallels refuse the input
+        let grid = meta::grid(body(f.s3), rules.limit_u64("max_parallels"));
+        if let Err(e) = &grid
+            && e.limit().is_some()
+        {
+            return Err(e.clone());
+        }
         let packing = meta::packing(body(f.s5));
         let bitmap = meta::bitmap(body(f.s6));
         let problem = [ident.as_ref().err(), grid.as_ref().err(), packing.as_ref().err(), bitmap.as_ref().err()].into_iter().flatten().next();
@@ -334,16 +340,17 @@ impl Grib {
             };
             let mut need = Vec::new();
             for s in starts {
-                // a listed offset past here that is not a message the profile reads within its
-                // own limits, whatever the caller's: the walk says whether the run reaches it, and
-                // rejects the input only if it does; one that is, past a caller's lower limit,
-                // refuses the input
-                if s != self.pos && scan(&rules::defaults(self.rules.profile()), &self.fed, s, size).is_err() {
-                    self.set_aside(self.pos);
-                    need.clear();
-                    break;
-                }
-                let scanned = scan(&self.rules, &self.fed, s, size)?;
+                // a listed offset past here that is not a message the profile reads: the walk says
+                // whether the run reaches it, and rejects the input only if it does; one past a
+                // budget refuses the input, naming it
+                let scanned = match scan(&self.rules, &self.fed, s, size) {
+                    Err(e) if s != self.pos && e.limit().is_none() => {
+                        self.set_aside(self.pos);
+                        need.clear();
+                        break;
+                    }
+                    r => r?,
+                };
                 match scanned {
                     Scan::Need(r) => need.extend(r.into_iter().map(|(o, n)| {
                         // a head from 4 bytes before, for the previous message's end
@@ -612,10 +619,14 @@ impl StoreParser for Grib {
                 Phase::Head => {
                     let size = self.size();
                     self.rules.check("file", rules::env([("size", num(size as f64))]))?;
-                    let max = self.rules.limit("max_index") as u64;
+                    // every index found that is not empty, whole, within the budget max_index
+                    let max = self.rules.limit_u64("max_index");
                     for (k, _) in &self.indexes {
                         let n = self.keys[*k].1;
-                        if n > 0 && n <= max {
+                        if n > max {
+                            return Err(Error::over("grib.max_index", format!("{}: an index of {n} bytes is longer than {max}", self.keys[*k].0)));
+                        }
+                        if n > 0 {
                             self.asked.push((*k, 0, n));
                         }
                     }

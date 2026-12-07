@@ -279,13 +279,13 @@ fn the_message_after_padding_is_found_in_any_window() {
     }
 }
 
-/// Whether the file agrees with its index at a listed offset is decided within the profile's own
-/// limits, whatever the caller's grib.max_section (formats/grib/spec.md §8.2
+/// Whether the file agrees with its index at a listed offset is decided within the caller's limits
+/// (formats/grib/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>): a
-/// listed message past them sets the index aside at every raised value, and the walk reads it; a
-/// listed message within them past the caller's lower value refuses the input.
+/// listed message past grib.max_section refuses the input, naming it, and with the budget raised
+/// the index is used.
 #[test]
-fn an_index_is_checked_within_the_default_limits_whatever_the_section_budget() {
+fn an_index_is_checked_within_the_callers_limits() {
     let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
     let s1 = u32::from_be_bytes(simple[16..20].try_into().unwrap()) as usize;
     let at = 16 + s1;
@@ -312,13 +312,14 @@ fn an_index_is_checked_within_the_default_limits_whatever_the_section_budget() {
     let small = with_local(200);
     assert!(used(&run(&small, None).unwrap()));
     assert!(used(&run(&small, Some(("grib.max_section", 1 << 62))).unwrap()));
-    // past them it is set aside, and the walk reads the message within a raised value
+    // past the budget the input is refused; raised, the index is used
     let long = with_local(5 + (1 << 20));
+    let section = |n: u64, most: u64| Error::over("grib.max_section", format!("the section 2 of the GRIB message at byte {} has {n} octets, more than {most}", simple.len()));
+    assert_eq!(run(&long, None).err(), Some(section(1048581, 1048576)));
     for most in [1048581, 1 << 62] {
-        assert!(!used(&run(&long, Some(("grib.max_section", most))).unwrap()), "{most}");
+        assert!(used(&run(&long, Some(("grib.max_section", most))).unwrap()), "{most}");
     }
-    let section = |most: u64| Error::over("grib.max_section", format!("the section 2 of the GRIB message at byte {} has 200 octets, more than {most}", simple.len()));
-    assert_eq!(run(&small, Some(("grib.max_section", 199))).err(), Some(section(199)));
+    assert_eq!(run(&small, Some(("grib.max_section", 199))).err(), Some(section(200, 199)));
 }
 
 /// An ECMWF index's JSON line is read within the caller's `json_depth` (formats/grib/spec.md §8.2
@@ -349,6 +350,11 @@ fn an_index_line_past_json_depth_refuses_the_input() {
 /// The fixture `name` with `patch` applied to its section 3 (its bytes from its length on): the
 /// rejection of a file whose one field is then not presented.
 fn rejection_with_section3(name: &str, patch: impl Fn(&mut Vec<u8>)) -> String {
+    run_files("f.grib2", BTreeMap::from([("f.grib2".to_string(), with_section3(name, patch))])).err().expect("the file was accepted").to_string()
+}
+
+/// The fixture `name` with its section 3 patched by `patch`.
+fn with_section3(name: &str, patch: impl Fn(&mut Vec<u8>)) -> Vec<u8> {
     let b = std::fs::read(fixtures().join(name)).unwrap();
     let ind = refkv_core::formats::grib::sections::indicator(&b).unwrap();
     let all = refkv_core::formats::grib::sections::sections(&b, ind.length).unwrap();
@@ -363,7 +369,7 @@ fn rejection_with_section3(name: &str, patch: impl Fn(&mut Vec<u8>)) -> String {
     out.extend_from_slice(&b[end..]);
     let total = out.len() as u64;
     out[8..16].copy_from_slice(&total.to_be_bytes());
-    run_files("f.grib2", BTreeMap::from([("f.grib2".to_string(), out)])).err().expect("the file was accepted").to_string()
+    out
 }
 
 /// The message that says the file's one field is not presented, for `reason`.
@@ -383,11 +389,16 @@ fn gaussian_of_no_parallels_is_not_presented() {
     assert_eq!(m, none_presented("gaussian"));
 }
 
-/// A Gaussian grid of more parallels than the profile computes.
+/// A Gaussian grid of more parallels than grib.max_parallels: refused at the default, naming it;
+/// with the budget raised, read, its `La1` then not one of its rows.
 #[test]
-fn gaussian_of_too_many_parallels_is_not_presented() {
+fn gaussian_past_its_parallels_budget_refuses() {
     let m = rejection_with_section3("grib_gaussian.grib2", |s| set4(s, 68, 8193));
-    assert_eq!(m, none_presented("gaussian"));
+    let over = Error::over("grib.max_parallels", "a Gaussian grid of 8193 parallels between a pole and the equator, more than 8192");
+    assert_eq!(m, over.to_string());
+    let file = with_section3("grib_gaussian.grib2", |s| set4(s, 68, 8193));
+    let raised = run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), file)]), &Limits::new(Some(("grib.max_parallels", 8193))).unwrap());
+    assert_eq!(raised.err().map(|e| e.to_string()), Some(none_presented("gaussian")));
 }
 
 /// A Gaussian grid whose first latitude is halfway between two rows.
