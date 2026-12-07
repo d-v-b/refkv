@@ -129,7 +129,11 @@ impl<'de> serde::de::Visitor<'de> for Level {
         out.insert(first, v);
         while let Some(k) = map.next_key::<String>()? {
             let v = grow(|| map.next_value_seed(Level))?;
-            out.insert(k, v);
+            // a repeated member's value replaces the earlier one, as serde_json's reader keeps the
+            // last: the earlier one dropped a level at a time
+            if let Some(old) = out.insert(k, v) {
+                drop_json(old);
+            }
         }
         Ok(J::Object(out.take()))
     }
@@ -343,7 +347,7 @@ mod tests {
     }
 
     /// Text is read into the value serde_json reads from it, as deep as it nests: numbers keep their
-    /// literal, a repeated member keeps its last value.
+    /// literal, a repeated member keeps its last value (the earlier one, however deep, dropped).
     #[test]
     fn text_is_read_as_serde_json_reads_it_as_deep_as_it_nests() {
         std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
@@ -357,6 +361,9 @@ mod tests {
             let v = from_slice(text.as_bytes()).unwrap();
             assert_eq!(to_text(&v), text);
             drop_json(v);
+            // a repeated member whose earlier value is as deep: the later one kept
+            let text = format!(r#"{{"a":{}0{},"a":1}}"#, "[".repeat(20_000), "]".repeat(20_000));
+            assert_eq!(from_str(&text).unwrap(), serde_json::json!({"a": 1}));
         }).unwrap().join().unwrap();
     }
 

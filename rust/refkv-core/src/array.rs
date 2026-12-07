@@ -1077,10 +1077,11 @@ impl StoredArray {
 
     /// Its JSON form (spec/stored-array.md §2.5
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>), without
-    /// the element's path.
+    /// the element's path. The stored type's form is moved in, not copied through `json!`: it is as
+    /// deep as the type (`crate::infra::deep`).
     pub fn to_json(&self) -> J {
         let ups: Vec<J> = self.unit_parameters.iter().map(|u| json!({"chain": u.chain, "codec": u.codec, "name": u.name})).collect();
-        json!({
+        let mut j = json!({
             "element": self.element,
             "index": self.index,
             "declarations": self.declarations.iter().map(Place::to_json).collect::<Vec<J>>(),
@@ -1091,8 +1092,9 @@ impl StoredArray {
             "grid": self.grid.as_ref().map(Grid::to_json),
             "chains": self.chains,
             "unit_parameters": ups,
-            "stored_type": self.stored_type.as_ref().map(crate::stored_type::StoredType::to_json),
-        })
+        });
+        j["stored_type"] = self.stored_type.as_ref().map_or(J::Null, crate::stored_type::StoredType::to_json);
+        j
     }
 }
 

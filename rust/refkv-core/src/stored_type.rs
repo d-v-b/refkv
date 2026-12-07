@@ -387,6 +387,15 @@ impl StoredType {
         })
     }
 
+    /// The compact text of its JSON form ([`StoredType::to_json`]), written and dropped a level at a
+    /// time: the form is as deep as the type.
+    pub fn to_text(&self) -> String {
+        let j = self.to_json();
+        let text = crate::infra::deep::to_text(&j);
+        crate::infra::deep::drop_json(j);
+        text
+    }
+
     /// The problem, if any, with the type (spec/stored-array.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#51-each-description>): an
     /// integer of no bits, or of more than 8 bits of whole bytes without a byte order, or of any
@@ -548,6 +557,8 @@ mod tests {
             let j = deep.to_json();
             assert!(crate::infra::deep::to_text(&j).starts_with(r#"{"kind":"array","shape":[1],"of":{"kind":"struct""#));
             crate::infra::deep::drop_json(j);
+            assert_eq!(nested(2).to_text(), text);
+            assert!(deep.to_text().starts_with(r#"{"kind":"array","shape":[1],"of":{"kind":"struct""#));
             assert!(format!("{deep:?}").starts_with("Array { shape: [1], of: Struct { size: 1, members: [Member { name: \"a\""));
             drop(copy);
             drop(deep);

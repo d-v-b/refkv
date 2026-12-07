@@ -437,7 +437,7 @@ fn facts(ir: &Ir, texts: &mut Held<String>, a: &StoredArray) -> Res<ArrayFacts> 
     };
     Ok(ArrayFacts {
         path: texts.add(if (a.element as usize) < ir.len() { ir.path(a.element) } else { String::new() })?,
-        stored_type: a.stored_type.as_ref().map(|t| texts.add(t.to_json().to_string())).transpose()?,
+        stored_type: a.stored_type.as_ref().map(|t| texts.add(t.to_text())).transpose()?,
         axes,
     })
 }
