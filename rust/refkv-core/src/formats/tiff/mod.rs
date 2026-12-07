@@ -67,12 +67,6 @@ fn is_table(tag: u16) -> bool {
 
 /// The largest integer a binary64 holds exactly, 2^53 − 1.
 pub(crate) const MAX_SAFE: u64 = (1 << 53) - 1;
-/// The most zero bytes a short last LZW strip's tail is read with, and the most bytes of the strip
-/// read for it (formats/tiff/spec.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>), whatever the
-/// caller's budgets `max_padding` and `max_tail_read`: a caller's lower value refuses a strip past it.
-pub(crate) const MAX_PADDING: u64 = 1 << 22;
-pub(crate) const MAX_TAIL_READ: u64 = 1 << 24;
 
 pub(crate) fn is_used(tag: u16) -> bool {
     is_table(tag) && tag != 270 && tag != 330
@@ -2498,19 +2492,6 @@ impl crate::formats::File for Profile {
 /// The parser of the profile's store run (`StoreFormat`; crate::formats).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> crate::ir::Res<Box<dyn crate::parse::store::StoreParser>> {
     Ok(Box::new(crate::formats::tiff::set::TiffSet::new(ir, objects, keys)?))
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::infra::lzw;
-    #[test]
-    fn the_profiles_padding_limit_is_within_one_code_table() {
-        // the most zeros an LZW tail is read with: a tail of that many zeros is one the padding
-        // role allows, so tail's own error is never what rejects an input
-        let d = lzw::tests::sample(300);
-        let e = lzw::tests::encode(&d);
-        assert!(lzw::tail(&e, lzw::scan(&e, 300).unwrap(), super::MAX_PADDING).is_ok());
-    }
 }
 
 /// The profile's store run: the format (`crate::formats::Store`).

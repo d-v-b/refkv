@@ -455,28 +455,56 @@ fn tile_tables_without_a_tile_size_are_not_strips() {
     }
 }
 
-/// A short last LZW strip of a level that the parser left out of its reads, its budget spent on
-/// other strips (`lzw_tails`), is rejected with the `tails` message, counting what the parser's
-/// reads would have been, rather than an internal error.
+/// A short last LZW strip padded with more zeros than the budget `tiff.max_padding` allows by
+/// default, and than the codes of one LZW table hold: the input refuses naming the budget, and with
+/// the budget raised it reads, its last chunk the strip's rows and then zeros.
 #[test]
-fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_message() {
-    use refkv_core::formats::tiff::description::{Description, LzwTail, Tail};
+fn an_lzw_strip_padded_past_the_default_budget_refuses_and_raised_reads() {
+    use refkv_core::infra::lzw;
+    // a stream of `n` zero bytes: a Clear code, the chain of zeros, the end code
+    let zeros = |n: u64| lzw::tail(&[], lzw::Cut { bit: 0, width: 9, next: 258, has_prev: false }, n).unwrap().1;
+    let (w, rows) = (4096u32, 2048u32);
+    let (first, last) = (zeros(w as u64 * rows as u64), zeros(w as u64));
+    let mut blobs = first.clone();
+    blobs.extend_from_slice(&last);
+    let tables = 8 + blobs.len() as u32;
+    for v in [8, 8 + first.len() as u32, first.len() as u32, last.len() as u32] {
+        blobs.extend_from_slice(&v.to_le_bytes());
+    }
+    let e = vec![
+        (256, 4, 1, w), (257, 4, 1, rows + 1), (258, 3, 1, 8), (259, 3, 1, 5), (262, 3, 1, 1), (273, 4, 2, tables),
+        (277, 3, 1, 1), (278, 4, 1, rows), (279, 4, 2, tables + 8),
+    ];
+    let data = tiff(&[e], &blobs, &[None]);
+    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
+    let e = read(&[]).err().unwrap();
+    assert_eq!(e.limit(), Some("tiff.max_padding"));
+    assert!(e.to_string().contains("pads its last LZW strip with 8384512 zero bytes, more than 4194304"), "{e}");
+    let (_, description) = read(&[("tiff.max_padding", 1 << 23)]).unwrap();
+    assert!(description.contains("\"lzw_tails\":[{"), "{description}");
+}
+
+/// A description without the tail of a level's short last LZW strip, which the parser describes
+/// whenever the strip is within the file, is refused naming the strip rather than with an internal
+/// error.
+#[test]
+fn a_description_without_a_levels_tail_is_refused_naming_the_strip() {
+    use refkv_core::formats::tiff::description::Description;
     let data = std::fs::read(fixture("tiff/strips_uint16_lzw_short.tif")).unwrap();
     let mut description = refkv_core::parse_typed::<Tiff>(&data).unwrap().description;
     let Description::Tiff(file) = &mut description else { panic!("not a TIFF's description") };
-    // the level's tail left out, and another range read to the file's size in its place
-    file.lzw_tails = vec![LzwTail { ifd: 0, strip: 999, offset: 0, read: file.size, tail: Tail::Tail { prefix: 0, tail: Vec::new() } }];
+    file.lzw_tails.clear();
     let e = refkv_core::project::tiff::plan::plan_tiff(&description, &Default::default()).unwrap_err();
-    assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
+    assert_eq!(e.to_string(), "the description holds no tail for strip 4 of the IFD at 8");
 }
 
-/// A short last LZW strip's tail is read within 2^22 zero bytes and 2^24 bytes of the strip whatever
-/// `tiff.max_padding` and `tiff.max_tail_read` are (formats/tiff/spec.md §4.5
+/// A short last LZW strip's tail is read within the budgets `tiff.max_padding` and
+/// `tiff.max_tail_read` (formats/tiff/spec.md §4.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): a raised budget reads
 /// the same output and description, and a strip past a lowered one refuses the input with a budget
 /// error naming it.
 #[test]
-fn an_lzw_tail_is_read_within_its_fixed_bounds_and_a_lower_budget_refuses() {
+fn an_lzw_tail_is_read_within_its_budgets_and_a_lower_one_refuses() {
     let data = std::fs::read(common::fixture("tiff/bilevel_lzw_strips_short.tif")).unwrap();
     let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::Tiff, &data, set);
     let default = read(&[]).unwrap();

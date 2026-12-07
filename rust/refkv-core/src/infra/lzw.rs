@@ -186,8 +186,8 @@ fn put(bits: &mut Vec<u8>, nbits: &mut usize, code: u32, width: u32) {
 /// cut's byte before the cut. The literal is a Clear code (at the cut's width), then the run
 /// of zeros as the chain 0, 258, 259, ... (each code one zero longer than the last, the
 /// decoder's own KwKwK rule), with a final code for the remainder, then the end code; every
-/// code at the width the decoder has when it reads it. Err when the chain of one code table
-/// (about 7.4 million zeros) cannot hold `zeros`.
+/// code at the width the decoder has when it reads it. A run past what the chain of one code
+/// table holds (about 7.4 million zeros) continues after another Clear code with a new chain.
 pub fn tail(data: &[u8], cut: Cut, zeros: u64) -> crate::error::Res<(u64, Vec<u8>)> {
     let prefix = (cut.bit / 8) as u64;
     let mut bits: Vec<u8> = Vec::new();
@@ -210,31 +210,35 @@ pub fn tail(data: &[u8], cut: Cut, zeros: u64) -> crate::error::Res<(u64, Vec<u8
         put(bits, nbits, code, s.width);
         let _ = s.take(code);
     }
-    // the chain: code 0 (one zero), then the entry the decoder just defined, each one longer
-    let mut code = 0u32;
-    let mut n = 1u32;
-    while left > 0 && left >= n as u64 {
-        emit(&mut bits, &mut nbits, &mut s, code);
-        left -= n as u64;
-        if code == 0 {
-            code = FIRST;
-            n = 2;
-        } else {
-            code += 1;
-            n += 1;
+    while left > 0 {
+        // the chain: code 0 (one zero), then the entry the decoder just defined, each one longer
+        let mut code = 0u32;
+        let mut n = 1u32;
+        while left >= n as u64 {
+            emit(&mut bits, &mut nbits, &mut s, code);
+            left -= n as u64;
+            if code == 0 {
+                code = FIRST;
+                n = 2;
+            } else {
+                code += 1;
+                n += 1;
+            }
+            if code >= MAX_CODE - 1 {
+                break; // the table is full: what is left needs an entry it does not have
+            }
         }
-        if code >= MAX_CODE - 1 {
-            break; // the table is full: what is left needs an entry it does not have
+        if left >= n as u64 {
+            // the rest after a Clear code, from a new table
+            put(&mut bits, &mut nbits, CLEAR, s.width);
+            s.clear();
+        } else if left > 0 {
+            // a remainder shorter than the next entry: an entry of that length, which exists
+            let r = left as u32;
+            let code = if r == 1 { 0 } else { FIRST + r - 2 };
+            emit(&mut bits, &mut nbits, &mut s, code);
+            left = 0;
         }
-    }
-    if left >= n as u64 {
-        return Err(Error::rejected(format!("{zeros} zero bytes are more than the codes of one LZW table hold")));
-    }
-    if left > 0 {
-        // a remainder shorter than the next entry: an entry of that length, which exists
-        let r = left as u32;
-        let code = if r == 1 { 0 } else { FIRST + r - 2 };
-        emit(&mut bits, &mut nbits, &mut s, code);
     }
     put(&mut bits, &mut nbits, EOI, s.width);
     Ok((prefix, bits))
@@ -317,17 +321,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_tail_holds_one_code_table_of_zeros_and_no_more() {
+    fn a_tail_past_one_code_table_of_zeros_continues_after_a_clear_code() {
         let d = sample(300);
         let e = encode(&d);
-        let cut = scan(&e, 300).unwrap();
-        let (prefix, lit) = tail(&e, cut, 7_000_000).unwrap();
-        let mut padded = e[..prefix as usize].to_vec();
-        padded.extend_from_slice(&lit);
-        let got = decode(&padded, 7_000_300).unwrap();
-        assert_eq!(&got[..300], &d[..]);
-        assert!(got[300..].iter().all(|&b| b == 0));
-        assert!(tail(&e, scan(&e, 300).unwrap(), 8_000_000).is_err());
+        // one table, the chain of one table and one zero, and of a remainder after it
+        for zeros in [7_000_000u64, 7_367_041, 7_367_042, 16_000_000] {
+            let cut = scan(&e, 300).unwrap();
+            let (prefix, lit) = tail(&e, cut, zeros).unwrap();
+            let mut padded = e[..prefix as usize].to_vec();
+            padded.extend_from_slice(&lit);
+            let got = decode(&padded, 300 + zeros).unwrap();
+            assert_eq!(&got[..300], &d[..], "{zeros}");
+            assert!(got[300..].iter().all(|&b| b == 0), "{zeros}");
+        }
     }
 
     #[test]

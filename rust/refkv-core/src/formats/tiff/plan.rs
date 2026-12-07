@@ -725,13 +725,6 @@ impl<'a> Src<'a> {
         })
     }
 
-    /// The bytes the parser read of the short last LZW strips it describes, each distinct range
-    /// once.
-    fn described_tail_reads(&self) -> u128 {
-        let ranges: HashSet<(u64, u64)> = self.tiff.into_iter().flat_map(|t| &t.lzw_tails).map(|t| (t.offset, t.read)).collect();
-        ranges.iter().map(|&(_, r)| r as u128).sum()
-    }
-
     /// The element that holds IFD `k`'s chunks, of an image in strips or tiled (`units_element`).
     pub(crate) fn units_of(&self, k: usize, strips: bool) -> Option<u32> {
         units_element((self.ifds[k].tiles, self.ifds[k].strips), strips)
@@ -1619,9 +1612,6 @@ impl Src<'_> {
             let short = lv.h - rows * (down - 1);
             (lv.strips && down > 1 && short != rows).then_some(short)
         };
-        // the distinct ranges of the strips read for their tails, whose bytes together are at most
-        // the file's (as strips that do not overlap hold)
-        let mut tails: HashSet<(u64, u64)> = HashSet::new();
         if compression == 5 {
             for (li, lv) in levels.iter().enumerate() {
                 let Some(short) = short_of(lv) else { continue };
@@ -1645,18 +1635,8 @@ impl Src<'_> {
                         ("read", num(most_read as f64)),
                     ]),
                 )?;
-                for &k in &lv.ifds {
-                    for (_, o, c) in last_strips(lv, k, &vals[&k])? {
-                        let r = read(c, target);
-                        if c > 0 {
-                            tails.insert((o, r));
-                        }
-                    }
-                }
             }
         }
-        let total: u128 = tails.iter().map(|&(_, r)| r as u128).sum();
-        self.rules.check("tails", rules::env([("read", num(total as f64)), ("size", num(self.size as f64))]))?;
         let mut keep = vec![true; levels.len()];
         for (li, lv) in levels.iter_mut().enumerate() {
             let Some(short) = short_of(lv) else { continue };
@@ -1689,11 +1669,10 @@ impl Src<'_> {
                                 continue; // an absent strip: an absent chunk
                             }
                             let Some(tail) = self.lzw_tail(k, j) else {
-                                // a strip the parser left out of its reads past the file's size
-                                // (`lzw_tails`): what its reads would have been, with this one
-                                let read = self.described_tail_reads() + read(n, bytes(short as u128 * rows)) as u128;
-                                self.rules.check("tails", rules::env([("read", num(read as f64)), ("size", num(self.size as f64))]))?;
-                                return Err(Stop::Reject(Error::internal("a short last LZW strip the description does not hold")));
+                                // the parser describes every one within the file; a description
+                                // made otherwise is refused
+                                let at = self.ifds[k].offset;
+                                return Err(Stop::Reject(Error::rejected(format!("the description holds no tail for strip {j} of the IFD at {at}"))));
                             };
                             let (ok, problem, pad) = match tail {
                                 Ok((prefix, tail)) => (true, String::new(), Some(LzwPad { c, k: j, prefix, tail })),
