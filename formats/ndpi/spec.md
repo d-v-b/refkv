@@ -437,10 +437,11 @@ tag 65459's `RGB\0` is 4 bytes out of line, past 4 GiB) and as
 [tifffile](https://github.com/cgohlke/tifffile) reads NDPI. Only the main
 chain is read for the layout: an NDPI's SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
-never reject the input
+never reject the input but past the budgets `ndpi.max_depth` and `ndpi.max_tries`
 ([formats/ndpi/source-model.md](source-model.md#which-ifds)). The limits and checks
 of [tiff.md §7.1](../tiff/spec.md#71-reading) apply (its 100000 IFDs being the budget
-`ndpi.max_ifds` of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
+`ndpi.max_ifds`, its depth 4 `ndpi.max_depth` and its 10000 offsets tried `ndpi.max_tries`, of
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image ([the convention §3](#3-levels)); of a
 scalar tag, its first value, of McuStarts, McuStartsHighBytes,

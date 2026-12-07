@@ -14,12 +14,12 @@ rejection table whose input passes a resource's limit. Its members, and no other
 
 - `about`: a note for the reader;
 - `limits`: by a limit of the profile's (`<profile>.<name>`) or of refkv's own, `{"input": <the
-  fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`;
+  fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`, or
+  with `"make": <a function of the format's tests/budget_inputs.py>` in place of `input`, which
+  writes an input no fixture is into a directory it is given and returns its path;
 - `tables`: the same, for a limit of a table a parse result makes on request (`arrays`, `manifest`);
-- `layouts`: by a limit a Python layout enforces (a layout's, not the parse's), `{"input": ..., "value":
-  ..., "layout": <the layout's name>}`, or with `"make": <a function of the format's
-  tests/budget_inputs.py>` in place of `input`, which writes the input into a directory it is given
-  and returns its path;
+- `layouts`: by a limit a Python layout enforces (a layout's, not the parse's), the same with
+  `"layout": <the layout's name>`;
 - `resource`: the tests of the format's conformance/rejects.json whose input passes a limit a valid
   input can pass too, each a budget's refusal;
 - `ir`: inputs that python/tests/ir/test_budget_errors.py reads past each of the IR's own limits."""
@@ -81,11 +81,10 @@ BUDGETS = budget_tables()
 RESOURCE = [(p, test) for p, b in BUDGETS.items() for test in b.get("resource", [])]
 
 
-def cases(member: str) -> dict[tuple[str, str], tuple[str, int]]:
-    """Each format's cases of `member` (`limits`, `tables`), by (format, limit): the input's fixture
-    key and a value of the limit it passes."""
-    return {(p, limit): (f"{p}/{case['input']}", case["value"]) for p, b in BUDGETS.items()
-            for limit, case in b.get(member, {}).items()}
+def cases(member: str) -> dict[tuple[str, str], dict]:
+    """Each format's cases of `member` (`limits`, `tables`, `layouts`), by (format, limit): the case,
+    its input (or what makes one) and a value of the limit it passes."""
+    return {(p, limit): case for p, b in BUDGETS.items() for limit, case in b.get(member, {}).items()}
 
 
 # each budget: an input of a format and a value of the limit it passes
@@ -95,14 +94,13 @@ CASES = cases("limits")
 # `Parsed.arrays()`), which no zarrified output makes: an input and a value of the limit it passes
 TABLE_CASES = cases("tables")
 
-# the budgets a layout enforces: by (format, limit), the format's case (an input or what makes one)
-LAYOUT_CASES: dict[tuple[str, str], dict] = {(p, limit): case for p, b in BUDGETS.items()
-                                             for limit, case in b.get("layouts", {}).items()}
+# the budgets a layout enforces
+LAYOUT_CASES = cases("layouts")
 
 
-def layout_input(p: str, case: dict, directory: Path) -> Path:
-    """The input of the format `p`'s layout `case`: its fixture, or the file its `make` function of
-    the format's tests/budget_inputs.py writes into `directory`."""
+def case_input(p: str, case: dict, directory: Path) -> Path:
+    """The input of the format `p`'s `case`: its fixture, or the file its `make` function of the
+    format's tests/budget_inputs.py writes into `directory`."""
     if "input" in case:
         return paths.fixture(f"{p}/{case['input']}")
     spec = importlib.util.spec_from_file_location(f"{paths.module(p)}_budget_inputs",
@@ -190,12 +188,12 @@ def test_a_format_table_names_its_own_profiles_limits():
 
 
 @pytest.mark.parametrize("case", sorted(CASES), ids="/".join)
-def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(case):
+def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(tmp_path, case):
     """At the case's value the input passes the limit, `BudgetExceeded` naming it and stating that
     value; raised, the input's output is the one it has at the defaults."""
-    limit = case[1]
-    key, low = CASES[case]
-    path = paths.fixture(key)
+    p, limit = case
+    low = CASES[case]["value"]
+    path = case_input(p, CASES[case], tmp_path)
     with pytest.raises(BudgetExceeded) as e:
         output(path, limits={limit: low})
     assert e.value.limit == limit
@@ -210,7 +208,7 @@ def test_a_layout_limit_passed_is_an_error_and_raised_writes_in_full(tmp_path, c
     defaults."""
     p, limit = case
     low, layout = LAYOUT_CASES[case]["value"], Layout(LAYOUT_CASES[case]["layout"])
-    path = str(layout_input(p, LAYOUT_CASES[case], tmp_path))
+    path = str(case_input(p, LAYOUT_CASES[case], tmp_path))
     with pytest.raises(BudgetExceeded) as e:
         zarrify(path, layout=layout, limits={limit: low})
     assert e.value.limit == limit
@@ -220,13 +218,13 @@ def test_a_layout_limit_passed_is_an_error_and_raised_writes_in_full(tmp_path, c
 
 
 @pytest.mark.parametrize("case", sorted(TABLE_CASES), ids="/".join)
-def test_a_table_limit_passed_is_an_error_and_raised_reads_in_full(case):
+def test_a_table_limit_passed_is_an_error_and_raised_reads_in_full(tmp_path, case):
     """At the case's value the parse result's table passes the limit, `BudgetExceeded` naming it and
     stating that value; raised, the table is the one it is at the defaults."""
     pa = pytest.importorskip("pyarrow")
-    limit = case[1]
-    key, low = TABLE_CASES[case]
-    path = str(paths.fixture(key))
+    p, limit = case
+    low = TABLE_CASES[case]["value"]
+    path = str(case_input(p, TABLE_CASES[case], tmp_path))
 
     def table(**opts):
         return pa.table(getattr(read(path, **opts), limit)())

@@ -554,6 +554,13 @@ impl Tiff {
         self.high.is_some()
     }
 
+    /// The refusal of an input whose IFD at `offset`, at the budget `max_depth`'s depth, leads to
+    /// IFDs below it: SubIFDs, or an IFD a pointer tag names.
+    fn too_deep(&self, offset: u64) -> Error {
+        let most = self.rules.limit_u64("max_depth");
+        self.rules.over("max_depth", format!("the IFD at {offset} leads to IFDs more than {most} levels below the main chain"))
+    }
+
     /// A pointer tag (formats/tiff/source-model.md
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#which-ifds>), of the
     /// profile's table and layout tags.
@@ -703,8 +710,17 @@ impl Tiff {
                 }
                 Phase::SubPlan => {
                     // the SubIFDs of the tree's IFDs at this depth, checked before they are read
-                    // (an NDPI's tree is its main chain: its SubIFDs are a pointer tag's)
-                    if self.depth >= 4 || self.chain_only() {
+                    // (an NDPI's tree is its main chain: its SubIFDs are a pointer tag's); at the
+                    // budget `max_depth`, an IFD with SubIFDs refuses the input
+                    if self.chain_only() {
+                        self.phase = Phase::Layout;
+                        continue;
+                    }
+                    if self.depth as u64 >= self.rules.limit_u64("max_depth") {
+                        let deepest = self.ifds.iter().find(|f| f.tree && f.depth == self.depth && f.field(330).is_some_and(|e| e.count > 0));
+                        if let Some(f) = deepest {
+                            return Err(self.too_deep(f.offset));
+                        }
                         self.phase = Phase::Layout;
                         continue;
                     }
@@ -1225,6 +1241,7 @@ impl Tiff {
         }
         let max_decode = self.rules.limit("max_decode") as u64;
         let eager_limit = self.rules.limit("eager_decode") as u64;
+        let max_depth = self.rules.limit_u64("max_depth");
         let mut want: BTreeMap<(u64, u64), Vec<u32>> = BTreeMap::new();
         for k in 0..self.ifds.len() {
             let f = &self.ifds[k];
@@ -1244,7 +1261,7 @@ impl Tiff {
                         continue;
                     }
                 }
-                let required = (e.tag == 330 && f.tree && f.depth < 4 && !e.dup) || (!e.dup && tables.contains(&e.tag));
+                let required = (e.tag == 330 && f.tree && (f.depth as u64) < max_depth && !e.dup) || (!e.dup && tables.contains(&e.tag));
                 let describe = !e.dup && (self.table(e.tag) || self.layout_tag(e.tag) || self.is_pointer(e.tag, e.typ));
                 let eager = describe && n <= max_decode && (want.contains_key(&(e.off, n)) || self.eager + n <= eager_limit);
                 // every numeric value of at most 1024 bytes is held, whatever its tag
@@ -2179,9 +2196,10 @@ impl Tiff {
         }
     }
 
-    /// The IFDs pointer tags lead to: an alias when read before; else, within
-    /// depth 4 and 10,000 tries, the IFD at the offset when its entries lie within
-    /// the file and it overlaps no IFD read. None when there are none left.
+    /// The IFDs pointer tags lead to: an alias when read before; else the IFD at the offset when
+    /// its entries lie within the file and it overlaps no IFD read. An offset tried past the
+    /// budget `max_tries`, or an IFD past the budget `max_depth`, refuses the input. None when
+    /// there are none left.
     fn pointers(&mut self) -> Res<Option<Step>> {
         loop {
             match self.ptr_state {
@@ -2190,17 +2208,27 @@ impl Tiff {
                         return Ok(None);
                     }
                     let todo = std::mem::take(&mut self.todo);
-                    let max_depth = self.rules.limit("max_depth") as u32;
-                    let max_tries = self.rules.limit("max_tries") as u64;
+                    let (max_depth, max_tries) = (self.rules.limit_u64("max_depth"), self.rules.limit_u64("max_tries"));
                     let mut cands = Vec::new();
                     for (k, _tag, name, o) in todo {
                         let parent = self.ifds[k].el;
                         if let Some(&t) = self.by_offset.get(&o) {
                             let el = self.ifds[t].el;
                             self.ir.alias(parent, &name, NO_INDEX, el)?;
-                        } else if self.ifds[k].depth < max_depth && self.tries < max_tries {
+                        } else {
+                            // an offset not read yet: tried, within the budgets `max_tries` (every
+                            // offset tried) and `max_depth` (an IFD it may lead to, which is read
+                            // when it lies within the file)
+                            let candidate = o >= self.hs && self.within(o, self.cs());
+                            if candidate && self.ifds[k].depth as u64 >= max_depth {
+                                return Err(self.too_deep(self.ifds[k].offset));
+                            }
+                            if self.tries >= max_tries {
+                                let what = format!("more than {max_tries} offsets tried for the IFDs pointer tags lead to");
+                                return Err(self.rules.over("max_tries", what));
+                            }
                             self.tries += 1;
-                            if o >= self.hs && self.within(o, self.cs()) {
+                            if candidate {
                                 cands.push(Pending {
                                     parent,
                                     name,

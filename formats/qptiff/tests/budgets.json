@@ -1,6 +1,10 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "qptiff.max_depth": {
+      "make": "pointers",
+      "value": 0
+    },
     "qptiff.max_ifds": {
       "input": "qptiff_component_float32_strips.qptiff",
       "value": 1
@@ -12,6 +16,10 @@
     "qptiff.max_tail_read": {
       "input": "qptiff_fl_uint8_lzw.qptiff",
       "value": 1
+    },
+    "qptiff.max_tries": {
+      "make": "pointers",
+      "value": 0
     }
   }
 }

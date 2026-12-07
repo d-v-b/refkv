@@ -99,8 +99,8 @@ Its **IFDs** are the image file directories of its **main chain**, which
 starts at the header's first-IFD offset and ends at a next-IFD offset of 0,
 and, for each of them, its **SubIFDs**: the IFDs whose offsets its
 `SubIFDs` tag (330) lists, in order, and theirs in turn. Main-chain IFDs
-are at **depth** 0 and the SubIFDs of an IFD at depth `d` at depth `d + 1`;
-the SubIFDs of an IFD at depth 4 are not read. (A SubIFD's next IFD is not
+are at **depth** 0 and the SubIFDs of an IFD at depth `d` at depth `d + 1`,
+to at most depth 4, a budget ([§7.1](#71-reading)). (A SubIFD's next IFD is not
 part of the source.) The main chain MUST have at least one IFD. **IFD 0**
 is the first IFD of the main chain. Of duplicate tags in an IFD, the first
 is used.
@@ -781,8 +781,12 @@ reserved word 0), in either byte order. The NDPI profile reads its files as belo
   it MUST have at least one IFD).
   Then, for every main-chain IFD in order, it reads the IFDs whose offsets
   that IFD's `SubIFDs` tag (330) lists, in order, and after them, each of
-  their SubIFDs in turn (depth first), down to depth 4: the SubIFDs of a
-  SubIFD at depth 4 (main-chain IFDs being at depth 0) are not read. A
+  their SubIFDs in turn (depth first), down to depth 4 (main-chain IFDs
+  being at depth 0): that is a budget, `tiff.max_depth`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and an IFD at
+  that depth with SubIFDs refuses the input with a budget error naming it
+  (`budget: the IFD at <offset> leads to IFDs more than 4 levels below the
+  main chain (limit "tiff.max_depth")` at the default). A
   SubIFD's next-IFD offset field MUST lie within the file but its value is
   not used or checked. (A main-chain next-IFD offset is an offset, so it
   MUST be at most 2^53 − 1.) A `SubIFDs` tag with no values means no
@@ -795,8 +799,9 @@ reserved word 0), in either byte order. The NDPI profile reads its files as belo
   it, which states the limit in force (`budget: more than 100000 IFDs (limit "tiff.max_ifds")` at
   the default). (The IFDs that
   other pointer tags lead to are read for the source metadata only, and
-  never reject the input:
-  [the convention §5](#5-source-metadata).)
+  never reject the input but past the budgets `tiff.max_depth` and
+  `tiff.max_tries`:
+  [the convention §5](#5-source-metadata), [source-model.md](source-model.md#which-ifds).)
 - **Tags:** the tags that the convention's layout uses (the table of
   [the convention §2](#2-the-source)) are
   checked below. Every other tag is read only for the source metadata

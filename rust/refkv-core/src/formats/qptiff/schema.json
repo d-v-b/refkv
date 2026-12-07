@@ -14,6 +14,8 @@
   },
   "budgets": {
     "max_ifds": "the IFDs the parser reads and holds",
+    "max_depth": "the levels below the main chain of the IFDs the parser reads: SubIFDs, and the IFDs pointer tags lead to",
+    "max_tries": "the offsets the parser tries for the IFDs pointer tags lead to",
     "max_padding": "the zero bytes a short last strip of a level is padded with to its chunk",
     "max_tail_read": "the bytes of a short last LZW strip read for its tail"
   },

@@ -395,8 +395,9 @@ the IFD at `O` of a QPTIFF is read as the first IFD of the main chain, with ever
 [tiff.md §7.1](../tiff/spec.md#71-reading).
 
 **Reading.** The IFDs, limits and checks of [tiff.md §7.1](../tiff/spec.md#71-reading)
-apply (the main chain, its SubIFDs to depth 4, at most 100000 IFDs, the budget `qptiff.max_ifds`
-of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); the
+apply (the main chain, its SubIFDs to depth 4, the budget `qptiff.max_depth`, at most 100000 IFDs,
+the budget `qptiff.max_ifds`, and the IFDs pointer tags lead to within the budgets `qptiff.max_depth`
+and `qptiff.max_tries`, of [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); the
 field type, count and place of every tag of the table in every IFD read,
 XPosition and YPosition being RATIONAL tags). These values are read
 ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**):

@@ -5,6 +5,10 @@
       "input": "ome_set_c.ome.tif",
       "value": 0
     },
+    "tiff.max_depth": {
+      "input": "edge_pointers.tif",
+      "value": 0
+    },
     "tiff.max_ifds": {
       "input": "eer_v2_frames.tif",
       "value": 1
@@ -20,9 +24,15 @@
     "tiff.max_tail_read": {
       "input": "bilevel_lzw_strips_short.tif",
       "value": 1
+    },
+    "tiff.max_tries": {
+      "input": "edge_pointers.tif",
+      "value": 0
     }
   },
   "resource": [
-    "tiff_edge_reject_plane_limit"
+    "tiff_edge_reject_plane_limit",
+    "tiff_edge_reject_pointer_limit",
+    "tiff_edge_reject_pointer_tries"
   ]
 }

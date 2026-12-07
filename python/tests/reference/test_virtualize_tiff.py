@@ -132,7 +132,7 @@ def test_records_every_ifd_in_its_own_group():
         assert length == n, name
     assert data[start:start + 4] == bytes([0, 2, 1, 3])
     # At most 10000 IFDs are recorded through pointer tags.
-    _, out = virtualize(str(FIXTURES / "edge_pointer_limit.tif"), url="https://data.test/p.tif")
+    _, out = virtualize(str(FIXTURES / "edge_reject_pointer_limit.tif"), url="https://data.test/p.tif")
     assert isinstance(out, Output)
     numbers = struct.unpack("<10001i", out.bytes_entries["vzip_source/ifds/0/50001/c/0"])
     assert numbers == (*range(1, 10001), -1)
@@ -276,7 +276,7 @@ def test_bounds_the_source_metadata_and_shares_tables():
 
     # Offsets tried: 100 values of one offset that leads to no IFD are one try; with 9998
     # others, the valid IFD after them is the 10000th try, and nothing after it is tried.
-    _, out = virtualize(str(FIXTURES / "edge_pointer_tries.tif"), url="https://data.test/p.tif")
+    _, out = virtualize(str(FIXTURES / "edge_reject_pointer_tries.tif"), url="https://data.test/p.tif")
     assert isinstance(out, Output)
     numbers = struct.unpack("<10101i", out.bytes_entries["vzip_source/ifds/0/50001/c/0"])
     assert numbers == (-1,) * 10098 + (1, -1, -1)

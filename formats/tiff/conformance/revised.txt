@@ -11,6 +11,9 @@
 # ImageJ hyperstacks, one IFD a plane or in one IFD (formats/tiff/spec.md §4.1
 # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>), which the frozen reference
 # rejects as a stack of pages or reads as one plane.
+# Inputs past the budget tiff.max_tries of the IFDs pointer tags lead to (formats/tiff/source-model.md
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#which-ifds>), which refuse
+# where the frozen reference stops trying.
 bilevel.tif
 bilevel_deflate.tif
 bilevel_g4.tif
@@ -40,6 +43,8 @@ edge_reject_multifile_uuid.tif
 edge_reject_ome_set_identity.ome.tif
 edge_reject_ome_set_outside.ome.tif
 edge_reject_ome_set_size.ome.tif
+edge_reject_pointer_limit.tif
+edge_reject_pointer_tries.tif
 edge_reject_predictor3_integer.tif
 edge_reject_predictor3_uncompressed.tif
 edge_reject_predictor_lerc.tif

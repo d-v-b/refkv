@@ -1,6 +1,10 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "ndpi.max_depth": {
+      "input": "ndpi_pointers.ndpi",
+      "value": 0
+    },
     "ndpi.max_ifds": {
       "input": "edge_ndpi_focal_coarse.ndpi",
       "value": 1
@@ -8,6 +12,10 @@
     "ndpi.max_stream_read": {
       "input": "ndpi_jpegxr_cy5.ndpi",
       "value": 8
+    },
+    "ndpi.max_tries": {
+      "input": "ndpi_pointers.ndpi",
+      "value": 0
     }
   }
 }
