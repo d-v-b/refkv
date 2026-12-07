@@ -1302,9 +1302,10 @@ def test_a_later_page_whose_values_do_not_load_is_not_a_page(tmp_path):
 
 def test_lzw_tails_reads_count_towards_bytes_read(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the short
-    last LZW strips of two planes, made to overlap over almost all of the file, are each read for
-    their tails, and the reads count towards `bytes_read` like any other: below their sum the input
-    refuses naming it, and at the default the strips are read and their streams checked."""
+    last LZW strips of two planes, made to overlap over almost all of the file, are read for their
+    tails, and the reads count towards `bytes_read` like any other: at the default the strips are
+    read and their streams checked, and a `bytes_read` one byte below what that run read, the tails'
+    reads among it, refuses the input naming it."""
     path = tmp_path / "overlap.ome.tif"
     tifffile.imwrite(path, np.zeros((2, 40, 4096), np.uint8), rowsperstrip=16, compression="lzw", ome=True,
                      metadata={"axes": "ZYX"})
@@ -1320,11 +1321,14 @@ def test_lzw_tails_reads_count_towards_bytes_read(tmp_path):
         b[at_offset:at_offset + o_size] = start.to_bytes(o_size, "little")
         b[at_count:at_count + c_size] = (len(b) - start).to_bytes(c_size, "little")
     path.write_bytes(b)
+    with pytest.raises(Rejected, match="strip 2 of the IFD at 8 does not decode to its size") as rejected:
+        zarrify(str(path))
+    reads = rejected.value.reads
+    assert reads is not None
+    assert reads["bytes"] > len(b) - 8  # the tails' one request among them
     with pytest.raises(BudgetExceeded) as e:
-        zarrify(str(path), limits={"bytes_read": 2 * len(b) - 18})  # one byte short of the two strips
+        zarrify(str(path), limits={"bytes_read": reads["bytes"] - 1})
     assert e.value.limit == "bytes_read"
-    with pytest.raises(Rejected, match="strip 2 of the IFD at 8 does not decode to its size"):
-        built_in(str(path), "u")
 
 
 @pytest.mark.parametrize("name", ["imagej_pages_zyx.tif", "imagej_pages_tzcyx_uint16.tif", "imagej_contiguous_zyx.tif",
