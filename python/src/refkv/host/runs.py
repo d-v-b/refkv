@@ -212,7 +212,7 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     """The source read through the read planner and parsed by the Rust parser of its format
     (`fmt`, whose parser rejects a file that is not its profile's, else the one `chosen` gives),
     with no output made of it: a `FileParse`. `chooser`: the chooser that chose `fmt` (`chosen`),
-    which the run takes. Raises
+    made with `limits`, which the run takes (given only with `fmt`). Raises
     `NamesSiblingsError` for a file that names siblings. `connections`: requests at a time to a
     remote source (default 8); `byte_cost`: seconds of wall time the planner charges a byte
     fetched (default 0.1 s per MB); `chunking`: how its projection cuts the source (default: the
@@ -222,6 +222,8 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     file as the container's, not as a specialization of it."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
+        if chooser is not None:
+            raise ValueError("a chooser is given with the profile it chose (`fmt`)")
         choice = await chosen(transport, limits)
         if choice is None:
             raise Rejected("not a file of any supported format")
@@ -392,10 +394,10 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     specialization of it; `refinement`, when given, the refinement of `fmt` the caller named
     (`refkv._core.StoreRun.refinement`), which the run reads the store as, rejecting one its test
     does not claim; `chooser` the store chooser that chose the store's profile, of `fmt`'s family
-    (`chosen_store`), which the run takes (`refkv._core.StoreRun.chosen`): it reads the store as
-    the profile chosen, counting the documents the chooser read as its own, and neither `named`
-    nor `refinement` is given with it. The calls that block (the core's, on a listing of millions
-    of objects) run on a thread."""
+    and made with `limits` (`chosen_store`), which the run takes (`refkv._core.StoreRun.chosen`):
+    it reads the store as the profile chosen, counting the documents the chooser read as its own,
+    and neither `named` nor `refinement` is given with it (ValueError otherwise). The calls that
+    block (the core's, on a listing of millions of objects) run on a thread."""
 
     def start() -> _core.StoreRun:
         if store._prefetch is not None:  # noqa: SLF001 (the store's reads)
@@ -422,6 +424,10 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
 
     if chooser is not None and (named or refinement is not None):
         raise ValueError("a chosen store's run is given neither `named` nor `refinement`")
+    if chooser is not None and chooser.format() != fmt:
+        raise ValueError(f"a store run of {fmt} given the chooser of a {chooser.format()} store")
+    if chooser is not None and (limits_arg(limits) or {}) != chooser.limits():
+        raise ValueError("a store run's limits are its chooser's: make the chooser with them (`chosen_store`)")
     profile = (chooser.chosen() if chooser is not None else None) or refinement or fmt
     run = await asyncio.to_thread(start)
     await drive_store_async(run, store, fmt=profile)

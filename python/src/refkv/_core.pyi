@@ -367,9 +367,9 @@ class StoreRun:
         spec/zarrify.md §1.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
         a container's run reads the store as the container's alone."""
     def refinement(self, profile: str) -> None:
-        """The caller named the refinement `profile` of the run's format, which the store chooser
-        chose or the caller asked for, before the first poll (`StoreRun::refinement`): the run reads
-        the store as that refinement's, and rejects one its test does not claim."""
+        """The caller named the refinement `profile` of the run's format, before the first poll
+        (`StoreRun::refinement`): the run reads the store as that refinement's, and rejects one its
+        test does not claim. (A run of a chosen refinement is made with `StoreRun.chosen`.)"""
     def ignore(self, keys: Sequence[str], folders: Sequence[str] = ...) -> None:
         """The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
         relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -439,6 +439,8 @@ class Chooser:
         toward the caller's limits (`Rejected`, a budget error, past them)."""
     def chosen(self) -> str | None:
         """The profile chosen, once it is (None before)."""
+    def limits(self) -> dict[str, int]:
+        """The limits the caller set, by name, which the chosen profile's run reads within."""
 
 class StoreChooser:
     """The choice of a store's profile, apart from parsing it (spec/zarrify.md §1.4
@@ -456,6 +458,8 @@ class StoreChooser:
     def feed(self, key: str, data: bytes) -> None: ...
     def chosen(self) -> str | None:
         """The profile chosen, once it is (None before)."""
+    def limits(self) -> dict[str, int]:
+        """The limits the caller set, by name, which the chosen profile's run reads within."""
 
 def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its

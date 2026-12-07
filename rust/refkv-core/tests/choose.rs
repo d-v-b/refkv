@@ -106,13 +106,51 @@ fn the_chooser_reads_the_first_bytes_it_needs_past_those_held() {
 }
 
 #[test]
-fn a_host_that_gives_fewer_first_bytes_than_asked_is_an_internal_error() {
+fn a_host_that_gives_fewer_bytes_than_asked_is_an_internal_error() {
     use refkv_core::run::choose::{Choice, Chooser};
     let mut c = Chooser::new(Vec::new(), 100_000);
     assert_eq!(c.step().unwrap(), Choice::Read(vec![(0, 552)]));
-    c.feed(0, vec![0; 100], 0.0).unwrap();
-    let e = c.step().unwrap_err().to_string();
-    assert!(e.contains("the host gave 100 of the file's first 552 bytes"), "{e}");
+    let e = c.feed(0, vec![0; 100], 0.0).unwrap_err();
+    assert!(matches!(e, refkv_core::error::Error::Internal(_)) && e.to_string().contains("the host gave 100 of the 552 bytes asked at 0"), "{e}");
+}
+
+#[test]
+fn a_host_that_gives_bytes_not_asked_for_is_an_internal_error() {
+    use refkv_core::run::choose::{Choice, Chooser};
+    let mut c = Chooser::new(Vec::new(), 100_000);
+    assert_eq!(c.step().unwrap(), Choice::Read(vec![(0, 552)]));
+    let e = c.feed(1000, vec![0; 552], 0.0).unwrap_err();
+    assert!(matches!(e, refkv_core::error::Error::Internal(_)) && e.to_string().contains("at 1000, which the chooser did not ask for"), "{e}");
+}
+
+#[test]
+fn a_host_that_steps_before_giving_the_bytes_asked_is_an_internal_error() {
+    use refkv_core::run::choose::{Choice, Chooser};
+    let mut c = Chooser::new(Vec::new(), 100_000);
+    assert_eq!(c.step().unwrap(), Choice::Read(vec![(0, 552)]));
+    let e = c.step().unwrap_err();
+    assert!(matches!(e, refkv_core::error::Error::Internal(_)) && e.to_string().contains("the host did not give the ranges asked"), "{e}");
+}
+
+#[test]
+fn a_host_that_gives_a_store_document_not_asked_for_is_an_internal_error() {
+    use refkv_core::run::choose::{StoreChoice, StoreChooser};
+    let files = ome_image("null");
+    let mut c = StoreChooser::new(common::listing(&files), &Default::default());
+    let StoreChoice::Read(keys) = c.step().unwrap() else { panic!("no read") };
+    let other = files.keys().find(|k| !keys.contains(k)).unwrap().clone();
+    let e = c.feed(&other, files[&other].clone()).unwrap_err();
+    assert!(matches!(e, refkv_core::error::Error::Internal(_)) && e.to_string().contains("which the chooser did not ask for"), "{e}");
+}
+
+#[test]
+fn a_host_that_steps_before_giving_the_store_document_asked_is_an_internal_error() {
+    use refkv_core::run::choose::{StoreChoice, StoreChooser};
+    let files = ome_image("null");
+    let mut c = StoreChooser::new(common::listing(&files), &Default::default());
+    assert!(matches!(c.step().unwrap(), StoreChoice::Read(_)));
+    let e = c.step().unwrap_err();
+    assert!(matches!(e, refkv_core::error::Error::Internal(_)) && e.to_string().contains("did not give"), "{e}");
 }
 
 /// The profile the store chooser gives the store whose objects are `files`, and the documents it
@@ -132,7 +170,7 @@ fn choose_store_within(files: &std::collections::BTreeMap<String, Vec<u8>>, set:
         match c.step()? {
             StoreChoice::Read(keys) => {
                 for k in keys {
-                    c.feed(&k, files[&k].clone());
+                    c.feed(&k, files[&k].clone())?;
                     read.push(k);
                 }
             }
@@ -352,7 +390,7 @@ fn a_chosen_store_runs_first_read_past_what_the_chooser_spent_is_a_budget_error(
     let mut c = StoreChooser::new(common::listing(&files), &limits);
     while let StoreChoice::Read(keys) = c.step().unwrap() {
         for k in keys {
-            c.feed(&k, files[&k].clone());
+            c.feed(&k, files[&k].clone()).unwrap();
         }
     }
     let mut run = StoreRun::chosen(c, 4, Default::default()).unwrap();

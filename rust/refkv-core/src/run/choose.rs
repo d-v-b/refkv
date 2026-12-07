@@ -57,6 +57,8 @@ pub struct Chooser {
     reader: Reader,
     /// the profile chosen, once it is
     chosen: Option<Format>,
+    /// the ranges of the last step's read, counted, not yet fed
+    pending: Vec<(u64, u64)>,
 }
 
 impl Chooser {
@@ -75,7 +77,7 @@ impl Chooser {
             fed.feed(0, held.clone());
         }
         let reader = Reader::file(size, limits);
-        Chooser { head: held, asked: 0, size, fed, read: Vec::new(), at: 0, rounds: 0, reader, chosen: None }
+        Chooser { head: held, asked: 0, size, fed, read: Vec::new(), at: 0, rounds: 0, reader, chosen: None, pending: Vec::new() }
     }
 
     /// The read of the file's first `n` bytes (at most its size) past those held, if any are not.
@@ -92,8 +94,24 @@ impl Chooser {
         Ok(Some(Choice::Read(vec![(have as u64, (n - have) as u64)])))
     }
 
-    /// The ranges to read for the detector asked now (each within the file), or the choice.
+    /// The ranges to read for the detector asked now (each within the file), or the choice. The
+    /// ranges are counted toward the caller's limits before they are read, each a request: a read
+    /// past them is a budget error, and is not asked for.
     pub fn step(&mut self) -> Res<Choice> {
+        if !self.pending.is_empty() {
+            return Err(Error::internal(format!("the host did not give the ranges asked, {:?}", self.pending)));
+        }
+        let choice = self.next()?;
+        if let Choice::Read(ranges) = &choice {
+            for &(_, n) in ranges {
+                self.reader.charge(1, n)?;
+            }
+            self.pending = ranges.clone();
+        }
+        Ok(choice)
+    }
+
+    fn next(&mut self) -> Res<Choice> {
         if let Some(read) = self.head_to(SNIFF)? {
             return Ok(read);
         }
@@ -139,10 +157,17 @@ impl Chooser {
         Ok(self.chosen.map_or(Choice::None, Choice::Chosen))
     }
 
-    /// The bytes of a range the chooser asked for, read by a request of `seconds`: counted toward
-    /// the caller's limits (a budget error past them), and held for the chosen profile's run.
+    /// The bytes of a range the last step asked for, read by a request of `seconds`, held for the
+    /// chosen profile's run; an error for bytes of no range asked.
     pub fn feed(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> Res<()> {
-        self.reader.charge(1, data.len() as u64)?;
+        let Some(k) = self.pending.iter().position(|&(o, _)| o == offset) else {
+            return Err(Error::internal(format!("the host gave bytes at {offset}, which the chooser did not ask for")));
+        };
+        let (_, n) = self.pending[k];
+        if data.len() as u64 != n {
+            return Err(Error::internal(format!("the host gave {} of the {n} bytes asked at {offset}", data.len())));
+        }
+        self.pending.remove(k);
         // the first bytes, when these continue them
         let have = self.head.len() as u64;
         if offset <= have && offset + data.len() as u64 > have {
@@ -156,6 +181,11 @@ impl Chooser {
     /// The profile chosen, once it is.
     pub fn chosen(&self) -> Option<Format> {
         self.chosen
+    }
+
+    /// The limits the caller set, which the chosen profile's run reads within.
+    pub fn limits(&self) -> &crate::limits::Limits {
+        self.reader.limits()
     }
 
     /// The file's size.
@@ -223,7 +253,7 @@ pub struct StoreChooser {
     format: Option<crate::run::store::StoreFormat>,
     /// the documents read or found unreadable, by key
     docs: std::collections::HashMap<String, Res<crate::infra::json::Jv>>,
-    /// the documents read, in the order read, which the store's run is seeded with
+    /// the documents read, in the order read, which the chosen profile's run is served
     read: Vec<(String, Vec<u8>)>,
     rounds: u32,
     /// the input's reads, within the caller's limits, which the chosen profile's run takes
@@ -232,6 +262,8 @@ pub struct StoreChooser {
     refused: Option<Error>,
     /// the profile chosen, once it is
     chosen: Option<&'static str>,
+    /// the document of the last step's read, counted, not yet fed
+    pending: Option<String>,
 }
 
 impl StoreChooser {
@@ -249,6 +281,7 @@ impl StoreChooser {
             rounds: 0,
             refused: None,
             chosen: None,
+            pending: None,
         }
     }
 
@@ -271,6 +304,9 @@ impl StoreChooser {
         if let Some(e) = &self.refused {
             return Err(e.clone());
         }
+        if let Some(key) = &self.pending {
+            return Err(Error::internal(format!("the host did not give {key}, asked")));
+        }
         loop {
             let (sizes, docs) = (&self.sizes, &self.docs);
             // a document the detector needs but cannot read fails the choice: the store is rejected,
@@ -288,6 +324,7 @@ impl StoreChooser {
                     if n == 0 {
                         continue;
                     }
+                    self.pending = Some(key.clone());
                     return Ok(StoreChoice::Read(vec![key]));
                 }
             };
@@ -327,19 +364,33 @@ impl StoreChooser {
         Ok(n)
     }
 
-    /// The bytes of a document the chooser asked for, whole.
-    pub fn feed(&mut self, key: &str, data: Vec<u8>) {
+    /// The bytes of the document the last step asked for, whole; an error for another's, or for
+    /// bytes not its listed size.
+    pub fn feed(&mut self, key: &str, data: Vec<u8>) -> Res<()> {
+        if self.pending.as_deref() != Some(key) {
+            return Err(Error::internal(format!("the host gave {key}, which the chooser did not ask for")));
+        }
+        if self.sizes.get(key) != Some(&(data.len() as u64)) {
+            return Err(Error::Failed(format!("{key}: the bytes given are not its listed size")));
+        }
+        self.pending = None;
         let doc = self.reader.document(key, &data);
         if let Err(e) = &doc && e.limit().is_some() && self.refused.is_none() {
             self.refused = Some(e.clone());
         }
         self.docs.insert(key.to_string(), doc);
         self.read.push((key.to_string(), data));
+        Ok(())
     }
 
     /// The profile chosen, once it is.
     pub fn chosen(&self) -> Option<&'static str> {
         self.chosen
+    }
+
+    /// The limits the caller set, which the chosen profile's run reads within.
+    pub fn limits(&self) -> &crate::limits::Limits {
+        self.reader.limits()
     }
 
     /// The store format, the profile chosen, the listing, the input's reader, and the documents

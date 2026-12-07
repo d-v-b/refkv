@@ -12,7 +12,7 @@
 
 import type { Range, Source } from "../../protobuf.ts";
 import type { ArchiveDesc, EntryDesc } from "../../writer.ts";
-import type { Profile } from "../profiles.ts";
+import { type Profile, REGISTRY } from "../profiles.ts";
 import { compareKeys, objectUrls, type Store, StoreError } from "../store.ts";
 import { bytesEntries, decodeRaw, type RawOutput } from "./run.ts";
 import { ir, type IrExports, out, put } from "./wasm.ts";
@@ -90,7 +90,8 @@ export async function irStoreChoose(store: Store): Promise<ChosenStore | undefin
       for (const key of step.read) {
         const data = await store.read(key);
         const k = utf8.encode(key);
-        w.vz_store_choose_feed(c, put(w, k), k.length, put(w, data), data.length);
+        const f = Number(w.vz_store_choose_feed(c, put(w, k), k.length, put(w, data), data.length));
+        if (f < 0) throw rejection(w, f);
       }
     }
   } finally {
@@ -126,6 +127,9 @@ export async function zarrifyStoreIr(
   const w = await ir();
   // the profile the store is read as (chosen, or named), which a rejection names
   const profile: StoreProfile = options.chosen?.profile ?? format;
+  if (options.chosen !== undefined && (REGISTRY.find((e) => e.name === profile)?.chosen_by ?? profile) !== format) {
+    throw new Error(`a store run of ${format} given the chooser of ${profile}`);
+  }
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
   // rest itself, so that at most `concurrency` reads are in flight
   await store.prefetch?.drain();

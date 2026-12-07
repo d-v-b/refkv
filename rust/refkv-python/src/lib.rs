@@ -884,9 +884,9 @@ impl PyStoreRun {
     fn named(&mut self) -> PyResult<()> {
         self.get()?.named().map_err(refused)
     }
-    /// The caller named the refinement `profile` of the run's format, which the store chooser
-    /// chose or the caller asked for, before the first poll (`StoreRun::refinement`): the run reads
-    /// the store as that refinement's, and rejects one its test does not claim.
+    /// The caller named the refinement `profile` of the run's format, before the first poll
+    /// (`StoreRun::refinement`): the run reads the store as that refinement's, and rejects one its
+    /// test does not claim. (A run of a chosen refinement is made with `StoreRun.chosen`.)
     fn refinement(&mut self, profile: &str) -> PyResult<()> {
         self.get()?.refinement(profile).map_err(refused)
     }
@@ -1126,6 +1126,10 @@ impl PyChooser {
     fn chosen(&mut self) -> PyResult<Option<&'static str>> {
         Ok(self.get()?.chosen().map(|f| f.name()))
     }
+    /// The limits the caller set, by name, which the chosen profile's run reads within.
+    fn limits(&mut self) -> PyResult<HashMap<&'static str, u64>> {
+        Ok(self.get()?.limits().iter().collect())
+    }
 }
 
 /// The choice of a store's profile, apart from parsing it (`refkv_core::run::choose::StoreChooser`;
@@ -1161,13 +1165,17 @@ impl PyStoreChooser {
     }
     fn feed(&mut self, key: &str, data: Vec<u8>) -> PyResult<()> {
         let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
-        c.feed(key, data);
-        Ok(())
+        c.feed(key, data).map_err(refused)
     }
     /// The profile chosen, once it is (None before).
     fn chosen(&self) -> PyResult<Option<&'static str>> {
         let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
         Ok(c.chosen())
+    }
+    /// The limits the caller set, by name, which the chosen profile's run reads within.
+    fn limits(&self) -> PyResult<HashMap<&'static str, u64>> {
+        let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
+        Ok(c.limits().iter().collect())
     }
 }
 

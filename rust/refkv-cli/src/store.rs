@@ -373,8 +373,8 @@ impl Store {
     /// store chooser (`refkv_core::run::choose::StoreChooser`): the store format its root keys
     /// choose, then that format's own profile or a refinement's whose detector claims the store (a
     /// Zarr v2 store is OME-Zarr's or not); with the chooser, which the profile's run takes
-    /// (`run_store`), else (None) the store form's profile `choose_profile` gives. Rejected when no
-    /// store format's keys choose it.
+    /// (`run_store`). Rejected when no store format's keys choose it (`choose_profile`, which in
+    /// this binding has no store form to give).
     pub fn chosen(&self) -> Result<(&'static str, Option<refkv_core::run::choose::StoreChooser>), Fail> {
         use refkv_core::run::choose::{StoreChoice, StoreChooser};
         // the defaults, the limits of the run it hands its reads to (`run_store`)
@@ -384,7 +384,7 @@ impl Store {
                 StoreChoice::Read(keys) => {
                     for key in keys {
                         let data = self.read(&key)?;
-                        c.feed(&key, data);
+                        c.feed(&key, data).map_err(Fail::from)?;
                     }
                 }
                 StoreChoice::Chosen(p) => return Ok((p, Some(c))),

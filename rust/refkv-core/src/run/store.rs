@@ -850,7 +850,7 @@ pub fn run_store_parsed(format: StoreFormat, keys: Vec<(String, u64)>, read: &dy
         match chooser.step()? {
             StoreChoice::Read(want) => {
                 for key in want {
-                    chooser.feed(&key, read(index[&key]));
+                    chooser.feed(&key, read(index[&key]))?;
                 }
             }
             StoreChoice::Chosen(_) => break,

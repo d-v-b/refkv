@@ -206,7 +206,9 @@ rejected, and may be read by naming its profile ([§1.7](#17-named-inputs-and-la
 choice reads past what the host holds already is read within the caller's limits `requests` and
 `bytes_read` ([§1.10](#110-limits)), each range a request, and counts toward the chosen profile's
 run's, whose parser is given those bytes without reading them again: a read past either limit
-refuses the file, naming it. When none
+refuses the file, naming it, before it is made. A profile that reads the file with the files
+beside it ([§1.8](#18-files-read-as-stores)) starts its run afresh: what the choice read counts
+toward no run's. When none
 matches, the same is done with the late signatures of those documents that state one, tests on
 `L`, the file's first `min(65600, size)` bytes. A host that reads no further than a signature needs reads `H` first, and
 `L` only then. A file that no signature matches, and whose first bytes are a gzip member's

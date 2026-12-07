@@ -488,7 +488,7 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
     """A Rust run of format `fmt` over the transport, seeded with the bytes that opened it, and
     taking `chooser`, the chooser that chose `fmt` (`refkv.host.runs.chosen`), where given: what
     it read counts as the run's own reads in its summary's `planner`, toward the limits it was
-    made with (`limits`, as the caller gave them to it), and is served with no request.
+    made with, which must be `limits` (ValueError otherwise), and is served with no request.
     `byte_cost`: seconds of wall time a byte fetched costs the planner (default: the core's, 0.1 s
     per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments.
     `chunking`: how the run's projection cuts the source (default: the convention's); `limits`:
@@ -504,6 +504,8 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
                         limits_arg(limits))
     elif chooser.chosen() != fmt:
         raise ValueError(f"a run of {fmt} given the chooser of {chooser.chosen()}")
+    elif (limits_arg(limits) or {}) != chooser.limits():
+        raise ValueError("a run's limits are its chooser's: make the chooser with them (`refkv.host.runs.chosen`)")
     else:
         run = _core.Run.chosen(chooser, transport.remote, concurrency(transport, conc), *planned)
     if os.environ.get("REFKV_MULTIRANGE") == "0":
