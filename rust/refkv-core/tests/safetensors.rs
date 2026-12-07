@@ -117,6 +117,43 @@ fn a_stores_description_names_each_shards_stored_arrays() {
     assert_eq!((presented, unpresented, none), (5, 1, 1));
 }
 
+/// `st_store_model` with its `config.json` as `config`.
+fn with_config(config: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut files = common::walk(&common::fixtures_dir("safetensors").join("st_store_model"));
+    files.insert("config.json".into(), config.to_vec());
+    files
+}
+
+/// A store's configuration is read within the caller's limits: one nested past the default
+/// `json_depth` reads with the limit raised, its text as written in the description, and an empty
+/// one is described as empty.
+#[test]
+fn a_configuration_is_read_within_the_callers_limits() {
+    use refkv_core::run::store::StoreFormat;
+    let deep = format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300));
+    let (_, description) = common::store_read(StoreFormat::Safetensors, &with_config(deep.as_bytes()), &[("json_depth", 512)]).unwrap();
+    let text = format!(r#"{{"a":{}1{}}}"#, "[".repeat(300), "]".repeat(300));
+    assert!(description.contains(&serde_json::to_string(&text).unwrap()), "{}", &description[..200]);
+    let (_, description) = common::store_read(StoreFormat::Safetensors, &with_config(b""), &[]).unwrap();
+    assert!(description.contains(r#""error":"invalid JSON: an empty document""#), "{description}");
+}
+
+#[test]
+fn a_configuration_past_json_depth_refuses_the_store() {
+    use refkv_core::run::store::StoreFormat;
+    let deep = format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300));
+    assert_eq!(common::store_read(StoreFormat::Safetensors, &with_config(deep.as_bytes()), &[]).err(),
+               Some(refkv_core::error::Error::over("json_depth", "config.json: JSON nests more than 256 deep")));
+}
+
+#[test]
+fn a_configuration_past_json_bytes_refuses_the_store() {
+    use refkv_core::run::store::StoreFormat;
+    let config = br#"{"a": [1, 2, 3]}"#;
+    assert_eq!(common::store_read(StoreFormat::Safetensors, &with_config(config), &[("json_bytes", 10)]).err(),
+               Some(refkv_core::error::Error::over("json_bytes", "config.json: JSON document of 16 bytes exceeds 10")));
+}
+
 // one test per case of formats/safetensors/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {

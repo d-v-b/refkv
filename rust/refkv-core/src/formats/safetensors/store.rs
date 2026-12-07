@@ -128,7 +128,7 @@ impl SafetensorsStore {
             let parsed = match &d.bytes {
                 Some(b) => json::parse(b, &within),
                 None if size > within.bytes => Err(within.too_long(format!("JSON document of {size} bytes exceeds {}", within.bytes))),
-                None => Err(Error::rejected(format!("a JSON document of {size} bytes is longer than {}", json::MAX_DOCUMENT))),
+                None => Err(Error::rejected("invalid JSON: an empty document")),
             };
             match parsed {
                 Err(e) if e.limit().is_some() => return Err(json::keyed(e, key)),
