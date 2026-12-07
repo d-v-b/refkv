@@ -127,10 +127,13 @@ pub fn levels(images: &[Image]) -> Levels {
     let mut offsets = None;
     if levels.iter().any(|l| l.len() > 1) {
         let set = |l: &[usize]| l.iter().map(|&i| images[i].offset).collect::<Vec<_>>();
+        // the pixels of each set of offsets, a total of any size counted as at most u128::MAX
         let mut pixels: HashMap<Vec<Option<i64>>, u128> = HashMap::new();
         for l in &levels {
             let im = &images[l[0]];
-            *pixels.entry(set(l)).or_default() += im.width as u128 * im.height as u128 * l.len() as u128;
+            let held = (im.width as u128).saturating_mul(im.height as u128).saturating_mul(l.len() as u128);
+            let total = pixels.entry(set(l)).or_default();
+            *total = total.saturating_add(held);
         }
         let mut best: Option<(Vec<Option<i64>>, u128)> = None;
         for l in &levels {
@@ -738,6 +741,9 @@ mod tests {
              vec![(1, "offsets"), (2, "offsets"), (3, "offsets")]),
             // even over the first image's, when a coarser level's planes hold more pixels
             (vec![at(a, 0), at(big, -1), at(big, 0), at(big, 1)], vec![vec![1, 2, 3]], Some(vec![-1, 0, 1]), vec![(0, "offsets")]),
+            // the pixels of a level of any size count
+            (vec![at(image(20.0, u64::MAX, None), 0), at(image(20.0, u64::MAX, None), 1), at(b, 5)], vec![vec![0, 1]],
+             Some(vec![0, 1]), vec![(2, "offsets")]),
             // of equal pixels, the earliest level's offsets
             (vec![at(a, 0), at(a, 1), at(same, 2), at(same, 3)], vec![vec![0, 1]], Some(vec![0, 1]),
              vec![(2, "offsets"), (3, "offsets")]),
