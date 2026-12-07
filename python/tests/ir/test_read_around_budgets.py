@@ -39,7 +39,7 @@ PYTHON = ROOT / "python" / "src" / "refkv"
 
 # the commit each marker's text is of: PR 2a's last, before the bounds that read around became budgets
 # (a commit of its branch: once PR 2a is merged, the commit on main before this change takes its place)
-BASE = "752d70049"
+BASE = "a1c691299"
 
 # the members of a marker
 MARKER = {"file", "text", "bound", "was"}
