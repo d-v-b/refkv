@@ -11,7 +11,7 @@
 //! another profile; the parser chooses no other profile but a refinement with no detector of its
 //! own (`Parser::chosen`: HDF5's of IMS and H5J). A store's profile is chosen the same way, apart
 //! from parsing it ([`StoreChooser`]): by its root keys, then by the detectors of the refinements
-//! of the store format they choose (OME-Zarr's, of Zarr v2), over the documents under its prefix.
+//! of the store format they choose (`Store::detect`), over the documents under its prefix.
 //!
 //! The chooser is sans-IO, as a parser is: [`Chooser::step`] gives the ranges to read or the
 //! choice, and [`Chooser::feed`] takes what was read.
