@@ -80,6 +80,7 @@ CASES: dict[str, tuple[str, int]] = {
     "grib.max_padding": ("grib/grib_padding.grib2", 99),
     "grib.max_section": ("grib/grib_simple.grib2", 1),
     "h5j.max_channels": ("h5j/h5j_8bit.h5j", 0),
+    "hdf4.attribute_bytes": ("hdf4/hdf4_methods.hdf", 1),
     "hdf4.chunk_table_bytes": ("hdf4/hdf4_small.hdf", 1),
     "hdf4.header_bytes": ("hdf4/hdf4_methods.hdf", 1),
     "hdf4.max_blocks": ("hdf4/hdf4_methods.hdf", 0),

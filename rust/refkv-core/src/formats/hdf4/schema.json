@@ -7,6 +7,7 @@
     "max_descriptors": 1048576,
     "header_bytes": 1048576,
     "attribute_bytes": 16777216,
+    "presented_attribute_bytes": 16777216,
     "max_chunks": 1048576,
     "chunk_table_bytes": 67108864,
     "max_fields": 4096,
@@ -18,12 +19,14 @@
     "max_blocks": "the descriptor blocks the parser reads",
     "max_descriptors": "the descriptors the parser holds",
     "header_bytes": "the bytes of a header element, which the parser reads and holds",
+    "attribute_bytes": "the bytes of an attribute's records, which the parser reads and holds",
     "max_chunks": "the chunks of a chunked element's chunk table, which the parser holds",
     "chunk_table_bytes": "the bytes of a chunked element's chunk table, which the parser reads",
     "max_linked_blocks": "the blocks of a linked element, which the parser holds",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
   "fixed": {
+    "presented_attribute_bytes": {"kind": "output", "why": "the most bytes of an attribute's records the convention presents as its value: past them the attribute is left out, its reason budget"},
     "max_fields": {"kind": "output", "why": "the most leaf fields of a table the convention presents as a table"},
     "max_depth": {"kind": "output", "why": "how many groups deep the convention presents a file's groups"}
   },

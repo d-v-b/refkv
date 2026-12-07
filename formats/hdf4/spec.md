@@ -526,6 +526,9 @@ its message is `budget: <what> (limit "hdf4.<key>")`, of which the list gives `b
   element that no descriptor describes. Of each chunked dataset presented, a chunk element
   shorter than a chunk, that decodes to another length, or whose stream is empty, or shorter than a
   chunk for method 0 (`the chunk at <coords> of tag <t> ref <r> holds <n> bytes of its stream`).
+- **Attributes:** an attribute ([§7](#7-attributes)) the profile reads, of one field, not
+  interlaced, whose records the file holds, of more than 2^24 bytes (`hdf4.attribute_bytes`;
+  `budget: the attribute ref <r> is <n> bytes, more than 16777216`).
 - **Rounds:** more than 4096 rounds of dependent reads (`hdf4.max_rounds`; `budget: more than 4096
   rounds of dependent reads`).
 
@@ -568,7 +571,7 @@ It is a JSON object with these members:
 | `descriptors` | the count of the file's descriptors, the null descriptors aside |
 | `version` | the library version element (tag 30): `major`, `minor`, `release` and `text`, its text up to its first NUL; null without one |
 | `vgroups` | every Vgroup (tag 1965), in ref order: `ref`, `name`, `class`, `version`, `members` (each `[tag, ref]`, in order) and `attributes` (a version 4 Vgroup's, each `[tag, ref]`) |
-| `vdatas` | every Vdata, by its header (tag 1962), in ref order: `ref`, `name`, `class`, `version`, `interlace`, `records`, `record_size`, `fields` (each its `name`, `type` (the number type's code, its byte-order bit 0x4000 included), `size`, `offset` and `order`), `attributes` (a version 4 header's, each `[field index or −1, tag, ref]`) and `data`, its records' storage (below); and of an attribute (class `Attr0.0`) that [§7](#7-attributes) reads, of one field, not interlaced, of at most the budget's `attribute_bytes`, its records stored as they are: `bytes`, its value's bytes in hex, and `value`, a `char8` field's text (all of it, NULs too), a number type's numbers in a list (a float's NaN and infinities as [§12](#12-source-metadata-as-json) writes them), or null for another type |
+| `vdatas` | every Vdata, by its header (tag 1962), in ref order: `ref`, `name`, `class`, `version`, `interlace`, `records`, `record_size`, `fields` (each its `name`, `type` (the number type's code, its byte-order bit 0x4000 included), `size`, `offset` and `order`), `attributes` (a version 4 header's, each `[field index or −1, tag, ref]`) and `data`, its records' storage (below); and of an attribute (class `Attr0.0`) that [§7](#7-attributes) reads, of one field, not interlaced, its records stored as they are (of at most the budget `hdf4.attribute_bytes`, [§9.3](#93-checks)): `bytes`, its value's bytes in hex, and `value`, a `char8` field's text (all of it, NULs too), a number type's numbers in a list (a float's NaN and infinities as [§12](#12-source-metadata-as-json) writes them), or null for another type |
 | `datasets` | the SD interface's datasets, the `Var0.0` members of the first `CDF0.0` Vgroup in their order, each below |
 | `ndgs` | the refs of every NDG (tag 720), the DFSD interface's datasets among them, in the descriptors' order |
 
