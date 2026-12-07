@@ -606,8 +606,9 @@ The run probes for two index files beside the GRIB file, in this order: `<key>.i
 lines `n:offset:…`, or `n.k:offset:…` for each field of a message of several) and, when the key
 ends in `.grib2`, `.grb2`, `.grib` or `.grb`, the key with that suffix replaced by `.index`
 (ECMWF's: JSON lines with `_offset`, each read as deep as it nests within the caller's
-`json_depth`, 256 unless the caller sets it: a line past it refuses the input, naming it,
-[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). It reads every index found that is not
+`json_depth`, 256 unless the caller sets it: a line past it refuses the input, naming it, whatever
+else it holds, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); within it, a line with a
+number not finite in binary64, an integer's too, makes the index unused). It reads every index found that is not
 empty, whole: an index longer than 16 MiB (2^24 bytes), the budget `grib.max_index`, refuses the
 input ([§8.4](#84-checks-and-rejection)). Each index file found is referenced whole at `refkv_source/objects/<k>`,
 or, when it is empty, named in `refkv_source`'s member `empty`

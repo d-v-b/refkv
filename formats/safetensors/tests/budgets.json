@@ -6,6 +6,12 @@
       "text": "unwrap_or(J::Null)",
       "bound": "json_depth",
       "was": "a store's configuration nested past serde_json's 128 levels written as null"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/safetensors/mod.rs",
+      "text": "serde_json::from_str::<Strict>(t)",
+      "bound": "json_depth",
+      "was": "a header nested past serde_json's 128 levels refused plainly, whatever json_depth"
     }
   ]
 }

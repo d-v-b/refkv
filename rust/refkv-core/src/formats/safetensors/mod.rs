@@ -25,10 +25,8 @@ use crate::ir::*;
 use crate::parse::step::Step;
 use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans::{self, Asked};
-use crate::infra::deep::{Json, clone_json, grow};
-use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
+use crate::infra::deep::{Json, clone_json};
 use serde_json::Value as J;
-use std::collections::HashSet;
 
 /// The header's member that is not a tensor.
 const METADATA: &str = "__metadata__";
@@ -44,90 +42,18 @@ pub fn detect(head: &[u8]) -> bool {
     (2..=100_000_000).contains(&n) && head[8] == b'{' && matches!(head[9], b'"' | b'}' | b' ' | b'\t' | b'\n' | b'\r')
 }
 
-/// A JSON value whose objects have no member twice ("Duplicate keys are disallowed", the
-/// format), checked as deep as it nests: each array's and object's values are read through
-/// `deep::grow`, and none is kept.
-struct Strict;
-
-impl<'de> de::DeserializeSeed<'de> for Strict {
-    type Value = ();
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
-        d.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for Strict {
-    type Value = ();
-
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("a JSON value")
-    }
-    fn visit_bool<E>(self, _: bool) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_i64<E>(self, _: i64) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_u64<E>(self, _: u64) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_f64<E>(self, _: f64) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_str<E>(self, _: &str) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_unit<E>(self) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
-        while grow(|| seq.next_element_seed(Strict))?.is_some() {}
-        Ok(())
-    }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-        let mut keys = HashSet::new();
-        while let Some(k) = map.next_key::<String>()? {
-            // serde_json's arbitrary_precision hands a number that is no i64 or u64 (a float, an
-            // integer past 64 bits) as a map of this one member, its literal
-            if keys.is_empty() && k == crate::infra::json::NUMBER_TOKEN {
-                let literal: String = map.next_value()?;
-                return match crate::infra::json::number_text(&literal) {
-                    Some(_) => Ok(()),
-                    None => Err(de::Error::custom("number out of range")),
-                };
-            }
-            if keys.contains(&k) {
-                let short: String = k.chars().take(200).collect();
-                return Err(de::Error::custom(format!("the member {short:?} appears twice")));
-            }
-            grow(|| map.next_value_seed(Strict))?;
-            keys.insert(k);
-        }
-        Ok(())
-    }
-}
-
-/// The header's JSON, each object's members once, or why it is none. A string that is serde_json's
-/// number token, which it reads as a number in an object's first key, is refused. It is read as
-/// deep as it nests within the caller's `json_depth` (`limits`): a header nested deeper refuses,
-/// naming the limit (its bytes are the format's, `max_header`). The value is
+/// The header's JSON, each object's members once ("Duplicate keys are disallowed", the format), or
+/// why it is none. A string that is serde_json's number token, which it reads as a number in an
+/// object's first key, is refused. It is read once, as deep as it nests within the caller's
+/// `json_depth` (`limits`): a header nested deeper refuses, naming the limit, whatever else is
+/// wrong with it (its bytes are the format's, `max_header`). Its numbers are
 /// `json::parse_binary64_deep`'s (`-0` as −0.0, which serde_json with arbitrary_precision reads as
-/// 0): `Strict` checks the members.
+/// 0).
 fn parse_header(t: &str, limits: &crate::limits::Limits) -> crate::error::Res<Json> {
-    if crate::infra::json::has_number_token(t) {
-        return Err(Error::rejected(format!("it has the string {:?}, which this parser cannot read", crate::infra::json::NUMBER_TOKEN)));
-    }
     let mut within = crate::infra::json::Within::of(limits);
     within.bytes = u64::MAX;
-    if let Err(e) = crate::infra::json::parse(t.as_bytes(), &within)
-        && e.limit().is_some()
-    {
-        return Err(e);
-    }
-    let mut d = serde_json::Deserializer::from_str(t);
-    d.disable_recursion_limit();
-    de::DeserializeSeed::deserialize(Strict, &mut d).and_then(|()| d.end()).map_err(|e| Error::Rejected(e.to_string()))?;
-    crate::infra::json::parse_binary64_deep(t).map(Json).ok_or_else(|| Error::rejected("number out of range"))
+    let rules = crate::infra::deep::Rules { numbers: crate::infra::deep::Numbers::Binary64, once: true };
+    crate::infra::json::parse_binary64_deep(t, &within, rules).map(Json)
 }
 
 /// A tensor of the header, in its order: its entry's members.
@@ -471,6 +397,32 @@ mod tests {
         assert_eq!(e, Error::over("json_depth", "JSON nests more than 256 deep"));
         let e = parse_header(&nested(300, "1"), &Limits::new([("json_depth", 299)]).unwrap()).err().unwrap();
         assert_eq!(e, Error::over("json_depth", "JSON nests more than 299 deep"));
+    }
+
+    /// A header nested deeper than `json_depth` refuses, naming the limit, whatever else it holds
+    /// before the depth: an integer of 400 digits, whose binary64 value is not finite, a member
+    /// twice, a number out of range. Raised, the header reads, the integer's digits kept, or is
+    /// refused for what else it holds.
+    #[test]
+    fn a_header_past_json_depth_is_refused_whatever_else_it_holds() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            let long = format!("1{}", "0".repeat(400));
+            let deep = format!("{}1{}", "[".repeat(20_000), "]".repeat(20_000));
+            let header = |before: &str| format!(r#"{{"t":{{"dtype":"U8","shape":[0],"data_offsets":[0,0],{before},"x":{deep}}}}}"#);
+            let raised = Limits::new([("json_depth", 1 << 62)]).unwrap();
+            for (before, raised_reads) in [(format!(r#""big":{long}"#), true), (r#""a":1,"a":2"#.to_string(), false),
+                                           (r#""a":1e400"#.to_string(), false)] {
+                let e = parse_header(&header(&before), &Limits::default()).err().unwrap();
+                assert_eq!(e, Error::over("json_depth", "JSON nests more than 256 deep"), "{before}");
+                match parse_header(&header(&before), &raised) {
+                    Ok(j) => {
+                        assert!(raised_reads, "{before}");
+                        assert_eq!(j["t"]["big"].to_string(), long);
+                    }
+                    Err(e) => assert!(!raised_reads && e.limit().is_none(), "{before}: {e}"),
+                }
+            }
+        }).unwrap().join().unwrap();
     }
 }
 

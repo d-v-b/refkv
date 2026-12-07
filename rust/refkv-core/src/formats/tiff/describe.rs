@@ -179,7 +179,7 @@ impl Tiff {
             plane: o.plane.as_deref().map(pairs),
             channels: o.channels.iter().map(|c| pairs(c)).collect(),
         });
-        let mm = if ome.is_none() && !self.chain.is_empty() { self.micromanager()? } else { None };
+        let mm = if ome.is_none() && !self.chain.is_empty() { self.micromanager()?.cloned() } else { None };
         out.structures = Some(d::Structures {
             ome: described_ome,
             micromanager: mm,

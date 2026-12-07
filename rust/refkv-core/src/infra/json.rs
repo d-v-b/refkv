@@ -38,6 +38,11 @@ impl Within {
     /// rejected, naming no limit.
     pub const PLAIN: Within = Within { bytes: MAX_DOCUMENT, depth: MAX_DEPTH, named: false };
 
+    /// The bounds of text refkv wrote itself of what it read within the caller's limits (a
+    /// description's or an output's document, which a projection reads back): none of its own,
+    /// the reads it was written of having been bounded; past them nothing is refused.
+    pub const OWN: Within = Within { bytes: u64::MAX, depth: usize::MAX, named: false };
+
     /// The bounds of a store's documents under the caller's `limits`.
     pub fn of(limits: &crate::limits::Limits) -> Within {
         let depth = limits.or("json_depth", MAX_DEPTH as u64);
@@ -66,7 +71,8 @@ impl Within {
         if self.named { Error::over("json_bytes", what) } else { Error::Rejected(what) }
     }
 
-    fn too_deep(&self, what: String) -> Error {
+    /// The refusal of a document that nests past `self.depth`: `what` says how deep.
+    pub(crate) fn too_deep(&self, what: String) -> Error {
         if self.named { Error::over("json_depth", what) } else { Error::Rejected(what) }
     }
 }
@@ -346,10 +352,19 @@ pub fn parse_binary64(t: &str) -> Option<J> {
     binary64_with(t, |text| serde_json::from_str::<J>(text).ok())
 }
 
-/// [`parse_binary64`], read as deep as `t` nests (`crate::infra::deep::from_str`): for text whose
-/// depth its caller bounded first.
-pub fn parse_binary64_deep(t: &str) -> Option<J> {
-    binary64_with(t, |text| crate::infra::deep::from_str(text).ok())
+/// The JSON text `t` read within `within` (`deep::read`), its numbers as `rules` takes them
+/// (`Binary64` or `Finite`: as [`parse_binary64`] reads them), refused where it has a string that
+/// is [`NUMBER_TOKEN`], which serde_json would read as a number. Text past `within` is refused
+/// naming the caller's limit, whatever else is wrong with it.
+pub fn parse_binary64_deep(t: &str, within: &Within, rules: crate::infra::deep::Rules) -> crate::error::Res<J> {
+    match crate::infra::deep::read(t.as_bytes(), within, rules) {
+        Err(e) if e.limit().is_some() => Err(e),
+        read if has_number_token(t) => {
+            read.map(crate::infra::deep::drop_json).ok();
+            Err(Error::rejected(format!("it has the string {NUMBER_TOKEN:?}, which this parser cannot read")))
+        }
+        read => read,
+    }
 }
 
 /// [`parse_binary64`] with `read` the reader of the text.

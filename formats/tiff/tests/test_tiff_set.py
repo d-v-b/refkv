@@ -18,7 +18,7 @@ from ir_helpers import assert_references_the_file, unreferenced
 from outputs import zarrified as zarrify
 
 import refkv.zarr
-from refkv._narrow import at, integer, ndarray, sequence
+from refkv._narrow import at, integer, mapping, ndarray, sequence
 from refkv.errors import BudgetExceeded
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
@@ -153,6 +153,22 @@ def test_a_summary_is_read_as_deep_as_the_depth_limit(tmp_path):
         root = read(out, tmp_path, tmp_path)
         micromanager = at(root.attrs, "refkv_zarrified", "tiff", "micromanager")
         assert at(micromanager, "Deep") == nested(depth)
+
+
+def test_a_summary_past_the_depth_limit_refuses_whatever_else_it_holds(tmp_path):
+    """A summary nested deeper than `json_depth` refuses naming it, though it holds an integer of 400
+    digits before its deep member, a number not finite in binary64. Raised, the summary is none, its
+    number not finite, and the file of one plane is read as a TIFF like another."""
+    summary = {"Channels": 1, "Slices": 1, "Frames": 1, "UUID": "u", "Big": 10**400, "Deep": nested(300)}
+    name = "long_MMStack_Pos0.ome.tif"
+    write_set_fixtures.write(name, [plane(0)], summary=summary, index=[(0, 0, 0, 0)], out=tmp_path)
+    with pytest.raises(BudgetExceeded, match="more than 256 deep") as e:
+        zarrify(str(tmp_path / name))
+    assert e.value.limit == "json_depth"
+    _, out = zarrify(str(tmp_path / name), limits={"json_depth": 400})
+    root = read(out, tmp_path, tmp_path)
+    assert "micromanager" not in mapping(at(root.attrs, "refkv_zarrified", "tiff"))
+    assert np.array_equal(ndarray(root.get_array("0")[...]), plane(0))
 
 
 def test_a_url_of_the_directory_names_the_siblings_there():

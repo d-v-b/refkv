@@ -257,7 +257,7 @@ fn ints(v: Option<&Jv>, lo: i64) -> Option<Vec<u64>> {
 /// A serde value of a document's value, where serde holds it (not a string with a lone
 /// surrogate), as deep as it nests (`deep::from_str`): the document was read within `json_depth`.
 fn to_j(v: &Jv) -> Option<J> {
-    crate::infra::deep::from_str(&v.text()).ok()
+    crate::infra::deep::from_str(&v.text(), &crate::infra::json::Within::OWN).ok()
 }
 
 /// The codec `source` of a Zarr codec the IR's list has no name for: the profile's name, the

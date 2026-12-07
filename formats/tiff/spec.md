@@ -984,7 +984,8 @@ summary is read (`budget: the Micro-Manager summary at 40 is <L> bytes, more tha
 "tiff.max_summary")` at the default). It is read as deep as it nests within the caller's
 `json_depth` (256 levels by default): a summary within its bytes' budget that nests deeper refuses the
 input with a budget error naming `json_depth` (`budget: JSON nests more than 256 deep (limit
-"json_depth")` at the default). The index map at `M` is the `u32`s
+"json_depth")` at the default), whatever else it holds; within that depth, a summary with a number
+not finite in binary64, an integer's too, is not one. The index map at `M` is the `u32`s
 `3453623` and `N`, with `N` at least 1, and `N` entries of 5 `u32`s: channel, slice, frame, position
 and an IFD's offset. A file that is not all of this, whatever its bytes 8–11, is a TIFF like any
 other. The profile reads each IFD an index map names ahead of walking the main chain, a batch of

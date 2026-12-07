@@ -239,7 +239,7 @@ pub fn plan_store(description: &StoreDescription, listing: &[(String, u64)]) -> 
         held.insert(key);
         // as deep as it nests (`deep::from_str`; the document was read within `json_depth`). serde
         // holds no string with an unpaired surrogate escape: a document of one is null
-        let value: J = crate::infra::deep::from_str(text).unwrap_or_default();
+        let value: J = crate::infra::deep::from_str(text, &crate::infra::json::Within::OWN).unwrap_or_default();
         if is_index(key) {
             indexes.push(index_record(key, &value, &tensors_of));
             crate::infra::deep::drop_json(value);

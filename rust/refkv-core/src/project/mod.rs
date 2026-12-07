@@ -97,7 +97,7 @@ pub fn ome_image(origin: Origin, ir: &Ir, description: &dyn AnyDescription, copi
         // as deep as the document nests (`deep::from_slice`), its members moved, not copied, and what
         // is left taken apart a level at a time
         use crate::infra::deep::{drop_json, from_slice, object};
-        let mut doc: J = from_slice(bytes).map_err(crate::error::Error::internal)?;
+        let mut doc: J = from_slice(bytes, &crate::infra::json::Within::OWN).map_err(|e| crate::error::Error::internal(e.to_string()))?;
         let mut attributes = match doc.get_mut("attributes").map(J::take) {
             Some(J::Object(m)) => m,
             other => {

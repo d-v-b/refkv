@@ -126,7 +126,7 @@ fn record(out: &mut Out, profile: &str, members: Map<String, J>) -> Res<()> {
     let key = format!("{SOURCE_NODE}/zarr.json");
     let mut doc = match out.entries.iter().find(|e| e.0 == key) {
         // as deep as the document nests (`deep::from_slice`), taken apart a level at a time
-        Some(e) => crate::infra::deep::from_slice(&e.1).map_err(|e| Error::internal(format!("{key}: {e}")))?,
+        Some(e) => crate::infra::deep::from_slice(&e.1, &crate::infra::json::Within::OWN).map_err(|e| Error::internal(format!("{key}: {e}")))?,
         None => group_doc(Map::new()),
     };
     let mut attributes = match doc.get_mut("attributes").map(J::take) {
@@ -179,7 +179,7 @@ mod tests {
         out.json(&key, &group_doc(declare(attributes, "dicom", None, Some(json!({"a": 1})))));
         record(&mut out, "dicom", Map::from_iter([("b".to_string(), json!(2))])).unwrap();
         let text = std::str::from_utf8(&out.entries[0].1).unwrap();
-        let doc = crate::infra::deep::from_str(text).unwrap();
+        let doc = crate::infra::deep::from_str(text, &crate::infra::json::Within::OWN).unwrap();
         assert_eq!(doc["attributes"]["deep"], deep);
         assert_eq!(doc["attributes"][CONVENTION_KEY]["dicom"], json!({"a": 1, "b": 2}));
         crate::infra::deep::drop_json(doc);

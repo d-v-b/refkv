@@ -416,6 +416,9 @@ pub struct Tiff {
     /// what the file's refinement keeps of the bytes the layout read, past them, for the stored
     /// arrays (`refine::Refine::keep`)
     kept: Option<refine::Kept>,
+    /// the file's Micro-Manager header (`micromanager`), once read: parsed once, though the run
+    /// asks for it again for each sibling
+    mm_read: std::sync::OnceLock<Option<Mm>>,
     /// the description of the file (`describe`), once the layout has read what it needs; the IR's
     /// elements it names are added when the parse is done (`finished_description`)
     description: Option<Description>,
@@ -505,6 +508,7 @@ impl Tiff {
             order_el: 0,
             units: HashMap::new(),
             kept: None,
+            mm_read: std::sync::OnceLock::new(),
             description: None,
         }
     }
@@ -1587,7 +1591,16 @@ impl Tiff {
     /// the index map's and the summary's headers at their places, a summary that is a JSON object.
     /// Anything else is a TIFF like another. A summary past the budget `max_summary` refuses the
     /// input once the headers are a stack's, before the summary is read.
-    fn micromanager(&self) -> Got<Option<Mm>> {
+    fn micromanager(&self) -> Got<Option<&Mm>> {
+        if let Some(read) = self.mm_read.get() {
+            return Ok(read.as_ref());
+        }
+        let read = self.read_micromanager()?;
+        Ok(self.mm_read.get_or_init(|| read).as_ref())
+    }
+
+    /// [`Tiff::micromanager`], read from the bytes held.
+    fn read_micromanager(&self) -> Got<Option<Mm>> {
         if !self.le || self.big || !self.within(0, 40) {
             return Ok(None);
         }
@@ -1612,20 +1625,21 @@ impl Tiff {
             return Err(self.rules.over("max_summary", what).into());
         }
         // its numbers as serde_json reads them without arbitrary_precision: a summary with a
-        // number not finite in binary64 (1e400), or with serde_json's number token, is not one.
-        // It is read as deep as it nests within the caller's `json_depth`: a summary nested
-        // deeper refuses, naming the limit (its bytes are `max_summary`'s, checked above).
+        // number not finite in binary64 (1e400, or an integer of 400 digits), or with serde_json's
+        // number token, is not one. It is read once, as deep as it nests within the caller's
+        // `json_depth`: a summary nested deeper refuses, naming the limit, whatever else is wrong
+        // with it (its bytes are `max_summary`'s, checked above).
         let text = self.at(40, length)?;
         let Ok(t) = std::str::from_utf8(&text) else { return Ok(None) };
         let mut within = crate::infra::json::Within::of(self.rules.limits());
         within.bytes = u64::MAX;
-        match crate::infra::json::parse(t.as_bytes(), &within) {
+        let rules = crate::infra::deep::Rules { numbers: crate::infra::deep::Numbers::Finite, once: false };
+        // held so that a read the parse waits on drops it a level at a time
+        let summary = match crate::infra::json::parse_binary64_deep(t, &within, rules) {
             Err(e) if e.limit().is_some() => return Err(e.into()),
             Err(_) => return Ok(None),
-            Ok(_) => {}
-        }
-        // held so that a read the parse waits on drops it a level at a time
-        let summary = crate::infra::deep::Json(crate::infra::json::parse_binary64_deep(t).unwrap_or(J::Null));
+            Ok(v) => crate::infra::deep::Json(v),
+        };
         if !summary.is_object() {
             return Ok(None);
         }
@@ -1771,7 +1785,7 @@ impl Tiff {
             }
         }
         let mm = if ome.is_none() { self.micromanager()? } else { None };
-        if let Some(m) = &mm {
+        if let Some(m) = mm {
             self.mm_family(m)?;
             return Ok(Layout { imagej: None });
         }
@@ -1825,7 +1839,7 @@ impl Tiff {
                 ome = read_ome(t, &self.rules)?;
             }
         }
-        let mm = if ome.is_none() { self.micromanager()? } else { None };
+        let mm = if ome.is_none() { self.micromanager()?.cloned() } else { None };
         self.set.identity = match (&ome, &mm) {
             (Some(o), _) => o.uuid.clone(),
             (_, Some(m)) => m.summary["UUID"].as_str().map(str::to_string),

@@ -63,6 +63,10 @@ pub fn index_keys(key: &str) -> Vec<String> {
     out
 }
 
+/// How an index's JSON line is read: its numbers as `json::parse` takes them, each finite in
+/// binary64 (an integer's digits kept), a repeated member's last value kept.
+const FINITE: crate::infra::deep::Rules = crate::infra::deep::Rules { numbers: crate::infra::deep::Numbers::Finite, once: false };
+
 /// The message offsets an index lists, sorted and each once, or None when it is neither form:
 /// NOAA's lines `n:offset:…` (`n.k:offset:…` for the fields of a message of several, each at the
 /// message's offset), or ECMWF's JSON lines with `_offset`, each read as deep as it nests within the
@@ -75,12 +79,12 @@ fn index_offsets(b: &[u8], limits: &crate::limits::Limits) -> Res<Option<Vec<u64
     let mut out = Vec::new();
     for line in t.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let o = if line.starts_with('{') {
-            match json::parse(line.as_bytes(), &within) {
+            // read once; a line past the depth refuses whatever else is wrong with it
+            let v = match json::parse_binary64_deep(line, &within, FINITE) {
                 Err(e) if e.limit().is_some() => return Err(e),
                 Err(_) => return Ok(None),
-                Ok(_) => {}
-            }
-            let Some(v) = json::parse_binary64_deep(line) else { return Ok(None) };
+                Ok(v) => v,
+            };
             let o = v.get("_offset").and_then(J::as_u64);
             crate::infra::deep::drop_json(v);
             o
@@ -781,6 +785,20 @@ mod tests {
         let line = format!("{{\"_offset\": 0, \"x\": {}1{}}}\n", "[".repeat(300), "]".repeat(300));
         assert_eq!(index_offsets(line.as_bytes(), &crate::limits::Limits::default()),
                    Err(Error::over("json_depth", "JSON nests more than 256 deep")));
+    }
+
+    /// A line nested deeper than `json_depth` refuses, naming the limit, whatever else it holds
+    /// before the depth: an integer of 400 digits, whose binary64 value is not finite. Raised, the
+    /// line is no index's, as a line with a number not finite in binary64 is not.
+    #[test]
+    fn an_index_line_past_json_depth_refuses_whatever_else_it_holds() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            let line = format!("{{\"_offset\": 0, \"big\": 1{}, \"x\": {}1{}}}\n", "0".repeat(400), "[".repeat(20_000), "]".repeat(20_000));
+            assert_eq!(index_offsets(line.as_bytes(), &crate::limits::Limits::default()),
+                       Err(Error::over("json_depth", "JSON nests more than 256 deep")));
+            let raised = crate::limits::Limits::new([("json_depth", 1 << 62)]).unwrap();
+            assert_eq!(index_offsets(line.as_bytes(), &raised), Ok(None));
+        }).unwrap().join().unwrap();
     }
 }
 

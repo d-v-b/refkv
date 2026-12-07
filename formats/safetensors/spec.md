@@ -384,7 +384,9 @@ The input is rejected unless all of these hold, checked in this order:
   twice ("Duplicate keys are disallowed", the format), and it is an object. It is read as deep as
   it nests within the caller's `json_depth` (256 unless the caller sets it,
   [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a header nested deeper refuses the
-  file, naming the limit, and one read with it raised reads in full.
+  file, naming the limit, whatever else it holds (a member twice, a number out of binary64's range,
+  text that is not JSON), and one read with it raised reads in full, or is refused for what else it
+  holds.
 - **Metadata:** `__metadata__`, when present, is an object whose values are strings.
 - **Entries:** every other member's value is an object with the members `dtype`, a string;
   `shape`, an array of integers from 0 to 2^53 − 1; and `data_offsets`, an array of two such
