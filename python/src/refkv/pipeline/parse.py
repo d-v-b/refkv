@@ -197,7 +197,7 @@ async def parse_store_async(location: str, options: Options, *,
             if named is not None:
                 return store, named, []
             # a profile the core's store chooser chooses, else (in this binding) a store form's
-            choice = chosen_store(store)
+            choice = chosen_store(store, options.limits)
             return (store, *choice) if choice is not None else (store, choose_profile(store), [])
         except BaseException:
             store.close()

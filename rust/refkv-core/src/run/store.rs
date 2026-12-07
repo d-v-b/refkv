@@ -182,13 +182,13 @@ impl StoreRun {
         let objects = ir.listing(&keys)?;
         let mut parser = make(ir, objects.clone(), &keys)?;
         parser.limits(limits)?;
-        let total: u64 = keys.iter().map(|k| k.1).fold(0u64, |a, b| a.saturating_add(b));
+        let (reads_limit, bytes_limit) = read_limits(&keys, limits);
         Ok(StoreRun {
             format,
             known: keys.iter().map(|k| k.0.clone()).collect(),
             read_any: vec![false; keys.len()],
-            reads_limit: limits.or("requests", (1 << 20) + 4 * keys.len() as u64),
-            bytes_limit: limits.or("bytes_read", (1u64 << 24).saturating_add(total.saturating_mul(2))),
+            reads_limit,
+            bytes_limit,
             limits: limits.clone(),
             keys,
             objects,
@@ -835,6 +835,16 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
     Ok(out)
 }
 
+/// The requests and the bytes a run of the store whose listing is `keys` may read, by the
+/// caller's `limits` (`requests`, `bytes_read`): by default `2^20 + 4 × o` requests and
+/// `2^24 + 2 × Z` bytes for `o` objects of `Z` bytes in all. The store chooser's reads, which seed
+/// the run, count toward them too (`crate::run::choose::StoreChooser`).
+pub(crate) fn read_limits(keys: &[(String, u64)], limits: &Limits) -> (u64, u64) {
+    let total: u64 = keys.iter().map(|k| k.1).fold(0u64, |a, b| a.saturating_add(b));
+    (limits.or("requests", (1 << 20) + 4 * keys.len() as u64),
+     limits.or("bytes_read", (1u64 << 24).saturating_add(total.saturating_mul(2))))
+}
+
 /// Runs a store format over objects in memory through a run (tests, tools): `read(k)` gives
 /// listed object `k`'s bytes.
 pub fn run_store(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(usize) -> Vec<u8>) -> Res<(Ir, J, J, Read)> {
@@ -847,7 +857,7 @@ pub fn run_store(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(us
 pub fn run_store_parsed(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(usize) -> Vec<u8>) -> Res<StoreParsed> {
     use crate::run::choose::{StoreChoice, StoreChooser};
     let index: HashMap<&str, usize> = keys.iter().enumerate().map(|(k, (key, _))| (key.as_str(), k)).collect();
-    let mut chooser = StoreChooser::within(format, &keys);
+    let mut chooser = StoreChooser::within(format, &keys, &Limits::default());
     let profile = loop {
         match chooser.step()? {
             StoreChoice::Read(want) => {

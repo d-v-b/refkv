@@ -679,7 +679,8 @@ use crate::run::choose::{StoreChoice, StoreChooser};
 pub unsafe extern "C" fn vz_store_choose_new(listing: *mut u8, nl: usize) -> i64 {
     let l = unsafe { Vec::from_raw_parts(listing, nl, nl) };
     match serde_json::from_slice::<Vec<(String, u64)>>(&l) {
-        Ok(keys) => Box::into_raw(Box::new(StoreChooser::new(&keys))) as usize as i64,
+        // the defaults, the limits of the run it seeds (`vz_store_new`)
+        Ok(keys) => Box::into_raw(Box::new(StoreChooser::new(&keys, &crate::limits::Limits::default()))) as usize as i64,
         Err(e) => err_out(Error::Internal(format!("the listing: {e}"))),
     }
 }

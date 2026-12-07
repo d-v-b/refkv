@@ -118,21 +118,93 @@ fn a_host_that_gives_fewer_first_bytes_than_asked_is_an_internal_error() {
 /// The profile the store chooser gives the store whose objects are `files`, and the documents it
 /// read.
 fn choose_store(files: &std::collections::BTreeMap<String, Vec<u8>>) -> (Option<&'static str>, Vec<String>) {
+    choose_store_within(files, &[]).unwrap()
+}
+
+/// `choose_store`, within the caller's limits `set`.
+fn choose_store_within(files: &std::collections::BTreeMap<String, Vec<u8>>, set: &[(&str, u64)])
+    -> refkv_core::error::Res<(Option<&'static str>, Vec<String>)> {
     use refkv_core::run::choose::{StoreChoice, StoreChooser};
-    let mut c = StoreChooser::new(&common::listing(files));
+    let limits = refkv_core::limits::Limits::new(set.iter().copied()).unwrap();
+    let mut c = StoreChooser::new(&common::listing(files), &limits);
     let mut read = Vec::new();
     loop {
-        match c.step().unwrap() {
+        match c.step()? {
             StoreChoice::Read(keys) => {
                 for k in keys {
                     c.feed(&k, files[&k].clone());
                     read.push(k);
                 }
             }
-            StoreChoice::Chosen(p) => return (Some(p), read),
-            StoreChoice::None => return (None, read),
+            StoreChoice::Chosen(p) => return Ok((Some(p), read)),
+            StoreChoice::None => return Ok((None, read)),
         }
     }
+}
+
+/// An OME-NGFF 0.4 image at the store's root, whose root attributes also hold `pad` (JSON text).
+fn ome_image(pad: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let doc = |v: serde_json::Value| v.to_string().into_bytes();
+    let multiscales = serde_json::json!([{
+        "version": "0.4", "axes": [{"name": "y", "type": "space"}, {"name": "x", "type": "space"}],
+        "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1, 1]}]}],
+    }]);
+    std::collections::BTreeMap::from([
+        (".zgroup".to_string(), doc(serde_json::json!({"zarr_format": 2}))),
+        (".zattrs".to_string(), format!("{{\"pad\": {pad}, \"multiscales\": {multiscales}}}").into_bytes()),
+        ("0/.zarray".to_string(), doc(serde_json::json!({"zarr_format": 2, "shape": [4, 4], "chunks": [2, 2], "dtype": "|u1",
+            "order": "C", "compressor": null, "fill_value": 0, "filters": null}))),
+    ])
+}
+
+/// JSON text nested `d` levels deep.
+fn nested(d: usize) -> String {
+    format!("{}{}", "[".repeat(d), "]".repeat(d))
+}
+
+/// The store chooser reads within the caller's limits, as the run it seeds does: the image's root
+/// attributes, nested past the default depth (which refuses them, naming `json_depth`), are read
+/// with that limit raised, so that the store is OME-Zarr's; the limits it reads within do not
+/// change the choice of a store within them.
+#[test]
+fn the_store_chooser_reads_within_the_callers_limits() {
+    let cases: [(String, &[(&str, u64)], &str); 4] = [
+        ("null".into(), &[], "ome-zarr"),
+        ("null".into(), &[("json_bytes", 1 << 10), ("requests", 1), ("bytes_read", 1 << 10)], "ome-zarr"),
+        (nested(300), &[("json_depth", 400)], "ome-zarr"),
+        (nested(300), &[("json_bytes", 1 << 25), ("json_depth", 400)], "ome-zarr"),
+    ];
+    for (pad, set, profile) in cases {
+        let files = ome_image(&pad);
+        let (got, read) = choose_store_within(&files, set).unwrap();
+        assert_eq!((got, read), (Some(profile), vec![".zattrs".to_string()]), "{set:?}");
+    }
+}
+
+/// The limit a store choice within the caller's limits `set` is refused past.
+fn refused(files: &std::collections::BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]) -> Option<&'static str> {
+    choose_store_within(files, set).err().and_then(|e| e.limit())
+}
+
+#[test]
+fn a_store_document_longer_than_the_callers_json_bytes_is_refused_unread() {
+    assert_eq!(refused(&ome_image("null"), &[("json_bytes", 16)]), Some("json_bytes"));
+}
+
+#[test]
+fn a_store_document_nested_past_the_callers_json_depth_is_refused() {
+    assert_eq!(refused(&ome_image(&nested(20)), &[("json_depth", 8)]), Some("json_depth"));
+    assert_eq!(refused(&ome_image(&nested(300)), &[]), Some("json_depth"));
+}
+
+#[test]
+fn a_store_document_past_the_callers_bytes_read_is_refused_unread() {
+    assert_eq!(refused(&ome_image("null"), &[("bytes_read", 16)]), Some("bytes_read"));
+}
+
+#[test]
+fn a_store_document_past_the_callers_requests_is_refused_unread() {
+    assert_eq!(refused(&ome_image("null"), &[("requests", 0)]), Some("requests"));
 }
 
 /// Over every store fixture a manifest gives a profile the core runs, the store chooser, from the

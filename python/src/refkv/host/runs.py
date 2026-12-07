@@ -85,20 +85,25 @@ async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
             chooser.feed(o, data)
 
 
-def chosen_store(store: Store) -> tuple[str, list[tuple[str, bytes]]] | None:
+def chosen_store(store: Store, limits: Mapping[str, int] | None = None) -> tuple[str, list[tuple[str, bytes]]] | None:
     """The profile of the listed `store`, chosen apart from parsing it (spec/zarrify.md §1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) by the core's
     store chooser (`refkv._core.StoreChooser`): the store format its root keys choose, then that
     format's own profile or a refinement's whose detector claims the store (a Zarr v2 store is
     OME-Zarr's or not). With it, the documents the detectors read, (key, bytes), which the
     profile's run is seeded with (`parse_store_async`); None when no store format's keys choose
-    the store. It blocks: a host calls it on a thread."""
-    chooser = _core.StoreChooser(listing(store))
+    the store. The documents are read within the caller's `limits`, as the run's (`StoreRun`):
+    a refusal names the store format the root keys chose. It blocks: a host calls it on a
+    thread."""
+    try:
+        chooser = _core.StoreChooser(listing(store), limits_arg(limits))
+    except _core.Rejected as e:
+        raise rejection(e) from None
     while True:
         try:
             keys, name = chooser.step()
         except _core.Rejected as e:
-            raise rejection(e) from None
+            raise rejection(e, chooser.format()) from None
         if keys is None:
             return None if name is None else (name, chooser.take_read())
         for key in keys:

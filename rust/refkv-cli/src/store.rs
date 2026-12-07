@@ -376,7 +376,8 @@ impl Store {
     /// profile's run is seeded with (`run_store`). Rejected when no store format's keys choose it.
     pub fn chosen(&self) -> Result<(&'static str, Vec<(String, Vec<u8>)>), Fail> {
         use refkv_core::run::choose::{StoreChoice, StoreChooser};
-        let mut c = StoreChooser::new(&self.listing().sorted);
+        // the defaults, the limits of the run it seeds (`run_store`)
+        let mut c = StoreChooser::new(&self.listing().sorted, &refkv_core::limits::Limits::default());
         loop {
             match c.step().map_err(Fail::from)? {
                 StoreChoice::Read(keys) => {

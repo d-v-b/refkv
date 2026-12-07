@@ -1106,8 +1106,15 @@ pub struct PyStoreChooser(Option<refkv_core::run::choose::StoreChooser>);
 #[pymethods]
 impl PyStoreChooser {
     #[new]
-    fn new(keys: Vec<(String, u64)>) -> Self {
-        PyStoreChooser(Some(refkv_core::run::choose::StoreChooser::new(&keys)))
+    #[pyo3(signature = (keys, limits=None))]
+    fn new(keys: Vec<(String, u64)>, limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
+        Ok(PyStoreChooser(Some(refkv_core::run::choose::StoreChooser::new(&keys, &limits_of(limits)?))))
+    }
+    /// The store format the store's root keys choose, which a refusal of the choice names; None
+    /// when no store format's keys choose it.
+    fn format(&self) -> PyResult<Option<&'static str>> {
+        let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        Ok(c.format())
     }
     fn step(&mut self) -> PyResult<(Option<Vec<String>>, Option<&'static str>)> {
         use refkv_core::run::choose::StoreChoice;

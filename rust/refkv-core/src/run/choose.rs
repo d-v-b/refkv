@@ -172,6 +172,11 @@ pub enum StoreChoice {
 /// documents under the store's prefix it reads ([`crate::formats::Store::detect`]: a Zarr v2
 /// store is OME-Zarr's or not). Sans-IO, as a parser is: [`StoreChooser::step`] gives the
 /// documents to read or the choice, and [`StoreChooser::feed`] takes what was read.
+///
+/// It reads within the caller's limits, as the store's run does, which its reads seed: a document
+/// past the caller's `json_bytes` or `json_depth` refuses the store, naming the limit, and a raised
+/// one is read; and its reads count toward the run's `requests` and `bytes_read`, a read past
+/// them refused before it is made.
 pub struct StoreChooser {
     sizes: std::collections::HashMap<String, u64>,
     format: Option<crate::run::store::StoreFormat>,
@@ -180,25 +185,53 @@ pub struct StoreChooser {
     /// the documents read, in the order read, which the store's run is seeded with
     read: Vec<(String, Vec<u8>)>,
     rounds: u32,
+    /// the bounds of the caller's limits the documents are read and parsed within
+    bounds: crate::infra::json::Within,
+    /// the requests and the bytes the store's run may read (`crate::run::store::read_limits`)
+    limits: (u64, u64),
+    /// the requests and the bytes read
+    spent: (u64, u64),
+    /// a document read past the caller's limits, which refuses the store
+    refused: Option<Error>,
 }
 
 impl StoreChooser {
-    /// The choice for a store whose listing is `keys` (relative keys, sizes).
-    pub fn new(keys: &[(String, u64)]) -> StoreChooser {
+    /// The choice for a store whose listing is `keys` (relative keys, sizes), within the caller's
+    /// `limits`.
+    pub fn new(keys: &[(String, u64)], limits: &crate::limits::Limits) -> StoreChooser {
         let format = crate::run::store::StoreFormat::choose(keys.iter().map(|(k, _)| k.as_str()));
-        StoreChooser { sizes: keys.iter().cloned().collect(), format, docs: Default::default(), read: Vec::new(), rounds: 0 }
+        StoreChooser {
+            sizes: keys.iter().cloned().collect(),
+            format,
+            docs: Default::default(),
+            read: Vec::new(),
+            rounds: 0,
+            bounds: crate::infra::json::Within::of(limits),
+            limits: crate::run::store::read_limits(keys, limits),
+            spent: (0, 0),
+            refused: None,
+        }
     }
 
     /// The choice, within the family of the store format `format`, for a store whose listing is
     /// `keys`, whose format the caller knows: the format's own profile, or a refinement's whose
     /// detector claims the store.
-    pub fn within(format: crate::run::store::StoreFormat, keys: &[(String, u64)]) -> StoreChooser {
-        StoreChooser { format: Some(format), ..StoreChooser::new(keys) }
+    pub fn within(format: crate::run::store::StoreFormat, keys: &[(String, u64)], limits: &crate::limits::Limits) -> StoreChooser {
+        StoreChooser { format: Some(format), ..StoreChooser::new(keys, limits) }
+    }
+
+    /// The store format the store's root keys choose, whose family the choice is made in; None
+    /// when no store format's keys choose the store.
+    pub fn format(&self) -> Option<&'static str> {
+        self.format.map(|f| f.name())
     }
 
     /// The documents to read for the detector asked now, or the choice.
     pub fn step(&mut self) -> Res<StoreChoice> {
         let Some(format) = self.format else { return Ok(StoreChoice::None) };
+        if let Some(e) = &self.refused {
+            return Err(e.clone());
+        }
         loop {
             let (sizes, docs) = (&self.sizes, &self.docs);
             let detected = format.store().detect(&|k| sizes.contains_key(k), &mut |k| docs.get(k).cloned());
@@ -213,10 +246,26 @@ impl StoreChooser {
             if self.docs.contains_key(&key) {
                 return Err(Error::internal(format!("{}'s detector asked for {key} again", format.name())));
             }
-            // a document too large or empty is not read: the detector is told it cannot be
-            if n == 0 || n > crate::infra::json::MAX_DOCUMENT {
-                self.docs.insert(key, Err(Error::rejected("the document is empty or too large to read")));
+            // a document empty, or longer than the bounds, is not read: the detector is told it
+            // cannot be, and one past a limit the caller set refuses the store
+            if n == 0 {
+                self.docs.insert(key.clone(), Err(Error::rejected(format!("{key}: invalid JSON: an empty document"))));
                 continue;
+            }
+            if n > self.bounds.bytes {
+                let e = self.bounds.too_long(format!("{key}: JSON document of {n} bytes exceeds {}", self.bounds.bytes));
+                if e.limit().is_some() {
+                    return Err(e);
+                }
+                self.docs.insert(key, Err(e));
+                continue;
+            }
+            let (requests, bytes) = (self.spent.0 + 1, self.spent.1.saturating_add(n));
+            if requests > self.limits.0 {
+                return Err(Error::over("requests", format!("more than {} object reads", self.limits.0)));
+            }
+            if bytes > self.limits.1 {
+                return Err(Error::over("bytes_read", format!("more than {} bytes read", self.limits.1)));
             }
             self.rounds += 1;
             if self.rounds > MAX_ROUNDS {
@@ -224,13 +273,17 @@ impl StoreChooser {
                     "the profile could not be chosen in {MAX_ROUNDS} rounds of reads: name the input's profile"
                 )));
             }
+            self.spent = (requests, bytes);
             return Ok(StoreChoice::Read(vec![key]));
         }
     }
 
     /// The bytes of a document the chooser asked for, whole.
     pub fn feed(&mut self, key: &str, data: Vec<u8>) {
-        let doc = crate::infra::json::parse(&data, &crate::infra::json::Within::PLAIN).map(|d| d.value);
+        let doc = crate::infra::json::parse(&data, &self.bounds).map(|d| d.value).map_err(|e| crate::infra::json::keyed(e, key));
+        if let Err(e) = &doc && e.limit().is_some() && self.refused.is_none() {
+            self.refused = Some(e.clone());
+        }
         self.docs.insert(key.to_string(), doc);
         self.read.push((key.to_string(), data));
     }
