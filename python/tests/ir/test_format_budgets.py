@@ -89,6 +89,7 @@ CASES: dict[str, tuple[str, int]] = {
     "hdf4.max_rounds": ("hdf4/hdf4_methods.hdf", 0),
     "hdf5.max_objects": ("hdf5/hdf5_fill_out_of_range.h5", 1),
     "hdf5.max_rounds": ("hdf5/hdf5_fill_out_of_range.h5", 1),
+    "hdf5.max_skipped_bytes": ("hdf5/hdf5_masks.h5", 15),
     "hdf5.max_storage_bytes": ("hdf5/hdf5_strings.h5", 1),
     "hdf5.max_strings": ("hdf5/hdf5_strings.h5", 1),
     "hdf5.walk_depth": ("hdf5/hdf5_links_latest.h5", 1),

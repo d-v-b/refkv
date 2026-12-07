@@ -8,6 +8,7 @@
     "walk_depth": 64,
     "max_strings": 1048576,
     "max_storage_bytes": 67108864,
+    "max_skipped_bytes": 67108864,
     "attribute_bytes": 65536,
     "walk_elements": 2097152,
     "walk_bytes_per_element": 8,
@@ -19,6 +20,7 @@
     "walk_depth": "how many links deep the walk from the root goes",
     "max_storage_bytes": "the bytes of a dataset of strings or references read to describe it",
     "max_strings": "the strings of a dataset of strings read to describe it",
+    "max_skipped_bytes": "the bytes of a dataset's chunks that deflate skipped, which the parser reads for their Adler-32s",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
   "fixed": {
@@ -62,6 +64,11 @@
       "about": "the bytes of a dataset of strings or references, which the profile reads",
       "given": {"bytes": "its elements' bytes"},
       "constraints": [{"require": "bytes <= max_storage_bytes", "message": "a dataset of strings or references of more than {max_storage_bytes} bytes", "kind": "budget", "limit": "max_storage_bytes"}]
+    },
+    "skipped": {
+      "about": "the chunks of a dataset that deflate skipped, which the profile reads for their Adler-32s (formats/hdf5/spec.md §3.2 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>)",
+      "given": {"bytes": "their bytes"},
+      "constraints": [{"require": "bytes <= max_skipped_bytes", "message": "the chunks deflate skipped of a dataset are more than {max_skipped_bytes} bytes", "kind": "budget", "limit": "max_skipped_bytes"}]
     },
     "strings": {
       "about": "the strings of the datasets presented",

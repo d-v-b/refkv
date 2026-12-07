@@ -274,7 +274,7 @@ reads, literals around the range of its stored bytes `R` (without a checksum), w
 
 | filter skipped | the chunk's parts |
 |---|---|
-| deflate | a zlib stream ([RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)): the literal `78 01`, for each run of at most 65535 bytes of `R` in turn a stored block's header ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951), section 3.2.4) and the run, then the literal Adler-32 of `R`, big-endian. The profile reads `R` for it, at most 2^26 bytes of such chunks a dataset |
+| deflate | a zlib stream ([RFC 1950](https://www.rfc-editor.org/rfc/rfc1950)): the literal `78 01`, for each run of at most 65535 bytes of `R` in turn a stored block's header ([RFC 1951](https://www.rfc-editor.org/rfc/rfc1951), section 3.2.4) and the run, then the literal Adler-32 of `R`, big-endian. The profile reads `R` for it: such chunks of a dataset of more than 2^26 bytes in all refuse the input ([§8.3](#83-checks)) |
 | LZF | for each run of at most 32 bytes of `R` in turn a literal control byte, the run's length less 1, and the run, for `R` of at most 2^16 bytes |
 | zstd | a frame ([RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)): the literal magic number, the descriptor `E0` and `R`'s length (8 bytes, little-endian), then for each run of at most 2^17 bytes in turn its raw block's 3-byte header and the run |
 | LZ4 | the literal `R`'s length (8 bytes, big-endian) and twice more (4 bytes, big-endian; a block stored when its length is the block size), then `R` |
@@ -594,7 +594,9 @@ chunk index, and the storage of a presented dataset of strings, references or re
   ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), its message ending ` (limit
   "hdf5.<key>")`: at most 131072 objects (`hdf5.max_objects`; `budget: more than 131072
   objects`); no object more than 64 links deep (`hdf5.walk_depth`; `budget: objects more than 64
-  links deep`); the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+  links deep`); at most 2^26 bytes of a dataset's chunks that deflate skipped, which the profile
+  reads for their Adler-32s ([§3.2](#32-chunks); `hdf5.max_skipped_bytes`; `budget: the chunks
+  deflate skipped of a dataset are more than 67108864 bytes`); the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 - **Elements read:** the profile reads the elements of every dataset of strings, references or
   records whose elements it decodes, in canonical order, presented or not
   ([§8.7](#87-the-description)). A dataset of more than 2^26 bytes refuses the input

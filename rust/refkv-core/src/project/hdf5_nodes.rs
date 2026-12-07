@@ -10,7 +10,7 @@
 use crate::error::Error;
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
-use crate::formats::hdf5::masks::{stored_chunks, SKIPPED_READ};
+use crate::formats::hdf5::masks::stored_chunks;
 use crate::formats::hdf5::objects::{dataset_of, dimension_only, fill_json, is_scale};
 use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
 use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
@@ -230,14 +230,12 @@ struct ChunkPart {
 /// hold `bytes` bytes (formats/hdf5/spec.md §3.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>), None for a chunk that
 /// has none: one `stored_chunks` gives nothing of (`crate::formats::hdf5::masks`), or one skipped by a
-/// filter that has no literal form of its length; None for all when the chunks deflate skipped pass `budget`
-/// bytes, which the parser then did not read.
-fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, u32)>, budget: u64) -> Option<Vec<Option<ChunkPart>>> {
-    let chunks = stored_chunks(filters, bytes, chunks, budget)?;
-    Some(chunks.into_iter().map(|c| {
+/// filter that has no literal form of its length.
+fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, u32)>) -> Vec<Option<ChunkPart>> {
+    stored_chunks(filters, bytes, chunks).into_iter().map(|c| {
         let c = c?;
         c.skipped.is_none_or(|f| super::hdf5::framed(f, c.stored)).then_some(ChunkPart { stored: c.stored, wrap: c.skipped })
-    }).collect())
+    }).collect()
 }
 
 /// Each masked chunk of a chunked dataset's description with its reference, by its grid index;
@@ -249,7 +247,7 @@ fn chunk_parts_of<'a>(ds: &Ds, storage: &'a Storage) -> Option<Vec<(&'a Masked, 
         _ => (&[], None),
     };
     let bytes = product(&ds.chunk).saturating_mul(ds.dt.size as u128);
-    let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)), SKIPPED_READ)?;
+    let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)));
     let short = ds.filters.contains(&FLETCHER32) && shortest.is_some_and(|s| s <= CHECKSUM);
     (!short).then(|| masked.iter().zip(parts).collect())
 }
