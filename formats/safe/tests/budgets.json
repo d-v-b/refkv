@@ -3,31 +3,52 @@
   "limits": {
     "safe.max_boxes": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 2
+      "value": 2,
+      "past": {
+        "make": "many_boxes"
+      }
     },
     "safe.max_deflated": {
       "input": "safe_l2a_deflated_xml.SAFE.zip",
-      "value": 100
+      "value": 100,
+      "past": {
+        "exempt": "its default is 2^26 bytes: an input past it has a deflated XML document that inflates to more than 64 MiB, too large to build and read in a test (and product metadata that large passes safe.max_xml's default of 2^24 bytes too)"
+      }
     },
     "safe.max_inflated": {
       "input": "safe_l2a_deflated_xml.SAFE.zip",
-      "value": 100
+      "value": 100,
+      "past": {
+        "exempt": "its default is 2^27 bytes: an input past it has deflated XML documents that inflate to more than 128 MiB, too large to build and read in a test"
+      }
     },
     "safe.max_rest": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 10
+      "value": 10,
+      "past": {
+        "make": "long_main_header"
+      }
     },
     "safe.max_tail": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 16
+      "value": 16,
+      "past": {
+        "make": "long_tails"
+      }
     },
     "safe.max_xml": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 1000
+      "value": 1000,
+      "past": {
+        "make": "long_metadata"
+      }
     },
     "safe.max_xml_depth": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 2
+      "value": 2,
+      "past": {
+        "input": "safe_reject_xml_too_deep"
+      }
     }
   },
   "resource": [

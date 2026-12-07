@@ -3,7 +3,10 @@
   "limits": {
     "mrc.gzip_window": {
       "input": "mrc_gzip_be_extended.mrc.gz",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "long_gzip_window"
+      }
     }
   }
 }

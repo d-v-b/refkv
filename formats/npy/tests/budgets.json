@@ -3,29 +3,47 @@
   "limits": {
     "bytes_read": {
       "input": "npy_c_float64.npy",
-      "value": 10
+      "value": 10,
+      "past": {
+        "exempt": "its default, 2^24 bytes and twice the input's size (rust/refkv-core/src/run/plan.rs:167), grows with the input: the parse reads an NPY file's or an archive's bytes once at most, so no input passes it at the default"
+      }
     },
     "npy.max_inflated_header": {
       "input": "npz_compressed.npz",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "npz_reject_long_header.npz"
+      }
     },
     "references": {
       "input": "npy_c_float64.npy",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default, 2^22 references and four for each byte of the input (rust/refkv-core/src/project/refs.rs:42), grows with the input: an input past it makes more than 4 million references, too large to build and read in a test"
+      }
     },
     "requests": {
       "input": "npy_c_float64.npy",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default, 2^20 requests and one for each 64 bytes of the input (rust/refkv-core/src/run/plan.rs:167), grows with the input: the parse reads an NPY file in a few requests and an archive in a few for each member, so an input past it is an archive of hundreds of thousands of members, too large to build and read in a test"
+      }
     }
   },
   "tables": {
     "arrays": {
       "input": "npy_c_float64.npy",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default, 2^26 bytes and 16 for each byte of the input (rust/refkv-core/src/manifest.rs:452), grows with the input: an input past it makes a table of more than 64 MiB, of hundreds of thousands of arrays, too large to build and read in a test"
+      }
     },
     "manifest": {
       "input": "npy_c_float64.npy",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default, 2^26 bytes and 16 for each byte of the input (rust/refkv-core/src/manifest.rs:452), grows with the input: an input past it makes a table of more than 64 MiB, of hundreds of thousands of arrays, too large to build and read in a test"
+      }
     }
   },
   "resource": [

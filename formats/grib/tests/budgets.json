@@ -3,19 +3,31 @@
   "limits": {
     "grib.max_index": {
       "make": "indexed",
-      "value": 10
+      "value": 10,
+      "past": {
+        "make": "long_index"
+      }
     },
     "grib.max_padding": {
       "input": "grib_padding.grib2",
-      "value": 99
+      "value": 99,
+      "past": {
+        "input": "grib_reject_padding.grib2"
+      }
     },
     "grib.max_parallels": {
       "input": "grib_gaussian.grib2",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "many_parallels"
+      }
     },
     "grib.max_section": {
       "input": "grib_simple.grib2",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "long_local_section"
+      }
     }
   },
   "read_around": [
