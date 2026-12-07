@@ -7,6 +7,9 @@
     "max_rank": 64,
     "max_inflated_header": 1048576
   },
+  "budgets": {
+    "max_inflated_header": "the bytes of a deflated member's stream inflated to read its NPY header, which the parser holds"
+  },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
     "max_rank": {"kind": "spec", "why": "NumPy's 64 axes (NPY_MAXDIMS)"}
@@ -96,7 +99,7 @@
     "inflated_header": {
       "given": {"end": "p + n, where a deflated member's header ends in its stream (or the bytes of it read so far)"},
       "constraints": [
-        {"require": "end <= max_inflated_header", "message": "a deflated member's NPY header ends past byte {end} of its stream"}
+        {"require": "end <= max_inflated_header", "message": "a deflated member's NPY header ends at byte {end} of its stream, past {max_inflated_header}", "kind": "budget", "limit": "max_inflated_header"}
       ]
     },
     "inflated_size": {

@@ -5,6 +5,10 @@
       "input": "npy_c_float64.npy",
       "value": 10
     },
+    "npy.max_inflated_header": {
+      "input": "npz_compressed.npz",
+      "value": 1
+    },
     "references": {
       "input": "npy_c_float64.npy",
       "value": 0
@@ -24,6 +28,9 @@
       "value": 0
     }
   },
+  "resource": [
+    "npz_reject_long_header"
+  ],
   "ir": [
     "npy_c_float64.npy"
   ]

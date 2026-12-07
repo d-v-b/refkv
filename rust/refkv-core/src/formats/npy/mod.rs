@@ -93,8 +93,8 @@ enum Read {
 /// compressed bytes fed from `e.ds` (formats/npy/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the array,
 /// its offsets those of the inflated stream, whose data must end it; or the compressed bytes it
-/// needs next. A stream that ends or breaks before its header does, or whose header ends past
-/// `max_inflated_header`, is the reason `header`.
+/// needs next. A stream that ends or breaks before its header does is the reason `header`; one
+/// whose header ends past the budget `npy.max_inflated_header` refuses the input, naming it.
 fn read_deflated(rules: &Bound, fed: &Fed, e: &zip::Entry) -> crate::error::Res<Read> {
     let have = fed.reach(e.ds).min(e.ds + e.cs) - e.ds;
     let compressed = fed.get(e.ds, have).unwrap_or(&[]);
@@ -104,10 +104,11 @@ fn read_deflated(rules: &Bound, fed: &Fed, e: &zip::Entry) -> crate::error::Res<
         let got = bytes.len() as u64;
         let mut inflated = Fed::new(Overlap::MergeKeep);
         inflated.feed(0, bytes);
-        match read(rules, &inflated, 0, e.us, false)? {
-            Read::Need(o, len) if rules.check("inflated_header", rules::env([("end", num((o + len) as f64))])).is_err() => {
-                return Ok(Read::Done(Array { reason: Some("header"), ..Array::default() }));
-            }
+        let r = read(rules, &inflated, 0, e.us, false)?;
+        if let Read::Need(o, len) = r {
+            rules.check("inflated_header", rules::env([("end", num((o + len) as f64))]))?;
+        }
+        match r {
             Read::Need(o, len) if got >= want.min(e.us) && o + len > want => want = o + len,
             Read::Need(..) if more && have < e.cs => return Ok(Read::Need(e.ds + have, (e.cs - have).min(have.max(WINDOW)))),
             Read::Need(..) => return Ok(Read::Done(Array { reason: Some("header"), ..Array::default() })),
@@ -135,7 +136,7 @@ fn read(rules: &Bound, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate:
     let fail = |a: &mut Array, why: &'static str, r: crate::error::Res<()>| -> crate::error::Res<bool> {
         match r {
             Ok(()) => Ok(false),
-            Err(e) if strict => Err(e),
+            Err(e) if strict || e.limit().is_some() => Err(e),
             Err(_) => {
                 a.reason = Some(why);
                 Ok(true)

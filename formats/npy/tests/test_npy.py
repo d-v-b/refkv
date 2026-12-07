@@ -15,6 +15,7 @@ from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core, build, zarrify
 from refkv._narrow import mapping, ndarray, sequence, string
+from refkv.errors import BudgetExceeded
 
 ACCEPTED = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
 
@@ -134,7 +135,6 @@ def test_records_the_members_it_does_not_present(tmp_path):
         "bzip2.npy": "method",
         "deflated_trailing.npy": "size",
         "deflated_broken.npy": "header",
-        "deflated_long_header.npy": "header",
         "notes.txt": "not_npy",
         "dir/nested.npy": "name",
         "refkv_source.npy": "reserved",
@@ -158,7 +158,7 @@ def test_records_the_members_it_does_not_present(tmp_path):
     }
     assert out.summary["unpresented"] == {
         "datatype": 2,
-        "header": 3,
+        "header": 2,
         "method": 1,
         "name": 1,
         "not_npy": 1,
@@ -284,3 +284,21 @@ def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     assert "array/c/1/0" not in out.refs
     assert len(out.bytes_entries["array/c/1/0"]) == 262 * 2049
     assert np.array_equal(ndarray(root.get_array("array")[...]), np.load(path))
+
+
+def test_a_deflated_members_header_is_read_within_its_budget(tmp_path):
+    """§8.3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>: a deflated
+    member whose NPY header ends past byte 2^20 of its stream, past the default
+    `npy.max_inflated_header`. At the default the archive is refused, naming the budget; raised, the
+    member is presented, its array `np.load`'s."""
+    text = "{'descr': '<u2', 'fortran_order': False, 'shape': (3,), }"
+    header = (text + " " * ((1 << 20) + 100 - len(text)) + "\n").encode("latin-1")
+    npy = b"\x93NUMPY\x02\x00" + struct.pack("<I", len(header)) + header + np.arange(3, dtype="<u2").tobytes()
+    path = tmp_path / "h.npz"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("wide.npy", npy)
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify.zarrify(str(path))
+    assert e.value.limit == "npy.max_inflated_header"
+    out = zarrify.zarrify(str(path), limits={"npy.max_inflated_header": 1 << 21})
+    assert "wide/zarr.json" in dict(out.mapping)
