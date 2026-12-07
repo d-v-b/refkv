@@ -37,6 +37,7 @@ CORE = ROOT / "rust" / "refkv-core" / "src"
 PYTHON = ROOT / "python" / "src" / "refkv"
 
 # the commit each marker's text is of: PR 2a's last, before the bounds that read around became budgets
+# (a commit of its branch: once PR 2a is merged, the commit on main before this change takes its place)
 BASE = "752d70049"
 
 # the members of a marker
@@ -87,7 +88,9 @@ def test_each_marker_names_the_limit_that_bounds_it_now():
 
 def test_each_marker_was_in_its_file_before_the_change():
     """Each marker's text was in its file at `BASE`: a mistyped one, which no file ever had, would
-    pass the test that none is left. (Skipped without git or the commit, as in a source archive.)"""
+    pass the test that none is left. Skipped without git or the commit: in a source archive, in a
+    shallow clone (CI's pytest jobs check out one commit), and wherever `BASE` is no longer
+    reachable, so it guards the markers where a full history is checked out."""
     git = shutil.which("git")
     if git is None:
         pytest.skip("no git")

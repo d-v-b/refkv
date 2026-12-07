@@ -18,7 +18,10 @@ rejection table whose input passes a resource's limit. Its members, and no other
   with `"make": <a function of the format's tests/budget_inputs.py>` in place of `input` (one of the
   two, and no other member), which writes an input no fixture is into a directory it is given and
   returns its path (`make(directory: Path) -> Path`, the signature of every public function of that
-  file);
+  file); and `"past"`, an input past the limit's default, `{"input": ...}` or `{"make": ...}` (one
+  that refuses at the defaults, naming the limit, and reads with it raised: the case's own input is
+  within the defaults, so it cannot show that a raised limit reads further), or why there is none,
+  `{"exempt": <why>}` (a default too large to build an input past, say);
 - `described`: the same, for a limit of what only a description in full reads (`refkv.build.read`,
   which describes the stored arrays in full, where `zarrify` does not: a sharded array's shard
   indexes);
@@ -114,8 +117,12 @@ LAYOUT_CASES = cases("layouts")
 
 # the members of a case of each member of a table: its input (`input` or `make`, one of them), the
 # value of the limit it passes, and a layout's name
-CASE_MEMBERS = {"limits": {"input", "make", "value"}, "described": {"input", "make", "value"},
-                "tables": {"input", "make", "value"}, "layouts": {"input", "make", "value", "layout"}}
+CASE_MEMBERS = {"limits": {"input", "make", "value", "past"}, "described": {"input", "make", "value", "past"},
+                "tables": {"input", "make", "value", "past"}, "layouts": {"input", "make", "value", "layout", "past"}}
+
+# the members of a case's input past the limit's default: the input (`input` or `make`), or why it
+# has none (`exempt`), one of them
+PAST_MEMBERS = {"input", "make", "exempt"}
 
 
 # the one parameter of a builder of inputs, the directory it writes into
@@ -170,7 +177,7 @@ def test_each_case_names_one_input_and_only_its_members():
     wrong = {}
     for member, keys in CASE_MEMBERS.items():
         for (p, limit), case in cases(member).items():
-            why = [f"no {k}" for k in sorted(keys - {"input", "make"}) if k not in case]
+            why = [f"no {k}" for k in sorted(keys - {"input", "make", "past"}) if k not in case]
             why += [f"{k}, not a member of a case" for k in sorted(set(case) - keys)]
             if ("input" in case) == ("make" in case):
                 why.append("both input and make" if "input" in case else "neither input nor make")
@@ -195,9 +202,26 @@ def test_each_builder_of_inputs_takes_the_directory_alone():
     assert wrong == {}
 
 
+def test_each_budget_has_an_input_past_its_default_or_says_why_not():
+    """Each case has an input past its limit's default, a fixture or a builder's, or an exemption
+    that says why it has none: the case's own input, within the defaults, shows only that a lowered
+    limit refuses, not that a raised one reads further."""
+    wrong = {}
+    for member in CASE_MEMBERS:
+        for (p, limit), case in cases(member).items():
+            past = case.get("past")
+            formed = isinstance(past, dict) and len(past) == 1 and set(past) <= PAST_MEMBERS
+            if not formed or not all(isinstance(v, str) and v.strip() for v in past.values()):
+                wrong[f"{p}: {member}: {limit}"] = past
+    assert wrong == {}
+
+
 def test_each_make_names_a_builder_of_its_format():
-    """A case's `make` is a public function of its format's tests/budget_inputs.py."""
+    """A case's `make`, and its input past the default's, is a public function of its format's
+    tests/budget_inputs.py."""
     named = {(p, case["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items() if "make" in case}
+    named |= {(p, case["past"]["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items()
+              if "make" in case.get("past", {})}
     missing = sorted((p, name) for p, name in named if not inspect.isfunction(getattr(builders(p), name, None))
                      or name.startswith("_"))
     assert missing == []
@@ -260,6 +284,48 @@ def test_a_format_table_names_its_own_profiles_limits():
     assert others == set()
 
 
+def described(path, **options) -> tuple:
+    """The stored arrays of the description in full of `path`, and their units."""
+    with read(path, **options) as parsed:
+        stored = parsed.ir.stored_arrays()
+        return stored, [parsed.ir.units(i) for i in range(len(stored.arrays))]
+
+
+def ran(member: str, limit: str, case: dict, path: Path, **options) -> object:
+    """What a case of the table's `member`, of the limit `limit`, reads of `path`: its output, its
+    description in full, the parse result's table of the limit's name, or the store its layout
+    writes."""
+    if member == "limits":
+        return output(path, **options)
+    if member == "described":
+        return described(path, **options)
+    if member == "layouts":
+        return dict(zarrify(str(path), layout=Layout(case["layout"]), **options).mapping)
+    pa = pytest.importorskip("pyarrow")
+    return pa.table(getattr(read(str(path), **options), limit)())
+
+
+# each case with an input past its limit's default, by (member, format, limit)
+PAST = sorted((member, p, limit) for member in CASE_MEMBERS for (p, limit), case in cases(member).items()
+              if not {"input", "make"}.isdisjoint(case.get("past", {})))
+
+
+@pytest.mark.parametrize("past", PAST, ids="/".join)
+def test_an_input_past_a_limits_default_refuses_and_raised_reads(tmp_path, past):
+    """The case's input past its limit's default refuses at the defaults, `BudgetExceeded` naming the
+    limit (and stating the default, for a format's), and reads with the limit raised: a fixed bound
+    left under the budget (`budget.min(CAP)`) would refuse it raised."""
+    member, p, limit = past
+    case = cases(member)[(p, limit)]
+    path = case_input(p, case["past"], tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        ran(member, limit, case, path)
+    assert e.value.limit == limit, str(e.value)
+    most = default(limit)
+    assert most is None or stated(str(e.value), most), str(e.value)
+    ran(member, limit, case, path, limits={limit: 2**62})
+
+
 @pytest.mark.parametrize("case", sorted(CASES), ids="/".join)
 def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(tmp_path, case):
     """At the case's value the input passes the limit, `BudgetExceeded` naming it and stating that
@@ -297,17 +363,11 @@ def test_a_limit_described_in_full_passed_is_an_error_and_raised_reads_in_full(t
     p, limit = case
     low = DESCRIBED_CASES[case]["value"]
     path = case_input(p, DESCRIBED_CASES[case], tmp_path)
-
-    def described(**opts):
-        with read(path, **opts) as parsed:
-            stored = parsed.ir.stored_arrays()
-            return stored, [parsed.ir.units(i) for i in range(len(stored.arrays))]
-
     with pytest.raises(BudgetExceeded) as e:
-        described(limits={limit: low})
+        described(path, limits={limit: low})
     assert e.value.limit == limit
     assert states(e.value, low), str(e.value)
-    assert described(limits={limit: 2**62}) == described()
+    assert described(path, limits={limit: 2**62}) == described(path)
 
 
 @pytest.mark.parametrize("case", sorted(LAYOUT_CASES), ids="/".join)
