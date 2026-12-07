@@ -181,13 +181,6 @@ def accepted() -> None:
             ("bzip2.npy", npy_bytes(values((4,), "<f8")), zipfile.ZIP_BZIP2),
             ("deflated_trailing.npy", npy_bytes(values((4,), "<f8")) + b"trailing", zipfile.ZIP_DEFLATED),
             ("deflated_broken.npy", npy_bytes(values((4,), "<f8")), zipfile.ZIP_DEFLATED),
-            # a header that ends past byte 2^20 of its stream, which the profile does not inflate
-            (
-                "deflated_long_header.npy",
-                header_bytes("{'descr': '<f8', 'fortran_order': False, 'shape': (1,), }" + " " * (1 << 20), 2)
-                + bytes(8),
-                zipfile.ZIP_DEFLATED,
-            ),
             ("notes.txt", b"not an array\n", zipfile.ZIP_STORED),
             ("dir/nested.npy", npy_bytes(values((2,), "<i2")), zipfile.ZIP_STORED),
             ("refkv_source.npy", npy_bytes(values((2,), "<i2")), zipfile.ZIP_STORED),
@@ -204,6 +197,20 @@ def accepted() -> None:
     raw = bytearray(path.read_bytes())
     raw[stream_start("npz_mixed.npz", "deflated_broken.npy")] = 0xFF
     path.write_bytes(bytes(raw))
+    # a deflated member whose header ends past byte 2^20 of its stream, past the budget
+    # npy.max_inflated_header, beside a presented one: the archive is refused
+    npz(
+        "npz_reject_long_header.npz",
+        [
+            ("kept.npy", npy_bytes(values((3, 3), "<f4")), zipfile.ZIP_STORED),
+            (
+                "deflated_long_header.npy",
+                header_bytes("{'descr': '<f8', 'fortran_order': False, 'shape': (1,), }" + " " * (1 << 20), 2)
+                + bytes(8),
+                zipfile.ZIP_DEFLATED,
+            ),
+        ],
+    )
     # every member deflated, as np.savez_compressed writes them: in Fortran order, of rank 0 and
     # size 0, with a trailing axis, a structure, and a header whose stream runs past the first
     # window (random field names, which deflate cannot shrink much; within np.load's 10000-byte

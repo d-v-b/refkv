@@ -5,7 +5,7 @@ What the Zarr v3 parser describes as stored arrays ([stored-array.md](../../spec
 Every candidate of the store
 ([zarr3.md §2](spec.md#2-nodes)) that is below no other described array, and
 whose `zarr.json` the parser reads, as a JSON object whose `node_type` is `array` and whose
-`shape` is a list of at most 32 nonnegative integers, is a stored array, whether or not the
+`shape` is a list of nonnegative integers (however many), is a stored array, whether or not the
 profile presents it ([zarr3.md §3.3](spec.md#33-nodes-that-are-not-presented)).
 Listed, it is keyed by the object of its `zarr.json`; in the zip form
 ([zarr3.md §7.4](spec.md#74-the-zip-form)) by the entry of its `zarr.json`
@@ -63,8 +63,7 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   the shard's object; zipped, its row's `range` of the shard entry's `data` element.
   - **The configurations read**: every axis of the grid `Each` of a size its `chunk_shape`
     divides; `index_codecs` `bytes` with an `endian`, then perhaps `crc32c` (of no configuration
-    or an empty one); `index_location` absent, `end` or `start`; an index of at most 2^24 bytes;
-    and inner `codecs` a nonempty list of codecs each named, whose chain begins with `source`
+    or an empty one); `index_location` absent, `end` or `start`; and inner `codecs` a nonempty list of codecs each named, whose chain begins with `source`
     where the array has no `item_bits`. zarr-python reads a transpose before `sharding_indexed`
     differently from how it writes one, so the units of such an array stay its shards.
   - **A shard's index**, at its end or start, is an entry per inner chunk of the shard, in C order
@@ -76,9 +75,11 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
     as an empty object is a chunk the store does not; an entry of a chunk past the array's end is
     not read.
   - **The units stay the shards** for an array with a shard whose index does not read, or,
-    zipped, that the zip file compresses (which then has no grid, below), and for one whose
-    shards' indexes would take the store's past 2^24 bytes together (about a million inner
-    chunks), the arrays counted in path order.
+    zipped, that the zip file compresses (which then has no grid, below).
+  - **The indexes read** take at most the budget `zarr3.max_shard_indexes` (2^24 bytes, about a
+    million inner chunks) together: past it the store is refused, `budget: the shards' indexes take
+    more than <limit> bytes (limit "zarr3.max_shard_indexes")`, and with the budget raised each
+    array's units are its inner chunks.
 - **The fill value.** The grid is sparse: a store may leave a chunk out. Its fill is `given`, a
   value, the bytes of the document's `fill_value` for a core data type: a boolean; an integer in
   the type's range; a float as a number (rounded to the type, never past its largest), `NaN`,
@@ -94,5 +95,6 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   `default` and `v2` with a separator `.` or `/`, `storage_transformers`, or `codecs` that are not
   a nonempty list of codecs each named; and, zipped, an array of which the zip file compresses a
   chunk: its unit is no bytes of the file as its chain takes them.
-- **Not described**: a candidate whose `zarr.json` is empty, too large to read, not JSON, not an
-  array's, or has no shape as above, or is below a described array. A group declares no array.
+- **Not described**: a candidate whose `zarr.json` is empty, not JSON, not an array's, or has no
+  shape as above, or is below a described array (one past `json_bytes` refuses the store, naming
+  it). A group declares no array.

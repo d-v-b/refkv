@@ -18,7 +18,8 @@ from ir_helpers import assert_references_the_file, unreferenced
 from outputs import zarrified as zarrify
 
 import refkv.zarr
-from refkv._narrow import at, integer, ndarray, sequence
+from refkv._narrow import at, integer, mapping, ndarray, sequence
+from refkv.errors import BudgetExceeded
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
@@ -112,19 +113,62 @@ def test_over_http_the_siblings_are_probed_beside_the_input(server, tmp_path):
     assert np.array_equal(ndarray(g.get_array("0")[...]), ALL_OF_IT)
 
 
-def test_a_stack_of_many_planes_is_not_an_ifd_a_request(tmp_path, monkeypatch):
+def test_a_stack_of_many_planes_is_not_an_ifd_a_request(tmp_path):
     """Its index map names its IFDs, read in one batch rather than one a round down the chain."""
-    monkeypatch.setattr(write_set_fixtures, "OUT", tmp_path)
     planes = [plane(k) for k in range(200)]
     summary = {"Channels": 1, "Slices": 1, "Frames": 200, "UUID": "u"}
     index = [(0, 0, t, 0) for t in range(200)]
     name = "many_MMStack_Pos0.ome.tif"
-    write_set_fixtures.write(name, planes[:150], summary=summary, index=index[:150])
-    write_set_fixtures.write("many_MMStack_Pos0_1.ome.tif", planes[150:], summary=summary, index=index[150:])
+    write_set_fixtures.write(name, planes[:150], summary=summary, index=index[:150], out=tmp_path)
+    write_set_fixtures.write("many_MMStack_Pos0_1.ome.tif", planes[150:], summary=summary, index=index[150:],
+                             out=tmp_path)
     _, out = zarrify(str(tmp_path / name))
     assert out.store
     assert integer(at(out.summary, "reads", "batches")) < 40
     assert np.array_equal(ndarray(read(out, tmp_path, tmp_path).get_array("0")[...]), np.stack(planes))
+
+
+def nested(depth: int) -> object:
+    """A JSON value whose arrays nest `depth` deep."""
+    v: object = "bottom"
+    for _ in range(depth):
+        v = [v]
+    return v
+
+
+def test_a_summary_is_read_as_deep_as_the_depth_limit(tmp_path):
+    """A summary nested deeper than serde_json's own reader goes (128) is read within `json_depth`
+    (256 by default); past the limit it refuses naming it, and raised it reads the stack."""
+    index = [(0, 0, t, 0) for t in range(2)]
+    for depth, limits in [(200, {}), (300, {"json_depth": 400})]:
+        summary = {"Channels": 1, "Slices": 1, "Frames": 2, "UUID": "u", "Deep": nested(depth)}
+        write_set_fixtures.write(f"deep{depth}_MMStack_Pos0.ome.tif", [plane(0), plane(1)], summary=summary,
+                                 index=index, out=tmp_path)
+        path = tmp_path / f"deep{depth}_MMStack_Pos0.ome.tif"
+        if limits:
+            with pytest.raises(BudgetExceeded, match="more than 256 deep") as e:
+                zarrify(str(path))
+            assert e.value.limit == "json_depth"
+        _, out = zarrify(str(path), limits=limits)
+        root = read(out, tmp_path, tmp_path)
+        micromanager = at(root.attrs, "refkv_zarrified", "tiff", "micromanager")
+        assert at(micromanager, "Deep") == nested(depth)
+
+
+def test_a_summary_past_the_depth_limit_refuses_whatever_else_it_holds(tmp_path):
+    """A summary nested deeper than `json_depth` refuses naming it, though it holds an integer of 400
+    digits before its deep member, a number not finite in binary64. Raised, the summary is none, its
+    number not finite, and the file of one plane is read as a TIFF like another."""
+    summary = {"Channels": 1, "Slices": 1, "Frames": 1, "UUID": "u", "Big": 10**400, "Deep": nested(300)}
+    name = "long_MMStack_Pos0.ome.tif"
+    write_set_fixtures.write(name, [plane(0)], summary=summary, index=[(0, 0, 0, 0)], out=tmp_path)
+    with pytest.raises(BudgetExceeded, match="more than 256 deep") as e:
+        zarrify(str(tmp_path / name))
+    assert e.value.limit == "json_depth"
+    _, out = zarrify(str(tmp_path / name), limits={"json_depth": 400})
+    root = read(out, tmp_path, tmp_path)
+    assert "micromanager" not in mapping(at(root.attrs, "refkv_zarrified", "tiff"))
+    assert np.array_equal(ndarray(root.get_array("0")[...]), plane(0))
 
 
 def test_a_url_of_the_directory_names_the_siblings_there():

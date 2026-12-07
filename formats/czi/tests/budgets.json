@@ -3,19 +3,84 @@
   "limits": {
     "czi.max_attachments": {
       "input": "czi_parts_primary.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "attachments_65537"
+      }
     },
     "czi.max_entries": {
       "input": "czi_gray8_single.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 2^21 directory entries, each read with its subblock's header; an input past it is too large to build"
+      }
+    },
+    "czi.max_header": {
+      "input": "czi_zstd.czi",
+      "value": 1,
+      "past": {
+        "make": "codec_header_past_2_16_bytes"
+      }
     },
     "czi.max_images": {
       "input": "czi_gray8_single.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 2^16 series with an image; an input past it has 65537 subblocks, an array each, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
+      }
     },
     "czi.max_levels": {
       "input": "czi_gray8_single.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "an image's levels are its subblocks' layers, one level a layer (rust/refkv-core/src/formats/czi/plan.rs), and there are 18 layers: no input has more than the default 64"
+      }
+    },
+    "czi.max_walk": {
+      "input": "czi_deleted.czi",
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^23 segments, each at least 32 bytes; an input past it is too large to build"
+      }
+    },
+    "czi.max_xml": {
+      "input": "czi_gray8_single.czi",
+      "value": 8,
+      "past": {
+        "exempt": "default is 2^26 bytes of metadata XML; an input past it is too large to build"
+      }
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "if o + 32 > self.size || self.scanned >= max_walk {",
+      "bound": "czi.max_walk",
+      "was": "the scan of a part with no directory stopped at 2^23 segments, the subblocks past it lost"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "if o >= size || self.walk_count >= max_walk {",
+      "bound": "czi.max_walk",
+      "was": "the walk of the segments stopped at 2^23, the rest held as the file's tail"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "self.rules.limit(\"max_decode\")",
+      "bound": "bytes_read",
+      "was": "the values of a TimeStamps or FocusPositions attachment, or the events of an EventList, past 2^16 bytes not held"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "self.rules.limit(\"max_events\")",
+      "bound": "bytes_read",
+      "was": "an EventList attachment of more than 2^20 events kept as bytes, its events not described"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/czi/mod.rs",
+      "text": "self.rules.limit(\"max_event_bytes\")",
+      "bound": "bytes_read",
+      "was": "an EventList attachment past its byte bound not read, kept as bytes"
+    }
+  ]
 }

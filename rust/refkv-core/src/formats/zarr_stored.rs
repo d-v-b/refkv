@@ -23,8 +23,6 @@ use crate::infra::text::canonical_index;
 use serde_json::{json, Value as J};
 
 const MAX_SAFE: i64 = 9007199254740991;
-/// The most axes a document's shape is read with.
-const MAX_DIMS: usize = 32;
 
 /// How a store names an array's chunks: the `v2` chunk key encoding (Zarr v2's own keys) or the
 /// `default` one (`c`, then each index after the separator), the separator, and the chunks along
@@ -97,10 +95,6 @@ pub struct Layout {
     /// the IR may describe as the units: those, which its shards' indexes place
     pub inner: Option<Inner>,
 }
-
-/// The most bytes of shard indexes a store's parse reads, together, and so of one shard's: about a
-/// million inner chunks, each of which the chunk map holds a row of.
-pub const MAX_SHARD_INDEXES: u64 = 1 << 24;
 
 /// A `sharding_indexed` codec's index, as the parser reads it (formats/zarr3/stored-arrays.md):
 /// one entry per inner chunk of the shard, in C order over the document's axes, each the chunk's
@@ -254,15 +248,16 @@ fn equal_chain(into: &mut Stored, chain: &Chain) -> u32 {
     }
 }
 
-/// A list of integers from `lo` to 2^53 − 1.
+/// A list of integers from `lo` to 2^53 − 1, however many: a document's length bounds it, within
+/// the budget `json_bytes`.
 fn ints(v: Option<&Jv>, lo: i64) -> Option<Vec<u64>> {
-    v?.items().filter(|a| a.len() <= MAX_DIMS)?.iter().map(|x| x.int(lo, MAX_SAFE).map(|i| i as u64)).collect()
+    v?.items()?.iter().map(|x| x.int(lo, MAX_SAFE).map(|i| i as u64)).collect()
 }
 
 /// A serde value of a document's value, where serde holds it (not a string with a lone
-/// surrogate).
+/// surrogate), as deep as it nests (`deep::from_str`): the document was read within `json_depth`.
 fn to_j(v: &Jv) -> Option<J> {
-    serde_json::from_str(&v.text()).ok()
+    crate::infra::deep::from_str(&v.text(), &crate::infra::json::Within::OWN).ok()
 }
 
 /// The codec `source` of a Zarr codec the IR's list has no name for: the profile's name, the
@@ -474,7 +469,7 @@ fn transposes(codecs: &[(String, Option<&Jv>)], n: usize) -> (Vec<u32>, usize) {
 /// the `sharding_indexed` codec's configuration `conf` (formats/zarr3/stored-arrays.md): where
 /// every axis of the grid is `Each` of a size its inner chunks' divide; whose `index_codecs` are
 /// `bytes` of an `endian`, then perhaps `crc32c`; whose `index_location` is `start` or `end`;
-/// whose index is at most [`MAX_SHARD_INDEXES`] bytes; and whose inner codecs are a nonempty list of
+/// whose index's size is less than 2^64 bytes; and whose inner codecs are a nonempty list of
 /// codecs each named, whose chain begins with `source` where the elements have no size.
 fn sharding(conf: Option<&Jv>, shape: &[u64], outer: &Storage, sized: bool) -> Option<Inner> {
     let conf = conf?;
@@ -512,9 +507,7 @@ fn sharding(conf: Option<&Jv>, shape: &[u64], outer: &Storage, sized: bool) -> O
     }
     let counts = shape.iter().zip(&chunk).map(|(&s, &c)| s.div_ceil(c)).collect();
     let entries = per.iter().try_fold(1u64, |a, &p| a.checked_mul(p))?;
-    if entries.checked_mul(16)?.checked_add(if crc { 4 } else { 0 })? > MAX_SHARD_INDEXES {
-        return None;
-    }
+    entries.checked_mul(16)?.checked_add(if crc { 4 } else { 0 })?;
     let shard = Shard { per, counts, little, crc, start };
     // the keys stay the shards': they name the objects, which hold the inner chunks
     let storage = Storage { axes: chunk.iter().map(|&c| AxisUnits::Each(c)).collect(), fill: outer.fill.clone(), chain, keys: outer.keys.clone() };

@@ -4,7 +4,15 @@
   "about": "The source model of an MRC2014 file (formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>): the elements a parser emits, the table of modes, and the roles the file, its byte order, its dimensions, its mode, its extended header, a volume stack and its data play, each with the constraints a file must meet to have the MRC convention's layout (formats/mrc/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#81-header>). The parser checks them in this order, except the role gzip_packed, which refkv's convention checks of the description, for an output of refkv's (rust/refkv-core/src/formats/mrc/project.rs).",
   "limits": {
     "max_safe": 9007199254740991,
-    "header": 1024
+    "header": 1024,
+    "gzip_window": 16777216
+  },
+  "budgets": {
+    "gzip_window": "the bytes of a gzipped file read, from its start, to inflate its header, which the parser holds"
+  },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "header": {"kind": "spec", "why": "MRC2014's 1024-byte header"}
   },
   "tables": {
     "modes": {

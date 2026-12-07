@@ -13,6 +13,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -44,6 +45,7 @@ import refkv.formats.hdf5.virtualizarr as hdf5_virtualizarr
 import refkv.layouts.virtualizarr
 import refkv.zarr
 from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
+from refkv.errors import BudgetExceeded
 from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
 from refkv.layouts.hierarchy import check
 from refkv.layouts.virtualizarr import VirtualiZarr, defaults, writers
@@ -930,8 +932,8 @@ def test_a_file_of_deep_groups_does_not_raise_the_budget_past_its_entries(tmp_pa
     bases = []
 
     class Budget(hdf5_virtualizarr._Budget):
-        def __init__(self, own):
-            super().__init__(own)
+        def __init__(self, own, copies=0):
+            super().__init__(own, copies)
             bases.append(own)
 
     monkeypatch.setattr(hdf5_virtualizarr, "_Budget", Budget)
@@ -947,28 +949,68 @@ def test_a_file_of_deep_groups_does_not_raise_the_budget_past_its_entries(tmp_pa
     assert bases[-1] <= 2 * presented, (bases[-1], presented)
 
 
-def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):
-    """Links that would present, walk and resolve more than `COPIES` times what presenting the
-    file's own nodes and parsing its links does, where that is more than the floor (made small here)."""
-    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 1024)
+def test_links_presenting_more_than_the_budget_pass_it(tmp_path, monkeypatch):
+    """Links that would present, walk and resolve more than `hdf5.layout_work` times what presenting
+    the file's own nodes and parsing its links does, where that is more than the floor (made small
+    here), pass that budget; read with it raised, the file is presented."""
+    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 128)
     path = tmp_path / "copies.h5"
     with h5py.File(path, "w") as f:
         g = f.create_group("g")
         g.create_dataset("a", data=np.arange(4.0))
         for i in range(40):
             f[f"copy{i}"] = g
-    with pytest.raises(LayoutRejected, match="times the work"):
+    with pytest.raises(BudgetExceeded, match="times the work") as e:
         zarrify(str(path), layout=Layout(NAME))
+    assert e.value.limit == "hdf5.layout_work"
+    assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.layout_work": 1 << 20})
 
 
-def test_links_presenting_a_node_deeper_than_the_depth_are_rejected(tmp_path):
-    """Links that present a node more than `DEPTH` groups deep, in a file whose own are not."""
+def test_links_presenting_a_node_deeper_than_the_depth_pass_it(tmp_path):
+    """Links that present a node more than `hdf5.layout_depth` groups deep, in a file whose own nodes
+    are not, pass that budget; read with it raised, the file is presented."""
     path = tmp_path / "deep.h5"
     with h5py.File(path, "w") as f:
-        for i in range(hdf5_virtualizarr.DEPTH + 1):
+        for i in range(65):
             f.create_group(f"g{i}")["next"] = h5py.SoftLink(f"/g{i + 1}")
-    with pytest.raises(LayoutRejected, match="groups deep"):
+    with pytest.raises(BudgetExceeded, match="groups deep") as e:
         zarrify(str(path), layout=Layout(NAME))
+    assert e.value.limit == "hdf5.layout_depth"
+    assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.layout_depth": 100})
+
+
+def test_a_link_past_the_depth_states_the_budgets_value(tmp_path):
+    """In a file whose own nodes are 70 groups deep (read with `hdf5.walk_depth` raised), a link that
+    presents a node deeper than they are passes `hdf5.layout_depth`: the message states the budget's
+    value, which the caller raises, and the nodes' depth, which the caller raises it past (a value
+    between refuses again, the same depth stated); read with it raised past both, the file is
+    presented."""
+    path = tmp_path / "own.h5"
+    with h5py.File(path, "w") as f:
+        f.create_group("b").create_dataset("a", data=np.arange(4.0))
+        f.create_group("/".join(["n"] * 70))["x"] = h5py.SoftLink("/b")
+    for value in (None, 69):
+        limits = {"hdf5.walk_depth": 100} | ({} if value is None else {"hdf5.layout_depth": value})
+        message = (f"budget: a link that presents an HDF5 node more than {value or 64} groups deep, and deeper than "
+                   """the file's own nodes, 70 groups deep (limit "hdf5.layout_depth")""")
+        with pytest.raises(BudgetExceeded, match=f"^{re.escape(message)}$") as e:
+            zarrify(str(path), layout=Layout(NAME), limits=limits)
+        assert e.value.limit == "hdf5.layout_depth"
+    message = 'budget: a link that presents an HDF5 node more than 71 groups deep (limit "hdf5.layout_depth")'
+    with pytest.raises(BudgetExceeded, match=f"^{re.escape(message)}$"):
+        zarrify(str(path), layout=Layout(NAME), limits={"hdf5.walk_depth": 100, "hdf5.layout_depth": 71})
+    assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.walk_depth": 100, "hdf5.layout_depth": 100})
+
+
+def test_hard_links_whose_own_paths_are_deeper_than_the_depth_are_presented(tmp_path):
+    """The depth bounds what links add: a file whose groups each hold a hard link to the next, its
+    nodes' own paths 71 groups deep (and each 1 link from the root), is presented at the defaults."""
+    path = tmp_path / "chain.h5"
+    with h5py.File(path, "w") as f:
+        groups = [f.create_group(f"g{k:02d}") for k in range(71)]
+        for k in range(70):
+            groups[k]["next"] = groups[k + 1]
+    assert zarrify(str(path), layout=Layout(NAME)).mapping
 
 
 def test_an_image_with_bscale_zero_is_rejected(tmp_path):

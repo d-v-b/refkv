@@ -119,16 +119,16 @@ impl SafetensorsStore {
             }
             shards.push(entry);
         }
-        // the documents: each index and configuration read whole and held, or why not, by the
-        // defaults whatever the caller's limits (`json::parse_omissible`); one within them but past
-        // the caller's lower limits refuses the store, naming the limit
+        // the documents: each index and configuration read whole and held, or why not; one past the
+        // caller's limits refuses the store, naming the limit
         let mut documents = Vec::new();
         let within = json::Within::of(self.rules.limits());
         for d in &self.docs {
             let (key, size) = (&keys[d.k].0, keys[d.k].1);
             let parsed = match &d.bytes {
-                Some(b) => json::parse_omissible(b, &within),
-                None => Err(Error::rejected(format!("a JSON document of {size} bytes is longer than {}", json::MAX_DOCUMENT))),
+                Some(b) => json::parse(b, &within),
+                None if size > within.bytes => Err(within.too_long(format!("JSON document of {size} bytes exceeds {}", within.bytes))),
+                None => Err(Error::rejected("invalid JSON: an empty document")),
             };
             match parsed {
                 Err(e) if e.limit().is_some() => return Err(json::keyed(e, key)),
@@ -156,8 +156,9 @@ impl StoreParser for SafetensorsStore {
     }
     fn step(&mut self) -> Res<StoreStep> {
         let window = first_read(&self.rules);
-        // the documents read: those within the defaults, whatever the caller's limits (`emit`)
-        let most = json::MAX_DOCUMENT;
+        // the documents read: those within the caller's `json_bytes`; one past it refuses the store
+        // (`emit`)
+        let most = json::Within::of(self.rules.limits()).bytes;
         let mut asked = Vec::new();
         match self.phase {
             Phase::Start => {
@@ -198,8 +199,11 @@ impl StoreParser for SafetensorsStore {
                     let (Some(n), None) = (s.n, &s.reason) else { continue };
                     let size = self.keys[s.k].1;
                     let raw = self.fed.get(&s.k).and_then(|f| f.get(8, n)).ok_or_else(|| Error::internal("a header was not fed"))?.to_vec();
+                    // a shard whose header fails a check is described by its message; one past a budget
+                    // refuses the store, naming the limit and the shard
                     match check(&self.rules, size, n, raw) {
                         Ok(h) => s.header = Some(h),
+                        Err(e) if e.limit().is_some() => return Err(crate::infra::json::keyed(e, &self.keys[s.k].0)),
                         Err(e) => s.reason = Some(e.to_string()),
                     }
                 }

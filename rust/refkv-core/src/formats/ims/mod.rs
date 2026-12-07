@@ -10,11 +10,12 @@
 //!    description of the file (formats/ims/spec.md §7.10
 //!    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>), from
 //!    which refkv's plan (`crate::project::ims::plan`) makes the output's decisions.
-//! 2. **The walk**, which never rejects: every object reachable from the root group by hard
-//!    links (by level, at most `walk_objects` + `walk_per_image` × the Data datasets, to
-//!    `walk_depth` levels), its header, the structures that hold its links and attributes, its
+//! 2. **The walk**, which never rejects but refuses past a budget: every object reachable from
+//!    the root group by hard links (by level, within the budgets `ims.max_objects`, beside
+//!    `walk_per_image` for each Data dataset, and `ims.walk_depth`), its header, the structures that hold its links and attributes, its
 //!    chunk index and chunks, and the global heap collections its attributes name. A structure
-//!    outside the reader's subset is not described: its bytes are gaps.
+//!    outside the reader's subset is not described: its bytes are gaps. Every structure the walk
+//!    read is described, within the IR's own limits (`records`, `elements`).
 //!
 //! `finish` emits the IR from what the two phases read: the superblock, then the objects,
 //! numbered depth first from the root group (a group's hard links in ascending byte order of
@@ -88,8 +89,6 @@ pub struct Ims {
     level: Vec<u64>,
     depth: u64,
     extension: Option<Visit>,
-    /// the walk's room in elements, when a test sets it (else the schema's)
-    pub room: Option<u64>,
 }
 
 
@@ -208,7 +207,6 @@ impl Ims {
             level: Vec::new(),
             depth: 0,
             extension: None,
-            room: None,
         }
     }
 
@@ -238,7 +236,8 @@ impl Ims {
                     self.phase = if self.phase == Phase::Layout { Phase::Walk } else { Phase::Done };
                 }
                 Err(Fail::Bad(m)) => {
-                    if self.phase == Phase::Layout {
+                    // the walk never rejects: but past a budget it refuses, naming it
+                    if self.phase == Phase::Layout || m.limit().is_some() {
                         return Err(m);
                     }
                     return Err(Error::internal(format!("the walk rejected: {m}")));
@@ -510,14 +509,13 @@ impl Ims {
         };
         let mut acc = Acc::default();
         let image = acc.take(self.meta_group(meta.as_deref(), "Image"));
+        // every channel's group: the budget `ims.max_channels` bounds them
         let mut groups = Vec::new();
-        if channels <= self.limit("max_channels") {
-            for c in 0..channels {
-                let g = self.meta_group(meta.as_deref(), &format!("Channel {c}"));
-                groups.push(acc.take(g));
-                if acc.stopped() {
-                    break;
-                }
+        for c in 0..channels {
+            let g = self.meta_group(meta.as_deref(), &format!("Channel {c}"));
+            groups.push(acc.take(g));
+            if acc.stopped() {
+                break;
             }
         }
         let time = if acc.stopped() { None } else { acc.take(self.meta_group(meta.as_deref(), "TimeInfo")) };
@@ -537,15 +535,21 @@ impl Ims {
         let image_info = ImageInfo { ext_min, ext_max, unit, name };
         let mut channel_info = Vec::new();
         let mut acc = Acc::default();
+        // the bytes of the color tables read so far, within the budget `ims.max_color_tables`
+        let mut tables = 0u64;
         for g in groups {
             let (attrs, links) = g.unwrap();
             let a = attrs.as_deref();
-            let mut read = Channel { name: self.attr_text(a, "Name")?, color: None, color_mode: None, color_table_length: None, color_table: None, color_range: None };
+            let mut read = Channel { name: self.attr_text(a, "Name")?, color: None, color_mode: None, color_table_length: None, color_table: None, color_table_size: None, color_range: None };
             // the color table is read only where the base color does not decide the color first
-            acc.take(self.channel_color(a, links.as_deref(), &mut read));
+            acc.take(self.channel_color(a, links.as_deref(), tables, &mut read));
             if acc.stopped() {
                 break;
             }
+            // a dataset's table counts its data's bytes, which the parser read, whatever its text
+            let table = read.color_table.as_ref().map_or(0, |t| read.color_table_size.unwrap_or(t.len() as u64));
+            tables = tables.saturating_add(table);
+            self.check("color_tables", rules::env([("bytes", num(tables as f64))]))?;
             read.color_range = decimals(self.attr_text(a, "ColorRange")?.as_deref(), 2);
             channel_info.push(read);
         }
@@ -571,10 +575,12 @@ impl Ims {
         Ok((attrs, links))
     }
 
-    /// A channel's omero color (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>).
-    /// What it read goes in `read`: `color`, `color_mode`, `color_table_length` and
-    /// `color_table` (null when the color is decided without it).
-    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut Channel) -> R<String> {
+    /// What a channel's omero color (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)
+    /// is decided from, which `crate::formats::ims::project` decides: in `read`, `color`,
+    /// `color_mode`, `color_table_length`, and `color_table` and `color_table_size` (null when
+    /// the color is decided without them).
+    /// `tables`: the bytes of the color tables read before the channel's.
+    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, tables: u64, read: &mut Channel) -> R<()> {
         let color = decimals(self.attr_text(attrs, "Color")?.as_deref(), 3);
         let base = unit_rgb(color.as_deref());
         let mode = self.optional_text(attrs, "ColorMode")?;
@@ -583,32 +589,29 @@ impl Ims {
         read.color_mode = mode.clone();
         read.color_table_length = length_text.clone();
         read.color_table = None;
+        read.color_table_size = None;
         let table_first = mode.as_deref().is_some_and(|m| m.trim_matches(WS) == "TableColor");
-        if base.is_some() && !table_first {
-            return Ok(base.unwrap());
+        if (base.is_some() && !table_first) || integer(length_text.as_deref()).is_none() {
+            return Ok(());
         }
-        let length = integer(length_text.as_deref());
-        let table = match length {
-            Some(l) => {
-                let t = self.color_table(attrs, links)?;
-                read.color_table = t.clone();
-                decimals(t.as_deref(), 3 * l)
-            }
-            None => None,
-        };
-        let top = table.as_ref().and_then(|t| unit_rgb(Some(&t[t.len() - 3..])));
-        Ok(top.or(base).unwrap_or_else(|| "FFFFFF".into()))
+        if let Some((t, size)) = self.color_table(attrs, links, tables)? {
+            read.color_table = Some(t);
+            read.color_table_size = size;
+        }
+        Ok(())
     }
 
-    /// A channel's ColorTable, as text: its attribute, else the small string dataset its link
-    /// leads to; None if neither can be read, never rejecting (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>).
-    fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>) -> R<Option<String>> {
+    /// A channel's ColorTable, as text: its attribute, else the string dataset its link leads to,
+    /// whole, with the bytes of its data; None if neither can be read, never rejecting
+    /// (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>).
+    /// A dataset's data, with the `tables` bytes read before it, past the budget
+    /// `ims.max_color_tables` refuses the file before it is read.
+    fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, tables: u64) -> R<Option<(String, Option<u64>)>> {
         if attrs.is_some_and(|a| a.get("ColorTable").is_some()) {
-            return self.optional_text(attrs, "ColorTable");
+            return Ok(self.optional_text(attrs, "ColorTable")?.map(|t| (t, None)));
         }
         let Some(links) = links.filter(|l| l.has("ColorTable")) else { return Ok(None) };
-        let max = self.limit("max_color_table") as u128;
-        let r = (|| -> R<Option<String>> {
+        let r = (|| -> R<Option<(String, Option<u64>)>> {
             let at = self.h.follow(links, b"ColorTable")?;
             self.core.insert(at);
             let ds = self.h.dataset(at, true)?;
@@ -616,23 +619,23 @@ impl Ims {
                 return Ok(None);
             }
             let n = hdf5::product(&ds.dims).saturating_mul(ds.datatype.size as u128);
-            if n > max {
-                return Ok(None);
-            }
-            let n = n as u64;
-            let data = if ds.layout == hdf5::Layout::Compact {
+            let Ok(n) = u64::try_from(n) else { return Ok(None) };
+            // the data's place: the header's (compact), or an address it lies within the file from
+            let at = if ds.layout == hdf5::Layout::Compact {
                 if ds.compact.1.len() as u64 != n {
                     return Ok(None);
                 }
-                ds.compact.1.clone()
+                None
             } else {
-                let Some(a) = ds.contiguous.0 else { return Ok(None) };
-                if a as u128 + n as u128 > self.h.size() as u128 {
-                    return Ok(None);
-                }
-                self.h.read(a, n)?
+                let Some(a) = ds.contiguous.0.filter(|&a| a as u128 + n as u128 <= self.h.size() as u128) else { return Ok(None) };
+                Some(a)
             };
-            Ok(Some(decode_text(&data)))
+            self.check("color_tables", rules::env([("bytes", num(tables.saturating_add(n) as f64))]))?;
+            let data = match at {
+                None => ds.compact.1.clone(),
+                Some(a) => self.h.read(a, n)?,
+            };
+            Ok(Some((decode_text(&data), Some(n))))
         })();
         Ok(lenient(r)?.flatten())
     }
@@ -658,24 +661,18 @@ impl Ims {
                 self.extension = Some(Visit::default());
             }
         }
-        let budget = self.limit("walk_objects").saturating_add(self.limit("walk_per_image").saturating_mul(self.images));
-        let max_depth = self.limit("walk_depth");
-        let collections = self.limit("walk_collections") as usize;
         loop {
             let mut acc = Acc::default();
             for at in self.level.clone() {
                 if self.visited.contains_key(&at) {
                     continue;
                 }
-                if let Some(v) = acc.take(visit(&mut self.h, at, collections)) {
+                if let Some(v) = acc.take(visit(&mut self.h, at)) {
                     self.visited.insert(at, v);
                 }
             }
             acc.done()?;
             self.depth += 1;
-            if self.depth > max_depth {
-                return Ok(());
-            }
             let mut next = BTreeSet::new();
             for at in &self.level {
                 if let Some(l) = self.visited.get(at).and_then(|v| v.links.as_ref()) {
@@ -688,12 +685,13 @@ impl Ims {
                     }
                 }
             }
-            let room = budget.saturating_sub(self.visited.len() as u64) as usize;
-            let next: Vec<u64> = next.into_iter().take(room).collect();
+            let objects = self.visited.len() as u64 + next.len() as u64;
+            self.check("objects", rules::env([("objects", num(objects as f64)), ("images", num(self.images as f64)),
+                ("depth", num(self.depth as f64)), ("more", flag(!next.is_empty()))]))?;
             if next.is_empty() {
                 return Ok(());
             }
-            self.level = next;
+            self.level = next.into_iter().collect();
         }
     }
 
@@ -703,10 +701,8 @@ impl Ims {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let size = self.h.size();
         let must: HashSet<u64> = self.image_sets.iter().map(|im| im.at).collect();
-        let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
-        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
+        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
         if let Some(ext) = self.extension.take() {
@@ -744,24 +740,18 @@ impl Ims {
         for i in 0..order.len() {
             structs.push(e.ir.struct_(objects, "", i as u64, 0, None)?);
         }
-        // the objects the layout reads first, then the others while the IR has room
+        // the objects the layout reads first, then the others
         let (first, rest): (Vec<usize>, Vec<usize>) = (0..order.len()).partition(|&i| self.core.contains(&order[i]));
         for i in first.into_iter().chain(rest) {
-            if e.full() && !e.must.contains(&order[i]) {
-                continue;
-            }
             let v = &self.visited[&order[i]];
             e.object(structs[i], order[i], v)?;
             for c in &v.collections {
                 collections.insert(c.at, c.clone());
             }
         }
-        if !collections.is_empty() && !e.full() {
+        if !collections.is_empty() {
             let g = e.ir.struct_(0, "global_heaps", NO_INDEX, 0, None)?;
             for (k, c) in collections.values().enumerate() {
-                if e.full() {
-                    break;
-                }
                 e.collection(g, k as u64, c)?;
             }
         }
@@ -835,7 +825,7 @@ impl crate::Parser for Ims {
         Ims::feed(self, offset, data)
     }
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
-        self.h.limits = limits.clone();
+        self.h.set_limits(limits);
         self.rules = rules::bound("ims", limits);
         Ok(())
     }

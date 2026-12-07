@@ -3,7 +3,10 @@
   "limits": {
     "dicom.max_depth": {
       "input": "dicom_explicit_sequences_mono8.dcm",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "dicom_reject_depth.dcm"
+      }
     }
   },
   "resource": [
@@ -11,5 +14,13 @@
   ],
   "ir": [
     "dicom_bigendian_mono16.dcm"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/dicom/elements.rs",
+      "text": "SOFT_DEPTH",
+      "bound": "dicom.max_depth",
+      "was": "a sequence of defined length past 64 levels kept as bytes, whatever dicom.max_depth"
+    }
   ]
 }

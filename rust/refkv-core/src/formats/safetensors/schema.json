@@ -7,6 +7,11 @@
     "max_header": 100000000,
     "first_read": 65536
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_header": {"kind": "spec", "why": "the 100 MB header the safetensors library reads"},
+    "first_read": {"kind": "design", "why": "the bytes of a shard's first read"}
+  },
   "tables": {
     "types": {
       "about": "a dtype's bits and Zarr data type (formats/safetensors/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>): every Dtype of the safetensors library",

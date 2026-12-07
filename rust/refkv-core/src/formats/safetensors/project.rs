@@ -80,7 +80,10 @@ pub fn project(ir: &Ir, planned: &Plan, url: &str, copied: &Copied, chunking: &C
     let arrays = &planned.arrays;
     let cuts = arrays.iter().map(|a| cut(a, threshold)).collect::<crate::error::Res<Vec<Cut>>>()?;
     let mut out = Out::new(url);
-    out.json("zarr.json", &declared_group(Map::new(), "safetensors", Some(url), Some(J::Object(planned.own.clone()))));
+    // the file's own metadata copied and dropped a level at a time: a tensor's other members are as
+    // deep as the header nests them (`crate::infra::deep`)
+    let own = planned.own.iter().map(|(k, v)| (k.clone(), crate::infra::deep::clone_json(v))).collect();
+    out.json_owned("zarr.json", declared_group(Map::new(), "safetensors", Some(url), Some(J::Object(own))));
     for g in &planned.groups {
         metadata_group(&mut out, g, None);
     }
@@ -123,7 +126,10 @@ pub fn project_store(ir: &Ir, planned: &StorePlan, url: &str) -> crate::error::R
     use super::store::{check_key, object_key};
     let shards = &planned.shards;
     let mut out = Out::new(url);
-    out.json("zarr.json", &declared_group(Map::new(), "safetensors", Some(url), Some(J::Object(planned.own.clone()))));
+    // the store's own metadata copied and dropped a level at a time: its configurations are as deep
+    // as they nest (`crate::infra::deep`)
+    let own = planned.own.iter().map(|(k, v)| (k.clone(), crate::infra::deep::clone_json(v))).collect();
+    out.json_owned("zarr.json", declared_group(Map::new(), "safetensors", Some(url), Some(J::Object(own))));
     for d in &planned.dirs {
         metadata_group(&mut out, d, None);
     }
@@ -136,7 +142,8 @@ pub fn project_store(ir: &Ir, planned: &StorePlan, url: &str) -> crate::error::R
     let mut summary = Vec::new();
     for (s, shard_cuts) in shards.iter().zip(&cuts) {
         let (path, f) = (s.path.as_str(), &s.planned);
-        out.json(&format!("{path}/zarr.json"), &declared_group(Map::new(), "safetensors", None, Some(J::Object(f.own.clone()))));
+        let own = f.own.iter().map(|(k, v)| (k.clone(), crate::infra::deep::clone_json(v))).collect();
+        out.json_owned(&format!("{path}/zarr.json"), declared_group(Map::new(), "safetensors", None, Some(J::Object(own))));
         for g in &f.groups {
             metadata_group(&mut out, &format!("{path}/{g}"), None);
         }

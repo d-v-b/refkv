@@ -22,6 +22,7 @@ from refkv._narrow import at, integer, mapping, ndarray, sequence, string
 from refkv.build import read
 from refkv.errors import BudgetExceeded
 from refkv.host import planner
+from refkv.zarrify import zarrify
 
 FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
 
@@ -243,6 +244,27 @@ def test_more_channels_than_the_budget_are_refused(tmp_path):
     run = planner.new_run("hdf5", t, limits={"h5j.max_channels": 1025})
     planner.drive(run, t)
     assert run.format == "hdf5"
+
+
+def test_a_channel_past_the_group_budget_refuses_the_file_whichever_profile_takes_it():
+    """A file whose one channel's groups of pictures take 9 samples passes `mp4.max_group` at 8: taken
+    for an H5J file, unnamed, or named as the H5J profile's input, it is refused with the budget's
+    error, naming the limit, and never read as the HDF5 profile's; raised, it is the H5J profile's
+    (formats/h5j/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>)."""
+    path = paths.of("h5j").fixtures / "h5j_gray10_groups.h5j"
+    t = planner.open_transport(str(path))
+    for fmt in ("hdf5", "h5j"):
+        run = planner.new_run(fmt, t, limits={"mp4.max_group": 8})
+        with pytest.raises(BudgetExceeded) as e:
+            planner.drive(run, t)
+        assert e.value.limit == "mp4.max_group", fmt
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path), limits={"mp4.max_group": 8})
+    assert e.value.limit == "mp4.max_group"
+    run = planner.new_run("hdf5", t, limits={"mp4.max_group": 9})
+    planner.drive(run, t)
+    assert run.format == "h5j"
 
 
 def test_a_file_named_h5j_that_is_not_one_is_rejected():

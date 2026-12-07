@@ -8,9 +8,9 @@ The IR's elements are the IMS convention's ([IMS's source model, Elements](../im
 the objects in canonical order ([hdf5 §2.2](../../formats/hdf5/spec.md#22-paths)) and then those no
 path reaches in ascending address order, and the global heap collections that attributes and
 datasets of strings and records name. The walk
-([hdf5 §8.2](../../formats/hdf5/spec.md#82-reading)) reaches every object; every dataset's storage
-(its chunks and contiguous data) is described whatever the IR's room, `2^21 + floor(size / 8)`
-elements, presented or not, and the other structures while it lasts, as the IMS walk's room
+([hdf5 §8.2](../../formats/hdf5/spec.md#82-reading)) reaches every object; every structure it
+read is described, every dataset's storage (its chunks and contiguous data) among them, presented
+or not, as the IMS walk describes what it read
 ([IMS's source model, The walk](../ims/source-model.md#the-walk)). Every byte no element claims is a gap, the bytes before a
 user block's superblock ([hdf5 §8.2](../../formats/hdf5/spec.md#82-reading)) among them: the IR's
 leaves rebuild the file.

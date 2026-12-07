@@ -4,7 +4,7 @@ What the Zarr v2 parser describes as stored arrays ([stored-array.md](../../spec
 
 Every array node of the store
 ([zarr2.md §2](spec.md#2-nodes)) whose `.zarray` the parser reads, as a JSON
-document whose `shape` is a list of at most 32 nonnegative integers, is a stored array, whether or
+document whose `shape` is a list of nonnegative integers (however many), is a stored array, whether or
 not the profile presents it ([zarr2.md §3.4](spec.md#34-arrays-that-are-not-presented)):
 the store declares an array there, and nothing above it. It is keyed by the object of its
 `.zarray`, with no index, which a profile finds by the document's key. A store parser describes
@@ -54,5 +54,5 @@ its own arrays, each in that object ([stored-array.md §6](../../spec/stored-arr
 - **No grid** for an array whose `.zarray` has no `order` of `C` or `F`, no `chunks` of positive
   integers as many as its axes, a `dimension_separator` other than `.` or `/`, `filters` that are
   not null or a list of objects with an `id`, or a `compressor` that is not null or one.
-- **Not described**: a node whose `.zarray` is empty, too large to read, not JSON, or has no shape
-  as above. A group declares no array.
+- **Not described**: a node whose `.zarray` is empty, not JSON, or has no shape as above (one past
+  `json_bytes` refuses the store, naming it). A group declares no array.

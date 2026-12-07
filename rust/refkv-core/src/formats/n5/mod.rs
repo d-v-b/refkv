@@ -10,7 +10,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents> (`infra/json.rs`)
 //! and checked by the schema (`src/formats/n5/schema.json`: the roles `candidate`, `document` and
 //! `dataset`); each is held, one value per top-level member (`ascii[n]`, the value's JSON
-//! text), the rest gaps (`json::hold`: a document of more than 4096 members is one value `json`).
+//! text), the rest gaps (`json::hold`).
 //! Every other object stays referenced. Beside the IR, the parser returns a description of the
 //! store (formats/n5/spec.md §8.3
 //! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>): each node,

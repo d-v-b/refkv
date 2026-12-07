@@ -7,7 +7,7 @@
 //! segment and the attachment directory; (3) the directory's entries (in windows
 //! of up to 16 MiB), the metadata XML and the attachment entries; (4) the
 //! subblocks, in groups: their headers, then their codec headers (growing within
-//! the first 2^16 bytes of their data until each gives its coded size); (5) the
+//! the budget `max_header` of their data until each gives its coded size); (5) the
 //! attachments' headers, then the data of those the IR describes by form; (6) the
 //! walk over the segments nothing references, a window at a time. The schema
 //! (`src/formats/czi/schema.json`) is checked as the profile meets each role: a file that
@@ -602,7 +602,11 @@ impl Czi {
                             }
                         }
                         self.meta = Some((mp, m, x, ab));
-                        if x > 0 && x as f64 <= self.rules.limit("max_xml") {
+                        if x > 0 {
+                            let most = self.rules.limit_u64("max_xml");
+                            if x as u64 > most {
+                                return Err(self.rules.over("max_xml", format!("the metadata XML of {x} bytes is longer than {most} bytes")));
+                            }
                             r.push((mp + 288, x as u64));
                         }
                     }
@@ -632,9 +636,9 @@ impl Czi {
                 Phase::Bodies => {
                     // the metadata XML's values, streamed; the attachment entries
                     if let Some((mp, _, x, _)) = self.meta {
-                        if x > 0 && x as f64 <= self.rules.limit("max_xml") {
+                        if x > 0 {
                             let data = self.fed.get(mp + 288, x as u64).ok_or_else(|| Error::internal("no XML"))?;
-                            self.values = cxml::values(data, self.rules.limit("max_xml") as usize);
+                            self.values = cxml::values(data);
                             // short metadata XML is held, as every small value is (`ir::SMALL_VALUE`)
                             if let (Some(v), true) = (self.meta_xml, x as u64 <= crate::ir::SMALL_VALUE) {
                                 let b = data.to_vec();
@@ -856,10 +860,10 @@ impl Czi {
     /// The subblocks of a part with no directory, from the segment headers in file order, one read
     /// each: each subblock's copy of its entry is its entry. None when the segments end.
     fn scan(&mut self) -> Res<Option<Step>> {
-        let max_walk = self.rules.limit("max_walk") as u64;
+        let max_walk = self.rules.limit_u64("max_walk");
         while self.scans {
             let o = self.scan_at;
-            if o + 32 > self.size || self.scanned >= max_walk {
+            if o + 32 > self.size {
                 break;
             }
             let n = SCAN_HEAD.min(self.size - o);
@@ -871,6 +875,9 @@ impl Czi {
             if !walkable_id(&h[..16]) || a < 0 || u < 0 || !self.within(o as i64 + 32, a) {
                 break;
             }
+            if self.scanned >= max_walk {
+                return Err(self.walked_past(max_walk, o));
+            }
             if seg_id(&h[..16]) == Kind::Subblock.id() && a >= 256 && n >= 288 && !self.known.contains(&(o as i64)) {
                 self.scanned_subblock(o, &h)?;
             }
@@ -879,6 +886,11 @@ impl Czi {
         }
         self.fed.clear();
         Ok(None)
+    }
+
+    /// The refusal of the segment at `o`, past the budget `max_walk` of `most` segments walked.
+    fn walked_past(&self, most: u64, o: u64) -> Error {
+        self.rules.over("max_walk", format!("more than {most} segments walked, the segment at {o} past them"))
     }
 
     /// The subblock whose first bytes at `o` are `h`, an entry of its part.
@@ -1061,7 +1073,7 @@ impl Czi {
             let e = &self.entries[i];
             let start = p + sub.m as u64;
             if agrees && e.comp != coding::UNCOMPRESSED && sub.n > 0 {
-                let bound = (sub.n as u64).min(self.rules.limit("max_header") as u64);
+                let bound = (sub.n as u64).min(self.rules.limit_u64("max_header"));
                 // the head the segment's first range already holds, if any
                 let held = (o + SEGMENT_HEAD).min(self.size).saturating_sub(start).min(bound);
                 if held > 0 {
@@ -1106,8 +1118,9 @@ impl Czi {
         out
     }
 
-    /// The codec heads: each subblock's coded size, reading more of its first
-    /// 2^16 bytes until its codec header gives one (or not); then its data elements.
+    /// The codec heads: each subblock's coded size, reading more of its data, within the budget
+    /// `max_header`, until its codec header gives one (or not); then its data elements. A header
+    /// past the budget refuses the input.
     fn sub_codec(&mut self) -> Res<Option<Step>> {
         for (v, p, m) in std::mem::take(&mut self.text_pending) {
             let b = self.fed.get(p, m).ok_or_else(|| Error::internal("subblock metadata was not fed"))?.to_vec();
@@ -1115,7 +1128,7 @@ impl Czi {
         }
         self.ir.sort_values();
         let (g0, g1) = self.group;
-        let max_header = self.rules.limit("max_header") as u64;
+        let max_header = self.rules.limit_u64("max_header");
         let mut more = Vec::new();
         for i in g0..g1 {
             let sub = &self.subs[i];
@@ -1127,16 +1140,21 @@ impl Czi {
             let start = o + 32 + sub.length + sub.m as u64;
             let n = sub.n as u64;
             let (Some(x), Some(y)) = (e.dim(b'X'), e.dim(b'Y')) else { continue };
-            let bound = n.min(max_header);
             let mut head = std::mem::take(&mut self.subs[i].head);
             let asked = self.subs[i].asked;
             if asked > head.len() as u64 {
                 head = self.fed.get(start, asked).ok_or_else(|| Error::internal("a codec head was not fed"))?.to_vec();
             }
-            let h = Head { have: &head, bound };
+            let h = Head { have: &head, bound: n };
             match coding::coded_size(e.pt, e.comp, x.2 as u64, y.2 as u64, n, &h) {
+                Err(need) if need > max_header => {
+                    return Err(self.rules.over(
+                        "max_header",
+                        format!("the codec header of the subblock at {o} continues past the {max_header} bytes read for it"),
+                    ));
+                }
                 Err(need) => {
-                    let want = bound.min(need.max(2 * head.len() as u64).max(64));
+                    let want = n.min(max_header).min(need.max(2 * head.len() as u64).max(64));
                     more.push((start, want));
                     self.subs[i].head = head;
                     self.subs[i].asked = want;
@@ -1274,8 +1292,7 @@ impl Czi {
                 continue;
             }
             let read = match kind.as_slice() {
-                b"CZTIMS" | b"CZFOC" => n.min(8 + self.rules.limit("max_decode") as u64),
-                b"CZEVL" if n as f64 <= self.rules.limit("max_event_bytes") => n,
+                b"CZTIMS" | b"CZFOC" | b"CZEVL" => n,
                 _ => 0,
             };
             data.push((s, at, n, kind, read));
@@ -1296,7 +1313,6 @@ impl Czi {
         let pending = std::mem::take(&mut self.att_pending);
         for (s, at, n, kind, read) in pending {
             let b = if read > 0 { self.fed.get(at, read).map(|b| b.to_vec()) } else { None };
-            let max_decode = self.rules.limit("max_decode") as u64;
             if let (Some(b), true) = (&b, n >= 8) {
                 let c = i32::le_at(b, 4) as i64;
                 if (kind == b"CZTIMS" || kind == b"CZFOC") && c >= 0 && n == 8 + 8 * c as u64 {
@@ -1304,12 +1320,12 @@ impl Czi {
                     self.ir.value(d, "size", NO_INDEX, "<i4", 0, (at, 4), Some(&b[..4]))?;
                     self.ir.value(d, "count", NO_INDEX, "<i4", 0, (at + 4, 4), Some(&b[4..8]))?;
                     if c > 0 {
-                        let raw = (8 * c as u64 <= max_decode && b.len() as u64 >= n).then(|| &b[8..n as usize]);
+                        let raw = (b.len() as u64 >= n).then(|| &b[8..n as usize]);
                         self.ir.value(d, "values", NO_INDEX, &format!("<f8[{c}]"), 0, (at + 8, 8 * c as u64), raw)?;
                     }
                     continue;
                 }
-                if kind == b"CZEVL" && c >= 0 && c as f64 <= self.rules.limit("max_events") && b.len() as u64 == n && self.events(s, at, b, c as u64)? {
+                if kind == b"CZEVL" && c >= 0 && b.len() as u64 == n && self.events(s, at, b, c as u64)? {
                     continue;
                 }
             }
@@ -1346,10 +1362,8 @@ impl Czi {
         let d = self.ir.struct_(s, "data", NO_INDEX, 0, Some((at, n as u64)))?;
         self.ir.value(d, "size", NO_INDEX, "<i4", 0, (at, 4), Some(&data[..4]))?;
         self.ir.value(d, "count", NO_INDEX, "<i4", 0, (at + 4, 4), Some(&data[4..8]))?;
-        let max_decode = self.rules.limit("max_decode") as usize;
         if c > 0 && found.iter().all(|f| f.1 == 0) {
-            let raw = (20 * c as usize <= max_decode).then(|| &data[8..]);
-            self.ir.value(d, "events", NO_INDEX, &format!("{EVENT}[{c}]"), 0, (at + 8, 20 * c), raw)?;
+            self.ir.value(d, "events", NO_INDEX, &format!("{EVENT}[{c}]"), 0, (at + 8, 20 * c), Some(&data[8..]))?;
             return Ok(true);
         }
         for (k, (p, u)) in found.into_iter().enumerate() {
@@ -1369,13 +1383,14 @@ impl Czi {
     /// then the tail. None when done.
     fn walk(&mut self) -> Res<Option<Step>> {
         let size = self.size;
-        let max_walk = self.rules.limit("max_walk") as u64;
+        let max_walk = self.rules.limit_u64("max_walk");
         loop {
             let o = self.walk_at;
-            if o >= size || self.walk_count >= max_walk {
+            if o >= size {
                 break;
             }
             let (a, known) = match self.segs.get(&o) {
+                Some(_) if self.walk_count >= max_walk => return Err(self.walked_past(max_walk, o)),
                 Some(s) => (s.allocated, true),
                 None => {
                     if o + 32 > size {
@@ -1390,6 +1405,9 @@ impl Czi {
                     let (a, u) = (i64::le_at(&h, 16), i64::le_at(&h, 24));
                     if !walkable_id(&h[..16]) || a < 0 || u < 0 || !self.within(o as i64 + 32, a) {
                         break;
+                    }
+                    if self.walk_count >= max_walk {
+                        return Err(self.walked_past(max_walk, o));
                     }
                     let k = self.walk_k;
                     self.walk_found.push((o, seg_id(&h[..16]), a, u));

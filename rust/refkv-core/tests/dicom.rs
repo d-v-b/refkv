@@ -249,13 +249,14 @@ fn a_deeply_nested_file_reads_with_its_depth_limit_raised() {
     });
 }
 
-/// A sequence of defined length that the profile does not walk is its bytes past 64 levels of
-/// items, whatever the caller's `dicom.max_depth` (formats/dicom/spec.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): the
-/// output and description are the same at the default, at a value past its levels and at a raised
-/// one, and a lower value refuses the input with the budget's error.
+/// A sequence of defined length that the profile does not walk is read within the budget
+/// `dicom.max_depth` (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): one
+/// nested past the default refuses the input with the budget's error, not its bytes, and with the
+/// budget raised every level of it is translated, the same output and description at every value
+/// past its levels; a lower value refuses it too.
 #[test]
-fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
+fn a_sequence_the_profile_does_not_walk_is_read_within_the_depth_limit() {
     let n = 70;
     // Referenced Image Sequence (0008,1140) of defined length, each item holding the next
     let mut content = short(0x08, 0x100, b"SH", b"AB");
@@ -279,24 +280,24 @@ fn a_sequence_the_profile_does_not_walk_is_its_bytes_past_the_fixed_depth() {
         let (out, description) = attempt(set).unwrap();
         (out.entries, description)
     };
-    let default = read(&[]);
-    // the outermost sequence is translated, the ones past the fixed depth are bytes
-    let levels = default.1.matches("\"00081140\"").count();
-    assert!((1..n).contains(&levels), "{levels}");
-    assert_eq!(read(&[("dicom.max_depth", 100)]), default);
-    assert_eq!(read(&[("dicom.max_depth", 1 << 62)]), default);
+    let refused = attempt(&[]).err().unwrap();
+    assert_eq!(refused, refkv_core::error::Error::over("dicom.max_depth", "items nested more than 64 deep"));
+    // raised, every level is translated
+    let raised = read(&[("dicom.max_depth", 100)]);
+    assert_eq!(raised.1.matches("\"00081140\"").count(), n, "{}", raised.1);
+    assert_eq!(read(&[("dicom.max_depth", 1 << 62)]), raised);
     let lower = attempt(&[("dicom.max_depth", 10)]).err().unwrap();
     assert_eq!(lower, refkv_core::error::Error::over("dicom.max_depth", "items nested more than 10 deep"));
 }
 
-/// After Pixel Data, a sequence of undefined length is read within 64 levels of items whatever the
-/// caller's `dicom.max_depth` (formats/dicom/spec.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): the
-/// same output and description at the default and a raised value, a sequence nested past them is
-/// left to the trailing bytes at both alike, and a lower value refuses the input with the budget's
-/// error rather than leave it to the trailing bytes.
+/// After Pixel Data, a sequence of undefined length is read within the budget `dicom.max_depth`
+/// (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>): within
+/// it, translated, the same output and description at the default and a raised value; nested past
+/// it, the input is refused with the budget's error rather than left to the trailing bytes, and
+/// with the budget raised the sequence is translated.
 #[test]
-fn a_sequence_after_pixel_data_is_read_within_the_fixed_depth() {
+fn a_sequence_after_pixel_data_is_read_within_the_depth_limit() {
     // the file with Referenced Image Sequence (0008,1140) of undefined length after Pixel Data,
     // each item holding the next, `n` levels deep
     let file = |n: usize| {
@@ -323,16 +324,18 @@ fn a_sequence_after_pixel_data_is_read_within_the_fixed_depth() {
         let (out, description) = attempt(data, set).unwrap();
         (out.entries, description)
     };
-    // within the fixed levels: translated, at the default and a raised value
+    // within the budget: translated, at the default and a raised value
     let shallow = file(20);
     let default = read(&shallow, &[]);
     assert!(default.1.contains("\"00081140\""), "{}", default.1);
     assert_eq!(read(&shallow, &[("dicom.max_depth", 1 << 62)]), default);
-    // past them: the trailing bytes, at the default and a raised value alike
+    // past it: refused, and raised, translated
     let deep = file(70);
-    let default = read(&deep, &[]);
-    assert!(!default.1.contains("\"00081140\""), "{}", default.1);
-    assert_eq!(read(&deep, &[("dicom.max_depth", 1 << 62)]), default);
+    let refused = attempt(&deep, &[]).err().unwrap();
+    assert_eq!(refused, refkv_core::error::Error::over("dicom.max_depth", "items nested more than 64 deep"));
+    let raised = read(&deep, &[("dicom.max_depth", 100)]);
+    assert!(raised.1.contains("\"00081140\""), "{}", raised.1);
+    assert_eq!(read(&deep, &[("dicom.max_depth", 1 << 62)]), raised);
     let lower = attempt(&shallow, &[("dicom.max_depth", 10)]).err().unwrap();
     assert_eq!(lower, refkv_core::error::Error::over("dicom.max_depth", "items nested more than 10 deep"));
 }

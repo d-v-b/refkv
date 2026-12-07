@@ -51,7 +51,11 @@ impl PyOmeImage {
         let (nodes, out) = py
             .detach(|| refkv_core::project::ome_image(self.origin, &self.ir, &*self.description, &copied, checksums))
             .map_err(refused)?;
-        Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?))
+        // written and dropped a level at a time: the nodes' attributes nest as deep as the input's
+        let nodes = serde_json::Value::Array(nodes);
+        let text = refkv_core::infra::deep::to_text(&nodes);
+        refkv_core::infra::deep::drop_json(nodes);
+        Ok((text, out_py(py, &out)?))
     }
     /// The key of the file a store run was named by, whose object URL the image's root names as
     /// its source; None for a file run.

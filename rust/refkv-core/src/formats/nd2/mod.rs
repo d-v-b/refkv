@@ -49,10 +49,6 @@ const STREAMS: [&str; 8] = [
     "AcqFramesCache",
 ];
 const HEADER: &str = "{magic:<u4,name_length:<u4,data_length:<u8}";
-/// The levels of LV records the source metadata decodes a chunk to, whatever `nd2.lv_depth` is
-/// (formats/nd2/spec.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
-const SOURCE_DEPTH: u32 = 100;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
@@ -151,7 +147,8 @@ impl Nd2 {
                 // the source metadata's (each LV record is at least 3 bytes)
                 let mut ir = Ir::new(size);
                 if let Some(b) = ir.budget.as_mut() {
-                    b.grow("records", rules::defaults("nd2").limit_u64("profile_records") + schema::limit("source_budget") as u64 / 3);
+                    let model = rules::defaults("nd2");
+                    b.grow("records", model.limit_u64("profile_records").saturating_add(model.limit_u64("source_bytes") / 3));
                 }
                 ir
             },
@@ -179,13 +176,31 @@ impl Nd2 {
         lv::Within { inflate, budget, depth: u32::try_from(self.rules.limit_u64("lv_depth")).unwrap_or(u32::MAX) }
     }
 
-    /// The levels of LV records the source metadata decodes a chunk to, and the bytes its
-    /// compressed record inflates to (`inflate`): `SOURCE_DEPTH` levels, whatever the caller's
-    /// `nd2.lv_depth` is, since a chunk past them is in the file's bytes only rather than refused
-    /// (formats/nd2/spec.md §5.1
+    /// The levels of LV records the source metadata decodes a chunk to (the budget `nd2.lv_depth`,
+    /// as the profile's), and the bytes its compressed record inflates to (`inflate`, what is left
+    /// of the budget `nd2.source_bytes`) (formats/nd2/spec.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
-    fn source_within(inflate: u64) -> lv::Within {
-        lv::Within { inflate: Some(inflate), budget: None, depth: SOURCE_DEPTH }
+    fn source_within(&self, inflate: u64) -> lv::Within {
+        self.within(Some(inflate), Some("nd2.source_bytes"))
+    }
+
+    /// The source metadata's budget of bytes, `nd2.source_bytes`, the caller's value.
+    fn source_bytes(&self) -> u64 {
+        self.rules.limit_u64("source_bytes")
+    }
+
+    /// The refusal of a chunk of the source metadata whose bytes, and what its compressed LV
+    /// record inflates to, take the chunks past the budget `nd2.source_bytes`.
+    fn over_source_bytes(&self) -> Error {
+        Error::over("nd2.source_bytes", format!("the source metadata's chunks take more than {} bytes", self.source_bytes()))
+    }
+
+    /// An XML variant chunk's document, read within the budget `nd2.xml_depth`: None where the
+    /// chunk is not one.
+    fn xml_variant(&self, data: &[u8]) -> crate::error::Res<Option<xml::El>> {
+        let most = self.rules.limit_u64("xml_depth");
+        xml::variant(data, usize::try_from(most).unwrap_or(usize::MAX))
+            .map_err(|xml::TooDeep| Error::over("nd2.xml_depth", format!("XML variant elements nested more than {most} deep")))
     }
 
     /// The bytes of a requested range (or of part of one).
@@ -496,7 +511,10 @@ impl Nd2 {
         }
         if let Some(&k) = self.index.get(DECLARATIONS) {
             if let Some((s, d)) = self.data_of(k) {
-                if d > 0 && d <= schema::limit("source_budget") as u64 {
+                if d > self.source_bytes() {
+                    return Err(self.over_source_bytes());
+                }
+                if d > 0 {
                     ranges.push((s, d));
                 }
             }
@@ -556,12 +574,13 @@ impl Nd2 {
             self.size,
         )?;
         self.facts = Some(facts);
-        // the source metadata: the declarations first
-        let budget = schema::limit("source_budget") as u64;
+        // the source metadata: the declarations first (their bytes within the budget, which the
+        // read of them checked)
+        let budget = self.source_bytes();
         if let Some(&k) = self.index.get(DECLARATIONS) {
             if let Some((s, d)) = self.data_of(k) {
-                if d > 0 && self.used + d <= budget {
-                    let el = xml::variant(self.bytes(s, d)?);
+                if d > 0 {
+                    let el = self.xml_variant(self.bytes(s, d)?)?;
                     self.used += d;
                     if let Some(el) = el {
                         self.declared = xml::declared_streams(&el);
@@ -570,8 +589,9 @@ impl Nd2 {
                 }
             }
         }
-        // what the source metadata will decode, within its budget (a lower bound of
-        // what it spends: the bytes it inflates are not known yet)
+        // what the source metadata will decode, within its budget (a lower bound of what it
+        // spends: the bytes it inflates are not known yet, so that a chunk past the budget here is
+        // past it when it is decoded)
         let mut est = self.used;
         let mut ranges = Vec::new();
         for k in self.candidates() {
@@ -581,20 +601,12 @@ impl Nd2 {
             if self.chunks[k].0 == DECLARATIONS {
                 continue;
             }
-            if let Some(p) = PROFILE
-                .iter()
-                .position(|n| *n == self.chunks[k].0.as_slice())
-            {
-                // what it charges grows with what was charged before it, so this stays a lower bound
-                if let Some(dec) = &self.profile[p] {
-                    if d > 0 && est + d <= budget {
-                        est += self.profile_charge(dec, d, est).0;
-                    }
-                }
+            // the profile's chunks, decoded within its budgets, charge nothing
+            if d == 0 || PROFILE.contains(&self.chunks[k].0.as_slice()) {
                 continue;
             }
-            if d == 0 || est + d > budget {
-                continue;
+            if est.saturating_add(d) > budget {
+                return Err(self.over_source_bytes());
             }
             est += d;
             ranges.push((s, d));
@@ -602,27 +614,6 @@ impl Nd2 {
         self.got.clear();
         self.phase = Phase::Meta;
         Ok(self.ask(ranges))
-    }
-
-    /// What decoding a profile chunk again for the source metadata would charge,
-    /// and whether it would decode (formats/nd2/spec.md §5.1
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), from
-    /// the profile's decode: it decodes when a decode within the source metadata's own bounds would
-    /// (`Nd2::source_within`), whatever the caller's budgets the profile was decoded within.
-    fn profile_charge(&self, dec: &Decoded, d: u64, used: u64) -> (u64, bool) {
-        let budget = schema::limit("source_budget") as u64;
-        let limit = budget - used - d;
-        let room = schema::limit("source_room") as u64;
-        let within = dec.spent <= room && dec.deepest <= Self::source_within(limit).depth;
-        if dec.compressed {
-            let x = dec.bytes.len() as u64;
-            if x > limit {
-                return (d + limit.min(lv::DEFLATE_RATIO * d), false);
-            }
-            (d + x, within)
-        } else {
-            (d, within)
-        }
     }
 
     /// The chunks the source metadata would decode, in map order (formats/nd2/spec.md §5
@@ -669,33 +660,30 @@ impl Nd2 {
         out
     }
 
-    /// What the source metadata decodes of chunk `k` (a candidate, in map order),
-    /// within its budget, and whether it decodes; its bytes are dropped once used.
+    /// What the source metadata decodes of chunk `k` (a candidate, in map order), within its
+    /// budgets, and whether it decodes; its bytes are dropped once used. A chunk past a budget
+    /// refuses the input; one that is not what it is decoded as stays bytes.
     fn sm_decode(&mut self, k: usize) -> crate::error::Res<(Option<Tree>, bool)> {
-        let budget = schema::limit("source_budget") as u64;
+        let budget = self.source_bytes();
         let (s, d) = self.data_of(k).unwrap();
         if self.chunks[k].0 == DECLARATIONS {
             let t = self.trees.remove(&k);
             let ok = t.is_some();
             return Ok((t, ok));
         }
+        // a profile's chunk: its decode, within the profile's budgets, which charges nothing
+        // (formats/nd2/spec.md §5.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
         if let Some(p) = PROFILE
             .iter()
             .position(|n| *n == self.chunks[k].0.as_slice())
         {
             let dec = self.profile[p].take();
-            let mut ok = false;
-            if let Some(dec) = &dec {
-                if d > 0 && self.used + d <= budget {
-                    let (charge, decodes) = self.profile_charge(dec, d, self.used);
-                    self.used += charge;
-                    ok = decodes;
-                }
-            }
+            let ok = d > 0 && dec.is_some();
             return Ok((dec.map(Tree::Lv), ok));
         }
-        if self.used + d > budget {
-            return Ok((None, false));
+        if self.used.saturating_add(d) > budget {
+            return Err(self.over_source_bytes());
         }
         let data = self
             .got
@@ -704,22 +692,22 @@ impl Nd2 {
         let name = &self.chunks[k].0;
         if name.starts_with(b"CustomDataVar|") {
             self.used += d;
-            return Ok(match xml::variant(&data) {
+            return Ok(match self.xml_variant(&data)? {
                 Some(el) => (Some(Tree::Xml(el)), true),
                 None => (None, false),
             });
         }
-        let mut room = schema::limit("source_room") as i64;
-        let a = lv::decode(&data, Self::source_within(budget - self.used - d), !lv_named(name), Some(&mut room));
+        // its records, at least 3 bytes each, are held within its bytes' budget and the IR's records
+        let a = lv::decode(&data, self.source_within(budget - self.used - d), !lv_named(name), None);
         self.used += d + a.inflated.unwrap_or(0);
         Ok(match a.result {
-            // decoded within the fixed levels, past a caller's lower nd2.lv_depth: the budget's refusal
-            Ok(dec) if dec.deepest as u64 > self.rules.limit_u64("lv_depth") => {
-                let most = self.rules.limit_u64("lv_depth");
-                return Err(Error::over("nd2.lv_depth", format!("LV levels nested more than {most} deep")));
-            }
             Ok(dec) => (Some(Tree::Lv(dec)), true),
-            Err(_) => (None, false),
+            Err(lv::LvErr::TooLarge) => return Err(Error::internal("an LV decode with no room past its room")),
+            // what is left of the budget, which a compressed record inflates past
+            Err(lv::LvErr::Over(e)) if e.limit() == Some("nd2.source_bytes") => return Err(self.over_source_bytes()),
+            Err(lv::LvErr::Over(e)) => return Err(e),
+            // not what it is decoded as: its bytes
+            Err(lv::LvErr::Rejected(_) | lv::LvErr::Lossy(_)) => (None, false),
         })
     }
 
@@ -1030,7 +1018,8 @@ fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx
             )?;
             let tags: Vec<&str> = el.children.iter().map(|c| c.name.as_str()).collect();
             for (c, (cname, cidx)) in el.children.iter().zip(source_names(&tags, &[])) {
-                emit_xml(ir, s, space, c, &cname, cidx)?;
+                // a level of the document: its depth is the caller's limit's (`infra::deep`)
+                crate::infra::deep::grow(|| emit_xml(ir, s, space, c, &cname, cidx))?;
             }
         }
     }
@@ -1042,9 +1031,11 @@ impl Nd2 {
     pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.ir.limit(limits)?;
         self.rules = rules::bound("nd2", limits);
-        // the IR's records grew by the profile's records at the model's value (`Nd2::new`): by
-        // those the caller allows more
-        let more = self.rules.limit_u64("profile_records").saturating_sub(rules::defaults("nd2").limit_u64("profile_records"));
+        // the IR's records grew by the profile's records and the source metadata's at the model's
+        // values (`Nd2::new`): by those the caller allows more
+        let model = rules::defaults("nd2");
+        let more = self.rules.limit_u64("profile_records").saturating_sub(model.limit_u64("profile_records"))
+            .saturating_add(self.rules.limit_u64("source_bytes").saturating_sub(model.limit_u64("source_bytes")) / 3);
         if let Some(b) = self.ir.budget.as_mut() {
             b.grow("records", more);
         }

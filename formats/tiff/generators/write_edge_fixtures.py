@@ -321,11 +321,11 @@ def main() -> None:
     level0 = image(t, extra=[(400, LONG, [gp]), (50001, 13, values)])
     t.chain([level0, thumb])
     t.write("edge_pointer_list.tif")
-    # 10001 IFDs through a pointer tag: the last is past the limit of 10000.
+    # Rejected: 10001 IFDs through a pointer tag, the last past the budget tiff.max_tries of 10000.
     t = Tiff()
     targets = [t.ifd([(305, ASCII, b"x\0")]) for _ in range(10001)]
     t.chain([image(t, extra=[(50001, 13, targets)])])
-    t.write("edge_pointer_limit.tif")
+    t.write("edge_reject_pointer_limit.tif")
     # Round 3. Shared tables: two IFDs with the same strip, JPEGQTables and pointer
     # entries (the second names the first's arrays in same_as), a tiled image with
     # strips (kept as ifds/0/strips), and an IFD that is not used, whose LONG8
@@ -363,16 +363,15 @@ def main() -> None:
     ifd3 = t.ifd([(305, ASCII, b"hello world\0")])
     t.chain([level0, ifd1, ifd2, ifd3])
     t.write("edge_budget.tif")
-    # Offsets tried through a pointer tag: one that leads to no IFD (an IFD of no
-    # entries) is tried once however often it repeats, and every offset tried counts
-    # toward the 10000: after 100 values of one such offset, 9998 others and a valid
-    # IFD (the 10000th tried), nothing more is tried.
+    # Rejected: offsets tried through a pointer tag. Every offset not read yet counts toward
+    # the budget tiff.max_tries of 10000, however often it repeats: after 100 values of an
+    # offset that leads to no IFD (an IFD of no entries) and 9900 others, the next refuses.
     t = Tiff()
     empties = t.blob(bytes(2 * 10000))
     valid = [t.ifd([(305, ASCII, b"v\0")]) for _ in range(2)]
     values = [empties] * 100 + [empties + 2 * i for i in range(1, 9999)] + [valid[0], empties + 2 * 9999, valid[1]]
     t.chain([image(t, extra=[(50001, 13, values)])])
-    t.write("edge_pointer_tries.tif")
+    t.write("edge_reject_pointer_tries.tif")
     # omero (formats/tiff/spec.md §4.4
     # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>): the Pixels'
     # Channels name and color the channels in order (one commented out); an empty or over-long

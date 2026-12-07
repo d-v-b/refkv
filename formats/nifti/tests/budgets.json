@@ -3,11 +3,45 @@
   "limits": {
     "files": {
       "input": "nifti_pair_n1_le_int16.hdr",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "its default is 2^16 files read beside the named one (rust/refkv-core/src/parse/beside.rs:10): a NIfTI pair's header reads one file beside it, its image, so no input passes it"
+      }
+    },
+    "nifti.gzip_chain": {
+      "input": "nifti_gzip_n1_be_ext.nii.gz",
+      "value": 1,
+      "past": {
+        "make": "long_gzip_chain"
+      }
+    },
+    "nifti.gzip_window": {
+      "input": "nifti_gzip_n1_be_ext.nii.gz",
+      "value": 1,
+      "past": {
+        "make": "long_gzip_window"
+      }
     },
     "nifti.max_header": {
       "input": "nifti_pair_n1_le_int16.hdr",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "long_pair_header"
+      }
     }
-  }
+  },
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/nifti/mod.rs",
+      "text": "const SCAN",
+      "bound": "nifti.gzip_chain",
+      "was": "a gzipped file's extensions past 1 MiB of the chain left out"
+    },
+    {
+      "file": "rust/refkv-core/src/infra/gz.rs",
+      "text": "const MAX_WINDOW",
+      "bound": "nifti.gzip_window",
+      "was": "a gzip stream that does not inflate its first bytes within 16 MiB taken to end there"
+    }
+  ]
 }

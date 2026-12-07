@@ -182,7 +182,7 @@ pub(crate) fn arrays_within(ir: &Ir, limit: u64) -> Res<Arrays> {
         out.axes_end.push(out.axes_values.len() as u64);
         out.item_bits.push(a.item_bits);
         out.pad_from.push(a.pad_from.map(u64::from));
-        let stored_type = a.stored_type.as_ref().map(|t| t.to_json().to_string());
+        let stored_type = a.stored_type.as_ref().map(crate::stored_type::StoredType::to_text);
         spent = spent.saturating_add(stored_type.as_ref().map_or(0, |t| t.len() as u64));
         out.stored_type.push(stored_type.map(|t| r.texts.add(t)).transpose()?);
         out.grid.push(a.grid.as_ref().map(|g| GridAt { edge: g.edge, sparse: g.sparse.is_some() }));

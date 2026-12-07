@@ -235,6 +235,16 @@
       "message": "planes of one pyramid level differ in size, tili"
     },
     {
+      "test": "tiff_edge_reject_pointer_limit",
+      "input": "edge_reject_pointer_limit.tif",
+      "message": "budget: more than 10000 offsets tried for the IFDs pointer tags lead to (limit \"tiff.max_tries\")"
+    },
+    {
+      "test": "tiff_edge_reject_pointer_tries",
+      "input": "edge_reject_pointer_tries.tif",
+      "message": "budget: more than 10000 offsets tried for the IFDs pointer tags lead to (limit \"tiff.max_tries\")"
+    },
+    {
       "test": "tiff_edge_reject_predictor3_integer",
       "input": "edge_reject_predictor3_integer.tif",
       "message": "predictor 3 with SampleFormat 1"

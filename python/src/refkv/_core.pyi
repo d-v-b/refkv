@@ -33,6 +33,10 @@ class Rejected(Exception):  # noqa: N818 (the core's name)
 LIMITS: list[str]
 """The names of the limits of a run's budget a caller may set (`limits=` of `Run` and `StoreRun`)."""
 
+FIXED_KINDS: list[str]
+"""The kinds of a source model's limit no caller sets (its `fixed`): the format's own specification's
+(`spec`), an output rule (`output`), or how refkv reads or lays out its output (`design`)."""
+
 class BudgetExceeded(Rejected):
     """The input passes a limit of the run's budget that the caller may set (`limits=` of `Run` and
     `StoreRun`): `limit` is its name, which a run with that limit raised reads past."""
@@ -129,9 +133,9 @@ class Ir:
         """Coverage, injectivity, the root and the names, and the other invariants
         (design/IR.md §1
         <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
-        Violation."""
+        Violation, or BudgetExceeded past a limit the caller raises (`records`, `objects`)."""
     def leaves(self) -> list[tuple[int, int]]:
-        """The leaves in source order, as ranges (adjacent ones merged)."""
+        """The leaves in source order, as ranges (adjacent ones merged); raises as `check` does."""
     def memory(self) -> int: ...
     def members(self, i: int) -> tuple[list[int], list[int], list[int], list[int]]:
         """The data members of element `i`, runs expanded: four lists (name index,
@@ -174,6 +178,9 @@ class Ir:
         for each stored array, units or none, an object of the Arrow PyCapsule interface, one record
         batch."""
     def runs_count(self) -> int: ...
+    def limit(self, name: str) -> int:
+        """A profile's budget `name` (`<profile>.<name>`) as the parse kept it: the caller's value
+        where the caller set it, else the source model's; ValueError for a name of no budget."""
     def budget(self) -> dict[str, tuple[int, int]]: ...
     @staticmethod
     def from_table(
@@ -411,8 +418,11 @@ class Chooser:
     first 552 bytes, of its first 65,600 when no detector claims the file, and what the profiles'
     detectors read. The host loops `step()`: (ranges, None) the (offset, length) ranges to read and
     `feed`, (None, name) the chosen profile, and (None, None) when no profile's detector claims the
-    file. A choice that needs more rounds of reads than the chooser allows is `Rejected`."""
-    def __init__(self, held: bytes, size: int) -> None: ...
+    file. `limits`: the caller's, by name: a choice that needs more rounds of reads than
+    `choose_rounds`, or more requests or bytes than `requests` or `bytes_read`, is refused naming the
+    limit. `reads()`: the requests the chooser asked for and their bytes."""
+    def __init__(self, held: bytes, size: int, limits: dict[str, int] | None = None) -> None: ...
+    def reads(self) -> tuple[int, int]: ...
     def step(self) -> tuple[list[tuple[int, int]] | None, str | None]: ...
     def feed(self, offset: int, data: bytes) -> None: ...
 
@@ -461,10 +471,12 @@ class Fits:
         declarations: each `(path, document JSON, chunks)`, `path` under the HDU's node (`""`,
         `rows`, `heap`), each chunk `(coords, parts)`: `("src", offset, length)` of the file,
         `("lit", bytes)`, `("zeros", length)` of an edge chunk's padding, or `("copy", offset,
-        length)` of the file, to be copied. ValueError for no HDU `index`."""
+        length)` of the file, to be copied. ValueError for no HDU `index`, BudgetExceeded past a
+        limit the caller raises."""
     def cards(self, index: int) -> str:
         """The cards of HDU `index` as the FITS convention writes them: JSON, each `[keyword,
-        value, comment]`. ValueError for no HDU `index`."""
+        value, comment]`. ValueError for no HDU `index`, BudgetExceeded past a limit the caller
+        raises."""
 
 class Zarr:
     """A Zarr v2 or v3 store a run parsed (`Run.view()` of a zipped Zarr v3 store,
@@ -525,7 +537,8 @@ class Envi:
     def image(self) -> tuple[str, str, list[tuple[list[int], int, int]], str, str]:
         """The ENVI convention's image: the root's source metadata (JSON), the array's document
         (JSON, with no attributes), its chunks, each `(coords, offset, length)` of the data file,
-        and the header and data files' keys."""
+        and the header and data files' keys. BudgetExceeded past a limit the caller raises,
+        ValueError for any other refusal."""
 
 def check_limits(names: list[str]) -> None:
     """Checks that each of `names` is a limit a caller may set (`LIMITS`): ValueError for the first

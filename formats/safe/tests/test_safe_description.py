@@ -24,7 +24,6 @@ from refkv.build import read
 
 SCHEMA = json.loads(paths.of("safe").description.read_text())
 MARKER = "_$folder$"
-MAX_HELD_XML = 1 << 16
 # members a description never has: the output's decisions (formats/safe/spec.md §8.11
 # <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>)
 DECISIONS = {"meta", "root", "counts", "data_type", "codecs", "chunk_grid", "spatial:transform", "multiscales"}
@@ -150,7 +149,6 @@ def test_the_description_is_what_the_references_read(path: Path):
             and size > 0
             and not o["marker"]
             and key not in {b["key"] for b in d["bands"]}
-            and (size <= MAX_HELD_XML or key in (product, tile_key))
         )
         assert o["held"] == held, key
 

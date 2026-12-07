@@ -3,35 +3,59 @@
   "limits": {
     "vsi.max_channels": {
       "input": "vsi_raw_tzc.vsi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "vsi_reject_channels.vsi"
+      }
     },
     "vsi.max_coordinates": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 2
+      "value": 2,
+      "past": {
+        "make": "tiles_of_17_coordinates"
+      }
     },
     "vsi.max_depth": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "vsi_reject_container_depth.vsi"
+      }
     },
     "vsi.max_fields": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^20 fields of a container, each of which the parser holds; an input past it has more than a million fields, too costly to read in a test (past python/tests/ir/test_format_budgets.py's cutoff)"
+      }
     },
     "vsi.max_ifds": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "vsi_reject_ifd_count.vsi"
+      }
     },
     "vsi.max_levels": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "vsi_reject_tile_level.vsi"
+      }
     },
     "vsi.max_tiles": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^24 tiles, each a record of at least 28 bytes; an input past it is too large to build"
+      }
     },
     "vsi.max_vsi": {
       "input": "vsi_raw_gray_pyramid.vsi",
-      "value": 1024
+      "value": 1024,
+      "past": {
+        "exempt": "default is 2^28 bytes of .vsi file; an input past it is too large to build"
+      }
     }
   },
   "resource": [

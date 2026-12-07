@@ -42,6 +42,8 @@ import paths
 import pytest
 from described import Described, described
 
+from refkv.build import read as refkv_read
+from refkv.errors import BudgetExceeded
 from refkv.ir.stored import Each, ElementPlace, Grid
 
 sys.path.insert(0, str(paths.of("lif").generators))
@@ -70,9 +72,6 @@ CHANNELS = "Image/ImageDescription/Channels/ChannelDescription"
 X, Y, Z, T, M = 1, 2, 3, 4, 10
 # what liffile raises of an image it does not read
 REFUSALS = (ValueError, AssertionError, ZeroDivisionError)
-# the chunk map's limit of a file, in entries, before the 4 for each of the file's bytes
-# (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
-MAP_LIMIT = 1 << 22
 
 type Range = tuple[str | None, int, int]
 """(object key, offset, length): bytes of a file of the input; the key of a file input is None"""
@@ -261,11 +260,10 @@ def check(inp: Input, k: int, key: str | None, name: str, index: int, r: Read, s
     if said:
         return said
 
-    # the grid: none where the axes do not nest, or where the rows alone pass the map's limit
+    # the grid: none where the axes do not nest
     units = int(np.prod(shape[:outer], dtype=object)) if outer is not None else 0
-    past = units * (1 + rank) > MAP_LIMIT + 4 * len(held)
-    if outer is None or past:
-        seen["images whose rows pass the map's limit" if past else "images whose axes do not nest"] += 1
+    if outer is None:
+        seen["images whose axes do not nest"] += 1
         if a.grid is not None or a.chains or rows:
             said.append(f"grid {a.grid}, chains {a.chains} and {len(rows)} rows of an image with no grid")
         return said
@@ -687,21 +685,38 @@ def test_channels_unevenly_apart_around_a_dimension_have_no_grid(tmp_path):
     assert no_grid(path, (2, 3, 3, 4), (2, 3, 1, 0), "images whose axes do not nest").values is None
 
 
-def test_an_image_whose_rows_pass_the_maps_limit_has_no_grid(tmp_path):
-    """An image cut into more units than the file's chunk map has room for keeps none of its rows
-    (spec/stored-array.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>):
-    2^19 rows of one sample each, a byte apart, of 16 axes, are 17 entries a row, and the limit is
-    2^22 entries and 4 for each of the file's bytes, which are 2 a row. liffile reads the rows end
-    to end. The same rows of 15 axes, 16 entries a row, are within the limit by the 4 entries for
-    each byte of the file that is not the block's: they are units, every one compared."""
+def test_an_image_whose_rows_pass_the_rows_budget_refuses(tmp_path):
+    """An image cut into more units than what remains of the chunk map's limit `rows` refuses the
+    input naming it (spec/stored-array.md §6
+    <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>): 2^19 rows of one
+    sample each, a byte apart, of 16 axes, are 17 entries a row, and the default is 2^22 entries and
+    4 for each of the file's bytes, which are 2 a row. With the budget raised its rows are units, as
+    are those of the same rows of 15 axes, 16 entries a row, within the default by the 4 entries for
+    each byte of the file that is not the block's: every one compared."""
     rows = 1 << 19
     dims = [(X, 1, 1), (Y, rows, 2), *[(Z, 1, 2 * rows)] * 14]
     path = write_lif(tmp_path, "rows", dims, [(0, 0)], 2 * rows)
-    shape = (*[1] * 14, rows, 1)
-    r = no_grid(path, shape, (*range(15, 0, -1), 0), "images whose rows pass the map's limit")
-    assert r.values is not None
-    assert r.values.shape == shape
+    with pytest.raises(BudgetExceeded) as e:
+        described(path)
+    assert e.value.limit == "rows"
+    with refkv_read(path, limits={"rows": 2**62}) as parsed:
+        (a,) = parsed.ir.stored_arrays().arrays
+        assert a.grid is not None
+        assert a.shape == (*[1] * 14, rows, 1)
     within = write_lif(tmp_path, "rows_within", dims[:-1], [(0, 0)], 2 * rows)
     said, seen = compared(within)
     assert said == ()
     assert (seen["images of several units"], seen["units decoded"]) == (1, rows)
+
+
+def test_a_lofs_one_block_counts_towards_the_blocks_budget():
+    """A LOF's one memory block counts towards `lif.max_blocks` as a walk's do (formats/lif/spec.md
+    §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#72-reading>): below 1 it
+    refuses the LOF naming the budget, and at 1 the LOF reads as at the default."""
+    path = paths.of("lif").fixtures / "lif_lof.lof"
+    with pytest.raises(BudgetExceeded, match="more than 0 blocks") as e, refkv_read(path, limits={"lif.max_blocks": 0}):
+        pass
+    assert e.value.limit == "lif.max_blocks"
+    with refkv_read(path, limits={"lif.max_blocks": 1}) as one, refkv_read(path) as default:
+        assert one.description == default.description
+

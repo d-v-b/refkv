@@ -1,24 +1,98 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "choose_rounds": {
+      "input": "ome_set_c.ome.tif",
+      "value": 0,
+      "past": {
+        "exempt": "2 detectors of a file's profile ask for reads (rust/refkv-core/src/run/choose.rs, `Claim::Need`), at most 3 rounds each, and the chooser asks each in turn: no file's choice takes more than 6 rounds, fewer than the default 16"
+      }
+    },
+    "tiff.max_depth": {
+      "input": "edge_pointers.tif",
+      "value": 0,
+      "past": {
+        "make": "subifds_5_deep"
+      }
+    },
     "tiff.max_ifds": {
       "input": "eer_v2_frames.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "chain_of_100001_ifds"
+      }
     },
     "tiff.max_padding": {
       "input": "bilevel_lzw_strips_short.tif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "lzw_padding_past_2_22_bytes"
+      }
     },
     "tiff.max_planes": {
       "input": "eer_v2_frames.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "imagej_of_100001_slices"
+      }
+    },
+    "tiff.max_summary": {
+      "input": "mm_single_MMStack_Pos0.ome.tif",
+      "value": 1,
+      "past": {
+        "make": "micromanager_summary_past_2_24_bytes"
+      }
     },
     "tiff.max_tail_read": {
       "input": "bilevel_lzw_strips_short.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "lzw_tail_read_past_2_24_bytes"
+      }
+    },
+    "tiff.max_tries": {
+      "input": "edge_pointers.tif",
+      "value": 0,
+      "past": {
+        "input": "edge_reject_pointer_tries.tif"
+      }
     }
   },
   "resource": [
-    "tiff_edge_reject_plane_limit"
+    "tiff_edge_reject_plane_limit",
+    "tiff_edge_reject_pointer_limit",
+    "tiff_edge_reject_pointer_tries"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "self.depth >= 4",
+      "bound": "tiff.max_depth",
+      "was": "a tree's SubIFDs past depth 4 not read, whatever max_depth"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "f.depth < 4",
+      "bound": "tiff.max_depth",
+      "was": "a tree's SubIFDs past depth 4 not read, whatever max_depth"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "length > 1 << 24",
+      "bound": "tiff.max_summary",
+      "was": "a Micro-Manager summary past 2^24 bytes: the file read as a plain TIFF"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "pub(crate) const MAX_PADDING",
+      "bound": "tiff.max_padding",
+      "was": "an LZW tail's padding held to 2^22 bytes under tiff.max_padding and qptiff.max_padding, whatever their values: past it the tail dropped and the plan's rejection plain"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/tiff/mod.rs",
+      "text": "pub(crate) const MAX_TAIL_READ",
+      "bound": "tiff.max_tail_read",
+      "was": "an LZW tail's read held to 2^24 bytes under tiff.max_tail_read and qptiff.max_tail_read, whatever their values"
+    }
   ]
 }

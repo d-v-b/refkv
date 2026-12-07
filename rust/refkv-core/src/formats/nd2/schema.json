@@ -12,9 +12,7 @@
     "positions": 65536,
     "position_channels": 1048576,
     "components": 1024,
-    "source_budget": 67108864,
-    "source_room": 65536,
-    "deflate_ratio": 1032
+    "source_bytes": 67108864
   },
   "budgets": {
     "inflate": "the bytes a compressed LV record of the profile's chunks inflates to, which the parser holds",
@@ -22,7 +20,13 @@
     "lv_depth": "the levels of LV records nested in a chunk, the chunk's top level being level 0",
     "positions": "the positions of the position loop, each an image of the output",
     "position_channels": "the positions times the components, each an array of the output's images",
-    "components": "the components of a pixel (uiComp)"
+    "components": "the components of a pixel (uiComp)",
+    "xml_depth": "the levels of elements nested in an XML variant chunk the source metadata decodes, its variant element being level 0",
+    "source_bytes": "the bytes of the chunks the source metadata decodes but the profile's, together, and of what their compressed LV records inflate to, which the parser holds with their records"
+  },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "chunk_magic": {"kind": "spec", "why": "the magic number of an ND2 chunk's header"}
   },
   "elements": {
     "about": "The IR of an ND2 file. Names in angle brackets are variables; `run` marks where a parser folds consecutive identically shaped siblings into one run.",

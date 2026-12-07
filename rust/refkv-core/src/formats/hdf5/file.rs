@@ -23,21 +23,22 @@
 //!    the refinement's after all.
 //!
 //! `finish` emits the IR as the IMS walk does (formats/ims/spec.md §5
-//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>), every
-//! dataset's storage described whatever the room.
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>): every
+//! structure the walk read, within the IR's own limits (`records`, `elements`).
 
 use crate::error::Error;
 
 use super::types::{self, describe, present, values_json, Dt, Field, FieldKind, Kind, Lookup, Present};
 use super::walk::{lenient, visit, Emit, Visit};
 use super::{le, Acc, Collection, Dataset, Fail, Index, Layout, Target, CHECKSUM, DEFLATE, FLETCHER32, H5, R, SHUFFLE, UNDEFINED};
-use super::masks::{stored_chunks, StoredChunk, SKIPPED_READ};
+use super::masks::{deflate_skipped, stored_chunks, StoredChunk};
 use super::refine::{Extension, Reading, Refining, Replacement};
 use crate::formats::refinements::HDF5 as REFINEMENTS;
 use crate::parse::beside::{written_key, Written};
 use crate::ir::{Ir, NO_INDEX};
 use crate::parse::step::Step;
 use crate::rules::{self, num, Bound, Vars};
+use crate::infra::deep::Json;
 use crate::infra::text::{hex, utf8_or_latin1};
 use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
 use serde_json::{json, Value as J};
@@ -68,14 +69,6 @@ const MAX_ROUNDS: &str = "hdf5.max_rounds";
 
 /// The filters the parser itself undoes, to read strings, references and records.
 const READABLE: [u64; 3] = [DEFLATE, SHUFFLE, FLETCHER32];
-
-/// The strings of the datasets of strings, and the bytes of one dataset of strings, references or
-/// records, that the profile reads to describe them: past them a dataset is described as not read,
-/// whatever the caller's `hdf5.max_strings` and `hdf5.max_storage_bytes`, which refuse the input
-/// past a lower value (formats/hdf5/spec.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
-const READ_STRINGS: u64 = 1 << 20;
-const READ_STORAGE: u64 = 1 << 26;
 
 pub struct Hdf5 {
     /// the keys the file names as siblings, and of them those its external links name
@@ -121,8 +114,6 @@ pub struct Hdf5 {
     unread: HashMap<u64, String>,
     /// the description, once made
     facts: Option<dsc::File>,
-    /// the walk's room in elements, when a test sets it (else the schema's)
-    pub room: Option<u64>,
     /// the strings counted toward the budget before the file's, when a test sets it (so that a
     /// small file reaches the budget); else none
     pub strings_before: u128,
@@ -161,7 +152,6 @@ impl Hdf5 {
             adlers: HashMap::new(),
             unread: HashMap::new(),
             facts: None,
-            room: None,
             strings_before: 0,
             names: BTreeSet::new(),
             link_keys: BTreeSet::new(),
@@ -365,14 +355,13 @@ impl Hdf5 {
                 self.extension = Some(Visit::default());
             }
         }
-        let collections = self.limit("walk_collections") as usize;
         loop {
             let mut acc = Acc::default();
             for at in self.level.clone() {
                 if self.visited.contains_key(&at) {
                     continue;
                 }
-                if let Some(v) = acc.take(visit(&mut self.h, at, collections)) {
+                if let Some(v) = acc.take(visit(&mut self.h, at)) {
                     self.visited.insert(at, v);
                 }
             }
@@ -519,11 +508,13 @@ impl Hdf5 {
     fn elements(&mut self, at: u64, ds: &Dataset, size: u64) -> R<Vec<u8>> {
         let count = super::product(&ds.dims);
         let total = count.saturating_mul(size as u128);
-        if total > READ_STORAGE as u128 {
-            return super::bad(format!("a dataset of strings or references of more than {READ_STORAGE} bytes"));
-        }
+        // the budget `hdf5.max_storage_bytes` refuses a dataset past it (formats/hdf5/spec.md §8.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         self.check("storage", rules::env([("bytes", num(total as f64))]))?;
-        let total = total as usize;
+        // a caller's budget may pass what one buffer of the platform holds
+        let Ok(total) = usize::try_from(total) else {
+            return super::bad(format!("a dataset of strings or references of {total} bytes, more than one buffer holds"));
+        };
         match ds.layout {
             Layout::Compact => Ok(ds.compact.1.clone()),
             Layout::Contiguous => match ds.contiguous.0 {
@@ -533,7 +524,9 @@ impl Hdf5 {
             _ => {
                 let ch = self.h.chunks(at, ds, true)?;
                 let mut out = vec![0u8; total];
-                let cb = super::product(&ds.chunk) as usize * size as usize;
+                let Some(cb) = usize::try_from(super::product(&ds.chunk).saturating_mul(size as u128)).ok() else {
+                    return super::bad("a chunk of more bytes than one buffer holds");
+                };
                 let mut acc = Acc::default();
                 let mut got = Vec::new();
                 for (coords, a, n, mask) in &ch.list {
@@ -566,14 +559,16 @@ impl Hdf5 {
 
     /// The Adler-32 of each chunk of the dataset at `at` that deflate skipped, which the literal
     /// around it needs (formats/hdf5/spec.md §3.2
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>): their bytes past
+    /// the budget `hdf5.max_skipped_bytes` refuse the input.
     fn read_skipped(&mut self, at: u64, ds: &Dataset, size: u64) -> R<()> {
         if ds.layout != Layout::Chunked {
             return Ok(());
         }
         let ch = self.h.chunks(at, ds, true)?;
         let bytes = super::product(&ds.chunk).saturating_mul(size as u128);
-        let Some(chunks) = stored_chunks(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)), SKIPPED_READ) else { return Ok(()) };
+        let chunks = stored_chunks(&ds.filters, bytes, ch.list.iter().map(|c| (c.2, c.3)));
+        self.check("skipped", rules::env([("bytes", num(deflate_skipped(&chunks) as f64))]))?;
         let mut acc = Acc::default();
         for (c, chunk) in ch.list.iter().zip(chunks) {
             let Some(StoredChunk { stored, skipped: Some(DEFLATE) }) = chunk else { continue };
@@ -590,8 +585,8 @@ impl Hdf5 {
 
     fn data(&mut self) -> R<()> {
         let mut acc = Acc::default();
-        // the strings decoded so far: a dataset past those the profile reads is not read, and one
-        // past the caller's lower budget refuses the input (formats/hdf5/spec.md §8.3
+        // the strings decoded so far: a dataset past the budget `hdf5.max_strings` refuses the
+        // input (formats/hdf5/spec.md §8.3
         // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         let mut strings = self.strings_before;
         for (at, _) in self.order.clone() {
@@ -601,7 +596,8 @@ impl Hdf5 {
                     return Ok(());
                 }
                 let ds = self.h.dataset(at, true)?;
-                let dt = types::parse(&self.h.datatype(&h)?.0)?;
+                let depth = self.h.budgets.datatype_depth;
+                let dt = types::parse(&self.h.datatype(&h)?.0, depth)?;
                 let p = decodable(h.has(EXTERNAL_FILES), &ds, &dt);
                 // every string dataset counts, in every round, whether it was read in an earlier
                 // one or not: the budget passes at the same dataset whatever the rounds
@@ -614,9 +610,6 @@ impl Hdf5 {
                 }
                 let Some(p) = p else { return self.read_skipped(at, &ds, dt.size) };
                 if p == Present::Strings {
-                    if strings > READ_STRINGS as u128 {
-                        return super::bad(format!("more than {READ_STRINGS} strings"));
-                    }
                     self.check("strings", rules::env([("strings", num(strings as f64))]))?;
                 }
                 let b = self.elements(at, &ds, dt.size)?;
@@ -663,7 +656,7 @@ impl Hdf5 {
             let Some(attrs) = lenient(self.h.attributes(at))? else { continue };
             for a in &attrs.list {
                 let Ok((t, dims, data)) = super::attribute_parts(&a.data) else { continue };
-                let Ok(dt) = types::parse(&t) else { continue };
+                let Some(dt) = lenient(types::parse(&t, self.h.budgets.datatype_depth))? else { continue };
                 vlen_collections(&dt, super::product(&dims) as usize, &data, &mut wanted);
             }
         }
@@ -704,13 +697,13 @@ impl Hdf5 {
                 }
                 let d = &a.data;
                 let t = &d[parts.datatype.0 as usize..(parts.datatype.0 + parts.datatype.1) as usize];
-                let dt = types::parse(t)?;
-                e.datatype = Some(describe(&dt));
+                let dt = types::parse(t, self.h.budgets.datatype_depth)?;
+                e.datatype = Some(Json(describe(&dt)));
                 e.type_hex = Some(hex(t));
                 let space = super::parse_dataspace(&d[parts.dataspace.0 as usize..(parts.dataspace.0 + parts.dataspace.1) as usize])?;
                 let Some(dims) = space.dims else {
                     e.dims = Some(None);
-                    e.value = Some(J::Null);
+                    e.value = Some(Json(J::Null));
                     return Ok(());
                 };
                 let n = super::product(&dims).saturating_mul(dt.size as u128);
@@ -721,7 +714,7 @@ impl Hdf5 {
                 if super::product(&dims) == 1 {
                     e.data = Some(hex(data));
                 }
-                e.value = values_json(&dt, &dims, data, self);
+                e.value = values_json(&dt, &dims, data, self).map(Json);
                 e.dims = Some(Some(dims));
                 Ok(())
             })();
@@ -806,7 +799,7 @@ impl Hdf5 {
         let base = self.h.src.base;
         let ds = self.h.dataset(at, true)?;
         let (type_message, _) = self.h.datatype(h)?;
-        let dt = types::parse(&type_message)?;
+        let dt = types::parse(&type_message, self.h.budgets.datatype_depth)?;
         let layout = match ds.layout {
             Layout::Compact => dsc::Layout::Compact,
             Layout::Contiguous => dsc::Layout::Contiguous,
@@ -862,8 +855,8 @@ impl Hdf5 {
         // the dimension scale structures (HDF5's Dimension Scales): the dataset's `CLASS` and
         // `NAME` as fixed-length strings, and what its `DIMENSION_LIST` attaches to each axis
         let scale = DimensionScale {
-            class: fixed_attribute(attrs, b"CLASS").map(|t| utf8_or_latin1(&t)),
-            name: fixed_attribute(attrs, b"NAME").map(|t| utf8_or_latin1(&t)),
+            class: fixed_attribute(attrs, b"CLASS", self.h.budgets.datatype_depth).map(|t| utf8_or_latin1(&t)),
+            name: fixed_attribute(attrs, b"NAME", self.h.budgets.datatype_depth).map(|t| utf8_or_latin1(&t)),
         };
         let dimension_scale = (scale.class.is_some() || scale.name.is_some()).then_some(scale);
         let dimension_list = attrs.list.iter().find(|a| a.name == b"DIMENSION_LIST").map(|a| self.dimension_list(&a.data, ds.dims.len()));
@@ -882,7 +875,7 @@ impl Hdf5 {
             None => None,
         };
         Ok(dsc::Dataset {
-            datatype: describe(&dt),
+            datatype: Json(describe(&dt)),
             type_hex: hex(&type_message),
             dims: ds.dims.clone(),
             maxdims: ds.maxdims.as_ref().map(|m| m.iter().map(|&v| (v != UNDEFINED).then_some(v)).collect()),
@@ -905,7 +898,7 @@ impl Hdf5 {
     fn dimension_list(&self, data: &[u8], rank: usize) -> DimensionList {
         let Ok((t, dims, data)) = super::attribute_parts(data) else { return DimensionList::Unread { unread: true } };
         let counts = (data.len() % 16 == 0).then(|| data.chunks(16).map(|e| u32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect::<Vec<_>>());
-        let attached = types::parse(&t).is_ok_and(|dt| {
+        let attached = types::parse(&t, self.h.budgets.datatype_depth).is_ok_and(|dt| {
             dt.size == 16 && matches!(&dt.kind, Kind::Vlen { string: false, base, .. } if matches!(base.kind, Kind::Reference { kind: 0 }))
         });
         let scales = (attached && dims == [rank as u64] && data.len() == 16 * rank).then(|| {
@@ -1014,13 +1007,11 @@ impl Hdf5 {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let size = self.h.size();
         let mut facts = self.facts.take().ok_or_else(|| Error::internal("no description"))?;
-        // every dataset's storage is described, whatever the room: an output may present any of them
+        // every dataset's chunks are each an element: an output may present any of them
         let must: HashSet<u64> = facts.objects.iter().filter(|o| o.kind == dsc::Kind::Dataset).map(|o| o.address).collect();
-        let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
         let inner = self.extended.as_ref().map(|(_, x)| x.inner()).unwrap_or_default();
-        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner, grafted: HashMap::new() };
+        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), must, rec: Default::default(), inner, grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
         if let Some(ext) = self.extension.take() {
@@ -1040,24 +1031,18 @@ impl Hdf5 {
         for i in 0..order.len() {
             structs.push(e.ir.struct_(objects, "", i as u64, 0, None)?);
         }
-        // the datasets first, whatever the room, then the other objects while it lasts
+        // the datasets first, then the other objects
         let (first, rest): (Vec<usize>, Vec<usize>) = (0..order.len()).partition(|&i| e.must.contains(&order[i]));
         for i in first.into_iter().chain(rest) {
-            if e.full() && !e.must.contains(&order[i]) {
-                continue;
-            }
             let v = &self.visited[&order[i]];
             e.object(structs[i], order[i], v)?;
             for c in &v.collections {
                 collections.insert(c.at, c.clone());
             }
         }
-        if !collections.is_empty() && !e.full() {
+        if !collections.is_empty() {
             let g = e.ir.struct_(0, "global_heaps", NO_INDEX, 0, None)?;
             for (k, c) in collections.values().enumerate() {
-                if e.full() {
-                    break;
-                }
                 e.collection(g, k as u64, c)?;
             }
         }
@@ -1105,12 +1090,12 @@ fn vlen_collections(dt: &Dt, count: usize, data: &[u8], out: &mut BTreeSet<u64>)
     let w = dt.size as usize;
     let mut offsets = Vec::new();
     fn find(dt: &Dt, base: usize, offsets: &mut Vec<usize>) {
-        match &dt.kind {
+        crate::infra::deep::grow(|| match &dt.kind {
             Kind::Vlen { string: true, .. } => offsets.push(base),
             Kind::Vlen { base: of, .. } if matches!(of.kind, Kind::Reference { kind: 0 }) => offsets.push(base),
             Kind::Compound(m) => m.iter().for_each(|m| find(&m.dt, base + m.offset as usize, offsets)),
             _ => {}
-        }
+        })
     }
     find(dt, 0, &mut offsets);
     if offsets.is_empty() {
@@ -1128,11 +1113,13 @@ fn vlen_collections(dt: &Dt, count: usize, data: &[u8], out: &mut BTreeSet<u64>)
     }
 }
 
-/// The bytes, to their first NUL, of the object's fixed-length string attribute `name`.
-fn fixed_attribute(attrs: &super::Attrs, name: &[u8]) -> Option<Vec<u8>> {
+/// The bytes, to their first NUL, of the object's fixed-length string attribute `name`, its
+/// datatype read within the budget `depth` (an attribute's datatype past it has refused the input
+/// where its attributes are described).
+fn fixed_attribute(attrs: &super::Attrs, name: &[u8], depth: u64) -> Option<Vec<u8>> {
     let a = attrs.list.iter().find(|a| a.name == name)?;
     let (t, _, data) = super::attribute_parts(&a.data).ok()?;
-    let dt = types::parse(&t).ok()?;
+    let dt = types::parse(&t, depth).ok()?;
     if !matches!(dt.kind, Kind::Str { .. }) {
         return None;
     }
@@ -1248,7 +1235,7 @@ impl crate::Parser for Hdf5 {
     }
     /// The caller's limits on the IR the parse emits, and on a refinement's, before it begins.
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
-        self.h.limits = limits.clone();
+        self.h.set_limits(limits);
         self.rules = rules::bound("hdf5", limits);
         Ok(())
     }

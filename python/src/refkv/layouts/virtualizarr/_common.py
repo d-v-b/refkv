@@ -7,22 +7,28 @@ import struct
 from collections.abc import Mapping
 from typing import Any
 
+from refkv import _json
 from refkv.layouts import chunk_coords, chunk_key
 from refkv.pipeline.values import Value
 
 
 def _nonfinite(value: object, token: bool) -> object:
     """`value`, each NaN or infinity in it as zarr-python writes it (a float, which `dump` writes as
-    a bare token), or as the text `"NaN"`, `"Infinity"`, `"-Infinity"`."""
+    a bare token), or as the text `"NaN"`, `"Infinity"`, `"-Infinity"`; made a level at a time
+    (`refkv._json.rebuild`)."""
+    return _json.rebuild(value, token, _nonfinite_step)
+
+
+def _nonfinite_step(value: object, token: bool) -> _json.Step:
     if isinstance(value, float) and not math.isfinite(value):
         if token:
-            return value
-        return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
+            return None, value
+        return None, "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
     if isinstance(value, list):
-        return [_nonfinite(v, token) for v in value]
+        return list, [(v, token) for v in value]
     if isinstance(value, dict):
-        return {k: _nonfinite(v, token) for k, v in value.items()}
-    return value
+        return dict, [(k, v, token) for k, v in value.items()]
+    return None, value
 
 
 def _fill_value_coded(value: object, kind: str | None) -> object:

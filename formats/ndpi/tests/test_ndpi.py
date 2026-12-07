@@ -2,6 +2,7 @@
 NDPI projection against the frozen profile, the references to the file, the header's data sources, and
 the hostile probes (gen_probes.py)."""
 
+import importlib.util
 import json
 import struct
 
@@ -16,6 +17,8 @@ from outputs import built_in, ir_of
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
 from refkv._narrow import at, mapping, ndarray, sequence, string
+from refkv.build import read
+from refkv.errors import BudgetExceeded
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected
 from refkv.zarrify import zarrify as shipped
@@ -407,3 +410,44 @@ def test_probes_decide_as_today(probes):
         assert fmt == "ndpi", path.name
         ir.check()
         same_hierarchy(today, out)
+
+
+def budget_inputs():
+    """formats/ndpi/tests/budget_inputs.py, the builders of the inputs below."""
+    spec = importlib.util.spec_from_file_location("ndpi_budget_inputs", paths.of("ndpi").tests / "budget_inputs.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(("make", "name", "raised"),
+                         [("frame_header_past_the_default", "ndpi.max_frame_read", 2**21),
+                          ("stream_header_past_the_default", "ndpi.max_stream_read", 2**20)])
+def test_a_header_past_its_default_budget_refuses_and_raised_is_read(tmp_path, make, name, raised):
+    """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: a strip's
+    frame header more than 2^20 bytes in, and a JPEG XR stream's header more than 2^16 bytes in,
+    refuse the input naming their budgets, `ndpi.max_frame_read` and `ndpi.max_stream_read`; with
+    the budget raised the header is read and described."""
+    path = getattr(budget_inputs(), make)(tmp_path)
+    with pytest.raises(BudgetExceeded) as e:
+        shipped(str(path))
+    assert e.value.limit == name
+    with read(path, limits={name: raised}) as parsed:
+        ifd = at(parsed.description, "ifds", 0)
+        header = at(ifd, "jpeg_frame") if name == "ndpi.max_frame_read" else at(ifd, "jpegxr", "header")
+        assert header is not None
+    assert shipped(str(path), limits={name: raised}).info["format"] == "ndpi"
+
+
+def test_a_fluorescence_longer_than_1024_bytes_is_kept_whole(tmp_path):
+    """§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>: level 0's
+    Fluorescence of 3000 bytes is in the root's source metadata whole; past 256 bytes it does not
+    label the channel, which is `C0`."""
+    path = budget_inputs().fluorescence_of_3000_bytes(tmp_path)
+    _, out = built_in(str(path), "u")
+    root = json.loads(out.bytes_entries["zarr.json"])["attributes"]
+    want = "".join(chr(65 + k % 26) for k in range(3000))
+    assert root["refkv_zarrified"]["ndpi"]["Fluorescence"] == want
+    assert [c["label"] for c in root["ome"]["omero"]["channels"]] == ["C0"]

@@ -83,15 +83,21 @@ impl Codestream {
     }
 }
 
-/// What a walk needs to go on: a read (offset, length, read-ahead), or a rejection.
+/// What a walk needs to go on: a read (offset, length, read-ahead), a rejection, or a budget's
+/// refusal (`Error::Budget`), which no step tolerates.
 enum Need {
     Read(u64, u64, u64),
     Reject(Error),
+    Over(Error),
 }
 
+/// An error, as the walk stops at it: a budget's apart from any other rejection.
 impl From<Error> for Need {
     fn from(e: Error) -> Need {
-        Need::Reject(e)
+        match e {
+            Error::Budget(..) => Need::Over(e),
+            e => Need::Reject(e),
+        }
     }
 }
 
@@ -165,7 +171,7 @@ fn boxes(c: &Cache, max_boxes: u64) -> W<Vec<Jp2Box>> {
         }
         o += length;
     }
-    Err(Need::Reject(Error::over(BOXES, format!("a band file has no jp2c box in its first {max_boxes} boxes"))))
+    Err(Error::over(BOXES, format!("a band file has no jp2c box in its first {max_boxes} boxes")).into())
 }
 
 /// (N, [(PPx_r, PPy_r)]) from the SPcod/SPcoc fields at `at`.
@@ -219,7 +225,7 @@ fn main_header(rules: &Bound, c: &Cache, boxes: Vec<Jp2Box>, c0: u64) -> W<Codes
     loop {
         // the rest's bound, before reading on: a long run of segments is refused at 64 KiB
         if pos - rest_at > max_rest {
-            return Err(Need::Reject(Error::over(REST, format!("a band file's main header is more than {max_rest} bytes"))));
+            return Err(Error::over(REST, format!("a band file's main header is more than {max_rest} bytes")).into());
         }
         if pos + 2 > c1 {
             return Err(Need::Reject(Error::rejected("a band file's main header has no SOT")));
@@ -330,7 +336,7 @@ impl BandReader {
                             self.phase = Phase::Tiles { k: 0, s, ahead: BLOCK };
                         }
                         Err(Need::Read(o, len, ahead)) => return Ok(self.need(o, len, ahead)),
-                        Err(Need::Reject(e)) => return Err(e),
+                        Err(Need::Reject(e) | Need::Over(e)) => return Err(e),
                     }
                 }
                 Phase::Tiles { k, s, ahead } => {
@@ -490,5 +496,18 @@ impl Codestream {
             precision: self.precision, layers: self.layers, coding: self.coding.clone(), tiles: self.tiles.clone(),
             ..Default::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod need_tests {
+    use super::*;
+
+    /// An error stops a band file's walk as a budget's refusal where it is one, and as a rejection
+    /// otherwise.
+    #[test]
+    fn a_budget_error_stops_the_walk_apart_from_a_rejection() {
+        assert!(matches!(Need::from(Error::over(BOXES, "more")), Need::Over(Error::Budget(..))));
+        assert!(matches!(Need::from(Error::rejected("no")), Need::Reject(_)));
     }
 }

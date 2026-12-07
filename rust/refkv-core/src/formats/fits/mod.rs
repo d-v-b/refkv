@@ -517,7 +517,10 @@ fn dims(cards: &[Card], n: usize) -> Option<Option<Vec<u64>>> {
 /// bytes after them undefined, which no field's type holds) is `bytes`; any other `TDIMn` is not
 /// read, nor is that of a column of bits (`X`) or of a descriptor (`P`, `Q`).
 pub fn shaped_row(cards: &[Card], forms: &[String], row: RowType) -> StoredType {
-    let StoredType::Struct { size, mut members } = row.of else { return row.of };
+    let (size, mut members) = match row.of.into_struct() {
+        Ok(parts) => parts,
+        Err(of) => return of,
+    };
     let columns = row.fields.iter().enumerate().filter_map(|(k, name)| name.as_ref().map(|_| k));
     for (m, k) in members.iter_mut().zip(columns) {
         let letter = forms[k].trim_start_matches(|c: char| c.is_ascii_digit()).bytes().next();
@@ -1695,7 +1698,7 @@ mod tests {
         ]);
         let f = forms(&["20A", "6E", "4A", "6B", "16X", "3J", "PJ", "10L", "C", "D"]);
         let row = row_type(&cards, &f, 20 + 24 + 4 + 6 + 2 + 12 + 8 + 10 + 8 + 8).unwrap();
-        let StoredType::Struct { members, .. } = shaped_row(&cards, &f, row) else { panic!("not a struct") };
+        let Ok((_, members)) = shaped_row(&cards, &f, row).into_struct() else { panic!("not a struct") };
         let shaped = |shape: Vec<u64>, of: StoredType| StoredType::Array { shape, of: Box::new(of) };
         let float = StoredType::Float { format: FloatFormat::Binary32, order: Order::Big };
         let types: Vec<StoredType> = members.into_iter().map(|m| m.of).collect();
@@ -1731,7 +1734,7 @@ mod tests {
         let cards = parse_cards(&raw, n);
         assert!(matches!(&card(&cards, "TDIM1").unwrap().value, Value::Str(s) if s.len() > 2000));
         let f = forms(&["2E", "10A"]);
-        let StoredType::Struct { members, .. } = shaped_row(&cards, &f, row_type(&cards, &f, 18).unwrap()) else { panic!("not a struct") };
+        let Ok((_, members)) = shaped_row(&cards, &f, row_type(&cards, &f, 18).unwrap()).into_struct() else { panic!("not a struct") };
         assert_eq!(members[0].of, array(2, StoredType::Float { format: FloatFormat::Binary32, order: Order::Big }));
         assert_eq!(members[1].of, array(2, text(End::NullTerminated, 5)));
     }
@@ -1740,7 +1743,7 @@ mod tests {
     fn a_text_column_of_an_unreadable_tdim_is_bytes() {
         let cards = cards_of(&["TDIM1   = '(5,x)'"]);
         let f = forms(&["20A"]);
-        let StoredType::Struct { members, .. } = shaped_row(&cards, &f, row_type(&cards, &f, 20).unwrap()) else { panic!("not a struct") };
+        let Ok((_, members)) = shaped_row(&cards, &f, row_type(&cards, &f, 20).unwrap()).into_struct() else { panic!("not a struct") };
         assert_eq!(members[0].of, StoredType::Bytes { size: 20 });
     }
 
@@ -1748,7 +1751,7 @@ mod tests {
     fn a_text_column_whose_tdim_does_not_hold_it_is_bytes() {
         let cards = cards_of(&["TDIM1   = '(5,3)'"]);
         let f = forms(&["20A"]);
-        let StoredType::Struct { members, .. } = shaped_row(&cards, &f, row_type(&cards, &f, 20).unwrap()) else { panic!("not a struct") };
+        let Ok((_, members)) = shaped_row(&cards, &f, row_type(&cards, &f, 20).unwrap()).into_struct() else { panic!("not a struct") };
         assert_eq!(members[0].of, StoredType::Bytes { size: 20 });
     }
 

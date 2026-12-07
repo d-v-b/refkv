@@ -15,10 +15,11 @@ use std::collections::BTreeMap;
 /// of their chunk map (the IR's four, [`IR`]); a store IR's objects; the references and the
 /// repeated references an output's projection makes; the bytes of an IR's manifest and arrays
 /// table beyond its chunk map's; the files a run reads beside the named one; a run's requests and
-/// the bytes they read; and the bytes and the depth of a JSON document.
+/// the bytes they read; the bytes and the depth of a JSON document; and the rounds of reads choosing
+/// a file's profile may take (`crate::run::choose`).
 pub const NAMES: &[&str] = &[
     "records", "elements", "descriptions", "rows", "objects", "references", "repeats", "manifest", "arrays", "files",
-    "requests", "bytes_read", "json_bytes", "json_depth",
+    "requests", "bytes_read", "json_bytes", "json_depth", "choose_rounds",
 ];
 
 /// The IR's own limits, the first of [`NAMES`].

@@ -348,7 +348,7 @@ pub fn label(codec: &Codec) -> String {
     let text = |k: &str| match codec.parameters.get(k) {
         Some(Param::Value(J::String(s))) => Some(s.clone()),
         Some(Param::Value(J::Null)) | None => None,
-        Some(Param::Value(v)) => Some(v.to_string()),
+        Some(Param::Value(v)) => Some(crate::infra::deep::to_text(v)),
         Some(Param::Source(_)) => Some("?".to_string()),
     };
     let base = format!("{}:{}", text("format").unwrap_or_else(|| "?".into()), text("id").unwrap_or_else(|| "?".into()));
@@ -437,7 +437,7 @@ fn facts(ir: &Ir, texts: &mut Held<String>, a: &StoredArray) -> Res<ArrayFacts> 
     };
     Ok(ArrayFacts {
         path: texts.add(if (a.element as usize) < ir.len() { ir.path(a.element) } else { String::new() })?,
-        stored_type: a.stored_type.as_ref().map(|t| texts.add(t.to_json().to_string())).transpose()?,
+        stored_type: a.stored_type.as_ref().map(|t| texts.add(t.to_text())).transpose()?,
         axes,
     })
 }
@@ -459,11 +459,13 @@ fn codec_json(r: &mut Resolver, codec: &Codec) -> Res<J> {
     let (mut values, mut places) = (Map::new(), Map::new());
     for (name, p) in &codec.parameters {
         match p {
-            Param::Value(v) => values.insert(name.clone(), v.clone()),
+            Param::Value(v) => values.insert(name.clone(), crate::infra::deep::clone_json(v)),
             Param::Source(place) => places.insert(name.clone(), r.place(place)?),
         };
     }
-    Ok(json!({"name": codec.name, "label": label(codec), "parameters": values, "places": places}))
+    // moved in, not copied through `json!`: a parameter's value may be as deep as its source's
+    Ok(crate::infra::deep::object([("name", json!(codec.name)), ("label", json!(label(codec))),
+                                   ("parameters", J::Object(values)), ("places", J::Object(places))]))
 }
 
 /// The manifest of an IR's chunk map. An internal error for a row the checks would refuse, a unit
@@ -481,7 +483,8 @@ pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
     let mut r = Resolver { ir, texts: Held::default(), blobs: Held::default(), objects: HashMap::new(), streams: HashMap::new(), shared: HashMap::new() };
     let arrays = stored.arrays.iter().map(|a| facts(ir, &mut r.texts, a)).collect::<Res<Vec<_>>>()?;
     // each codec of each chain, as JSON
-    let mut codec_values: HashMap<(u32, usize), J> = HashMap::new();
+    // each codec's JSON, copied and dropped a level at a time: a parameter may be as deep as its source's
+    let mut codec_values: HashMap<(u32, usize), crate::infra::deep::Json> = HashMap::new();
     // each chain less the codecs a row skips, as a text
     let mut chain_texts: HashMap<(u32, u64), u32> = HashMap::new();
     // each range object's key
@@ -521,7 +524,7 @@ pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
                     let v = match codec_values.get(&(chain_id, j)) {
                         Some(v) => v.clone(),
                         None => {
-                            let v = codec_json(&mut r, codec)?;
+                            let v = crate::infra::deep::Json(codec_json(&mut r, codec)?);
                             codec_values.insert((chain_id, j), v.clone());
                             v
                         }
@@ -529,7 +532,7 @@ pub(crate) fn manifest_within(ir: &Ir, limit: u64) -> Res<Manifest> {
                     list.push(v);
                 }
                 // charged each time it is made, held once or not: making it costs its length
-                let text = J::Array(list).to_string();
+                let text = serde_json::to_string(&list).map_err(Error::internal)?;
                 spent = spent.saturating_add(text.len() as u64);
                 let t = r.texts.add(text)?;
                 chain_texts.insert((chain_id, skips), t);

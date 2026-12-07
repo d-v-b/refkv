@@ -65,7 +65,7 @@ pub struct Document {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Read {
-    /// why it was not read: it is empty, or too large
+    /// why it was not read: it is empty (one past `json_bytes` refuses the store)
     Unread(String),
     /// its JSON text, as parsed
     Json(String),

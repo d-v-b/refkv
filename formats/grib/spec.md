@@ -197,8 +197,12 @@ if it did too.
 **Gaussian rows.** A 3.40 grid's rows are of the `2N` latitudes of [§4](#4-georeferencing), numbered
 from 0 north to south, and `Nj` of them may be presented: its first row is the one nearest `La1`,
 and the rows that follow run south, or north with the scanning mode's bit 2. Such a field whose `N`
-is 0 or more than 8192, a bound on the time its rows take to compute, whose `La1` is not within `9 / N` degrees (a tenth of the rows' spacing) of a row, or whose rows run past a pole,
-is not presented (`gaussian`). Its longitude increment comes from its corners, not from `Di`, which
+is 0, whose `La1` is not within `9 / N` degrees (a tenth of the rows' spacing) of a row, or whose rows run past a pole,
+is not presented (`gaussian`). `N` is at most 8192, the budget `grib.max_parallels`, a bound on the
+time the rows take to compute ([§8.4](#84-checks-and-rejection)): a field past it refuses the input
+only when nothing that computes no latitude rules it out (an `N` of 0, an `La1` or rows past a pole),
+and when no other check of the field rejects the input; whether `La1` is a row is known only from the
+latitudes the budget bounds. Its longitude increment comes from its corners, not from `Di`, which
 producers round (CFSv2 writes 0.938 for 0.9375, which puts its last point 0.19° off): `360 / Ni` when
 `(Lo2 − Lo1) + 360 / Ni` is within a tenth of `360 / Ni` of 360, else `(Lo2 − Lo1) / (Ni − 1)`, with
 360 added or subtracted so that the span runs `i`'s way, and 0 when `Ni` is 1.
@@ -248,7 +252,7 @@ GRIB file, which the hierarchy references ([§11](#11-the-sources-bytes)).
 | `reduced` | grid lists the points of each row (section 3 octet 11), and is not a reduced grid [§2.4](#24-grids) presents |
 | `grid` | grid template is not one of [§2.4](#24-grids)'s |
 | `grid_size` | `Ni` × `Nj` is not its number of points, or a 3.101 grid has none |
-| `gaussian` | Gaussian grid's `N` is 0 or more than 8192, its `La1` is not a row, or its rows run past a pole |
+| `gaussian` | Gaussian grid's `N` is 0, its `La1` is not a row, or its rows run past a pole |
 | `earth` | rotated, Lambert, polar stereographic or Mercator grid's Earth is not of shapes 0–8, or its Lambert or polar projection is bipolar |
 | `projection` | polar stereographic or Mercator grid's `LaD` is out of its range, or an increment is 0 or missing |
 | `product` | product template is not one of [§2.3](#23-dimensions)'s |
@@ -601,17 +605,20 @@ order, [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 The run probes for two index files beside the GRIB file, in this order: `<key>.idx` (NOAA's:
 lines `n:offset:…`, or `n.k:offset:…` for each field of a message of several) and, when the key
 ends in `.grib2`, `.grb2`, `.grib` or `.grb`, the key with that suffix replaced by `.index`
-(ECMWF's: JSON lines with `_offset`). It reads every index found that is not empty and at most 16 MiB
-(2^24 bytes) long, whole. Each index file found is referenced whole at `refkv_source/objects/<k>`,
+(ECMWF's: JSON lines with `_offset`, each read as deep as it nests within the caller's
+`json_depth`, 256 unless the caller sets it: a line past it refuses the input, naming it, whatever
+else it holds, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); within it, a line with a
+number not finite in binary64, an integer's too, makes the index unused). It reads every index found that is not
+empty, whole: an index longer than 16 MiB (2^24 bytes), the budget `grib.max_index`, refuses the
+input ([§8.4](#84-checks-and-rejection)). Each index file found is referenced whole at `refkv_source/objects/<k>`,
 or, when it is empty, named in `refkv_source`'s member `empty`
 ([§11](#11-the-sources-bytes)). The run uses
 the first index, in that order, that lists offsets, the first 0 and all below the file's size.
 With one, the run reads the first 16 KiB of each listed message, from 4 bytes before it, at
 once; with none, or from the first offset where the file and the index disagree (a listed offset
-at which no message starts, or none the checks of [§8.4](#84-checks-and-rejection) accept at the
-default limits whatever the caller's budgets, or that lies inside a message), it walks the file
-(a listed message those checks accept at the defaults, past a caller's lower `grib.max_section`,
-refuses the input with its budget error): 64 KiB from where the last message ended (more, where a
+at which no message starts, or none the checks of [§8.4](#84-checks-and-rejection) accept within
+the caller's limits, or that lies inside a message), it walks the file (and refuses the input
+with its budget error only if the walk reaches a message past a budget of those checks): 64 KiB from where the last message ended (more, where a
 section is longer), a message's length taking it to the next. Every
 message is read and checked ([§8.4](#84-checks-and-rejection)) whichever way it was found, so an
 index changes the reads and not the output, but for [§5.1](#51-the-root)'s `index` and the
@@ -646,11 +653,14 @@ file, in decimal), when:
 | the sections are not in FM 92's order (section 1 first; after a section 7, the message may restate sections 2, 3 or 4 on, for the next field; sections 5, 6 and 7 always follow 4, 5 and 6), or the last before section 8 is not a section 7 | `the GRIB message at byte {at}: its section {n} follows section {m}`, or `…: it ends after section {m}, not section 7` |
 | a field's section 1 is shorter than 21 octets, its section 3 than 14 (for 3.0, 3.10 and 3.40, 72; for 3.1, 84; for 3.20, 65; for 3.30, 81; for 3.101, 35), its section 4 than 9 (for 4.0, 4.2, 4.5 and 4.6, 34; 4.1, 36; 4.8, 58; 4.9, 71; 4.10, 59; 4.11, 61; 4.12, 60), its section 5 than 11, or its section 6 than 6 | `the GRIB message at byte {at}: a GRIB section {n} …` |
 | padding ([§8.2](#82-finding-the-messages)) is longer than 4096 bytes, the budget `grib.max_padding`: it is not followed by a message or the file's end within them | `budget: the bytes at byte {at} are not a GRIB message, nor padding of at most {max_padding} bytes (limit "grib.max_padding")`, `{max_padding}` the limit in force (the caller's, else 4096) |
+| an index file found ([§8.2](#82-finding-the-messages)) is longer than 16 MiB (2^24 bytes), the budget `grib.max_index` | `budget: {key}: an index of {length} bytes is longer than {max_index} (limit "grib.max_index")`, `{max_index}` the limit in force (the caller's, else 16777216) |
+| a 3.40 grid's `N` ([§2.4](#24-grids)) is more than 8192, the budget `grib.max_parallels` | `budget: a Gaussian grid of {N} parallels between a pole and the equator, more than {max_parallels} (limit "grib.max_parallels")`, `{max_parallels}` the limit in force (the caller's, else 8192) |
 | the file holds no message | `no GRIB message` |
 | no field is presented | `none of the {fields} GRIB fields can be presented: {reasons}`, the reasons ([§2.6](#26-what-is-not-presented)) in UTF-8 order, comma-separated |
 
 A field that is not presented ([§2.6](#26-what-is-not-presented)) does not reject the file. The
-bounds of sections 1 to 5 and of padding are budgets, limits a caller raises
+bounds of sections 1 to 5, of padding, of an index file and of a Gaussian grid's parallels are
+budgets, limits a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is a budget
 error naming it, and raised, it reads on.
 The checks are those of the profile's rules, `rust/refkv-core/src/formats/grib/schema.json`, and of the

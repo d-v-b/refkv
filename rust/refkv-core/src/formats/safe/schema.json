@@ -10,7 +10,6 @@
     "max_precision": 16,
     "max_deflated": 67108864,
     "max_inflated": 134217728,
-    "max_held_xml": 65536,
     "max_boxes": 1024,
     "max_tail": 4096,
     "max_xml_depth": 256
@@ -23,6 +22,11 @@
     "max_boxes": "the boxes of a band file the parser reads before its jp2c box",
     "max_tail": "the bytes of the empty tiles and EOC that end a chunk of a band file, which the output holds",
     "max_xml_depth": "how deep the elements of the product and tile metadata nest, which the parser reads as a tree"
+  },
+  "fixed": {
+    "max_tiles": {"kind": "spec", "why": "JPEG 2000's 16-bit tile index: 65535 tiles"},
+    "max_levels": {"kind": "spec", "why": "JPEG 2000's 32 decomposition levels"},
+    "max_precision": {"kind": "spec", "why": "Sentinel-2's band files, of at most 16 bits a component (formats/safe/spec.md)"}
   },
   "tables": {},
   "elements": {

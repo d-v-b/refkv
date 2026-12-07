@@ -115,14 +115,25 @@ fn one_integer(o: &Object, name: &str) -> Option<crate::error::Res<u64>> {
 /// dimension of bytes; or why it is none (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). One whose data
 /// lies outside the file, or that refkv's hierarchy has no node of, is none.
-fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
+fn bytes_of(o: &Object, depth: u64) -> crate::error::Res<Result<(u64, u64), String>> {
     let no_bytes = || "not a dataset of bytes".to_string();
     let d: &Dataset = match &o.dataset {
         Some(Ok(d)) => d,
-        Some(Err(m)) => return Err(m.clone()),
-        None => return Err(no_bytes()),
+        Some(Err(m)) => return Ok(Err(m.clone())),
+        None => return Ok(Err(no_bytes())),
     };
-    let dt = types::parse(&unhex(&d.type_hex)).map_err(|_| no_bytes())?;
+    // its datatype read within the HDF5 reader's budget, past which it refuses the input
+    let dt = match types::parse(&unhex(&d.type_hex), depth) {
+        Ok(dt) => dt,
+        Err(Fail::Bad(m)) if m.limit().is_some() => return Err(m),
+        Err(_) => return Ok(Err(no_bytes())),
+    };
+    Ok(bytes_within(o, d, &dt))
+}
+
+/// Where the dataset `d` of the object `o`, of the datatype `dt`, has its bytes ([`bytes_of`]).
+fn bytes_within(o: &Object, d: &Dataset, dt: &types::Dt) -> Result<(u64, u64), String> {
+    let no_bytes = || "not a dataset of bytes".to_string();
     let present = types::present(&dt).map_err(|_| no_bytes())?;
     let mut shape = d.dims.clone();
     let name = match &present {
@@ -168,14 +179,27 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
 /// What a channel holds: its MP4 file's description, that file's one track and its coding, 4:0:0
 /// video larger than the padding `pad`; or why it holds none (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). `mp4` are the MP4
-/// profile's rules, bound to the caller's limits.
-pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
-    let d = match (&c.unread, &c.mp4) {
+/// profile's rules, bound to the caller's limits; past one of their budgets, the file's error.
+#[allow(clippy::type_complexity)]
+pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> crate::error::Res<Result<(&'a Mp4Description, &'a Track, Coding), String>> {
+    let Some(d) = c.mp4.as_ref().filter(|_| c.unread.is_none()) else { return Ok(coded_of(c, pad, mp4, None)) };
+    let codings = match codings(d, mp4) {
+        Ok(codings) => codings,
+        // a file of other than one track holds no channel's pictures, whatever its tracks' budgets
+        Err(_) if d.tracks.len() != 1 => return Ok(Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()))),
+        Err(e) => return Err(e),
+    };
+    Ok(coded_of(c, pad, mp4, Some((d, codings))))
+}
+
+/// `coded`, of the channel's MP4 description and its tracks' codings, when it has one.
+#[allow(clippy::type_complexity)]
+fn coded_of<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound, read: Option<(&'a Mp4Description, Vec<Result<Coding, String>>)>) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
+    let (d, mut codings) = match (&c.unread, read) {
         (Some(r), _) => return Err(r.clone()),
-        (None, Some(d)) => d,
+        (None, Some(read)) => read,
         (None, None) => return Err("its MP4 file was not read".into()),
     };
-    let mut codings = codings(d, mp4);
     check_tracks(d, &codings, mp4).map_err(|e| format!("its MP4 file: {e}"))?;
     let [track] = d.tracks.as_slice() else {
         return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
@@ -202,6 +226,7 @@ impl Channels {
     /// reason ([`bytes_of`]).
     pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
         let rules = rules::bound("h5j", limits);
+        let depth = crate::formats::hdf5::Budgets::of(limits).datatype_depth;
         let pad = pad(file);
         // the channels, counted within the budget before a parser is made for any
         let mut found = Vec::new();
@@ -217,7 +242,7 @@ impl Channels {
         rules.check("channels", rules::env([("channels", num(found.len() as f64))]))?;
         let mut list = Vec::with_capacity(found.len());
         for (o, name, number) in found {
-            let (bytes, unread) = match bytes_of(o) {
+            let (bytes, unread) = match bytes_of(o, depth)? {
                 Ok(b) => (Some(b), None),
                 Err(m) => (None, Some(m)),
             };
@@ -331,13 +356,19 @@ impl Channels {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>), which chooses
     /// the profile (formats/h5j/spec.md §8.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>); else
-    /// None.
-    pub fn none_presented(&self) -> Option<Error> {
-        let described = self.described(|_, e| Ok(e)).ok()?;
+    /// None. Past a budget of a channel's MP4 file ([`coded`]), the file's error, whichever profile
+    /// takes the file: never a choice of the HDF5 profile's.
+    pub fn none_presented(&self) -> crate::error::Res<Option<Error>> {
+        let described = self.described(|_, e| Ok(e))?;
         let mp4 = rules::bound("mp4", self.rules.limits());
-        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad, &mp4).err()?))).collect();
+        let mut reasons = Vec::new();
+        for c in &described {
+            if let Err(r) = coded(c, &self.pad, &mp4)? {
+                reasons.push(format!("{}: {r}", c.name));
+            }
+        }
         let presented = described.len() - reasons.len();
-        self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
+        Ok(self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err())
     }
 
     /// The description's `h5j` member (formats/h5j/spec.md §8.6
@@ -402,7 +433,7 @@ impl Extension for ReadChannels {
         if !channels.advance(store, want).map_err(Fail::Bad)? {
             return Err(Fail::Miss);
         }
-        Ok(channels.none_presented())
+        channels.none_presented().map_err(Fail::Bad)
     }
     fn inner(&self) -> HashMap<u64, &Ir> {
         self.channels.as_ref().map(Channels::inner).unwrap_or_default()
@@ -479,7 +510,7 @@ mod tests {
     /// A dataset of the datatype message `type_hex` and `dims`, of `layout` and `kind`.
     fn dataset(type_hex: &str, dims: &[u64], layout: Layout, kind: StorageKind) -> Dataset {
         Dataset {
-            datatype: json!(null), type_hex: type_hex.into(), dims: dims.to_vec(), maxdims: None, layout, filters: Vec::new(), fill: None,
+            datatype: crate::infra::deep::Json(json!(null)), type_hex: type_hex.into(), dims: dims.to_vec(), maxdims: None, layout, filters: Vec::new(), fill: None,
             external: None, chunked: None, storage: Storage { kind, element: None, object: None }, dimension_scale: None,
             dimension_list: None, values: None,
         }
@@ -518,7 +549,7 @@ mod tests {
         ];
         for (d, want) in cases {
             let o = object(&[GROUP, "Channel_0"], Vec::new(), d);
-            assert_eq!(bytes_of(&o), want.map_err(str::to_string), "{:?}", o.dataset);
+            assert_eq!(bytes_of(&o, 16).unwrap(), want.map_err(str::to_string), "{:?}", o.dataset);
         }
     }
 
@@ -527,7 +558,7 @@ mod tests {
     #[test]
     fn the_padding_is_the_groups_attributes() {
         let attribute = |name: &str, value| Attribute {
-            name: name.into(), shared: None, datatype: None, type_hex: None, dims: None, data: None, value: Some(value), error: None,
+            name: name.into(), shared: None, datatype: None, type_hex: None, dims: None, data: None, value: Some(crate::infra::deep::Json(value)), error: None,
         };
         let of = |attributes| pad(&File { superblock: 0, user_block: 0, refined: None, objects: vec![object(&[], Vec::new(), None), object(&[GROUP], attributes, None)] });
         assert_eq!(of(Vec::new()), Ok((0, 0)));
@@ -549,5 +580,44 @@ mod tests {
                              ("Channel_-1", None), ("Channel_1a", None), ("channel_1", None), ("Channel_1234567890", None)] {
             assert_eq!(channel_number(name.as_bytes()), want, "{name}");
         }
+    }
+
+    /// A channel's MP4 file of `tracks` 4:2:0 H.264 tracks of IDs 1, 2, ..., each of two
+    /// samples in one group of pictures.
+    fn channel_of(tracks: u64) -> description::Channel {
+        use crate::formats::mp4::description::{Description as Mp4, Elements, Entry, SpsFields, Track as Mp4Track, VideoConfig};
+        let fields = SpsFields { profile: 100, level: 30, chroma: 1, luma_bits: 8, chroma_bits: 8 };
+        let entry = Entry {
+            typ: "avc1".into(), width: 64, height: 48, channels: 0, sample_rate: 0, sound_version: 0, sample_size: 0, lpcm_flags: 0,
+            lpcm_packet: 0, video_config: Some(VideoConfig { box_type: "avcC".into(), data: "AA==".into(), fields: Some(fields) }),
+            esds: None, pcmc: None, enda: None, jpeg: None,
+        };
+        let track = |id| Mp4Track {
+            index: 0, id, handler: "vide".into(), timescale: 1000, duration: 0, edits: Vec::new(), samples: 2, sizes: vec![8], bytes: 16,
+            stz2: false, stsz_sample_size: None, sample_descriptions: 1, entries: 1, other_description: false, entry: Some(entry.clone()),
+            pts: Some(vec![0, 1]), sync: Some(vec![0]), elements: Elements { trak: 0, first: None },
+        };
+        let mp4 = Mp4 { brand: None, timescale: 1000, duration: 0, tracks: (1..=tracks).map(track).collect() };
+        description::Channel { name: "Channel_0".into(), path: "Channels/Channel_0".into(), offset: 0, length: 16, unread: None, mp4: Some(mp4) }
+    }
+
+    /// A channel's MP4 file of two tracks holds no channel's pictures, for that reason, within the
+    /// track budget `mp4.max_group` and past it alike.
+    #[test]
+    fn a_channel_of_two_tracks_has_its_reason_whatever_the_group_budget() {
+        let reason = "its MP4 file has 2 tracks, not one";
+        for limit in [1, 2] {
+            let mp4 = crate::rules::bound("mp4", &crate::limits::Limits::new([("mp4.max_group", limit)]).unwrap());
+            let coded = coded(&channel_of(2), &Ok((0, 0)), &mp4).unwrap().map(|_| ());
+            assert_eq!(coded, Err(reason.to_string()), "{limit}");
+        }
+    }
+
+    /// A channel's MP4 file of one track past `mp4.max_group` refuses the file, naming the budget.
+    #[test]
+    fn a_channel_of_one_track_past_the_group_budget_refuses() {
+        let mp4 = crate::rules::bound("mp4", &crate::limits::Limits::new([("mp4.max_group", 1)]).unwrap());
+        let refused = coded(&channel_of(1), &Ok((0, 0)), &mp4).err().unwrap();
+        assert_eq!(refused.limit(), Some("mp4.max_group"));
     }
 }

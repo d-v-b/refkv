@@ -3,36 +3,65 @@
   "limits": {
     "safe.max_boxes": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 2
+      "value": 2,
+      "past": {
+        "make": "many_boxes"
+      }
     },
     "safe.max_deflated": {
       "input": "safe_l2a_deflated_xml.SAFE.zip",
-      "value": 100
+      "value": 100,
+      "past": {
+        "make": "deflated_report_past_2_26_bytes"
+      }
     },
     "safe.max_inflated": {
       "input": "safe_l2a_deflated_xml.SAFE.zip",
-      "value": 100
+      "value": 100,
+      "past": {
+        "make": "deflated_reports_past_2_27_bytes"
+      }
     },
     "safe.max_rest": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 10
+      "value": 10,
+      "past": {
+        "make": "long_main_header"
+      }
     },
     "safe.max_tail": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 16
+      "value": 16,
+      "past": {
+        "make": "long_tails"
+      }
     },
     "safe.max_xml": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 1000
+      "value": 1000,
+      "past": {
+        "make": "long_metadata"
+      }
     },
     "safe.max_xml_depth": {
       "input": "safe_l1c.SAFE.zip",
-      "value": 2
+      "value": 2,
+      "past": {
+        "input": "safe_reject_xml_too_deep"
+      }
     }
   },
   "resource": [
     "safe_reject_zip_deflated_too_large",
     "safe_reject_zip_inflated_total",
     "safe_reject_xml_too_deep"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/safe/mod.rs",
+      "text": "pub const MAX_HELD_XML",
+      "bound": "safe.max_xml",
+      "was": "an XML document past 2^16 bytes not fetched or held, but for the product's and the tile's"
+    }
   ]
 }

@@ -12,6 +12,7 @@ use crate::error::{Error, Res};
 use crate::parsed::Refined;
 use serde::ser::{SerializeMap, Serializer};
 use serde::Serialize;
+use crate::infra::deep::Json;
 use serde_json::{Map, Value as J};
 use std::collections::BTreeMap;
 
@@ -162,14 +163,15 @@ impl Link {
 
 /// An attribute: its name, and that it is shared, or its datatype (its description and its message's
 /// bytes as hex), dimensions (None for a null dataspace), the bytes of a one-element value as hex,
-/// and its value; or why it does not read.
+/// and its value; or why it does not read. Its datatype's description, and a compound's value, nest
+/// as deep as the datatype, so are held as `deep::Json`.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Attribute {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub datatype: Option<J>,
+    pub datatype: Option<Json>,
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub type_hex: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -179,7 +181,7 @@ pub struct Attribute {
     /// its value as source metadata, null of a null dataspace's; none when its datatype has no
     /// JSON form
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<J>,
+    pub value: Option<Json>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -197,10 +199,11 @@ pub enum Layout {
 
 /// A dataset: its datatype (its description and its message's bytes as hex), dimensions and
 /// maximum dimensions, layout, filters, fill value, external files, chunks, storage, dimension
-/// scale structures, and the elements the parser decodes.
+/// scale structures, and the elements the parser decodes. Its datatype's description nests as deep
+/// as the datatype, so is held as `deep::Json`.
 #[derive(Clone, Debug)]
 pub struct Dataset {
-    pub datatype: J,
+    pub datatype: Json,
     pub type_hex: String,
     pub dims: Vec<u64>,
     /// None of an axis with no limit

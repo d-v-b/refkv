@@ -320,7 +320,7 @@ ends at "readable".
   | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/project/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
   | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-core/src/mirror.rs) |
   | the view's documents | 2^24 bytes | `TOTAL`, mirror.rs |
-  | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json`, those a caller sets named in its `budgets` |
+  | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json`, those a caller sets named in its `budgets`, the rest in its `fixed` with their kind and why |
 
   A store IR's size is the sum of its objects' sizes, and its limits are of that sum
   and the count of its objects (`Budget::store`, ir.rs), never a sum over the objects:

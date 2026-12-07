@@ -3,22 +3,51 @@
   "limits": {
     "json_bytes": {
       "input": "zarr3_hierarchy",
-      "value": 10
+      "value": 10,
+      "past": {
+        "make": "long_document"
+      }
     },
     "json_depth": {
       "input": "zarr3_hierarchy",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "deep_document"
+      }
     },
     "objects": {
       "input": "zarr3_hierarchy",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "its default is 2^24 objects (rust/refkv-core/src/ir/mod.rs:48): an input past it is a store of more than 16 million objects, too large to build"
+      }
     },
     "zarr3.max_inflated": {
       "input": "zarr3_deflated_documents.zip",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "deflated_documents_past_2_27_bytes"
+      }
+    }
+  },
+  "described": {
+    "zarr3.max_shard_indexes": {
+      "input": "zarr3_hierarchy",
+      "value": 1,
+      "past": {
+        "make": "long_shard_index"
+      }
     }
   },
   "ir": [
     "zarr3_hierarchy"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/zarr_stored.rs",
+      "text": "MAX_SHARD_INDEXES",
+      "bound": "zarr3.max_shard_indexes",
+      "was": "an array's shard indexes past 2^24 bytes: its units stay its shards"
+    }
   ]
 }

@@ -99,8 +99,8 @@ Its **IFDs** are the image file directories of its **main chain**, which
 starts at the header's first-IFD offset and ends at a next-IFD offset of 0,
 and, for each of them, its **SubIFDs**: the IFDs whose offsets its
 `SubIFDs` tag (330) lists, in order, and theirs in turn. Main-chain IFDs
-are at **depth** 0 and the SubIFDs of an IFD at depth `d` at depth `d + 1`;
-the SubIFDs of an IFD at depth 4 are not read. (A SubIFD's next IFD is not
+are at **depth** 0 and the SubIFDs of an IFD at depth `d` at depth `d + 1`,
+to at most depth 4, a budget ([§7.1](#71-reading)). (A SubIFD's next IFD is not
 part of the source.) The main chain MUST have at least one IFD. **IFD 0**
 is the first IFD of the main chain. Of duplicate tags in an IFD, the first
 is used.
@@ -705,17 +705,15 @@ its chunk does not; zarrifying reads no strip, so it cannot tell. The reader nee
 says, and TensorStore refuses this grid.
 
 A strip padded with more than 2^22 (4194304) zero bytes
-refuses the input, so that no archive holds more zeros than that, and an LZW tail stays within
-one code table; so does a short last LZW strip whose tail would read more than 2^24
-(16777216) of its bytes (its byte count, read up to the bound of [§7.1](#71-reading)). Each is a
-budget, `tiff.max_padding` and `tiff.max_tail_read` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the
-input is refused with a budget error naming it (raised past one code table, an LZW tail's
-zeros reject the input). An LZW tail is read within 2^22 zero bytes and 2^24 bytes whatever
-the budgets are: past either, a short last LZW strip rejects the input with the message above,
-without a budget's prefix, and a budget raised past it reads no further; a lower budget refuses
-a strip past it when the file is parsed ([§7.6](#76-the-description)). Short last LZW strips whose distinct ranges read for their tails hold
-more bytes, together, than the file (which strips that do not overlap never do) reject the
-input.
+refuses the input, so that no archive holds more zeros than that; so does a short last LZW strip
+whose tail would read more than 2^24 (16777216) of its bytes (its byte count, read up to the bound
+of [§7.1](#71-reading)). Each is a budget, `tiff.max_padding` and `tiff.max_tail_read`
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is refused with a
+budget error naming it when the file is parsed ([§7.6](#76-the-description)), and with the budget
+raised the strip is padded. A tail whose chain of codes fills the table (code 4094, 7367041 zeros)
+writes a Clear code there, as libtiff's encoder does when its table fills, so that the decoder never
+defines entry 4095; the zeros left continue as a new chain. The bytes the strips are read with count towards the run's
+`bytes_read` ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) like any other read.
 
 ## 5. Source metadata
 
@@ -781,8 +779,12 @@ reserved word 0), in either byte order. The NDPI profile reads its files as belo
   it MUST have at least one IFD).
   Then, for every main-chain IFD in order, it reads the IFDs whose offsets
   that IFD's `SubIFDs` tag (330) lists, in order, and after them, each of
-  their SubIFDs in turn (depth first), down to depth 4: the SubIFDs of a
-  SubIFD at depth 4 (main-chain IFDs being at depth 0) are not read. A
+  their SubIFDs in turn (depth first), down to depth 4 (main-chain IFDs
+  being at depth 0): that is a budget, `tiff.max_depth`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and an IFD at
+  that depth with SubIFDs refuses the input with a budget error naming it
+  (`budget: the IFD at <offset> leads to IFDs more than 4 levels below the
+  main chain (limit "tiff.max_depth")` at the default). A
   SubIFD's next-IFD offset field MUST lie within the file but its value is
   not used or checked. (A main-chain next-IFD offset is an offset, so it
   MUST be at most 2^53 − 1.) A `SubIFDs` tag with no values means no
@@ -795,8 +797,9 @@ reserved word 0), in either byte order. The NDPI profile reads its files as belo
   it, which states the limit in force (`budget: more than 100000 IFDs (limit "tiff.max_ifds")` at
   the default). (The IFDs that
   other pointer tags lead to are read for the source metadata only, and
-  never reject the input:
-  [the convention §5](#5-source-metadata).)
+  never reject the input but past the budgets `tiff.max_depth` and
+  `tiff.max_tries`:
+  [the convention §5](#5-source-metadata), [source-model.md](source-model.md#which-ifds).)
 - **Tags:** the tags that the convention's layout uses (the table of
   [the convention §2](#2-the-source)) are
   checked below. Every other tag is read only for the source metadata
@@ -971,9 +974,18 @@ one:
 | 12–15 | the index map's offset `M` |
 | 16–31 | the display settings' and comments' headers and offsets, not read |
 | 32–35 | `2355492` |
-| 36–39 | the summary's length `L`, at most 2^24 |
+| 36–39 | the summary's length `L` |
 
-The summary is the `L` bytes at 40, which MUST be a JSON object. The index map at `M` is the `u32`s
+The summary is the `L` bytes at 40, which MUST be a JSON object. At most 2^24 (16777216) of them
+are read, a budget, `tiff.max_summary`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a longer summary within the file, in a
+file whose index map's header is as below, refuses the input with a budget error naming it before the
+summary is read (`budget: the Micro-Manager summary at 40 is <L> bytes, more than 16777216 (limit
+"tiff.max_summary")` at the default). It is read as deep as it nests within the caller's
+`json_depth` (256 levels by default): a summary within its bytes' budget that nests deeper refuses the
+input with a budget error naming `json_depth` (`budget: JSON nests more than 256 deep (limit
+"json_depth")` at the default), whatever else it holds; within that depth, a summary with a number
+not finite in binary64, an integer's too, is not one. The index map at `M` is the `u32`s
 `3453623` and `N`, with `N` at least 1, and `N` entries of 5 `u32`s: channel, slice, frame, position
 and an IFD's offset. A file that is not all of this, whatever its bytes 8–11, is a TIFF like any
 other. The profile reads each IFD an index map names ahead of walking the main chain, a batch of
@@ -1059,12 +1071,11 @@ chain's IFDs), and `planes`, of such a stack, each later plane's IR struct (`ima
 order.
 
 A **short last LZW strip** is the last strip of a sample plane of an IFD in strips under compression
-5 whose rows are fewer than RowsPerStrip, at most 2^22 (4194304) bytes short of a strip of
-RowsPerStrip rows, of at least a byte, within the file, and read to at most 3 × its decoded size +
-64 bytes, at most 2^24 (16777216) ([§4.5](#45-strips)); with the strips past the file's size in
-such reads left out, in tree order. Such a strip past the caller's lower budget `tiff.max_padding`
-or `tiff.max_tail_read` (QPTIFF's `qptiff.` ones in a QPTIFF file) refuses the input with a budget
-error naming it, `the image at <offset> pads its last LZW strip with <n> zero bytes, more than
+5 whose rows are fewer than RowsPerStrip, of at least a byte, within the file, and read to at most
+3 × its decoded size + 64 bytes ([§4.5](#45-strips)). Such a strip whose zeros pass the budget
+`tiff.max_padding` (2^22, 4194304, by default), or whose read passes the budget `tiff.max_tail_read`
+(2^24, 16777216, by default) (QPTIFF's `qptiff.` ones in a QPTIFF file), refuses the input with a
+budget error naming it, `the image at <offset> pads its last LZW strip with <n> zero bytes, more than
 <limit>` or `the image at <offset>'s last LZW strip would be read up to <n> bytes for its tail,
 more than <limit>`. Each is `ifd` (an index into `ifds`), `strip` (its index in the IFD's
 strip tables), `offset`, `read` (the bytes read), and either `prefix` and `tail` or `problem`: its

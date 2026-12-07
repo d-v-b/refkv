@@ -51,7 +51,7 @@ fn check_header(ir: &refkv_core::ir::Ir, typed: &Description, at: &str) -> (usiz
         let data: Vec<Option<u32>> = header["elements"]["tensors"][i].as_u64().map(|d| Some(d as u32)).into_iter().collect();
         assert_eq!(rows, data, "{at} {}", t["name"]);
     }
-    let arrays = plan(typed).unwrap().arrays;
+    let arrays = plan(typed).unwrap().arrays.clone();
     for a in &arrays {
         let k = described[a.index];
         assert_eq!(s.arrays[k].item_bits, Some(a.bits), "{at} {}", a.path);
@@ -115,6 +115,88 @@ fn a_stores_description_names_each_shards_stored_arrays() {
         assert_eq!(ir.stored.arrays.len(), described, "{store}");
     }
     assert_eq!((presented, unpresented, none), (5, 1, 1));
+}
+
+/// `st_store_model` with its `config.json` as `config`.
+fn with_config(config: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut files = common::walk(&common::fixtures_dir("safetensors").join("st_store_model"));
+    files.insert("config.json".into(), config.to_vec());
+    files
+}
+
+/// A store's configuration is read within the caller's limits: one nested past the default
+/// `json_depth` reads with the limit raised, as written in the description and the output (on a
+/// thread whose stack is small), and an empty one is described as empty.
+#[test]
+fn a_configuration_is_read_within_the_callers_limits() {
+    use refkv_core::run::store::StoreFormat;
+    common::on_small_stack(|| {
+        for n in [300, 20_000] {
+            let deep = format!(r#"{{"a": {}1{}}}"#, "[".repeat(n), "]".repeat(n));
+            let (out, description) = common::store_read(StoreFormat::Safetensors, &with_config(deep.as_bytes()), &[("json_depth", 1 << 62)]).unwrap();
+            let text = format!(r#"{{"a":{}1{}}}"#, "[".repeat(n), "]".repeat(n));
+            assert!(description.contains(&serde_json::to_string(&text).unwrap()), "{}", &description[..200]);
+            assert!(common::entry_text(&out, "zarr.json").contains(&format!(r#""config":{text}"#)), "{n}");
+        }
+    });
+    let (_, description) = common::store_read(StoreFormat::Safetensors, &with_config(b""), &[]).unwrap();
+    assert!(description.contains(r#""error":"invalid JSON: an empty document""#), "{description}");
+}
+
+#[test]
+fn a_configuration_past_json_depth_refuses_the_store() {
+    use refkv_core::run::store::StoreFormat;
+    let deep = format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300));
+    assert_eq!(common::store_read(StoreFormat::Safetensors, &with_config(deep.as_bytes()), &[]).err(),
+               Some(refkv_core::error::Error::over("json_depth", "config.json: JSON nests more than 256 deep")));
+}
+
+/// A safetensors file of one empty tensor whose other member `x` nests `n` arrays deep.
+fn with_deep_member(n: usize) -> Vec<u8> {
+    let header = format!(r#"{{"t":{{"dtype":"U8","shape":[0],"data_offsets":[0,0],"x":{}1{}}}}}"#, "[".repeat(n), "]".repeat(n));
+    let mut data = (header.len() as u64).to_le_bytes().to_vec();
+    data.extend_from_slice(header.as_bytes());
+    data
+}
+
+/// A header is read within the caller's `json_depth`: one nested past its default reads with the
+/// limit raised, its tensor's other member written as it nests in the description and the output
+/// (on a thread whose stack is small).
+#[test]
+fn a_header_is_read_within_the_callers_json_depth() {
+    use refkv_core::run::Format;
+    common::on_small_stack(|| {
+        for n in [300, 20_000] {
+            let (out, description) = common::file_read(Format::Safetensors, &with_deep_member(n), &[("json_depth", 1 << 62)]).unwrap();
+            let x = format!(r#""x":{}1{}"#, "[".repeat(n), "]".repeat(n));
+            assert!(description.contains(&x), "{n}");
+            assert!(common::entry_text(&out, "zarr.json").contains(&x), "{n}");
+        }
+    });
+}
+
+#[test]
+fn a_header_past_json_depth_is_refused_naming_it() {
+    use refkv_core::run::Format;
+    assert_eq!(common::file_read(Format::Safetensors, &with_deep_member(300), &[]).err(),
+               Some(refkv_core::error::Error::over("json_depth", "JSON nests more than 256 deep")));
+}
+
+#[test]
+fn a_shard_whose_header_is_past_json_depth_refuses_the_store() {
+    use refkv_core::run::store::StoreFormat;
+    let mut files = common::walk(&common::fixtures_dir("safetensors").join("st_store_model"));
+    files.insert("deep.safetensors".into(), with_deep_member(300));
+    assert_eq!(common::store_read(StoreFormat::Safetensors, &files, &[]).err(),
+               Some(refkv_core::error::Error::over("json_depth", "deep.safetensors: JSON nests more than 256 deep")));
+}
+
+#[test]
+fn a_configuration_past_json_bytes_refuses_the_store() {
+    use refkv_core::run::store::StoreFormat;
+    let config = br#"{"a": [1, 2, 3]}"#;
+    assert_eq!(common::store_read(StoreFormat::Safetensors, &with_config(config), &[("json_bytes", 10)]).err(),
+               Some(refkv_core::error::Error::over("json_bytes", "config.json: JSON document of 16 bytes exceeds 10")));
 }
 
 // one test per case of formats/safetensors/conformance/rejects.json (build.rs), each the message its check gives

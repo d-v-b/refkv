@@ -10,6 +10,10 @@
   "budgets": {
     "max_depth": "the levels of items nested in sequences, the top-level dataset being level 0"
   },
+  "fixed": {
+    "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},
+    "max_payload": {"kind": "output", "why": "a reference's payload, at most 65519 bytes (spec/refkv.md): a chunk whose reference would hold more has no form"}
+  },
   "tables": {
     "syntaxes": {
       "about": "Transfer Syntax UID: the dataset's encoding and the codec of encapsulated frames (none: native)",

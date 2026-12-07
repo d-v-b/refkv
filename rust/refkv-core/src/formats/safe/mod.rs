@@ -38,8 +38,6 @@ use std::collections::{HashMap, HashSet};
 use crate::infra::xmltree::Element;
 
 const MARKER: &str = "_$folder$";
-/// The XML documents of at most this many bytes are held, besides the product and tile metadata.
-pub const MAX_HELD_XML: u64 = 1 << 16;
 /// A read of the zip file's own structures, not of an object.
 const FILE: usize = usize::MAX;
 const SOT_TYPE: &str = "{marker:>u2,lsot:>u2,isot:>u2,psot:>u4,tpsot:u1,tnsot:u1}";
@@ -365,11 +363,9 @@ impl Safe {
                 continue;
             }
             if self.store {
-                if n <= MAX_HELD_XML || o == self.product_obj || o == self.tile_obj {
-                    self.held.push(o);
-                    if o != self.product_obj && o != self.tile_obj {
-                        self.ask_whole(o);
-                    }
+                self.held.push(o);
+                if o != self.product_obj && o != self.tile_obj {
+                    self.ask_whole(o);
                 }
             } else if self.deflated[self.objs[o].entry] && o != self.product_obj && o != self.tile_obj {
                 self.ask_whole(o);

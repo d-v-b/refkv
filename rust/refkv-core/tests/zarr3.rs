@@ -231,8 +231,8 @@ fn attributes_stay_in_place_but_the_convention_s_own() {
 
 /// A store's documents are read within the caller's limits `json_bytes` and `json_depth`: the
 /// root's past one refuses the store naming it, and raised, the store reads as at the defaults. A
-/// node's below the root leaves the node out past the defaults whatever the limits, the same output
-/// raised as at the defaults, and within them but past a lower limit refuses the store naming it.
+/// node's below the root too: past the default refuses the store naming the limit, and raised, the
+/// node is presented.
 #[test]
 fn documents_are_read_within_the_callers_limits() {
     let read = |files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]| -> refkv_core::error::Res<Out> {
@@ -248,15 +248,13 @@ fn documents_are_read_within_the_callers_limits() {
     let at_defaults = directory(&files).unwrap();
     let raised = read(&files, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
     assert_eq!((&raised.entries, &raised.refs), (&at_defaults.entries, &at_defaults.refs));
-    // a node's document past the defaults: left out at every limit
+    // a node's document past the defaults: refused naming the limit, and raised, presented
     let mut deeper = files.clone();
     let attributes = format!("{}1{}", "[".repeat(300), "]".repeat(300));
     deeper.insert("g/zarr.json".into(), format!(r#"{{"zarr_format": 3, "node_type": "group", "attributes": {{"a": {attributes}}}}}"#).into_bytes());
-    let left_out = read(&deeper, &[]).unwrap();
-    let root = String::from_utf8(left_out.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1.clone()).unwrap();
-    assert!(root.contains(r#""g/zarr.json: JSON nests more than 256 deep""#), "{root}");
-    let raised = read(&deeper, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
-    assert_eq!((&raised.entries, &raised.refs), (&left_out.entries, &left_out.refs));
+    assert_eq!(read(&deeper, &[]).err(), Some(Error::over("json_depth", "g/zarr.json: JSON nests more than 256 deep")));
+    let raised = read(&deeper, &[("json_depth", 512)]).unwrap();
+    assert!(raised.entries.iter().any(|e| e.0 == "g/zarr.json"));
     let cases: [(&BTreeMap<String, Vec<u8>>, &[(&str, u64)], &str, &str); 3] = [
         (&files, &[("json_bytes", 7211)], "json_bytes", "zarr.json: JSON document of 7212 bytes exceeds 7211"),
         (&files, &[("json_depth", 9)], "json_depth", "zarr.json: JSON nests more than 9 deep"),

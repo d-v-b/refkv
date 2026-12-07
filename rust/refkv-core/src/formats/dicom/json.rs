@@ -424,10 +424,6 @@ pub struct Translator<'a> {
     b: &'a Bytes,
     /// the levels of items it walks into (`super::elements::most_depth`)
     depth: u32,
-    /// the sequences it reads that are their bytes should they break a rule, around the one it
-    /// reads (`Translator::sequence_or_bytes`), and the elements after Pixel Data: within them,
-    /// items nest to `SOFT_DEPTH`
-    soft: u32,
     extents: Vec<Extent>,
     omitted: HashSet<String>,
     within: Option<String>,
@@ -437,7 +433,7 @@ type Obj = Map<String, J>;
 
 impl<'a> Translator<'a> {
     pub fn new(b: &'a Bytes, depth: u32) -> Self {
-        Translator { b, depth, soft: 0, extents: Vec::new(), omitted: HashSet::new(), within: None }
+        Translator { b, depth, extents: Vec::new(), omitted: HashSet::new(), within: None }
     }
 
     fn read(&self, o: u64, n: u64) -> R<&'a [u8]> {
@@ -510,9 +506,7 @@ impl<'a> Translator<'a> {
     fn sequence_or_bytes(&mut self, vr_if_bytes: &str, el: &El, enc: Enc, end: u64, depth: u32, path: &str, multibyte: bool) -> R<J> {
         let mark = self.extents.len();
         let within = self.within.clone();
-        self.soft += 1;
         let read = self.items(el, Some(el.end()), end, enc, depth, path, multibyte, vr_if_bytes);
-        self.soft -= 1;
         match read {
             Ok((a, _)) => Ok(a),
             Err(Fail::Reject(_)) => {
@@ -727,15 +721,12 @@ impl<'a> Translator<'a> {
             if end.is_none() && el.tag == SEQUENCE_END && el.length == 0 {
                 return Ok((Some(items.take()), el.value));
             }
-            // within a sequence that is its bytes should it break a rule, the fixed levels; else the
-            // caller's, which the profile's walk refused the input past
-            let deepest = if self.soft > 0 { SOFT_DEPTH } else { self.depth };
-            if self.soft > 0 && el.tag == ITEM {
-                soft_past(depth, self.depth)?;
-            }
-            if el.tag != ITEM || depth >= deepest {
+            if el.tag != ITEM {
                 return reject(format!("expected an item at {pos}"));
             }
+            // past the caller's levels, the budget's refusal, within a sequence that is its bytes
+            // should it break a rule too
+            past_depth(depth, self.depth)?;
             if most == Some(items.len()) {
                 return Ok((None, pos));
             }
@@ -798,8 +789,7 @@ impl<'a> Translator<'a> {
         let mut tail = pixel.end;
         pos = pixel.end;
         let mut mark = self.extents.len();
-        // what follows is bytes past where it breaks a rule: within the fixed levels
-        self.soft += 1;
+        // what follows is bytes past where it breaks a rule
         while pos < size {
             let el = match self.b.header(pos, size, enc) {
                 Ok(el) => el,
@@ -822,7 +812,6 @@ impl<'a> Translator<'a> {
             tail = pos;
             mark = self.extents.len();
         }
-        self.soft -= 1;
         self.extents.truncate(mark);
         groups.finish(tail, &mut dataset, &mut self.extents);
         let model = object([("preamble", preamble), ("meta", J::Object(meta.take())), ("dataset", J::Object(sorted(dataset.take())))]);

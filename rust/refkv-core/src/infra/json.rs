@@ -38,6 +38,11 @@ impl Within {
     /// rejected, naming no limit.
     pub const PLAIN: Within = Within { bytes: MAX_DOCUMENT, depth: MAX_DEPTH, named: false };
 
+    /// The bounds of text refkv wrote itself of what it read within the caller's limits (a
+    /// description's or an output's document, which a projection reads back): none of its own,
+    /// the reads it was written of having been bounded; past them nothing is refused.
+    pub const OWN: Within = Within { bytes: u64::MAX, depth: usize::MAX, named: false };
+
     /// The bounds of a store's documents under the caller's `limits`.
     pub fn of(limits: &crate::limits::Limits) -> Within {
         let depth = limits.or("json_depth", MAX_DEPTH as u64);
@@ -66,7 +71,8 @@ impl Within {
         if self.named { Error::over("json_bytes", what) } else { Error::Rejected(what) }
     }
 
-    fn too_deep(&self, what: String) -> Error {
+    /// The refusal of a document that nests past `self.depth`: `what` says how deep.
+    pub(crate) fn too_deep(&self, what: String) -> Error {
         if self.named { Error::over("json_depth", what) } else { Error::Rejected(what) }
     }
 }
@@ -343,6 +349,26 @@ pub fn binary64(j: J) -> Option<J> {
 /// the integer 0. None when it is not JSON, has [`NUMBER_TOKEN`] (which serde_json would read as a
 /// number), or a number not finite in binary64.
 pub fn parse_binary64(t: &str) -> Option<J> {
+    binary64_with(t, |text| serde_json::from_str::<J>(text).ok())
+}
+
+/// The JSON text `t` read within `within` (`deep::read`), its numbers as `rules` takes them
+/// (`Binary64` or `Finite`: as [`parse_binary64`] reads them), refused where it has a string that
+/// is [`NUMBER_TOKEN`], which serde_json would read as a number. Text past `within` is refused
+/// naming the caller's limit, whatever else is wrong with it.
+pub fn parse_binary64_deep(t: &str, within: &Within, rules: crate::infra::deep::Rules) -> crate::error::Res<J> {
+    match crate::infra::deep::read(t.as_bytes(), within, rules) {
+        Err(e) if e.limit().is_some() => Err(e),
+        read if has_number_token(t) => {
+            read.map(crate::infra::deep::drop_json).ok();
+            Err(Error::rejected(format!("it has the string {NUMBER_TOKEN:?}, which this parser cannot read")))
+        }
+        read => read,
+    }
+}
+
+/// [`parse_binary64`] with `read` the reader of the text.
+fn binary64_with(t: &str, read: impl Fn(&str) -> Option<J>) -> Option<J> {
     if has_number_token(t) {
         return None;
     }
@@ -374,8 +400,7 @@ pub fn parse_binary64(t: &str) -> Option<J> {
         i += 1;
     }
     let text = if replaced { String::from_utf8(out).ok()? } else { t.to_string() };
-    let text = text.as_str();
-    serde_json::from_str::<J>(text).ok().and_then(binary64)
+    read(text.as_str()).and_then(binary64)
 }
 
 /// The key of the map serde_json's `arbitrary_precision` makes of a number, which a document
@@ -431,23 +456,6 @@ pub fn parse(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
         return Err(p.fail("extra data"));
     }
     Ok(Doc { value, members: p.members })
-}
-
-/// [`parse`] of a store's document that the store leaves out where it cannot be read, rather than
-/// refusing the store (a node below the root): within the defaults ([`Within::PLAIN`]) first, past
-/// which it is rejected in the words they have, and so left out, whatever the caller's limits, so
-/// that raising them changes no document left out; then, where the caller's `within` is lower,
-/// within it, past which the store is refused naming the limit. Bounds that name no limit (the
-/// defaults, or those of a document read again, [`Within::or_defaults`]) are read within as given.
-pub fn parse_omissible(data: &[u8], within: &Within) -> crate::error::Res<Doc> {
-    if !within.named {
-        return parse(data, within);
-    }
-    let doc = parse(data, &Within::PLAIN)?;
-    if within.bytes < MAX_DOCUMENT || within.depth < MAX_DEPTH {
-        parse(data, within)?;
-    }
-    Ok(doc)
 }
 
 /// The error `e` of the store's document `key`, naming it: `<key>: <message>`, a budget's
@@ -718,28 +726,21 @@ impl P<'_> {
     }
 }
 
-/// The top-level members a document may have and be held as a value per member; one with more
-/// is one value, `json` (the view would show only the first few thousand of them anyway, and
-/// the rows of distinct names do not fold).
-pub const MAX_MEMBERS: usize = 4096;
-
-/// The names a member cannot take plainly: the gaps' (`gaps/<o>`) and the whole document's.
+/// The names a member cannot take plainly: the gaps' (`gaps/<o>`), and `json`, which named a
+/// document of many members held as one value until every document was held a value per member:
+/// kept, so that no member's name changes.
 pub const FIXED_NAMES: [&str; 2] = ["gaps", "json"];
 
 /// Holds a store's document, the object `o` of `n` bytes, in its IR (design/IR.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a value per
 /// top-level member (`members`, from [`parse`]: its value's text, `ascii[n]`, named by its key
-/// as [`crate::ir::source_names`] names texts, with [`FIXED_NAMES`] fixed), the rest gaps
-/// ([`crate::ir::check::finish`] fills them); a document of no member is one gap, one of more than
-/// [`MAX_MEMBERS`] one value, `json`.
+/// as [`crate::ir::source_names`] names texts, with [`FIXED_NAMES`] fixed), however many there are
+/// (the IR's limits `records` and `elements` bound them), the rest gaps
+/// ([`crate::ir::check::finish`] fills them); a document of no member is one gap.
 pub fn hold(ir: &mut crate::ir::Ir, o: u32, n: u64, members: &[(String, u64, u64)]) -> crate::error::Res<()> {
-    use crate::ir::{source_names, GAP, NO_INDEX};
+    use crate::ir::{source_names, GAP};
     if members.is_empty() {
         ir.add(GAP, o, "gaps/", 0, "", 0, Some((0, n)))?;
-        return Ok(());
-    }
-    if members.len() > MAX_MEMBERS {
-        ir.value(o, "json", NO_INDEX, &format!("ascii[{n}]"), 0, (0, n), None)?;
         return Ok(());
     }
     let texts: Vec<&str> = members.iter().map(|m| m.0.as_str()).collect();

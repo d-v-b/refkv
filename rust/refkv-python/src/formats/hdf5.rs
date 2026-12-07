@@ -29,7 +29,11 @@ impl PyHdf5 {
         let (nodes, out, copies) = py
             .detach(|| refkv_core::project::hdf5::hierarchy(&self.ir, &*self.description, self.store, &self.chunking))
             .map_err(refused)?;
-        Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?, copies))
+        // written and dropped a level at a time: a compound's nodes nest as deep as its datatype
+        let nodes = serde_json::Value::Array(nodes.take());
+        let text = refkv_core::infra::deep::to_text(&nodes);
+        refkv_core::infra::deep::drop_json(nodes);
+        Ok((text, out_py(py, &out)?, copies))
     }
     /// The key of the file a store run was named by, whose object URL the hierarchy's root names
     /// as its source; None for a file run.

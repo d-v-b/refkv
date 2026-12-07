@@ -104,9 +104,9 @@ pub fn header(h: &[u8], rules: &Bound) -> Res<Header> {
     Ok(Header { sof: (a, b), mw: 8 * hs, mh: 8 * vs, restart: dri })
 }
 
-/// The first bytes of a strip without McuStarts read for its frame header, and the most read.
+/// The first bytes of a strip without McuStarts read for its frame header (the most read is the
+/// budget `max_frame_read`).
 pub const FRAME_READ: u64 = 1024;
-pub const MAX_FRAME_READ: u64 = 1 << 20;
 
 /// The frame header (SOF0) of a strip without McuStarts: where its height field is in the
 /// strip (the width's follows it), the frame's height and width, and the MCU's size.
@@ -190,10 +190,9 @@ pub fn frame(b: &[u8]) -> Scan {
 
 /// Hamamatsu's Compression for JPEG XR (tifffile's `JPEGXR_NDPI`).
 pub use crate::formats::tiff::stored::JPEGXR;
-/// The first bytes of a JPEG XR level's first stream read for its header, and the most read (a
-/// caller's lower budget `max_stream_read` refuses a header past it).
+/// The first bytes of a JPEG XR level's first stream read for its header (the most read is the
+/// budget `max_stream_read`).
 pub const STREAM_READ: u64 = 1024;
-pub const MAX_STREAM_READ: u64 = 1 << 16;
 
 /// The bits of each sample, all unsigned integers, and the samples of a JPEG XR pixel format the
 /// NDPI profile reads, by its GUID
@@ -588,8 +587,8 @@ impl crate::formats::tiff::Refine for Refinement {
         describe::view(d)
     }
     /// What the layout read of each image's stream.
-    fn keep(&self, t: &Tiff) -> Option<Kept> {
-        Some(stored::keep(t))
+    fn keep(&self, t: &Tiff) -> crate::error::Res<Option<Kept>> {
+        stored::keep(t).map(Some)
     }
     /// A JPEG XR image's samples, its first stream's.
     fn stream_samples(&self, t: &Tiff, k: usize) -> Option<(u64, u64)> {

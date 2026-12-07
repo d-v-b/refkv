@@ -1,37 +1,79 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "lif.max_blocks": {
+      "input": "lif_2d_uint8.lif",
+      "value": 0,
+      "past": {
+        "exempt": "default is 2^20 blocks, each of which the parser walks and holds; an input past it is too large to build"
+      }
+    },
     "lif.max_channels": {
       "input": "lif_2d_uint8.lif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "image_of_1025_channels"
+      }
     },
     "lif.max_depth": {
       "input": "lif_xlef_tree.xlef",
-      "value": 1
+      "value": 1,
+      "past": {
+        "input": "edge_reject_lif_xlef_depth.xlef"
+      }
     },
     "lif.max_dimensions": {
       "input": "lif_2d_uint8.lif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "image_of_17_dimensions"
+      }
     },
     "lif.max_document": {
       "input": "lif_xlef_tree.xlef",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^27 bytes of a document; an input past it is too large to build"
+      }
     },
     "lif.max_documents": {
       "input": "lif_xlef_tree.xlef",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^28 bytes of documents together; an input past it is too large to build"
+      }
     },
     "lif.max_series": {
       "input": "lif_2d_uint8.lif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "input": "edge_reject_lif_fields.lif"
+      }
     },
     "lif.max_xml": {
       "input": "lif_2d_uint8.lif",
-      "value": 8
+      "value": 8,
+      "past": {
+        "exempt": "default is 2^27 bytes of XML header; an input past it is too large to build"
+      }
     }
   },
   "resource": [
     "edge_reject_lif_xlef_depth",
     "edge_reject_lif_planes"
+  ],
+  "read_around": [
+    {
+      "file": "rust/refkv-core/src/formats/lif/mod.rs",
+      "text": "const MAX_BLOCKS",
+      "bound": "lif.max_blocks",
+      "was": "the walk of memory blocks stopped at 2^20, the rest held as its tail"
+    },
+    {
+      "file": "rust/refkv-core/src/formats/lif/mod.rs",
+      "text": "let limit = (1u64 << 22).saturating_add(self.size.saturating_mul(4));",
+      "bound": "rows",
+      "was": "an image past its own chunk-map bound described with no grid, whatever rows"
+    }
   ]
 }

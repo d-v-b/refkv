@@ -253,10 +253,12 @@ pub struct TiffData {
 /// A Micro-Manager stack file's own header (formats/tiff/spec.md §7.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>): its
 /// summary, source metadata the plan copies as it is, and its index map; and what refkv's plan
-/// reads of the summary, which its JSON does not repeat.
+/// reads of the summary, which its JSON does not repeat. The summary, read as deep as it nests
+/// within the caller's `json_depth`, is copied, written and dropped a level at a time
+/// (`crate::infra::deep::Json`).
 #[derive(Clone, Debug, Serialize)]
 pub struct MicroManager {
-    pub summary: J,
+    pub summary: crate::infra::deep::Json,
     #[serde(rename = "index_map")]
     pub entries: Vec<MmEntry>,
     /// the summary's `PixelSize_um`, its magnitude, when a number above 0
@@ -267,7 +269,7 @@ pub struct MicroManager {
     pub z_step_um: Option<f64>,
     /// the first `MAX_OMERO` members of the summary's `ChNames`, when a list
     #[serde(skip)]
-    pub channel_names: Vec<J>,
+    pub channel_names: Vec<crate::infra::deep::Json>,
 }
 
 impl MicroManager {
@@ -275,8 +277,9 @@ impl MicroManager {
     pub fn new(summary: J, entries: Vec<MmEntry>) -> MicroManager {
         let positive = |k: &str| summary[k].as_f64().map(f64::abs).filter(|v| *v > 0.0);
         let (pixel_size_um, z_step_um) = (positive("PixelSize_um"), positive("z-step_um"));
-        let channel_names = summary["ChNames"].as_array().into_iter().flatten().take(super::MAX_OMERO as usize).cloned().collect();
-        MicroManager { summary, entries, pixel_size_um, z_step_um, channel_names }
+        let names = summary["ChNames"].as_array().into_iter().flatten().take(super::MAX_OMERO as usize);
+        let channel_names = names.map(|n| crate::infra::deep::Json(crate::infra::deep::clone_json(n))).collect();
+        MicroManager { summary: crate::infra::deep::Json(summary), entries, pixel_size_um, z_step_um, channel_names }
     }
 }
 

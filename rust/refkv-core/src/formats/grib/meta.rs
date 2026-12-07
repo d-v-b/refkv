@@ -173,11 +173,6 @@ pub enum ReducedRows {
     Regular { lat0: f64, dlat: f64 },
 }
 
-/// The most parallels between a pole and the equator (`N`) of a Gaussian grid the profile presents
-/// (formats/grib/spec.md §2.4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#24-grids>):
-/// computing a latitude takes time in proportion to `N`, and every row's in proportion to `N²`.
-pub const MAX_PARALLELS: u64 = 1 << 13;
-
 /// Newton's iterations of each Gauss–Legendre latitude.
 const GAUSS_ITERATIONS: usize = 5;
 
@@ -208,23 +203,33 @@ pub fn gaussian_latitude(n: u64, k: u64) -> f64 {
 }
 
 /// The rows of the Gaussian grid of `n` parallels whose first of `nj` rows lies at `lat0` and
-/// whose rows run the way `sj` says (+1 south to north, −1 north to south); None when `n` is out
-/// of range, `lat0` is not within a tenth of the rows' spacing of a row, or the rows run past a
-/// pole.
-fn gaussian_rows(n: u64, lat0: f64, nj: u64, sj: f64) -> Option<GaussianRows> {
-    if n == 0 || n > MAX_PARALLELS {
-        return None;
+/// whose rows run the way `sj` says (+1 south to north, −1 north to south); None when `n` is 0,
+/// `lat0` is not within a tenth of the rows' spacing of a row, or the rows run past a pole. `n`
+/// is at most `most`, the budget `grib.max_parallels` (formats/grib/spec.md §2.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#24-grids>): computing a latitude
+/// takes time in proportion to `n`, and every row's in proportion to `n²`; past it, its refusal.
+/// The checks that compute no latitude come first, so that a grid they rule out is None at any
+/// budget; only whether `lat0` is a row needs the latitude the budget bounds.
+fn gaussian_rows(n: u64, lat0: f64, nj: u64, sj: f64, most: u64) -> crate::error::Res<Option<GaussianRows>> {
+    if n == 0 {
+        return Ok(None);
     }
     let estimate = (90.0 - lat0) * ((2 * n) as f64 + 0.5) / 180.0 - 0.75;
     if !(-0.5..(2 * n) as f64).contains(&estimate) {
-        return None;
+        return Ok(None);
     }
     let first = libm::round(estimate) as u64;
-    if (lat0 - gaussian_latitude(n, first)).abs() >= 9.0 / n as f64 {
-        return None;
+    let fits = if sj < 0.0 { first.checked_add(nj).is_some_and(|e| e <= 2 * n) } else { nj <= first + 1 };
+    if !fits {
+        return Ok(None);
     }
-    let fits = if sj < 0.0 { first.checked_add(nj)? <= 2 * n } else { nj <= first + 1 };
-    fits.then_some(GaussianRows { parallels: n, first, step: if sj < 0.0 { 1 } else { -1 } })
+    if n > most {
+        return Err(Error::over("grib.max_parallels", format!("a Gaussian grid of {n} parallels between a pole and the equator, more than {most}")));
+    }
+    if (lat0 - gaussian_latitude(n, first)).abs() >= 9.0 / n as f64 {
+        return Ok(None);
+    }
+    Ok(Some(GaussianRows { parallels: n, first, step: if sj < 0.0 { 1 } else { -1 } }))
 }
 
 /// Section 3, the grid definition section.
@@ -301,26 +306,30 @@ fn latlon_increments(s3: &[u8], g: &Grid, a: &dyn Fn(usize) -> f64, si: f64, sj:
 /// unless the list gives the points along each parallel (octet 12, 1), there is one number per row
 /// and they add up to the grid's points, its rows run along parallels from west to east, one
 /// direction, and its rows go round the Earth.
-fn reduced(s3: &[u8], g: &Grid, sj: f64) -> Option<Projection> {
+fn reduced(s3: &[u8], g: &Grid, sj: f64, most: u64) -> crate::error::Res<Option<Projection>> {
     let width = s3[o(11)] as usize;
     if s3[o(12)] != 1 || g.scan & 0xb0 != 0 || !missing(g.nx, 4) || width > 8 {
-        return None;
+        return Ok(None);
     }
-    let rows = usize::try_from(g.ny).ok().filter(|&r| r > 0 && r.checked_mul(width).is_some_and(|l| o(73) + l <= s3.len()))?;
+    let Some(rows) = usize::try_from(g.ny).ok().filter(|&r| r > 0 && r.checked_mul(width).is_some_and(|l| o(73) + l <= s3.len())) else {
+        return Ok(None);
+    };
     let counts: Vec<u64> = (0..rows).map(|r| uint(s3, o(73) + r * width, width)).collect();
-    let longest = counts.iter().copied().max()?;
-    let total = counts.iter().try_fold(0u64, |t, &c| t.checked_add(c))?;
+    let (Some(longest), Some(total)) = (counts.iter().copied().max(), counts.iter().try_fold(0u64, |t, &c| t.checked_add(c))) else {
+        return Ok(None);
+    };
     if total != g.points || longest == 0 {
-        return None;
+        return Ok(None);
     }
     let (basic, sub) = (uint(s3, o(39), 4), uint(s3, o(43), 4));
     let a = |at: usize| angle(signed(s3, o(at), 4), basic, sub);
     let (lat0, lon0, lat1, lon1) = (a(47), a(51), a(56), a(60));
     if !closes(longitude_span(lon0, lon1, 1.0), longest) {
-        return None;
+        return Ok(None);
     }
     let rows = if g.template == 40 {
-        ReducedRows::Gaussian(gaussian_rows(uint(s3, o(68), 4), lat0, g.ny, sj)?)
+        let Some(rows) = gaussian_rows(uint(s3, o(68), 4), lat0, g.ny, sj, most)? else { return Ok(None) };
+        ReducedRows::Gaussian(rows)
     } else {
         let dj = uint(s3, o(68), 4);
         let dlat = if s3[o(55)] & 0x10 != 0 && !missing(dj, 4) {
@@ -332,10 +341,12 @@ fn reduced(s3: &[u8], g: &Grid, sj: f64) -> Option<Projection> {
         };
         ReducedRows::Regular { lat0, dlat }
     };
-    Some(Projection::Reduced { rows, lon0, counts })
+    Ok(Some(Projection::Reduced { rows, lon0, counts }))
 }
 
-pub fn grid(s3: &[u8]) -> crate::error::Res<Grid> {
+/// The grid of section 3 `s3`, a Gaussian grid's parallels within `most`, the budget
+/// `grib.max_parallels` (`gaussian_rows`).
+pub fn grid(s3: &[u8], most: u64) -> crate::error::Res<Grid> {
     if s3.len() < 14 {
         return Err(Error::rejected(format!("a GRIB section 3 of {} octets, fewer than 14", s3.len())));
     }
@@ -387,7 +398,7 @@ pub fn grid(s3: &[u8]) -> crate::error::Res<Grid> {
     // +i is west to east unless bit 1 (0x80); +j north to south unless bit 2 (0x40)
     let (si, sj) = (if g.scan & 0x80 != 0 { -1.0 } else { 1.0 }, if g.scan & 0x40 != 0 { 1.0 } else { -1.0 });
     if s3[o(11)] != 0 {
-        g.projection = reduced(s3, &g, sj);
+        g.projection = reduced(s3, &g, sj, most)?;
         if g.projection.is_none() {
             g.reason = Some("reduced");
         }
@@ -434,7 +445,7 @@ pub fn grid(s3: &[u8]) -> crate::error::Res<Grid> {
                     } else {
                         span / (g.nx - 1) as f64
                     };
-                    let rows = gaussian_rows(uint(s3, o(68), 4), lat0, g.ny, sj);
+                    let rows = gaussian_rows(uint(s3, o(68), 4), lat0, g.ny, sj, most)?;
                     if rows.is_none() {
                         g.reason = Some("gaussian");
                     }
@@ -694,7 +705,21 @@ mod tests {
         assert!((gaussian_latitude(768, 0) - 89.910324).abs() < 1e-6);
         assert!((gaussian_latitude(32, 0) - 87.863799).abs() < 1e-6);
         assert_eq!(gaussian_latitude(32, 63), -gaussian_latitude(32, 0));
-        assert_eq!(gaussian_rows(768, 89.910324, 1536, -1.0), Some(GaussianRows { parallels: 768, first: 0, step: 1 }));
-        assert_eq!(gaussian_rows(768, -89.910324, 1536, 1.0), Some(GaussianRows { parallels: 768, first: 1535, step: -1 }));
+        assert_eq!(gaussian_rows(768, 89.910324, 1536, -1.0, 8192), Ok(Some(GaussianRows { parallels: 768, first: 0, step: 1 })));
+        assert_eq!(gaussian_rows(768, -89.910324, 1536, 1.0, 8192), Ok(Some(GaussianRows { parallels: 768, first: 1535, step: -1 })));
+        assert_eq!(gaussian_rows(0, 0.0, 1, -1.0, 8192), Ok(None));
+    }
+
+    #[test]
+    fn a_gaussian_grid_past_its_parallels_budget_refuses() {
+        assert_eq!(gaussian_rows(768, 89.910324, 1536, -1.0, 767),
+                   Err(Error::over("grib.max_parallels", "a Gaussian grid of 768 parallels between a pole and the equator, more than 767")));
+    }
+
+    #[test]
+    fn a_gaussian_grid_ruled_out_before_its_latitudes_is_none_at_any_budget() {
+        // rows past the south pole, and a first latitude past the north pole
+        assert_eq!(gaussian_rows(768, 89.910324, 1537, -1.0, 767), Ok(None));
+        assert_eq!(gaussian_rows(768, 95.0, 1536, -1.0, 767), Ok(None));
     }
 }

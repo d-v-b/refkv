@@ -6,7 +6,7 @@
 //! that fails below the root left out and recorded. The parser holds the documents the walk
 //! reaches, and refkv's plan writes the nodes it finds (`crate::project::zarr3_nodes`).
 
-use super::{ancestors, doc_key, parse_doc};
+use super::{ancestors, doc_key};
 use crate::error::Error;
 use crate::infra::json::{self, Jv};
 use crate::ir::Res;
@@ -14,7 +14,6 @@ use crate::rules::{self, Bound, Vars};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_SAFE: i64 = 9007199254740991;
-const MAX_DIMS: usize = 32;
 
 /// An array's chunk keys: its encoding (`v2`, else `default`), separator and the chunks along
 /// each axis (formats/zarr3/spec.md
@@ -102,8 +101,9 @@ pub struct ArrayInfo {
 /// Checks a node's document (formats/zarr3/spec.md
 /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
 /// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#3-arrays>): an array's
-/// chunk keys, or None for a group.
-fn check(s: &Bound, shown: &str, key: &str, d: &Jv) -> Res<Option<ArrayInfo>> {
+/// chunk keys, or None for a group. An array of more axes than `most` fails the check: the
+/// projection's bound (the schema's `max_dims`); the parser's walk has none.
+fn check(s: &Bound, shown: &str, key: &str, d: &Jv, most: Option<u64>) -> Res<Option<ArrayInfo>> {
     let mut env = Vars::default();
     env.insert("key", rules::text(key));
     env.insert("object", rules::flag(d.is_obj()));
@@ -114,7 +114,7 @@ fn check(s: &Bound, shown: &str, key: &str, d: &Jv) -> Res<Option<ArrayInfo>> {
     if d.get("node_type").and_then(Jv::as_str) != Some("array") {
         return Ok(None);
     }
-    let shape: Option<Vec<u64>> = d.get("shape").and_then(Jv::items).filter(|a| a.len() <= MAX_DIMS)
+    let shape: Option<Vec<u64>> = d.get("shape").and_then(Jv::items).filter(|a| most.is_none_or(|m| a.len() as u64 <= m))
         .and_then(|a| a.iter().map(|x| x.int(0, MAX_SAFE).map(|v| v as u64)).collect());
     let n = shape.as_ref().map_or(0, Vec::len);
     let (grid, conf, _) = named(d.get("chunk_grid"));
@@ -163,11 +163,14 @@ pub struct Walk {
 /// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#33-nodes-that-are-not-presented>).
 /// Each node goes to `node` as it is found: its path, its document as parsed, and an array's chunk
 /// keys (None of a group). The walk keeps no parsed document itself. Each document is read
-/// `within` the bounds given (`super::parse_doc`), and checked by the source model's `rules`. A
+/// `within` the bounds given, and checked by the source model's `rules`, an array's axes bounded by
+/// the schema's `max_dims` where `presented` (the projection's walk, which presents no array of
+/// more; the parser's holds every node whatever its axes). A
 /// root that fails rejects the store, as does a node past a caller's limit; a node left out is
 /// recorded with its reason.
 pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &Bound, within: &json::Within,
-            mut node: impl FnMut(&str, Jv, Option<ArrayInfo>)) -> Res<Walk> {
+            presented: bool, mut node: impl FnMut(&str, Jv, Option<ArrayInfo>)) -> Res<Walk> {
+    let most = presented.then(|| rules.limit_u64("max_dims"));
     let mut w = Walk::default();
     // the arrays and the nodes left out: a candidate below one is not a node
     let mut closed: HashSet<&str> = HashSet::new();
@@ -179,10 +182,10 @@ pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
         let key = doc_key(p);
         let got = docs.get(p).cloned().unwrap_or_else(|| Err(Error::internal(format!("{key} was not read"))));
         let checked = got.and_then(|b| {
-            let d = parse_doc(p, &b, within).map_err(|e| json::keyed(e, &key));
+            let d = json::parse(&b, within).map_err(|e| json::keyed(e, &key));
             w.held.insert(p.clone(), d.as_ref().map(|d| d.members.clone()).unwrap_or_default());
             let d = d?;
-            Ok((check(rules, shown, &key, &d.value)?, d.value))
+            Ok((check(rules, shown, &key, &d.value, most)?, d.value))
         });
         match checked {
             Ok((array, d)) => {

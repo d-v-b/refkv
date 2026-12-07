@@ -325,8 +325,9 @@ Writers use these ContentFileTypes:
 ### 2.7 The metadata XML
 
 The layout reads a few values of the metadata XML ([§4](#4-output)); all of it is in
-the file's bytes ([§13](#13-the-sources-bytes)). When the XML's bytes (after a leading `EF BB BF`, which is
-skipped) are valid UTF-8 and at most 2^26 bytes, its text `X` is read by the
+the file's bytes ([§13](#13-the-sources-bytes)). The XML is read whole, within the budget
+`czi.max_xml` ([§7.3](#73-rejection)). When its bytes (after a leading `EF BB BF`, which is
+skipped) are valid UTF-8, its text `X` is read by the
 tag scan of [the TIFF convention §3](../tiff/spec.md#3-ome-xml) (skipped
 sections, tags, attribute values with references decoded). Otherwise no
 value is read from it.
@@ -942,20 +943,20 @@ The zarrifier reads, in any order ([spec/zarrify.md §1.2](../../spec/zarrify.md
    when its copy of its entry agrees with the directory, the codec header of
    its data ([§7.4](#74-codec-headers));
 4. when MetadataPosition is not 0, the metadata segment's header and first
-   8 bytes of data, and the XML when [§2.7](#27-the-metadata-xml) of the convention reads it;
+   8 bytes of data, and the XML, whose XmlSize past the budget `czi.max_xml` refuses the input
+   before it is read;
 5. when AttachmentDirectoryPosition is not 0, the attachment directory's
    header, EntryCount (0 to 2^16, checked first) and entries; for each `A1`
    entry, the attachment segment's header and first 256 bytes of data; and
-   the data of attachments whose form the convention decodes (`CZTIMS`,
-   `CZFOC`: only bytes 0–7; `CZEVL`: all of it, when `s` is at most 2^26);
+   all the data of attachments whose form the convention decodes (`CZTIMS`, `CZFOC`, `CZEVL`);
 6. **the walk.** From `o = 0`: if `o` is the file's size, the walk ends with
    an empty tail. Otherwise the segment header at `o` is a **segment** when
    it lies within the file, its id is 1 to 16 bytes of `A`–`Z`, `0`–`9` and
    `_` followed by NUL bytes to 16, its AllocatedSize `A` and UsedSize `U`
    are at least 0, and `o + 32 + A` is at most the file's size; the walk
-   then continues at `o + 32 + A`. When it is not a segment, or after
-   2^23 segments, the walk ends and the tail is the bytes from `o` to the
-   end of the file. Only segment headers are read; a zarrifier MAY take
+   then continues at `o + 32 + A`. When it is not a segment, the walk ends and the tail is the
+   bytes from `o` to the end of the file. A segment past the budget `czi.max_walk` of segments
+   walked refuses the input ([§7.3](#73-rejection)). Only segment headers are read; a zarrifier MAY take
    those of referenced segments from step 1–5's reads, and read only the
    others, in order.
 
@@ -970,9 +971,10 @@ schema `DV` and `d'` of the subblock's copy, parts within the file), the
 metadata segment and attachment directory when present ([§2.5](#25-the-metadata-segment), [§2.6](#26-attachments): ids,
 counts, parts within the file, FilePart), pixel types and compressions
 ([§3.1](#31-pixel-types-and-codecs)), and the limits below. What only [§3.2](#32-conforming-and-unplaced-subblocks) decides (a subblock's coded
-size) never rejects: such a subblock is unplaced. The walk ([§7.2](#72-structures-and-the-walk) step 6)
-never rejects. Neither does what only the source metadata reads (the
-attachment forms, the budget), nor the metadata XML.
+size) never rejects but past the budget `czi.max_header`: such a subblock is unplaced. The walk
+([§7.2](#72-structures-and-the-walk) step 6) rejects only past the budget `czi.max_walk`. What only
+the source metadata reads (the attachment forms) never rejects, nor does the metadata XML's
+content.
 
 **Limits.** These bound memory, time and the documents; exceeding one
 rejects the input. Each but the array extent is a budget, by the name below, which a caller raises
@@ -988,20 +990,22 @@ negative EntryCount is a plain rejection, with the same message, and so is the a
 | attachment entries `K` | 2^16 | the parse | `czi.max_attachments` |
 | series with an image | 2^16 | the `OME` series list (about 7 bytes per series), as for ND2 positions | `czi.max_images` |
 | levels per image | 64 | the image's `multiscales` (the layer tables give at most 18) | `czi.max_levels` |
+| segments walked | 2^23 | the walk, and a part's with no directory ([§7.9](#79-several-files)), which hold each segment: the segment after them refuses the input (`budget: more than 8388608 segments walked, the segment at <offset> past them (limit "czi.max_walk")`) | `czi.max_walk` |
+| the metadata XML | 2^26 bytes | the parse, which reads it whole (`budget: the metadata XML of <x> bytes is longer than 67108864 bytes (limit "czi.max_xml")`) | `czi.max_xml` |
+| a codec header | 2^16 bytes of a subblock's data | its reads ([§7.4](#74-codec-headers)) (`budget: the codec header of the subblock at <offset> continues past the 65536 bytes read for it (limit "czi.max_header")`) | `czi.max_header` |
 | array extent | every dimension of an image's or tile array's shape (`t`, `c` with its samples, `z`, and the stored extent of `y` and `x`) at most 2^31 | shapes | none |
 
-The walk stops at 2^23 segments, the XML is read for the layout only when
-at most 2^26 bytes, codec headers are scanned within 2^16 bytes, and event
-lists are decoded only up to 2^20 events and 2^26 bytes; past those the
-convention keeps the bytes as they are, without rejecting. Every document
-is then bounded: the root's and each image's by the limits above (`omero`
+The attachments whose form the convention decodes are read whole, within the run's `bytes_read`
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and their values and events held
+whatever their number. Every document is then bounded: the root's and each image's by the limits above (`omero`
 has at most 64 channels), each tile array's by its fixed members (the
 convention [§4.4](#44-tiles)), whatever its number of planes. The tile arrays number at most `N`.
 
 ### 7.4 Codec headers
 
-Each is read from the start of the subblock's data `D` (its `n` bytes); a
-read past `n` bytes, or past 2^16 bytes into `D`, means the subblock has no
+Each is read from the start of the subblock's data `D` (its `n` bytes), within the budget
+`czi.max_header` ([§7.3](#73-rejection)): a header that needs more of `D` than the budget refuses
+the input. A read past `n` bytes means the subblock has no
 coded size ([the convention §3.2](#32-conforming-and-unplaced-subblocks)). They are coding parameters, which the
 output may depend on ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), structure only).
 
@@ -1205,8 +1209,8 @@ negative`.
 **Bounds.** An entry naming a part above 2^16 is refused before anything is probed: the parts are
 files beside the named one, so this is refkv's budget `files`, which a caller raises
 ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: the input names more than
-65536 files (limit "files")`). A part with no directory stops being walked at the limit of
-[§7.3](#73-rejection).
+65536 files (limit "files")`). A part with no directory is walked within the budget `czi.max_walk`
+of [§7.3](#73-rejection).
 
 ### 7.10 The description
 

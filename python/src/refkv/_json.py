@@ -4,12 +4,13 @@ documents), at any depth: `loads`, `dumps` and `copy` give what `json.loads`, `j
 be (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
 `json` reads and writes a level at a time in a nested call, within the interpreter's recursion
 limit; past it, these read with the Rust core's reader (`refkv._core.parse_json`, the values
-`json.loads` gives) and write and copy from a list of open levels."""
+`json.loads` gives) and write and copy from a list of open levels. `rebuild` makes a value of
+another a level at a time, and `equal` compares two so."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from refkv import _core
@@ -121,6 +122,59 @@ def copy(value: object) -> Any:  # noqa: ANN401 (json.loads's own type)
             out[k] = v  # a key written twice: the last value, in the first one's place, as json.loads
     return root
 
+
+def rebuild(value: object, context: object, step: Callable[[Any, Any], Step]) -> Any:  # noqa: ANN401 (a JSON value)
+    """A JSON value made from `value` a level at a time, at any depth: `step(v, context)` gives, for
+    each value `v` with its `context`, `(None, made)`, what `v` is made into, or `(list, children)`
+    or `(dict, members)`, a new array of each child `(child, its context)` made in turn, or a new
+    object of each member `(key, child, its context)`."""
+    made: list[Any] = []
+    # the arrays and objects being made, outermost first: what is left of each, and its copy
+    open_: list[tuple[Iterator[Any], Any]] = []
+
+    def start(v: object, c: object, out: Any, key: object) -> None:  # noqa: ANN401 (a JSON value)
+        kind, given = step(v, c)
+        inner = given if kind is None else ({} if kind is dict else [])
+        if isinstance(out, dict):
+            out[key] = inner
+        else:
+            out.append(inner)
+        if kind is not None:
+            open_.append((iter(given), inner))
+
+    start(value, context, made, None)
+    while open_:
+        items, out = open_[-1]
+        nxt: Any = next(items, _END)
+        if nxt is _END:
+            open_.pop()
+        elif isinstance(out, dict):
+            start(nxt[1], nxt[2], out, nxt[0])
+        else:
+            start(nxt[0], nxt[1], out, None)
+    return made[0]
+
+
+Step = tuple[type | None, Any]
+
+
+def equal(a: object, b: object) -> bool:
+    """`a == b` for JSON values (lists, tuples, dicts and plain values), compared a level at a time,
+    at any depth."""
+    pairs = [(a, b)]
+    while pairs:
+        x, y = pairs.pop()
+        if isinstance(x, dict) and isinstance(y, dict):
+            if x.keys() != y.keys():
+                return False
+            pairs.extend((x[k], y[k]) for k in x)
+        elif isinstance(x, (list, tuple)) and isinstance(y, (list, tuple)):
+            if type(x) is not type(y) or len(x) != len(y):
+                return False
+            pairs.extend(zip(x, y, strict=True))
+        elif isinstance(x, (list, tuple, dict)) or isinstance(y, (list, tuple, dict)) or x != y:
+            return False
+    return True
 
 _END = object()
 
