@@ -159,7 +159,8 @@ fn a_pointer_at_the_depth_budget_reads_an_ifd_a_shallower_one_names() {
     };
     let read = |data: &[u8], depth: u64| common::file_read(refkv_core::run::Format::Tiff, data, &[("tiff.max_depth", depth)]);
     let shared = file(true);
-    assert_eq!(read(&shared, 1).unwrap().1, read(&shared, 1 << 62).unwrap().1);
+    let (at, raised) = (read(&shared, 1).unwrap(), read(&shared, 1 << 62).unwrap());
+    assert_eq!((&at.0.entries, &at.1), (&raised.0.entries, &raised.1));
     let alone = file(false);
     let e = read(&alone, 1).err().unwrap().to_string();
     assert!(e.contains("more than 1 levels below the main chain (limit \"tiff.max_depth\")"), "{e}");

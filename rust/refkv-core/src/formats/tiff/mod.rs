@@ -1583,7 +1583,7 @@ impl Tiff {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
     /// the index map's and the summary's headers at their places, a summary that is a JSON object.
     /// Anything else is a TIFF like another. A summary past the budget `max_summary` refuses the
-    /// input.
+    /// input once the headers are a stack's, before the summary is read.
     fn micromanager(&self) -> Got<Option<Mm>> {
         if !self.le || self.big || !self.within(0, 40) {
             return Ok(None);
@@ -1597,6 +1597,12 @@ impl Tiff {
         if !self.within(40, length) || !self.within(index, 8) {
             return Ok(None);
         }
+        let h = self.at(index, 8)?;
+        let n = word(&h, 4) as u64;
+        if word(&h, 0) != 3453623 || n == 0 || !self.within(index + 8, 20 * n) {
+            return Ok(None);
+        }
+        // a summary past the budget, before its contents are read
         let most = self.rules.limit_u64("max_summary");
         if length > most {
             let what = format!("the Micro-Manager summary at 40 is {length} bytes, more than {most}");
@@ -1607,11 +1613,6 @@ impl Tiff {
         let text = self.at(40, length)?;
         let summary = std::str::from_utf8(&text).ok().and_then(crate::infra::json::parse_binary64);
         let Some(summary @ J::Object(_)) = summary else { return Ok(None) };
-        let h = self.at(index, 8)?;
-        let n = word(&h, 4) as u64;
-        if word(&h, 0) != 3453623 || n == 0 || !self.within(index + 8, 20 * n) {
-            return Ok(None);
-        }
         let b = self.at(index + 8, 20 * n)?;
         let entries = b.chunks_exact(20).map(|e| MmEntry {
             channel: word(e, 0),

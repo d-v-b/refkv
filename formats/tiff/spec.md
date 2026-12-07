@@ -977,9 +977,10 @@ one:
 
 The summary is the `L` bytes at 40, which MUST be a JSON object. At most 2^24 (16777216) of them
 are read, a budget, `tiff.max_summary`, which a caller raises
-([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a longer summary within the file refuses
-the input with a budget error naming it (`budget: the Micro-Manager summary at 40 is <L> bytes, more
-than 16777216 (limit "tiff.max_summary")` at the default). The index map at `M` is the `u32`s
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a longer summary within the file, in a
+file whose index map's header is as below, refuses the input with a budget error naming it before the
+summary is read (`budget: the Micro-Manager summary at 40 is <L> bytes, more than 16777216 (limit
+"tiff.max_summary")` at the default). The index map at `M` is the `u32`s
 `3453623` and `N`, with `N` at least 1, and `N` entries of 5 `u32`s: channel, slice, frame, position
 and an IFD's offset. A file that is not all of this, whatever its bytes 8–11, is a TIFF like any
 other. The profile reads each IFD an index map names ahead of walking the main chain, a batch of
