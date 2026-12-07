@@ -9,8 +9,10 @@ The rejection tables (formats/<dir>/conformance/rejects.json) say which inputs p
 message starting `budget: ` names its limit. Each format's table of budgets
 (formats/<p>/tests/budgets.json, `paths.of(p).budgets`) names an input of its own that passes each
 of its profile's limits (and refkv's own, where its input is the case), and the tests of its
-rejection table whose input passes a resource's limit. Its members, each a fixture of the format's:
+rejection table whose input passes a resource's limit. Its members, and no others
+(`ir_helpers.BUDGET_MEMBERS`), none named twice:
 
+- `about`: a note for the reader;
 - `limits`: by a limit of the profile's (`<profile>.<name>`) or of refkv's own, `{"input": <the
   fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`;
 - `tables`: the same, for a limit of a table a parse result makes on request (`arrays`, `manifest`);
@@ -23,6 +25,7 @@ import re
 
 import paths
 import pytest
+from ir_helpers import BUDGET_MEMBERS, budget_tables
 from outputs import zarrified
 
 from refkv import _core
@@ -63,7 +66,7 @@ REJECTS = {(d, case["test"]): (paths.of(d).fixtures, case) for d, t in TABLES.it
            for case in json.loads(t.read_text())["cases"]}
 
 # each format's table of budgets, by the format's name
-BUDGETS = {p: json.loads(t.read_text()) for p, t in paths.each("budgets").items()}
+BUDGETS = budget_tables()
 
 # rejected inputs that pass a limit a valid input can pass too (a resource's, not the format's):
 # each is a budget's refusal, naming its limit, by (fixture directory, test)
@@ -94,6 +97,14 @@ def named(message: str) -> str | None:
 def output(path, **options) -> tuple[dict, dict]:
     _, out = zarrified(str(path), **options)
     return out.bytes_entries, out.refs
+
+
+def test_each_table_of_budgets_has_only_its_members():
+    """A format's table of budgets has no member but those the tests read: a misspelled one would
+    leave its cases untested."""
+    assert BUDGETS, "no format has a table of budgets"
+    unknown = {p: sorted(set(b) - BUDGET_MEMBERS) for p, b in BUDGETS.items() if set(b) - BUDGET_MEMBERS}
+    assert unknown == {}
 
 
 def test_no_table_names_a_test_twice():

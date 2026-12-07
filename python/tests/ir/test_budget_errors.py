@@ -8,6 +8,7 @@ import pickle
 
 import paths
 import pytest
+from ir_helpers import budget_tables
 
 from refkv import _core
 from refkv.build import read
@@ -18,7 +19,7 @@ from refkv.zarrify.__main__ import main
 # inputs of each shape of describing (a file, a store whose files are grafted, a file whose parser
 # fits its arrays to the chunk map itself, one of several arrays and chains): each format's table of
 # budgets names its own (formats/<p>/tests/budgets.json, `ir`), by fixture key
-INPUTS = [f"{p}/{name}" for p, t in paths.each("budgets").items() for name in json.loads(t.read_text()).get("ir", [])]
+INPUTS = [f"{p}/{name}" for p, b in budget_tables().items() for name in b.get("ir", [])]
 # an input that is a file, and one that is a store, for the hosts' entry points
 NPY, STORE = "npy/npy_c_float64.npy", "zarr3/zarr3_hierarchy"
 # the IR's limits (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>):
