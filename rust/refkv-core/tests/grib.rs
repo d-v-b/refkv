@@ -250,10 +250,12 @@ fn the_message_after_padding_is_found_in_any_window() {
     let limits = Limits::new(Some(("grib.max_padding", 1 << 20))).unwrap();
     let ran = |b: Vec<u8>| run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), b)]), &limits).unwrap().0;
     let (docs, refs) = layout(&ran(joined));
-    // the windows end 4100, 8200, 16400 ... 65600, 131200 bytes past the padding's start: `GRIB`
-    // across the first's end and the second's, within the first, in a later window, and past the
-    // first read of 64 KiB, in a window and across the end of one
-    for pad in [4098u64, 8198, 100, 20000, 70000, 65598] {
+    // the windows end 4100, 8200, 16400 ... 65600, 131200 bytes past the padding's start, and each
+    // window after the first is looked through from 3 bytes before its start: `GRIB` across the
+    // first's end and the second's, starting 2 bytes before the end or 3 (which only an overlap of
+    // 3 bytes finds), within the first, in a later window, and past the first read of 64 KiB, in a
+    // window and across the end of one
+    for pad in [4098u64, 4097, 8198, 8197, 100, 20000, 70000, 65598, 65597] {
         let padded = [simple.clone(), vec![0; pad as usize], simple.clone()].concat();
         let (got_docs, got_refs) = layout(&ran(padded));
         let shifted: Vec<(String, Vec<Part>)> = got_refs
