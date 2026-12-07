@@ -99,7 +99,6 @@ def long_metadata(directory: Path) -> Path:
     return _product(directory, "safe_big_header", MTD, lambda xml: xml + b" " * MAX_XML + b"\n")
 
 
-
 # the datastrip's quality reports of safe_l2a_deflated_xml.SAFE.zip, deflated XML documents the
 # product metadata does not name
 REPORTS = [f"DATASTRIP/DS_2BPS_20240103T113848_S20240103T101328/QI_DATA/{name}.xml"
@@ -110,16 +109,16 @@ def _padded_reports(directory: Path, reports: list[str], each: int) -> Path:
     """safe_l2a_deflated_xml.SAFE.zip, each of its `reports` ending in spaces, to `each` bytes, and
     the size and MD5 checksum its manifest lists for each the padded report's: a file of a few
     hundred KiB, as spaces deflate to little."""
-    source = zipfile.ZipFile(paths.fixture("safe/safe_l2a_deflated_xml.SAFE.zip"))
-    product = next(n for n in source.namelist() if n.endswith(".SAFE/")).removesuffix("/")
-    padded, manifest = {}, source.read(f"{product}/manifest.safe").decode()
-    for key in reports:
-        xml = source.read(f"{product}/{key}")
-        padded[f"{product}/{key}"] = xml + b" " * (each - len(xml))
-        manifest = _manifested(manifest, key, padded[f"{product}/{key}"])
-    padded[f"{product}/manifest.safe"] = manifest.encode()
-    path = directory / "safe_l2a_deflated_xml.SAFE.zip"
-    with zipfile.ZipFile(path, "w") as z:
+    name = "safe_l2a_deflated_xml.SAFE.zip"
+    path = directory / name
+    with zipfile.ZipFile(paths.fixture(f"safe/{name}")) as source, zipfile.ZipFile(path, "w") as z:
+        product = next(n for n in source.namelist() if n.endswith(".SAFE/")).removesuffix("/")
+        padded, manifest = {}, source.read(f"{product}/manifest.safe").decode()
+        for key in reports:
+            xml = source.read(f"{product}/{key}")
+            padded[f"{product}/{key}"] = xml + b" " * (each - len(xml))
+            manifest = _manifested(manifest, key, padded[f"{product}/{key}"])
+        padded[f"{product}/manifest.safe"] = manifest.encode()
         for info in source.infolist():
             z.writestr(info, padded.get(info.filename) or source.read(info))
     return path
