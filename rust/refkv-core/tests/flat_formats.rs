@@ -2,21 +2,27 @@
 //! another's parser. A format reads its inputs with its own parser, description, projection and
 //! detector; code several formats share is a routine (a module named `read` in a format's module,
 //! on the parse side, or `write` in its projection's), which enforces no format's rules and names
-//! no parser, store run, profile or description, or a shared module of the projection
-//! (`src/project/<x>.rs`), which names no format's code but its routines. One input may still be
-//! readable by several formats (an Imaris file is an HDF5 file): the chooser picks one by its
-//! detectors' precedence, and naming a format reads the input with that format alone.
+//! no parser, store run, profile or description, or a shared module (a module of `src/formats`,
+//! `src/project` or `src/layouts` that is no format's), which names no format's code but its
+//! routines. One input may still be readable by several formats (an Imaris file is an HDF5 file):
+//! the chooser picks one by its detectors' precedence, and naming a format reads the input with
+//! that format alone.
 //!
 //! Today three families are not flat: a parent whose parser a child refines (the registry's
-//! `chosen_by`, the parent's `Refine` hooks and the generated `refinements` and `layers` tables),
-//! and children that use the parent's parser or projection. `PENDING` lists the families and
-//! `PENDING_USES` the uses of one format's code by another's (or by a routine or a shared module);
-//! each change that makes a family flat, or ends a use, removes it, and an entry that is no longer
-//! true fails the test, so both lists stay true.
+//! `chosen_by`, the parent's `Refine` hooks and the generated `refinements` tables), and children
+//! that use the parent's parser or projection. `PENDING` lists the families and `PENDING_USES` the
+//! uses of one format's code by another's (or by a routine or a shared module); each change that
+//! makes a family flat, or ends a use, removes it, and an entry that is no longer true fails the
+//! test, so both lists stay true.
+//!
+//! The scan reads the modules under `src/formats`, `src/project` and `src/layouts`, where a
+//! format's code lives, as the compiler mounts them (from build.rs's mounts and each module's `mod`
+//! declarations), and resolves each path in them from the crate's root. It sees no use through a
+//! renamed or glob-imported module of those (none is made), nor a format's code kept elsewhere.
 
 mod common;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use refkv_core::run::store::{StoreFormat, StoreRun};
@@ -66,8 +72,11 @@ const PENDING_USES: &[(&str, &str)] = &[
     ("project::routines", "vsi"),
 ];
 
+/// The top modules that hold formats and the modules they share.
+const ROOTS: &[&str] = &["formats", "layouts", "project"];
+
 /// The segment after a format's module that names its routine module: `read` in
-/// `formats::<m>`, `write` in `project::<m>`.
+/// `formats::<m>` (or `layouts::<m>`), `write` in `project::<m>`.
 fn routine(root: &str) -> &'static str {
     if root == "project" { "write" } else { "read" }
 }
@@ -76,10 +85,15 @@ fn src() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
+fn p(s: &str) -> Vec<String> {
+    s.split("::").map(str::to_string).collect()
+}
+
 /// A registry entry (formats/<name>/profile.json).
 struct Entry {
     name: String,
     module: String,
+    layout: bool,
     chosen_by: Option<String>,
     root_keys: bool,
 }
@@ -92,6 +106,7 @@ fn registry() -> Vec<Entry> {
         let name = j["name"].as_str().unwrap().to_string();
         v.push(Entry {
             module: name.replace('-', "_"),
+            layout: j["kind"] == "layout",
             chosen_by: j["chosen_by"].as_str().map(str::to_string),
             root_keys: !j["store_run"]["root_keys"].is_null(),
             name,
@@ -101,94 +116,112 @@ fn registry() -> Vec<Entry> {
     v
 }
 
-/// The Rust sources under `dir`, each its path and text.
-fn sources(dir: &Path) -> Vec<(PathBuf, String)> {
-    let mut v = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else { return v };
-    for e in entries {
-        let p = e.unwrap().path();
-        if p.is_dir() {
-            v.extend(sources(&p));
-        } else if p.extension().is_some_and(|x| x == "rs") {
-            v.push((p.clone(), std::fs::read_to_string(&p).unwrap()));
-        }
-    }
-    v.sort();
-    v
-}
-
-/// The module path of the source at `path` (relative to `src/`), as build.rs mounts it: a format's
-/// `project.rs` is `project::<m>` and its `layer.rs` `project::<m>::layer`; its other files are under
-/// `formats::<m>` (`layouts::<m>` for a layout, which is no format, but `unit_of` names both alike).
-fn module_of(path: &Path) -> Vec<String> {
-    let mut parts: Vec<String> = path.iter().map(|s| s.to_str().unwrap().to_string()).collect();
-    let file = parts.pop().unwrap();
-    let stem = file.strip_suffix(".rs").unwrap().to_string();
-    if parts.len() == 2 && parts[0] == "formats" && (stem == "project" || stem == "layer") {
-        let mut m = vec!["project".to_string(), parts[1].clone()];
-        if stem == "layer" {
-            m.push(stem);
-        }
-        return m;
-    }
-    if stem != "mod" {
-        parts.push(stem);
-    }
-    parts
-}
-
-/// The unit a path (from the crate's root) is in: `<m>` for a format's code (its module or its
-/// projection's), `<m>::read` / `<m>::write` for its routines, `project::<x>` / `formats::<x>` for
-/// a shared module, None for anything else.
-fn unit_of(path: &[String], modules: &BTreeSet<String>) -> Option<String> {
-    let (root, m) = (path.first()?.as_str(), path.get(1)?);
-    if !["formats", "layouts", "project"].contains(&root) {
-        return None;
-    }
-    if modules.contains(m) {
-        let r = routine(root);
-        return Some(if path.get(2).is_some_and(|s| s == r) { format!("{m}::{r}") } else { m.clone() });
-    }
-    let dir = if root == "layouts" { "formats" } else { root };
-    src().join(dir).join(format!("{m}.rs")).is_file().then(|| format!("{dir}::{m}"))
-}
-
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 enum Token {
     Ident(String),
     Path,
     Open,
     Close,
     Comma,
-    Other,
+    Semi,
+    Punct(char),
 }
 
-/// The tokens of `text` that paths are made of, without comments.
+/// The tokens of `text` that paths and module declarations are made of: no comments, strings or
+/// characters.
 fn tokens(text: &str) -> Vec<Token> {
+    let c: Vec<char> = text.chars().collect();
     let mut v = Vec::new();
-    for line in text.lines() {
-        let code = line.split("//").next().unwrap();
-        let mut chars = code.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c.is_ascii_alphabetic() || c == '_' {
-                let mut id = c.to_string();
-                while let Some(&d) = chars.peek().filter(|d| d.is_ascii_alphanumeric() || **d == '_') {
-                    id.push(d);
-                    chars.next();
-                }
-                v.push(Token::Ident(id));
-            } else if c == ':' && chars.peek() == Some(&':') {
-                chars.next();
-                v.push(Token::Path);
-            } else if c == '{' {
-                v.push(Token::Open);
-            } else if c == '}' {
-                v.push(Token::Close);
-            } else if c == ',' {
-                v.push(Token::Comma);
-            } else if !c.is_whitespace() {
-                v.push(Token::Other);
+    let mut i = 0;
+    let quoted = |i: usize, hashes: usize| -> usize {
+        // the index past a string whose opening quote is at i, closed by a quote and `hashes` #s
+        let mut k = i + 1;
+        while k < c.len() {
+            if hashes == 0 && c[k] == '\\' {
+                k += 2;
+                continue;
             }
+            if c[k] == '"' && (0..hashes).all(|h| c.get(k + 1 + h) == Some(&'#')) {
+                return k + 1 + hashes;
+            }
+            k += 1;
+        }
+        k
+    };
+    while i < c.len() {
+        let x = c[i];
+        if x == '/' && c.get(i + 1) == Some(&'/') {
+            while i < c.len() && c[i] != '\n' {
+                i += 1;
+            }
+        } else if x == '/' && c.get(i + 1) == Some(&'*') {
+            let mut depth = 0;
+            while i < c.len() {
+                if c[i] == '/' && c.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    i += 2;
+                } else if c[i] == '*' && c.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        } else if x == '"' {
+            i = quoted(i, 0);
+        } else if x == '\'' {
+            // a character ('x', '\n', '\u{..}'), or a lifetime, whose name is read next
+            if c.get(i + 1) == Some(&'\\') {
+                i += 2;
+                while i < c.len() && c[i] != '\'' {
+                    i += 1;
+                }
+                i += 1;
+            } else if c.get(i + 2) == Some(&'\'') {
+                i += 3;
+            } else {
+                i += 1;
+            }
+        } else if x.is_ascii_alphabetic() || x == '_' {
+            let start = i;
+            while i < c.len() && (c[i].is_ascii_alphanumeric() || c[i] == '_') {
+                i += 1;
+            }
+            let id: String = c[start..i].iter().collect();
+            let mut hashes = 0;
+            while c.get(i + hashes) == Some(&'#') {
+                hashes += 1;
+            }
+            if (id == "r" || id == "br") && c.get(i + hashes) == Some(&'"') {
+                i = quoted(i + hashes, hashes);
+            } else if id == "b" && c.get(i) == Some(&'"') {
+                i = quoted(i, 0);
+            } else if id == "r" && hashes == 1 {
+                i += 1; // a raw identifier, read next
+            } else {
+                v.push(Token::Ident(id));
+            }
+        } else if x.is_ascii_digit() {
+            while i < c.len() && (c[i].is_ascii_alphanumeric() || c[i] == '_') {
+                i += 1;
+            }
+        } else {
+            i += 1;
+            v.push(match x {
+                ':' if c.get(i) == Some(&':') => {
+                    i += 1;
+                    Token::Path
+                }
+                '{' => Token::Open,
+                '}' => Token::Close,
+                ',' => Token::Comma,
+                ';' => Token::Semi,
+                _ if x.is_whitespace() => continue,
+                _ => Token::Punct(x),
+            });
         }
     }
     v
@@ -236,28 +269,69 @@ fn path(t: &[Token], at: &mut usize, prefix: Vec<String>, out: &mut Vec<Vec<Stri
     out.push(p);
 }
 
-/// The paths in `text`, from the crate's root, that start at `crate`, `super`, `self` or a top
-/// module that holds formats, in the module `module`.
-fn paths(text: &str, module: &[String]) -> Vec<Vec<String>> {
+/// What the source `text` of the module `module` names: the paths, from the crate's root, that
+/// start at `crate`, `super`, `self` or a root (in inline `mod` blocks, from the block's module),
+/// and the modules it declares from other files (`mod x;`), and whether it has a `#[path]`.
+struct Read {
+    paths: Vec<Vec<String>>,
+    declared: Vec<String>,
+    attributed: bool,
+}
+
+fn read(text: &str, module: &[String]) -> Read {
     let t = tokens(text);
-    let mut out = Vec::new();
+    let mut r = Read { paths: Vec::new(), declared: Vec::new(), attributed: false };
+    let mut inline: Vec<(String, usize)> = Vec::new();
+    let mut depth = 0;
     let mut at = 0;
+    let ident = |k: usize| match t.get(k) {
+        Some(Token::Ident(id)) => Some(id.as_str()),
+        _ => None,
+    };
     while at < t.len() {
+        let here: Vec<String> = module.iter().cloned().chain(inline.iter().map(|(m, _)| m.clone())).collect();
+        if t[at] == Token::Punct('#') && t.get(at + 1) == Some(&Token::Punct('[')) && ident(at + 2) == Some("path") {
+            r.attributed = true;
+        }
+        if ident(at) == Some("mod") && at.checked_sub(1).is_none_or(|k| t[k] != Token::Path)
+            && let Some(name) = ident(at + 1)
+        {
+            match t.get(at + 2) {
+                Some(Token::Semi) if inline.is_empty() => r.declared.push(name.to_string()),
+                Some(Token::Open) => {
+                    depth += 1;
+                    inline.push((name.to_string(), depth));
+                    at += 3;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        match &t[at] {
+            Token::Open => depth += 1,
+            Token::Close => {
+                if inline.last().is_some_and(|(_, d)| *d == depth) {
+                    inline.pop();
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
         let starts = at == 0 || t[at - 1] != Token::Path;
-        let base = match &t[at] {
-            Token::Ident(id) if starts && t.get(at + 1) == Some(&Token::Path) => match id.as_str() {
+        let base = match ident(at) {
+            Some(id) if starts && t.get(at + 1) == Some(&Token::Path) => match id {
                 "crate" => Some((Vec::new(), at + 2)),
-                "self" => Some((module.to_vec(), at + 2)),
+                "self" => Some((here, at + 2)),
                 "super" => {
-                    let mut m = module.to_vec();
+                    let mut m = here;
                     let mut k = at;
-                    while t.get(k) == Some(&Token::Ident("super".into())) && t.get(k + 1) == Some(&Token::Path) {
+                    while ident(k) == Some("super") && t.get(k + 1) == Some(&Token::Path) {
                         m.pop();
                         k += 2;
                     }
                     Some((m, k))
                 }
-                "formats" | "layouts" | "project" => Some((Vec::new(), at)),
+                _ if ROOTS.contains(&id) => Some((Vec::new(), at)),
                 _ => None,
             },
             _ => None,
@@ -265,39 +339,54 @@ fn paths(text: &str, module: &[String]) -> Vec<Vec<String>> {
         match base {
             Some((prefix, from)) => {
                 at = from;
-                path(&t, &mut at, prefix, &mut out);
+                path(&t, &mut at, prefix, &mut r.paths);
             }
             None => at += 1,
         }
     }
-    out
+    r
 }
 
-/// Whether `unit` is a shared module (`unit_of`'s `project::<x>` or `formats::<x>`).
-fn shared(unit: &str) -> bool {
-    unit.starts_with("project::") || unit.starts_with("formats::")
-}
-
-/// Each use of a format's code but its routines, or of a shared module, by a module that is not
-/// that unit: the user's and the used's units, and where. The users are the sources under
-/// `src/formats` and `src/project` but the modules that mount the formats (`formats/mod.rs`,
-/// `project/mod.rs`), which name every format and share nothing.
-fn uses(modules: &BTreeSet<String>) -> BTreeMap<(String, String), Vec<String>> {
-    let mut found: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-    for dir in ["formats", "project"] {
-        for (path, text) in sources(&src().join(dir)) {
-            let rel = path.strip_prefix(src()).unwrap();
-            let Some(user) = unit_of(&module_of(rel), modules) else { continue };
-            for p in paths(&text, &module_of(rel)) {
-                let Some(used) = unit_of(&p, modules) else { continue };
-                if (modules.contains(&used) || shared(&used)) && used != user {
-                    let at = format!("{}: {}", rel.display(), p.join("::"));
-                    found.entry((user.clone(), used)).or_default().push(at);
-                }
-            }
+/// The sources the scan reads, by path under `src/`, each the module the compiler mounts it as:
+/// the roots' `mod.rs`, each profile's `formats/<m>/mod.rs` (`formats::<m>`, or `layouts::<m>` for
+/// a layout) and `project.rs` (`project::<m>`), as build.rs mounts them with `#[path]`, and the
+/// modules each of those declares, in turn.
+fn mounts(registry: &[Entry]) -> BTreeMap<PathBuf, Vec<String>> {
+    let mut queue: VecDeque<(PathBuf, Vec<String>, bool)> = VecDeque::new();
+    for root in ROOTS {
+        queue.push_back((PathBuf::from(root).join("mod.rs"), p(root), true));
+    }
+    for e in registry {
+        let dir = PathBuf::from("formats").join(&e.module);
+        let root = if e.layout { "layouts" } else { "formats" };
+        queue.push_back((dir.join("mod.rs"), vec![root.into(), e.module.clone()], true));
+        if src().join(&dir).join("project.rs").is_file() {
+            queue.push_back((dir.join("project.rs"), vec!["project".into(), e.module.clone()], true));
         }
     }
-    found
+    let mut mounted = BTreeMap::new();
+    while let Some((file, module, owns_dir)) = queue.pop_front() {
+        let text = std::fs::read_to_string(src().join(&file)).unwrap();
+        let r = read(&text, &module);
+        assert!(!r.attributed, "{}: the scan does not follow #[path]", file.display());
+        // a mod.rs, or a file mounted with #[path], declares the modules of its own directory
+        let dir = if owns_dir { file.parent().unwrap().to_path_buf() } else { file.with_extension("") };
+        for name in r.declared {
+            let (flat, nested) = (dir.join(format!("{name}.rs")), dir.join(&name).join("mod.rs"));
+            let (child, owns) = if src().join(&flat).is_file() { (flat, false) } else { (nested, true) };
+            assert!(src().join(&child).is_file(), "{}: mod {name} has no source", file.display());
+            queue.push_back((child, module.iter().cloned().chain([name]).collect(), owns));
+        }
+        // a file a literal `include!` reads is the including module's own text
+        for (at, _) in text.match_indices("include!(\"") {
+            let name = text[at + 10..].split('"').next().unwrap();
+            let included = file.parent().unwrap().join(name);
+            assert!(src().join(&included).is_file(), "{}: include! of {name} has no source", file.display());
+            queue.push_back((included, module.clone(), false));
+        }
+        mounted.insert(file, module);
+    }
+    mounted
 }
 
 /// The modules of the registry's profiles.
@@ -305,12 +394,87 @@ fn modules(registry: &[Entry]) -> BTreeSet<String> {
     registry.iter().map(|e| e.module.clone()).collect()
 }
 
+/// The unit a path (from the crate's root) is in: `<m>` for a format's code (its module or its
+/// projection's), `<m>::read` / `<m>::write` for its routines, `<root>::<x>` for a shared module
+/// mounted at `<root>::<x>`, `<root>` for the rest of a root (its `mod.rs`'s own items), None
+/// outside the roots.
+fn unit_of(path: &[String], modules: &BTreeSet<String>, shared: &BTreeSet<Vec<String>>) -> Option<String> {
+    let root = path.first()?.as_str();
+    if !ROOTS.contains(&root) {
+        return None;
+    }
+    let Some(m) = path.get(1) else { return Some(root.to_string()) };
+    if modules.contains(m) {
+        let r = routine(root);
+        return Some(if path.get(2).is_some_and(|s| s == r) { format!("{m}::{r}") } else { m.clone() });
+    }
+    Some(if shared.contains(&path[..2]) { format!("{root}::{m}") } else { root.to_string() })
+}
+
+/// Whether `unit` is a shared module (`unit_of`'s `<root>` or `<root>::<x>`).
+fn is_shared(unit: &str) -> bool {
+    ROOTS.iter().any(|r| unit == *r || unit.strip_prefix(r).is_some_and(|rest| rest.starts_with("::")))
+}
+
+/// The scan of the sources: each use of a format's code but its routines, or of a shared module,
+/// by a unit that is not it (the user's and the used's units, and where), and each source's unit
+/// and paths.
+struct Scan {
+    uses: BTreeMap<(String, String), Vec<String>>,
+    sources: Vec<(PathBuf, String, Vec<Vec<String>>, String)>,
+}
+
+fn scan(registry: &[Entry]) -> Scan {
+    let modules = modules(registry);
+    let mounted = mounts(registry);
+    let shared: BTreeSet<Vec<String>> = mounted.values()
+        .filter(|m| m.len() >= 2 && !modules.contains(&m[1]))
+        .map(|m| m[..2].to_vec())
+        .collect();
+    for dir in ROOTS {
+        for path in files(&src().join(dir)) {
+            let rel = path.strip_prefix(src()).unwrap().to_path_buf();
+            assert!(mounted.contains_key(&rel), "{}: a source the scan does not mount", rel.display());
+        }
+    }
+    let mut s = Scan { uses: BTreeMap::new(), sources: Vec::new() };
+    for (rel, module) in &mounted {
+        let text = std::fs::read_to_string(src().join(rel)).unwrap();
+        let user = unit_of(module, &modules, &shared).unwrap();
+        let paths = read(&text, module).paths;
+        for p in &paths {
+            let Some(used) = unit_of(p, &modules, &shared) else { continue };
+            if (modules.contains(&used) || is_shared(&used)) && used != user {
+                let at = format!("{}: {}", rel.display(), p.join("::"));
+                s.uses.entry((user.clone(), used)).or_default().push(at);
+            }
+        }
+        s.sources.push((rel.clone(), user, paths, text));
+    }
+    s
+}
+
+/// The Rust sources under `dir`.
+fn files(dir: &Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            v.extend(files(&p));
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            v.push(p);
+        }
+    }
+    v
+}
+
 /// No format's code is used by another format's, by a routine or by a shared module, but the uses
 /// `PENDING_USES` lists, each of which is still made.
 #[test]
 fn no_format_uses_another_formats_code_but_its_routines() {
-    let modules = modules(&registry());
-    let mut found = uses(&modules);
+    let registry = registry();
+    let modules = modules(&registry);
+    let mut found = scan(&registry).uses;
     found.retain(|(_, used), _| modules.contains(used));
     let pending: BTreeSet<(String, String)> =
         PENDING_USES.iter().map(|&(a, b)| (a.to_string(), b.to_string())).collect();
@@ -328,40 +492,61 @@ fn no_format_uses_another_formats_code_but_its_routines() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The sources that hold a parent's hooks for its children: a `Refine` trait, or a use of the
-/// generated `refinements` or `layers` tables.
-fn hooks() -> Vec<String> {
-    let mut found = Vec::new();
-    for (path, text) in sources(&src()) {
-        for (n, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap();
-            if code.contains("trait Refine") || code.contains("refinements::") || code.contains("layers.rs") {
-                found.push(format!("{}:{}", path.strip_prefix(src()).unwrap().display(), n + 1));
+/// The way `from` reaches `to` by uses, through shared modules only: each unit on the way.
+fn reach(uses: &BTreeMap<(String, String), Vec<String>>, from: &str, to: &str) -> Option<Vec<String>> {
+    let mut came: BTreeMap<String, String> = BTreeMap::new();
+    let mut queue = VecDeque::from([from.to_string()]);
+    while let Some(u) = queue.pop_front() {
+        for (_, used) in uses.keys().filter(|(user, _)| *user == u) {
+            if came.contains_key(used) || used == from {
+                continue;
+            }
+            came.insert(used.clone(), u.clone());
+            if used == to {
+                let mut way = vec![to.to_string()];
+                while let Some(prev) = came.get(way.last().unwrap()) {
+                    way.push(prev.clone());
+                    if prev == from {
+                        break;
+                    }
+                }
+                way.reverse();
+                return Some(way);
+            }
+            if is_shared(used) {
+                queue.push_back(used.clone());
             }
         }
     }
-    found
+    None
 }
 
-/// What keeps `f` from being flat: a child the registry still gives a parent, a use between a child
-/// and the parent (either way, or through a shared module), and a child with no format of its own
-/// that a detector chooses.
-fn not_flat(f: &Family, registry: &[Entry], uses: &BTreeMap<(String, String), Vec<String>>) -> Vec<String> {
+/// Whether a source's code holds a parent's hooks for its children: a `Refine` trait, or a path
+/// into the generated `refinements` tables.
+fn hooks(t: &[Token], paths: &[Vec<String>]) -> bool {
+    let refine = t.windows(2).any(|w| w == [Token::Ident("trait".into()), Token::Ident("Refine".into())]);
+    refine || paths.iter().any(|p| p.len() >= 2 && ROOTS.contains(&p[0].as_str()) && p[1] == "refinements")
+}
+
+/// What keeps `f` from being flat: a child the registry still gives a parent, the parent's hooks
+/// for its children, a child and the parent of which one reaches the other (directly or through
+/// shared modules), and a child with no format of its own that a detector chooses.
+fn not_flat(f: &Family, registry: &[Entry], s: &Scan) -> Vec<String> {
     let mut why = Vec::new();
-    let uses_ = |a: &str, b: &str| uses.contains_key(&(a.to_string(), b.to_string()));
     let parent = f.parent.replace('-', "_");
+    for (rel, user, paths, text) in &s.sources {
+        if *user == parent && hooks(&tokens(text), paths) {
+            why.push(format!("src/{}: the parent's hooks for its children", rel.display()));
+        }
+    }
     for child in f.children {
         let e = registry.iter().find(|e| e.name == *child).unwrap();
         if let Some(by) = &e.chosen_by {
             why.push(format!("formats/{child}/profile.json: chosen_by {by}"));
         }
-        let m = e.module.as_str();
-        if uses_(m, &parent) || uses_(&parent, m) {
-            why.push(format!("{m} and {parent}: one uses the other"));
-        }
-        for ((user, through), _) in uses.iter().filter(|((_, used), _)| shared(used)) {
-            if (user == m && uses_(through, &parent)) || (user == &parent && uses_(through, m)) {
-                why.push(format!("{user} uses {through}, which uses {}", if user == m { &parent } else { m }));
+        for (a, b) in [(e.module.as_str(), parent.as_str()), (parent.as_str(), e.module.as_str())] {
+            if let Some(way) = reach(&s.uses, a, b) {
+                why.push(format!("{a} reaches {b}: {}", way.join(" -> ")));
             }
         }
         let own = match Format::from_name(child) {
@@ -376,11 +561,11 @@ fn not_flat(f: &Family, registry: &[Entry], uses: &BTreeMap<(String, String), Ve
 }
 
 /// Every family is flat but those `PENDING` lists, and each of those is not flat yet; no profile
-/// names a parent outside the families; while no family is pending, no parent's hooks remain.
+/// names a parent outside the families; while no family is pending, no hooks remain anywhere.
 #[test]
 fn every_profile_is_its_own_format() {
     let registry = registry();
-    let uses = uses(&modules(&registry));
+    let s = scan(&registry);
     let mut wrong = Vec::new();
     for e in &registry {
         if let Some(by) = &e.chosen_by
@@ -390,20 +575,30 @@ fn every_profile_is_its_own_format() {
         }
     }
     for f in FAMILIES {
-        let why = not_flat(f, &registry, &uses);
+        let why = not_flat(f, &registry, &s);
         match (PENDING.contains(&f.parent), why.is_empty()) {
             (true, true) => wrong.push(format!("{}: flat, so no longer PENDING", f.parent)),
             (false, false) => wrong.push(format!("{}: not flat:\n  {}", f.parent, why.join("\n  "))),
             _ => {}
         }
     }
-    let hooks = hooks();
-    match (PENDING.is_empty(), hooks.is_empty()) {
-        (true, false) => wrong.push(format!("no family is pending, but hooks remain:\n  {}", hooks.join("\n  "))),
-        (false, true) => wrong.push("no hooks remain, so PENDING is empty".to_string()),
-        _ => {}
+    if PENDING.is_empty() {
+        for (rel, _, paths, text) in &s.sources {
+            if hooks(&tokens(text), paths) {
+                wrong.push(format!("src/{}: hooks remain, though no family is pending", rel.display()));
+            }
+        }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A run's error as the naming test sees it: a rejection by the format's rules, or a failure (a
+/// budget is no rule of the format: the caller raises it).
+fn outcome(e: refkv_core::error::Error) -> String {
+    match (e.is_rejection(), e.limit()) {
+        (true, None) => format!("rejected: {e}"),
+        _ => format!("failed: {e}"),
+    }
 }
 
 /// The fixtures a manifest gives `profile`, each its key and path.
@@ -447,7 +642,7 @@ fn file_named(format: Format, path: &Path) -> Result<&'static str, String> {
         }
         Ok(r.finish_copied()?.format.name())
     };
-    run(&mut file).map_err(|e| if e.is_rejection() { format!("rejected: {e}") } else { format!("failed: {e}") })
+    run(&mut file).map_err(outcome)
 }
 
 /// The profile a store run of `format`, named, reads the file at `path` as, with the files beside
@@ -496,7 +691,7 @@ fn store_named(format: StoreFormat, path: &Path) -> Result<&'static str, String>
         common::drive(&mut r, &objects)?;
         Ok(r.profile())
     };
-    run().map_err(|e| if e.is_rejection() { format!("rejected: {e}") } else { format!("failed: {e}") })
+    run().map_err(outcome)
 }
 
 /// Naming a family's parent reads each of its children's fixtures with the parent's parser alone:
@@ -535,35 +730,46 @@ fn naming_a_parent_reads_its_childrens_inputs_as_its_own() {
     assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// The scan resolves paths from the crate's root (`super`, `self`, groups, a bare top module, not
-/// comments), mounts sources as build.rs does, and names each path's unit.
+
+/// The scan resolves paths from the crate's root (`super`, `self`, groups, a root, inline `mod`
+/// blocks; not comments, strings or characters), mounts sources as the compiler does, and names
+/// each path's unit.
 #[test]
 fn the_scan_resolves_paths_mounts_sources_and_names_units() {
-    let p = |s: &str| s.split("::").map(str::to_string).collect::<Vec<_>>();
-    let text = "use super::super::tiff::{self, plan::{A, B}};\n\
-                let n = super::frame(b); // crate::formats::mp4\n\
-                let r = crate::formats::zarr2::Refine;\n\
-                use crate::{formats::{npy, dicom::syntax}, ir::Ir};\n\
-                use self::x::Y;\n\
-                let c = a::b::c; let d = formats::hdf5::read::X;";
+    let text = r####"use super::super::tiff::{self, plan::{A, B}};
+        let n = super::frame(b); // crate::formats::mp4
+        /* crate::formats::mp4 /* nested */ crate::formats::mp4 */
+        let r = crate::formats::zarr2::Refine; let s = "crate::formats::mp4 \" crate::formats::mp4";
+        let t = r#"crate::formats::mp4 " crate::formats::mp4"#; let open = '{'; let q = '\'';
+        use crate::{formats::{npy, dicom::syntax}, ir::Ir};
+        fn f<'a>(x: &'a u8) { use self::x::Y; }
+        mod tests { use super::super::hdf5::X; mod deeper { fn g() { super::Z; } } }
+        let c = a::b::c; let d = formats::hdf5::read::X;"####;
     let want: Vec<Vec<String>> = [
         "formats::tiff", "formats::tiff::plan::A", "formats::tiff::plan::B", "formats::ndpi::frame",
         "formats::zarr2::Refine", "formats::npy", "formats::dicom::syntax", "ir::Ir",
-        "formats::ndpi::describe::x::Y", "formats::hdf5::read::X",
+        "formats::ndpi::describe::x::Y", "formats::ndpi::hdf5::X", "formats::ndpi::describe::tests::Z",
+        "formats::hdf5::read::X",
     ].iter().map(|s| p(s)).collect();
-    assert_eq!(paths(text, &p("formats::ndpi::describe")), want);
+    assert_eq!(read(text, &p("formats::ndpi::describe")).paths, want);
 
+    let registry = registry();
+    let mounted = mounts(&registry);
     for (path, module) in [
         ("formats/h5j/project.rs", "project::h5j"),
         ("formats/zarr2/layer.rs", "project::zarr2::layer"),
-        ("formats/ndpi/plan/grid.rs", "formats::ndpi::plan::grid"),
+        ("formats/ndpi/plan/grid.rs", "project::ndpi::plan::grid"),
+        ("formats/ndpi/describe.rs", "formats::ndpi::describe"),
         ("formats/h5j/mod.rs", "formats::h5j"),
+        ("formats/mrc_dataset/mod.rs", "layouts::mrc_dataset"),
         ("project/tiled.rs", "project::tiled"),
+        ("project/mod.rs", "project"),
     ] {
-        assert_eq!(module_of(Path::new(path)), p(module), "{path}");
+        assert_eq!(mounted.get(Path::new(path)), Some(&p(module)), "{path}");
     }
 
-    let modules = modules(&registry());
+    let modules = modules(&registry);
+    let shared: BTreeSet<Vec<String>> = [p("project::tiled"), p("formats::zarr_stored")].into();
     for (path, unit) in [
         ("formats::hdf5::Hdf5", Some("hdf5")),
         ("formats::hdf5::read::X", Some("hdf5::read")),
@@ -573,9 +779,19 @@ fn the_scan_resolves_paths_mounts_sources_and_names_units() {
         ("layouts::mrc_dataset::X", Some("mrc_dataset")),
         ("project::tiled::X", Some("project::tiled")),
         ("formats::zarr_stored::X", Some("formats::zarr_stored")),
-        ("project::along", None),
+        ("project::along", Some("project")),
+        ("formats::refinements::HDF5", Some("formats")),
         ("ir::Ir", None),
     ] {
-        assert_eq!(unit_of(&p(path), &modules).as_deref(), unit, "{path}");
+        assert_eq!(unit_of(&p(path), &modules, &shared).as_deref(), unit, "{path}");
     }
+
+    let uses: BTreeMap<(String, String), Vec<String>> = [
+        ("ndpi", "project::tiled"), ("project::tiled", "project::routines"), ("project::routines", "tiff"),
+        ("qptiff", "vsi"), ("vsi", "tiff"),
+    ].iter().map(|&(a, b)| ((a.to_string(), b.to_string()), Vec::new())).collect();
+    let way = ["ndpi", "project::tiled", "project::routines", "tiff"].map(String::from).to_vec();
+    assert_eq!(reach(&uses, "ndpi", "tiff"), Some(way));
+    assert_eq!(reach(&uses, "qptiff", "tiff"), None, "a format is no shared module to reach through");
+    assert_eq!(reach(&uses, "tiff", "ndpi"), None);
 }
