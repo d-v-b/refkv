@@ -54,5 +54,5 @@ its own arrays, each in that object ([stored-array.md §6](../../spec/stored-arr
 - **No grid** for an array whose `.zarray` has no `order` of `C` or `F`, no `chunks` of positive
   integers as many as its axes, a `dimension_separator` other than `.` or `/`, `filters` that are
   not null or a list of objects with an `id`, or a `compressor` that is not null or one.
-- **Not described**: a node whose `.zarray` is empty, too large to read, not JSON, or has no shape
-  as above. A group declares no array.
+- **Not described**: a node whose `.zarray` is empty, not JSON, or has no shape as above (one past
+  `json_bytes` refuses the store, naming it). A group declares no array.

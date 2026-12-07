@@ -613,7 +613,8 @@ impl Zarr3Zip {
     }
 
     /// Asks for every candidate's document: a stored one's bytes, a deflated one's stream to
-    /// inflate; one that is empty, too large or otherwise compressed is not read.
+    /// inflate; one that is empty or otherwise compressed is not read, and one past `json_bytes`
+    /// refuses the store, naming it.
     fn docs_step(&mut self) -> Res<()> {
         let s = rules::bound(PROFILE, &self.limits);
         let within = json::Within::of(&self.limits);

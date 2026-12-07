@@ -95,5 +95,6 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   `default` and `v2` with a separator `.` or `/`, `storage_transformers`, or `codecs` that are not
   a nonempty list of codecs each named; and, zipped, an array of which the zip file compresses a
   chunk: its unit is no bytes of the file as its chain takes them.
-- **Not described**: a candidate whose `zarr.json` is empty, too large to read, not JSON, not an
-  array's, or has no shape as above, or is below a described array. A group declares no array.
+- **Not described**: a candidate whose `zarr.json` is empty, not JSON, not an array's, or has no
+  shape as above, or is below a described array (one past `json_bytes` refuses the store, naming
+  it). A group declares no array.
