@@ -28,7 +28,7 @@
     "max_datatype_depth": "how deep a datatype's compounds, enumerations, arrays and sequences nest, which the HDF5 reader decodes",
     "max_rounds": "the rounds of dependent reads the parser asks for",
     "layout_work": "how many times the work of presenting a file's own nodes and parsing its links' paths (or 2^23 units, where more) the HDF5 VirtualiZarr layout spends, its links followed",
-    "layout_depth": "how many groups deep a node the HDF5 VirtualiZarr layout presents may be, its links followed"
+    "layout_depth": "how many groups deep a node the HDF5 VirtualiZarr layout presents may be, its links followed, where the file's own nodes are not deeper"
   },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},

@@ -62,7 +62,8 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
   order or a hash in one of the newer, which the description does not record;
 - an input whose links would present or walk more than `hdf5.layout_work` times what its own nodes
   and links do (keys, values and steps, `_Budget`), or `FLOOR` where more, passes that budget, as
-  one that would present a node deeper than `hdf5.layout_depth` groups passes that one:
+  one whose links would present a node deeper than `hdf5.layout_depth` groups (and than its own
+  nodes) passes that one:
   `BudgetExceeded`, read with the budget raised; `HDFParser` presents every copy, however many;
 
 - the chunks of variable-length strings, which `HDFParser` reads at parse time and inlines;
@@ -575,8 +576,9 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]], copies
     chunk the convention copies written as bytes: each node at its own path and at each path its
     links reach it by, walked depth first (`virtualizarr/parsers/hdf/hdf.py`,
     `_construct_manifest_group`). `BudgetExceeded` deeper than `depth` groups (the budget
-    `hdf5.layout_depth`) or past the `_Budget` of `copies` (`hdf5.layout_work`) times what the walk
-    of the nodes alone spends: so a file with no links is not, at one time or more."""
+    `hdf5.layout_depth`) and than the file's own nodes, or past the `_Budget` of `copies`
+    (`hdf5.layout_work`) times what the walk of the nodes alone spends: so a file with no links is
+    not, at one time or more."""
     nodes = pr.nodes()
     docs: dict[str, tuple[dict[str, Any], list[str | None] | None]] = {}
     entries = {path: _node(pr, path, token, axes=axes.get(path), docs=docs) for path in nodes}
@@ -588,8 +590,9 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]], copies
             above, _, name = path.rpartition("/")
             parent[path] = above
             children[above][name] = path
+    deepest = max([depth, *(path.count("/") + 1 for path in nodes if path)])
     alone = _Budget(None)
-    _walk(entries, children, parent, depth, alone, None)
+    _walk(entries, children, parent, deepest, alone, None)
     budget = _Budget(alone.spent + sum(STEP + len(target) for named in links.values() for target in named.values()),
                      copies)
     members = {group: dict(named) for group, named in children.items()}
@@ -611,7 +614,7 @@ def _hdf5(pr: Hdf5Hierarchy, token: bool, axes: Mapping[str, list[Axis]], copies
                                                                        allow_nan=token)
 
     out = Written()
-    _walk(entries, members, parent, depth, budget, out, again)
+    _walk(entries, members, parent, deepest, budget, out, again)
     return out
 
 
@@ -622,7 +625,7 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
     group's `members` from the root reaches it by, depth first, a member that holds (or is) a
     group the walk is in not followed, its `zarr.json` the one `again` gives for it at that path
     where it gives one; each step spent from `budget`. `BudgetExceeded` for a node deeper than
-    `deepest` groups (`hdf5.layout_depth`)."""
+    `deepest` groups (`hdf5.layout_depth`, or the file's own nodes)."""
     held: dict[str, int] = {}  # each group that holds (or is) a group the walk is in, how many times
     # ("enter", node, its key's prefix, depth) and ("leave", group); a prefix is made on entering
     stack: list[tuple[str, str, str, int]] = [("enter", "", "", 0)]
@@ -636,7 +639,7 @@ def _walk(entries: Mapping[str, Written], members: Mapping[str, Mapping[str, str
         if group and held.get(node):
             continue  # it holds a group the walk is in: it would present that group again below itself
         if depth > deepest:
-            raise BudgetExceeded(f"budget: an HDF5 node presented more than {deepest} groups deep "
+            raise BudgetExceeded(f"budget: a link that presents an HDF5 node more than {deepest} groups deep "
                                  '(limit "hdf5.layout_depth")', limit="hdf5.layout_depth", format="hdf5")
         for k, v in entries[node].items():
             if k == "zarr.json" and again is not None and (redone := again(node, prefix[:-1])) is not None:

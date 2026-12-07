@@ -978,6 +978,17 @@ def test_links_presenting_a_node_deeper_than_the_depth_pass_it(tmp_path):
     assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.layout_depth": 100})
 
 
+def test_hard_links_whose_own_paths_are_deeper_than_the_depth_are_presented(tmp_path):
+    """The depth bounds what links add: a file whose groups each hold a hard link to the next, its
+    nodes' own paths 71 groups deep (and each 1 link from the root), is presented at the defaults."""
+    path = tmp_path / "chain.h5"
+    with h5py.File(path, "w") as f:
+        groups = [f.create_group(f"g{k:02d}") for k in range(71)]
+        for k in range(70):
+            groups[k]["next"] = groups[k + 1]
+    assert zarrify(str(path), layout=Layout(NAME)).mapping
+
+
 def test_an_image_with_bscale_zero_is_rejected(tmp_path):
     path = fits_file(tmp_path / "zero.fits", [image(False, 16, np.array([1, 2], "i2"), ("BSCALE", 0.0))])
     with pytest.raises(LayoutRejected, match="BSCALE = 0"):

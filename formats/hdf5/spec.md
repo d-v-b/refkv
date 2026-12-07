@@ -606,8 +606,9 @@ chunk index, and the storage of a presented dataset of strings, references or re
   [layout plugin](../../docs/layout-plugins.md) `refkv.experimental-virtualizarr`'s, which presents
   a node at each path a link reaches it by: no presentation, links followed, of more than 8 times
   the work of presenting the file's own nodes and parsing its links' paths, or of 2^23 units where
-  that is more (`hdf5.layout_work`), and no node presented more than 64 groups deep
-  (`hdf5.layout_depth`; `budget: an HDF5 node presented more than 64 groups deep`); the references
+  that is more (`hdf5.layout_work`), and no link presenting a node more than 64 groups deep, or
+  than the file's own nodes where they are deeper (`hdf5.layout_depth`; `budget: a link that
+  presents an HDF5 node more than 64 groups deep`); the references
   ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 - **Elements read:** the profile reads the elements of every dataset of strings, references or
   records whose elements it decodes, in canonical order, presented or not

@@ -10,6 +10,8 @@ message starting `budget: ` names its limit, and each input that passes a resour
 
 import json
 import re
+from collections.abc import Callable
+from pathlib import Path
 
 import paths
 import pytest
@@ -170,10 +172,23 @@ TABLE_CASES: dict[str, tuple[str, int]] = {
 }
 
 
-# the budgets a layout enforces (a Python layout's, not the parse's): an input, a value of the limit
-# it passes, and the layout, by name
-LAYOUT_CASES: dict[str, tuple[str, int, str]] = {
-    "hdf5.layout_depth": ("hdf5/hdf5_links_latest.h5", 1, "refkv.experimental-virtualizarr"),
+def soft_link_chain(directory: Path) -> Path:
+    """An HDF5 file of the groups g0, g1 and g2, each but the last with a soft link `next` to the one
+    after: its own nodes 1 group deep, its links presenting g2 3 groups deep."""
+    h5py = pytest.importorskip("h5py")
+    path = directory / "chain.h5"
+    with h5py.File(path, "w") as f:
+        for i in range(3):
+            group = f.create_group(f"g{i}")
+            if i < 2:
+                group["next"] = h5py.SoftLink(f"/g{i + 1}")
+    return path
+
+
+# the budgets a layout enforces (a Python layout's, not the parse's): an input (a fixture, or what
+# makes one in a directory), a value of the limit it passes, and the layout, by name
+LAYOUT_CASES: dict[str, tuple[str | Callable[[Path], Path], int, str]] = {
+    "hdf5.layout_depth": (soft_link_chain, 1, "refkv.experimental-virtualizarr"),
     "hdf5.layout_work": ("hdf5/hdf5_links_latest.h5", 0, "refkv.experimental-virtualizarr"),
 }
 
@@ -233,12 +248,12 @@ def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(limit):
 
 
 @pytest.mark.parametrize("limit", sorted(LAYOUT_CASES))
-def test_a_layout_limit_passed_is_an_error_and_raised_writes_in_full(limit):
+def test_a_layout_limit_passed_is_an_error_and_raised_writes_in_full(tmp_path, limit):
     """At the case's value the layout's presentation passes the limit, `BudgetExceeded` naming it and
     stating that value, not the layout's own rejection; raised, the store is the one it is at the
     defaults."""
     key, low, name = LAYOUT_CASES[limit]
-    path = str(paths.fixture(key))
+    path = str(paths.fixture(key) if isinstance(key, str) else key(tmp_path))
     with pytest.raises(BudgetExceeded) as e:
         zarrify(path, layout=Layout(name), limits={limit: low})
     assert e.value.limit == limit
