@@ -1672,6 +1672,18 @@ mod tests {
             format!("budget: a group of pictures of {} samples, more than {limit} (limit \"mp4.max_group\")", limit + 2)));
     }
 
+    /// A group past the limit whose pictures are also out of order fails on the order: the budget
+    /// refuses only a track the other checks pass.
+    #[test]
+    fn a_group_out_of_order_fails_before_the_limit() {
+        let limit = rules::defaults("mp4").limit_u64("max_group") as i64;
+        let mut pts: Vec<i64> = (0..limit + 2).collect();
+        pts.push(-1);
+        let e = gops(&pts, &[0, limit as u64 + 2]).unwrap_err();
+        assert_eq!(e, Error::rejected(format!("sample 0, before the sync sample {} in decode order, is presented after it",
+            limit + 2)));
+    }
+
     #[test]
     fn a_first_sample_that_is_not_a_sync_sample_fails() {
         assert_eq!(gops(&[0, 1], &[1]), Err(Error::rejected("the first sample is not a sync sample")));
