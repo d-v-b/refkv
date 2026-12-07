@@ -452,7 +452,7 @@ impl Lif {
     /// A LOF's parts after its header block (formats/lif/spec.md §2.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>): its
     /// version fields, its memory block's fixed part and where its XML block is. The memory block
-    /// is the file's one, whatever its XML says of it.
+    /// is the file's one, whatever its XML says of it, and counts towards the budget `max_blocks`.
     fn object_parts(&mut self) -> Res<()> {
         let start = HEAD + 2 * self.chars;
         let (versions, block) = (start + OBJECT_VERSIONS, start + OBJECT_VERSIONS + OBJECT_BLOCK);
@@ -473,6 +473,11 @@ impl Lif {
             ]),
         )?;
         let h = h.ok_or_else(|| Error::internal("no object parts"))?;
+        // its one block, within the budget `max_blocks` as a LIF's walk's are
+        let most = self.rules.limit_u64("max_blocks");
+        if self.blocks.len() as u64 >= most {
+            return Err(self.rules.over("max_blocks", format!("more than {most} blocks, the block at {versions} past them")));
+        }
         self.object.versions = h[..OBJECT_VERSIONS as usize].to_vec();
         self.blocks.push(Block { start: versions, fields: h[OBJECT_VERSIONS as usize..].to_vec(), id: Vec::new(), size: data_size, image: None });
         self.object.at = block + data_size;

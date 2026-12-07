@@ -20,7 +20,7 @@
     "max_attachments": "the attachment directory's entries, which the parser reads and holds",
     "max_images": "the series with an image, which the output lists",
     "max_levels": "the resolution levels of an image, which the output lists",
-    "max_walk": "the segments the parser walks in file order and holds: those nothing references, and a part's with no directory",
+    "max_walk": "the segments the parser walks in file order from offset 0, every one counted whether or not anything references it (it holds those nothing references), and a part's with no directory",
     "max_xml": "the bytes of the metadata XML, which the parser reads whole for the layout's values",
     "max_header": "the bytes of a subblock's data read for its codec header"
   },

@@ -614,7 +614,9 @@ order):
    not hold ([§7.3](#73-rejection)).
 
 A LOF has no walk. After step 1 it is read in order: the 19 bytes of its version fields and memory
-block's fixed part, and its XML block's fixed part and XML ([§2.5](#25-leica-object-files)).
+block's fixed part, and its XML block's fixed part and XML ([§2.5](#25-leica-object-files)). Its one
+memory block counts towards the budget `lif.max_blocks`, as a walk's blocks do: below 1, it refuses
+the input.
 
 Nothing else is read: no byte of a block's data. (The implementations read the first 64 KiB,
 then the rest of the XML header when it is longer, then the blocks' fixed parts and IDs in

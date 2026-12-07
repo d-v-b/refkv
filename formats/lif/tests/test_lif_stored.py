@@ -707,3 +707,16 @@ def test_an_image_whose_rows_pass_the_rows_budget_refuses(tmp_path):
     said, seen = compared(within)
     assert said == ()
     assert (seen["images of several units"], seen["units decoded"]) == (1, rows)
+
+
+def test_a_lofs_one_block_counts_towards_the_blocks_budget():
+    """A LOF's one memory block counts towards `lif.max_blocks` as a walk's do (formats/lif/spec.md
+    §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#72-reading>): below 1 it
+    refuses the LOF naming the budget, and at 1 the LOF reads as at the default."""
+    path = paths.of("lif").fixtures / "lif_lof.lof"
+    with pytest.raises(BudgetExceeded, match="more than 0 blocks") as e, refkv_read(path, limits={"lif.max_blocks": 0}):
+        pass
+    assert e.value.limit == "lif.max_blocks"
+    with refkv_read(path, limits={"lif.max_blocks": 1}) as one, refkv_read(path) as default:
+        assert one.description == default.description
+
