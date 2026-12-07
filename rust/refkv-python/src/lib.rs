@@ -583,6 +583,19 @@ impl PyRun {
     fn get(&mut self) -> PyResult<&mut refkv_core::run::Run> {
         self.r.as_mut().ok_or_else(|| PyValueError::new_err("finished"))
     }
+
+    /// The host's run `r`, its planner set for experiments as the host asks.
+    fn planned(mut r: refkv_core::run::Run, amplification: Option<f64>, byte_cost: Option<f64>, whole_below: Option<u64>,
+               chunking: refkv_core::out::Chunking) -> PyRun {
+        r.planner.cap_override = amplification;
+        if let Some(c) = byte_cost {
+            r.planner.byte_cost = c;
+        }
+        if let Some(w) = whole_below {
+            r.planner.whole_below = w;
+        }
+        PyRun { r: Some(r), chunking }
+    }
 }
 
 #[pymethods]
@@ -595,15 +608,20 @@ impl PyRun {
         let f = refkv_core::run::Format::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no format {format:?}")))?;
         let chunking = chunking.map(|c| c.0).unwrap_or_default();
         let limits = limits_of(limits)?;
-        let mut r = refkv_core::run::Run::with_limits(f, size, remote, concurrency, chunking, &limits);
-        r.planner.cap_override = amplification;
-        if let Some(c) = byte_cost {
-            r.planner.byte_cost = c;
-        }
-        if let Some(w) = whole_below {
-            r.planner.whole_below = w;
-        }
-        Ok(PyRun { r: Some(r), chunking })
+        let r = refkv_core::run::Run::with_limits(f, size, remote, concurrency, chunking, &limits);
+        Ok(PyRun::planned(r, amplification, byte_cost, whole_below, chunking))
+    }
+    /// The run of the profile `chooser` chose (`Run::chosen`), within the chooser's limits: it
+    /// takes the chooser, whose reads it counts as its own and is served from, with no request.
+    #[staticmethod]
+    #[pyo3(signature = (chooser, remote, concurrency, amplification=None, byte_cost=None, whole_below=None, chunking=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn chosen(mut chooser: PyRefMut<'_, PyChooser>, remote: bool, concurrency: usize, amplification: Option<f64>, byte_cost: Option<f64>,
+              whole_below: Option<u64>, chunking: Option<PyChunking>) -> PyResult<Self> {
+        let c = chooser.0.take().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
+        let chunking = chunking.map(|c| c.0).unwrap_or_default();
+        let r = refkv_core::run::Run::chosen(c, remote, concurrency, chunking).map_err(refused)?;
+        Ok(PyRun::planned(r, amplification, byte_cost, whole_below, chunking))
     }
     /// How the run's projection cuts the source, given at its start.
     #[getter]
@@ -628,12 +646,6 @@ impl PyRun {
     fn seed(&mut self, offset: u64, data: Vec<u8>) -> PyResult<()> {
         self.get()?.planner.seed(offset, data);
         Ok(())
-    }
-    /// Bytes the host read for the run before it began (from offset, in `seconds`), such as
-    /// what choosing its profile read: counted as the run's own read (`Rejected`, a budget error,
-    /// past its budget), and held as `seed` holds them.
-    fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> PyResult<()> {
-        self.get()?.planner.seed_read(offset, data, seconds).map_err(refused)
     }
     #[getter]
     fn multirange(&mut self) -> PyResult<Option<bool>> {
@@ -816,6 +828,18 @@ impl PyStoreRun {
         let r = refkv_core::run::store::StoreRun::with_limits(f, listing, concurrency, chunking, &limits).map_err(refused)?;
         Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
     }
+    /// The store run of the profile `chooser` chose (`StoreRun::chosen`), over the chooser's
+    /// listing and within its limits: it takes the chooser, reads the store as the profile chosen
+    /// (a refinement of its store format, where one was chosen), and counts the documents the
+    /// chooser read as its own, serving them with no request.
+    #[staticmethod]
+    #[pyo3(signature = (chooser, concurrency, chunking=None))]
+    fn chosen(mut chooser: PyRefMut<'_, PyStoreChooser>, concurrency: usize, chunking: Option<PyChunking>) -> PyResult<Self> {
+        let c = chooser.0.take().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
+        let chunking = chunking.map(|c| c.0).unwrap_or_default();
+        let r = refkv_core::run::store::StoreRun::chosen(c, concurrency, chunking).map_err(refused)?;
+        Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
+    }
     /// How the run's projection cuts the store's arrays, given at its start.
     #[getter]
     fn chunking(&self) -> PyChunking {
@@ -865,11 +889,6 @@ impl PyStoreRun {
     /// the store as that refinement's, and rejects one its test does not claim.
     fn refinement(&mut self, profile: &str) -> PyResult<()> {
         self.get()?.refinement(profile).map_err(refused)
-    }
-    /// An object read whole before the run (a document the store chooser read), before the first
-    /// poll (`StoreRun::seed`): a read of it is served from these bytes.
-    fn seed(&mut self, key: &str, data: Vec<u8>) -> PyResult<()> {
-        self.get()?.seed(key, data).map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -1072,26 +1091,40 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
 /// asks for: the rest of its first 552 bytes, of its first 65,600 when no detector claims the
 /// file, and what the profiles' detectors read. The host loops `step()`, (ranges, None) the
 /// (offset, length) ranges to read and `feed`, (None, name) the chosen profile, and (None, None)
-/// when no profile's detector claims the file.
+/// when no profile's detector claims the file. Its reads are within the caller's `limits`, and the
+/// chosen profile's run takes it (`Run.chosen`), counting them as its own.
 #[pyclass(name = "Chooser", module = "refkv._core")]
-pub struct PyChooser(refkv_core::run::choose::Chooser);
+pub struct PyChooser(Option<refkv_core::run::choose::Chooser>);
+
+impl PyChooser {
+    fn get(&mut self) -> PyResult<&mut refkv_core::run::choose::Chooser> {
+        self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser was taken"))
+    }
+}
 
 #[pymethods]
 impl PyChooser {
     #[new]
-    fn new(held: Vec<u8>, size: u64) -> Self {
-        PyChooser(refkv_core::run::choose::Chooser::new(held, size))
+    #[pyo3(signature = (held, size, limits=None))]
+    fn new(held: Vec<u8>, size: u64, limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
+        Ok(PyChooser(Some(refkv_core::run::choose::Chooser::limited(held, size, &limits_of(limits)?))))
     }
     fn step(&mut self) -> PyResult<(Option<Vec<(u64, u64)>>, Option<&'static str>)> {
         use refkv_core::run::choose::Choice;
-        Ok(match self.0.step().map_err(refused)? {
+        Ok(match self.get()?.step().map_err(refused)? {
             Choice::Read(r) => (Some(r), None),
             Choice::Chosen(f) => (None, Some(f.name())),
             Choice::None => (None, None),
         })
     }
-    fn feed(&mut self, offset: u64, data: Vec<u8>) {
-        self.0.feed(offset, data)
+    /// The bytes of a range the chooser asked for, read by a request of `seconds`: counted toward
+    /// the caller's limits (`Rejected`, a budget error, past them).
+    fn feed(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> PyResult<()> {
+        self.get()?.feed(offset, data, seconds).map_err(refused)
+    }
+    /// The profile chosen, once it is (None before).
+    fn chosen(&mut self) -> PyResult<Option<&'static str>> {
+        Ok(self.get()?.chosen().map(|f| f.name()))
     }
 }
 
@@ -1099,7 +1132,8 @@ impl PyChooser {
 /// spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
 /// from its listing (relative keys, sizes) and the documents its detectors read. The host loops
 /// `step()`, (keys, None) the documents to read whole and `feed`, (None, name) the chosen profile,
-/// and (None, None) when no store format's keys choose the store.
+/// and (None, None) when no store format's keys choose the store. The chosen profile's run takes
+/// it (`StoreRun.chosen`), counting its reads as its own.
 #[pyclass(name = "StoreChooser", module = "refkv._core")]
 pub struct PyStoreChooser(Option<refkv_core::run::choose::StoreChooser>);
 
@@ -1108,17 +1142,17 @@ impl PyStoreChooser {
     #[new]
     #[pyo3(signature = (keys, limits=None))]
     fn new(keys: Vec<(String, u64)>, limits: Option<HashMap<String, i128>>) -> PyResult<Self> {
-        Ok(PyStoreChooser(Some(refkv_core::run::choose::StoreChooser::new(&keys, &limits_of(limits)?))))
+        Ok(PyStoreChooser(Some(refkv_core::run::choose::StoreChooser::new(keys, &limits_of(limits)?))))
     }
     /// The store format the store's root keys choose, which a refusal of the choice names; None
     /// when no store format's keys choose it.
     fn format(&self) -> PyResult<Option<&'static str>> {
-        let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
         Ok(c.format())
     }
     fn step(&mut self) -> PyResult<(Option<Vec<String>>, Option<&'static str>)> {
         use refkv_core::run::choose::StoreChoice;
-        let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
         Ok(match c.step().map_err(refused)? {
             StoreChoice::Read(keys) => (Some(keys), None),
             StoreChoice::Chosen(p) => (None, Some(p)),
@@ -1126,15 +1160,14 @@ impl PyStoreChooser {
         })
     }
     fn feed(&mut self, key: &str, data: Vec<u8>) -> PyResult<()> {
-        let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
+        let c = self.0.as_mut().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
         c.feed(key, data);
         Ok(())
     }
-    /// The documents read, (key, bytes) in the order read, which the store's run is seeded with
-    /// (`StoreRun.seed`); the chooser is done after.
-    fn take_read(&mut self) -> PyResult<Vec<(String, Vec<u8>)>> {
-        let c = self.0.take().ok_or_else(|| PyValueError::new_err("the chooser's reads were taken"))?;
-        Ok(c.into_read())
+    /// The profile chosen, once it is (None before).
+    fn chosen(&self) -> PyResult<Option<&'static str>> {
+        let c = self.0.as_ref().ok_or_else(|| PyValueError::new_err("the chooser was taken"))?;
+        Ok(c.chosen())
     }
 }
 

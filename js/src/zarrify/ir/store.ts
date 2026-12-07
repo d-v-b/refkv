@@ -33,39 +33,68 @@ function rejection(w: IrExports, r: number, format?: StoreProfile): Error {
   return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : new StoreError(text(out(w, -r)), format);
 }
 
+/** The core's store chooser that chose a store's profile (`irStoreChoose`), which the store run
+ * of that profile takes (`zarrifyStoreIr`'s `chosen`): the run is over its listing, reads the
+ * store as the profile chosen (its store format's own, or a refinement of it), and is served the
+ * documents it read with no request, counting them once. `free` drops it, unless a run took it. */
+export class ChosenStore {
+  readonly profile: StoreProfile;
+  #w: IrExports;
+  #c: number | undefined;
+  constructor(w: IrExports, profile: StoreProfile, c: number) {
+    this.#w = w;
+    this.profile = profile;
+    this.#c = c;
+  }
+  /** The chooser, for the run that takes it (`vz_store_chosen` consumes it). */
+  take(): number {
+    const c = this.#c;
+    if (c === undefined) throw new Error("the store chooser was taken");
+    this.#c = undefined;
+    return c;
+  }
+  /** Drops the chooser, unless a run took it. */
+  free(): void {
+    if (this.#c !== undefined) this.#w.vz_store_choose_free(this.#c);
+    this.#c = undefined;
+  }
+}
+
 /**
  * The profile of the listed `store`, chosen apart from parsing it by the core's store chooser
  * (rust/refkv-core/src/run/choose.rs, `StoreChooser`; spec/zarrify.md §1.4
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the store format
  * its root keys choose, then that format's own profile or a refinement's whose detector claims the
- * store (a Zarr v2 store is OME-Zarr's or not); with the documents the detectors read, (key,
- * bytes), which the profile's run is seeded with (`zarrifyStoreIr`'s `seeds`). Undefined when no
- * store format's keys choose the store. The twin of `chosen_store` in
- * python/src/refkv/host/runs.py.
+ * store (a Zarr v2 store is OME-Zarr's or not): the chooser, which the profile's run takes
+ * (`zarrifyStoreIr`'s `chosen`) and the caller frees if none does. Undefined when no store
+ * format's keys choose the store. The twin of `chosen_store` in python/src/refkv/host/runs.py.
  */
-export async function irStoreChoose(store: Store): Promise<{ profile: StoreProfile; seeds: [string, Uint8Array][] } | undefined> {
+export async function irStoreChoose(store: Store): Promise<ChosenStore | undefined> {
   const w = await ir();
   const listing = [...store.objects].sort((a, b) => compareKeys(a[0], b[0]));
   const l = utf8.encode(JSON.stringify(listing));
   const made = Number(w.vz_store_choose_new(put(w, l), l.length));
   if (made < 0) throw rejection(w, made);
   const c = made;
-  const seeds: [string, Uint8Array][] = [];
+  let chosen = false;
   try {
     for (;;) {
       const r = Number(w.vz_store_choose_step(c));
       if (r < 0) throw rejection(w, r);
       const step = JSON.parse(text(out(w, r))) as { read?: string[]; chosen?: StoreProfile };
-      if (step.read === undefined) return step.chosen === undefined ? undefined : { profile: step.chosen, seeds };
+      if (step.read === undefined) {
+        if (step.chosen === undefined) return undefined;
+        chosen = true;
+        return new ChosenStore(w, step.chosen, c);
+      }
       for (const key of step.read) {
         const data = await store.read(key);
-        seeds.push([key, data]);
         const k = utf8.encode(key);
         w.vz_store_choose_feed(c, put(w, k), k.length, put(w, data), data.length);
       }
     }
   } finally {
-    w.vz_store_choose_free(c);
+    if (!chosen) w.vz_store_choose_free(c);
   }
 }
 
@@ -76,12 +105,11 @@ export async function irStoreChoose(store: Store): Promise<{ profile: StoreProfi
  * StoreError naming the format (or, for one of the output's checks, the run's profile: the
  * refinement it was given, OME-Zarr's for a Zarr v2 store); an object that cannot be read, its
  * own error. The result's `profile` is the run's profile: the format's own, or the refinement of
- * it that `options.refinement` names.
- * @param options.refinement the refinement of `format` the store chooser chose or the caller
- * named (`StoreRun::refinement`): the run reads the store as that refinement's, and rejects one its
- * test does not claim.
- * @param options.seeds the documents the store chooser read, (key, bytes), which the run is served
- * from (`StoreRun::seed`).
+ * it that `options.chosen` chose.
+ * @param options.chosen the store chooser that chose the store's profile, of `format`'s family,
+ * which the run takes (`StoreRun::chosen`): the run is over its listing, reads the store as the
+ * profile chosen, rejecting one a refinement's test does not claim, and is served the documents
+ * the chooser read.
  * @param options.scope the keys of the input's scope (spec/zarrify.md §1.9
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, Scope;
  * `scopeKeys` in vsi.ts): the run asks `store` to probe no key outside it. */
@@ -92,13 +120,12 @@ export async function zarrifyStoreIr(
     concurrency?: number;
     checksums?: boolean;
     scope?: string[];
-    refinement?: StoreProfile;
-    seeds?: [string, Uint8Array][];
+    chosen?: ChosenStore;
   } = {},
 ): Promise<ArchiveDesc & { profile: StoreProfile; summary: Record<string, unknown> }> {
   const w = await ir();
   // the profile the store is read as (chosen, or named), which a rejection names
-  const profile: StoreProfile = options.refinement ?? format;
+  const profile: StoreProfile = options.chosen?.profile ?? format;
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
   // rest itself, so that at most `concurrency` reads are in flight
   await store.prefetch?.drain();
@@ -106,21 +133,13 @@ export async function zarrifyStoreIr(
   const f = utf8.encode(format);
   const l = utf8.encode(JSON.stringify(listing));
   const concurrency = Math.max(1, options.concurrency ?? store.concurrency ?? 1);
-  const made = Number(w.vz_store_new(put(w, f), f.length, put(w, l), l.length, concurrency));
+  const made = options.chosen !== undefined
+    ? Number(w.vz_store_chosen(options.chosen.take(), concurrency))
+    : Number(w.vz_store_new(put(w, f), f.length, put(w, l), l.length, concurrency));
   if (made < 0) throw rejection(w, made, profile);
   const p = made;
   let live = true;
   try {
-    if (options.refinement !== undefined) {
-      const name = utf8.encode(options.refinement);
-      const r = Number(w.vz_store_refinement(p, put(w, name), name.length));
-      if (r < 0) throw rejection(w, r, profile);
-    }
-    for (const [key, data] of options.seeds ?? []) {
-      const k = utf8.encode(key);
-      const r = Number(w.vz_store_seed(p, put(w, k), k.length, put(w, data), data.length));
-      if (r < 0) throw rejection(w, r, profile);
-    }
     const ig = utf8.encode(JSON.stringify([store.ignored ?? [], store.folders ?? []]));
     const g = Number(w.vz_store_ignore(p, put(w, ig), ig.length));
     if (g < 0) throw rejection(w, g, profile);

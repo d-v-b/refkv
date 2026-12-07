@@ -56,21 +56,21 @@ fn plans_by_the_server() {
         let st = &p.stats;
         let (threshold, cap) = p.policy(heads.len());
         match (remote, packs, warm) {
-            (false, ..) => assert!(st.bytes <= 4 * asked + (1 << 16)),
+            (false, ..) => assert!(p.reader.bytes() <= 4 * asked + (1 << 16)),
             (true, false, false) => {
                 // cold: a probe of two ranges (refused), a calibration slice, then the cap of 4
                 assert!(p.calibrated());
                 assert_eq!(p.multirange, Some(false));
-                assert!(st.bytes <= CEILING as u64 * asked + (1 << 16));
+                assert!(p.reader.bytes() <= CEILING as u64 * asked + (1 << 16));
             }
             (true, false, true) => {
                 // calibrated on a single-range server, bytes free: gaps under L × B (162 KB) merge, within 16x
                 assert_eq!(cap, CEILING);
                 assert!((threshold as f64 / (0.065 * 2.5e6) - 1.0).abs() < 0.01, "{threshold}");
-                assert!(st.bytes <= CEILING as u64 * asked + (1 << 16));
-                assert!(st.bytes < size / 4, "header reads never fetch the file");
+                assert!(p.reader.bytes() <= CEILING as u64 * asked + (1 << 16));
+                assert!(p.reader.bytes() < size / 4, "header reads never fetch the file");
                 // merging every gap would pay (65 KB < 162 KB) but read 128x: the ceiling stops it
-                assert!(st.bytes > (CEILING as u64 - 2) * asked && st.requests < 1000);
+                assert!(p.reader.bytes() > (CEILING as u64 - 2) * asked && p.reader.requests() < 1000);
                 // a batch whose requests cost less than half a second: gaps to 4 KiB, the cap of 4
                 assert_eq!(p.policy(10), (4 << 10, 4.0));
                 // at the default cost of bytes (0.1 s per MB), a gap pays below
@@ -81,16 +81,16 @@ fn plans_by_the_server() {
                 assert!((t / 65_000.0 - 1.0).abs() < 0.01, "{t}");
                 let sparse: Vec<(u64, u64)> = (0..400u64).map(|k| (k << 17, 512)).collect();
                 p.begin(sparse.clone(), false);
-                let before = p.stats.bytes;
+                let before = p.reader.bytes();
                 serve(&mut p, &data, false, ebi);
-                assert_eq!(p.stats.bytes - before, 512 * 400);
+                assert_eq!(p.reader.bytes() - before, 512 * 400);
             }
             (true, true, _) => {
                 // packed: exact ranges, at most 100 to a request
                 assert_eq!(p.multirange, Some(true));
                 assert_eq!((threshold, cap), (512, 4.0));
-                assert_eq!(st.bytes, asked);
-                assert!(st.packed >= 1 && st.requests <= 1 + 6 * 2);
+                assert_eq!(p.reader.bytes(), asked);
+                assert!(st.packed >= 1 && p.reader.requests() <= 1 + 6 * 2);
             }
         }
     }
@@ -108,7 +108,7 @@ fn plans_by_the_server() {
             assert_eq!(b[..], small[*o as usize..(*o + rn) as usize]);
         }
     }
-    assert_eq!((p.stats.requests, p.stats.bytes), (1, 700_000 - (1 << 16)));
+    assert_eq!((p.reader.requests(), p.reader.bytes()), (1, 700_000 - (1 << 16)));
 
     // a walk: one-range batches, each where the last ended, are served from a window
     let mut p = Planner::new(size, true, 6);
@@ -120,7 +120,7 @@ fn plans_by_the_server() {
         let got = serve(&mut p, &data, false, ebi);
         assert_eq!(got[0].1[..], data[(k * 32) as usize..(k * 32 + 32) as usize]);
     }
-    assert_eq!(p.stats.requests, 3);
+    assert_eq!(p.reader.requests(), 3);
     assert!(requests >= 3);
 
     // the merge itself: (ranges, threshold, cap) -> requests
@@ -225,33 +225,4 @@ fn every_seed_is_served_until_a_batch_misses_them() {
     p.begin(vec![(150_100, 64)], false);
     assert!(!p.requests().is_empty());
     assert_eq!(p.stats.served_ahead, 2);
-}
-
-/// What the host read for a run before it began (`seed_read`: choosing the file's profile) counts
-/// as the planner's own reads do, and is served as a seed is; the bytes that opened the source
-/// (`seed`) do not count.
-#[test]
-fn a_seeded_read_counts_as_the_runs_own() {
-    let data: Vec<u8> = (0..(1u64 << 20)).map(|i| (i % 251) as u8).collect();
-    let mut p = Planner::new(data.len() as u64, false, 4);
-    p.seed(0, data[..1000].to_vec());
-    p.seed_read(1000, data[1000..65_600].to_vec(), 0.0).unwrap();
-    let batch = vec![(10u64, 16u64), (60_000, 64)];
-    p.begin(batch.clone(), false);
-    assert!(p.requests().is_empty(), "the seeds hold the batch");
-    p.take().unwrap();
-    assert_eq!((p.stats.requests, p.stats.bytes), (1, 64_600));
-    p.begin(vec![(900_000, 10)], false);
-    serve(&mut p, &data, false, |_| 0.0);
-    assert_eq!(p.stats.requests, 2);
-    assert!(p.stats.bytes >= 64_610);
-}
-
-/// A seeded read past the planner's budget of bytes (16 MiB plus twice the source's size) is a
-/// budget error, as one of its own reads is.
-#[test]
-fn a_seeded_read_past_the_budget_is_a_budget_error() {
-    let mut p = Planner::new(0, false, 4);
-    let err = p.seed_read(0, vec![0; (1 << 24) + 1], 0.0).unwrap_err();
-    assert_eq!(err, Error::over("bytes_read", format!("more than {} read", 1u64 << 24)));
 }

@@ -69,7 +69,7 @@ fn driven(data: &[u8], held: usize) -> (Vec<(u64, u64)>, Option<&'static str>) {
             Choice::Read(r) => {
                 for (o, n) in r {
                     reads.push((o, n));
-                    c.feed(o, data[o as usize..(o + n) as usize].to_vec());
+                    c.feed(o, data[o as usize..(o + n) as usize].to_vec(), 0.0).unwrap();
                 }
             }
             Choice::Chosen(f) => return (reads, Some(f.name())),
@@ -110,7 +110,7 @@ fn a_host_that_gives_fewer_first_bytes_than_asked_is_an_internal_error() {
     use refkv_core::run::choose::{Choice, Chooser};
     let mut c = Chooser::new(Vec::new(), 100_000);
     assert_eq!(c.step().unwrap(), Choice::Read(vec![(0, 552)]));
-    c.feed(0, vec![0; 100]);
+    c.feed(0, vec![0; 100], 0.0).unwrap();
     let e = c.step().unwrap_err().to_string();
     assert!(e.contains("the host gave 100 of the file's first 552 bytes"), "{e}");
 }
@@ -126,7 +126,7 @@ fn choose_store_within(files: &std::collections::BTreeMap<String, Vec<u8>>, set:
     -> refkv_core::error::Res<(Option<&'static str>, Vec<String>)> {
     use refkv_core::run::choose::{StoreChoice, StoreChooser};
     let limits = refkv_core::limits::Limits::new(set.iter().copied()).unwrap();
-    let mut c = StoreChooser::new(&common::listing(files), &limits);
+    let mut c = StoreChooser::new(common::listing(files), &limits);
     let mut read = Vec::new();
     loop {
         match c.step()? {
@@ -255,4 +255,107 @@ fn the_store_chooser_gives_each_store_fixture_its_manifests_profile() {
     }
     assert!(checked > 50 && ome > 5, "only {checked} store fixtures, {ome} of OME-Zarr");
     assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// A chooser over `data` within the caller's limits `set`, the host holding none of its bytes,
+/// driven until it chooses: the chooser and the ranges it read.
+fn chosen_within(data: &[u8], set: &[(&str, u64)]) -> refkv_core::error::Res<(refkv_core::run::choose::Chooser, Vec<(u64, u64)>)> {
+    use refkv_core::run::choose::{Choice, Chooser};
+    let limits = refkv_core::limits::Limits::new(set.iter().copied()).unwrap();
+    let mut c = Chooser::limited(Vec::new(), data.len() as u64, &limits);
+    let mut reads = Vec::new();
+    loop {
+        match c.step()? {
+            Choice::Read(r) => {
+                for (o, n) in r {
+                    reads.push((o, n));
+                    c.feed(o, data[o as usize..(o + n) as usize].to_vec(), 0.0)?;
+                }
+            }
+            Choice::Chosen(_) => return Ok((c, reads)),
+            Choice::None => panic!("no profile chosen"),
+        }
+    }
+}
+
+/// Drives the file run `r` over `data`: the requests it made, each its spans.
+fn driven_run(r: &mut refkv_core::run::Run, data: &[u8]) -> refkv_core::error::Res<Vec<Vec<(u64, u64)>>> {
+    let mut made = Vec::new();
+    while let Some(reqs) = r.poll()? {
+        for (k, q) in reqs.iter().enumerate() {
+            made.push(q.spans.clone());
+            r.complete(k, Some(q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect()), 0.0)?;
+        }
+    }
+    Ok(made)
+}
+
+/// The run of the profile a chooser chose reads through the chooser's reader: what the chooser
+/// read is served to the parser with no request, as bytes the host seeds are, and counts once in
+/// the run's `requests` and `bytes`, over each of several fixtures, the host holding none of their
+/// bytes.
+#[test]
+fn a_chosen_run_serves_and_counts_the_choosers_reads_once() {
+    use refkv_core::{out::Chunking, run::Run};
+    for key in ["flac/flac_blocks.flac", "tiff/bilevel_deflate.tif", "npy/npy_bool.npy"] {
+        let data = std::fs::read(common::fixture(key)).unwrap();
+        let (c, reads) = chosen_within(&data, &[]).unwrap();
+        let format = c.chosen().unwrap();
+        let mut chosen = Run::chosen(c, false, 4, Chunking::default()).unwrap();
+        let made = driven_run(&mut chosen, &data).unwrap();
+        // the same run, the chooser's reads seeded as bytes the host holds
+        let mut seeded = Run::new(format, data.len() as u64, false, 4);
+        for &(o, n) in &reads {
+            seeded.planner.seed(o, data[o as usize..(o + n) as usize].to_vec());
+        }
+        assert_eq!(made, driven_run(&mut seeded, &data).unwrap(), "{key}: the chosen run reads again what the chooser read");
+        let (requests, bytes) = (reads.len() as u64, reads.iter().map(|r| r.1).sum::<u64>());
+        let (s, plain) = (chosen.stats(), seeded.stats());
+        assert_eq!(s["requests"].as_u64().unwrap(), plain["requests"].as_u64().unwrap() + requests, "{key}");
+        assert_eq!(s["bytes"].as_u64().unwrap(), plain["bytes"].as_u64().unwrap() + bytes, "{key}");
+    }
+}
+
+/// The chooser reads within the caller's limits: a read past `bytes_read` is a budget error
+/// naming it.
+#[test]
+fn a_choosers_read_past_the_callers_limits_is_a_budget_error() {
+    let data = std::fs::read(common::fixture("flac/flac_blocks.flac")).unwrap();
+    let e = chosen_within(&data, &[("bytes_read", 100)]).err().expect("the chooser's first read passes the limit");
+    assert_eq!(e.limit(), Some("bytes_read"), "{e}");
+}
+
+/// The chooser's reads count toward the limits of the run it hands them to: with the limit
+/// `requests` at the chooser's own requests, the choice is made, and the run's first request is a
+/// budget error naming it.
+#[test]
+fn a_chosen_runs_first_read_past_what_the_chooser_spent_is_a_budget_error() {
+    use refkv_core::{out::Chunking, run::Run};
+    let data = std::fs::read(common::fixture("flac/flac_blocks.flac")).unwrap();
+    let (_, reads) = chosen_within(&data, &[]).unwrap();
+    let (c, _) = chosen_within(&data, &[("requests", reads.len() as u64)]).unwrap();
+    let mut run = Run::chosen(c, false, 4, Chunking::default()).unwrap();
+    let e = driven_run(&mut run, &data).err().expect("the run's first request passes the limit");
+    assert_eq!(e.limit(), Some("requests"), "{e}");
+}
+
+/// The store chooser's reads count toward the limits of the store run it hands them to: with the
+/// limit `requests` at the chooser's own requests, the choice is made, and the run's first
+/// request is a budget error naming it.
+#[test]
+fn a_chosen_store_runs_first_read_past_what_the_chooser_spent_is_a_budget_error() {
+    use refkv_core::run::choose::{StoreChoice, StoreChooser};
+    use refkv_core::run::store::StoreRun;
+    let files = ome_image("null");
+    let (_, read) = choose_store(&files);
+    let limits = refkv_core::limits::Limits::new([("requests", read.len() as u64)]).unwrap();
+    let mut c = StoreChooser::new(common::listing(&files), &limits);
+    while let StoreChoice::Read(keys) = c.step().unwrap() {
+        for k in keys {
+            c.feed(&k, files[&k].clone());
+        }
+    }
+    let mut run = StoreRun::chosen(c, 4, Default::default()).unwrap();
+    let e = run.poll().err().expect("the run's first request passes the limit");
+    assert_eq!(e.limit(), Some("requests"), "{e}");
 }

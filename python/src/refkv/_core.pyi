@@ -236,6 +236,18 @@ class Run:
         chunking: Chunking | None = None,
         limits: Mapping[str, int] | None = None,
     ) -> None: ...
+    @staticmethod
+    def chosen(
+        chooser: Chooser,
+        remote: bool,
+        concurrency: int,
+        amplification: float | None = None,
+        byte_cost: float | None = None,
+        whole_below: int | None = None,
+        chunking: Chunking | None = None,
+    ) -> Run:
+        """The run of the profile `chooser` chose (`Run::chosen`), within the chooser's limits: it
+        takes the chooser, whose reads it counts as its own and is served from, with no request."""
     @property
     def chunking(self) -> Chunking:
         """How the run's projection cuts the source, given at its start (default: the convention's)."""
@@ -245,10 +257,6 @@ class Run:
         """A request the host made itself (n bytes in `seconds`), for the cost model."""
     def seed(self, offset: int, data: bytes) -> None:
         """Bytes the host holds already (from offset): ranges in them need no request."""
-    def seed_read(self, offset: int, data: bytes, seconds: float) -> None:
-        """Bytes the host read for the run before it began (from offset, in `seconds`), such as
-        what choosing its profile read: counted as the run's own read (`Rejected`, a budget error,
-        past its budget), and held as `seed` holds them."""
     @property
     def multirange(self) -> bool | None: ...
     @multirange.setter
@@ -328,6 +336,12 @@ class StoreRun:
 
     def __init__(self, format: str, listing: Sequence[tuple[str, int]], concurrency: int,  # noqa: A002 (the core's name)
                  chunking: Chunking | None = None, limits: Mapping[str, int] | None = None) -> None: ...
+    @staticmethod
+    def chosen(chooser: StoreChooser, concurrency: int, chunking: Chunking | None = None) -> StoreRun:
+        """The store run of the profile `chooser` chose (`StoreRun::chosen`), over the chooser's
+        listing and within its limits: it takes the chooser, reads the store as the profile chosen
+        (a refinement of its store format, where one was chosen), and counts the documents the
+        chooser read as its own, serving them with no request."""
     @property
     def chunking(self) -> Chunking:
         """How the run's projection cuts the store's arrays, given at its start (default: the
@@ -356,10 +370,6 @@ class StoreRun:
         """The caller named the refinement `profile` of the run's format, which the store chooser
         chose or the caller asked for, before the first poll (`StoreRun::refinement`): the run reads
         the store as that refinement's, and rejects one its test does not claim."""
-    def seed(self, key: str, data: bytes) -> None:
-        """An object read whole before the run (a document the store chooser read), before the first
-        poll (`StoreRun::seed`): a read of it is served from these bytes, and counts as the run's
-        own reads count."""
     def ignore(self, keys: Sequence[str], folders: Sequence[str] = ...) -> None:
         """The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
         relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -419,10 +429,16 @@ class Chooser:
     first 552 bytes, of its first 65,600 when no detector claims the file, and what the profiles'
     detectors read. The host loops `step()`: (ranges, None) the (offset, length) ranges to read and
     `feed`, (None, name) the chosen profile, and (None, None) when no profile's detector claims the
-    file. A choice that needs more rounds of reads than the chooser allows is `Rejected`."""
-    def __init__(self, held: bytes, size: int) -> None: ...
+    file. A choice that needs more rounds of reads than the chooser allows is `Rejected`. Its reads
+    are within the caller's `limits`, and the chosen profile's run takes it (`Run.chosen`),
+    counting them as its own."""
+    def __init__(self, held: bytes, size: int, limits: Mapping[str, int] | None = None) -> None: ...
     def step(self) -> tuple[list[tuple[int, int]] | None, str | None]: ...
-    def feed(self, offset: int, data: bytes) -> None: ...
+    def feed(self, offset: int, data: bytes, seconds: float) -> None:
+        """The bytes of a range the chooser asked for, read by a request of `seconds`: counted
+        toward the caller's limits (`Rejected`, a budget error, past them)."""
+    def chosen(self) -> str | None:
+        """The profile chosen, once it is (None before)."""
 
 class StoreChooser:
     """The choice of a store's profile, apart from parsing it (spec/zarrify.md §1.4
@@ -432,13 +448,14 @@ class StoreChooser:
     a document past `json_bytes` or `json_depth`, or a read past `requests` or `bytes_read`, is
     refused as the run refuses it, naming the store format `format()`). The host loops
     `step()`: (keys, None) the documents to read whole and `feed`, (None, name) the chosen profile,
-    and (None, None) when no store format's keys choose the store; then `take_read()` gives the
-    documents read, (key, bytes), which the store's run is seeded with (`StoreRun.seed`)."""
+    and (None, None) when no store format's keys choose the store. The chosen profile's run takes
+    it (`StoreRun.chosen`), counting its reads as its own."""
     def __init__(self, keys: Sequence[tuple[str, int]], limits: Mapping[str, int] | None = None) -> None: ...
     def format(self) -> str | None: ...
     def step(self) -> tuple[list[str] | None, str | None]: ...
     def feed(self, key: str, data: bytes) -> None: ...
-    def take_read(self) -> list[tuple[str, bytes]]: ...
+    def chosen(self) -> str | None:
+        """The profile chosen, once it is (None before)."""
 
 def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its

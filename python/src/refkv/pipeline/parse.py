@@ -21,6 +21,7 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any, Protocol, runtime_checkable
 
+from refkv import _core
 from refkv._modules import format_module
 from refkv.errors import BudgetExceeded, Rejected
 from refkv.host import Store as Listed
@@ -188,24 +189,24 @@ async def parse_store_async(location: str, options: Options, *,
         _no_store_layouts(layouts, fmt)  # before the store is listed
     named = fmt
 
-    def listed() -> tuple[Listed, str, list[tuple[str, bytes]]]:
-        """The store listed, its profile, and the documents choosing it read; on a thread, whose
-        connections are closed after."""
+    def listed() -> tuple[Listed, str, _core.StoreChooser | None]:
+        """The store listed, its profile, and the chooser that chose it, which its run takes; on a
+        thread, whose connections are closed after."""
         store = open_store(location, url, max_objects=options.max_objects, workers=options.workers, policy=policy,
                            registry=registry)
         try:
             if named is not None:
-                return store, named, []
+                return store, named, None
             # a profile the core's store chooser chooses, else (in this binding) a store form's
             choice = chosen_store(store, options.limits)
-            return (store, *choice) if choice is not None else (store, choose_profile(store), [])
+            return (store, *choice) if choice is not None else (store, choose_profile(store), None)
         except BaseException:
             store.close()
             raise
         finally:
             store._release()  # noqa: SLF001 (this thread's connections)
 
-    store, fmt, seeds = await asyncio.to_thread(listed)
+    store, fmt, chooser = await asyncio.to_thread(listed)
     try:
         form = format_module(fmt, "store_form")
     except BaseException:
@@ -247,14 +248,14 @@ async def parse_store_async(location: str, options: Options, *,
     try:
         if named is None:
             _no_store_layouts(layouts, fmt)  # a named profile's were checked before the store was listed
-        # the core's store format that runs the profile (`STORE_RUN`), named the profile chosen or
-        # named: the format's own, which reads the store as its own alone, or a refinement of it,
-        # which rejects a store its test does not claim (§1.7
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>)
+        # the core's store format that runs the profile (`STORE_RUN`): the run of the profile chosen
+        # (it takes the chooser), or named the profile named: the format's own, which reads the
+        # store as its own alone, or a refinement of it, which rejects a store its test does not
+        # claim (§1.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>)
         run = STORE_RUN.get(fmt, fmt)
         parsed = await store_run_async(store, run, chunking=chunking, described=options.described,
                                        limits=options.limits, named=named == run,
-                                       refinement=None if fmt == run else fmt, seeds=seeds)
+                                       refinement=None if fmt == run or chooser is not None else fmt, chooser=chooser)
         fmt = parsed.profile
     finally:
         store.close()
@@ -350,19 +351,19 @@ async def parse_async(location: str, options: Options, *,
     # the names, before the file is read when the profile is named (once: `layouts` may be an iterator)
     names = layout_names(layouts, fmt) if fmt is not None else None
     transport = await asyncio.to_thread(open_transport, location, policy, registry)
-    seeds = None
+    chooser = None
     if fmt is None:
-        choice = await chosen(transport)
+        choice = await chosen(transport, options.limits)
         if choice is None:
             raise Rejected(NOT_SUPPORTED)
-        fmt, seeds = choice
+        fmt, chooser = choice
         names = layout_names(layouts, fmt)
     if fmt in BESIDE and fmt not in ON_DEMAND:
         return await parse_beside_async(fmt, location, transport, options, within)
     try:
         parsed = await file_run_async(location, url, transport=transport, connections=options.connections,
                                       byte_cost=options.byte_cost, fmt=fmt, chunking=options.chunking,
-                                      described=options.described, limits=options.limits, seeds=seeds,
+                                      described=options.described, limits=options.limits, chooser=chooser,
                                       named=options.profile is not None)
     except NamesSiblingsError as e:
         return await parse_beside_async(e.args[0], location, transport, options, within)

@@ -14,11 +14,16 @@
 //! of the store format they choose (`Store::detect`), over the documents under its prefix.
 //!
 //! The chooser is sans-IO, as a parser is: [`Chooser::step`] gives the ranges to read or the
-//! choice, and [`Chooser::feed`] takes what was read.
+//! choice, and [`Chooser::feed`] takes what was read. It reads through the input's reader
+//! ([`crate::run::reader::Reader`]), within the caller's limits, and hands it, with what it read,
+//! to the run of the profile it chose (`crate::run::Run::chosen`,
+//! `crate::run::store::StoreRun::chosen`): what it read counts once, toward the run's limits, and
+//! is not read again.
 
 use crate::error::{Error, Res};
 use crate::formats::{Claim, Format, Probe, SNIFF, SNIFF_LATE};
 use crate::infra::fed::Fed;
+use crate::run::reader::Reader;
 
 /// The most rounds of reads the detectors may ask for in all: a detector that needs more is not
 /// cheap, and the file's profile must be named.
@@ -43,22 +48,34 @@ pub struct Chooser {
     asked: usize,
     size: u64,
     fed: Fed,
-    /// the bytes the chooser asked for, in the order read
-    read: Vec<(u64, Vec<u8>)>,
+    /// the bytes the chooser asked for, in the order read, each with the seconds its request took
+    read: Vec<(u64, Vec<u8>, f64)>,
     /// the profile of `Format::SNIFFED` whose detector is asked now
     at: usize,
     rounds: u32,
+    /// the input's reads, within the caller's limits, which the chosen profile's run takes
+    reader: Reader,
+    /// the profile chosen, once it is
+    chosen: Option<Format>,
 }
 
 impl Chooser {
     /// The choice for a file of `size` bytes whose first bytes the host holds already are `held`
-    /// (none, or as many as it holds): the chooser asks for the rest of those it needs.
+    /// (none, or as many as it holds), within the default limits: the chooser asks for the rest of
+    /// those it needs.
     pub fn new(held: Vec<u8>, size: u64) -> Chooser {
+        Chooser::limited(held, size, &crate::limits::Limits::default())
+    }
+
+    /// `new`, within the caller's `limits`: the chooser's reads count toward the limits
+    /// `requests` and `bytes_read` of the run it hands them to (`crate::run::Run::chosen`).
+    pub fn limited(held: Vec<u8>, size: u64, limits: &crate::limits::Limits) -> Chooser {
         let mut fed = Fed::default();
         if !held.is_empty() {
             fed.feed(0, held.clone());
         }
-        Chooser { head: held, asked: 0, size, fed, read: Vec::new(), at: 0, rounds: 0 }
+        let reader = Reader::file(size, limits);
+        Chooser { head: held, asked: 0, size, fed, read: Vec::new(), at: 0, rounds: 0, reader, chosen: None }
     }
 
     /// The read of the file's first `n` bytes (at most its size) past those held, if any are not.
@@ -83,7 +100,10 @@ impl Chooser {
         while let Some(&f) = Format::SNIFFED.get(self.at) {
             let early = &self.head[..self.head.len().min(SNIFF)];
             match f.file().probe(&Probe { head: early, size: self.size, fed: &self.fed }) {
-                Claim::Yes => return Ok(Choice::Chosen(f)),
+                Claim::Yes => {
+                    self.chosen = Some(f);
+                    return Ok(Choice::Chosen(f));
+                }
                 Claim::No => self.at += 1,
                 Claim::Need(want) => {
                     // within the file, and not held already
@@ -115,40 +135,56 @@ impl Chooser {
             let inflated = crate::infra::gz::start(late, SNIFF as u64)?;
             Format::SNIFFED.iter().copied().find(|f| f.file().detect_gzipped(&inflated))
         };
-        Ok(late_format.or_else(gzipped).map_or(Choice::None, Choice::Chosen))
+        self.chosen = late_format.or_else(gzipped);
+        Ok(self.chosen.map_or(Choice::None, Choice::Chosen))
     }
 
-    /// The bytes of a range the chooser asked for.
-    pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
+    /// The bytes of a range the chooser asked for, read by a request of `seconds`: counted toward
+    /// the caller's limits (a budget error past them), and held for the chosen profile's run.
+    pub fn feed(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> Res<()> {
+        self.reader.charge(1, data.len() as u64)?;
         // the first bytes, when these continue them
         let have = self.head.len() as u64;
         if offset <= have && offset + data.len() as u64 > have {
             self.head.extend_from_slice(&data[(have - offset) as usize..]);
         }
-        self.read.push((offset, data.clone()));
+        self.read.push((offset, data.clone(), seconds));
         self.fed.feed(offset, data);
+        Ok(())
     }
 
-    /// The bytes the chooser asked for (not those held when it was made), which the chosen
-    /// profile's parser is given where it asks for them.
-    pub fn into_read(self) -> Vec<(u64, Vec<u8>)> {
-        self.read
+    /// The profile chosen, once it is.
+    pub fn chosen(&self) -> Option<Format> {
+        self.chosen
+    }
+
+    /// The file's size.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// The profile chosen, the file's size, the input's reader, and the bytes the chooser asked
+    /// for (not those held when it was made), each with its request's seconds, which the chosen
+    /// profile's run takes (`crate::run::Run::chosen`); None before a profile is chosen.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn into_chosen(self) -> Option<(Format, u64, Reader, Vec<(u64, Vec<u8>, f64)>)> {
+        Some((self.chosen?, self.size, self.reader, self.read))
     }
 }
 
-/// The profile of a file whose bytes `read` gives, with the bytes the chooser read
-/// (`Chooser::into_read`), which a host seeds the profile's run with: for tests and tools that
-/// hold the file.
-pub fn choose(size: u64, mut read: impl FnMut(u64, u64) -> Res<Vec<u8>>) -> Res<Option<(Format, Vec<(u64, Vec<u8>)>)>> {
+/// The profile of a file whose bytes `read` gives, within the default limits, with the chooser
+/// that chose it, which the profile's run takes (`crate::run::Run::chosen`): for tests and tools
+/// that hold the file.
+pub fn choose(size: u64, mut read: impl FnMut(u64, u64) -> Res<Vec<u8>>) -> Res<Option<(Format, Chooser)>> {
     let mut c = Chooser::new(Vec::new(), size);
     loop {
         match c.step()? {
             Choice::Read(want) => {
                 for (o, n) in want {
-                    c.feed(o, read(o, n)?);
+                    c.feed(o, read(o, n)?, 0.0)?;
                 }
             }
-            Choice::Chosen(f) => return Ok(Some((f, c.into_read()))),
+            Choice::Chosen(f) => return Ok(Some((f, c))),
             Choice::None => return Ok(None),
         }
     }
@@ -175,11 +211,14 @@ pub enum StoreChoice {
 /// a parser is: [`StoreChooser::step`] gives the documents to read or the choice, and
 /// [`StoreChooser::feed`] takes what was read.
 ///
-/// It reads within the caller's limits, as the store's run does, which its reads seed: a document
-/// past `json_bytes` or `json_depth` (the caller's, or the default) refuses the store, naming the
-/// limit, and one within a raised limit is read; and its reads count toward the run's `requests` and `bytes_read`, a read past
-/// them refused before it is made.
+/// It reads through the input's reader ([`Reader`]), within the caller's limits, which it hands
+/// to the run of the profile it chose ([`crate::run::store::StoreRun::chosen`]): a document past
+/// `json_bytes` or `json_depth` (the caller's, or the default) refuses the store, naming the limit,
+/// and one within a raised limit is read; and its reads count toward the run's `requests` and
+/// `bytes_read`, a read past them refused before it is made.
 pub struct StoreChooser {
+    /// the listing, which the chosen profile's run takes
+    keys: Vec<(String, u64)>,
     sizes: std::collections::HashMap<String, u64>,
     format: Option<crate::run::store::StoreFormat>,
     /// the documents read or found unreadable, by key
@@ -187,38 +226,36 @@ pub struct StoreChooser {
     /// the documents read, in the order read, which the store's run is seeded with
     read: Vec<(String, Vec<u8>)>,
     rounds: u32,
-    /// the bounds of the caller's limits the documents are read and parsed within
-    bounds: crate::infra::json::Within,
-    /// the requests and the bytes the store's run may read (`crate::run::store::read_limits`)
-    limits: (u64, u64),
-    /// the requests and the bytes read
-    spent: (u64, u64),
+    /// the input's reads, within the caller's limits, which the chosen profile's run takes
+    reader: Reader,
     /// a document read past the caller's limits, which refuses the store
     refused: Option<Error>,
+    /// the profile chosen, once it is
+    chosen: Option<&'static str>,
 }
 
 impl StoreChooser {
     /// The choice for a store whose listing is `keys` (relative keys, sizes), within the caller's
     /// `limits`.
-    pub fn new(keys: &[(String, u64)], limits: &crate::limits::Limits) -> StoreChooser {
+    pub fn new(keys: Vec<(String, u64)>, limits: &crate::limits::Limits) -> StoreChooser {
         let format = crate::run::store::StoreFormat::choose(keys.iter().map(|(k, _)| k.as_str()));
         StoreChooser {
             sizes: keys.iter().cloned().collect(),
+            reader: Reader::store(&keys, limits),
+            keys,
             format,
             docs: Default::default(),
             read: Vec::new(),
             rounds: 0,
-            bounds: crate::infra::json::Within::of(limits),
-            limits: crate::run::store::read_limits(keys, limits),
-            spent: (0, 0),
             refused: None,
+            chosen: None,
         }
     }
 
     /// The choice, within the family of the store format `format`, for a store whose listing is
     /// `keys`, whose format the caller knows: the format's own profile, or a refinement's whose
     /// detector claims the store.
-    pub fn within(format: crate::run::store::StoreFormat, keys: &[(String, u64)], limits: &crate::limits::Limits) -> StoreChooser {
+    pub fn within(format: crate::run::store::StoreFormat, keys: Vec<(String, u64)>, limits: &crate::limits::Limits) -> StoreChooser {
         StoreChooser { format: Some(format), ..StoreChooser::new(keys, limits) }
     }
 
@@ -243,48 +280,56 @@ impl StoreChooser {
                 Err(Error::Rejected(m)) => return Err(Error::Rejected(format!("{m}: the profile could not be chosen: name the input's profile"))),
                 Err(e) => return Err(e),
             };
-            let key = match detected {
-                crate::formats::Detected::Own => return Ok(StoreChoice::Chosen(format.name())),
-                crate::formats::Detected::Refinement(p) => return Ok(StoreChoice::Chosen(p)),
-                crate::formats::Detected::Need(key) => key,
+            let profile = match detected {
+                crate::formats::Detected::Own => format.name(),
+                crate::formats::Detected::Refinement(p) => p,
+                crate::formats::Detected::Need(key) => {
+                    let n = self.charge(format, &key)?;
+                    if n == 0 {
+                        continue;
+                    }
+                    return Ok(StoreChoice::Read(vec![key]));
+                }
             };
-            let Some(&n) = self.sizes.get(&key) else {
-                return Err(Error::internal(format!("{}'s detector asked for {key}, which the listing has not", format.name())));
-            };
-            if self.docs.contains_key(&key) {
-                return Err(Error::internal(format!("{}'s detector asked for {key} again", format.name())));
-            }
-            // an empty document is not read: the detector is told it cannot be; one longer than
-            // `json_bytes` (the caller's, or its default) refuses the store, naming the limit, as
-            // the run's read of it does
-            if n == 0 {
-                self.docs.insert(key.clone(), Err(Error::rejected(format!("{key}: invalid JSON: an empty document"))));
-                continue;
-            }
-            if n > self.bounds.bytes {
-                return Err(self.bounds.too_long(format!("{key}: JSON document of {n} bytes exceeds {}", self.bounds.bytes)));
-            }
-            let (requests, bytes) = (self.spent.0 + 1, self.spent.1.saturating_add(n));
-            if requests > self.limits.0 {
-                return Err(Error::over("requests", format!("more than {} object reads", self.limits.0)));
-            }
-            if bytes > self.limits.1 {
-                return Err(Error::over("bytes_read", format!("more than {} bytes read", self.limits.1)));
-            }
-            self.rounds += 1;
-            if self.rounds > MAX_ROUNDS {
-                return Err(Error::rejected(format!(
-                    "the profile could not be chosen in {MAX_ROUNDS} rounds of reads: name the input's profile"
-                )));
-            }
-            self.spent = (requests, bytes);
-            return Ok(StoreChoice::Read(vec![key]));
+            self.chosen = Some(profile);
+            return Ok(StoreChoice::Chosen(profile));
         }
+    }
+
+    /// The read the detector of `format` asked for, of the document `key`, before it is made: its
+    /// bytes, counted toward the caller's limits (a refusal past them, or past `json_bytes`);
+    /// none for an empty document, which is not read, and which the detector is told it cannot
+    /// read.
+    fn charge(&mut self, format: crate::run::store::StoreFormat, key: &str) -> Res<u64> {
+        let Some(&n) = self.sizes.get(key) else {
+            return Err(Error::internal(format!("{}'s detector asked for {key}, which the listing has not", format.name())));
+        };
+        if self.docs.contains_key(key) {
+            return Err(Error::internal(format!("{}'s detector asked for {key} again", format.name())));
+        }
+        // an empty document is not read: the detector is told it cannot be; one longer than
+        // `json_bytes` (the caller's, or its default) refuses the store, naming the limit, as
+        // the run's read of it does
+        if n == 0 {
+            self.docs.insert(key.to_string(), Err(Error::rejected(format!("{key}: invalid JSON: an empty document"))));
+            return Ok(0);
+        }
+        if n > self.reader.json.bytes {
+            return Err(self.reader.json.too_long(format!("{key}: JSON document of {n} bytes exceeds {}", self.reader.json.bytes)));
+        }
+        self.reader.charge(1, n)?;
+        self.rounds += 1;
+        if self.rounds > MAX_ROUNDS {
+            return Err(Error::rejected(format!(
+                "the profile could not be chosen in {MAX_ROUNDS} rounds of reads: name the input's profile"
+            )));
+        }
+        Ok(n)
     }
 
     /// The bytes of a document the chooser asked for, whole.
     pub fn feed(&mut self, key: &str, data: Vec<u8>) {
-        let doc = crate::infra::json::parse(&data, &self.bounds).map(|d| d.value).map_err(|e| crate::infra::json::keyed(e, key));
+        let doc = self.reader.document(key, &data);
         if let Err(e) = &doc && e.limit().is_some() && self.refused.is_none() {
             self.refused = Some(e.clone());
         }
@@ -292,9 +337,16 @@ impl StoreChooser {
         self.read.push((key.to_string(), data));
     }
 
-    /// The documents read, each whole, which the store's run is seeded with
-    /// (`crate::run::store::StoreRun::seed`).
-    pub fn into_read(self) -> Vec<(String, Vec<u8>)> {
-        self.read
+    /// The profile chosen, once it is.
+    pub fn chosen(&self) -> Option<&'static str> {
+        self.chosen
+    }
+
+    /// The store format, the profile chosen, the listing, the input's reader, and the documents
+    /// read, each whole, which the chosen profile's run takes
+    /// (`crate::run::store::StoreRun::chosen`); None before a profile is chosen.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn into_chosen(self) -> Option<(crate::run::store::StoreFormat, &'static str, Vec<(String, u64)>, Reader, Vec<(String, Vec<u8>)>)> {
+        Some((self.format?, self.chosen?, self.keys, self.reader, self.read))
     }
 }

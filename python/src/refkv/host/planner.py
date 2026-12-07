@@ -484,10 +484,11 @@ def limits_arg(limits: Mapping[str, int] | None) -> dict[str, int] | None:
 
 def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: float | None = None,
             chunking: _core.Chunking | None = None, limits: Mapping[str, int] | None = None,
-            seeds: Sequence[tuple[int, bytes, float]] = ()) -> _core.Run:
-    """A Rust run of format `fmt` over the transport, seeded with the bytes that opened
-    it and with `seeds`, each (offset, bytes, seconds): what choosing its profile read
-    (`refkv.host.runs.chosen`), which counts as the run's own reads in its summary's `planner`.
+            chooser: _core.Chooser | None = None) -> _core.Run:
+    """A Rust run of format `fmt` over the transport, seeded with the bytes that opened it, and
+    taking `chooser`, the chooser that chose `fmt` (`refkv.host.runs.chosen`), where given: what
+    it read counts as the run's own reads in its summary's `planner`, toward the limits it was
+    made with (`limits`, as the caller gave them to it), and is served with no request.
     `byte_cost`: seconds of wall time a byte fetched costs the planner (default: the core's, 0.1 s
     per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments.
     `chunking`: how the run's projection cuts the source (default: the convention's); `limits`:
@@ -497,20 +498,20 @@ def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: 
     if byte_cost is None and env_cost:
         byte_cost = float(env_cost) * 1e-6
     whole = os.environ.get("REFKV_WHOLE_BELOW")  # for experiments: the size read whole (bytes)
-    run = _core.Run(fmt, transport.size, transport.remote, concurrency(transport, conc),
-                      float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking,
-                      limits_arg(limits))
+    planned = (float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking)
+    if chooser is None:
+        run = _core.Run(fmt, transport.size, transport.remote, concurrency(transport, conc), *planned,
+                        limits_arg(limits))
+    elif chooser.chosen() != fmt:
+        raise ValueError(f"a run of {fmt} given the chooser of {chooser.chosen()}")
+    else:
+        run = _core.Run.chosen(chooser, transport.remote, concurrency(transport, conc), *planned)
     if os.environ.get("REFKV_MULTIRANGE") == "0":
         run.multirange = False
     o, head, dt = transport.head
     if head:
         run.seed(o, head)
         run.observe(len(head), dt)
-    try:
-        for o, data, dt in seeds:
-            run.seed_read(o, data, dt)
-    except _core.Rejected as e:
-        raise rejection(e) from None
     return run
 
 

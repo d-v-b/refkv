@@ -90,9 +90,7 @@ pub struct Stats {
     pub batches: u64,
     pub ranges: u64,
     pub asked: u64,
-    pub requests: u64,
     pub packed: u64,
-    pub bytes: u64,
     pub served_ahead: u64,
     pub held_max: u64,
     pub threshold: u64,
@@ -135,9 +133,9 @@ pub struct Planner {
     seeded: Vec<(u64, Vec<u8>)>,
     window: u64,
     last_end: Option<u64>,
-    /// the requests and the bytes the run may read (the limits `requests` and `bytes_read`)
-    reads_limit: u64,
-    bytes_limit: u64,
+    /// the input's reads: the requests made and the bytes read, within the caller's limits
+    /// `requests` and `bytes_read`, those of the chooser that chose the run's profile included
+    pub reader: crate::run::reader::Reader,
     pub stats: Stats,
     stage: Stage,
     whole: bool,
@@ -164,13 +162,16 @@ impl Planner {
     /// The planner of a run whose caller set `limits`: the requests and bytes it may read are the
     /// limits `requests` and `bytes_read` where the caller set them (`crate::limits`).
     pub fn limited(size: u64, remote: bool, concurrency: usize, limits: &crate::limits::Limits) -> Self {
-        let mut p = Planner::new(size, remote, concurrency);
-        p.reads_limit = limits.or("requests", p.reads_limit);
-        p.bytes_limit = limits.or("bytes_read", p.bytes_limit);
-        p
+        Planner::reading(size, remote, concurrency, crate::run::reader::Reader::file(size, limits))
     }
 
     pub fn new(size: u64, remote: bool, concurrency: usize) -> Self {
+        Planner::limited(size, remote, concurrency, &crate::limits::Limits::default())
+    }
+
+    /// The planner of a run that reads through `reader`, which may have read already (the
+    /// chooser's, `crate::run::Run::chosen`): its counts go on from the reader's.
+    pub fn reading(size: u64, remote: bool, concurrency: usize, reader: crate::run::reader::Reader) -> Self {
         Planner {
             size,
             remote,
@@ -188,8 +189,7 @@ impl Planner {
             seeded: Vec::new(),
             window: 1 << 16,
             last_end: None,
-            reads_limit: (1 << 20) + size / 64,
-            bytes_limit: (1 << 24) + 2 * size,
+            reader,
             stats: Stats::default(),
             stage: Stage::Done,
             whole: false,
@@ -204,8 +204,8 @@ impl Planner {
         }
     }
 
-    /// Bytes the host already holds (such as those of the request that opened the source, or,
-    /// through `seed_read`, what choosing the file's profile read): ranges inside any of them are
+    /// Bytes the host already holds (such as those of the request that opened the source, or
+    /// what choosing the file's profile read, `crate::run::Run::chosen`): ranges inside any of them are
     /// served without a request, until a batch that is neither a walk nor a small source's fill
     /// asks for a range none holds (a walk replaces only the first seed).
     pub fn seed(&mut self, offset: u64, data: Vec<u8>) {
@@ -214,18 +214,6 @@ impl Planner {
         } else {
             self.seeded.push((offset, data));
         }
-    }
-
-    /// Bytes the host read for the run before it began (what choosing the file's profile read):
-    /// a request of `seconds`, counted with its bytes as the planner's own requests are, toward
-    /// its counts and its budget (a budget error past it), observed for the cost model, and held
-    /// as `seed` holds bytes. The bytes that opened the source are not such a read: the transport
-    /// holds them for every run over it (`seed`).
-    pub fn seed_read(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> Res<()> {
-        self.charge(data.len() as u64)?;
-        self.observe(data.len() as u64, seconds);
-        self.seed(offset, data);
-        Ok(())
     }
 
     /// Whether the model has the server's latency and rate.
@@ -306,22 +294,14 @@ impl Planner {
     }
 
     fn charge(&mut self, n: u64) -> Res<()> {
-        self.stats.requests += 1;
-        self.stats.bytes += n;
-        if self.stats.requests > self.reads_limit {
-            return Err(Error::over("requests", format!("more than {} reads", self.reads_limit)));
-        }
-        if self.stats.bytes > self.bytes_limit {
-            return Err(Error::over("bytes_read", format!("more than {} read", self.bytes_limit)));
-        }
-        Ok(())
+        self.reader.charge(1, n)
     }
 
     /// The counts and the model, as JSON.
     pub fn stats_json(&self) -> serde_json::Value {
         let s = &self.stats;
-        json!({"batches": s.batches, "ranges": s.ranges, "asked": s.asked, "requests": s.requests,
-               "multirange": s.packed, "bytes": s.bytes, "served_ahead": s.served_ahead, "held_max": s.held_max,
+        json!({"batches": s.batches, "ranges": s.ranges, "asked": s.asked, "requests": self.reader.requests(),
+               "multirange": s.packed, "bytes": self.reader.bytes(), "served_ahead": s.served_ahead, "held_max": s.held_max,
                "latency": self.latency, "bandwidth": self.bandwidth, "threshold": s.threshold, "cap": s.cap,
                "byte_cost": self.byte_cost, "concurrency": self.concurrency,
                "packs": self.multirange})

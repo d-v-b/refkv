@@ -372,12 +372,13 @@ impl Store {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) by the core's
     /// store chooser (`refkv_core::run::choose::StoreChooser`): the store format its root keys
     /// choose, then that format's own profile or a refinement's whose detector claims the store (a
-    /// Zarr v2 store is OME-Zarr's or not); with the documents the detectors read, which the
-    /// profile's run is seeded with (`run_store`). Rejected when no store format's keys choose it.
-    pub fn chosen(&self) -> Result<(&'static str, Vec<(String, Vec<u8>)>), Fail> {
+    /// Zarr v2 store is OME-Zarr's or not); with the chooser, which the profile's run takes
+    /// (`run_store`), else (None) the store form's profile `choose_profile` gives. Rejected when no
+    /// store format's keys choose it.
+    pub fn chosen(&self) -> Result<(&'static str, Option<refkv_core::run::choose::StoreChooser>), Fail> {
         use refkv_core::run::choose::{StoreChoice, StoreChooser};
-        // the defaults, the limits of the run it seeds (`run_store`)
-        let mut c = StoreChooser::new(&self.listing().sorted, &refkv_core::limits::Limits::default());
+        // the defaults, the limits of the run it hands its reads to (`run_store`)
+        let mut c = StoreChooser::new(self.listing().sorted.clone(), &refkv_core::limits::Limits::default());
         loop {
             match c.step().map_err(Fail::from)? {
                 StoreChoice::Read(keys) => {
@@ -386,8 +387,8 @@ impl Store {
                         c.feed(&key, data);
                     }
                 }
-                StoreChoice::Chosen(p) => return Ok((p, c.into_read())),
-                StoreChoice::None => return self.choose_profile().map(|p| (p, Vec::new())),
+                StoreChoice::Chosen(p) => return Ok((p, Some(c))),
+                StoreChoice::None => return self.choose_profile().map(|p| (p, None)),
             }
         }
     }
@@ -415,22 +416,27 @@ fn drive(run: &mut StoreRun, store: &Store, workers: usize) -> Result<(), Fail> 
 
 /// (profile, output) of the listed store parsed as the store profile `profile` by the core's store
 /// format that runs it (the profile's own, or the container it refines: OME-Zarr's is Zarr v2's),
-/// seeded with `seeds`, the documents choosing the profile read, the keys its listing ignores given
-/// to the run, its objects read at most the store's workers at a time, and the summary's
-/// `listingRequests` the store's requests; sealed for ranges that carry checksums when
-/// `checksums`. A run of a refinement rejects a store the refinement's test does not claim.
-pub fn run_store(store: &Store, profile: &str, seeds: Vec<(String, Vec<u8>)>, checksums: bool) -> Result<(String, refkv_core::out::Out), Fail> {
+/// taking `chooser`, the store chooser that chose the profile, where one did (`StoreRun::chosen`:
+/// the documents it read count as the run's own), the keys its listing ignores given to the run,
+/// its objects read at most the store's workers at a time, and the summary's `listingRequests` the
+/// store's requests; sealed for ranges that carry checksums when `checksums`. A run of a refinement
+/// rejects a store the refinement's test does not claim.
+pub fn run_store(store: &Store, profile: &str, chooser: Option<refkv_core::run::choose::StoreChooser>, checksums: bool)
+    -> Result<(String, refkv_core::out::Out), Fail> {
     let l = store.listing();
     let workers = l.workers.max(1);
-    let fmt = refkv_core::formats::refinements::chosen_by(profile).unwrap_or(profile);
-    let format = StoreFormat::from_name(fmt).ok_or_else(|| Fail::Other(format!("no store format {fmt:?}")))?;
-    let mut run = StoreRun::new(format, l.sorted.clone(), workers).map_err(Fail::from)?;
-    if fmt != profile {
-        run.refinement(profile).map_err(Fail::from)?;
-    }
-    for (key, data) in seeds {
-        run.seed(&key, data).map_err(Fail::from)?;
-    }
+    let mut run = match chooser {
+        Some(c) => StoreRun::chosen(c, workers, Default::default()).map_err(Fail::from)?,
+        None => {
+            let fmt = refkv_core::formats::refinements::chosen_by(profile).unwrap_or(profile);
+            let format = StoreFormat::from_name(fmt).ok_or_else(|| Fail::Other(format!("no store format {fmt:?}")))?;
+            let mut run = StoreRun::new(format, l.sorted.clone(), workers).map_err(Fail::from)?;
+            if fmt != profile {
+                run.refinement(profile).map_err(Fail::from)?;
+            }
+            run
+        }
+    };
     run.ignore(l.ignored.clone(), l.folders.clone()).map_err(Fail::from)?;
     drive(&mut run, store, workers)?;
     let profile = run.profile().to_string();
@@ -444,8 +450,8 @@ pub fn run_store(store: &Store, profile: &str, seeds: Vec<(String, Vec<u8>)>, ch
 /// (profile, output) of the store at `location`: the profile chosen apart from parsing it
 /// (`Store::chosen`), run by the core (`run_store`).
 pub fn zarrify_store(store: &Store, checksums: bool) -> Result<(String, refkv_core::out::Out), Fail> {
-    let (profile, seeds) = store.chosen()?;
-    run_store(store, profile, seeds, checksums)
+    let (profile, chooser) = store.chosen()?;
+    run_store(store, profile, chooser, checksums)
 }
 
 /// The location an input names (`host::input`): a URL, as it is; or a local path, a `file:` URL's

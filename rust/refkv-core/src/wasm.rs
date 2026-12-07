@@ -193,14 +193,35 @@ pub unsafe extern "C" fn vz_choose_step(c: *mut Chooser) -> i64 {
 }
 
 /// The bytes of a range the chooser asked for, from `offset` (`data`/`n` from `vz_alloc`,
-/// consumed).
+/// consumed), read by a request of `seconds` (NaN: not timed, as a read from a cache is not), which
+/// count toward the limits of the run it hands them to (`vz_run_chosen`). 0, or minus the length of
+/// an error's message (a budget error past the limits).
 ///
 /// # Safety
 /// `c` from `vz_choose_new`; `data`, `n` from `vz_alloc(n)`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn vz_choose_feed(c: *mut Chooser, offset: u64, data: *mut u8, n: usize) {
+pub unsafe extern "C" fn vz_choose_feed(c: *mut Chooser, offset: u64, data: *mut u8, n: usize, seconds: f64) -> i64 {
     let v = unsafe { Vec::from_raw_parts(data, n, n) };
-    unsafe { &mut *c }.feed(offset, v);
+    match unsafe { &mut *c }.feed(offset, v, seconds) {
+        Ok(()) => 0,
+        Err(e) => err_out(e),
+    }
+}
+
+/// The run of the profile the chooser `c` chose (`Run::chosen`), over a source read by the host at
+/// most `concurrency` requests at a time, remote or not: it takes the chooser (consumed, whatever
+/// this gives), whose reads it counts and is served from. The run (a pointer, positive), or minus
+/// the length of an error's message (`vz_failed`: a chooser that chose no profile).
+///
+/// # Safety
+/// `c` from `vz_choose_new`, not freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_run_chosen(c: *mut Chooser, remote: u32, concurrency: u32) -> i64 {
+    let c = unsafe { Box::from_raw(c) };
+    match Run::chosen(*c, remote != 0, concurrency as usize, Default::default()) {
+        Ok(r) => Box::into_raw(Box::new(r)) as usize as i64,
+        Err(e) => err_out(e),
+    }
 }
 
 /// Drops a chooser.
@@ -634,33 +655,19 @@ pub unsafe extern "C" fn vz_store_free(p: *mut StoreRun) {
     drop(unsafe { Box::from_raw(p) });
 }
 
-/// The caller named the refinement `profile` (UTF-8 of `n` bytes, from `vz_alloc`, consumed) of the
-/// run's format, which the store chooser chose or the caller asked for, before the first poll
-/// (`StoreRun::refinement`). 0, or minus the length of an error's message.
+/// The store run of the profile the store chooser `c` chose (`StoreRun::chosen`), the host reading
+/// at most `concurrency` objects at a time: it takes the chooser (consumed, whatever this gives),
+/// whose listing it runs over, reading the store as the refinement chosen where one was, and whose
+/// reads it counts and is served from. The run (a pointer, positive), or minus the length of an
+/// error's message (`vz_failed` tells a failure from a rejection).
 ///
 /// # Safety
-/// `p` from `vz_store_new`; `profile`, `n` from `vz_alloc(n)`.
+/// `c` from `vz_store_choose_new`, not freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn vz_store_refinement(p: *mut StoreRun, profile: *mut u8, n: usize) -> i64 {
-    let name = String::from_utf8(unsafe { Vec::from_raw_parts(profile, n, n) }).unwrap_or_default();
-    match unsafe { &mut *p }.refinement(&name) {
-        Ok(()) => 0,
-        Err(e) => err_out(e),
-    }
-}
-
-/// An object read whole before the run, before the first poll (`StoreRun::seed`): its key (UTF-8
-/// of `nk` bytes) and its bytes (`n`), both from `vz_alloc`, consumed. 0, or minus the length of an
-/// error's message.
-///
-/// # Safety
-/// `p` from `vz_store_new`; `key`/`nk` and `data`/`n` from `vz_alloc`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn vz_store_seed(p: *mut StoreRun, key: *mut u8, nk: usize, data: *mut u8, n: usize) -> i64 {
-    let key = String::from_utf8(unsafe { Vec::from_raw_parts(key, nk, nk) }).unwrap_or_default();
-    let data = unsafe { Vec::from_raw_parts(data, n, n) };
-    match unsafe { &mut *p }.seed(&key, data) {
-        Ok(()) => 0,
+pub unsafe extern "C" fn vz_store_chosen(c: *mut StoreChooser, concurrency: u32) -> i64 {
+    let c = unsafe { Box::from_raw(c) };
+    match StoreRun::chosen(*c, concurrency as usize, Default::default()) {
+        Ok(r) => Box::into_raw(Box::new(r)) as usize as i64,
         Err(e) => err_out(e),
     }
 }
@@ -680,7 +687,7 @@ pub unsafe extern "C" fn vz_store_choose_new(listing: *mut u8, nl: usize) -> i64
     let l = unsafe { Vec::from_raw_parts(listing, nl, nl) };
     match serde_json::from_slice::<Vec<(String, u64)>>(&l) {
         // the defaults, the limits of the run it seeds (`vz_store_new`)
-        Ok(keys) => Box::into_raw(Box::new(StoreChooser::new(&keys, &crate::limits::Limits::default()))) as usize as i64,
+        Ok(keys) => Box::into_raw(Box::new(StoreChooser::new(keys, &crate::limits::Limits::default()))) as usize as i64,
         Err(e) => err_out(Error::Internal(format!("the listing: {e}"))),
     }
 }

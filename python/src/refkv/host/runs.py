@@ -54,44 +54,43 @@ from refkv.ir.output import Output, from_rust
 from refkv.policy import Policy
 from refkv.uri import path_reference
 
-Seeds = list[tuple[int, bytes, float]]
 
-
-async def chosen(transport: Transport) -> tuple[str, Seeds] | None:
+async def chosen(transport: Transport, limits: Mapping[str, int] | None = None) -> tuple[str, _core.Chooser] | None:
     """The profile of the file `transport` opened, chosen apart from parsing it (spec/zarrify.md
     §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) by the core's
     chooser (`refkv._core.Chooser`), from the first bytes the transport holds already and what the
     chooser reads: the rest of the file's first 552 bytes, of its first 65,600 when no detector
     claims the file, and what the profiles' detectors read, each a request through the
-    transport's `fetch`, as the run's own are. With it, those reads, each (offset, bytes,
-    seconds), which the profile's run is seeded with and counts as its own (`new_run`); None when
-    no profile's detector claims the file."""
+    transport's `fetch`, as the run's own are, within the caller's `limits`. With it, the chooser,
+    which the profile's run takes (`new_run`), counting those reads as its own; None when no
+    profile's detector claims the file."""
     offset, held, _ = transport.head
-    chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size)
-    seeds: Seeds = []
+    chooser = _core.Chooser(held if offset == 0 and held else b"", transport.size, limits_arg(limits))
     while True:
         try:
             ranges, name = chooser.step()
         except _core.Rejected as e:
             raise rejection(e) from None
         if ranges is None:
-            return None if name is None else (name, seeds)
+            return None if name is None else (name, chooser)
         for o, n in ranges:
             parts, dt = await asyncio.to_thread(transport.fetch, [(o, o + n)])
             if parts is None:  # a transport gives None only for a request of several ranges
                 raise OSError(f"no bytes for the range [{o}, {o + n})")
             (data,) = parts
-            seeds.append((o, data, dt))
-            chooser.feed(o, data)
+            try:
+                chooser.feed(o, data, dt)
+            except _core.Rejected as e:
+                raise rejection(e) from None
 
 
-def chosen_store(store: Store, limits: Mapping[str, int] | None = None) -> tuple[str, list[tuple[str, bytes]]] | None:
+def chosen_store(store: Store, limits: Mapping[str, int] | None = None) -> tuple[str, _core.StoreChooser] | None:
     """The profile of the listed `store`, chosen apart from parsing it (spec/zarrify.md §1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) by the core's
     store chooser (`refkv._core.StoreChooser`): the store format its root keys choose, then that
     format's own profile or a refinement's whose detector claims the store (a Zarr v2 store is
-    OME-Zarr's or not). With it, the documents the detectors read, (key, bytes), which the
-    profile's run is seeded with (`parse_store_async`); None when no store format's keys choose
+    OME-Zarr's or not). With it, the chooser, which the profile's run takes (`parse_store_async`),
+    counting the documents the detectors read as its own; None when no store format's keys choose
     the store. The documents are read within the caller's `limits`, as the run's (`StoreRun`):
     a refusal names the store format the root keys chose. It blocks: a host calls it on a
     thread."""
@@ -102,7 +101,7 @@ def chosen_store(store: Store, limits: Mapping[str, int] | None = None) -> tuple
         except _core.Rejected as e:
             raise rejection(e, chooser.format()) from None
         if keys is None:
-            return None if name is None else (name, chooser.take_read())
+            return None if name is None else (name, chooser)
         for key in keys:
             chooser.feed(key, store.read(key))
 
@@ -208,11 +207,12 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
                       transport: Transport | None = None, connections: int | None = None,
                       byte_cost: float | None = None, fmt: str | None = None,
                       chunking: _core.Chunking | None = None, described: bool = False,
-                      limits: Mapping[str, int] | None = None, seeds: Seeds | None = None,
+                      limits: Mapping[str, int] | None = None, chooser: _core.Chooser | None = None,
                       named: bool = False) -> FileParse:
     """The source read through the read planner and parsed by the Rust parser of its format
     (`fmt`, whose parser rejects a file that is not its profile's, else the one `chosen` gives),
-    with no output made of it: a `FileParse`. `seeds`: what choosing `fmt` read (`chosen`). Raises
+    with no output made of it: a `FileParse`. `chooser`: the chooser that chose `fmt` (`chosen`),
+    which the run takes. Raises
     `NamesSiblingsError` for a file that names siblings. `connections`: requests at a time to a
     remote source (default 8); `byte_cost`: seconds of wall time the planner charges a byte
     fetched (default 0.1 s per MB); `chunking`: how its projection cuts the source (default: the
@@ -222,11 +222,11 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     file as the container's, not as a specialization of it."""
     transport = transport or await asyncio.to_thread(open_transport, location, policy)
     if fmt is None:
-        choice = await chosen(transport)
+        choice = await chosen(transport, limits)
         if choice is None:
             raise Rejected("not a file of any supported format")
-        fmt, seeds = choice
-    run = new_run(fmt, transport, connections, byte_cost, chunking, limits, seeds or ())
+        fmt, chooser = choice
+    run = new_run(fmt, transport, connections, byte_cost, chunking, limits, chooser)
     if named:
         run.named()
     run.defer_projection()
@@ -377,22 +377,25 @@ class StoreParse:
 async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence[str] | None = None,
                             chunking: _core.Chunking | None = None, described: bool = False,
                             limits: Mapping[str, int] | None = None, named: bool = False,
-                            refinement: str | None = None, seeds: Sequence[tuple[str, bytes]] = ()) -> StoreParse:
+                            refinement: str | None = None, chooser: _core.StoreChooser | None = None) -> StoreParse:
     """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
     `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
     which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
     its objects are read at most `store.workers` at a time. A rejection names the profile the store
-    is read as (`Rejected.format`): `refinement` where given, else `fmt`. `scope`, when given, is the input's
-    scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
-    run's projection cuts the store's arrays (default: the convention's), and `described` whether its
-    stored arrays are described in full (`refkv._core.StoreRun.describe`), and `limits` limits of its
-    budget, by name (`refkv._core.StoreRun`), and `named` whether the caller named `fmt` itself
-    (`refkv._core.StoreRun.named`): the run then reads the store as `fmt`'s, not as a specialization
-    of it; `refinement`, when given, the refinement of `fmt` the store chooser chose or the caller
-    named (`refkv._core.StoreRun.refinement`), which the run reads the store as, rejecting one its
-    test does not claim; `seeds` the documents the store chooser read, (key, bytes), which the run
-    is served from (`refkv._core.StoreRun.seed`). The calls that
-    block (the core's, on a listing of millions of objects) run on a thread."""
+    is read as (`Rejected.format`): the profile chosen, or `refinement`, where given, else `fmt`.
+    `scope`, when given, is the input's scope (`StoreRun.scope`): `store` is asked to probe no key
+    outside it. `chunking` is how the run's projection cuts the store's arrays (default: the
+    convention's), and `described` whether its stored arrays are described in full
+    (`refkv._core.StoreRun.describe`), and `limits` limits of its budget, by name
+    (`refkv._core.StoreRun`), and `named` whether the caller named `fmt` itself
+    (`refkv._core.StoreRun.named`): the run then reads the store as `fmt`'s, not as a
+    specialization of it; `refinement`, when given, the refinement of `fmt` the caller named
+    (`refkv._core.StoreRun.refinement`), which the run reads the store as, rejecting one its test
+    does not claim; `chooser` the store chooser that chose the store's profile, of `fmt`'s family
+    (`chosen_store`), which the run takes (`refkv._core.StoreRun.chosen`): it reads the store as
+    the profile chosen, counting the documents the chooser read as its own, and neither `named`
+    nor `refinement` is given with it. The calls that block (the core's, on a listing of millions
+    of objects) run on a thread."""
 
     def start() -> _core.StoreRun:
         if store._prefetch is not None:  # noqa: SLF001 (the store's reads)
@@ -400,13 +403,14 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             # the rest itself, so that at most `store.workers` reads are in flight
             store._prefetch.drain()  # noqa: SLF001 (the store's reads)
         try:
-            run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits_arg(limits))
+            if chooser is not None:
+                run = _core.StoreRun.chosen(chooser, max(1, store.workers), chunking)
+            else:
+                run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking, limits_arg(limits))
             if named:
                 run.named()
             if refinement is not None:
                 run.refinement(refinement)
-            for key, data in seeds:
-                run.seed(key, data)
             run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
             if scope is not None:
                 run.scope(list(scope))
@@ -416,7 +420,9 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             raise rejection(e, profile) from None
         return run
 
-    profile = refinement or fmt
+    if chooser is not None and (named or refinement is not None):
+        raise ValueError("a chosen store's run is given neither `named` nor `refinement`")
+    profile = (chooser.chosen() if chooser is not None else None) or refinement or fmt
     run = await asyncio.to_thread(start)
     await drive_store_async(run, store, fmt=profile)
     return await asyncio.to_thread(StoreParse, run, fmt, store.url, getattr(store, "requests", 0))
