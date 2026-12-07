@@ -259,7 +259,8 @@ Rejected:
   (`tiff.<name>`), which a caller raises to read the input in full: the budgets and their defaults
   are the source model's `budgets` and `limits`
   ([rust/refkv-core/src/formats/tiff/schema.json](../../../rust/refkv-core/src/formats/tiff/schema.json)),
-  and [tiff §7.2](../spec.md#72-rejection) says what each bounds
+  and [tiff §4.1](../spec.md#41-planes), [§4.5](../spec.md#45-strips) and
+  [§7.1](../spec.md#71-reading) say what each bounds
   ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 - An ImageJ hyperstack whose description's frames, channels and slices do not multiply to its
   images, or whose IFD count is neither 1 nor its images; one in one IFD that is tiled, compressed,

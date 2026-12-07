@@ -148,7 +148,8 @@ Rejected:
   (`nd2.<name>`), which a caller raises to read the input in full: the budgets and their defaults
   are the source model's `budgets` and `limits`
   ([rust/refkv-core/src/formats/nd2/schema.json](../../../rust/refkv-core/src/formats/nd2/schema.json)),
-  and [nd2 §7.2](../spec.md#72-rejection) says what each bounds
+  and [nd2 §2.2](../spec.md#22-lite-variant), [§7.1](../spec.md#71-chunks) and
+  [§7.2](../spec.md#72-rejection) say what each bounds
   ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 - Lossy compression and tiled frames.
 - Other loop types, and two loops of the same kind.
