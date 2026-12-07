@@ -4,9 +4,12 @@
 // pinned), and rejects what it rejects, as a StoreError; every object of the store is referenced
 // whole by some entry (under `refkv_source/objects/` when no other entry does) or listed as empty,
 // and the ignored keys a listing records are the member `ignored` of `refkv_source`'s source metadata.
+// A store the chooser refuses names the store format, and a run refuses another format's chooser.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -16,6 +19,7 @@ import { STORES_REVISION as FROZEN } from "../../../conformance/zarrify/referenc
 import { currentNames, SOURCE_NODE as LEGACY_NODE } from "../../../conformance/zarrify/reference/ts/legacy.ts";
 import { zarrifyStore } from "../../src/zarrify/index.ts";
 import { StoreError } from "../../src/zarrify/store.ts";
+import { irStoreChoose, zarrifyStoreIr } from "../../src/zarrify/ir/store.ts";
 import type { ArchiveDesc } from "../../src/writer.ts";
 import { REVISED } from "../revised.ts";
 import { unreferenced } from "./compare.ts";
@@ -79,5 +83,32 @@ test("the ignored keys a listing records are refkv_source's member ignored, in U
     const own = e && JSON.parse(new TextDecoder().decode(e.bytes)).attributes.refkv_zarrified.zarr2;
     assert.deepEqual(own?.ignored, want);
     assert.ok(!v.entries.some((x) => x.key === "refkv_source/ignored.json"));
+  }
+});
+
+test("a store whose root document the chooser cannot read is refused naming the store format", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "refkv-zarr2-"));
+  try {
+    fs.writeFileSync(path.join(root, ".zgroup"), '{"zarr_format": 2}');
+    fs.writeFileSync(path.join(root, ".zattrs"), "{not json");
+    const e = await zarrifyStore(directoryStore(root, "https://data.test/u/")).catch((e: Error) => e);
+    assert.ok(e instanceof StoreError, `${e}`);
+    assert.match(e.message, /the profile could not be chosen/);
+    assert.equal(e.format, "zarr2");
+  } finally {
+    fs.rmSync(root, { recursive: true });
+  }
+});
+
+test("a store run given the chooser of another store format is refused", async () => {
+  const ome = fileURLToPath(fixtures("ome-zarr")) + "ome_zarr_image_2d";
+  const chosen = await irStoreChoose(directoryStore(ome, "https://data.test/o/"));
+  assert.ok(chosen !== undefined);
+  try {
+    assert.equal(chosen.profile, "ome-zarr");
+    const store = directoryStore(FIXTURES + "zarr2_hierarchy", "https://data.test/h/");
+    await assert.rejects(zarrifyStoreIr("n5", store, { chosen }), /a store run of n5 given the chooser of ome-zarr/);
+  } finally {
+    chosen.free();
   }
 });

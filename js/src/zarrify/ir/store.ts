@@ -67,7 +67,8 @@ export class ChosenStore {
  * its root keys choose, then that format's own profile or a refinement's whose detector claims the
  * store (a Zarr v2 store is OME-Zarr's or not): the chooser, which the profile's run takes
  * (`zarrifyStoreIr`'s `chosen`) and the caller frees if none does. Undefined when no store
- * format's keys choose the store. The twin of `chosen_store` in python/src/refkv/host/runs.py.
+ * format's keys choose the store. A store it refuses is a StoreError naming the store format the
+ * root keys chose. The twin of `chosen_store` in python/src/refkv/host/runs.py.
  */
 export async function irStoreChoose(store: Store): Promise<ChosenStore | undefined> {
   const w = await ir();
@@ -78,9 +79,13 @@ export async function irStoreChoose(store: Store): Promise<ChosenStore | undefin
   const c = made;
   let chosen = false;
   try {
+    // the store format the root keys chose, which a refusal names (read before a step overwrites
+    // the output)
+    const n = Number(w.vz_store_choose_format(c));
+    const format = n > 0 ? (text(out(w, n)) as StoreFormat) : undefined;
     for (;;) {
       const r = Number(w.vz_store_choose_step(c));
-      if (r < 0) throw rejection(w, r);
+      if (r < 0) throw rejection(w, r, format);
       const step = JSON.parse(text(out(w, r))) as { read?: string[]; chosen?: StoreProfile };
       if (step.read === undefined) {
         if (step.chosen === undefined) return undefined;
@@ -91,7 +96,7 @@ export async function irStoreChoose(store: Store): Promise<ChosenStore | undefin
         const data = await store.read(key);
         const k = utf8.encode(key);
         const f = Number(w.vz_store_choose_feed(c, put(w, k), k.length, put(w, data), data.length));
-        if (f < 0) throw rejection(w, f);
+        if (f < 0) throw rejection(w, f, format);
       }
     }
   } finally {
@@ -103,9 +108,9 @@ export async function irStoreChoose(store: Store): Promise<ChosenStore | undefin
  * ignores given to the run (the recorded ignored keys, which the projection records, and the
  * empty `d/` keys, a SAFE directory's directories), its objects read at most
  * `options.concurrency` (default `store.concurrency`) at a time. A store the core refuses is a
- * StoreError naming the format (or, for one of the output's checks, the run's profile: the
- * refinement it was given, OME-Zarr's for a Zarr v2 store); an object that cannot be read, its
- * own error. The result's `profile` is the run's profile: the format's own, or the refinement of
+ * StoreError naming the profile the store is read as: the one `options.chosen` chose, else
+ * `format` (for one of the output's checks, the run's profile); an object that cannot be read,
+ * its own error. The result's `profile` is the run's profile: the format's own, or the refinement of
  * it that `options.chosen` chose.
  * @param options.chosen the store chooser that chose the store's profile, of `format`'s family,
  * which the run takes (`StoreRun::chosen`): the run is over its listing, reads the store as the

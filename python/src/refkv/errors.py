@@ -71,7 +71,8 @@ class Rejected(Exception):  # noqa: N818 (public name)
     """The input is not accepted by the profile (spec/zarrify.md §1.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). `format`: the profile a store
     run that refused it read the store as (its store format, or the refinement chosen or named:
-    `ome-zarr`), for a rejection by the run or by the output's checks; else None. `reads`: what the
+    `ome-zarr`), for a rejection by the run or by the output's checks; the store format the root keys
+    chose (`zarr2`), for a refusal while choosing the store's profile; else None. `reads`: what the
     file's run that refused it had read, where one did, its `requests` and `bytes`
     (`refkv.host.runs.reads_of`), which a store form adds to its store's reads; else None."""
 

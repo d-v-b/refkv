@@ -692,6 +692,20 @@ pub unsafe extern "C" fn vz_store_choose_new(listing: *mut u8, nl: usize) -> i64
     }
 }
 
+/// The store format the store chooser's listing's root keys chose (`StoreChooser::format`), as
+/// UTF-8 at `vz_out()`, whose length this gives; 0 when no store format's keys choose the store.
+/// A refusal while choosing names it, as a store run's does.
+///
+/// # Safety
+/// `c` from `vz_store_choose_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vz_store_choose_format(c: *mut StoreChooser) -> i64 {
+    match unsafe { &*c }.format() {
+        Some(f) => set_out(f.as_bytes().to_vec()) as i64,
+        None => 0,
+    }
+}
+
 /// The store chooser's next step (`StoreChooser::step`), as JSON at `vz_out()`, whose length this
 /// gives: `{"read": [key, ...]}`, the documents to read whole and feed (`vz_store_choose_feed`);
 /// `{"chosen": name}`, the profile; or `{}`, when no store format's keys choose the store. Minus

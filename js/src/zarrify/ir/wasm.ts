@@ -43,6 +43,7 @@ export interface IrExports {
   vz_store_chosen(c: number, concurrency: number): bigint;
   vz_store_choose_new(listing: number, nl: number): bigint;
   vz_store_choose_step(c: number): bigint;
+  vz_store_choose_format(c: number): bigint;
   vz_store_choose_feed(c: number, key: number, nk: number, data: number, n: number): bigint;
   vz_store_choose_free(c: number): void;
   vz_free(p: number, n: number): void;
