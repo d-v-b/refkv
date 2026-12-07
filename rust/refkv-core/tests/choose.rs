@@ -186,6 +186,20 @@ fn refused(files: &std::collections::BTreeMap<String, Vec<u8>>, set: &[(&str, u6
     choose_store_within(files, set).err().and_then(|e| e.limit())
 }
 
+/// A document a store detector needs but cannot read fails the choice: the store is rejected, to be
+/// read by naming its profile, and is never chosen as another profile for it (an OME-Zarr image
+/// whose root attributes are not JSON, or are empty, is not taken for a plain Zarr v2 store).
+#[test]
+fn a_document_a_store_detector_cannot_read_fails_the_choice() {
+    for attrs in [b"{not json".to_vec(), Vec::new()] {
+        let mut files = ome_image("null");
+        files.insert(".zattrs".into(), attrs);
+        let e = choose_store_within(&files, &[]).err().expect("the choice fails");
+        assert!(e.is_rejection() && e.limit().is_none(), "{e}");
+        assert!(e.to_string().starts_with(".zattrs: ") && e.to_string().ends_with("name the input's profile"), "{e}");
+    }
+}
+
 #[test]
 fn a_store_document_longer_than_the_callers_json_bytes_is_refused_unread() {
     assert_eq!(refused(&ome_image("null"), &[("json_bytes", 16)]), Some("json_bytes"));

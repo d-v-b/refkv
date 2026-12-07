@@ -368,9 +368,12 @@ decide, by the first row that matches:
 reads at most three documents, by [§1.6](#16-json-documents), in this order, within the
 caller's limits ([§1.10](#110-limits)) as the profile's run reads, whose reads they count toward: a
 document or a read past one of them refuses the store, naming the limit. A document that
-[§1.6](#16-json-documents) rejects makes the store not declare OME-NGFF 0.4: the Zarr v2 profile
-then reads the store, and rejects that document if it reads it. A store named as `ome-zarr`
-([§1.7](#17-named-inputs-and-layouts)) is tested again once read, and such a document rejects it.
+[§1.6](#16-json-documents) rejects fails the choice: no profile is chosen, and the input is
+rejected with that document's message followed by `: the profile could not be chosen: name the
+input's profile`. Such a store is read only when its profile is named
+([§1.7](#17-named-inputs-and-layouts)): named as `zarr2`, it is read by the Zarr v2 profile, which
+rejects that document if it reads it; named as `ome-zarr`, it is tested again once read, and such a
+document rejects it.
 In it, a **relative path** is a string of one or more segments separated by
 `/`, none of them empty, `.` or `..`; the **attributes** of a path `p` are
 read only if the store has both objects `p/.zgroup` and `p/.zattrs`

@@ -97,6 +97,8 @@ export async function zarrifyStoreIr(
   } = {},
 ): Promise<ArchiveDesc & { profile: StoreProfile; summary: Record<string, unknown> }> {
   const w = await ir();
+  // the profile the store is read as (chosen, or named), which a rejection names
+  const profile: StoreProfile = options.refinement ?? format;
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
   // rest itself, so that at most `concurrency` reads are in flight
   await store.prefetch?.drain();
@@ -105,31 +107,31 @@ export async function zarrifyStoreIr(
   const l = utf8.encode(JSON.stringify(listing));
   const concurrency = Math.max(1, options.concurrency ?? store.concurrency ?? 1);
   const made = Number(w.vz_store_new(put(w, f), f.length, put(w, l), l.length, concurrency));
-  if (made < 0) throw rejection(w, made, format);
+  if (made < 0) throw rejection(w, made, profile);
   const p = made;
   let live = true;
   try {
     if (options.refinement !== undefined) {
       const name = utf8.encode(options.refinement);
       const r = Number(w.vz_store_refinement(p, put(w, name), name.length));
-      if (r < 0) throw rejection(w, r, format);
+      if (r < 0) throw rejection(w, r, profile);
     }
     for (const [key, data] of options.seeds ?? []) {
       const k = utf8.encode(key);
       const r = Number(w.vz_store_seed(p, put(w, k), k.length, put(w, data), data.length));
-      if (r < 0) throw rejection(w, r, format);
+      if (r < 0) throw rejection(w, r, profile);
     }
     const ig = utf8.encode(JSON.stringify([store.ignored ?? [], store.folders ?? []]));
     const g = Number(w.vz_store_ignore(p, put(w, ig), ig.length));
-    if (g < 0) throw rejection(w, g, format);
+    if (g < 0) throw rejection(w, g, profile);
     if (options.scope !== undefined) {
       const sc = utf8.encode(JSON.stringify(options.scope));
       const s = Number(w.vz_store_scope(p, put(w, sc), sc.length));
-      if (s < 0) throw rejection(w, s, format);
+      if (s < 0) throw rejection(w, s, profile);
     }
     for (;;) {
       const n = Number(w.vz_store_poll(p));
-      if (n < 0) throw rejection(w, n, format);
+      if (n < 0) throw rejection(w, n, profile);
       if (n === 0) break;
       const reqs = decodeRequests(out(w, n - 1));
       if (reqs.length === 0) {
@@ -141,7 +143,7 @@ export async function zarrifyStoreIr(
         for (const key of keys) {
           const size = store.probe ? await store.probe(key) : store.objects.get(key);
           const r = Number(w.vz_store_found(p, BigInt(size ?? -1)));
-          if (r < 0) throw rejection(w, r, format);
+          if (r < 0) throw rejection(w, r, profile);
           if (size !== undefined) {
             listing.push([key, size]);
             store.objects.set(key, size);
@@ -149,7 +151,7 @@ export async function zarrifyStoreIr(
         }
         continue;
       }
-      await perform(w, p, store, listing, reqs, concurrency, format);
+      await perform(w, p, store, listing, reqs, concurrency, profile);
     }
     // the output's checks are the run's profile's (OME-Zarr's for a Zarr v2 store given that
     // refinement), which its rejection names
@@ -190,7 +192,7 @@ function decodeRequests(b: Uint8Array): [number, [number, number][]][] {
 /** Performs a poll's requests, at most `concurrency` at a time; every request has settled
  * when this returns or throws. */
 async function perform(w: IrExports, p: number, store: Store, listing: [string, number][],
-                       reqs: [number, [number, number][]][], concurrency: number, format: StoreFormat): Promise<void> {
+                       reqs: [number, [number, number][]][], concurrency: number, profile: StoreProfile): Promise<void> {
   let next = 0;
   let failure: { error: unknown } | undefined;
   const worker = async () => {
@@ -212,7 +214,7 @@ async function perform(w: IrExports, p: number, store: Store, listing: [string, 
           at += x.length;
         }
         const r = Number(w.vz_store_complete(p, k, ptr, n));
-        if (r < 0) throw rejection(w, r, format);
+        if (r < 0) throw rejection(w, r, profile);
       } catch (e) {
         failure ??= { error: e };
       }

@@ -297,15 +297,20 @@ fn probe_a_document_the_test_reads_outside_the_batch() {
     let (_, _, stats, _) = run_store(StoreFormat::Zarr2, listing.clone(), &bytes).unwrap();
     assert_eq!((stats["batches"].as_u64(), stats["objects"].as_u64()), (Some(1), Some(4)));
     assert_eq!(output_of(&o).0.unwrap().summary["format"], "zarr2");
-    // a document the detector cannot parse claims nothing: the store is Zarr v2's, which reads no
-    // document inside an array; a run named ome-zarr reads it in a round of its own, and rejects
-    // the store
+    // a document the detector cannot parse fails the choice: unnamed, the store is rejected, to be
+    // named; named Zarr v2, it is Zarr v2's, which reads no document inside an array; named
+    // ome-zarr, the run reads it in a round of its own, and rejects the store
     let o = base(b"{not json");
-    assert_eq!(output_of(&o).0.unwrap().summary["format"], "zarr2");
+    let e = output_of(&o).0.err().unwrap();
+    assert!(e.starts_with("A/1/.zattrs: invalid JSON") && e.ends_with("name the input's profile"), "{e}");
     let listing = keys(&o);
+    let objects: Vec<Vec<u8>> = listing.iter().map(|(k, _)| o.iter().find(|x| &x.0 == k).unwrap().1.clone()).collect();
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, listing.clone(), 4).unwrap();
+    r.named().unwrap();
+    drive(&mut r, &objects).unwrap();
+    assert_eq!(r.profile(), "zarr2");
     let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, listing.clone(), 4).unwrap();
     r.refinement("ome-zarr").unwrap();
-    let objects: Vec<Vec<u8>> = listing.iter().map(|(k, _)| o.iter().find(|x| &x.0 == k).unwrap().1.clone()).collect();
     let e = drive(&mut r, &objects).err().unwrap().to_string();
     assert!(e.starts_with("A/1/.zattrs: invalid JSON"), "{e}");
 }

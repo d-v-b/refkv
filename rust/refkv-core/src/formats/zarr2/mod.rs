@@ -392,16 +392,16 @@ impl crate::formats::Store for Store {
     }
 
     /// The refinements' tests, each in turn (`refine.rs`): the first to claim the store chooses its
-    /// profile, and a store none claims is Zarr v2's. A document a test cannot read makes that test
-    /// claim nothing, and the store's run rejects the document as Zarr v2's rejects it.
-    fn detect(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> crate::formats::Detected {
+    /// profile, and a store none claims is Zarr v2's. A document a test needs but cannot read fails
+    /// the choice (its error), and is never taken for a store the test does not claim.
+    fn detect(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<crate::formats::Detected> {
         for &(name, r) in REFINEMENTS {
-            match r.claims(listed, doc) {
-                Ok(refine::Claim::Yes) => return crate::formats::Detected::Refinement(name),
-                Ok(refine::Claim::No) | Err(_) => {}
-                Ok(refine::Claim::Need(key)) => return crate::formats::Detected::Need(key),
+            match r.claims(listed, doc)? {
+                refine::Claim::Yes => return Ok(crate::formats::Detected::Refinement(name)),
+                refine::Claim::No => {}
+                refine::Claim::Need(key) => return Ok(crate::formats::Detected::Need(key)),
             }
         }
-        crate::formats::Detected::Own
+        Ok(crate::formats::Detected::Own)
     }
 }

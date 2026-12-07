@@ -170,8 +170,10 @@ pub enum StoreChoice {
 /// parsing it: the store format its root keys choose ([`crate::run::store::StoreFormat::choose`]),
 /// then the format's own profile or a refinement's whose detector claims the store, by the
 /// documents under the store's prefix it reads ([`crate::formats::Store::detect`]: a Zarr v2
-/// store is OME-Zarr's or not). Sans-IO, as a parser is: [`StoreChooser::step`] gives the
-/// documents to read or the choice, and [`StoreChooser::feed`] takes what was read.
+/// store is OME-Zarr's or not). A document a detector needs but cannot read fails the choice:
+/// the store is rejected, to be read by naming its profile, never chosen as another. Sans-IO, as
+/// a parser is: [`StoreChooser::step`] gives the documents to read or the choice, and
+/// [`StoreChooser::feed`] takes what was read.
 ///
 /// It reads within the caller's limits, as the store's run does, which its reads seed: a document
 /// past `json_bytes` or `json_depth` (the caller's, or the default) refuses the store, naming the
@@ -234,7 +236,13 @@ impl StoreChooser {
         }
         loop {
             let (sizes, docs) = (&self.sizes, &self.docs);
-            let detected = format.store().detect(&|k| sizes.contains_key(k), &mut |k| docs.get(k).cloned());
+            // a document the detector needs but cannot read fails the choice: the store is rejected,
+            // to be read by naming its profile
+            let detected = match format.store().detect(&|k| sizes.contains_key(k), &mut |k| docs.get(k).cloned()) {
+                Ok(d) => d,
+                Err(Error::Rejected(m)) => return Err(Error::Rejected(format!("{m}: the profile could not be chosen: name the input's profile"))),
+                Err(e) => return Err(e),
+            };
             let key = match detected {
                 crate::formats::Detected::Own => return Ok(StoreChoice::Chosen(format.name())),
                 crate::formats::Detected::Refinement(p) => return Ok(StoreChoice::Chosen(p)),

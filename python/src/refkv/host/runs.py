@@ -275,8 +275,9 @@ async def drive_store_async(run: _core.StoreRun, store: Store, workers: int | No
     """Performs the object reads a store run asks for until it is done, at most `workers`
     (default `store.workers`) at a time, without blocking the event loop: the reads and probes,
     which block, and the run's calls into the Rust core run on threads of the run's own, each of
-    which closes its kept-alive connections at the end. `fmt` is the run's store format, which a
-    rejection names (`Rejected.format`); pass it whenever it is known."""
+    which closes its kept-alive connections at the end. `fmt` is the profile the run reads the store
+    as (its store format, or the refinement chosen or named), which a rejection names
+    (`Rejected.format`); pass it whenever it is known."""
     workers = max(1, workers or store.workers)
     loop = asyncio.get_running_loop()
     pool = ThreadPoolExecutor(workers, thread_name_prefix="refkv-read")
@@ -380,8 +381,8 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
     `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
     which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
-    its objects are read at most `store.workers` at a time. A rejection names `fmt`
-    (`Rejected.format`), or the run's profile. `scope`, when given, is the input's
+    its objects are read at most `store.workers` at a time. A rejection names the profile the store
+    is read as (`Rejected.format`): `refinement` where given, else `fmt`. `scope`, when given, is the input's
     scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
     run's projection cuts the store's arrays (default: the convention's), and `described` whether its
     stored arrays are described in full (`refkv._core.StoreRun.describe`), and `limits` limits of its
@@ -412,9 +413,10 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
             if described:
                 run.describe()
         except _core.Rejected as e:
-            raise rejection(e, fmt) from None
+            raise rejection(e, profile) from None
         return run
 
+    profile = refinement or fmt
     run = await asyncio.to_thread(start)
-    await drive_store_async(run, store, fmt=fmt)
+    await drive_store_async(run, store, fmt=profile)
     return await asyncio.to_thread(StoreParse, run, fmt, store.url, getattr(store, "requests", 0))
