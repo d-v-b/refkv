@@ -44,6 +44,7 @@ import refkv.formats.hdf5.virtualizarr as hdf5_virtualizarr
 import refkv.layouts.virtualizarr
 import refkv.zarr
 from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
+from refkv.errors import BudgetExceeded
 from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
 from refkv.layouts.hierarchy import check
 from refkv.layouts.virtualizarr import VirtualiZarr, defaults, writers
@@ -930,8 +931,8 @@ def test_a_file_of_deep_groups_does_not_raise_the_budget_past_its_entries(tmp_pa
     bases = []
 
     class Budget(hdf5_virtualizarr._Budget):
-        def __init__(self, own):
-            super().__init__(own)
+        def __init__(self, own, copies=0):
+            super().__init__(own, copies)
             bases.append(own)
 
     monkeypatch.setattr(hdf5_virtualizarr, "_Budget", Budget)
@@ -947,28 +948,34 @@ def test_a_file_of_deep_groups_does_not_raise_the_budget_past_its_entries(tmp_pa
     assert bases[-1] <= 2 * presented, (bases[-1], presented)
 
 
-def test_links_presenting_more_than_the_budget_are_rejected(tmp_path, monkeypatch):
-    """Links that would present, walk and resolve more than `COPIES` times what presenting the
-    file's own nodes and parsing its links does, where that is more than the floor (made small here)."""
-    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 1024)
+def test_links_presenting_more_than_the_budget_pass_it(tmp_path, monkeypatch):
+    """Links that would present, walk and resolve more than `hdf5.layout_work` times what presenting
+    the file's own nodes and parsing its links does, where that is more than the floor (made small
+    here), pass that budget; read with it raised, the file is presented."""
+    monkeypatch.setattr(hdf5_virtualizarr, "FLOOR", 128)
     path = tmp_path / "copies.h5"
     with h5py.File(path, "w") as f:
         g = f.create_group("g")
         g.create_dataset("a", data=np.arange(4.0))
         for i in range(40):
             f[f"copy{i}"] = g
-    with pytest.raises(LayoutRejected, match="times the work"):
+    with pytest.raises(BudgetExceeded, match="times the work") as e:
         zarrify(str(path), layout=Layout(NAME))
+    assert e.value.limit == "hdf5.layout_work"
+    assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.layout_work": 1 << 20})
 
 
-def test_links_presenting_a_node_deeper_than_the_depth_are_rejected(tmp_path):
-    """Links that present a node more than `DEPTH` groups deep, in a file whose own are not."""
+def test_links_presenting_a_node_deeper_than_the_depth_pass_it(tmp_path):
+    """Links that present a node more than `hdf5.layout_depth` groups deep, in a file whose own nodes
+    are not, pass that budget; read with it raised, the file is presented."""
     path = tmp_path / "deep.h5"
     with h5py.File(path, "w") as f:
-        for i in range(hdf5_virtualizarr.DEPTH + 1):
+        for i in range(65):
             f.create_group(f"g{i}")["next"] = h5py.SoftLink(f"/g{i + 1}")
-    with pytest.raises(LayoutRejected, match="groups deep"):
+    with pytest.raises(BudgetExceeded, match="groups deep") as e:
         zarrify(str(path), layout=Layout(NAME))
+    assert e.value.limit == "hdf5.layout_depth"
+    assert zarrify(str(path), layout=Layout(NAME), limits={"hdf5.layout_depth": 100})
 
 
 def test_an_image_with_bscale_zero_is_rejected(tmp_path):

@@ -602,7 +602,13 @@ chunk index, and the storage of a presented dataset of strings, references or re
   header of more than 1000 blocks`), no version 2 B-tree more than 16 levels deep
   (`hdf5.max_btree2_depth`; `budget: a version 2 B-tree more than 16 levels deep`), and no datatype
   nested more than 16 levels deep (`hdf5.max_datatype_depth`; `budget: datatypes nested more than 16
-  levels deep`); a structure past one refuses the input wherever the walk reads it; the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+  levels deep`); a structure past one refuses the input wherever the walk reads it; and the
+  [layout plugin](../../docs/layout-plugins.md) `refkv.experimental-virtualizarr`'s, which presents
+  a node at each path a link reaches it by: no presentation, links followed, of more than 8 times
+  the work of presenting the file's own nodes and parsing its links' paths, or of 2^23 units where
+  that is more (`hdf5.layout_work`), and no node presented more than 64 groups deep
+  (`hdf5.layout_depth`; `budget: an HDF5 node presented more than 64 groups deep`); the references
+  ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 - **Elements read:** the profile reads the elements of every dataset of strings, references or
   records whose elements it decodes, in canonical order, presented or not
   ([§8.7](#87-the-description)). A dataset of more than 2^26 bytes refuses the input

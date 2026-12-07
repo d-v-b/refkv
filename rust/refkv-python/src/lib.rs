@@ -406,6 +406,15 @@ impl PyIr {
     fn runs_count(&self) -> usize {
         self.ir.runs.len()
     }
+    /// A profile's budget `name` (`<profile>.<name>`) as the parse kept it: the caller's value
+    /// where the caller set it, else the source model's; ValueError for a name of no budget.
+    fn limit(&self, name: &str) -> PyResult<u64> {
+        let known = refkv_core::limits::names().contains(&name);
+        let Some((profile, key)) = name.split_once('.').filter(|_| known) else {
+            return Err(PyValueError::new_err(format!("{name:?} is no profile's budget")));
+        };
+        Ok(refkv_core::rules::bound(profile, self.ir.limits()).limit_u64(key))
+    }
     fn budget<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let d = PyDict::new(py);
         if let Some(b) = &self.ir.budget {

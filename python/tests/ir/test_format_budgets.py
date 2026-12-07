@@ -18,6 +18,8 @@ from outputs import zarrified
 from refkv import _core
 from refkv.build import read
 from refkv.errors import BudgetExceeded
+from refkv.layouts import Layout
+from refkv.zarrify import zarrify
 
 
 
@@ -168,6 +170,14 @@ TABLE_CASES: dict[str, tuple[str, int]] = {
 }
 
 
+# the budgets a layout enforces (a Python layout's, not the parse's): an input, a value of the limit
+# it passes, and the layout, by name
+LAYOUT_CASES: dict[str, tuple[str, int, str]] = {
+    "hdf5.layout_depth": ("hdf5/hdf5_links_latest.h5", 1, "refkv.experimental-virtualizarr"),
+    "hdf5.layout_work": ("hdf5/hdf5_links_latest.h5", 0, "refkv.experimental-virtualizarr"),
+}
+
+
 def named(message: str) -> str | None:
     """The limit a budget's message names (`budget: <what> (limit "<name>")`), if it names one."""
     _, sep, tail = message.rpartition('(limit "')
@@ -203,8 +213,9 @@ def test_a_budget_rejection_names_the_limit_the_caller_raises(test):
 
 def test_every_format_limit_has_a_case():
     """Each budget of a format has an input below that passes it at a value of the limit."""
-    assert set(CASES) | set(TABLE_CASES) == set(_core.LIMITS) - IR
+    assert set(CASES) | set(TABLE_CASES) | set(LAYOUT_CASES) == set(_core.LIMITS) - IR
     assert not set(CASES) & set(TABLE_CASES)
+    assert not (set(CASES) | set(TABLE_CASES)) & set(LAYOUT_CASES)
     assert set(_core.LIMITS) - IR, "no format names a budget"
 
 
@@ -219,6 +230,21 @@ def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(limit):
     assert e.value.limit == limit
     assert states(e.value, low), str(e.value)
     assert output(path, limits={limit: 2**62}) == output(path)
+
+
+@pytest.mark.parametrize("limit", sorted(LAYOUT_CASES))
+def test_a_layout_limit_passed_is_an_error_and_raised_writes_in_full(limit):
+    """At the case's value the layout's presentation passes the limit, `BudgetExceeded` naming it and
+    stating that value, not the layout's own rejection; raised, the store is the one it is at the
+    defaults."""
+    key, low, name = LAYOUT_CASES[limit]
+    path = str(paths.fixture(key))
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(path, layout=Layout(name), limits={limit: low})
+    assert e.value.limit == limit
+    assert states(e.value, low), str(e.value)
+    written = zarrify(path, layout=Layout(name), limits={limit: 2**62}).mapping
+    assert dict(written) == dict(zarrify(path, layout=Layout(name)).mapping)
 
 
 @pytest.mark.parametrize("limit", sorted(TABLE_CASES))

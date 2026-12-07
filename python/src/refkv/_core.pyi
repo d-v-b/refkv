@@ -174,6 +174,9 @@ class Ir:
         for each stored array, units or none, an object of the Arrow PyCapsule interface, one record
         batch."""
     def runs_count(self) -> int: ...
+    def limit(self, name: str) -> int:
+        """A profile's budget `name` (`<profile>.<name>`) as the parse kept it: the caller's value
+        where the caller set it, else the source model's; ValueError for a name of no budget."""
     def budget(self) -> dict[str, tuple[int, int]]: ...
     @staticmethod
     def from_table(
