@@ -102,29 +102,14 @@ fn unread(within: &json::Within, key: &str, n: u64) -> Option<Error> {
     }
 }
 
-/// Why the document of the candidate `p`, of `n` bytes by `size`, is not read, if it is not: the
-/// root's by the caller's `within`, past which the store is refused; any other's, which is left
-/// out where it cannot be read, by the defaults, in the words they have, whatever the caller's
-/// limits (`json::parse_omissible`), then by the caller's lower ones.
-fn unread_of(p: &str, within: &json::Within, size: impl Fn(&json::Within) -> Option<Error>) -> Option<Error> {
-    if p.is_empty() { size(within) } else { size(&json::Within::PLAIN).or_else(|| size(within)) }
-}
-
-/// The document `b` of the candidate `p`, read: the root's within the caller's `within`, past
-/// which the store is refused; any other's as a document the store leaves out where it cannot be
-/// read (`json::parse_omissible`).
-pub(crate) fn parse_doc(p: &str, b: &[u8], within: &json::Within) -> crate::error::Res<json::Doc> {
-    if p.is_empty() { json::parse(b, within) } else { json::parse_omissible(b, within) }
-}
-
 /// Each candidate's document as the description gives it (formats/zarr3/spec.md
 /// §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>): its
-/// JSON as parsed `within` the caller's limits (`parse_doc`), or why it does not parse, or why it
+/// JSON as parsed `within` the caller's limits, or why it does not parse, or why it
 /// was not read. A document past a caller's limit refuses the store, naming it.
 fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, within: &json::Within) -> Res<Vec<Candidate>> {
     cands.iter().map(|p| {
         let read = match docs.get(p) {
-            Some(Ok(b)) => match parse_doc(p, b, within) {
+            Some(Ok(b)) => match json::parse(b, within) {
                 Ok(d) => Read::Json(d.value.text()),
                 Err(e) if e.limit().is_some() => return Err(json::keyed(e, &doc_key(p))),
                 Err(e) => Read::Error(format!("{}: {e}", doc_key(p))),
@@ -139,9 +124,14 @@ fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::R
 
 /// The documents the IR holds, by node, with their top-level members' extents: those of the
 /// candidates the walk of the store's nodes reaches ([`nodes::walk`]); none where it rejects the
-/// store, which the projection then rejects.
-fn held(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &Bound) -> BTreeMap<String, Vec<(String, u64, u64)>> {
-    nodes::walk(cands, docs, rules, &json::Within::of(rules.limits()), |_, _, _| {}).map(|w| w.held).unwrap_or_default()
+/// store, which the projection then rejects. A store past a budget the walk holds it to is refused,
+/// naming it.
+fn held(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &Bound) -> Res<BTreeMap<String, Vec<(String, u64, u64)>>> {
+    match nodes::walk(cands, docs, rules, &json::Within::of(rules.limits()), |_, _, _| {}) {
+        Ok(w) => Ok(w.held),
+        Err(e) if e.limit().is_some() => Err(e),
+        Err(_) => Ok(BTreeMap::new()),
+    }
 }
 
 /// The arrays a store's documents declare (spec/stored-array.md §7
@@ -155,7 +145,7 @@ fn layouts(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>,
             continue;
         }
         let Some(Ok(b)) = docs.get(p) else { continue };
-        let Ok(d) = parse_doc(p, b, within) else { continue };
+        let Ok(d) = json::parse(b, within) else { continue };
         if d.value.get("node_type").and_then(Jv::as_str) != Some("array") {
             continue;
         }
@@ -327,7 +317,7 @@ impl Zarr3Store {
         for p in &cands {
             let key = doc_key(p);
             let k = *index.get(key.as_str()).ok_or_else(|| Error::internal("a candidate without its document"))?;
-            match unread_of(p, &within, |w| unread(w, &key, keys[k].1)) {
+            match unread(&within, &key, keys[k].1) {
                 Some(why) if why.limit().is_some() => return Err(why),
                 Some(why) => {
                     unread_.insert(p.clone(), why);
@@ -384,7 +374,7 @@ impl StoreParser for Zarr3Store {
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         let docs = self.documents()?;
         let within = json::Within::of(self.rules.limits());
-        let held = held(&self.cands, &docs, &self.rules);
+        let held = held(&self.cands, &docs, &self.rules)?;
         let documents: Vec<String> = held.keys().map(|p| doc_key(p)).collect();
         let candidates = candidates_described(&self.cands, &docs, &within)?;
         let mut layouts = layouts(&self.cands, &docs, &within);
@@ -638,7 +628,7 @@ impl Zarr3Zip {
                     .then(|| w.too_long(format!("{key}: JSON document of {} compressed bytes exceeds {}", e.cs, w.bytes)));
                 unread(w, &key, e.us).or(too_large)
             };
-            let why = unread_of(&p, &within, size).or_else(|| {
+            let why = size(&within).or_else(|| {
                 (e.method != 0 && e.method != 8).then(|| Error::rejected(format!("{key}: the zip entry has the compression method {}", e.method)))
             });
             if let Some(why) = why {
@@ -710,7 +700,7 @@ impl Zarr3Zip {
         }
         let rules = rules::bound(PROFILE, &self.limits);
         let within = json::Within::of(&self.limits);
-        let held = held(&self.cands, &self.docs, &rules);
+        let held = held(&self.cands, &self.docs, &rules)?;
         let (mut objects, mut compressed, mut empty) = (Vec::new(), Vec::new(), 0u64);
         let documents: HashSet<String> = held.keys().map(|p| doc_key(p)).collect();
         for (key, &i) in &self.objects {

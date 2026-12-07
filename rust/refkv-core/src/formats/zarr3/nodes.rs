@@ -6,7 +6,7 @@
 //! that fails below the root left out and recorded. The parser holds the documents the walk
 //! reaches, and refkv's plan writes the nodes it finds (`crate::project::zarr3_nodes`).
 
-use super::{ancestors, doc_key, parse_doc};
+use super::{ancestors, doc_key};
 use crate::error::Error;
 use crate::infra::json::{self, Jv};
 use crate::ir::Res;
@@ -163,7 +163,7 @@ pub struct Walk {
 /// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#33-nodes-that-are-not-presented>).
 /// Each node goes to `node` as it is found: its path, its document as parsed, and an array's chunk
 /// keys (None of a group). The walk keeps no parsed document itself. Each document is read
-/// `within` the bounds given (`super::parse_doc`), and checked by the source model's `rules`. A
+/// `within` the bounds given, and checked by the source model's `rules`. A
 /// root that fails rejects the store, as does a node past a caller's limit; a node left out is
 /// recorded with its reason.
 pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>, rules: &Bound, within: &json::Within,
@@ -179,7 +179,7 @@ pub fn walk(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>
         let key = doc_key(p);
         let got = docs.get(p).cloned().unwrap_or_else(|| Err(Error::internal(format!("{key} was not read"))));
         let checked = got.and_then(|b| {
-            let d = parse_doc(p, &b, within).map_err(|e| json::keyed(e, &key));
+            let d = json::parse(&b, within).map_err(|e| json::keyed(e, &key));
             w.held.insert(p.clone(), d.as_ref().map(|d| d.members.clone()).unwrap_or_default());
             let d = d?;
             Ok((check(rules, shown, &key, &d.value)?, d.value))

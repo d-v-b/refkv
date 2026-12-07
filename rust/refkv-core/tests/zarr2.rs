@@ -144,9 +144,8 @@ fn documents_are_read_as_json_by_the_store_rules() {
 
 /// A store's documents are read within the caller's limits `json_bytes` and `json_depth`: the
 /// root's or a group's past one refuses the store naming it, and raised, the store reads as at the
-/// defaults. An array's below the root leaves the array out past the defaults whatever the limits,
-/// the same output raised as at the defaults, and within them but past a lower limit refuses the
-/// store naming it.
+/// defaults. An array's below the root too: past the default refuses the store naming the limit,
+/// and raised, the array is presented.
 #[test]
 fn documents_are_read_within_the_callers_limits() {
     let read = |files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]| -> refkv_core::error::Res<Out> {
@@ -162,14 +161,13 @@ fn documents_are_read_within_the_callers_limits() {
     let reason = |out: &Out| String::from_utf8(out.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1.clone()).unwrap();
     let raised = read(&files, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
     assert_eq!((&raised.entries, &raised.refs), (&at_defaults.entries, &at_defaults.refs));
-    // an array's document past the defaults: left out at every limit
+    // an array's document past the defaults: refused naming the limit, and raised, presented
     let mut deeper = files.clone();
     deeper.insert("a/c/.zattrs".into(), format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300)).into_bytes());
-    let left_out = read(&deeper, &[]).unwrap();
-    assert_eq!(left_out.summary["notPresented"], 1);
-    assert!(reason(&left_out).contains(r#""a/c/.zattrs: JSON nests more than 256 deep""#), "{}", reason(&left_out));
-    let raised = read(&deeper, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
-    assert_eq!((&raised.entries, &raised.refs), (&left_out.entries, &left_out.refs));
+    assert_eq!(read(&deeper, &[]).err(), Some(Error::over("json_depth", "a/c/.zattrs: JSON nests more than 256 deep")));
+    let raised = read(&deeper, &[("json_depth", 512)]).unwrap();
+    assert_eq!(raised.summary["notPresented"], at_defaults.summary["notPresented"]);
+    assert!(!reason(&raised).contains("a/c/.zattrs"), "{}", reason(&raised));
     let cases: [(&BTreeMap<String, Vec<u8>>, &[(&str, u64)], &str, &str); 3] = [
         (&files, &[("json_bytes", 21)], "json_bytes", ".zgroup: JSON document of 22 bytes exceeds 21"),
         (&files, &[("json_depth", 1)], "json_depth", "a/b/zero_d/.zarray: JSON nests more than 1 deep"),

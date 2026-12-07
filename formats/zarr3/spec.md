@@ -259,22 +259,21 @@ too.
 ### 3.3 Nodes that are not presented
 
 A node below the root whose `zarr.json` fails [§2](#2-nodes) or [§3](#3-arrays), is not JSON
-([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), read within 2^24 bytes and 256
-levels whatever the caller's limits, or is too large (longer than 2^24 bytes) or empty to read, is
+([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), or is empty, is
 **not presented**: it has no `zarr.json`, and its reason, the rule it failed first, is in the
 root's source metadata ([`Zarr3Source`](#type-zarr3source)'s `not_presented`), in order of the
 nodes' paths. In the zip form, an array a chunk of which is compressed is not presented either
 ([§7.4](#74-the-zip-form)). A node that is not presented is still a node of [§2](#2-nodes): a
 candidate inside it is not a node (its node type may be unknown, so it is taken for an array),
-and its ancestors are groups. Its document is read, but for one too large to read, which is an
-other object. Its objects are other objects, and they and its document are kept whole
+and its ancestors are groups. Its document is read, but for one that is empty or, in the zip form,
+compressed by a method other than deflate, which is an other object. Its objects are other objects, and they and its document are kept whole
 ([§5](#5-other-objects)), so the hierarchy keeps every byte of it.
 
-A root that fails is the whole store, and the input is rejected, with its reason; a root whose
-document is past the caller's `json_bytes` or `json_depth`
-([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), or a node's below it that is within 2^24
-bytes and 256 levels but past a lower limit the caller set, is refused as past that budget, naming
-it, as in `budget: zarr.json: JSON nests more than 256 deep (limit "json_depth")`.
+A root that fails is the whole store, and the input is rejected, with its reason; a document of
+any node past the caller's `json_bytes` or `json_depth` (2^24 bytes and 256 unless the caller sets
+them, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) is refused as past that budget,
+naming it, as in `budget: zarr.json: JSON nests more than 256 deep (limit "json_depth")`: no node is
+left out to stay within them.
 
 <a id="type-zarr3notpresented"></a>**`Zarr3NotPresented`**, a node left out:
 

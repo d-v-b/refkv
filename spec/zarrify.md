@@ -681,11 +681,9 @@ The metadata documents of a store (N5's `attributes.json`, Zarr's
   space, tab, LF and CR). There are no other literals: `NaN`, `Infinity`,
   comments and trailing commas reject the input. Arrays and objects MUST
   NOT nest more than 256 deep (a top-level object is depth 1), or the limit `json_depth` a caller
-  sets. Past either limit, the input is refused as [§1.10](#110-limits) says, naming it. A document
-  that a profile leaves out where it cannot be read, in place of rejecting the input (a node's below
-  the root, say), is left out past 2^24 bytes or 256 levels whatever limits a caller sets, so that
-  raising them leaves out no other document; one within those but past a lower limit the caller set
-  is refused, naming it. These limits hold for the document as the store has it: refkv's own text
+  sets. Past either limit, the input is refused as [§1.10](#110-limits) says, naming it, whatever
+  the document (a node's below the root too): no document is left out to stay within them. These
+  limits hold for the document as the store has it: refkv's own text
   of a document it read within them (its numbers written again), read back to present it, is held
   to no bound on its bytes, and to its levels only as the document was.
 - Every number is converted to binary64 by correct rounding ([§1.3](#13-arithmetic)), and a
@@ -1013,8 +1011,7 @@ module reads within its own stack, which a raised limit does not grow.
 
 **Bounds read around.** A few bounds mark a part of the description unread, or leave a node out,
 in place of refusing the source (an HDF5 dataset of strings or references past 2^20 strings or
-2^26 bytes, a Zarr store's documents below its root that its format's document says it leaves
-out past 2^24 bytes or 256 levels, an HDF5 store's linked file whose hierarchy is not presented within
+2^26 bytes, an HDF5 store's linked file whose hierarchy is not presented within
 the default limits, which is not followed, and the other bounds a format's document says it reads
 around); the output rejects such a part only where it presents it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
 no limit changes how a source within it is described: a limit raised past it reads no further

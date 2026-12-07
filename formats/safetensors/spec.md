@@ -517,9 +517,9 @@ the file name of the shard that holds it; otherwise `problems` gives the first 2
 ### 9.3 Reading and checks
 
 The store form reads, in one batch, every shard's first `min(size, 65536)` bytes and every index
-and configuration whole (one longer than 16 MiB, whatever the caller's limits, is not read, and has a
-`problem`; one within it but past a lower `json_bytes` or `json_depth` the caller set,
-[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits), refuses the store, naming it); then, in a
+and configuration whole (one past the caller's `json_bytes` or `json_depth`, 2^24 bytes and 256
+unless the caller sets them, [spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits), refuses the
+store, naming it: none is left out to stay within them); then, in a
 second batch, the rest of every header longer than the first read. Each shard's header is checked
 as [§8.2](#82-checks) checks a file's, each failure the shard's reason. A shard's tensors' data is
 never read.
