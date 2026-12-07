@@ -211,6 +211,13 @@ pub fn object<const N: usize>(members: [(&str, J); N]) -> J {
 #[derive(Debug, Default)]
 pub struct Json(pub J);
 
+impl Json {
+    /// The value, which the walk keeps.
+    pub fn take(mut self) -> J {
+        std::mem::take(&mut self.0)
+    }
+}
+
 impl Drop for Json {
     fn drop(&mut self) {
         drop_json(std::mem::take(&mut self.0));

@@ -360,42 +360,82 @@ def test_the_walk_reads_objects_as_many_links_deep_as_its_budget(tmp_path):
     assert e.value.limit == "hdf5.walk_depth"
 
 
-def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_raised(tmp_path):
-    """A dataset and an attribute of a compound nested 3000 levels deep (formats/hdf5/spec.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): at the defaults the
-    file refuses, naming `hdf5.max_datatype_depth`; with it raised, the file reads as deep, on a
-    thread whose stack is 2 MiB: the dataset's data type nests 3000 structs deep, and the
-    attribute's value 3000 members deep."""
-    levels = 3_000
+def deep_compound(levels: int) -> np.dtype:
+    """A compound `levels` levels deep, each of one member `a`, of one byte."""
     dt = np.dtype("i1")
     for _ in range(levels):
         dt = np.dtype([("a", dt)])
-    path = str(tmp_path / "deep.h5")
-    with h5py.File(path, "w", libver="latest") as f:
-        f.create_dataset("d", data=np.zeros(2, dtype=dt))
-        f.attrs.create("x", np.zeros((), dtype=dt))
-    with pytest.raises(BudgetExceeded) as e:
-        zarrify(path)
-    assert e.value.limit == "hdf5.max_datatype_depth"
+    return dt
+
+
+def on_small_stack(run):
+    """What `run()` returns or raises, on a thread whose stack is 2 MiB."""
     out: dict = {}
 
-    def run() -> None:
+    def target() -> None:
         try:
-            out["mapping"] = dict(zarrify(path, limits={"hdf5.max_datatype_depth": 2**62}).mapping)
+            out["value"] = run()
         except Exception as x:  # noqa: BLE001 (given to the test's thread)
             out["error"] = x
 
     before = threading.stack_size(2 << 20)
     try:
-        thread = threading.Thread(target=run)
+        thread = threading.Thread(target=target)
         thread.start()
     finally:
         threading.stack_size(before)
     thread.join()
-    assert "error" not in out, out.get("error")
-    array, root = (out["mapping"][k].decode() for k in ("d/zarr.json", "zarr.json"))
-    assert array.count('{"name":"struct","configuration":{"fields":[{"name":"a","data_type":') == levels
-    assert root.count('{"a":') == levels
+    if "error" in out:
+        raise out["error"]
+    return out["value"]
+
+
+RAISED = {"hdf5.max_datatype_depth": 2**62}
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_datatype_nested_past_the_default_depth_reads_as_deep_with_the_budget_raised(tmp_path, linked):
+    """A dataset and an attribute of a compound nested 4000 levels deep (formats/hdf5/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>): at the defaults the
+    file refuses, naming `hdf5.max_datatype_depth`; with it raised, the file reads as deep, on a
+    thread whose stack is 2 MiB, alone or with a file it links (a store run): the dataset's data type
+    nests 4000 structs deep, and the attribute's value 4000 members deep."""
+    levels = 4_000
+    dt = deep_compound(levels)
+    path = str(tmp_path / "deep.h5")
+    with h5py.File(path, "w", libver="latest") as f:
+        f.create_dataset("d", data=np.zeros(2, dtype=dt))
+        f.attrs.create("x", np.zeros((), dtype=dt))
+        if linked:
+            f["ext"] = h5py.ExternalLink("other.h5", "/")
+    if linked:
+        with h5py.File(tmp_path / "other.h5", "w", libver="latest") as f:
+            f.create_dataset("e", data=np.zeros(2, dtype=dt))
+    source = Hdf5Source(path) if linked else path
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(source)
+    assert e.value.limit == "hdf5.max_datatype_depth"
+    mapping = on_small_stack(lambda: dict(zarrify(source, limits=RAISED).mapping))
+    struct = '{"name":"struct","configuration":{"fields":[{"name":"a","data_type":'
+    assert mapping["d/zarr.json"].decode().count(struct) == levels
+    assert mapping["zarr.json"].decode().count('{"a":') == levels
+    if linked:
+        assert mapping["ext/e/zarr.json"].decode().count(struct) == levels
+
+
+def test_a_dataset_after_a_deep_datatype_refuses_with_the_budget_raised(tmp_path):
+    """A file whose compound nests 3000 levels deep, with `hdf5.max_datatype_depth` raised, and
+    whose later dataset's data lies outside the file refuses, giving that reason, on a thread whose
+    stack is 2 MiB."""
+    path = tmp_path / "deep.h5"
+    with h5py.File(path, "w", libver="latest") as f:
+        f.create_dataset("d", data=np.zeros(2, dtype=deep_compound(3_000)))
+        z = f.create_dataset("z", data=np.ones(4096, dtype="u1"))
+        end = z.id.get_offset() + 100
+    with open(path, "r+b") as file:
+        file.truncate(end)
+    with pytest.raises(Rejected, match="/z: its data lies outside the file"):
+        on_small_stack(lambda: zarrify(str(path), limits=RAISED))
 
 
 @pytest.mark.parametrize("value", [0x01, 0xFF])
