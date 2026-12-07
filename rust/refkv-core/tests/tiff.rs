@@ -133,6 +133,56 @@ fn tiff_probes_parse() {
     }
 }
 
+/// A SubIFD at the budget `tiff.max_depth`'s depth (1 here) whose ExifIFD names the IFD that a
+/// shallower IFD's ExifIFD names too: the input reads, that IFD read once, as it reads with the
+/// budget raised. One that only the SubIFD names refuses the input, naming the budget.
+#[test]
+fn a_pointer_at_the_depth_budget_reads_an_ifd_a_shallower_one_names() {
+    let (e, blobs) = image();
+    let first = 8 + blobs.len() as u32;
+    // IFD 0 (the image, its SubIFD and, when `shared`, its ExifIFD), the SubIFD (a level of one
+    // 16 x 16 tile, and its ExifIFD), the EXIF IFD
+    let level: Entries = vec![
+        (256, 4, 1, 16), (257, 4, 1, 16), (258, 3, 1, 8), (259, 3, 1, 1), (262, 3, 1, 1), (277, 3, 1, 1),
+        (322, 3, 1, 16), (323, 3, 1, 16), (324, 4, 1, 8), (325, 4, 1, 256),
+    ];
+    let file = |shared: bool| {
+        let n0 = e.len() as u32 + 1 + shared as u32;
+        let sub = first + 6 + 12 * n0;
+        let exif = sub + 6 + 12 * (level.len() as u32 + 1);
+        let mut ifd0 = [e.clone(), vec![(330, 4, 1, sub)]].concat();
+        if shared {
+            ifd0.push((34665, 4, 1, exif));
+        }
+        let sub_ifd = [level.clone(), vec![(34665, 4, 1, exif)]].concat();
+        tiff(&[ifd0, sub_ifd, vec![(305, 2, 4, u32::from_le_bytes(*b"ab\0\0"))]], &blobs, &[None, None, None])
+    };
+    let read = |data: &[u8], depth: u64| common::file_read(refkv_core::run::Format::Tiff, data, &[("tiff.max_depth", depth)]);
+    let shared = file(true);
+    assert_eq!(read(&shared, 1).unwrap().1, read(&shared, 1 << 62).unwrap().1);
+    let alone = file(false);
+    let e = read(&alone, 1).err().unwrap().to_string();
+    assert!(e.contains("more than 1 levels below the main chain (limit \"tiff.max_depth\")"), "{e}");
+    read(&alone, 2).unwrap();
+}
+
+/// A value of a tag the profile reads is held as its element's value whatever its size: an EXIF
+/// IFD's ImageDescription of 70000 bytes, which the description does not read.
+#[test]
+fn a_long_value_the_profile_reads_is_held() {
+    let (e, mut blobs) = image();
+    let text_at = 8 + blobs.len() as u32;
+    let text: Vec<u8> = (0..70000u32).map(|i| if i == 69999 { 0 } else { b'a' + (i % 26) as u8 }).collect();
+    blobs.extend_from_slice(&text);
+    let first = 8 + blobs.len() as u32;
+    let second = first + 6 + 12 * (e.len() as u32 + 1);
+    let ifd0 = [e.clone(), vec![(34665, 4, 1, second)]].concat();
+    let data = tiff(&[ifd0, vec![(270, 2, 70000, text_at)]], &blobs, &[None, None]);
+    let (ir, _, _) = common::tiff_plan(&data).unwrap();
+    let held = (0..ir.len() as u32).find(|&i| ir.path(i) == "ifds/0/exif/tags/270/value").map(|i| ir.value_bytes(i));
+    assert_eq!(held, Some(Some(text.as_slice())));
+}
+
 #[test]
 fn a_chain_that_loops_is_rejected() {
     let (e, blobs) = image();

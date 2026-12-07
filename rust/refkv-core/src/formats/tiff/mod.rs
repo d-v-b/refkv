@@ -552,6 +552,17 @@ impl Tiff {
         self.high.is_some()
     }
 
+    /// Counts an offset tried for the IFDs pointer tags lead to: the one past the budget
+    /// `max_tries` refuses the input.
+    fn try_offset(&mut self, max_tries: u64) -> Res<()> {
+        if self.tries >= max_tries {
+            let what = format!("more than {max_tries} offsets tried for the IFDs pointer tags lead to");
+            return Err(self.rules.over("max_tries", what));
+        }
+        self.tries += 1;
+        Ok(())
+    }
+
     /// The refusal of an input whose IFD at `offset`, at the budget `max_depth`'s depth, leads to
     /// IFDs below it: SubIFDs, or an IFD a pointer tag names.
     fn too_deep(&self, offset: u64) -> Error {
@@ -2202,36 +2213,37 @@ impl Tiff {
                     let todo = std::mem::take(&mut self.todo);
                     let (max_depth, max_tries) = (self.rules.limit_u64("max_depth"), self.rules.limit_u64("max_tries"));
                     let mut cands = Vec::new();
+                    // an IFD at the budget `max_depth`'s depth whose pointer may lead to an IFD
+                    // (its offset within the file, not read yet), taken after the others: an
+                    // offset a shallower IFD's pointer of the batch tries is read there, and this
+                    // one is an alias of it
+                    let mut deep = Vec::new();
+                    let mut tried = HashSet::new();
                     for (k, _tag, name, o) in todo {
                         let parent = self.ifds[k].el;
                         if let Some(&t) = self.by_offset.get(&o) {
                             let el = self.ifds[t].el;
                             self.ir.alias(parent, &name, NO_INDEX, el)?;
-                        } else {
-                            // an offset not read yet: tried, within the budgets `max_tries` (every
-                            // offset tried) and `max_depth` (an IFD it may lead to, which is read
-                            // when it lies within the file)
-                            let candidate = o >= self.hs && self.within(o, self.cs());
-                            if candidate && self.ifds[k].depth as u64 >= max_depth {
-                                return Err(self.too_deep(self.ifds[k].offset));
-                            }
-                            if self.tries >= max_tries {
-                                let what = format!("more than {max_tries} offsets tried for the IFDs pointer tags lead to");
-                                return Err(self.rules.over("max_tries", what));
-                            }
-                            self.tries += 1;
-                            if candidate {
-                                cands.push(Pending {
-                                    parent,
-                                    name,
-                                    nidx: NO_INDEX,
-                                    offset: o,
-                                    depth: self.ifds[k].depth + 1,
-                                    tree: false,
-                                    from: None,
-                                });
-                            }
+                            continue;
                         }
+                        let candidate = o >= self.hs && self.within(o, self.cs());
+                        if candidate && self.ifds[k].depth as u64 >= max_depth {
+                            deep.push((k, name, o));
+                            continue;
+                        }
+                        self.try_offset(max_tries)?;
+                        if candidate {
+                            tried.insert(o);
+                            cands.push(Pending { parent, name, nidx: NO_INDEX, offset: o, depth: self.ifds[k].depth + 1, tree: false, from: None });
+                        }
+                    }
+                    for (k, name, o) in deep {
+                        if !tried.contains(&o) {
+                            return Err(self.too_deep(self.ifds[k].offset));
+                        }
+                        self.try_offset(max_tries)?;
+                        let parent = self.ifds[k].el;
+                        cands.push(Pending { parent, name, nidx: NO_INDEX, offset: o, depth: self.ifds[k].depth + 1, tree: false, from: None });
                     }
                     if cands.is_empty() {
                         continue;
