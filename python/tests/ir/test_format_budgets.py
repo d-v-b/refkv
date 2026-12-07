@@ -20,11 +20,29 @@ from refkv.build import read
 from refkv.errors import BudgetExceeded
 
 
-def states(limit: BudgetExceeded, value: int) -> bool:
-    """Whether the budget error's message states `value`, the limit in force, before its
-    `(limit "<name>")`: a caller who set the limit reads the value it set, not the default."""
-    body = str(limit).split(' (limit "')[0]
+def stated(message: str, value: int) -> bool:
+    """Whether `value` is a number of the budget error's `message`, before its `(limit "<name>")`."""
+    body = message.split(' (limit "', 1)[0]
     return re.search(rf"(?<![\d.]){value}(?![\d.])", body) is not None
+
+
+def default(limit: str) -> int | None:
+    """The default of the format budget `<profile>.<key>`, its source model's `limits` value; None
+    for refkv's own limits, whose defaults depend on the input's size."""
+    profile, _, key = limit.partition(".")
+    if not key:
+        return None
+    model = paths.ROOT / "rust" / "refkv-core" / "src" / "formats" / profile / "schema.json"
+    return json.loads(model.read_text())["limits"][key]
+
+
+def states(e: BudgetExceeded, value: int) -> bool:
+    """Whether the budget error states `value`, the limit in force, and not the default where the
+    caller set another: a caller who set the limit reads the value it set. (A low value may also be
+    a number of the message's fixed text, `from 0 to <limit>`; the default's absence still tells a
+    message that states the default.)"""
+    most = default(e.limit)
+    return stated(str(e), value) and (most is None or most == value or not stated(str(e), most))
 
 
 # the IR's own limits, which python/tests/ir/test_budget_errors.py covers
