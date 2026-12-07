@@ -405,8 +405,10 @@ impl Nifti {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>): its first
 /// bytes, and when its extender says it has extensions, its chain, from where the chain starts to
 /// where it ends or the voxel data starts. The chain is read `CHAIN_BLOCK` bytes first, then twice as many
-/// as `got` holds of it, until `got` holds where it ends; it takes at most `most` bytes, the budget
-/// `nifti.gzip_chain`: past it, its refusal.
+/// as `got` holds of it, until `got` holds where it ends (and the 8 bytes after, to see that it
+/// ends there); it takes at most `most` bytes, the budget `nifti.gzip_chain`: where `got` holds
+/// more of it, its refusal (an extension's `esize` that reaches past what `got` holds asks for more,
+/// and the stream may end first).
 fn stream_wanted(got: &[u8], most: u64) -> Res<u64> {
     let Some(version) = detect(got) else { return Ok(HEAD) };
     let length = if version == 1 { 348 } else { 540 };
@@ -421,31 +423,33 @@ fn stream_wanted(got: &[u8], most: u64) -> Res<u64> {
     };
     let start = length as u64 + 4;
     let held = (got.len() as u64).saturating_sub(start);
-    let need = chain_needs(got, start, vox, h.little).saturating_sub(start);
-    if need > most {
+    let (end, more) = chain_needs(got, start, vox, h.little);
+    if end.min(got.len() as u64).saturating_sub(start) > most {
         return Err(Error::over("nifti.gzip_chain", format!("the extension chain of the gzip stream takes more than {most} bytes")));
     }
-    let chain = if need <= held { need } else { need.max(held.saturating_mul(2)).max(CHAIN_BLOCK).min(most) };
+    let end = end.saturating_sub(start);
+    let need = if more { end + 8 } else { end };
+    let chain = if need <= held { need } else { need.max(held.saturating_mul(2)).max(CHAIN_BLOCK).min(most + 8) };
     Ok((start + chain).min(vox).max(HEAD))
 }
 
 /// How far into a gzipped file's stream its extension chain reaches, as far as `got` shows it: from
 /// `start`, each extension's header, then its `esize` bytes, until one of an `esize` less than 8 or
-/// past `vox` stops it, or the voxel data starts; where `got` ends inside an extension's header,
-/// past its end.
-fn chain_needs(got: &[u8], start: u64, vox: u64, little: bool) -> u64 {
+/// past `vox` stops it, or the voxel data starts; and whether `got` ends before the 8 bytes where
+/// the next extension's header would be, which say whether the chain goes on.
+fn chain_needs(got: &[u8], start: u64, vox: u64, little: bool) -> (u64, bool) {
     let mut p = start;
     while p.saturating_add(8) <= vox {
         if p + 8 > got.len() as u64 {
-            return p + 8;
+            return (p, true);
         }
         let esize = i32::at(got, p as usize, little);
         if esize < 8 || p + esize as u64 > vox {
-            return p;
+            return (p, false);
         }
         p += esize as u64;
     }
-    p.min(vox)
+    (p.min(vox), false)
 }
 
 /// The extensions of a gzipped file's chain that `got` holds, from `start`, for the root's source

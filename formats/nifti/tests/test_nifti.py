@@ -265,7 +265,8 @@ def test_a_gzipped_files_chain_is_read_within_its_budget(tmp_path):
     """§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>: a gzipped
     file whose extension chain takes 1.5 MiB, past the default `nifti.gzip_chain`, a comment at its
     end. At the default the input is refused, naming the budget; raised, the chain is read to its end
-    and the description holds every extension, the comment's text with it."""
+    and the description holds every extension, the comment's text with it. A chain of exactly the
+    budget's bytes, padding after it, is read at the default."""
     big = struct.pack("<ii", 1 << 19, 4) + bytes((1 << 19) - 8)
     comment = struct.pack("<ii", 16, 6) + b"the end\0"
     chain = big * 3 + comment
@@ -278,3 +279,19 @@ def test_a_gzipped_files_chain_is_read_within_its_budget(tmp_path):
         extensions = parsed.description["gzip"]["extensions"]
     assert [x["esize"] for x in extensions] == [1 << 19] * 3 + [16]
     assert extensions[-1]["data"] == "the end"
+    exact = tmp_path / "e.nii.gz"
+    exact.write_bytes(gzip.compress(nifti1(big * 2, 352 + 2 * len(big) + 64), mtime=0))
+    with read(exact) as parsed:
+        assert [x["esize"] for x in parsed.description["gzip"]["extensions"]] == [1 << 19] * 2
+
+
+def test_a_gzipped_file_whose_stream_ends_inside_its_chain_is_rejected(tmp_path):
+    """§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>: a gzipped
+    file whose first extension declares 3 MiB, past the default `nifti.gzip_chain`, but whose stream
+    ends 400 bytes in. The stream is read to where it ends, past no budget, and the file is too
+    short: rejected, not refused."""
+    path = tmp_path / "t.nii.gz"
+    path.write_bytes(gzip.compress(nifti1(struct.pack("<ii", 3 << 20, 4), 4 << 20)[:400], mtime=0))
+    with pytest.raises(Rejected) as e:
+        zarrify(str(path))
+    assert not isinstance(e.value, BudgetExceeded)
