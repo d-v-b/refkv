@@ -3,9 +3,9 @@ made from what a `hierarchy()` routine of `_core` gives."""
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING, Any
 
+from refkv import _json
 from refkv.pipeline.values import Copy, Literal, Part, Ref, Shared, Value, Zeros
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ class _Hierarchy:
 
     def __init__(self, parsed: Parsed, given: tuple[str, Any, list[tuple[str, int, int, int]]]) -> None:
         nodes, (_, entries, refs, data, _, _), copies = given
-        self._nodes: dict[str, dict[str, Any]] = {n["path"]: n for n in json.loads(nodes)}
+        self._nodes: dict[str, dict[str, Any]] = {n["path"]: n for n in _json.loads(nodes)}
         self._documents = {k: v for k, v in entries if k.rpartition("/")[2] == "zarr.json"}
         objects = getattr(parsed, "_objects", None) or []
 
@@ -66,19 +66,19 @@ class _Hierarchy:
     def attributes(self, path: str) -> dict[str, Any]:
         """The attributes of the node at `path` as the convention presents them, without refkv's
         declarations: a copy."""
-        return json.loads(json.dumps(self._nodes[path]["attributes"]))
+        return _json.copy(self._nodes[path]["attributes"])
 
     def source_metadata(self, path: str) -> Any:  # noqa: ANN401 (JSON the convention specifies)
         """The source metadata of the node at `path`, as the convention specifies it: a copy, or
         None where there is no node."""
         node = self._nodes.get(path)
-        return None if node is None else json.loads(json.dumps(node["own"]))
+        return None if node is None else _json.copy(node["own"])
 
     def document(self, key: str) -> dict[str, Any]:
         """The Zarr document at `key` (`<path>/zarr.json`), parsed, its attributes the node's
         without refkv's declarations: a copy. KeyError for a key of no node."""
         path = key.removesuffix("zarr.json").removesuffix("/")
-        doc: dict[str, Any] = json.loads(self._documents[key])
+        doc: dict[str, Any] = _json.loads(self._documents[key])
         doc["attributes"] = self.attributes(path)
         return doc
 

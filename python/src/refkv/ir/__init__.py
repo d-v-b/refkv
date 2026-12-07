@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import dataclasses
 import enum
-import json
 from typing import Any
 
-from refkv import _core
+from refkv import _core, _json
 from refkv.errors import rejection
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
@@ -145,7 +144,7 @@ class Ir:
         with, or None). None where the array has no stored type; ValueError where the convention
         presents none of it (a structure with a member of bytes, say)."""
         presented = self._core.presented_type(array)
-        return None if presented is None else json.loads(presented)
+        return None if presented is None else _json.loads(presented)
 
     def units(self, array: int) -> list[Unit]:
         """The units the source holds of the stored array at position `array` of
@@ -164,9 +163,10 @@ class Ir:
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#43-the-manifest>): the chunk
         map resolved into the sources' terms, a row for each unit, which array it is of, where in the
         array it lies, the codecs that decode it and its bytes, as ranges of objects; an object of the
-        Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB read. `Rejected`
-        (refkv.errors) past its budget, and for a recipe past 2^64 bytes or of more runs than a
-        reference payload holds."""
+        Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB read.
+        `BudgetExceeded` (refkv.errors) past its budget, the limit `manifest` that the caller raises
+        (`limits=`), and `Rejected` for a recipe past 2^64 bytes or of more runs than a reference
+        payload holds."""
         try:
             return self._core.manifest()
         except _core.Rejected as e:
@@ -180,7 +180,8 @@ class Ir:
         object), its element size, its stored type, and the key of its object and its name in the
         source's terms beside its path; it joins to the manifest on (`path`, `array_index`). An
         object of the Arrow PyCapsule interface, which pyarrow, polars (`pl.DataFrame`) or DuckDB
-        read. `Rejected` (refkv.errors) past its budget."""
+        read. `BudgetExceeded` (refkv.errors) past its budget, the limit `arrays` that the caller
+        raises (`limits=`)."""
         try:
             return self._core.arrays()
         except _core.Rejected as e:

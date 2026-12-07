@@ -170,16 +170,17 @@ fn number(v: &V, what: &str) -> Res<f64> {
 /// A value of a member the schema checked to be absent or a number.
 fn maybe(v: &V) -> Option<f64> {
     match v {
-        V::Num(x) => Some(*x),
+        V::Num(_) | V::Int(_) => v.num(),
         _ => None,
     }
 }
 
 /// A member of the schema's reading of an object.
 fn member<'a>(o: &'a V, name: &str) -> &'a V {
+    static ABSENT: V = V::Absent;
     match o {
-        V::Obj(m) => m.iter().find(|(n, _)| n == name).map_or(&V::Absent, |(_, v)| v),
-        _ => &V::Absent,
+        V::Obj(m) => m.iter().find(|(n, _)| n == name).map_or(&ABSENT, |(_, v)| v),
+        _ => &ABSENT,
     }
 }
 

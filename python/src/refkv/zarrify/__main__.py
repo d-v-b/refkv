@@ -3,7 +3,7 @@ import json
 import sys
 import traceback
 
-from refkv._core import LIMITS
+from refkv._core import LIMITS, check_limits
 from refkv.errors import BudgetExceeded, ResolutionError
 from refkv.host import WORKERS
 from refkv.host.beside import scope_keys
@@ -24,7 +24,8 @@ USAGE = ("usage: refkv zarrify <url or path> <out.vzip> [--url <source url>] [--
          "a Hugging Face Hub URL https://huggingface.co/<owner>/<repo>/tree/<rev>/ is listed at its commit,\n"
          "at HF_ENDPOINT's Hub if set;\n"
          f"a store's documents are read by up to N requests at a time, default {WORKERS};\n"
-         f"--limit sets a limit of the budget an input that passes it is rejected by: {', '.join(LIMITS)};\n"
+         "--limit sets a limit of the budget an input that passes it is rejected by: one of refkv's own, "
+         f"{', '.join(n for n in LIMITS if '.' not in n)}, or a profile's, named after it, <profile>.<name>;\n"
          "--layout names a plugin, which writes the whole output (spec/layout.md))")
 
 
@@ -45,17 +46,21 @@ def _take(args: list[str], flag: str) -> str | None:
 def _limits(args: list[str]) -> dict[str, int] | None:
     """The limits each `--limit NAME=N` sets (spec/zarrify.md §1.10
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), removed from `args`;
-    ValueError for a value that is not NAME=N, of a limit refkv has and N a whole number below 2^64
-    in ASCII digits, or a limit set twice."""
+    ValueError for a value that is not NAME=N, N a whole number below 2^64 in ASCII digits, a NAME
+    that is no limit refkv has (the core's message, `refkv._core.check_limits`), or a limit set
+    twice."""
     limits: dict[str, int] = {}
     while "--limit" in args:
         i = args.index("--limit")
         if i + 1 >= len(args):
             raise ValueError("--limit needs NAME=N")
         name, eq, value = args[i + 1].partition("=")
-        if not eq or name not in LIMITS or not (value.isascii() and value.isdecimal()) or int(value) >= 1 << 64:
-            raise ValueError(f"--limit {args[i + 1]!r}: not NAME=N, NAME one of {', '.join(LIMITS)} "
-                             "and N a whole number below 2^64")
+        if not eq or not (value.isascii() and value.isdecimal()) or int(value) >= 1 << 64:
+            raise ValueError(f"--limit {args[i + 1]!r}: not NAME=N, N a whole number below 2^64")
+        try:
+            check_limits([name])
+        except ValueError as e:
+            raise ValueError(f"--limit {args[i + 1]!r}: {e}") from None
         if name in limits:
             raise ValueError(f"--limit {name} given twice")
         limits[name] = int(value)

@@ -8,7 +8,7 @@
 
 use crate::infra::fed::Word;
 use crate::ir::{Form, GAP, Ir, NO_INDEX, Res};
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use serde_json::json;
 
 pub const SIS_HEADER: u64 = 64;
@@ -53,7 +53,7 @@ impl Sis {
 }
 
 /// Reads and checks the SIS header of the tile file `key` of `size` bytes.
-pub fn sis(rules: &Rules, key: &str, head: &[u8], size: u64) -> Res<Sis> {
+pub fn sis(rules: &Bound, key: &str, head: &[u8], size: u64) -> Res<Sis> {
     let magic = String::from_utf8_lossy(&head[..3]).to_string();
     let s = Sis {
         header_size: i32::le_at(head, 4),
@@ -108,7 +108,7 @@ pub struct Ets {
 }
 
 /// Reads and checks the ETS header of the tile file `key`, whose SIS header is `s`.
-pub fn ets(rules: &Rules, key: &str, s: &Sis, h: &[u8]) -> Res<Ets> {
+pub fn ets(rules: &Bound, key: &str, s: &Sis, h: &[u8]) -> Res<Ets> {
     let magic = String::from_utf8_lossy(&h[..3]).to_string();
     let mut e = Ets {
         version: i32::le_at(h, 4),

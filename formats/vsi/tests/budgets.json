@@ -1,0 +1,44 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "vsi.max_channels": {
+      "input": "vsi_raw_tzc.vsi",
+      "value": 1
+    },
+    "vsi.max_coordinates": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 2
+    },
+    "vsi.max_depth": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_fields": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_ifds": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_levels": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_tiles": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_vsi": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1024
+    }
+  },
+  "resource": [
+    "reject_container_count",
+    "reject_container_depth",
+    "reject_ifd_count",
+    "reject_channels",
+    "reject_tile_level"
+  ]
+}

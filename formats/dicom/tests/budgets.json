@@ -1,0 +1,15 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "dicom.max_depth": {
+      "input": "dicom_explicit_sequences_mono8.dcm",
+      "value": 1
+    }
+  },
+  "resource": [
+    "dicom_reject_depth"
+  ],
+  "ir": [
+    "dicom_bigendian_mono16.dcm"
+  ]
+}

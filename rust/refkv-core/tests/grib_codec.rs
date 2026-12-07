@@ -45,8 +45,9 @@ enum Want {
     Digest(String, u64),
 }
 
-/// The fixtures the codec rejects (the other tests' inputs).
-const ERRORS: &[&str] = &["grib_reject_truncated.grib2", "grib_reject_end.grib2"];
+/// The fixtures the codec rejects (the other tests' inputs), and a file of a message and padding,
+/// which the profile reads and which is no chunk (a chunk is one message).
+const ERRORS: &[&str] = &["grib_reject_truncated.grib2", "grib_reject_end.grib2", "grib_padding.grib2"];
 
 #[test]
 fn every_field_of_every_fixture_decodes_to_eccodes_values() {

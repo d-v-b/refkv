@@ -15,7 +15,8 @@ use crate::formats::lif::description::{Description, Document, File, Image, Lof, 
 use crate::formats::lif::{given, integer, item};
 use crate::expr::V;
 use crate::out::MAX_PAYLOAD;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::limits::Limits;
+use crate::rules::{self, Bound, flag, num, text};
 use serde::Serialize;
 use serde_json::{Map, Value as J, json};
 use std::collections::{HashMap, HashSet};
@@ -175,16 +176,17 @@ fn memory_block_id(im: &Image) -> Option<&str> {
 /// refkv's plan of a LIF, LOF or LIFEXT file's description: each image's layout and source
 /// metadata (`images`), the series, and the file's version `V` (formats/lif/spec.md §5.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#51-the-root>): its root's, or 2 of
-/// an older writer's LOF, whose root has none and which is read as of version 2.
-pub fn plan(description: &Description) -> crate::error::Res<Plan> {
-    let (images, series) = images(description, 0)?;
+/// an older writer's LOF, whose root has none and which is read as of version 2. Its budgets are
+/// the caller's `limits` (the IR's, `crate::ir::Ir::limits`).
+pub fn plan(description: &Description, limits: &Limits) -> crate::error::Res<Plan> {
+    let (images, series) = images(description, 0, &rules::bound("lif", limits))?;
     Ok(Plan { images, series, version: description.version.unwrap_or(2) })
 }
 
 /// The images of a file's description, whose planes start `offset` bytes into their memory blocks'
-/// data (a project's `Block`'s `Offset`; 0 of a file input), checked in document order; the series.
-fn images(d: &Description, offset: u64) -> crate::error::Res<(Vec<ImagePlan>, u64)> {
-    let rules = rules::of("lif");
+/// data (a project's `Block`'s `Offset`; 0 of a file input), checked in document order against the
+/// `rules` bound to the caller's limits; the series.
+fn images(d: &Description, offset: u64, rules: &Bound) -> crate::error::Res<(Vec<ImagePlan>, u64)> {
     let lof = d.file == File::Lof;
     let size = d.size;
     let blocks = &d.blocks;
@@ -234,7 +236,7 @@ fn images(d: &Description, offset: u64) -> crate::error::Res<(Vec<ImagePlan>, u6
 /// An image's checks and layout (formats/lif/spec.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>), of a file of `size`
 /// bytes.
-fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) -> crate::error::Res<Layout> {
+fn image(rules: &Bound, k: usize, name: &str, im: &Image, lof: bool, size: u64) -> crate::error::Res<Layout> {
     let base = |extra: Vec<(&'static str, V)>| {
         let mut v = rules::env([("k", num(k as f64)), ("name", text(name))]);
         for (a, b) in extra {
@@ -284,9 +286,16 @@ fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
         channels.push((dt, item(res), int(&c.bytes_inc)?));
         resolutions.push(res);
     }
-    // the references a run may make (project/refs.rs), which bound the planes before they are listed
-    let references = (1u128 << 22) + 4 * size as u128;
-    Layout::of(rules, base(vec![("references", num(references as f64))]), &dims, &channels, &resolutions, im)
+    let layout = Layout::of(rules, base(Vec::new()), &dims, &channels, &resolutions, im)?;
+    // the references a run may make, refkv's budget `references` (project/refs.rs), which bound the
+    // planes before they are listed: past it, the image is that budget's refusal
+    let references = rules.limits().or("references", (1u64 << 22).saturating_add(size.saturating_mul(4)));
+    if layout.planes > references as u128 {
+        // the counts exactly, past 2^53 too
+        let planes = layout.planes;
+        return Err(Error::over("references", format!("image {k} ({name}) has {planes} planes, more than the {references} references the file may have")));
+    }
+    Ok(layout)
 }
 
 /// An image's layout (formats/lif/spec.md §3
@@ -318,10 +327,12 @@ struct Layout {
     /// the bytes of the block the image needs
     end: u128,
     base: u64,
+    /// the chunks of one row band: times, channels (1 when interleaved), depths and fields
+    planes: u128,
 }
 
 impl Layout {
-    fn of(rules: &Rules, mut env: rules::Vars<'static>, dims: &[(u64, u64, u64)], channels: &[(u64, u64, u64)],
+    fn of(rules: &Bound, mut env: rules::Vars<'static>, dims: &[(u64, u64, u64)], channels: &[(u64, u64, u64)],
           resolutions: &[u64], im: &Image) -> crate::error::Res<Layout> {
         let used: Vec<usize> = (0..dims.len()).filter(|&j| dims[j].1 > 1).collect();
         let x = used.iter().copied().find(|&j| dims[j].0 == 1).or_else(|| dims.iter().position(|d| d.0 == 1));
@@ -395,7 +406,6 @@ impl Layout {
         let chunked = if interleaved { 1 } else { m as u128 };
         let (times, depths) = (t.map_or(1, |p| p.0 as u128), z.map_or(1, |p| p.0 as u128));
         let planes = field_count.saturating_mul(chunked).saturating_mul(times).saturating_mul(depths);
-        env.insert("planes", num(planes as f64));
         rules.check("layout", env)?;
         let data_type = match (dt, item) {
             (0, 1) => "uint8",
@@ -466,6 +476,7 @@ impl Layout {
             resolution,
             end,
             base: 0,
+            planes,
         })
     }
 
@@ -597,9 +608,11 @@ fn left_out(doc: &Document) -> String {
 /// then the walk over the documents, a document before those it names (formats/lif/spec.md §8.4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>): the images it
 /// presents (`images`), those it leaves out (`not_presented`), the LOFs no image uses (`unused`),
-/// the series and the LOFs' blocks.
-pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {
-    let rules = rules::of("lif");
+/// the series and the LOFs' blocks. Its budgets are the caller's `limits` (the IR's,
+/// `crate::ir::Ir::limits`).
+pub fn plan_set(d: &SetDescription, limits: &Limits) -> crate::error::Res<SetPlan> {
+    let rules = rules::bound("lif", limits);
+    let rules = &rules;
     let docs = d.documents.as_slice();
     let lofs = d.lofs.as_slice();
     // the `Block` that names a LOF: its document's one entry
@@ -609,7 +622,7 @@ pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {
     for l in lofs {
         let key = l.key.as_str();
         let offset = integer(block(l).and_then(|e| e.offset.as_deref())).unwrap_or(0);
-        let (images, _) = images(&l.description, offset).map_err(|e| e.context(|m| format!("the LOF {key:?}: {m}")))?;
+        let (images, _) = images(&l.description, offset, rules).map_err(|e| e.context(|m| format!("the LOF {key:?}: {m}")))?;
         planned.push(images);
     }
     // each LOF against the Block that names it
@@ -649,8 +662,8 @@ pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {
         if !seen.insert(target) {
             continue;
         }
-        if stack.len() as u32 >= crate::parse::beside::MAX_DEPTH {
-            return Err(crate::formats::lif::xlef::depth());
+        if stack.len() as u64 >= crate::formats::lif::xlef::most_levels(rules) {
+            return Err(crate::formats::lif::xlef::depth(rules));
         }
         stack.push((target, 0));
         walk.visit(&stack)?;
@@ -666,7 +679,7 @@ pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {
 
 /// The walk over a project's documents.
 struct Walk<'a> {
-    rules: &'static Rules,
+    rules: &'a Bound,
     docs: &'a [Document],
     lofs: &'a [Lof],
     /// each LOF's images, and whether an image of the output is its

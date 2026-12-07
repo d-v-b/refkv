@@ -38,7 +38,7 @@ fn accepted_fixtures_rebuild() {
         let parsed = refkv_core::parse_typed::<Hdf4>(&data).unwrap_or_else(|e| panic!("{name}: {e}"));
         let ir = parsed.ir;
         assert_eq!(rebuilt(&ir, &data), data, "{name}");
-        let plan = refkv_core::project::hdf4::plan(&parsed.description).unwrap();
+        let plan = refkv_core::project::hdf4::plan(&parsed.description, ir.limits()).unwrap();
         let nodes = &plan.nodes;
         assert!(nodes.iter().any(|n| n.array.is_some()), "{name}: no array");
         let keys: Vec<u32> = ir.stored.arrays.iter().map(|d| d.element).collect();

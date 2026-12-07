@@ -4,11 +4,13 @@
   "about": "The source model of a Neuroglancer precomputed volume (formats/precomputed/spec.md §11 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#11-neuroglancer-precomputed-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types and encodings, and the roles of the info document and of each of its scales. The parser checks this schema as it reads the document. The role `info` rejects the input. The role `scale`, and the rule of the sharding object after it, only keep that scale from the layout: its message is the reason recorded.",
   "limits": {
     "max_safe": 9007199254740991,
-    "max_document": 16777216,
     "max_channels": 65535,
     "max_chunk": 4294967295,
     "max_bits": 64,
     "max_minishard_bits": 32
+  },
+  "budgets": {
+    "max_channels": "the channels of the volume, each of which the output's image metadata holds one entry of"
   },
   "tables": {
     "data_types": {
@@ -40,10 +42,9 @@
   },
   "roles": {
     "candidate": {
-      "about": "the info document, before it is read",
+      "about": "the info document, before it is read, and after the parser refuses one longer than the caller's limit json_bytes (spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>)",
       "given": {"key": "", "size": "its listed size"},
       "constraints": [
-        {"require": "size <= max_document", "message": "{key}: JSON document of {size} bytes exceeds 16777216"},
         {"require": "size > 0", "message": "{key}: invalid JSON: the document is empty"}
       ]
     },
@@ -54,7 +55,8 @@
         {"require": "kind(value) == 'object'", "message": "info is not a JSON object"},
         {"require": "!present(type_) || type_ == 'neuroglancer_multiscale_volume'", "message": "info: @type {type_} is not a volume"},
         {"require": "kind(data_type) == 'string' && in(data_type, data_type_names)", "message": "info: data_type {data_type} is not supported"},
-        {"require": "kind(num_channels) == 'number' && int(num_channels, 1, max_channels)", "message": "info: num_channels {num_channels} is not 1 to 65535 channels"},
+        {"require": "kind(num_channels) == 'number' && int(num_channels, 1, max_safe)", "message": "info: num_channels {num_channels} is not 1 to {max_channels} channels"},
+        {"require": "num_channels <= max_channels", "message": "info: num_channels {num_channels} is not 1 to {max_channels} channels", "kind": "budget", "limit": "max_channels"},
         {"require": "kind(kind_) == 'string'", "message": "info: type {kind_} is not a string"},
         {"require": "kind(scales) == 'list' && len(scales) >= 1", "message": "info: scales is not a nonempty array"}
       ]

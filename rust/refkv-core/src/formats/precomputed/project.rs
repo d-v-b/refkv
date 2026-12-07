@@ -191,11 +191,21 @@ pub struct Plan {
     not_presented: Vec<(usize, String)>,
 }
 
-/// refkv's plan of the store the description describes.
-pub fn plan(description: &Description) -> crate::error::Res<Plan> {
-    let info = json::parse(description.info.as_bytes()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
+/// refkv's plan of the store the description describes, under the caller's `limits`.
+pub fn plan(limits: &crate::limits::Limits, description: &Description) -> crate::error::Res<Plan> {
+    let rules = crate::rules::bound(PROFILE, limits);
+    // the parser read info within the caller's limits: read again as refkv wrote it
+    // (`json::Within::or_defaults`)
+    let info = json::parse(description.info.as_bytes(), &json::Within::of(limits).or_defaults()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
     let data_type = info.get("data_type").and_then(Jv::as_str).unwrap_or("").to_string();
-    let channels = info.get("num_channels").and_then(|v| v.int(1, 65535)).unwrap_or(1);
+    // the parser's rules checked num_channels, from 1 to the caller's max_channels: past the
+    // plan's caller's lower value it refuses, as the parse does
+    let most = rules.limit_u64("max_channels");
+    let channels = match info.get("num_channels").and_then(|v| v.int(1, (1 << 53) - 1)) {
+        Some(n) if n as u64 <= most => n,
+        Some(n) => return Err(rules.over("max_channels", format!("info: num_channels {n} is not 1 to {most} channels"))),
+        None => return Err(Error::internal("info: num_channels is not a whole number of channels from 1")),
+    };
     let image = info.get("type").and_then(Jv::as_str) == Some("image");
 
     let mut scales: Vec<(Scale, Jv, usize)> = Vec::new();
@@ -203,7 +213,7 @@ pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     let mut not_presented: Vec<(usize, String)> = Vec::new();
     let empty = Vec::new();
     for (i, v) in info.get("scales").and_then(Jv::items).map(<[Jv]>::to_vec).unwrap_or(empty).into_iter().enumerate() {
-        match read_scale(&v, &data_type, channels) {
+        match read_scale(&rules, &v, &data_type, channels) {
             Ok(s) if seen.insert(s.key.clone()) => scales.push((s, v, i)),
             Ok(s) => not_presented.push((i, format!("its key {:?} is an earlier scale's", s.key))),
             Err(reason) => not_presented.push((i, reason.to_string())),
@@ -306,12 +316,30 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(ir.limits(), description)
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;
         project(ir, plan, url)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A description's channels past the plan's caller's lower max_channels refuse with the
+    /// budget's error, as the parse does; within it they are the volume's.
+    #[test]
+    fn the_plans_channels_are_within_the_callers_limit() {
+        let info = r#"{"data_type": "uint8", "num_channels": 3, "type": "image", "scales": []}"#;
+        let description = Description { info: info.to_string(), documents: Vec::new(), ignored: Vec::new() };
+        let at = |most: u64| plan(&crate::limits::Limits::new([("precomputed.max_channels", most)]).unwrap(), &description);
+        assert!(at(3).is_ok());
+        let e = at(2).err().unwrap();
+        assert_eq!(e.limit(), Some("precomputed.max_channels"));
+        assert_eq!(e.to_string(), "budget: info: num_channels 3 is not 1 to 2 channels (limit \"precomputed.max_channels\")");
     }
 }

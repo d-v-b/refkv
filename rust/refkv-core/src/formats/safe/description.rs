@@ -45,13 +45,8 @@ pub enum Form {
 #[derive(Clone, Debug, Serialize)]
 pub struct Document {
     pub key: String,
-    #[serde(serialize_with = "element")]
+    /// as the description gives it (`Element::to_json`), serialized a level at a time
     pub document: Element,
-}
-
-/// An XML tree as the description gives it (`Element::to_json`).
-fn element<S: Serializer>(e: &Element, s: S) -> Result<S::Ok, S::Error> {
-    e.to_json().serialize(s)
 }
 
 /// A band file: its image file, key, basename, resolution and band name; where its object's

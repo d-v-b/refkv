@@ -79,8 +79,9 @@ pub fn call(name: &str, p: &J) -> R<J> {
             // presented as (formats/npy/spec.md §3
             // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>), with
             // its header's order and shape
+            // a routine has no caller's limits: the model's own, of a model that names no budget
             let rules = rules::of("npy");
-            let header = crate::formats::npy::header::parse(text(p, "header")?, rules.limit("max_rank") as usize)
+            let header = crate::formats::npy::header::parse(text(p, "header")?, rules.without_budgets().limit("max_rank") as usize)
                 .map_or_else(|e| bad(format!("not an NPY header: {e}")), Ok)?;
             let t = crate::formats::npy::header::dtype(rules, &header.descr).and_then(|t| crate::project::data_type::of(&t)).map_err(|e| Refused::NoCodec(e.to_string()))?;
             Ok(json!({
@@ -212,7 +213,9 @@ fn format(tags: &Map<String, J>) -> R<Format> {
         Ok(ints(tags, tag)?.unwrap_or_else(|| vec![default]).iter().map(|&v| num(v as f64)).collect())
     };
     let spp0 = int(tags, 277, 1).unwrap_or(1);
-    rules::of("tiff").check("format", rules::env([
+    // a routine has no caller's limits, and these roles read none: the model's own
+    let tiff = rules::defaults("tiff");
+    tiff.check("format", rules::env([
         ("bits", V::List(all(258, 1)?)),
         ("formats", V::List(all(339, 1)?)),
         ("spp", num(spp0 as f64)),
@@ -226,7 +229,7 @@ fn format(tags: &Map<String, J>) -> R<Format> {
         compression: int(tags, 259, 1)?,
         photometric: ints(tags, 262)?.and_then(|v| v.first().copied()),
     };
-    let checked = rules::of("tiff").check("image", rules::env([
+    let checked = tiff.check("image", rules::env([
         ("bits", num(f.bits as f64)),
         ("sample_format", num(f.sample_format as f64)),
         ("spp", num(f.spp as f64)),
@@ -250,7 +253,8 @@ fn tiff_data_type(tags: &Map<String, J>) -> R<String> {
 /// `row` the samples of a stored row of a chunk, which packed samples need.
 fn tiff_codecs_of(tags: &Map<String, J>, little: bool, x: usize, row: u64, chunk: Option<[u64; 2]>) -> R<Vec<J>> {
     let f = format(tags)?;
-    let tiff = rules::of("tiff");
+    // a routine has no caller's limits, and these roles read none: the model's own
+    let tiff = rules::defaults("tiff");
     let sub = ints(tags, 530)?.unwrap_or_else(|| vec![2, 2]);
     tiff.check("samples", rules::env([
         ("offset", rules::text("(the IFD given)")),

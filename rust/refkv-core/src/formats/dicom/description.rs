@@ -6,7 +6,6 @@
 //! (`project.rs`) read it. Its JSON, a host's `description()`, is its `Serialize`'s.
 
 use serde::{Serialize, Serializer};
-use serde_json::Value as J;
 
 /// The description. It holds none of the output's decisions: no axes, shape, chunks, data type,
 /// scales, units, window or root source metadata.
@@ -21,8 +20,9 @@ pub struct Description {
     pub palette: Option<Palette>,
     pub pixel_data: PixelData,
     pub elements: Elements,
-    /// the file in the DICOM JSON Model, as source metadata (`json.rs`)
-    pub dicom_json: J,
+    /// the file in the DICOM JSON Model, as source metadata (`json.rs`): as deep as the file nests
+    /// items, so held as `deep::Json`
+    pub dicom_json: crate::infra::deep::Json,
     pub trailing: Option<Span>,
 }
 

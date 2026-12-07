@@ -253,5 +253,5 @@ fn a_seeded_read_counts_as_the_runs_own() {
 fn a_seeded_read_past_the_budget_is_a_budget_error() {
     let mut p = Planner::new(0, false, 4);
     let err = p.seed_read(0, vec![0; (1 << 24) + 1], 0.0).unwrap_err();
-    assert_eq!(err, Error::budget(format!("more than {} read", 1u64 << 24)));
+    assert_eq!(err, Error::over("bytes_read", format!("more than {} read", 1u64 << 24)));
 }

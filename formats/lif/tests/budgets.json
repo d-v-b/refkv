@@ -1,0 +1,37 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "lif.max_channels": {
+      "input": "lif_2d_uint8.lif",
+      "value": 0
+    },
+    "lif.max_depth": {
+      "input": "lif_xlef_tree.xlef",
+      "value": 1
+    },
+    "lif.max_dimensions": {
+      "input": "lif_2d_uint8.lif",
+      "value": 1
+    },
+    "lif.max_document": {
+      "input": "lif_xlef_tree.xlef",
+      "value": 1
+    },
+    "lif.max_documents": {
+      "input": "lif_xlef_tree.xlef",
+      "value": 1
+    },
+    "lif.max_series": {
+      "input": "lif_2d_uint8.lif",
+      "value": 0
+    },
+    "lif.max_xml": {
+      "input": "lif_2d_uint8.lif",
+      "value": 8
+    }
+  },
+  "resource": [
+    "edge_reject_lif_xlef_depth",
+    "edge_reject_lif_planes"
+  ]
+}

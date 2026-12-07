@@ -18,10 +18,10 @@ use std::fmt;
 pub enum Error {
     /// The input breaks a rule of its profile: the message is the rejection's.
     Rejected(String),
-    /// The input passes one of its profile's limits (a budget of elements, reads, depth ...): a
-    /// rejection, its message `budget: ...`, and the name of the limit, where a caller may raise it
-    /// (`crate::limits::Limits`), to read the input in full.
-    Budget(String, Option<&'static str>),
+    /// The input passes a limit of refkv's budget or its profile's (of elements, reads, depth
+    /// ...): a rejection, its message `budget: ... (limit "<name>")`, and the name of the limit,
+    /// which a caller raises (`crate::limits::Limits`) to read the input in full.
+    Budget(String, &'static str),
     /// The input names a file outside its scope (spec/zarrify.md §1.9
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>,
     /// **Scope**): a rejection, its message `out of scope: the input names the file "<key>"`.
@@ -44,19 +44,17 @@ impl Error {
     pub fn rejected(message: impl Into<String>) -> Error {
         Error::Rejected(message.into())
     }
-    /// A limit of the profile passed: `budget: <what>`.
-    pub fn budget(what: impl fmt::Display) -> Error {
-        Error::Budget(format!("budget: {what}"), None)
-    }
-    /// The limit `limit` of the caller's (`crate::limits::NAMES`) passed: `budget: <what> (limit
-    /// "<limit>")`, which the caller reads the input past by raising that limit.
+    /// The limit `limit` passed (`crate::limits::names`: refkv's own, or a profile's
+    /// `<profile>.<name>`): `budget: <what> (limit "<limit>")`, which the caller reads the input
+    /// past by raising that limit. Every budget names its limit: a bound no caller may raise is a
+    /// rejection.
     pub fn over(limit: &'static str, what: impl fmt::Display) -> Error {
-        Error::Budget(format!("budget: {what} (limit \"{limit}\")"), Some(limit))
+        Error::Budget(format!("budget: {what} (limit \"{limit}\")"), limit)
     }
-    /// The limit a caller may raise to read past this error: a `Budget`'s, where it names one.
+    /// The limit a caller may raise to read past this error: a `Budget`'s.
     pub fn limit(&self) -> Option<&'static str> {
         match self {
-            Error::Budget(_, limit) => *limit,
+            Error::Budget(_, limit) => Some(*limit),
             _ => None,
         }
     }
@@ -107,7 +105,6 @@ mod tests {
     fn a_message_keeps_its_words_its_variant_and_its_limit_through_context() {
         let cases = [
             (Error::rejected("a short file"), "a short file", true),
-            (Error::budget("objects more than 64 links deep"), "budget: objects more than 64 links deep", true),
             (Error::over("rows", "more than 9 chunk map entries"), "budget: more than 9 chunk map entries (limit \"rows\")", true),
             (Error::OutOfScope { key: "a/b.raw".into() }, "out of scope: the input names the file \"a/b.raw\"", true),
             (Error::Failed("a payload over the limit".into()), "a payload over the limit", false),

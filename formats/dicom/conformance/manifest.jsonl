@@ -67,7 +67,7 @@
 {"checksums": "plain", "input": "dicom/dicom_reject_bits1_whole_slide.dcm", "plain": {"error": "Rejected", "message": "a whole-slide image of Bits Allocated 1"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_bits_allocated.dcm", "plain": {"error": "Rejected", "message": "unsupported Bits Allocated 12"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_bot_offset.dcm", "plain": {"error": "Rejected", "message": "a Basic Offset Table offset is not a fragment's"}}
-{"checksums": "plain", "input": "dicom/dicom_reject_depth.dcm", "plain": {"error": "Rejected", "message": "items nested more than 64 deep"}}
+{"checksums": "plain", "input": "dicom/dicom_reject_depth.dcm", "plain": {"error": "BudgetExceeded", "message": "budget: items nested more than 64 deep (limit \"dicom.max_depth\")"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_eot_overlap.dcm", "plain": {"error": "Rejected", "message": "the Extended Offset Table's frames overlap"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_eot_with_bot.dcm", "plain": {"error": "Rejected", "message": "an Extended Offset Table with a Basic Offset Table"}}
 {"checksums": "plain", "input": "dicom/dicom_reject_focal_planes.dcm", "plain": {"error": "Rejected", "message": "2 focal planes"}}

@@ -43,7 +43,7 @@
 {"checksums": "plain", "input": "czi/czi_reject_attachment_file_part.czi", "plain": {"error": "Rejected", "message": "czi_reject_attachment_file_part.czi is part 1 of another file: zarrify that one"}}
 {"checksums": "plain", "input": "czi/czi_reject_attachment_id.czi", "plain": {"error": "Rejected", "message": "attachment 0 at 1440 is not a ZISRAWATTACH segment"}}
 {"checksums": "plain", "input": "czi/czi_reject_attachment_outside_file.czi", "plain": {"error": "Rejected", "message": "attachment 0's data is outside the file"}}
-{"checksums": "plain", "input": "czi/czi_reject_attdir_count_over_limit.czi", "plain": {"error": "Rejected", "message": "the attachment directory's EntryCount 65537 is not from 0 to 65536"}}
+{"checksums": "plain", "input": "czi/czi_reject_attdir_count_over_limit.czi", "plain": {"error": "BudgetExceeded", "message": "budget: the attachment directory's EntryCount 65537 is not from 0 to 65536 (limit \"czi.max_attachments\")"}}
 {"checksums": "plain", "input": "czi/czi_reject_attdir_id.czi", "plain": {"error": "Rejected", "message": "the attachment directory at 1760 is not a ZISRAWATTDIR segment"}}
 {"checksums": "plain", "input": "czi/czi_reject_compression_chunked.czi", "plain": {"error": "Rejected", "message": "directory entry 0 has an unsupported Compression 7"}}
 {"checksums": "plain", "input": "czi/czi_reject_compression_raw_camera.czi", "plain": {"error": "Rejected", "message": "directory entry 0 has an unsupported Compression 100"}}
@@ -57,7 +57,7 @@
 {"checksums": "plain", "input": "czi/czi_reject_directory_used.czi", "plain": {"error": "Rejected", "message": "directory entry 0 does not end within the directory's used bytes"}}
 {"checksums": "plain", "input": "czi/czi_reject_duplicate_dimension.czi", "plain": {"error": "Rejected", "message": "directory entry 0 has the dimension C twice"}}
 {"checksums": "plain", "input": "czi/czi_reject_entry_count_negative.czi", "plain": {"error": "Rejected", "message": "the directory's EntryCount -1 is not from 0 to 2097152"}}
-{"checksums": "plain", "input": "czi/czi_reject_entry_count_over_limit.czi", "plain": {"error": "Rejected", "message": "the directory's EntryCount 2097153 is not from 0 to 2097152"}}
+{"checksums": "plain", "input": "czi/czi_reject_entry_count_over_limit.czi", "plain": {"error": "BudgetExceeded", "message": "budget: the directory's EntryCount 2097153 is not from 0 to 2097152 (limit \"czi.max_entries\")"}}
 {"checksums": "plain", "input": "czi/czi_reject_entry_file_part.czi", "plain": {"error": "Rejected", "message": "the file \"czi_reject_entry_file_part(1).czi\" does not exist"}}
 {"checksums": "plain", "input": "czi/czi_reject_extent.czi", "plain": {"error": "Rejected", "message": "an array dimension of 4294967296, more than 2^31"}}
 {"checksums": "plain", "input": "czi/czi_reject_file_part.czi", "plain": {"error": "Rejected", "message": "czi_reject_file_part.czi is part 1 of another file: zarrify that one"}}

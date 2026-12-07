@@ -24,7 +24,7 @@ use crate::formats::mp4::coding::{check_tracks, codings, Coding};
 use crate::formats::mp4::description::{Description as Mp4Description, Track};
 use crate::formats::mp4::Mp4;
 use crate::parse::step::Step;
-use crate::rules::{self, num, text, Rules};
+use crate::rules::{self, num, text, Bound};
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -78,7 +78,8 @@ struct Channel {
 /// The channels of an H5J file, read from the HDF5 description's objects, and their MP4 files' parses.
 pub struct Channels {
     list: Vec<Channel>,
-    rules: &'static Rules,
+    /// the profile's rules, bound to the caller's limits
+    rules: Bound,
     /// the padding `/Channels` gives (right, bottom), when its attributes give it
     pad: crate::error::Res<(u64, u64)>,
 }
@@ -166,15 +167,16 @@ fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
 
 /// What a channel holds: its MP4 file's description, that file's one track and its coding, 4:0:0
 /// video larger than the padding `pad`; or why it holds none (formats/h5j/spec.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
-pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). `mp4` are the MP4
+/// profile's rules, bound to the caller's limits.
+pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
     let d = match (&c.unread, &c.mp4) {
         (Some(r), _) => return Err(r.clone()),
         (None, Some(d)) => d,
         (None, None) => return Err("its MP4 file was not read".into()),
     };
-    let mut codings = codings(d);
-    check_tracks(d, &codings).map_err(|e| format!("its MP4 file: {e}"))?;
+    let mut codings = codings(d, mp4);
+    check_tracks(d, &codings, mp4).map_err(|e| format!("its MP4 file: {e}"))?;
     let [track] = d.tracks.as_slice() else {
         return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
     };
@@ -199,9 +201,10 @@ impl Channels {
     /// dataset of one dimension of bytes is read as an MP4 file; any other is recorded with the
     /// reason ([`bytes_of`]).
     pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
-        let rules = rules::of("h5j");
+        let rules = rules::bound("h5j", limits);
         let pad = pad(file);
-        let mut list = Vec::new();
+        // the channels, counted within the budget before a parser is made for any
+        let mut found = Vec::new();
         for o in &file.objects {
             let [group, name] = o.segments.as_slice() else { continue };
             let (name, true) = name.text() else { continue };
@@ -209,6 +212,11 @@ impl Channels {
                 continue;
             }
             let Some(number) = channel_number(name.as_bytes()) else { continue };
+            found.push((o, name, number));
+        }
+        rules.check("channels", rules::env([("channels", num(found.len() as f64))]))?;
+        let mut list = Vec::with_capacity(found.len());
+        for (o, name, number) in found {
             let (bytes, unread) = match bytes_of(o) {
                 Ok(b) => (Some(b), None),
                 Err(m) => (None, Some(m)),
@@ -217,14 +225,12 @@ impl Channels {
             list.push(Channel {
                 name: name.to_string(), number, header: o.address, offset, length, parser: bytes.map(|(_, n)| {
                     let mut p = Mp4::new(n);
-                    p.limits(limits);
-                    p
-                }),
+                    p.limits(limits).map(|()| p)
+                }).transpose()?,
                 pending: Vec::new(), parsed: None, unread,
             });
         }
         list.sort_by_key(|c| c.number);
-        rules.check("channels", rules::env([("channels", num(list.len() as f64))]))?;
         Ok(Channels { list, rules, pad })
     }
 
@@ -328,7 +334,8 @@ impl Channels {
     /// None.
     pub fn none_presented(&self) -> Option<Error> {
         let described = self.described(|_, e| Ok(e)).ok()?;
-        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad).err()?))).collect();
+        let mp4 = rules::bound("mp4", self.rules.limits());
+        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad, &mp4).err()?))).collect();
         let presented = described.len() - reasons.len();
         self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
     }
@@ -367,8 +374,9 @@ impl crate::formats::hdf5::Refine for Refinement {
 
 /// H5J's phase of the HDF5 parse, once the description is made: the channels it describes
 /// ([`Channels::new`]), each one's MP4 file read. The channels confirm the choice of the
-/// profile: too many channels, or none to present, make the file the HDF5 profile's
-/// (formats/h5j/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>).
+/// profile: none to present makes the file the HDF5 profile's; more than the budget of channels
+/// refuses it, naming the limit, which the caller raises (formats/h5j/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>).
 #[derive(Default)]
 pub struct ReadChannels {
     channels: Option<Channels>,
@@ -376,13 +384,17 @@ pub struct ReadChannels {
 }
 
 impl Extension for ReadChannels {
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        Ok(())
     }
     fn read(&mut self, file: &File, store: &Fed, want: &mut Vec<(u64, u64)>) -> R<Option<Error>> {
         if self.channels.is_none() {
             match Channels::new(file, &self.limits) {
                 Ok(c) => self.channels = Some(c),
+                // past a budget, the file's error, whichever profile took it, not a choice of the
+                // HDF5 profile's
+                Err(m @ Error::Budget(..)) => return Err(Fail::Bad(m)),
                 Err(m) => return Ok(Some(m)),
             }
         }
@@ -432,7 +444,7 @@ impl crate::Parser for H5jParser {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         self.0.finish()
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         crate::Parser::limits(&mut self.0, limits)
     }
     fn chosen(&self) -> Option<&'static str> {

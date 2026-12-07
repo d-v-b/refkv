@@ -13,6 +13,9 @@ use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::store::object_key;
 use refkv_core::project::store::v2_chunk;
+use refkv_core::error::Error;
+use refkv_core::limits::Limits;
+use refkv_core::out::Chunking;
 use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
@@ -99,7 +102,7 @@ fn the_fixture_stores_have_their_hierarchies_and_rebuild() {
 #[test]
 fn documents_are_read_as_json_by_the_store_rules() {
     // integers keep every digit; a repeated member is the last one, in the first one's place
-    let d = json::parse(br#"{"a": 123456789012345678901234567890, "b": -0, "a": [1.5e3, "\ud800x"]}"#).unwrap();
+    let d = json::parse(br#"{"a": 123456789012345678901234567890, "b": -0, "a": [1.5e3, "\ud800x"]}"#, &json::Within::PLAIN).unwrap();
     assert_eq!(d.value.text(), r#"{"a":[1500.0,"\ud800x"],"b":0}"#);
     assert_eq!(d.members.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["a", "b", "a"]);
     for (bad, why) in [
@@ -110,13 +113,13 @@ fn documents_are_read_as_json_by_the_store_rules() {
         (b"\"\xff\"", "not UTF-8"),
         (b"{\"a\": \"\x01\"}", "control character"),
     ] {
-        let e = json::parse(bad).err().unwrap();
+        let e = json::parse(bad, &json::Within::PLAIN).err().unwrap();
         assert!(e.to_string().contains(why), "{bad:?}: {e}");
     }
     // an unpaired surrogate escape is a key of its own, not the text its marker reads as
-    let d = json::parse(br#"{"\ud800": 1, "\ufffdd800": 2, "\uD800": 3}"#).unwrap();
+    let d = json::parse(br#"{"\ud800": 1, "\ufffdd800": 2, "\uD800": 3}"#, &json::Within::PLAIN).unwrap();
     assert_eq!(d.value.text(), r#"{"\ud800":3,"\ufffdd800":2}"#);
-    let d = json::parse(br#"{"\ud800\ufffdd800": 1, "\ufffdd800\ud800": 2}"#).unwrap();
+    let d = json::parse(br#"{"\ud800\ufffdd800": 1, "\ufffdd800\ud800": 2}"#, &json::Within::PLAIN).unwrap();
     assert_eq!(d.value.members().len(), 2);
     // a .zattrs nesting 256 deep is a node's attributes, which its source metadata nests deeper
     let mut files = walk(&fixtures().join("zarr2_hierarchy"));
@@ -140,7 +143,45 @@ fn documents_are_read_as_json_by_the_store_rules() {
         assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }
     let deep = format!("{}{}", "[".repeat(257), "]".repeat(257));
-    assert!(json::parse(deep.as_bytes()).err().unwrap().to_string().contains("nests more than 256"));
+    assert!(json::parse(deep.as_bytes(), &json::Within::PLAIN).err().unwrap().to_string().contains("nests more than 256"));
+}
+
+/// A store's documents are read within the caller's limits `json_bytes` and `json_depth`: the
+/// root's or a group's past one refuses the store naming it, and raised, the store reads as at the
+/// defaults. An array's below the root leaves the array out past the defaults whatever the limits,
+/// the same output raised as at the defaults, and within them but past a lower limit refuses the
+/// store naming it.
+#[test]
+fn documents_are_read_within_the_callers_limits() {
+    let read = |files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]| -> refkv_core::error::Res<Out> {
+        let limits = Limits::new(set.iter().copied()).unwrap();
+        let mut r = StoreRun::with_limits(StoreFormat::Zarr2, listing(files), 4, Chunking::default(), &limits)?;
+        drive(&mut r, &files.values().collect::<Vec<_>>())?;
+        r.finish()?.output("https://data.test/s/", false)
+    };
+    let files = walk(&fixtures().join("zarr2_hierarchy"));
+    let mut deep = files.clone();
+    deep.insert("a/c/.zattrs".into(), br#"{"a": {"b": [1]}}"#.to_vec());
+    let at_defaults = read(&files, &[]).unwrap();
+    let reason = |out: &Out| String::from_utf8(out.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1.clone()).unwrap();
+    let raised = read(&files, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
+    assert_eq!((&raised.entries, &raised.refs), (&at_defaults.entries, &at_defaults.refs));
+    // an array's document past the defaults: left out at every limit
+    let mut deeper = files.clone();
+    deeper.insert("a/c/.zattrs".into(), format!(r#"{{"a": {}1{}}}"#, "[".repeat(300), "]".repeat(300)).into_bytes());
+    let left_out = read(&deeper, &[]).unwrap();
+    assert_eq!(left_out.summary["notPresented"], 1);
+    assert!(reason(&left_out).contains(r#""a/c/.zattrs: JSON nests more than 256 deep""#), "{}", reason(&left_out));
+    let raised = read(&deeper, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
+    assert_eq!((&raised.entries, &raised.refs), (&left_out.entries, &left_out.refs));
+    let cases: [(&BTreeMap<String, Vec<u8>>, &[(&str, u64)], &str, &str); 3] = [
+        (&files, &[("json_bytes", 21)], "json_bytes", ".zgroup: JSON document of 22 bytes exceeds 21"),
+        (&files, &[("json_depth", 1)], "json_depth", "a/b/zero_d/.zarray: JSON nests more than 1 deep"),
+        (&deep, &[("json_depth", 2)], "json_depth", "a/c/.zattrs: JSON nests more than 2 deep"),
+    ];
+    for (files, set, limit, what) in cases {
+        assert_eq!(read(files, set).err(), Some(Error::over(limit, what)), "{set:?}");
+    }
 }
 
 #[test]

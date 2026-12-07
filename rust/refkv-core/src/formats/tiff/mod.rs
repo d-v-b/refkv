@@ -33,7 +33,7 @@ use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
 use crate::formats::refinements::TIFF as REFINEMENTS;
-use crate::rules::{self, Rules, flag, int, num, text};
+use crate::rules::{self, Bound, flag, int, num, text};
 use crate::parse::sans;
 use crate::infra::lzw;
 use crate::infra::xml::{self, Ev};
@@ -67,6 +67,12 @@ fn is_table(tag: u16) -> bool {
 
 /// The largest integer a binary64 holds exactly, 2^53 − 1.
 pub(crate) const MAX_SAFE: u64 = (1 << 53) - 1;
+/// The most zero bytes a short last LZW strip's tail is read with, and the most bytes of the strip
+/// read for it (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>), whatever the
+/// caller's budgets `max_padding` and `max_tail_read`: a caller's lower value refuses a strip past it.
+pub(crate) const MAX_PADDING: u64 = 1 << 22;
+pub(crate) const MAX_TAIL_READ: u64 = 1 << 24;
 
 pub(crate) fn is_used(tag: u16) -> bool {
     is_table(tag) && tag != 270 && tag != 330
@@ -353,7 +359,9 @@ pub struct Tiff {
     phase: Phase,
     fed: Fed,
     pub ir: Ir,
-    rules: &'static Rules,
+    /// the source model the file is read with (its refinement's, once one claims it), bound to
+    /// the caller's limits
+    rules: Bound,
     le: bool,
     big: bool,
     hs: u64,
@@ -464,7 +472,7 @@ impl Tiff {
             phase: Phase::Start,
             fed: Fed::default(),
             ir: Ir::new(size),
-            rules: rules::of("tiff"),
+            rules: rules::defaults("tiff"),
             le: true,
             big: false,
             hs: 8,
@@ -635,7 +643,7 @@ impl Tiff {
                     let probe = refine::FirstIfd { offset: self.next, le: self.le, big: self.big, size: self.size, fed: &self.fed };
                     match r.claims_first_ifd(&probe) {
                         refine::Claim::No => {
-                            rules::of(name).check("claimed", rules::env([("claimed", flag(false))]))?;
+                            rules::bound(name, self.rules.limits()).check("claimed", rules::env([("claimed", flag(false))]))?;
                             return Err(Error::internal(format!("{name}'s source model has no `claimed` rejection")));
                         }
                         refine::Claim::Need(want) => return Ok(self.ask(want)),
@@ -872,7 +880,7 @@ impl Tiff {
     /// in the IFD layout it names.
     fn refine(&mut self, i: usize, name: &str) -> Res<()> {
         self.refined = Some(i);
-        self.rules = rules::of(name);
+        self.rules = rules::bound(name, self.rules.limits());
         self.high = match REFINEMENTS[i].1.ifds() {
             refine::Ifds::Tiff => None,
             refine::Ifds::HighWords(h) => Some(h),
@@ -1307,7 +1315,7 @@ fn decoded_attrs(t: &xml::TagRef, x: &str) -> Vec<(String, String)> {
 /// no tree. A Plane's TheZ, TheC and TheT are read as integers in order until
 /// one is not 0 or one Plane is at (0, 0, 0): the first that is not an integer
 /// rejects.
-fn read_ome(x: &str, rules: &Rules) -> Res<Option<Ome>> {
+fn read_ome(x: &str, rules: &Bound) -> Res<Option<Ome>> {
     let mut ome = Ome::default();
     let mut is_ome = false;
     let mut image_seen = false;
@@ -1443,7 +1451,7 @@ fn read_ome(x: &str, rules: &Rules) -> Res<Option<Ome>> {
 }
 
 /// An OME-XML attribute read as an integer (the schema's `integer_attribute`).
-pub(crate) fn int_attr(rules: &Rules, attrs: &[(String, String)], key: &str, default: u64, minimum: u64) -> Res<u64> {
+pub(crate) fn int_attr(rules: &Bound, attrs: &[(String, String)], key: &str, default: u64, minimum: u64) -> Res<u64> {
     let Some(v) = get(attrs, key) else {
         return Ok(default);
     };
@@ -1714,7 +1722,7 @@ impl Tiff {
             _ => None,
         };
         let ome = match description.as_deref() {
-            Some(t) => read_ome(t, self.rules)?,
+            Some(t) => read_ome(t, &self.rules)?,
             None => None,
         };
         if let Some(o) = &ome {
@@ -1777,7 +1785,7 @@ impl Tiff {
         let mut ome = None;
         if let Some(Loaded::Bytes(d)) = m0.get(&270) {
             if let Ok(t) = std::str::from_utf8(d.split(|&c| c == 0).next().unwrap_or(&[])) {
-                ome = read_ome(t, self.rules)?;
+                ome = read_ome(t, &self.rules)?;
             }
         }
         let mm = if ome.is_none() { self.micromanager()? } else { None };
@@ -2355,9 +2363,10 @@ impl Tiff {
         self.size
     }
 
-    /// The source model the file is read with: its refinement's, or TIFF's.
-    pub(crate) fn rules(&self) -> &'static Rules {
-        self.rules
+    /// The source model the file is read with, its refinement's or TIFF's, bound to the caller's
+    /// limits.
+    pub(crate) fn rules(&self) -> &Bound {
+        &self.rules
     }
 
     /// The main chain's IFDs, by index.
@@ -2424,8 +2433,11 @@ impl crate::Parser for Tiff {
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Tiff::finish(self)
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        // the profile the file is read with so far: TIFF's, or the refinement's that claimed it
+        self.rules = rules::bound(self.rules.profile(), limits);
+        Ok(())
     }
 }
 
@@ -2455,23 +2467,11 @@ mod tests {
     use crate::infra::lzw;
     #[test]
     fn the_profiles_padding_limit_is_within_one_code_table() {
-        // the max_padding of TIFF's source model and of each refinement's that names one (QPTIFF's):
-        // a tail of that many zeros is one the padding role allows, so tail's own error is never
-        // what rejects an input
+        // the most zeros an LZW tail is read with: a tail of that many zeros is one the padding
+        // role allows, so tail's own error is never what rejects an input
         let d = lzw::tests::sample(300);
         let e = lzw::tests::encode(&d);
-        let family = std::iter::once("tiff").chain(crate::formats::refinements::TIFF.iter().map(|r| r.0));
-        let mut padded = 0;
-        for profile in family {
-            let rules = crate::rules::of(profile);
-            if !rules.json.to_string().contains("max_padding") {
-                continue;
-            }
-            let most = rules.json["limits"]["max_padding"].as_u64().unwrap();
-            assert!(lzw::tail(&e, lzw::scan(&e, 300).unwrap(), most).is_ok(), "{profile}");
-            padded += 1;
-        }
-        assert!(padded >= 2, "{padded} profiles of the family pad strips");
+        assert!(lzw::tail(&e, lzw::scan(&e, 300).unwrap(), super::MAX_PADDING).is_ok());
     }
 }
 

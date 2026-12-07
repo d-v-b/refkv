@@ -1,0 +1,6 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "resource": [
+    "n5_reject_json_too_deep"
+  ]
+}

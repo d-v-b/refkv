@@ -164,8 +164,8 @@ pub struct Convention;
 impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = crate::project::qptiff::plan::QptiffPlan;
-    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::project::qptiff::plan::plan(description)
+    fn plan(&self, ir: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::qptiff::plan::plan(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

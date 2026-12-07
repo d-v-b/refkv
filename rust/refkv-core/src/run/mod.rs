@@ -48,6 +48,9 @@ pub struct Run {
     beside: bool,
     /// How the projection cuts the source, from the run's start: its reads depend on it
     chunking: Chunking,
+    /// The parser's refusal of the caller's limits (a limit below what it spends at its start),
+    /// given at the first poll
+    refused: Option<Error>,
 }
 
 impl Run {
@@ -66,7 +69,7 @@ impl Run {
     /// parser builds has them, and a file that passes one is refused naming it.
     pub fn with_limits(format: Format, size: u64, remote: bool, concurrency: usize, chunking: Chunking, limits: &crate::limits::Limits) -> Self {
         let mut parser = format.file().parser(size);
-        parser.limits(limits);
+        let refused = parser.limits(limits).err();
         Run {
             format,
             parser: Some(parser),
@@ -75,12 +78,13 @@ impl Run {
             copied: Default::default(),
             deferred: false,
             projecting: false,
-            planner: Planner::new(size, remote, concurrency),
+            planner: Planner::limited(size, remote, concurrency, limits),
             whole: format.file().whole(),
             in_batch: false,
             done: false,
             beside: false,
             chunking,
+            refused,
         }
     }
 
@@ -91,6 +95,10 @@ impl Run {
 
     /// The requests to make now, concurrently; None when the parser is done.
     pub fn poll(&mut self) -> Res<Option<Vec<Request>>> {
+        if let Some(e) = self.refused.take() {
+            self.done = true;
+            return Err(e);
+        }
         loop {
             if self.done {
                 return Ok(None);
@@ -423,7 +431,7 @@ mod tests {
             Ok(Step::Beside)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Err(Error::rejected("not reached"))
         }
@@ -452,7 +460,7 @@ mod tests {
             Ok(Step::Done)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }
@@ -471,7 +479,7 @@ mod tests {
             Ok(Step::Done)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn limits(&mut self, _: &crate::limits::Limits) {}
+        fn limits(&mut self, _: &crate::limits::Limits) -> crate::error::Res<()> { Ok(()) }
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }

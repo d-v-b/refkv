@@ -16,7 +16,7 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Doc, Jv};
-use crate::rules::{self, num, text, Vars};
+use crate::rules::{self, num, text, Bound, Vars};
 use crate::parse::store::{StoreParser, StoreStep};
 use description::Description;
 
@@ -25,12 +25,6 @@ pub mod description;
 pub const DOCUMENT: &str = "info";
 
 pub static PRECOMPUTED_SCHEMA: &str = include_str!("schema.json");
-
-/// The precomputed source model (`src/formats/precomputed/schema.json`).
-pub fn schema() -> &'static rules::Rules {
-    static S: std::sync::OnceLock<rules::Rules> = std::sync::OnceLock::new();
-    S.get_or_init(|| rules::Rules::new(PRECOMPUTED_SCHEMA).expect("the precomputed schema is valid"))
-}
 
 /// A presented scale's shards (formats/precomputed/spec.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#4-shards>).
@@ -109,11 +103,10 @@ fn uints3(v: Option<&Jv>) -> Option<[u64; 3]> {
     ints3(v, 0, i64::MAX).map(|a| a.map(|x| x as u64))
 }
 
-/// The role `scale` and the role `sharding` for one scale, then the rules no role can state:
-/// the Scale, or the reason it is not presented.
-pub fn read_scale(value: &Jv, data_type: &str, channels: i64) -> crate::error::Res<Scale> {
+/// The role `scale` and the role `sharding` for one scale, by the source model's `rules`, then
+/// the rules no role can state: the Scale, or the reason it is not presented.
+pub fn read_scale(rules: &Bound, value: &Jv, data_type: &str, channels: i64) -> crate::error::Res<Scale> {
     let first = value.get("chunk_sizes").and_then(Jv::items).and_then(<[Jv]>::first);
-    let rules = schema();
     rules.check("scale", &mut Vars(vec![
         ("value", value.to_v()),
         ("key", field(value, "key")),
@@ -217,6 +210,9 @@ pub fn shard_box(sh: &Sharding, number: u64) -> Option<[u64; 3]> {
 
 pub struct Precomputed {
     ir: Ir,
+    /// the source model's rules, bound to the caller's limits (`StoreParser::limits`), which the
+    /// document is read within
+    rules: Bound,
     objects: Vec<u32>,
     sizes: Vec<u64>,
     info: Option<usize>,
@@ -231,6 +227,7 @@ pub struct Precomputed {
 impl Precomputed {
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Precomputed {
         Precomputed {
+            rules: rules::bound("precomputed", ir.limits()),
             ir,
             objects,
             sizes: keys.iter().map(|k| k.1).collect(),
@@ -245,8 +242,11 @@ impl Precomputed {
 }
 
 impl StoreParser for Precomputed {
-    /// Its IR is the run's, which the run limits, and it runs no file parser.
-    fn limits(&mut self, _limits: &crate::limits::Limits) {
+    /// The caller's limits, which its rules and the document it reads are bound to; its IR is the
+    /// run's, which the run limits, and it runs no file parser.
+    fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.rules = rules::bound("precomputed", limits);
+        Ok(())
     }
     fn step(&mut self) -> Res<StoreStep> {
         if let Some(e) = self.error.take() {
@@ -257,15 +257,20 @@ impl StoreParser for Precomputed {
             // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)
             return Err(Error::rejected(format!("not a Neuroglancer precomputed store: the root has no {DOCUMENT}")));
         };
-        let rules = schema();
+        let rules = &self.rules;
+        let within = json::Within::of(rules.limits());
         if !self.asked {
             self.asked = true;
             let size = self.sizes[k];
+            // a document longer than the caller's json_bytes is refused naming it
+            if size > within.bytes {
+                return Err(within.too_long(format!("{DOCUMENT}: JSON document of {size} bytes exceeds {}", within.bytes)));
+            }
             rules.check("candidate", &mut Vars(vec![("key", text(DOCUMENT)), ("size", num(size as f64))]))?;
             return Ok(StoreStep::Read(vec![(k, 0, size)]));
         }
         let b = self.got.take().ok_or_else(|| Error::internal("info not read"))?;
-        let doc = json::parse(&b).map_err(|e| e.context(|m| format!("{DOCUMENT}: {m}")))?;
+        let doc = json::parse(&b, &within).map_err(|e| json::keyed(e, DOCUMENT))?;
         let v = &doc.value;
         rules.check("info", &mut Vars(vec![
             ("value", v.to_v()),

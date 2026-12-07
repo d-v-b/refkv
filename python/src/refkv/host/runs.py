@@ -46,7 +46,7 @@ from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from refkv import _core, _sync
+from refkv import _core, _json, _sync
 from refkv.errors import Rejected, rejection
 from refkv.host.planner import Transport, drive_async, limits_arg, new_run, open_transport
 from refkv.host.stores import Store
@@ -91,6 +91,16 @@ class NamesSiblingsError(Exception):
     caller starts over with a store run of the format, `args[0]`."""
 
 
+def reads_of(run: _core.Run, transport: Transport) -> dict[str, int]:
+    """What a file's run read through `transport`: the `requests` its read planner made and the
+    `bytes` they read (`refkv._core.Run.stats`), which the limits `requests` and `bytes_read` hold
+    the run to, and the read that opened a remote source (`Transport.head`), which the planner did
+    not make, as one request of its bytes."""
+    stats = json.loads(run.stats())
+    return {"requests": int(stats["requests"]) + int(transport.remote),
+            "bytes": int(stats["bytes"]) + len(transport.head[1])}
+
+
 class FileParse:
     """A file parsed, and its run kept: its format, its IR, and its built-in output when asked for
     (`output_async`), as often as asked. The parse read what the IR holds and nothing for an
@@ -114,11 +124,16 @@ class FileParse:
         # (`refkv.routines`); None for a format that has none
         self.view: object | None = run.view()
         # the profile's description of the source
-        self.description: dict[str, Any] = json.loads(run.description())
+        self.description: dict[str, Any] = _json.loads(run.description())
         self.url = url
         self.size = transport.size
         # how the run's projection cuts the source, given at its start
         self.chunking: _core.Chunking = run.chunking
+
+    @property
+    def reads(self) -> dict[str, int]:
+        """What the run has read, as of now, an output's own reads counted (`reads_of`)."""
+        return reads_of(self._run, self._transport)
 
     @property
     def etag(self) -> str | None:
@@ -139,20 +154,23 @@ class FileParse:
         `written` (the output is written as it is, not only built from), a payload over the limit
         only with them is `refkv._core.Failed`, as a bug of refkv's or a response that does not
         match its request is."""
-        try:
-            self._run.begin_projection()
-        except _core.Rejected as e:
-            raise rejection(e) from None
-        await drive_async(self._run, self._transport, self._connections)
-
         def output() -> Output:
             try:
                 return from_rust(self._run.project(self.url, layouts, bool(checksums), written))
             except _core.Rejected as e:
                 raise rejection(e) from None
 
-        # the projection, and its output's conversion, on a thread: both grow with the chunks
-        out = await asyncio.to_thread(output)
+        try:
+            try:
+                self._run.begin_projection()
+            except _core.Rejected as e:
+                raise rejection(e) from None
+            await drive_async(self._run, self._transport, self._connections)
+            # the projection, and its output's conversion, on a thread: both grow with the chunks
+            out = await asyncio.to_thread(output)
+        except Rejected as e:
+            e.reads = self.reads
+            raise
         out.ir = self.ir
         out.size = self.size
         out.etag = self.etag  # after the projection's reads
@@ -192,7 +210,11 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
     run.defer_projection()
     if described:
         run.describe()
-    await drive_async(run, transport, connections)
+    try:
+        await drive_async(run, transport, connections)
+    except Rejected as e:
+        e.reads = reads_of(run, transport)  # what it read before it refused (`Rejected.reads`)
+        raise
     fmt = run.format  # an HDF5 file the core found to be IMS is "ims", unless "hdf5" was named
     if run.beside:
         raise NamesSiblingsError(fmt)
@@ -306,7 +328,7 @@ class StoreParse:
         # (`refkv.routines`); None for a format that has none
         self.view: object | None = run.view()
         # the profile's description of the input
-        self.description: dict[str, Any] = json.loads(run.description())
+        self.description: dict[str, Any] = _json.loads(run.description())
         # the objects' sizes, from the IR: the listing's, and a VSI input's files probed into it
         self.sizes: dict[str, int] = {k: n for k, _, n in self.ir.object_bases()}
         # how the run's projection cuts the store's arrays, given at its start

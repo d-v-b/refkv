@@ -8,6 +8,7 @@ use crate::error::Error;
 use crate::expr::{self, Env, V};
 use crate::formats::nd2::description::{Attributes, Picture};
 use crate::formats::nd2::lv::{Node, Read, Rec, scalar_flag, scalar_number};
+use crate::rules::Bound;
 use serde_json::Value as J;
 use std::sync::OnceLock;
 
@@ -18,8 +19,27 @@ pub fn nd2() -> &'static J {
     S.get_or_init(|| serde_json::from_str(ND2_SCHEMA).expect("the ND2 schema is JSON"))
 }
 
+/// The schema's limit `name` at the model's value: for one no caller sets (not of its `budgets`). A
+/// budget's is the caller's, of the rules bound to its limits (`crate::rules::Bound::limit_u64`):
+/// reading one here is a bug of the caller's, which stops the run in every build.
 pub fn limit(name: &str) -> f64 {
-    nd2()["limits"][name].as_f64().unwrap_or(f64::NAN)
+    crate::rules::defaults("nd2").limit(name)
+}
+
+/// The refusal of a file that fails the schema's constraint `c` in `env`: a budget's
+/// (`"kind": "budget"`) names its limit of the `rules`' budgets (`crate::error::Error::over`).
+fn refusal(c: &J, env: &Env, rules: &Bound) -> Error {
+    let m = crate::rules::format(c["message"].as_str().unwrap_or(""), env);
+    match c.get("limit").and_then(J::as_str) {
+        None => Error::Rejected(m),
+        Some(key) => {
+            let qualified = format!("{}.{key}", rules.profile());
+            match crate::rules::of(rules.profile()).budgets().find(|b| b.0 == qualified) {
+                Some((name, _)) => Error::over(name, m),
+                None => Error::internal(format!("the constraint's limit {key} is no budget")),
+            }
+        }
+    }
 }
 
 pub use crate::error::Res;
@@ -83,6 +103,17 @@ fn object_members<'a>(item: Item<'a>, what: &str) -> Res<Vec<(String, Node<'a>)>
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>): `item` None
 /// is a missing member.
 fn read(
+    item: Option<Item<'_>>,
+    spec: &J,
+    what: &str,
+    siblings: &[(String, V)],
+    outer: &[(String, V)],
+) -> Res<V> {
+    // an experiment's nodes nest as deep as the chunk's levels (`crate::infra::deep`)
+    crate::infra::deep::grow(|| read_at(item, spec, what, siblings, outer))
+}
+
+fn read_at(
     item: Option<Item<'_>>,
     spec: &J,
     what: &str,
@@ -285,8 +316,12 @@ fn env_of(members: &[(String, V)]) -> Env {
     for (k, v) in members {
         env.insert(k.clone(), v.clone());
     }
+    // the limits no caller sets; a budget's value is the caller's, which `facts` inserts
+    let rules = crate::rules::of("nd2");
     for (k, v) in nd2()["limits"].as_object().unwrap() {
-        env.insert(k.clone(), V::from_json(v));
+        if !rules.is_budget(k) {
+            env.insert(k.clone(), V::from_json(v));
+        }
     }
     env
 }
@@ -299,7 +334,7 @@ fn eval_str(s: &str, env: &Env) -> Res<V> {
 fn read_node(item: Item<'_>, what: &str) -> Res<V> {
     let node_spec = &nd2()["types"]["node"];
     let m = object_members(item, what)?;
-    let members = read_members(&m, &node_spec["members"], &[])?;
+    let mut members = read_members(&m, &node_spec["members"], &[])?;
     let get = |k: &str| {
         members
             .iter()
@@ -332,7 +367,7 @@ fn read_node(item: Item<'_>, what: &str) -> Res<V> {
         }
         if let Some(s) = case.get("stage").and_then(|s| s.as_str()) {
             let pts = env.get(s).cloned().unwrap_or(V::List(vec![]));
-            let stage = match pts {
+            let stage = match &pts {
                 V::List(v) => V::List(
                     v.iter()
                         .map(|q| V::List(vec![q.get("dPosX"), q.get("dPosY")]))
@@ -356,10 +391,12 @@ fn read_node(item: Item<'_>, what: &str) -> Res<V> {
             lp = V::Obj(loop_);
         }
     }
+    // the children moved, not copied: they hold the nodes below, as deep as the chunk's levels
+    let children = members.iter().position(|(n, _)| n == "ppNextLevelEx").map_or(V::Absent, |i| members.swap_remove(i).1);
     Ok(V::Obj(vec![
         ("eType".into(), V::Num(e_type)),
         ("loop".into(), lp),
-        ("children".into(), get("ppNextLevelEx")),
+        ("children".into(), children),
     ]))
 }
 
@@ -382,8 +419,8 @@ pub fn flatten(root: &V) -> Vec<Loop> {
         if lp == V::Absent {
             return;
         }
-        let kind = match lp.get("kind") {
-            V::Str(s) => s,
+        let kind = match &lp.get("kind") {
+            V::Str(s) => s.clone(),
             _ => return,
         };
         let mut child_depth = depth + 1;
@@ -396,7 +433,7 @@ pub fn flatten(root: &V) -> Vec<Loop> {
                 scale: lp.get("scale").num().unwrap_or(0.0),
                 depth,
                 flip: lp.get("flip").truthy(),
-                stage: match lp.get("stage") {
+                stage: match &lp.get("stage") {
                     V::List(v) => v
                         .iter()
                         .map(|q| match q {
@@ -416,9 +453,12 @@ pub fn flatten(root: &V) -> Vec<Loop> {
                 _ => {}
             }
         }
-        if let V::List(children) = node.get("children") {
-            for c in &children {
-                visit(c, child_depth, loops);
+        // the children borrowed, a level at a time (`crate::infra::deep`)
+        if let V::Obj(m) = node {
+            if let Some((_, V::List(children))) = m.iter().find(|(n, _)| n == "children") {
+                for c in children {
+                    crate::infra::deep::grow(|| visit(c, child_depth, loops));
+                }
             }
         }
     }
@@ -493,11 +533,16 @@ pub fn translations(env: &Env, loops: &[Loop]) -> (Option<Vec<(f64, f64)>>, bool
 /// Checks the schema's `convention_constraints` in order (formats/nd2/spec.md §7.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>), of `env` derived
 /// from a description, with the convention's quantity `finite_translations` added: refkv's
-/// convention refuses what its output cannot hold.
-pub fn convention_check(env: &Env) -> Res<()> {
+/// convention refuses what its output cannot hold. Its expressions read each budget at the caller's
+/// value (`rules`, bound to the caller's limits), and a budget's refusal names it.
+pub fn convention_check(env: &Env, rules: &Bound) -> Res<()> {
+    let mut env = env.clone();
+    for (k, _) in nd2()["limits"].as_object().into_iter().flatten() {
+        env.insert(k.clone(), rules.limit_value(k));
+    }
     for c in nd2()["convention_constraints"].as_array().unwrap() {
-        if !eval_str(c["require"].as_str().unwrap(), env)?.truthy() {
-            return Err(Error::rejected(c["message"].as_str().unwrap()));
+        if !eval_str(c["require"].as_str().unwrap(), &env)?.truthy() {
+            return Err(refusal(c, &env, rules));
         }
     }
     Ok(())
@@ -547,8 +592,10 @@ fn chunk_member<'a>(chunk: Option<(&'a [Rec], &'a [u8])>, member: &str) -> Optio
 
 /// Checks the schema on the three chunks the convention reads and on the placed
 /// frames' headers (`frames` lists every frame chunk ImageDataSeq|<f>! of the map;
-/// the placed ones are those below N).
+/// the placed ones are those below N), its expressions reading each budget at the caller's value
+/// (`rules`, bound to the caller's limits).
 pub fn check_nd2(
+    rules: &Bound,
     attributes: Option<(&[Rec], &[u8])>,
     experiment: Option<(&[Rec], &[u8])>,
     picture: Option<(&[Rec], &[u8])>,
@@ -558,6 +605,9 @@ pub fn check_nd2(
     let s = nd2();
     let objs = &s["objects"];
     let mut env = env_of(&[]);
+    for (k, _) in s["limits"].as_object().into_iter().flatten() {
+        env.insert(k.clone(), rules.limit_value(k));
+    }
     env.insert("size".into(), V::Num(size as f64));
     // attributes
     let a = &objs["attributes"];
@@ -652,7 +702,7 @@ pub fn check_nd2(
     env.insert("placed".into(), pl);
     for c in s["constraints"].as_array().unwrap() {
         if !eval_str(c["require"].as_str().unwrap(), &env)?.truthy() {
-            return Err(Error::rejected(c["message"].as_str().unwrap()));
+            return Err(refusal(c, &env, rules));
         }
     }
     // the description (formats/nd2/spec.md §7.5
@@ -676,4 +726,44 @@ pub fn check_nd2(
         },
         loops,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A constraint of the schema's that holds the input to a limit (`"kind": "budget"`) names one
+    /// of the model's budgets, its message written without the `budget: ` its refusal adds; its
+    /// refusal names it, with the message shown at the caller's value.
+    #[test]
+    fn a_budget_constraint_names_a_budget_and_shows_the_callers_value() {
+        let names: Vec<&str> = crate::rules::of("nd2").budgets().map(|b| b.0).collect();
+        let constraints = || ["constraints", "convention_constraints"].into_iter().flat_map(|k| nd2()[k].as_array().unwrap());
+        let budgets: Vec<&J> = constraints().filter(|c| c.get("kind").is_some()).collect();
+        assert!(!budgets.is_empty());
+        for c in budgets {
+            assert_eq!(c["kind"], "budget");
+            let key = c["limit"].as_str().unwrap();
+            assert!(names.contains(&format!("nd2.{key}").as_str()), "{key}");
+            assert!(!c["message"].as_str().unwrap().starts_with("budget:"));
+            // the limit in force, the caller's value where it set one
+            assert!(c["message"].as_str().unwrap().contains(&format!("{{{key}}}")), "{key}");
+        }
+        let components = constraints().find(|c| c["limit"] == "components").unwrap();
+        let limits = crate::limits::Limits::new([("nd2.components", 2048)]).unwrap();
+        let rules = crate::rules::bound("nd2", &limits);
+        let env: Env = [("components".to_string(), rules.limit_value("components"))].into();
+        assert_eq!(
+            refusal(components, &env, &rules),
+            Error::over("nd2.components", "more than 2048 components"),
+        );
+    }
+
+    /// A constraint naming a limit that is no budget of the model is a bug of the schema's.
+    #[test]
+    fn a_constraint_naming_no_budget_is_an_internal_error() {
+        let c = serde_json::json!({"require": "false", "message": "m", "kind": "budget", "limit": "chunk_magic"});
+        let e = refusal(&c, &Env::new(), &crate::rules::defaults("nd2"));
+        assert_eq!(e, Error::internal("the constraint's limit chunk_magic is no budget"));
+    }
 }

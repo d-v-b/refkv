@@ -67,7 +67,7 @@
 {"checksums": "plain", "input": "tiff/edge_reject_ome_set_outside.ome.tif", "plain": {"error": "Rejected", "message": "the TiffData's file name \"../secret.tif\" is not a path below the file's directory"}}
 {"checksums": "plain", "input": "tiff/edge_reject_ome_set_size.ome.tif", "plain": {"error": "Rejected", "message": "a file of the image holds planes of another size or format"}}
 {"checksums": "plain", "input": "tiff/edge_reject_planar3.tif", "plain": {"error": "Rejected", "message": "PlanarConfiguration 3"}}
-{"checksums": "plain", "input": "tiff/edge_reject_plane_limit.tif", "plain": {"error": "Rejected", "message": "100001 planes is more than 100000"}}
+{"checksums": "plain", "input": "tiff/edge_reject_plane_limit.tif", "plain": {"error": "BudgetExceeded", "message": "budget: 100001 planes is more than 100000 (limit \"tiff.max_planes\")"}}
 {"checksums": "plain", "input": "tiff/edge_reject_plane_size.tif", "plain": {"error": "Rejected", "message": "planes of one pyramid level differ in size, tiling or format"}}
 {"checksums": "plain", "input": "tiff/edge_reject_predictor3_integer.tif", "plain": {"error": "Rejected", "message": "predictor 3 with SampleFormat 1"}}
 {"checksums": "plain", "input": "tiff/edge_reject_predictor3_uncompressed.tif", "plain": {"error": "Rejected", "message": "predictor 3 with compression 1"}}

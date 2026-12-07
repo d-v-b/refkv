@@ -20,7 +20,7 @@ use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
 use crate::ir::*;
 use crate::parse::step::Step;
-use crate::rules::{self, Rules, flag, num, text};
+use crate::rules::{self, Bound, flag, num, text};
 use crate::parse::sans;
 use crate::infra::text::latin1;
 use crate::ir::transform::Transform;
@@ -674,7 +674,7 @@ pub struct Fits {
     offset: u64,
     index: u64,
     ir: Ir,
-    rules: &'static Rules,
+    rules: Bound,
     hdus: Vec<Hdu>,
     pending: Option<Pending>,
     table_buf: Option<Vec<u8>>,
@@ -692,7 +692,7 @@ impl Fits {
             offset: 0,
             index: 0,
             ir: Ir::new(size),
-            rules: rules::of("fits"),
+            rules: rules::defaults("fits"),
             hdus: Vec::new(),
             pending: None,
             table_buf: None,
@@ -710,7 +710,7 @@ impl Fits {
     }
 
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     pub fn step(&mut self) -> crate::error::Res<Step> {
@@ -822,8 +822,10 @@ impl Fits {
                         self.phase = Phase::Done;
                         continue;
                     }
-                    let limit = left.min(self.limit("max_header"));
-                    match self.scan()? {
+                    // the budget `fits.max_header` bounds the header, however much of the file is held
+                    let max = self.limit("max_header");
+                    let limit = left.min(max);
+                    match self.scan(limit)? {
                         Some(records) => {
                             let header_bytes = (records as u64).div_ceil(CARDS_PER_BLOCK) * BLOCK;
                             let need = header_bytes.min(left);
@@ -838,7 +840,9 @@ impl Fits {
                             }
                             self.rules.check(
                                 "header_end",
-                                rules::env([("hdu", num(self.index as f64)), ("offset", num(self.offset as f64)), ("scanned", num(limit as f64)), ("found", flag(false))]),
+                                rules::env([("hdu", num(self.index as f64)), ("offset", num(self.offset as f64)), ("scanned", num(limit as f64)), ("found", flag(false)),
+                                            // the budget ended the scan where the file holds a card past it
+                                            ("capped", flag(max / (CARD as u64) < left / (CARD as u64)))]),
                             )?;
                         }
                     }
@@ -848,12 +852,13 @@ impl Fits {
         }
     }
 
-    /// The records of the header fed from the HDU up to and including END, when END is there; each
-    /// scanned record is checked to be printable ASCII (§9.3
+    /// The records of the header fed from the HDU up to and including END, when END is in its first
+    /// `limit` bytes; each scanned record is checked to be printable ASCII (§9.3
     /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>).
-    fn scan(&self) -> Res<Option<usize>> {
+    fn scan(&self, limit: u64) -> Res<Option<usize>> {
         let mut k = 0;
         let buf = self.fed.from(self.offset);
+        let buf = &buf[..buf.len().min(usize::try_from(limit).unwrap_or(usize::MAX))];
         while (k + 1) * CARD <= buf.len() {
             let rec = &buf[k * CARD..(k + 1) * CARD];
             if let Some(at) = rec.iter().position(|&b| !(32..=126).contains(&b)) {
@@ -942,7 +947,7 @@ impl Fits {
             let name = str_of(&cards[0]);
             let mut env = rules::env([("hdu", num(hdu)), ("name", text(&name))]);
             self.rules.check("xtension", &mut env)?;
-            let kind = match env.0.iter().find(|(k, _)| *k == "kind").map(|(_, v)| v.clone()) {
+            let kind = match env.0.iter().find(|(k, _)| *k == "kind").map(|(_, v)| v) {
                 Some(V::Str(s)) if s == "image" => "image",
                 _ => "table",
             };
@@ -1109,8 +1114,8 @@ impl Fits {
         let name = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
         let mut env = rules::env([("hdu", num(hdu)), ("name", text(&name))]);
         self.rules.check("zcmptype", &mut env)?;
-        let codec = match env.0.iter().find(|(k, _)| *k == "codec").map(|(_, v)| v.clone()) {
-            Some(V::Str(s)) => s,
+        let codec = match env.0.iter().find(|(k, _)| *k == "codec").map(|(_, v)| v) {
+            Some(V::Str(s)) => s.clone(),
             _ => return Err(Error::internal("no codec")),
         };
         let zbitpix = self.opt_int(cards, "ZBITPIX")?.unwrap_or(0);
@@ -1360,8 +1365,10 @@ impl Fits {
 
 impl Fits {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        self.rules = rules::bound("fits", limits);
+        Ok(())
     }
 }
 
@@ -1753,14 +1760,49 @@ mod tests {
         assert!(!detect(b"SIMPLE  ="));
     }
 
-    /// A compressed file over the limit is rejected from its first bytes, before it is read.
+    /// A compressed file over the budget `fits.max_stream` is refused from its first bytes, before
+    /// it is read, as that budget; raised past the file, it is read.
     #[test]
-    fn rejects_a_compressed_file_over_the_limit() {
+    fn refuses_a_compressed_file_over_the_budget() {
         let mut parser = Fits::new((1 << 31) + 1);
         assert!(matches!(parser.step(), Ok(Step::Read(_))));
         parser.feed(0, vec![0x1f, 0x8b, 8, 0]);
-        let message = parser.step().err().unwrap();
-        assert!(message.to_string().starts_with("a gzip file of 2147483649 bytes, over the 2147483648"), "{message}");
+        let e = parser.step().err().unwrap();
+        assert_eq!(e.limit(), Some("fits.max_stream"));
+        assert!(e.to_string().starts_with("budget: a gzip file of 2147483649 bytes, over the 2147483648"), "{e}");
+        let mut parser = Fits::new((1 << 31) + 1);
+        parser.limits(&crate::limits::Limits::new([("fits.max_stream", 1 << 32)]).unwrap()).unwrap();
+        assert!(matches!(parser.step(), Ok(Step::Read(_))));
+        parser.feed(0, vec![0x1f, 0x8b, 8, 0]);
+        assert!(matches!(parser.step(), Ok(Step::Read(_))));
+    }
+
+    /// A header with no END card is refused as the budget `fits.max_header` where the budget, not
+    /// the file's end, ended its scan (the file holds a whole card past the budget), and rejected
+    /// otherwise.
+    #[test]
+    fn a_header_without_end_is_over_the_budget_only_where_the_budget_ended_its_scan() {
+        let mut file = rec("SIMPLE  =                    T");
+        file.resize(2880, b' ');
+        for (limit, budget) in [(Some(100), true), (Some(2870), true), (Some(2880), false), (Some(2959), false), (None, false)] {
+            let mut parser = Fits::new(file.len() as u64);
+            if let Some(v) = limit {
+                parser.limits(&crate::limits::Limits::new([("fits.max_header", v)]).unwrap()).unwrap();
+            }
+            let e = loop {
+                match parser.step() {
+                    Ok(Step::Read(reads)) => {
+                        for (o, n) in reads {
+                            parser.feed(o, file[o as usize..(o + n) as usize].to_vec());
+                        }
+                    }
+                    Ok(_) => panic!("{limit:?}: the header is read"),
+                    Err(e) => break e,
+                }
+            };
+            assert_eq!(e.limit(), budget.then_some("fits.max_header"), "{limit:?}: {e}");
+            assert!(e.to_string().contains("HDU 0: no END card in the "), "{e}");
+        }
     }
 
     /// A gzip member's first bytes are tested as what they decode to; a bzip2 stream's first

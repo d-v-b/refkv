@@ -9,9 +9,11 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use refkv_core::error::Error;
 use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
-use refkv_core::out::{Out, Part};
+use refkv_core::limits::Limits;
+use refkv_core::out::{Chunking, Out, Part};
 use refkv_core::run::store::{StoreFormat, StoreRun};
 use serde_json::Value as J;
 
@@ -24,8 +26,14 @@ fn fixtures() -> PathBuf {
 
 /// Runs the GRIB store format on the file `key` of `files` (by key), probing for an index among
 /// them: (the output, the IR, the files the run made objects), or the rejection.
-fn run_files(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<Ran> {
-    let mut run = StoreRun::new(StoreFormat::Grib, vec![(key.to_string(), files[key].len() as u64)], 4)?;
+fn run_files(key: &str, files: BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<Ran> {
+    run_limited(key, files, &Limits::default())
+}
+
+/// [`run_files`], under the caller's `limits`.
+fn run_limited(key: &str, mut files: BTreeMap<String, Vec<u8>>, limits: &Limits) -> refkv_core::error::Res<Ran> {
+    let keys = vec![(key.to_string(), files[key].len() as u64)];
+    let mut run = StoreRun::with_limits(StoreFormat::Grib, keys, 4, Chunking::default(), limits)?;
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
             for k in run.probes().to_vec() {
@@ -183,7 +191,7 @@ fn every_reject_fixture_has_a_test() {
 }
 
 /// The checks no fixture breaks, in files made here: a file with no message (padding alone, the
-/// rest of it at most 4096 bytes), and a section 2 longer than the profile reads.
+/// rest of it at most 4096 bytes).
 #[test]
 fn reject_no_message() {
     let files = BTreeMap::from([("f.grib2".to_string(), vec![0u8; 100])]);
@@ -191,21 +199,126 @@ fn reject_no_message() {
     assert!(m.to_string().starts_with("no GRIB message"), "{m}");
 }
 
+/// A section past the budget grib.max_section, and padding past grib.max_padding (here after the
+/// last message, longer than the first read, so that it is looked through a window at a time), are
+/// refused naming the budget; raised to their length, the file reads.
 #[test]
-fn reject_section_size() {
+fn sections_and_padding_are_bounded_by_their_budgets() {
     let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
     let s1 = u32::from_be_bytes(simple[16..20].try_into().unwrap()) as usize;
     let at = 16 + s1;
     let local = 5 + (1 << 20);
-    let mut b = simple[..at].to_vec();
-    b.extend_from_slice(&(local as u32).to_be_bytes());
-    b.push(2);
-    b.resize(at + local, 0);
-    b.extend_from_slice(&simple[at..]);
-    let total = b.len() as u64;
-    b[8..16].copy_from_slice(&total.to_be_bytes());
-    let m = run_files("f.grib2", BTreeMap::from([("f.grib2".to_string(), b)])).err().unwrap();
-    assert!(m.to_string().starts_with("the section 2 of the GRIB message at byte 0 has 1048581 octets, more than the profile reads"), "{m}");
+    let mut long = simple[..at].to_vec();
+    long.extend_from_slice(&(local as u32).to_be_bytes());
+    long.push(2);
+    long.resize(at + local, 0);
+    long.extend_from_slice(&simple[at..]);
+    let total = long.len() as u64;
+    long[8..16].copy_from_slice(&total.to_be_bytes());
+    let mut padded = simple.clone();
+    padded.resize(simple.len() + 70000, 0);
+    // each refusal states the limit in force: the default, or the caller's
+    let section = |most: u64| Error::over("grib.max_section", format!("the section 2 of the GRIB message at byte 0 has 1048581 octets, more than {most}"));
+    let padding = |most: u64| Error::over("grib.max_padding", format!("the bytes at byte {} are not a GRIB message, nor padding of at most {most} bytes", simple.len()));
+    let cases: [(&Vec<u8>, Option<(&str, u64)>, Option<Error>); 8] = [
+        (&long, None, Some(section(1048576))),
+        (&long, Some(("grib.max_section", 1048580)), Some(section(1048580))),
+        (&long, Some(("grib.max_section", 1048581)), None),
+        (&long, Some(("grib.max_section", 1 << 62)), None),
+        (&padded, None, Some(padding(4096))),
+        (&padded, Some(("grib.max_padding", 69999)), Some(padding(69999))),
+        (&padded, Some(("grib.max_padding", 70000)), None),
+        (&padded, Some(("grib.max_padding", 1 << 62)), None),
+    ];
+    for (b, limit, want) in cases {
+        let limits = Limits::new(limit).unwrap();
+        let got = run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), b.clone())]), &limits).err();
+        assert_eq!(got, want, "{limit:?}");
+    }
+}
+
+/// Padding between two messages is looked through a window at a time: the next message is found
+/// wherever it starts, in the first window or a later one, or with its `GRIB` across the end of a
+/// window, within the file's first read or past it (where the window's rest is asked for first).
+/// Each file reads as the two messages with no padding between them do, every reference of the
+/// second message shifted by the padding.
+#[test]
+fn the_message_after_padding_is_found_in_any_window() {
+    let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
+    let n = simple.len() as u64;
+    let joined = [simple.clone(), simple.clone()].concat();
+    let limits = Limits::new(Some(("grib.max_padding", 1 << 20))).unwrap();
+    let ran = |b: Vec<u8>| run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), b)]), &limits).unwrap().0;
+    let (docs, refs) = layout(&ran(joined));
+    // the windows end 4100, 8200, 16400 ... 65600, 131200 bytes past the padding's start, and each
+    // window after the first is looked through from 3 bytes before its start: `GRIB` across the
+    // first's end and the second's, starting 2 bytes before the end or 3 (which only an overlap of
+    // 3 bytes finds), within the first, in a later window, and past the first read of 64 KiB, in a
+    // window and across the end of one
+    for pad in [4098u64, 4097, 8198, 8197, 100, 20000, 70000, 65598, 65597] {
+        let padded = [simple.clone(), vec![0; pad as usize], simple.clone()].concat();
+        let (got_docs, got_refs) = layout(&ran(padded));
+        let shifted: Vec<(String, Vec<Part>)> = got_refs
+            .into_iter()
+            .map(|(k, parts)| {
+                let parts = parts
+                    .into_iter()
+                    .map(|p| match p {
+                        Part::Obj(key, o, len) if o >= n + pad => Part::Obj(key, o - pad, len),
+                        Part::Obj(_, o, _) => {
+                            assert!(o < n, "{pad}: a reference into the padding at {o}");
+                            p
+                        }
+                        other => other,
+                    })
+                    .collect();
+                (k, parts)
+            })
+            .collect();
+        assert_eq!((&got_docs, &shifted), (&docs, &refs), "{pad} bytes of padding");
+    }
+}
+
+/// Whether the file agrees with its index at a listed offset is decided within the profile's own
+/// limits, whatever the caller's grib.max_section (formats/grib/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>): a
+/// listed message past them sets the index aside at every raised value, and the walk reads it; a
+/// listed message within them past the caller's lower value refuses the input.
+#[test]
+fn an_index_is_checked_within_the_default_limits_whatever_the_section_budget() {
+    let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
+    let s1 = u32::from_be_bytes(simple[16..20].try_into().unwrap()) as usize;
+    let at = 16 + s1;
+    // the message with a section 2 of `local` octets
+    let with_local = |local: usize| {
+        let mut m = simple[..at].to_vec();
+        m.extend_from_slice(&(local as u32).to_be_bytes());
+        m.push(2);
+        m.resize(at + local, 0);
+        m.extend_from_slice(&simple[at..]);
+        let total = m.len() as u64;
+        m[8..16].copy_from_slice(&total.to_be_bytes());
+        m
+    };
+    let run = |second: &[u8], limit: Option<(&str, u64)>| {
+        let mut file = simple.clone();
+        file.extend_from_slice(second);
+        let idx = format!("1:0:d=2020010100:A:x:\n2:{}:d=2020010100:B:x:\n", simple.len());
+        let files = BTreeMap::from([("f.grib2".to_string(), file), ("f.grib2.idx".to_string(), idx.into_bytes())]);
+        run_limited("f.grib2", files, &Limits::new(limit).unwrap())
+    };
+    let used = |r: &Ran| String::from_utf8_lossy(&entry(&r.0)("zarr.json").unwrap()).contains("\"index\":\"f.grib2.idx\"");
+    // within the default limits the index is used, at the default and at a raised value
+    let small = with_local(200);
+    assert!(used(&run(&small, None).unwrap()));
+    assert!(used(&run(&small, Some(("grib.max_section", 1 << 62))).unwrap()));
+    // past them it is set aside, and the walk reads the message within a raised value
+    let long = with_local(5 + (1 << 20));
+    for most in [1048581, 1 << 62] {
+        assert!(!used(&run(&long, Some(("grib.max_section", most))).unwrap()), "{most}");
+    }
+    let section = |most: u64| Error::over("grib.max_section", format!("the section 2 of the GRIB message at byte {} has 200 octets, more than {most}", simple.len()));
+    assert_eq!(run(&small, Some(("grib.max_section", 199))).err(), Some(section(199)));
 }
 
 /// The fixture `name` with `patch` applied to its section 3 (its bytes from its length on): the

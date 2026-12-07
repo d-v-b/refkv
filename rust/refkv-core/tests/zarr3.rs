@@ -6,12 +6,15 @@
 
 mod common;
 
-use common::{assert_source_referenced, assert_store_rebuilt, listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
+use refkv_core::error::Error;
+use refkv_core::limits::Limits;
+use refkv_core::out::Chunking;
 use refkv_core::ir::check;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::zarr3::is_chunk;
 use refkv_core::run::{run_finished, Format};
-use refkv_core::run::store::{run_store_parsed, StoreFormat};
+use refkv_core::run::store::{run_store_parsed, StoreFormat, StoreRun};
 use refkv_core::formats::zarr3::is_zipped;
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
@@ -223,6 +226,44 @@ fn attributes_stay_in_place_but_the_convention_s_own() {
     assert_eq!(own("again")["attributes"]["refkv_zarrified"], json!({"profile": "tiff"}));
     for p in ["nested", "object", "empty", "ours", "again"] {
         assert_eq!(attrs(p)["zarr_conventions"].as_array().map(Vec::len), Some(1), "{p}");
+    }
+}
+
+/// A store's documents are read within the caller's limits `json_bytes` and `json_depth`: the
+/// root's past one refuses the store naming it, and raised, the store reads as at the defaults. A
+/// node's below the root leaves the node out past the defaults whatever the limits, the same output
+/// raised as at the defaults, and within them but past a lower limit refuses the store naming it.
+#[test]
+fn documents_are_read_within_the_callers_limits() {
+    let read = |files: &BTreeMap<String, Vec<u8>>, set: &[(&str, u64)]| -> refkv_core::error::Res<Out> {
+        let limits = Limits::new(set.iter().copied()).unwrap();
+        let mut r = StoreRun::with_limits(StoreFormat::Zarr3, listing(files), 4, Chunking::default(), &limits)?;
+        drive(&mut r, &files.values().collect::<Vec<_>>())?;
+        r.finish()?.output("https://data.test/s/", false)
+    };
+    let files = walk(&fixtures().join("zarr3_hierarchy"));
+    let mut deep = files.clone();
+    let attributes = format!("{}1{}", "[".repeat(10), "]".repeat(10));
+    deep.insert("g/zarr.json".into(), format!(r#"{{"zarr_format": 3, "node_type": "group", "attributes": {{"a": {attributes}}}}}"#).into_bytes());
+    let at_defaults = directory(&files).unwrap();
+    let raised = read(&files, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
+    assert_eq!((&raised.entries, &raised.refs), (&at_defaults.entries, &at_defaults.refs));
+    // a node's document past the defaults: left out at every limit
+    let mut deeper = files.clone();
+    let attributes = format!("{}1{}", "[".repeat(300), "]".repeat(300));
+    deeper.insert("g/zarr.json".into(), format!(r#"{{"zarr_format": 3, "node_type": "group", "attributes": {{"a": {attributes}}}}}"#).into_bytes());
+    let left_out = read(&deeper, &[]).unwrap();
+    let root = String::from_utf8(left_out.entries.iter().find(|e| e.0 == "zarr.json").unwrap().1.clone()).unwrap();
+    assert!(root.contains(r#""g/zarr.json: JSON nests more than 256 deep""#), "{root}");
+    let raised = read(&deeper, &[("json_bytes", 1 << 62), ("json_depth", 1 << 62)]).unwrap();
+    assert_eq!((&raised.entries, &raised.refs), (&left_out.entries, &left_out.refs));
+    let cases: [(&BTreeMap<String, Vec<u8>>, &[(&str, u64)], &str, &str); 3] = [
+        (&files, &[("json_bytes", 7211)], "json_bytes", "zarr.json: JSON document of 7212 bytes exceeds 7211"),
+        (&files, &[("json_depth", 9)], "json_depth", "zarr.json: JSON nests more than 9 deep"),
+        (&deep, &[("json_depth", 10)], "json_depth", "g/zarr.json: JSON nests more than 10 deep"),
+    ];
+    for (files, set, limit, what) in cases {
+        assert_eq!(read(files, set).err(), Some(Error::over(limit, what)), "{set:?}");
     }
 }
 

@@ -54,7 +54,7 @@
     {
       "test": "dicom_reject_depth",
       "input": "dicom_reject_depth.dcm",
-      "message": "items nested more than 64 deep"
+      "message": "budget: items nested more than 64 deep (limit \"dicom.max_depth\")"
     },
     {
       "test": "dicom_reject_eot_overlap",

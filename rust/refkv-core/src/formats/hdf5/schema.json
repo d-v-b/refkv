@@ -14,6 +14,13 @@
     "walk_collections": 4096,
     "max_rounds": 4096
   },
+  "budgets": {
+    "max_objects": "the objects the walk from the root reaches",
+    "walk_depth": "how many links deep the walk from the root goes",
+    "max_storage_bytes": "the bytes of a dataset of strings or references read to describe it",
+    "max_strings": "the strings of a dataset of strings read to describe it",
+    "max_rounds": "the rounds of dependent reads the parser asks for"
+  },
   "tables": {},
   "elements": {
     "about": "The IR of an HDF5 file, as the IMS profile's (formats/ims/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#elements>): objects numbered in canonical order (depth first from the root group, a group's hard links in ascending byte order of their names), then the objects no path reaches in ascending address order; the global heap collections that attributes and datasets of strings name. Bytes no element claims are gaps.",
@@ -43,19 +50,19 @@
       "about": "the walk (formats/hdf5/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>), after each level",
       "given": {"objects": "the objects reached so far", "depth": "the levels walked", "more": "the next level has objects"},
       "constraints": [
-        {"require": "objects <= max_objects", "message": "more than {max_objects} objects", "kind": "budget"},
-        {"require": "!more || depth < walk_depth", "message": "objects more than {walk_depth} links deep", "kind": "budget"}
+        {"require": "objects <= max_objects", "message": "more than {max_objects} objects", "kind": "budget", "limit": "max_objects"},
+        {"require": "!more || depth < walk_depth", "message": "objects more than {walk_depth} links deep", "kind": "budget", "limit": "walk_depth"}
       ]
     },
     "storage": {
       "about": "the bytes of a dataset of strings or references, which the profile reads",
       "given": {"bytes": "its elements' bytes"},
-      "constraints": [{"require": "bytes <= max_storage_bytes", "message": "a dataset of strings or references of more than {max_storage_bytes} bytes", "kind": "budget"}]
+      "constraints": [{"require": "bytes <= max_storage_bytes", "message": "a dataset of strings or references of more than {max_storage_bytes} bytes", "kind": "budget", "limit": "max_storage_bytes"}]
     },
     "strings": {
       "about": "the strings of the datasets presented",
       "given": {"strings": "the strings so far"},
-      "constraints": [{"require": "strings <= max_strings", "message": "more than {max_strings} strings", "kind": "budget"}]
+      "constraints": [{"require": "strings <= max_strings", "message": "more than {max_strings} strings", "kind": "budget", "limit": "max_strings"}]
     }
   }
 }

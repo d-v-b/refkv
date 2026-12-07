@@ -89,11 +89,11 @@ impl Described {
 /// is the `data` element beside the header, or, for an array of no elements, nothing at the
 /// header's end.
 fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error::Res<Presented> {
-    let rules = rules::of("npy");
+    let rules = rules::bound("npy", ir.limits());
     let path = a.path.as_str();
     let text = a.header.as_deref().ok_or_else(|| Error::internal("a presented array without its header's text"))?;
     let header = header::parse(text, rules.limit("max_rank") as usize)?;
-    let dtype = data_type::of(&header::dtype(rules, &header.descr)?)?;
+    let dtype = data_type::of(&header::dtype(rules::of("npy"), &header.descr)?)?;
     let key = a.stored.ok_or_else(|| Error::internal("a presented array without its description's key"))?;
     let &k = described.position.get(&key).ok_or_else(|| Error::internal("a presented array without a description"))?;
     let array = &ir.stored.arrays[k];
@@ -224,10 +224,11 @@ fn own(description: &Description) -> Cow<'_, Own> {
 
 /// refkv's check that it presents an array of the file: of a `.npz` archive's members as it
 /// presents them (`own`), with the reasons of those it leaves out (formats/npy/spec.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>).
-fn admit(description: &Description) -> crate::error::Res<()> {
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>), under the
+/// caller's `limits` (those the parse kept, `crate::ir::Ir::limits`).
+fn admit(description: &Description, limits: &crate::limits::Limits) -> crate::error::Res<()> {
     match own(description).as_ref() {
-        Own::Npz { members } => check_presented(members),
+        Own::Npz { members } => check_presented(&rules::bound("npy", limits), members),
         Own::Npy { .. } => Ok(()),
     }
 }
@@ -235,7 +236,7 @@ fn admit(description: &Description) -> crate::error::Res<()> {
 /// refkv's plan of the file the description describes, with `chunking`'s copy threshold: of every
 /// array but those of members it leaves out (`own`). An archive of no other is rejected (`admit`).
 pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
-    admit(description)?;
+    admit(description, ir.limits())?;
     let described = Described::of(ir);
     // a presented array's path is its member's name without `.npy`
     let arrays = description.arrays.iter().filter(|a| left_out(&format!("{}.npy", a.path)).is_none()).map(|a| {
@@ -328,8 +329,8 @@ impl crate::layouts::Convention for Convention {
     fn plan(&self, ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Self::Plan> {
         plan(ir, description, chunking)
     }
-    fn admit(&self, _: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
-        admit(description)
+    fn admit(&self, ir: &Ir, description: &Description, _: &Chunking) -> crate::error::Res<()> {
+        admit(description, ir.limits())
     }
     fn write(&self, ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
         let plan = crate::layouts::Convention::plan(self, ir, description, chunking)?;

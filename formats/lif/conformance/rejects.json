@@ -39,12 +39,12 @@
     {
       "test": "edge_reject_lif_fields",
       "input": "edge_reject_lif_fields.lif",
-      "message": "image 0 (plane) has 65537 fields, more than 65536"
+      "message": "budget: image 0 (plane) has 65537 fields, more than 65536 (limit \"lif.max_series\")"
     },
     {
       "test": "edge_reject_lif_fields_2_128",
       "input": "edge_reject_lif_fields_2_128.lif",
-      "message": "image 0 (plane) has 340282366920938500000000000000000000000 fields, more than 65536"
+      "message": "budget: image 0 (plane) has 340282366920938500000000000000000000000 fields, more than 65536 (limit \"lif.max_series\")"
     },
     {
       "test": "edge_reject_lif_first_missing_block",
@@ -154,7 +154,7 @@
     {
       "test": "edge_reject_lif_planes",
       "input": "edge_reject_lif_planes.lif",
-      "message": "image 0 (plane) has 1073741824 planes, more than the 4204668 references the file may have"
+      "message": "budget: image 0 (plane) has 1073741824 planes, more than the 4204668 references the file may have (limit \"references\")"
     },
     {
       "test": "edge_reject_lif_repeated_dimension",
@@ -250,7 +250,7 @@
     {
       "test": "edge_reject_lif_xlef_depth",
       "input": "edge_reject_lif_xlef_depth.xlef",
-      "message": "budget: documents name documents more than 16 levels deep"
+      "message": "budget: documents name documents more than 16 levels deep (limit \"lif.max_depth\")"
     },
     {
       "test": "edge_reject_lif_xlef_drive",

@@ -1,0 +1,30 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "bytes_read": {
+      "input": "npy_c_float64.npy",
+      "value": 10
+    },
+    "references": {
+      "input": "npy_c_float64.npy",
+      "value": 0
+    },
+    "requests": {
+      "input": "npy_c_float64.npy",
+      "value": 0
+    }
+  },
+  "tables": {
+    "arrays": {
+      "input": "npy_c_float64.npy",
+      "value": 0
+    },
+    "manifest": {
+      "input": "npy_c_float64.npy",
+      "value": 0
+    }
+  },
+  "ir": [
+    "npy_c_float64.npy"
+  ]
+}

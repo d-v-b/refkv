@@ -7,10 +7,10 @@ it; `refkv.layouts` re-exports the public ones."""
 from __future__ import annotations
 
 import io
-import json
 from collections.abc import Mapping, Sequence
 from typing import Any, override
 
+from refkv import _json
 from refkv.profiles import REGISTRY
 
 __all__ = ["CRC_FIELD", "DOCUMENTS", "MAX_OPEN", "MAX_PAYLOAD", "MERGE_GAP", "PAGE_ENTRY",
@@ -60,7 +60,7 @@ def dump(doc: object, *, allow_nan: bool = False) -> bytes:
     infinity, or anything else strict JSON cannot hold). `allow_nan` writes `NaN` and
     `Infinity` bare, as zarr-python writes them in a Zarr v2 `.zattrs`, which `check` then
     reports under `json`."""
-    return json.dumps(doc, separators=(",", ":"), ensure_ascii=False, allow_nan=allow_nan).encode()
+    return _json.dumps(doc, separators=(",", ":"), ensure_ascii=False, allow_nan=allow_nan).encode()
 
 
 # ---- chunk keys (Zarr v3's chunk key encodings, and Zarr v2's dimension separator)

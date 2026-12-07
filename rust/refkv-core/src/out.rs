@@ -174,6 +174,13 @@ impl Out {
         self.bytes(key, to_text(v).into_bytes());
     }
 
+    /// [`Out::json`] of a document it then drops a level at a time (`crate::infra::deep`): one that
+    /// holds an input's own metadata, as deep as the input.
+    pub fn json_owned(&mut self, key: &str, v: J) {
+        self.json(key, &v);
+        crate::infra::deep::drop_json(v);
+    }
+
     /// Writes the document `key`, replacing one the output holds. A copied chunk is written with
     /// `chunk`, whose repeats are a clash.
     pub fn bytes(&mut self, key: &str, b: Vec<u8>) {
@@ -491,7 +498,9 @@ pub fn declare(attributes: Map<String, J>, p: &str, url: Option<&str>, own: Opti
 }
 
 pub fn group_doc(attributes: Map<String, J>) -> J {
-    json!({"zarr_format": 3, "node_type": "group", "attributes": attributes})
+    // the attributes moved in, not copied through `json!`: they may hold an input's own metadata,
+    // as deep as the input (`crate::infra::deep`)
+    crate::infra::deep::object([("zarr_format", json!(3)), ("node_type", json!("group")), ("attributes", J::Object(attributes))])
 }
 
 /// A group's zarr.json whose attributes are `attributes` and the convention of profile `p`
@@ -514,7 +523,7 @@ pub fn bioformats2raw(out: &mut Out, p: &str, url: &str, own: J, images: usize, 
     if layout {
         root.insert("ome".into(), json!({"version": "0.5", "bioformats2raw.layout": 3}));
     }
-    out.json("zarr.json", &declared_group(root, p, Some(url), Some(own)));
+    out.json_owned("zarr.json", declared_group(root, p, Some(url), Some(own)));
     if layout {
         let series: Vec<String> = (0..images).map(|k| k.to_string()).collect();
         out.json("OME/zarr.json", &group_json(json!({"version": "0.5", "series": series})));

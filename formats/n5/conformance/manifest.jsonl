@@ -32,7 +32,7 @@
 {"checksums": "plain", "input": "n5/n5_reject_json_nan/", "plain": {"error": "Rejected", "message": "attributes.json: JSON literal NaN is not allowed"}}
 {"checksums": "plain", "input": "n5/n5_reject_json_not_utf8/", "plain": {"error": "Rejected", "message": "attributes.json: JSON document is not UTF-8"}}
 {"checksums": "plain", "input": "n5/n5_reject_json_overflow/", "plain": {"error": "Rejected", "message": "attributes.json: JSON number 1e400 is not finite in binary64"}}
-{"checksums": "plain", "input": "n5/n5_reject_json_too_deep/", "plain": {"error": "Rejected", "message": "attributes.json: JSON nests more than 256 deep"}}
+{"checksums": "plain", "input": "n5/n5_reject_json_too_deep/", "plain": {"error": "BudgetExceeded", "message": "budget: attributes.json: JSON nests more than 256 deep (limit \"json_depth\")"}}
 {"checksums": "plain", "input": "n5/n5_reject_json_trailing_comma/", "plain": {"error": "Rejected", "message": "attributes.json: invalid JSON: expecting a property name in double quotes at byte 43"}}
 {"checksums": "plain", "input": "n5/n5_reject_no_compression/", "plain": {"error": "Rejected", "message": "/: no compression"}}
 {"checksums": "plain", "input": "n5/n5_reject_no_root_attributes/", "plain": {"error": "Rejected", "message": "not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has no zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors"}}

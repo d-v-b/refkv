@@ -15,7 +15,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(common::fixture(concat!("hdf5/", $input))).unwrap();
-            let got = refkv_core::parse_typed::<Hdf5>(&data).and_then(|p| refkv_core::project::hdf5_nodes::nodes(p.description.file()?).map(|_| ()));
+            let got = refkv_core::parse_typed::<Hdf5>(&data).and_then(|p| refkv_core::project::hdf5_nodes::nodes(p.description.file()?, p.ir.limits()).map(|_| ()));
             match got {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
@@ -127,25 +127,32 @@ fn a_store_runs_datasets_name_their_storage_in_their_objects() {
 }
 
 /// The parse of `data` with `strings_before` strings counted toward the budget, fed as it asks,
-/// round by round, or (`whole`) the file fed at once, before it asks.
-fn counted(data: &[u8], strings_before: u128, whole: bool) -> serde_json::Value {
+/// round by round, or (`whole`) the file fed at once, before it asks, under the caller's limits
+/// `set`.
+fn counted_within(data: &[u8], strings_before: u128, whole: bool, set: &[(&str, u64)]) -> refkv_core::error::Res<serde_json::Value> {
     let mut p = Hdf5::new(data.len() as u64);
     p.resolve(Default::default());
+    p.limits(&refkv_core::limits::Limits::new(set.iter().copied()).unwrap())?;
     p.strings_before = strings_before;
     if whole {
         p.feed(0, data.to_vec());
     }
-    while let refkv_core::parse::step::Step::Read(r) = p.step().unwrap() {
+    while let refkv_core::parse::step::Step::Read(r) = p.step()? {
         for (o, n) in r {
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    p.finish().unwrap().erase().into_json().unwrap().1
+    Ok(p.finish()?.erase().into_json()?.1)
 }
 
-/// The string budget passes at the same dataset however the file is read: the datasets of strings
-/// past it are described as not read, with the budget's message, and those before it read, whether
-/// the parse takes its rounds or has the file at once.
+/// `counted_within` at refkv's own limits.
+fn counted(data: &[u8], strings_before: u128, whole: bool) -> serde_json::Value {
+    counted_within(data, strings_before, whole, &[]).unwrap()
+}
+
+/// The strings the profile reads end at the same dataset however the file is read: the datasets of
+/// strings past them are described as not read, with the fixed bound's message, and those before
+/// them read, whether the parse takes its rounds or has the file at once.
 #[test]
 fn the_string_budget_passes_at_the_same_dataset_whatever_the_rounds() {
     let data = std::fs::read(fixture("hdf5/hdf5_strings.h5")).unwrap();
@@ -161,8 +168,20 @@ fn the_string_budget_passes_at_the_same_dataset_whatever_the_rounds() {
     assert_eq!(rounds, whole);
     let read: Vec<&str> = rounds.iter().filter(|s| s.1).map(|s| s.0.as_str()).collect();
     assert_eq!(read, ["[\"ascii\"]", "[\"chunked\"]"]);
-    assert!(rounds.iter().filter(|s| !s.1).all(|s| s.2.as_deref() == Some("budget: more than 1048576 strings")), "{rounds:?}");
+    assert!(rounds.iter().filter(|s| !s.1).all(|s| s.2.as_deref() == Some("more than 1048576 strings")), "{rounds:?}");
     assert!(rounds.len() > 2, "{rounds:?}");
+}
+
+/// The strings the profile reads stay 2^20 whatever the caller's `hdf5.max_strings`: raised, the
+/// same datasets are described as not read; lowered within them, the input is refused naming it.
+#[test]
+fn the_strings_read_are_fixed_and_a_lower_string_budget_refuses() {
+    let data = std::fs::read(fixture("hdf5/hdf5_strings.h5")).unwrap();
+    let before = 1_048_576 - 104;
+    let raised = counted_within(&data, before, false, &[("hdf5.max_strings", 1 << 62)]).unwrap();
+    assert_eq!(raised, counted(&data, before, false));
+    let lowered = counted_within(&data, 0, false, &[("hdf5.max_strings", 50)]).err().unwrap();
+    assert_eq!(lowered.limit(), Some("hdf5.max_strings"), "{lowered}");
 }
 
 /// An Imaris file is the IMS parser's: the HDF5 parser finds it and hands it over, and the IR

@@ -6,7 +6,7 @@
 
 use crate::formats::ndpi::{interval_ends, Header};
 use crate::out::{payload_size, Part};
-use crate::rules::{self, flag, num, Res, Rules};
+use crate::rules::{self, flag, num, Bound, Res};
 
 /// The target chunk size.
 const CHUNK: u64 = 1024;
@@ -125,7 +125,7 @@ impl Grid {
     /// header's pieces as `before` and `after`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(strip: u64, length: u64, w: u64, hgt: u64, header: Vec<u8>, h: Header, starts: Vec<u64>,
-               before: &Part, after: &Part, rules: &Rules) -> Res<Grid> {
+               before: &Part, after: &Part, rules: &Bound) -> Res<Grid> {
         let q = w.div_ceil(h.restart * h.mw);
         let r = hgt.div_ceil(h.mh);
         let ends = interval_ends(length, q, r, &starts);
@@ -153,7 +153,7 @@ impl Grid {
     /// at most each grid's, for which every chunk of every plane is within the limit (the `chunks`
     /// role). A smaller `b` can make a larger chunk at the bottom edge, where intervals repeat, so
     /// each lowering checks every plane again. `b` falls at each pass, and stops at 1.
-    pub fn one_height(planes: &mut [(Grid, Part, Part)], rules: &Rules) -> Res<()> {
+    pub fn one_height(planes: &mut [(Grid, Part, Part)], rules: &Bound) -> Res<()> {
         let mut b = planes.iter().map(|p| p.0.b).min().unwrap_or(1);
         let mut largest;
         loop {
@@ -230,8 +230,8 @@ mod tests {
     /// A strip of a 16 × 8 image of MCUs 8 × 8 and restart interval 1: two intervals.
     fn grid(starts: Vec<u64>, length: u64, w: u64) -> Res<Grid> {
         let h = jpeg(&[0x11], 1);
-        let hd = header(&h, crate::rules::of("ndpi"))?;
-        Grid::new(100, length, w, 8, h, hd, starts, &Part::Data(1, 0, 2), &Part::Data(2, 0, 10), crate::rules::of("ndpi"))
+        let hd = header(&h, &crate::rules::defaults("ndpi"))?;
+        Grid::new(100, length, w, 8, h, hd, starts, &Part::Data(1, 0, 2), &Part::Data(2, 0, 10), &crate::rules::defaults("ndpi"))
     }
 
     #[test]
@@ -247,11 +247,11 @@ mod tests {
     /// are past the limit at its largest `b`, by more the longer its intervals.
     fn wide(len: u64) -> (Grid, Part, Part) {
         let h = jpeg(&[0x11], 1);
-        let hd = header(&h, crate::rules::of("ndpi")).unwrap();
+        let hd = header(&h, &crate::rules::defaults("ndpi")).unwrap();
         let (before, after) = (Part::Data(1, 0, 2), Part::Data(2, 0, 10));
         let n = 128 * 128;
         let starts: Vec<u64> = (0..n).map(|i| 40 + i * (len + 2)).collect();
-        let g = Grid::new(100, 40 + n * (len + 2), 1024, 1024, h, hd, starts, &before, &after, crate::rules::of("ndpi")).unwrap();
+        let g = Grid::new(100, 40 + n * (len + 2), 1024, 1024, h, hd, starts, &before, &after, &crate::rules::defaults("ndpi")).unwrap();
         (g, before, after)
     }
 
@@ -262,24 +262,24 @@ mod tests {
         assert!(b_long < b_short && b_short < 128, "{b_long} {b_short}");
         // alike, they keep their chunk height
         let mut alike = [wide(1), wide(1)];
-        Grid::one_height(&mut alike, crate::rules::of("ndpi")).unwrap();
+        Grid::one_height(&mut alike, &crate::rules::defaults("ndpi")).unwrap();
         assert_eq!((alike[0].0.b, alike[1].0.b), (b_short, b_short));
         // the plane of long intervals needs the smaller chunks, and the other follows it
         let mut unlike = [short, long];
-        Grid::one_height(&mut unlike, crate::rules::of("ndpi")).unwrap();
+        Grid::one_height(&mut unlike, &crate::rules::defaults("ndpi")).unwrap();
         assert_eq!((unlike[0].0.b, unlike[1].0.b), (b_long, b_long));
     }
 
     #[test]
     fn planes_whose_chunks_cannot_fit_are_rejected() {
         let h = jpeg(&[0x11], 1);
-        let hd = header(&h, crate::rules::of("ndpi")).unwrap();
+        let hd = header(&h, &crate::rules::defaults("ndpi")).unwrap();
         let (before, after) = (Part::Data(1, 0, 2), Part::Data(2, 0, 10));
-        let mut g = Grid::new(100, 60, 16, 8, h, hd, vec![40, 50], &before, &after, crate::rules::of("ndpi")).unwrap();
+        let mut g = Grid::new(100, 60, 16, 8, h, hd, vec![40, 50], &before, &after, &crate::rules::defaults("ndpi")).unwrap();
         g.a = 8191; // as many intervals across as a frame header holds: too many parts at b = 1
         let mut plane = [(g, before, after)];
         assert_eq!(
-            Grid::one_height(&mut plane, crate::rules::of("ndpi")).unwrap_err(),
+            Grid::one_height(&mut plane, &crate::rules::defaults("ndpi")).unwrap_err(),
             crate::error::Error::rejected("an NDPI chunk's reference payload exceeds 65519 bytes")
         );
     }
@@ -298,8 +298,8 @@ mod tests {
     #[test]
     fn a_chunk_wider_than_a_frame_header_is_rejected() {
         let h = jpeg(&[0x11], 8192);
-        let hd = header(&h, crate::rules::of("ndpi")).unwrap();
-        let g = Grid::new(0, 60, 65536, 8, h, hd, vec![40], &Part::Data(1, 0, 2), &Part::Data(2, 0, 10), crate::rules::of("ndpi"));
+        let hd = header(&h, &crate::rules::defaults("ndpi")).unwrap();
+        let g = Grid::new(0, 60, 65536, 8, h, hd, vec![40], &Part::Data(1, 0, 2), &Part::Data(2, 0, 10), &crate::rules::defaults("ndpi"));
         assert_eq!(g.unwrap_err(), crate::error::Error::rejected("an NDPI chunk would be 65536 pixels wide, more than 65535"));
     }
 }

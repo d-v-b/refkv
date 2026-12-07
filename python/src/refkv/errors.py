@@ -72,18 +72,21 @@ class Rejected(Exception):  # noqa: N818 (public name)
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). `format`: the Rust
     core's store format that refused it once a store run was started, or the profile that run
     decided (`ome-zarr` once the 0.4 test passed) for a rejection of the output's checks; else
-    None."""
+    None. `reads`: what the file's run that refused it had read, where one did, its `requests` and
+    `bytes` (`refkv.host.runs.reads_of`), which a store form adds to its store's reads; else None."""
 
     def __init__(self, *args: object, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args)
         self.format = format
+        self.reads: dict[str, int] | None = None
 
 
 class BudgetExceeded(Rejected):
     """The input passes a limit of the run's budget (spec/zarrify.md §1.10
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): `limit` is its name, and
-    the input is read with that limit raised (`limits={limit: value}`). None of the four named limits
-    changes what refkv reads of an input."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>): `limit` is its name, one
+    of the limits refkv names, its own (`rows`, `objects`, ...) or a profile's (`<profile>.<name>`),
+    and the input is read with that limit raised (`limits={limit: value}`). No limit changes how
+    refkv describes an input within it."""
 
     def __init__(self, *args: object, limit: str, format: str | None = None) -> None:  # noqa: A002 (the public keyword)
         super().__init__(*args, format=format)

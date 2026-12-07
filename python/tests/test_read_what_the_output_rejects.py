@@ -18,10 +18,11 @@ CASES = [
     ("nifti/nifti_reject_dim6.nii", "dimensions 6 and 7 must have size 1"),
     ("nifti/nifti_reject_rgb_5d.nii", "color data with a fifth dimension"),
     # (formats/nd2/spec.md §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#72-rejection>)
-    ("nd2/nd2_reject_too_many_components.nd2", "components from 1 to 1024"),
+    ("nd2/nd2_reject_too_many_components.nd2", 'more than 1024 components (limit "nd2.components")'),
     ("nd2/nd2_reject_two_time_loops.nd2", "repeated loop kinds"),
-    ("nd2/nd2_reject_positions.nd2", "more than 2^16 positions"),
-    ("nd2/nd2_reject_position_channels.nd2", "more than 2^20 positions x components"),
+    ("nd2/nd2_reject_positions.nd2", 'more than 65536 positions (limit "nd2.positions")'),
+    ("nd2/nd2_reject_position_channels.nd2",
+     'more than 1048576 positions x components (limit "nd2.position_channels")'),
     # (formats/ims/spec.md §7.7 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#77-rejection>)
     ("ims/ims_reject_blosc.ims", "unsupported HDF5 filters [32001]"),
     ("ims/ims_reject_fletcher32_first.ims", "unsupported HDF5 filters [3, 1]"),

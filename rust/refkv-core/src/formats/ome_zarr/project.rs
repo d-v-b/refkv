@@ -22,18 +22,19 @@ use crate::infra::text::canonical_index;
 use crate::rules::{self, Rules, Vars};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::OnceLock;
+
 
 pub static OME_ZARR_SCHEMA: &str = include_str!("schema.json");
 
 pub fn schema() -> &'static Rules {
-    static S: OnceLock<Rules> = OnceLock::new();
-    S.get_or_init(|| Rules::new(OME_ZARR_SCHEMA).expect("the OME-Zarr schema is valid"))
+    rules::of("ome-zarr")
 }
 
+/// The source model's role `role` for `env`: the model names no budget, so no caller's limit
+/// changes what it checks.
 fn check(role: &str, env: Vars<'static>) -> Res<()> {
     let mut env = env;
-    schema().check(role, &mut env)
+    schema().without_budgets().check(role, &mut env)
 }
 
 fn parent_of(path: &str) -> &str {

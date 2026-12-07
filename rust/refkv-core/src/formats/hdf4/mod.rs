@@ -21,7 +21,7 @@ use crate::infra::number::{float_json, int_of};
 use crate::infra::replay::{bad, Acc, Fail, Src, R};
 use crate::ir::{Form, Ir, NO_INDEX};
 use crate::parse::step::Step;
-use crate::rules::{self, Rules};
+use crate::rules::{self, Bound};
 use crate::infra::text::text_json;
 use serde_json::Value as J;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -75,6 +75,17 @@ const FIRST: u64 = 1 << 16;
 /// when a writer spaced them with the headers between (MODIS's, of 16 descriptors each, every
 /// kilobyte or so).
 const BLOCK_HINT: u64 = 1 << 16;
+
+/// The profile's name, whose source model's `budgets` name the limits a caller raises
+/// (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>).
+const PROFILE: &str = "hdf4";
+
+/// The budget `key` of the profile's source model (one of its `budgets`), by its caller's name
+/// `hdf4.<key>`, which a budget error names.
+pub(crate) fn budget(key: &str) -> &'static str {
+    let name = rules::of(PROFILE).budgets().map(|b| b.0).find(|n| n.strip_prefix("hdf4.") == Some(key));
+    name.unwrap_or_else(|| panic!("the hdf4 model names no budget {key}"))
+}
 
 /// A big-endian reader of a structure's bytes: each read None past their end.
 struct Rd<'a> {
@@ -266,7 +277,7 @@ pub struct Hdf4 {
     limits: crate::limits::Limits,
     size: u64,
     src: Src,
-    rules: &'static Rules,
+    rules: Bound,
     asked: crate::parse::sans::Asked,
     started: bool,
     found: Option<Found>,
@@ -277,7 +288,7 @@ pub struct Hdf4 {
 /// The parse of one pass: what is read so far, and the elements read whole.
 struct Pass<'a> {
     src: &'a mut Src,
-    rules: &'static Rules,
+    rules: &'a Bound,
     dds: Vec<Dd>,
     by: HashMap<(u16, u16), usize>,
     held: BTreeSet<usize>,
@@ -286,7 +297,7 @@ struct Pass<'a> {
 
 impl Pass<'_> {
     fn limit(&self, name: &str) -> u64 {
-        self.rules.limit(name) as u64
+        self.rules.limit_u64(name)
     }
 
     fn what(&self, i: usize) -> String {
@@ -320,7 +331,7 @@ impl Pass<'_> {
     fn header(&mut self, i: usize) -> R<Vec<u8>> {
         let d = self.dds[i];
         if d.len > self.limit("header_bytes") {
-            return Err(Fail::Bad(Error::budget(format!("{} is {} bytes, more than {} of a header", self.what(i), d.len, self.limit("header_bytes")))));
+            return Err(Fail::Bad(Error::over(budget("header_bytes"), format!("{} is {} bytes, more than {} of a header", self.what(i), d.len, self.limit("header_bytes")))));
         }
         self.element(i)
     }
@@ -414,14 +425,16 @@ impl Pass<'_> {
                     Some(&r) => block_len(self, r)?.map_or(block, |(_, d)| d.len),
                     None => block,
                 };
+                // blocks of 0 bytes after the first hold none of the rest: the first is all the
+                // length needs, and the blocks then hold less than it
                 needed = Some(match length.checked_sub(first) {
                     None | Some(0) => 1,
-                    Some(_) if block == 0 => u64::MAX,
+                    Some(_) if block == 0 => 1,
                     Some(rest) => 1 + rest.div_ceil(block),
                 });
             }
             if needed.is_some_and(|n| n > most) {
-                return Err(Fail::Bad(Error::budget(format!("{} needs more than {most} linked blocks", self.what(i)))));
+                return Err(Fail::Bad(Error::over(budget("max_linked_blocks"), format!("{} needs more than {most} linked blocks", self.what(i)))));
             }
         }
         let first = match refs.first() {
@@ -513,7 +526,7 @@ impl Pass<'_> {
 
 impl Hdf4 {
     pub fn new(size: u64) -> Self {
-        Hdf4 { size, limits: Default::default(), src: Src::new(size), rules: rules::of("hdf4"), asked: Default::default(), started: false, found: None, description: None }
+        Hdf4 { size, limits: Default::default(), src: Src::new(size), rules: rules::defaults(PROFILE), asked: Default::default(), started: false, found: None, description: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -526,23 +539,30 @@ impl Hdf4 {
         }
         if !self.started {
             self.started = true;
-            return Ok(self.asked.ask(vec![(0, self.size.min(FIRST))]));
+            return self.ask(vec![(0, self.size.min(FIRST))]);
         }
         self.src.want.clear();
         match self.analyze() {
             Ok(()) => Ok(Step::Done),
             Err(Fail::Bad(m)) => Err(m),
             Err(Fail::Miss) => {
-                if self.asked.rounds >= self.rules.limit("max_rounds") as u64 {
-                    return Err(Error::rejected(format!("more than {} rounds of dependent reads", self.rules.limit("max_rounds"))));
-                }
                 let want = std::mem::take(&mut self.src.want);
                 if want.is_empty() {
                     return Err(Error::internal("a read missed and asked for nothing"));
                 }
-                Ok(self.asked.ask(want))
+                self.ask(want)
             }
         }
+    }
+
+    /// The next round's reads `want`, the first round's among them: past the budget of rounds, the
+    /// budget's error.
+    fn ask(&mut self, want: Vec<(u64, u64)>) -> crate::error::Res<Step> {
+        let most = self.rules.limit_u64("max_rounds");
+        if self.asked.rounds >= most {
+            return Err(Error::over(budget("max_rounds"), format!("more than {most} rounds of dependent reads")));
+        }
+        Ok(self.asked.ask(want))
     }
 
     /// One pass over the bytes fed so far (formats/hdf4/spec.md §9.2
@@ -557,11 +577,11 @@ impl Hdf4 {
         let (mut blocks, mut dds) = (Vec::new(), Vec::new());
         let mut seen = HashSet::new();
         let mut at = 4u64;
-        let (max_blocks, max_dds) = (self.rules.limit("max_blocks") as u64, self.rules.limit("max_descriptors") as u64);
+        let (max_blocks, max_dds) = (self.rules.limit_u64("max_blocks"), self.rules.limit_u64("max_descriptors"));
         let mut total = 0u64;
         loop {
             if blocks.len() as u64 >= max_blocks {
-                return Err(Fail::Bad(Error::budget(format!("more than {max_blocks} descriptor blocks"))));
+                return Err(Fail::Bad(Error::over(budget("max_blocks"), format!("more than {max_blocks} descriptor blocks"))));
             }
             if !seen.insert(at) {
                 return bad(format!("the descriptor blocks loop at byte {at}"));
@@ -581,7 +601,7 @@ impl Hdf4 {
             }
             total += ndd as u64;
             if total > max_dds {
-                return Err(Fail::Bad(Error::budget(format!("more than {max_dds} descriptors"))));
+                return Err(Fail::Bad(Error::over(budget("max_descriptors"), format!("more than {max_dds} descriptors"))));
             }
             let d = self.src.read(at + 6, n)?;
             let mut r = Rd::new(&d);
@@ -609,7 +629,7 @@ impl Hdf4 {
                 return bad(format!("tag {} ref {} ({} bytes at byte {}) runs past the end of the file", d.tag, d.rf, d.len, d.off));
             }
         }
-        let mut p = Pass { src: &mut self.src, rules: self.rules, dds, by, held: BTreeSet::new(), bytes: HashMap::new() };
+        let mut p = Pass { src: &mut self.src, rules: &self.rules, dds, by, held: BTreeSet::new(), bytes: HashMap::new() };
         // every header element, in one round
         let mut acc = Acc::default();
         for i in 0..p.dds.len() {
@@ -964,7 +984,7 @@ impl Hdf4 {
     /// The finished IR and the description of the file.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let Some(found) = self.found else { return Err(Error::internal("the parse is not done")) };
-        let mut ir = Ir::new(self.size).limited(&self.limits);
+        let mut ir = Ir::new(self.size).limited(&self.limits)?;
         let src = &self.src;
         let get = |o: u64, n: u64| src.get(o, n).ok_or_else(|| Error::internal(format!("the bytes at {o} were not read")));
         ir.value(0, "magic", NO_INDEX, "bytes[4]", 0, (0, 4), Some(&MAGIC))?;
@@ -1010,8 +1030,10 @@ impl Hdf4 {
 
 impl Hdf4 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
         self.limits = limits.clone();
+        self.rules = rules::bound(PROFILE, limits);
+        Ok(())
     }
 }
 
@@ -1034,6 +1056,14 @@ impl crate::formats::File for Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each budget the parser refuses with is one its source model names, by its caller's name.
+    #[test]
+    fn each_budget_is_the_model_s() {
+        for key in ["max_blocks", "max_descriptors", "header_bytes", "max_linked_blocks", "max_chunks", "chunk_table_bytes", "max_rounds"] {
+            assert_eq!(budget(key), format!("hdf4.{key}"));
+        }
+    }
 
     /// A VG element of members, name and class, version 3.
     fn vg(members: &[(u16, u16)], name: &[u8], class: &[u8]) -> Vec<u8> {

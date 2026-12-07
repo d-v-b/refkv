@@ -309,9 +309,8 @@ export async function virtualizeNd2(
   const compression = integer(attrs.get("eCompression"), "eCompression", 2);
   const tileWidth = integer(attrs.get("uiTileWidth"), "uiTileWidth", 0);
   const tileHeight = integer(attrs.get("uiTileHeight"), "uiTileHeight", 0);
-  if (Math.min(width, height, comp) < 1 || comp > 1024) {
-    reject("image width and height must be at least 1, and components from 1 to 1024");
-  }
+  if (Math.min(width, height, comp) < 1) reject("image width, height and components must be at least 1");
+  if (comp > 1024) reject("more than 1024 components");
   const dataType = ({ 8: "uint8", 16: "uint16", 32: "float32" } as Record<number, string>)[bpc];
   if (dataType === undefined) reject(`unsupported bits per component ${bpc}`);
   if (compression === 1) reject("lossy ND2 compression is not supported");

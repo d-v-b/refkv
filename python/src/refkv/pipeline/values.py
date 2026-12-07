@@ -4,12 +4,11 @@ and values"): parts that name what they read, so that numbering the source table
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Self
 
-from refkv import Range
+from refkv import Range, _json
 from refkv.entries import CRC_FIELD, MAX_OPEN, MAX_PAYLOAD, chunk_key
 from refkv.policy import MAX_SOURCES
 
@@ -350,7 +349,7 @@ class Array:
         prefix = f"{to.strip('/')}/" if to.strip("/") else ""
         doc = self.document(attributes=attributes, dimension_names=dimension_names)
         out = Written()
-        out[f"{prefix}zarr.json"] = json.dumps(doc, separators=(",", ":")).encode()
+        out[f"{prefix}zarr.json"] = _json.dumps(doc, separators=(",", ":")).encode()
         for coords, v in self.chunks.items():
             out[f"{prefix}{chunk_key(list(coords), doc)}"] = v if isinstance(v, bytes) else value(v)
         return out

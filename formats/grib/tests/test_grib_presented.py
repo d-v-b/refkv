@@ -247,12 +247,12 @@ def test_the_fixtures_hold_every_case_the_profile_is_compared_in():
     for path in FILES:
         seen += compared(path)[1]
     assert {k: v for k, v in seen.items() if v} == {
-        "fields": 79,
-        "chunks": 79,
-        "chunks of a whole message": 66,
+        "fields": 80,
+        "chunks": 80,
+        "chunks of a whole message": 67,
         "chunks made of a field's sections": 13,
         "chunks with an earlier field's bitmap": 2,
-        "grids the description's shape gives": 70,
+        "grids the description's shape gives": 71,
         "grids the section 3 declaration gives, of a field with a bitmap": 9,
     }
 

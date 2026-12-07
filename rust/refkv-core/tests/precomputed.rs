@@ -148,8 +148,8 @@ fn a_shard_is_a_box_of_chunks_on_bancs_numbers() {
     let info = br#"{"key": "512_512_45", "size": [2048, 2304, 7010], "chunk_sizes": [[128, 128, 16]], "resolution": [512, 512, 45],
         "encoding": "jpeg", "voxel_offset": [0, 0, 0], "sharding": {"@type": "neuroglancer_uint64_sharded_v1", "hash": "identity",
         "preshift_bits": 11, "minishard_bits": 2, "shard_bits": 5, "minishard_index_encoding": "gzip", "data_encoding": "raw"}}"#;
-    let v = json::parse(info).unwrap().value;
-    let s = read_scale(&v, "uint8", 1).unwrap();
+    let v = json::parse(info, &json::Within::PLAIN).unwrap().value;
+    let s = read_scale(&refkv_core::rules::defaults("precomputed"), &v, "uint8", 1).unwrap();
     assert_eq!(s.grid(), [16, 18, 439]);
     let h = s.sharding.unwrap();
     assert_eq!(h.box_shape, [16, 32, 16]);

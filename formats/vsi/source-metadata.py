@@ -128,7 +128,7 @@ SCHEMA = {"anyOf": [
                     "key": {"type": "string"},
                     "size": {"type": "integer", "minimum": 64},
                     "version": {"type": "integer"},
-                    "coordinates": {"type": "integer", "minimum": 2, "maximum": 16},
+                    "coordinates": {"type": "integer", "minimum": 2},
                     "tiles": {"type": "integer", "minimum": 0},
                     "ets_version": {"type": "integer"},
                     "pixel_type": {"type": "integer", "minimum": 1, "maximum": 10},

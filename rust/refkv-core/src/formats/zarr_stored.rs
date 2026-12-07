@@ -905,7 +905,7 @@ mod tests {
 
     #[test]
     fn rectilinear_axes_are_canonical() {
-        let conf = |v: &str| crate::infra::json::parse(format!(r#"{{"kind": "inline", "chunk_shapes": {v}}}"#).as_bytes()).unwrap().value;
+        let conf = |v: &str| crate::infra::json::parse(format!(r#"{{"kind": "inline", "chunk_shapes": {v}}}"#).as_bytes(), &crate::infra::json::Within::PLAIN).unwrap().value;
         let axes = |v: &str, shape: &[u64]| grid_axes("rectilinear", Some(&conf(v)), shape).map(|(a, _)| a);
         assert_eq!(axes("[[2, [3, 2]], 4]", &[8, 6]), Some(vec![AxisUnits::List(vec![Run::One(2), Run::Repeat(3, 2)]), AxisUnits::Each(4)]));
         assert_eq!(axes("[[[1, 100]]]", &[7]), Some(vec![AxisUnits::Each(1)]));
@@ -991,7 +991,7 @@ mod tests {
         let layout = |codecs: &str, grid: &str| {
             let d = format!(r#"{{"shape": [8, 6], "data_type": "uint16", "fill_value": 0,
                 "chunk_grid": {grid}, "chunk_key_encoding": {{"name": "default"}}, "codecs": {codecs}}}"#);
-            zarr3(&crate::infra::json::parse(d.as_bytes()).unwrap().value).unwrap()
+            zarr3(&crate::infra::json::parse(d.as_bytes(), &crate::infra::json::Within::PLAIN).unwrap().value).unwrap()
         };
         let regular = r#"{"name": "regular", "configuration": {"chunk_shape": [4, 6]}}"#;
         let sharding = |conf: &str| format!(r#"[{{"name": "sharding_indexed", "configuration": {{"chunk_shape": [2, 3],

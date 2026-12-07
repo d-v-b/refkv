@@ -44,7 +44,7 @@
     {
       "test": "nd2_reject_inflate_limit",
       "input": "nd2_reject_inflate_limit.nd2",
-      "message": "compressed LV data inflates to more than 67108864 bytes"
+      "message": "budget: compressed LV data inflates to more than 67108864 bytes (limit \"nd2.inflate\")"
     },
     {
       "test": "nd2_reject_itemvalid_on_time",
@@ -110,7 +110,7 @@
     {
       "test": "nd2_reject_nesting_101",
       "input": "nd2_reject_nesting_101.nd2",
-      "message": "LV levels nested more than 100 deep"
+      "message": "budget: LV levels nested more than 100 deep (limit \"nd2.lv_depth\")"
     },
     {
       "test": "nd2_reject_number_type",
@@ -130,17 +130,17 @@
     {
       "test": "nd2_reject_position_channels",
       "input": "nd2_reject_position_channels.nd2",
-      "message": "more than 2^16 positions, or more than 2^20 positions x components"
+      "message": "budget: more than 1048576 positions x components (limit \"nd2.position_channels\")"
     },
     {
       "test": "nd2_reject_positions",
       "input": "nd2_reject_positions.nd2",
-      "message": "more than 2^16 positions, or more than 2^20 positions x components"
+      "message": "budget: more than 65536 positions (limit \"nd2.positions\")"
     },
     {
       "test": "nd2_reject_profile_records",
       "input": "nd2_reject_profile_records.nd2",
-      "message": "the profile's chunks hold more than 1048576 LV records and byte-array bytes"
+      "message": "budget: the profile's chunks hold more than 1048576 LV records and byte-array bytes (limit \"nd2.profile_records\")"
     },
     {
       "test": "nd2_reject_short_frame",
@@ -165,7 +165,7 @@
     {
       "test": "nd2_reject_too_many_components",
       "input": "nd2_reject_too_many_components.nd2",
-      "message": "image width and height must be at least 1, and components from 1 to 1024"
+      "message": "budget: more than 1024 components (limit \"nd2.components\")"
     },
     {
       "test": "nd2_reject_trailing_byte",
@@ -205,7 +205,7 @@
     {
       "test": "nd2_reject_width_zero",
       "input": "nd2_reject_width_zero.nd2",
-      "message": "image width and height must be at least 1, and components from 1 to 1024"
+      "message": "image width, height and components must be at least 1"
     },
     {
       "test": "nd2_reject_z_step_overflow",

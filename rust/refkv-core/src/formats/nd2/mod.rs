@@ -22,6 +22,7 @@ use crate::infra::xml;
 use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
 use crate::parse::step::Step;
+use crate::rules::{self, Bound};
 
 pub mod description;
 mod stored;
@@ -48,6 +49,10 @@ const STREAMS: [&str; 8] = [
     "AcqFramesCache",
 ];
 const HEADER: &str = "{magic:<u4,name_length:<u4,data_length:<u8}";
+/// The levels of LV records the source metadata decodes a chunk to, whatever `nd2.lv_depth` is
+/// (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
+const SOURCE_DEPTH: u32 = 100;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
@@ -92,6 +97,8 @@ pub struct Nd2 {
     declaring: [(Option<u32>, Option<u32>); 3],
     pub requests: u64,
     pub requested: u64,
+    /// the model's rules, bound to the caller's limits (`Nd2::limits`)
+    rules: Bound,
 }
 
 /// `ImageDataSeq|<f>!` with f decimal without leading zeros, at most 20 digits: f.
@@ -144,7 +151,7 @@ impl Nd2 {
                 // the source metadata's (each LV record is at least 3 bytes)
                 let mut ir = Ir::new(size);
                 if let Some(b) = ir.budget.as_mut() {
-                    b.grow("records", schema::limit("profile_records") as u64 + schema::limit("source_budget") as u64 / 3);
+                    b.grow("records", rules::defaults("nd2").limit_u64("profile_records") + schema::limit("source_budget") as u64 / 3);
                 }
                 ir
             },
@@ -161,7 +168,24 @@ impl Nd2 {
             declaring: [(None, None); 3],
             requests: 0,
             requested: 0,
+            rules: rules::defaults("nd2"),
         }
+    }
+
+    /// The levels of LV records a decode reads, and the bytes a profile chunk's compressed record
+    /// inflates to (the budgets `nd2.lv_depth` and `nd2.inflate`, at the caller's values; a raised
+    /// value past a u32's or u64's range saturates).
+    fn within(&self, inflate: Option<u64>, budget: Option<&'static str>) -> lv::Within {
+        lv::Within { inflate, budget, depth: u32::try_from(self.rules.limit_u64("lv_depth")).unwrap_or(u32::MAX) }
+    }
+
+    /// The levels of LV records the source metadata decodes a chunk to, and the bytes its
+    /// compressed record inflates to (`inflate`): `SOURCE_DEPTH` levels, whatever the caller's
+    /// `nd2.lv_depth` is, since a chunk past them is in the file's bytes only rather than refused
+    /// (formats/nd2/spec.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
+    fn source_within(inflate: u64) -> lv::Within {
+        lv::Within { inflate: Some(inflate), budget: None, depth: SOURCE_DEPTH }
     }
 
     /// The bytes of a requested range (or of part of one).
@@ -498,7 +522,9 @@ impl Nd2 {
     }
 
     fn profile_done(&mut self) -> crate::error::Res<Step> {
-        let mut room: i64 = schema::limit("profile_records") as i64;
+        let most = self.rules.limit_u64("profile_records");
+        let mut room = i64::try_from(most).unwrap_or(i64::MAX);
+        let within = self.within(Some(self.rules.limit_u64("inflate")), Some("nd2.inflate"));
         for (i, name) in PROFILE.iter().enumerate() {
             let Some(&k) = self.index.get(*name) else {
                 continue;
@@ -506,17 +532,13 @@ impl Nd2 {
             let (_, n, d) = self.heads[k].unwrap();
             let start = self.chunks[k].1 + 16 + n as u64;
             let data = self.bytes(start, d)?;
-            let a = lv::decode(
-                data,
-                Some(schema::limit("inflate") as u64),
-                false,
-                Some(&mut room),
-            );
+            let a = lv::decode(data, within, false, Some(&mut room));
             match a.result {
                 Ok(dec) => self.profile[i] = Some(dec),
                 Err(lv::LvErr::TooLarge) => {
-                    return Err(Error::rejected("the profile's chunks hold more than 1048576 LV records and byte-array bytes"));
+                    return Err(Error::over("nd2.profile_records", format!("the profile's chunks hold more than {most} LV records and byte-array bytes")));
                 }
+                Err(lv::LvErr::Over(e)) => return Err(e),
                 Err(e) => return Err(Error::Rejected(e.message())),
             }
         }
@@ -526,6 +548,7 @@ impl Nd2 {
                 .map(|x| (x.records.as_slice(), x.bytes.as_slice()))
         }
         let facts = schema::check_nd2(
+            &self.rules,
             view(&self.profile[0]),
             view(&self.profile[1]),
             view(&self.profile[2]),
@@ -584,19 +607,21 @@ impl Nd2 {
     /// What decoding a profile chunk again for the source metadata would charge,
     /// and whether it would decode (formats/nd2/spec.md §5.1
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), from
-    /// the profile's decode.
+    /// the profile's decode: it decodes when a decode within the source metadata's own bounds would
+    /// (`Nd2::source_within`), whatever the caller's budgets the profile was decoded within.
     fn profile_charge(&self, dec: &Decoded, d: u64, used: u64) -> (u64, bool) {
         let budget = schema::limit("source_budget") as u64;
         let limit = budget - used - d;
         let room = schema::limit("source_room") as u64;
+        let within = dec.spent <= room && dec.deepest <= Self::source_within(limit).depth;
         if dec.compressed {
             let x = dec.bytes.len() as u64;
             if x > limit {
                 return (d + limit.min(lv::DEFLATE_RATIO * d), false);
             }
-            (d + x, dec.spent <= room)
+            (d + x, within)
         } else {
-            (d, dec.spent <= room)
+            (d, within)
         }
     }
 
@@ -685,14 +710,14 @@ impl Nd2 {
             });
         }
         let mut room = schema::limit("source_room") as i64;
-        let a = lv::decode(
-            &data,
-            Some(budget - self.used - d),
-            !lv_named(name),
-            Some(&mut room),
-        );
+        let a = lv::decode(&data, Self::source_within(budget - self.used - d), !lv_named(name), Some(&mut room));
         self.used += d + a.inflated.unwrap_or(0);
         Ok(match a.result {
+            // decoded within the fixed levels, past a caller's lower nd2.lv_depth: the budget's refusal
+            Ok(dec) if dec.deepest as u64 > self.rules.limit_u64("lv_depth") => {
+                let most = self.rules.limit_u64("lv_depth");
+                return Err(Error::over("nd2.lv_depth", format!("LV levels nested more than {most} deep")));
+            }
             Ok(dec) => (Some(Tree::Lv(dec)), true),
             Err(_) => (None, false),
         })
@@ -1014,8 +1039,16 @@ fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx
 
 impl Nd2 {
     /// The caller's limits on the IR it builds (`crate::Parser::limits`).
-    pub fn limits(&mut self, limits: &crate::limits::Limits) {
-        self.ir.limit(limits);
+    pub fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
+        self.ir.limit(limits)?;
+        self.rules = rules::bound("nd2", limits);
+        // the IR's records grew by the profile's records at the model's value (`Nd2::new`): by
+        // those the caller allows more
+        let more = self.rules.limit_u64("profile_records").saturating_sub(rules::defaults("nd2").limit_u64("profile_records"));
+        if let Some(b) = self.ir.budget.as_mut() {
+            b.grow("records", more);
+        }
+        Ok(())
     }
 }
 

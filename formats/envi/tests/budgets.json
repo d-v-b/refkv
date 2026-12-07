@@ -1,0 +1,9 @@
+{
+  "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
+  "limits": {
+    "envi.max_header": {
+      "input": "envi_bsq_uint8.hdr",
+      "value": 1
+    }
+  }
+}

@@ -135,7 +135,12 @@ Rejected, with the message the command prints:
   without image data: `not an Imaris file (no DataSet group)`.
 - Image datasets that are compact or contiguous, and data types other than
   those above.
-- More than 64 resolution levels, or more than 100000 datasets.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`ims.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/ims/schema.json](../../../rust/refkv-core/src/formats/ims/schema.json)),
+  and [ims §2.2](../spec.md#22-the-imaris-layout) and [§7.7](../spec.md#77-rejection) say what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ### In the browser
 

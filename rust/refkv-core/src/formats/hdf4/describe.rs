@@ -223,10 +223,10 @@ pub(super) fn chunk_rows(p: &mut Pass, i: usize, h: &ChunkedHeader, vhs: &BTreeM
     }
     let rows = vh.nvert as u64;
     if rows > p.limit("max_chunks") {
-        return Err(Fail::Bad(Error::budget(format!("the chunk table ref {} of {what} has more than {} chunks", h.table, p.limit("max_chunks")))));
+        return Err(Fail::Bad(Error::over(super::budget("max_chunks"), format!("the chunk table ref {} of {what} has more than {} chunks", h.table, p.limit("max_chunks")))));
     }
     if rows * record > p.limit("chunk_table_bytes") {
-        return Err(Fail::Bad(Error::budget(format!("the chunk table ref {} of {what} is more than {} bytes", h.table, p.limit("chunk_table_bytes")))));
+        return Err(Fail::Bad(Error::over(super::budget("chunk_table_bytes"), format!("the chunk table ref {} of {what} is more than {} bytes", h.table, p.limit("chunk_table_bytes")))));
     }
     let table = match p.stored(VS, h.table)? {
         Stored::Plain(l) if l.len >= rows * record => p.read(&l.prefix(rows * record))?,

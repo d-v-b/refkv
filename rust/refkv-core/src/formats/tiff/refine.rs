@@ -293,9 +293,10 @@ impl<R: Name> crate::Parser for Named<R> {
     fn finish(self) -> Res<crate::parsed::Parsed<Self::Description>> {
         self.0?.finish()
     }
-    fn limits(&mut self, limits: &crate::limits::Limits) {
-        if let Ok(t) = &mut self.0 {
-            crate::Parser::limits(t, limits);
+    fn limits(&mut self, limits: &crate::limits::Limits) -> Res<()> {
+        match &mut self.0 {
+            Ok(t) => crate::Parser::limits(t, limits),
+            Err(_) => Ok(()),
         }
     }
 }

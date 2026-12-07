@@ -608,8 +608,10 @@ or, when it is empty, named in `refkv_source`'s member `empty`
 the first index, in that order, that lists offsets, the first 0 and all below the file's size.
 With one, the run reads the first 16 KiB of each listed message, from 4 bytes before it, at
 once; with none, or from the first offset where the file and the index disagree (a listed offset
-at which no message starts, or none the checks of [§8.4](#84-checks-and-rejection) accept, or that
-lies inside a message), it walks the file: 64 KiB from where the last message ended (more, where a
+at which no message starts, or none the checks of [§8.4](#84-checks-and-rejection) accept at the
+default limits whatever the caller's budgets, or that lies inside a message), it walks the file
+(a listed message those checks accept at the defaults, past a caller's lower `grib.max_section`,
+refuses the input with its budget error): 64 KiB from where the last message ended (more, where a
 section is longer), a message's length taking it to the next. Every
 message is read and checked ([§8.4](#84-checks-and-rejection)) whichever way it was found, so an
 index changes the reads and not the output, but for [§5.1](#51-the-root)'s `index` and the
@@ -618,7 +620,9 @@ references to the index files. The index files are optional siblings
 absent.
 
 Bytes where a message is due that do not start with `GRIB` are padding: the bytes to the next
-`GRIB`, or to the file's end, which MUST be at most 4096 bytes ([§8.4](#84-checks-and-rejection)).
+`GRIB`, or to the file's end, which MUST be at most 4096 bytes, the budget `grib.max_padding`
+([§8.4](#84-checks-and-rejection)). The run looks for the next `GRIB` in the 4100 bytes from the
+padding's start and, where the budget is raised past 4096, reads on, each window twice the last.
 
 ### 8.3 Reading each message
 
@@ -638,14 +642,17 @@ file, in decimal), when:
 | its length (octets 9–16) is less than 21, or the message does not end within the file | `the GRIB message at byte {at} has the length {length}, past the {end}-byte file`, `{end}` the file's size |
 | its last 4 octets are not `7777` | `the GRIB message at byte {at} does not end with 7777` |
 | a section (its length, the first 4 octets, and its number, the fifth) is shorter than 5 octets, or ends after the message's section 8 begins | `the section {number} at byte {offset} of the GRIB message at byte {at} has the length {length}, past the message's end` |
-| a section 1 to 5 is longer than 1 MiB (2^20 octets) | `the section {number} of the GRIB message at byte {at} has {length} octets, more than the profile reads` |
+| a section 1 to 5 is longer than 1 MiB (2^20 octets), the budget `grib.max_section` | `budget: the section {number} of the GRIB message at byte {at} has {length} octets, more than {max_section} (limit "grib.max_section")`, `{max_section}` the limit in force (the caller's, else 1048576) |
 | the sections are not in FM 92's order (section 1 first; after a section 7, the message may restate sections 2, 3 or 4 on, for the next field; sections 5, 6 and 7 always follow 4, 5 and 6), or the last before section 8 is not a section 7 | `the GRIB message at byte {at}: its section {n} follows section {m}`, or `…: it ends after section {m}, not section 7` |
 | a field's section 1 is shorter than 21 octets, its section 3 than 14 (for 3.0, 3.10 and 3.40, 72; for 3.1, 84; for 3.20, 65; for 3.30, 81; for 3.101, 35), its section 4 than 9 (for 4.0, 4.2, 4.5 and 4.6, 34; 4.1, 36; 4.8, 58; 4.9, 71; 4.10, 59; 4.11, 61; 4.12, 60), its section 5 than 11, or its section 6 than 6 | `the GRIB message at byte {at}: a GRIB section {n} …` |
-| padding ([§8.2](#82-finding-the-messages)) is longer than 4096 bytes, or is not followed by a message or the file's end | `the bytes at byte {at} are not a GRIB message` |
+| padding ([§8.2](#82-finding-the-messages)) is longer than 4096 bytes, the budget `grib.max_padding`: it is not followed by a message or the file's end within them | `budget: the bytes at byte {at} are not a GRIB message, nor padding of at most {max_padding} bytes (limit "grib.max_padding")`, `{max_padding}` the limit in force (the caller's, else 4096) |
 | the file holds no message | `no GRIB message` |
 | no field is presented | `none of the {fields} GRIB fields can be presented: {reasons}`, the reasons ([§2.6](#26-what-is-not-presented)) in UTF-8 order, comma-separated |
 
-A field that is not presented ([§2.6](#26-what-is-not-presented)) does not reject the file.
+A field that is not presented ([§2.6](#26-what-is-not-presented)) does not reject the file. The
+bounds of sections 1 to 5 and of padding are budgets, limits a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past one, the input is a budget
+error naming it, and raised, it reads on.
 The checks are those of the profile's rules, `rust/refkv-core/src/formats/grib/schema.json`, and of the
 section reader they name.
 

@@ -24,7 +24,7 @@
     {
       "test": "reject_container_count",
       "input": "vsi_reject_container_count.vsi",
-      "message": "the container at 8 declares 1048577 fields, more than 1048576"
+      "message": "budget: the container at 8 declares 1048577 fields, more than 1048576 (limit \"vsi.max_fields\")"
     },
     {
       "test": "reject_container_fields_fit",
@@ -39,7 +39,7 @@
     {
       "test": "reject_container_depth",
       "input": "vsi_reject_container_depth.vsi",
-      "message": "containers nested more than 64 deep"
+      "message": "budget: containers nested more than 64 deep at 3032 (limit \"vsi.max_depth\")"
     },
     {
       "test": "reject_field_header",
@@ -89,7 +89,7 @@
     {
       "test": "reject_ifd_count",
       "input": "vsi_reject_ifd_count.vsi",
-      "message": "more than 65536 IFDs"
+      "message": "budget: more than 65536 IFDs (limit \"vsi.max_ifds\")"
     },
     {
       "test": "reject_stack_no_size",
@@ -219,7 +219,7 @@
     {
       "test": "reject_channels",
       "input": "vsi_reject_channels.vsi",
-      "message": "stack 10002 has 1025 channels, more than 1024"
+      "message": "budget: stack 10002 has 1025 channels, more than 1024 (limit \"vsi.max_channels\")"
     },
     {
       "test": "reject_samples_channels",
@@ -239,7 +239,7 @@
     {
       "test": "reject_tile_level",
       "input": "vsi_reject_tile_level.vsi",
-      "message": "_vsi_reject_tile_level_/stack10002/frame_t.ets: tile 7 is of level 64, so its image has more than 64 levels"
+      "message": "budget: _vsi_reject_tile_level_/stack10002/frame_t.ets: tile 7 is of level 64, so its image has more than 64 levels (limit \"vsi.max_levels\")"
     },
     {
       "test": "reject_tile_duplicate",

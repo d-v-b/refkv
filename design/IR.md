@@ -227,7 +227,8 @@ at `b_j + x`, where `b_j` is the sum of the sizes of the objects before `j` in i
 order. The leaves then partition `[0, Z)`, as a file's do, once each leaf is
 checked to end within its object.
 
-**Limits.** A store IR has at most 2^24 objects (`budget: more than 16777216 objects`), its
+**Limits.** A store IR has at most 2^24 objects (`budget: more than 16777216 objects (limit
+"objects")`), its
 distinct names total at most 2^24 UTF-8 bytes, and while it parses refkv allows a store `N = 2^22
 + floor(Z / 4) + 4 × o` records as the parser stores them (`budget: more than N IR records (limit
 "records")`) and `M = 2^30 + floor(Z / 4) + 4 × o` elements with every run expanded (`budget: more

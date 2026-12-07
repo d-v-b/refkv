@@ -187,7 +187,8 @@ image's block.)
 
 An image's **dimensions** are the children `DimensionDescription` of its
 `Data/Image/ImageDescription/Dimensions`, 1 to 16 of them, in document order; its **channels**
-the children `ChannelDescription` of `Data/Image/ImageDescription/Channels`, 1 to 1024.
+the children `ChannelDescription` of `Data/Image/ImageDescription/Channels`, 1 to 1024. The upper
+bounds are budgets, which a caller raises ([§7.3](#73-rejection)).
 
 A dimension's attributes:
 
@@ -324,7 +325,8 @@ N_2 × (…))` (the first fastest) has the **offset** `Σ i_j × s_j`; there are
 of them, one when `q` is 0, at most 65536. The image's **planes** are `N_T × n' × N_Z × F`
 (`n'` the number of channels, or 1 when they are interleaved: a band of each is a chunk), at
 most the references a run makes, `2^22 + 4 ×` the file's size: a dimension whose `BytesInc`
-is 0 repeats a plane without growing the extent. Each field is an image of the output
+is 0 repeats a plane without growing the extent. Both bounds are budgets, which a caller raises
+([§7.3](#73-rejection)). Each field is an image of the output
 ([§4.2](#42-images)): OME-NGFF 0.5 has no axis for a mosaic's tile, a wavelength or a rotation.
 
 ### 3.4 Rows and bands
@@ -636,16 +638,24 @@ attributes; [§3](#3-placement): its data type, channels, X, rows, extent, shape
 document order. The walk ([§7.2](#72-reading) step 2) never
 rejects, and neither does what only the source metadata reads.
 
-**Limits.** These bound memory, time and the documents; exceeding one rejects the input:
+**Limits.** These bound memory, time and the documents; exceeding one rejects the input. Each but
+the array extent is a budget, by the name below, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): an input past one is a budget error
+naming it, its message the check's with the prefix `budget: ` and the suffix ` (limit "<name>")`
+(`budget: image <k> (<name>) has <F> fields, more than 65536 (limit "lif.max_series")`); a message
+states the limit in force, the caller's or else the value below, in decimal (`budget: the XML header
+of <c> characters is longer than 134217728 bytes (limit "lif.max_xml")`). The array
+extent, as CZI's ([formats/czi/spec.md §7.3](../czi/spec.md#73-rejection)), is no budget: an input
+past it is rejected.
 
-| limit | value | bounds |
-|---|---|---|
-| the XML header, a LOF's XML | 2^27 bytes | the parse, which reads it whole |
-| dimensions of an image | 16 | an image's documents |
-| channels of an image | 1024 | an image's documents (`omero` lists at most 64) |
-| array extent | each number of an image's shape at most 2^31 | shapes |
-| fields of an image, and series | 65536 | the `OME` series list, as for CZI and ND2 |
-| planes of an image | `2^22 + 4 ×` the file's size | its chunks, before they are listed |
+| limit | value | bounds | budget |
+|---|---|---|---|
+| the XML header, a LOF's XML | 2^27 bytes | the parse, which reads it whole | `lif.max_xml` |
+| dimensions of an image | 16 | an image's documents | `lif.max_dimensions` |
+| channels of an image | 1024 | an image's documents (`omero` lists at most 64) | `lif.max_channels` |
+| array extent | each number of an image's shape at most 2^31 | shapes | none |
+| fields of an image, and series | 65536 | the `OME` series list, as for CZI and ND2 | `lif.max_series` |
+| planes of an image | `2^22 + 4 ×` the file's size | its chunks, before they are listed | `references`, refkv's own |
 
 The walk stops at 2^20 blocks without rejecting. Every document is then bounded: the root's by
 its one member, and each image's by its element's attributes, at most 16 dimensions and 1024
@@ -786,11 +796,14 @@ S3 stores are not listed for this today.
 
 | limit | value | bounds |
 |---|---|---|
-| a document | 2^27 bytes | its parse |
-| the documents of an input | 2^28 bytes in total | the same |
+| a document | 2^27 bytes, the budget `lif.max_document` | its parse |
+| the documents of an input | 2^28 bytes in total, the budget `lif.max_documents` | the same |
 | names | at most 65536 keys probed ([zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), **Bounds**) | requests |
-| depth | 16 levels of documents, the named file being level 1: ``budget: documents name documents more than 16 levels deep``. A level is the fewest references from the named file; the walk of [§8.4](#84-the-images) also holds to it | requests, and an image's `path` |
+| depth | 16 levels of documents, the named file being level 1, the budget `lif.max_depth`: ``budget: documents name documents more than 16 levels deep (limit "lif.max_depth")``. A level is the fewest references from the named file; the walk of [§8.4](#84-the-images) also holds to it | requests, and an image's `path` |
 | a LOF | named by at most one document: two images must not name one block | as [§2.3](#23-images) |
+
+The document, documents and depth limits are budgets, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), as [§7.3](#73-rejection)'s are.
 
 A document's or LOF's limits are the store run's besides: its reads ([zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), **Bounds**).
 

@@ -7,6 +7,9 @@
     "max_depth": 64,
     "max_payload": 65519
   },
+  "budgets": {
+    "max_depth": "the levels of items nested in sequences, the top-level dataset being level 0"
+  },
   "tables": {
     "syntaxes": {
       "about": "Transfer Syntax UID: the dataset's encoding and the codec of encapsulated frames (none: native)",

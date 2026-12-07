@@ -415,9 +415,10 @@ pub struct Plan {
     pub counts: Map<String, J>,
 }
 
-/// refkv's plan of the file the description `d` describes.
-pub fn plan(d: &Description) -> crate::error::Res<Plan> {
-    let rules = crate::rules::of(PROFILE);
+/// refkv's plan of the file the description `d` describes, its rules bound to the caller's
+/// `limits` (the parse's).
+pub fn plan(d: &Description, limits: &crate::limits::Limits) -> crate::error::Res<Plan> {
+    let rules = crate::rules::bound(PROFILE, limits);
     let mut reasons_of: Vec<Option<&'static str>> = Vec::with_capacity(d.fields.len());
     // whether a field before it in its message gave a bitmap, which indicator 254 reuses
     let (mut message, mut had_bitmap) = (usize::MAX, false);
@@ -781,8 +782,8 @@ pub struct StoreConvention;
 impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = Plan;
-    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        plan(description)
+    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        plan(description, ir.limits())
     }
     fn write(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<Out> {

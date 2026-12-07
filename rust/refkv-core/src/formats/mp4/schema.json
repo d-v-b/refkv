@@ -7,6 +7,10 @@
     "max_samples": 16777216,
     "max_group": 1024
   },
+  "budgets": {
+    "max_moov": "the bytes of the moov box, and of the moof boxes in all, that the parser reads and holds",
+    "max_samples": "the samples of a track, which the parser holds"
+  },
   "tables": {},
   "elements": {
     "about": "The IR of an MP4 file. Every box is a struct named by its type (formats/mp4/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements> says how a repeated or unusual type is named), whose extent is the box; T is a track's index among the moov box's trak boxes, j a sample's index in decode order.",
@@ -36,7 +40,7 @@
     "moofs": {
       "given": {"total": "the bytes of the moof boxes so far"},
       "constraints": [
-        {"require": "total <= max_moov", "message": "the moof boxes are {total} bytes in all, more than 64 MiB"}
+        {"require": "total <= max_moov", "message": "the moof boxes are {total} bytes in all, more than {max_moov} bytes", "kind": "budget", "limit": "max_moov"}
       ]
     },
     "fragment": {
@@ -57,7 +61,7 @@
       "constraints": [
         {"require": "moovs >= 1", "message": "no moov box"},
         {"require": "moovs <= 1", "message": "a second moov box at {second}"},
-        {"require": "size <= max_moov", "message": "the {size}-byte moov box is larger than 64 MiB"}
+        {"require": "size <= max_moov", "message": "the {size}-byte moov box is larger than {max_moov} bytes", "kind": "budget", "limit": "max_moov"}
       ]
     },
     "table": {
@@ -75,7 +79,7 @@
     "samples": {
       "given": {"track": "the track's ID", "n": "the samples of its stsz box"},
       "constraints": [
-        {"require": "n <= max_samples", "message": "track {track} has {n} samples, more than 2^24"}
+        {"require": "n <= max_samples", "message": "track {track} has {n} samples, more than {max_samples}", "kind": "budget", "limit": "max_samples"}
       ]
     },
     "counts": {

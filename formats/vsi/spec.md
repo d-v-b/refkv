@@ -408,7 +408,7 @@ nor is an IFD image the layout cannot present
 ### 4.1 The pyramid
 
 A stack with a tile file is an image whose **levels** are the tile file's:
-`L` levels (at most 64, [§9.3](#93-tiles-and-levels)), `L` being 1 past the
+`L` levels (at most 64 unless a caller raises the budget, [§9.3](#93-tiles-and-levels)), `L` being 1 past the
 greatest level coordinate among the tiles when `use_pyramid` is set, else 1.
 Level 0 is `W × H` ([§2.2](#22-stacks)).
 Level `l > 0` is `w_l × h_l` from the level before, as Bio-Formats computes
@@ -455,7 +455,7 @@ bytes ([§9.4](#94-chunks), a [`VsiTileChunk`](#type-vsitilechunk)).
 | case | channels | `label` and `color` |
 |---|---|---|
 | `S > 1` | one per sample | labels `R`, `G`, `B`, `A` with the colors `FF0000`, `00FF00`, `0000FF`, `FFFFFF`, or `B`, `G`, `R`, `A` with `0000FF`, `00FF00`, `FF0000`, `FFFFFF` for an uncompressed file whose `component_order` is 1 (its samples are stored blue first; the array keeps the stored order, and the labels say which is which) |
-| else | one per channel `c` of the `c` dimension (at most 1024, [§9.3](#93-tiles-and-levels)) | the label is the channel's name ([§2.2](#22-stacks)), or `C<c>` when the stack has no channel `c` or it has no name; the color the channel's, or `FFFFFF` |
+| else | one per channel `c` of the `c` dimension (at most 1024 unless a caller raises the budget, [§9.3](#93-tiles-and-levels)) | the label is the channel's name ([§2.2](#22-stacks)), or `C<c>` when the stack has no channel `c` or it has no name; the color the channel's, or `FFFFFF` |
 
 Each channel has `"active": true` and, for a data type of at most 32 bits, a
 `window`: `min` 0 and `max` the type's largest value (for a signed type, its
@@ -907,19 +907,21 @@ input is rejected.
 
 ### 9.1 The .vsi file
 
-The `.vsi` file is read **whole**, in one request. It is rejected when it is
-shorter than 32 bytes or larger than 2^28 bytes (256 MiB; a slide's metadata
-is a few megabytes), when its byte order mark is not `II` or its magic not
-42, or when its first IFD offset plus 6 exceeds its size.
+The `.vsi` file is read **whole**, in one request. Before it is read, it is
+rejected when its size is less than 32 bytes, and refused when more than 2^28
+bytes (256 MiB; a slide's metadata is a few megabytes; a budget,
+[§9.3](#93-tiles-and-levels)). It is rejected when its byte order mark is not `II` or its magic
+not 42, or when its first IFD offset plus 6 exceeds its size.
 
 **The tree** ([the convention §2.1](#21-containers-and-fields)) is parsed
 from offset 8 to the file's end, every container and field checked in order:
 
 - a container is rejected when its 24-byte header does not fit its region,
-  when `header_size` is not 24 or `version` not 21321, when containers nest
-  more than 64 deep, when its field count is over 2^20, when `data_offset`
-  is not 24 (or 0 with no fields), or when its fields' headers (16 bytes
-  each) do not fit before its region's end;
+  or when `header_size` is not 24 or `version` not 21321; then refused when
+  containers nest more than 64 deep or its field count is over 2^20 (budgets,
+  [§9.3](#93-tiles-and-levels)); then rejected when `data_offset` is not 24
+  (or 0 with no fields), or when its fields' headers (16 bytes each) do not
+  fit before its region's end;
 - a field is rejected when its header runs past the container's region;
   when `next` is 0 and it is not the last field, or not 0 and it is; when
   `fp + next` is before the field's header's end or past the container's
@@ -930,9 +932,9 @@ from offset 8 to the file's end, every container and field checked in order:
 
 **The chain** ([the convention §2.3](#23-the-tiff-images)) is read from the
 first IFD offset: an IFD whose entries and next-offset word do not fit in
-the file is rejected, as are more than 65536 IFDs (EXIF IFDs counted) and a
-chain that returns to an IFD already read (a next offset or an EXIF offset
-seen before). An entry's out-of-line value that lies outside the file is not
+the file is rejected, as is a chain that returns to an IFD already read (a next offset or an EXIF offset
+seen before); more than 65536 IFDs (EXIF IFDs counted) are refused (a budget,
+[§9.3](#93-tiles-and-levels)). An entry's out-of-line value that lies outside the file is not
 an element (the entry's 12 bytes are). An IFD that lies in no TIFF region
 of the tree is read but has no elements; when the profile would use such an
 IFD as an image, that image is not presented.
@@ -983,9 +985,10 @@ bytes (the SIS header), then its ETS header (`ets_size` bytes at
 `ets_offset`) and its tile directory (`tiles × (20 + 4n)` bytes at
 `tiles_offset`), both in one batch. A tile file shorter than 64 bytes is
 rejected, and so is one whose SIS magic is not `SIS`, whose `header_size`
-is not 64, whose `coordinates` are fewer than 2 or more than 16, whose ETS
+is not 64, whose `coordinates` are fewer than 2, whose ETS
 header is outside the file or shorter than 228 bytes, whose tile count is
-negative or over 2^24, or whose directory is outside the file. Its ETS
+negative, or whose directory is outside the file; `coordinates` over 16 and a
+tile count over 2^24 are refused (budgets, [§9.3](#93-tiles-and-levels)). Its ETS
 header is rejected when its magic is not `ETS`, its pixel type is not in
 `pixel_types`, its `channels` are not 1, 3 or 4, its compression is any other
 value than 0, 2, 3, 5, 8 or 9, its compression is 8 (PNG) and its pixel type
@@ -1005,7 +1008,8 @@ says: the column, the row, the stack's dimensions by coordinate, and the
 level last when `use_pyramid` is set. Each dimension of the stack
 ([the convention §2.2](#22-stacks)) is checked: its size (the ETS header's
 for its coordinate; 1 for a coordinate the records lack or the level's) is
-at least 1, and a `c` dimension of more than 1024 channels is rejected.
+at least 1, and a `c` dimension of more than 1024 channels is refused (a
+budget, below).
 refkv's convention, for an output of refkv's, rejects a dimension whose
 meaning is not `z`, `t` or `c` and whose size is more than 1 (a `lambda`,
 `phase` or unknown dimension of several values: the layout cannot place it);
@@ -1022,19 +1026,33 @@ slide, whose IR and description it gives.
 Each tile is checked: its `size` is at least 1 and it lies within the file;
 each coordinate is 0 or more and, for a coordinate that is not the column,
 the row or the level, less than its dimension's size; its level is less than
-64; no earlier tile has the same coordinates; and an uncompressed tile has exactly
+64 (a budget, below); no earlier tile has the same coordinates; and an uncompressed tile has exactly
 `tw × th × channels × bytes` bytes. A compressed tile's codestream is not
 read: the output does not depend on pixel data
 ([§1.2](../../spec/zarrify.md#12-input)).
 
-**Limits.** One 32-bit field, of a tile record or of the ETS header, declares
-any number of levels or channels, which the file need hold nothing more of, and
-each is an array or an entry of the documents. Exceeding one of these rejects the input:
+**Limits.** These bound memory, time and the documents. One 32-bit field, of a
+tile record or of the ETS header, declares any number of levels or channels,
+which the file need hold nothing more of, and each is an array or an entry of
+the documents. Each limit is a budget, by the name below, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): an input past one
+is a budget error naming it, its message the check's with the prefix `budget: `
+and the suffix ` (limit "<name>")`, the message stating the limit in force, the
+caller's or else the value below, in decimal (`budget: stack <id> has <n>
+channels, more than 1024 (limit "vsi.max_channels")`). The format sets none of
+these: Bio-Formats' CellSensReader, for one, reads a tile record of any number
+of coordinates.
 
-| limit | value | bounds |
-|---|---|---|
-| levels of an image | 64 | its arrays, and its `multiscales` (a side of 2^31 pixels halves to 1 in 31 steps) |
-| channels of a `c` dimension | 1024 | the image's `omero` |
+| limit | value | bounds | budget |
+|---|---|---|---|
+| the `.vsi` file ([§9.1](#91-the-vsi-file)) | 2^28 bytes | the bytes read whole and held | `vsi.max_vsi` |
+| containers nested ([§9.1](#91-the-vsi-file)) | 64 deep | the parse's depth | `vsi.max_depth` |
+| fields of a container ([§9.1](#91-the-vsi-file)) | 2^20 | the fields held | `vsi.max_fields` |
+| IFDs of the chain, EXIF IFDs counted ([§9.1](#91-the-vsi-file)) | 65536 | the IFDs held | `vsi.max_ifds` |
+| tiles of a tile file ([§9.2](#92-the-tile-files)) | 2^24 | the directory read and held | `vsi.max_tiles` |
+| coordinates of a tile record ([§9.2](#92-the-tile-files)) | 16 | the tile file's coordinates, each checked and held whatever the tiles, and each tile's | `vsi.max_coordinates` |
+| levels of an image | 64 | its arrays, and its `multiscales` (a side of 2^31 pixels halves to 1 in 31 steps) | `vsi.max_levels` |
+| channels of a `c` dimension | 1024 | the image's `omero` | `vsi.max_channels` |
 
 The levels and their sizes are those of [the convention §4.1](#41-the-pyramid);
 a tile outside its level is no chunk, and counted. A tile the directory

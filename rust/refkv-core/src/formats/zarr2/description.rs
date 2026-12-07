@@ -53,7 +53,7 @@ pub enum Kind {
 }
 
 /// A document of a node: its key, and its JSON as parsed, or why it does not parse, or why it
-/// was not read.
+/// was not read. A document past a caller's limit refuses the store, which has no description.
 #[derive(Clone, Debug, Serialize)]
 pub struct Document {
     pub key: String,

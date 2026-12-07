@@ -135,6 +135,7 @@ pub struct Planner {
     seeded: Vec<(u64, Vec<u8>)>,
     window: u64,
     last_end: Option<u64>,
+    /// the requests and the bytes the run may read (the limits `requests` and `bytes_read`)
     reads_limit: u64,
     bytes_limit: u64,
     pub stats: Stats,
@@ -160,6 +161,15 @@ fn median(v: &[f64]) -> f64 {
 }
 
 impl Planner {
+    /// The planner of a run whose caller set `limits`: the requests and bytes it may read are the
+    /// limits `requests` and `bytes_read` where the caller set them (`crate::limits`).
+    pub fn limited(size: u64, remote: bool, concurrency: usize, limits: &crate::limits::Limits) -> Self {
+        let mut p = Planner::new(size, remote, concurrency);
+        p.reads_limit = limits.or("requests", p.reads_limit);
+        p.bytes_limit = limits.or("bytes_read", p.bytes_limit);
+        p
+    }
+
     pub fn new(size: u64, remote: bool, concurrency: usize) -> Self {
         Planner {
             size,
@@ -299,10 +309,10 @@ impl Planner {
         self.stats.requests += 1;
         self.stats.bytes += n;
         if self.stats.requests > self.reads_limit {
-            return Err(Error::budget(format!("more than {} reads", self.reads_limit)));
+            return Err(Error::over("requests", format!("more than {} reads", self.reads_limit)));
         }
         if self.stats.bytes > self.bytes_limit {
-            return Err(Error::budget(format!("more than {} read", self.bytes_limit)));
+            return Err(Error::over("bytes_read", format!("more than {} read", self.bytes_limit)));
         }
         Ok(())
     }

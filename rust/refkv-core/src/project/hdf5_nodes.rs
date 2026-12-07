@@ -10,11 +10,12 @@
 use crate::error::Error;
 
 use crate::formats::hdf5::description::{Dataset, DimensionList, File, Kind as ObjectKind, Layout, Link, Masked, Object, Storage, StorageKind, Text, Values};
-use crate::formats::hdf5::masks::stored_chunks;
+use crate::formats::hdf5::masks::{stored_chunks, SKIPPED_READ};
 use crate::formats::hdf5::objects::{dataset_of, dimension_only, fill_json, is_scale};
 use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
 use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
-use crate::rules::{self, num};
+use crate::limits::Limits;
+use crate::rules::{self, num, Bound};
 use crate::stored_type::{Order, StoredType};
 use super::data_type::{self, Dtype};
 use serde_json::{json, Map, Value as J};
@@ -239,11 +240,6 @@ fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, 
     }).collect())
 }
 
-/// The deflate budget of the chunks a filter skipped (the bytes the parser reads of them).
-fn storage_budget() -> u64 {
-    rules::of("hdf5").limit("max_storage_bytes") as u64
-}
-
 /// Each masked chunk of a chunked dataset's description with its reference, by its grid index;
 /// None when one of its chunks has no reference: a masked one, or, with Fletcher32, one no longer
 /// than its checksum.
@@ -253,7 +249,7 @@ fn chunk_parts_of<'a>(ds: &Ds, storage: &'a Storage) -> Option<Vec<(&'a Masked, 
         _ => (&[], None),
     };
     let bytes = product(&ds.chunk).saturating_mul(ds.dt.size as u128);
-    let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)), storage_budget())?;
+    let parts = chunk_parts(&ds.filters, bytes, masked.iter().map(|m| (m.size, m.mask)), SKIPPED_READ)?;
     let short = ds.filters.contains(&FLETCHER32) && shortest.is_some_and(|s| s <= CHECKSUM);
     (!short).then(|| masked.iter().zip(parts).collect())
 }
@@ -413,7 +409,7 @@ fn records_of(fields: &[Field], b: &[u8], texts: &[Vec<String>], size: u64) -> (
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>): those presented,
 /// their datatypes, and those not presented, each with why; an error where an attribute the
 /// hierarchy reads does not read.
-fn attributes_of(o: &Object) -> crate::error::Res<(Map<String, J>, Map<String, J>, Map<String, J>)> {
+fn attributes_of(o: &Object, rules: &Bound) -> crate::error::Res<(Map<String, J>, Map<String, J>, Map<String, J>)> {
     let mut values: Vec<(String, J)> = Vec::new();
     let (mut types_of, mut not) = (Map::new(), Map::new());
     for a in &o.attributes {
@@ -438,7 +434,7 @@ fn attributes_of(o: &Object) -> crate::error::Res<(Map<String, J>, Map<String, J
         }
     }
     // the budget: the largest attributes left out first, until the rest fit
-    let budget = rules::of("hdf5").limit("attribute_bytes") as usize;
+    let budget = rules.limit("attribute_bytes") as usize;
     let mut sizes: Vec<(usize, usize)> = values.iter().enumerate().map(|(k, (n, v))| (crate::infra::json::json_size(v) + n.len() + 4, k)).collect();
     let mut total: usize = sizes.iter().map(|s| s.0).sum();
     sizes.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -549,15 +545,17 @@ pub struct Nodes {
 
 /// The nodes of the HDF5 file `description` describes (formats/hdf5/spec.md §2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#2-the-hierarchy>); an error, the
-/// input rejected, where a dataset the hierarchy reads, or a structure of a node, does not read.
-pub fn nodes(description: &File) -> crate::error::Res<Nodes> {
+/// input rejected, where a dataset the hierarchy reads, or a structure of a node, does not read; or
+/// a budget error, where one past a budget of the caller's `limits` (those the parse kept,
+/// `crate::ir::Ir::limits`) was not read.
+pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
     let objects = &description.objects;
     let path = |o: &Object| format!("/{}", key_of(&o.segments));
     let segs_of: HashMap<u64, &[Text]> = objects.iter().map(|o| (o.address, o.segments.as_slice())).collect();
     let path_of: HashMap<u64, String> = objects.iter().map(|o| (o.address, path(o))).collect();
     // the datasets the hierarchy reads the elements of, each read and within the budget of strings
     // (formats/hdf5/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
-    let rules = rules::of("hdf5");
+    let rules = rules::bound("hdf5", limits);
     let mut strings = 0u64;
     for o in objects {
         let at = |e: Error| e.context(|m| format!("{}: {m}", path(o)));
@@ -609,7 +607,7 @@ pub fn nodes(description: &File) -> crate::error::Res<Nodes> {
             continue;
         }
         presented_paths.insert(segs);
-        let (attributes, attr_types, attr_not) = attributes_of(o)?;
+        let (attributes, attr_types, attr_not) = attributes_of(o, &rules)?;
         let mut own = Map::new();
         own.insert("address".into(), json!(at));
         match d {
@@ -970,7 +968,7 @@ mod tests {
         let description = File { superblock: 2, user_block: 0, refined: None, objects: vec![
             group(vec![]), group(vec![utf8()]), group(vec![latin1()]), group(vec![latin1(), Text::Utf8("kid".into())]),
         ]};
-        let paths: Vec<J> = nodes(&description).unwrap().nodes.iter().map(|n| n["path"].clone()).collect();
+        let paths: Vec<J> = nodes(&description, &Limits::default()).unwrap().nodes.iter().map(|n| n["path"].clone()).collect();
         assert_eq!(paths, [json!(""), json!("é")]);
     }
 }

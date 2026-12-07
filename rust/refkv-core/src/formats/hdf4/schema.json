@@ -14,6 +14,15 @@
     "max_depth": 64,
     "max_rounds": 4096
   },
+  "budgets": {
+    "max_blocks": "the descriptor blocks the parser reads",
+    "max_descriptors": "the descriptors the parser holds",
+    "header_bytes": "the bytes of a header element, which the parser reads and holds",
+    "max_chunks": "the chunks of a chunked element's chunk table, which the parser holds",
+    "chunk_table_bytes": "the bytes of a chunked element's chunk table, which the parser reads",
+    "max_linked_blocks": "the blocks of a linked element, which the parser holds",
+    "max_rounds": "the rounds of dependent reads the parser asks for"
+  },
   "tables": {},
   "elements": {
     "about": "The IR of an HDF4 file: its magic number, its descriptor blocks in the order of their chain, and every element a descriptor describes with a length of at least 1. Bytes no element claims are gaps.",
