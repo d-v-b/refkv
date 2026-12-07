@@ -113,15 +113,15 @@ def test_over_http_the_siblings_are_probed_beside_the_input(server, tmp_path):
     assert np.array_equal(ndarray(g.get_array("0")[...]), ALL_OF_IT)
 
 
-def test_a_stack_of_many_planes_is_not_an_ifd_a_request(tmp_path, monkeypatch):
+def test_a_stack_of_many_planes_is_not_an_ifd_a_request(tmp_path):
     """Its index map names its IFDs, read in one batch rather than one a round down the chain."""
-    monkeypatch.setattr(write_set_fixtures, "OUT", tmp_path)
     planes = [plane(k) for k in range(200)]
     summary = {"Channels": 1, "Slices": 1, "Frames": 200, "UUID": "u"}
     index = [(0, 0, t, 0) for t in range(200)]
     name = "many_MMStack_Pos0.ome.tif"
-    write_set_fixtures.write(name, planes[:150], summary=summary, index=index[:150])
-    write_set_fixtures.write("many_MMStack_Pos0_1.ome.tif", planes[150:], summary=summary, index=index[150:])
+    write_set_fixtures.write(name, planes[:150], summary=summary, index=index[:150], out=tmp_path)
+    write_set_fixtures.write("many_MMStack_Pos0_1.ome.tif", planes[150:], summary=summary, index=index[150:],
+                             out=tmp_path)
     _, out = zarrify(str(tmp_path / name))
     assert out.store
     assert integer(at(out.summary, "reads", "batches")) < 40
@@ -136,15 +136,14 @@ def nested(depth: int) -> object:
     return v
 
 
-def test_a_summary_is_read_as_deep_as_the_depth_limit(tmp_path, monkeypatch):
+def test_a_summary_is_read_as_deep_as_the_depth_limit(tmp_path):
     """A summary nested deeper than serde_json's own reader goes (128) is read within `json_depth`
     (256 by default); past the limit it refuses naming it, and raised it reads the stack."""
-    monkeypatch.setattr(write_set_fixtures, "OUT", tmp_path)
     index = [(0, 0, t, 0) for t in range(2)]
     for depth, limits in [(200, {}), (300, {"json_depth": 400})]:
         summary = {"Channels": 1, "Slices": 1, "Frames": 2, "UUID": "u", "Deep": nested(depth)}
         write_set_fixtures.write(f"deep{depth}_MMStack_Pos0.ome.tif", [plane(0), plane(1)], summary=summary,
-                                 index=index)
+                                 index=index, out=tmp_path)
         path = tmp_path / f"deep{depth}_MMStack_Pos0.ome.tif"
         if limits:
             with pytest.raises(BudgetExceeded, match="more than 256 deep") as e:

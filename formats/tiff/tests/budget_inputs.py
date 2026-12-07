@@ -4,6 +4,7 @@ writes its file into the directory it is given and returns its path (python/test
 
 import struct
 import sys
+from functools import cache
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
@@ -78,6 +79,7 @@ def imagej_of_100001_slices(directory: Path) -> Path:
     return path
 
 
+@cache
 def _set_writer() -> ModuleType:
     """formats/tiff/generators/write_set_fixtures.py, the writer of the Micro-Manager fixtures."""
     spec = spec_from_file_location("tiff_write_set_fixtures", paths.of("tiff").generators / "write_set_fixtures.py")
@@ -94,10 +96,9 @@ def micromanager_summary_past_2_24_bytes(directory: Path) -> Path:
     whose summary holds a comment of 2^24 bytes: a summary past `tiff.max_summary`'s default, 2^24
     bytes."""
     w = _set_writer()
-    vars(w)["OUT"] = directory  # the directory it writes into
     summary = {"Channels": 1, "Slices": 1, "Frames": 1, "UUID": "390dd25c-dc45-45a8-b421-44772f3de4f4",
                "Comment": "x" * (1 << 24)}
-    w.write("long_MMStack_Pos0.ome.tif", [w.plane(0)], summary=summary, index=[(0, 0, 0, 0)])
+    w.write("long_MMStack_Pos0.ome.tif", [w.plane(0)], summary=summary, index=[(0, 0, 0, 0)], out=directory)
     return directory / "long_MMStack_Pos0.ome.tif"
 
 

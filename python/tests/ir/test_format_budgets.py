@@ -40,6 +40,7 @@ import importlib.util
 import inspect
 import json
 import re
+from functools import cache
 from pathlib import Path
 from types import ModuleType
 
@@ -136,8 +137,10 @@ def past_of(case: dict) -> dict:
     return past if isinstance(past, dict) else {}
 
 
+@cache
 def builders(p: str) -> ModuleType | None:
-    """The format `p`'s tests/budget_inputs.py, the builders of its inputs no fixture is, if it has one."""
+    """The format `p`'s tests/budget_inputs.py, the builders of its inputs no fixture is, if it has one:
+    loaded once, so that the fixtures' writers its builders load are loaded once too."""
     path = paths.of(p).tests / "budget_inputs.py"
     if not path.is_file():
         return None
@@ -224,13 +227,17 @@ def test_each_budget_has_an_input_past_its_default_or_says_why_not():
 
 
 def test_each_make_names_a_builder_of_its_format():
-    """A case's `make`, and its input past the default's, is a public function of its format's
-    tests/budget_inputs.py."""
+    """A case's `make`, and its input past the default's, is a public function defined in its format's
+    tests/budget_inputs.py (not one it imports)."""
     named = {(p, case["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items() if "make" in case}
     named |= {(p, past_of(case)["make"]) for member in CASE_MEMBERS for (p, _), case in cases(member).items()
               if isinstance(past_of(case).get("make"), str)}
-    missing = sorted((p, name) for p, name in named if not inspect.isfunction(getattr(builders(p), name, None))
-                     or name.startswith("_"))
+
+    def defined(p: str, name: str) -> bool:
+        module, f = builders(p), getattr(builders(p), name, None)
+        return module is not None and inspect.isfunction(f) and f.__module__ == module.__name__
+
+    missing = sorted((p, name) for p, name in named if not defined(p, name) or name.startswith("_"))
     assert missing == []
 
 

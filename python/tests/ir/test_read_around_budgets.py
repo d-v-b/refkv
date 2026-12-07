@@ -11,8 +11,9 @@ refkv reads or lays out its output). The spec has no list of bounds read around,
 document says a bound holds whatever the caller's limits. A format's table of budgets
 (formats/<p>/tests/budgets.json) records, under `read_around`, the markers of the bounds that read
 around when its budgets replaced them, each `{"file", "text", "bound", "was"}`: a text its file had
-at the commit before the change (`BASE`), the limit that bounds it now (a budget of the format's, a
-limit of refkv's own, or a `fixed` limit of the format's), and what it read around. None is left.
+at the commit before the change (`BASE`), the limit that bounds it now (a budget of the format's or a
+limit of refkv's own, which the caller raises: a `fixed` limit reads around nothing, as no caller sets
+it), and what it read around. None is left.
 The inputs past each budget, at its default and raised, are the cases of those tables
 (python/tests/ir/test_format_budgets.py) and of the formats' own tests.
 
@@ -51,14 +52,13 @@ MARKERS = [(p, m) for p, b in budget_tables().items() for m in b.get("read_aroun
 
 
 def own_limits(p: str) -> set[str]:
-    """The limits a marker of the format `p` may name: refkv's own, its profile's budgets and those of
-    the container whose parser reads its files (its registry entry's `chosen_by`), and its source
-    model's `fixed` limits, `<profile>.<key>`."""
+    """The limits a marker of the format `p` may name, each a caller sets: refkv's own, and its
+    profile's budgets and those of the container whose parser reads its files (its registry entry's
+    `chosen_by`). Not a `fixed` limit of its source model: no caller sets one, so a bound that read
+    around cannot have become one."""
     chosen_by = json.loads(paths.of(p).profile.read_text())["chosen_by"]
     profiles = {paths.module(q) for q in (p, chosen_by) if q is not None}
-    names = {n for n in _core.LIMITS if "." not in n or paths.module(n.partition(".")[0]) in profiles}
-    model = json.loads(paths.of(p).source_model.read_text()) if paths.of(p).source_model.is_file() else {}
-    return names | {f"{paths.module(p)}.{k}" for k in model.get("fixed", {})}
+    return {n for n in _core.LIMITS if "." not in n or paths.module(n.partition(".")[0]) in profiles}
 
 
 def test_the_spec_lists_no_bound_read_around():
@@ -78,8 +78,8 @@ def test_no_marker_of_a_bound_read_around_is_left():
 
 
 def test_each_marker_names_the_limit_that_bounds_it_now():
-    """A marker has its members alone, and its `bound` is a limit of its format's (a budget, refkv's
-    own, or a `fixed` limit of its source model): a misspelled one is no limit."""
+    """A marker has its members alone, and its `bound` is a limit of its format's a caller sets (a
+    budget or refkv's own, not a `fixed` limit of its source model): a misspelled one is no limit."""
     wrong = {f"{p}: {m.get('text')!r}": sorted(set(m) ^ MARKER) for p, m in MARKERS if set(m) != MARKER}
     assert wrong == {}
     unbound = [f"{p}: {m['text']!r}: {m['bound']}" for p, m in MARKERS if m["bound"] not in own_limits(p)]
