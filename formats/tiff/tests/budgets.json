@@ -3,35 +3,59 @@
   "limits": {
     "choose_rounds": {
       "input": "ome_set_c.ome.tif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "the only detectors that ask for reads, NDPI's and QPTIFF's, ask for at most 2 and 3 rounds: no file's choice takes more than 5 rounds, fewer than the default 16"
+      }
     },
     "tiff.max_depth": {
       "input": "edge_pointers.tif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "subifds_5_deep"
+      }
     },
     "tiff.max_ifds": {
       "input": "eer_v2_frames.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "chain_of_100001_ifds"
+      }
     },
     "tiff.max_padding": {
       "input": "bilevel_lzw_strips_short.tif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "lzw_padding_past_2_22_bytes"
+      }
     },
     "tiff.max_planes": {
       "input": "eer_v2_frames.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "imagej_of_100001_slices"
+      }
     },
     "tiff.max_summary": {
       "input": "mm_single_MMStack_Pos0.ome.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "micromanager_summary_past_2_24_bytes"
+      }
     },
     "tiff.max_tail_read": {
       "input": "bilevel_lzw_strips_short.tif",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "lzw_tail_read_past_2_24_bytes"
+      }
     },
     "tiff.max_tries": {
       "input": "edge_pointers.tif",
-      "value": 0
+      "value": 0,
+      "past": {
+        "input": "edge_reject_pointer_tries.tif"
+      }
     }
   },
   "resource": [

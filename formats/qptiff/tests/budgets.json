@@ -3,23 +3,38 @@
   "limits": {
     "qptiff.max_depth": {
       "make": "pointers",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "pointers_5_deep"
+      }
     },
     "qptiff.max_ifds": {
       "input": "qptiff_component_float32_strips.qptiff",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "chain_of_100001_ifds"
+      }
     },
     "qptiff.max_padding": {
       "input": "qptiff_component_float32_strips.qptiff",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "lzw_padding_past_2_22_bytes"
+      }
     },
     "qptiff.max_tail_read": {
       "input": "qptiff_fl_uint8_lzw.qptiff",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "lzw_tail_read_past_2_24_bytes"
+      }
     },
     "qptiff.max_tries": {
       "make": "pointers",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "pointers_to_10001_offsets"
+      }
     }
   }
 }

@@ -96,3 +96,81 @@ def stream_header_past_the_default(directory: Path) -> Path:
 def fluorescence_of_3000_bytes(directory: Path) -> Path:
     """Level 0's Fluorescence 3000 bytes long, longer than 1024 bytes."""
     return _long_fluorescence(directory, 3000)
+
+
+# a Magnification of -1 as a FLOAT held in its entry: the IFD's is not an image's
+NOT_AN_IMAGE = struct.unpack("<I", struct.pack("<f", -1.0))[0]
+
+
+def _ifds(data: bytes | bytearray) -> list[int]:
+    """The offsets of the main chain's IFDs of the NDPI `data`, each within its first 4 GB."""
+    out, at = [], struct.unpack_from("<I", data, 4)[0]
+    while at:
+        out.append(at)
+        at = struct.unpack_from("<I", data, at + 2 + 12 * struct.unpack_from("<H", data, at)[0])[0]
+    return out
+
+
+def _ifd(data: bytearray, entries: list[tuple[int, int, int, int]]) -> int:
+    """An NDPI IFD of `entries` (tag, type, count, value held in the entry), appended to `data` at an
+    even offset, with no IFD after it (its next offset of 8 bytes 0) and its entries' high words 0: its
+    offset."""
+    data += bytes(len(data) % 2)
+    at = len(data)
+    data += struct.pack("<H", len(entries)) + b"".join(struct.pack("<HHII", *e) for e in entries)
+    data += bytes(8 + 4 * len(entries))
+    return at
+
+
+def _repointed(directory: Path, name: str, count: int, value) -> Path:
+    """ndpi_pointers.ndpi with its macro image's private tag of field type IFD (65449) made `count`
+    values at the offset `value(data)` gives once it has appended what they lead to."""
+    data = bytearray(paths.fixture("ndpi/ndpi_pointers.ndpi").read_bytes())
+    entries = [at + 2 + 12 * k for at in _ifds(data) for k in range(struct.unpack_from("<H", data, at)[0])]
+    entry = next(e for e in entries if struct.unpack_from("<H", data, e)[0] == 65449)
+    struct.pack_into("<HII", data, entry + 2, 13, count, value(data))
+    path = directory / name
+    path.write_bytes(bytes(data))
+    return path
+
+
+def pointers_5_deep(directory: Path) -> Path:
+    """The macro image's private tag of field type IFD leads to an IFD whose own leads to another, and
+    so on, 5 levels below the main chain: past `ndpi.max_depth`'s default, 4."""
+
+    def chain(data: bytearray) -> int:
+        below = _ifd(data, [(254, 4, 1, 0)])
+        for _ in range(4):
+            below = _ifd(data, [(65449, 13, 1, below)])
+        return below
+
+    return _repointed(directory, "deep.ndpi", 1, chain)
+
+
+def pointers_to_10001_offsets(directory: Path) -> Path:
+    """The macro image's private tag of field type IFD has 10001 values, each the offset of an IFD of
+    no entries: 10001 offsets tried, past `ndpi.max_tries`'s default, 10000."""
+
+    def offsets(data: bytearray) -> int:
+        data += bytes(len(data) % 2)
+        empties = len(data)
+        data += bytes(2 * 10001)
+        at = len(data)
+        data += struct.pack("<10001I", *(empties + 2 * k for k in range(10001)))
+        return at
+
+    return _repointed(directory, "tries.ndpi", 10001, offsets)
+
+
+def chain_of_100001_ifds(directory: Path) -> Path:
+    """ndpi_pointers.ndpi with 100000 IFDs after its main chain's last, each of one entry, a Magnification
+    of -1, not an image: more than 100000 IFDs, past `ndpi.max_ifds`'s default."""
+    data = bytearray(paths.fixture("ndpi/ndpi_pointers.ndpi").read_bytes())
+    previous = _ifds(data)[-1]
+    for _ in range(100000):
+        at = _ifd(data, [(65421, 11, 1, NOT_AN_IMAGE)])
+        struct.pack_into("<I", data, previous + 2 + 12 * struct.unpack_from("<H", data, previous)[0], at)
+        previous = at
+    path = directory / "chain.ndpi"
+    path.write_bytes(bytes(data))
+    return path

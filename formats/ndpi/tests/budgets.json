@@ -3,23 +3,38 @@
   "limits": {
     "ndpi.max_depth": {
       "input": "ndpi_pointers.ndpi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "pointers_5_deep"
+      }
     },
     "ndpi.max_frame_read": {
       "input": "edge_ndpi_frames.ndpi",
-      "value": 8
+      "value": 8,
+      "past": {
+        "make": "frame_header_past_the_default"
+      }
     },
     "ndpi.max_ifds": {
       "input": "edge_ndpi_focal_coarse.ndpi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "chain_of_100001_ifds"
+      }
     },
     "ndpi.max_stream_read": {
       "input": "ndpi_jpegxr_cy5.ndpi",
-      "value": 8
+      "value": 8,
+      "past": {
+        "make": "stream_header_past_the_default"
+      }
     },
     "ndpi.max_tries": {
       "input": "ndpi_pointers.ndpi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "pointers_to_10001_offsets"
+      }
     }
   },
   "read_around": [

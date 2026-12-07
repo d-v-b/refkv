@@ -3,31 +3,52 @@
   "limits": {
     "czi.max_attachments": {
       "input": "czi_parts_primary.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "make": "attachments_65537"
+      }
     },
     "czi.max_entries": {
       "input": "czi_gray8_single.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 2^21 directory entries, each read with its subblock's header; an input past it is too large to build"
+      }
     },
     "czi.max_header": {
       "input": "czi_zstd.czi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "make": "codec_header_past_2_16_bytes"
+      }
     },
     "czi.max_images": {
       "input": "czi_gray8_single.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "default is 2^16 series with an image; an input past it (65537 subblocks, 27 MB) takes seconds and near 1 GB of memory to read, an array each"
+      }
     },
     "czi.max_levels": {
       "input": "czi_gray8_single.czi",
-      "value": 0
+      "value": 0,
+      "past": {
+        "exempt": "an image's levels are its subblocks' layers, one level a layer (rust/refkv-core/src/formats/czi/plan.rs), and there are 18 layers: no input has more than the default 64"
+      }
     },
     "czi.max_walk": {
       "input": "czi_deleted.czi",
-      "value": 1
+      "value": 1,
+      "past": {
+        "exempt": "default is 2^23 segments, each at least 32 bytes; an input past it is too large to build"
+      }
     },
     "czi.max_xml": {
       "input": "czi_gray8_single.czi",
-      "value": 8
+      "value": 8,
+      "past": {
+        "exempt": "default is 2^26 bytes of metadata XML; an input past it is too large to build"
+      }
     }
   },
   "read_around": [
