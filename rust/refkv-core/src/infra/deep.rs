@@ -331,9 +331,31 @@ pub fn object<const N: usize>(members: [(&str, J); N]) -> J {
 }
 
 /// A JSON value that drops a level at a time ([`drop_json`]) and serializes through [`grow`]
-/// ([`Ser`]): the type of a description's member whose depth is the input's.
-#[derive(Debug, Default)]
+/// ([`Ser`]): the type of a description's member whose depth is the input's. Its `Debug` shows a
+/// level ([`Shallow`]).
+#[derive(Default)]
 pub struct Json(pub J);
+
+impl std::fmt::Debug for Json {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Json").field(&Shallow(&self.0)).finish()
+    }
+}
+
+/// A JSON value's `Debug` of one level: a leaf as serde_json shows it, an array or object as
+/// what it is and how many values it holds, not its values (serde_json's `Debug` of a value calls
+/// itself for each child).
+pub struct Shallow<'a>(pub &'a J);
+
+impl std::fmt::Debug for Shallow<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            J::Array(a) => write!(f, "Array(<{} values>)", a.len()),
+            J::Object(o) => write!(f, "Object(<{} members>)", o.len()),
+            leaf => leaf.fmt(f),
+        }
+    }
+}
 
 impl Json {
     /// The value, which the walk keeps.
@@ -368,9 +390,16 @@ impl std::ops::Deref for Json {
 }
 
 /// Values a walk gathers before it moves them into an array ([`Values::take`]): should it stop
-/// first (a rejection it recovers from, a bound it gives up at), they drop a level at a time.
-#[derive(Debug, Default)]
+/// first (a rejection it recovers from, a bound it gives up at), they drop a level at a time. Its
+/// `Debug` shows a level of each ([`Shallow`]).
+#[derive(Default)]
 pub struct Values(pub Vec<J>);
+
+impl std::fmt::Debug for Values {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.iter().map(Shallow)).finish()
+    }
+}
 
 impl Values {
     /// The values, which the walk keeps.
@@ -401,9 +430,16 @@ impl std::ops::DerefMut for Values {
 }
 
 /// An object's members a walk gathers before it moves them into the object
-/// ([`Members::take`]): should it stop first, they drop a level at a time.
-#[derive(Debug, Default)]
+/// ([`Members::take`]): should it stop first, they drop a level at a time. Its `Debug` shows a
+/// level of each ([`Shallow`]).
+#[derive(Default)]
 pub struct Members(pub serde_json::Map<String, J>);
+
+impl std::fmt::Debug for Members {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_map().entries(self.0.iter().map(|(k, v)| (k, Shallow(v)))).finish()
+    }
+}
 
 impl Members {
     /// The members, which the walk keeps.
@@ -532,6 +568,24 @@ mod tests {
     #[test]
     fn text_past_its_value_is_refused() {
         assert!(from_str("[1] 2", OWN).is_err());
+    }
+
+    /// A held value's `Debug` shows one level: a leaf as serde_json shows it, an array or object
+    /// as how many values it holds, however deep (on a thread with a small stack).
+    #[test]
+    fn a_held_value_is_shown_a_level_at_a_time() {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+            assert_eq!(format!("{:?}", Json(serde_json::json!("a"))), r#"Json(String("a"))"#);
+            let deep = Json(nested(50_000));
+            assert_eq!(format!("{deep:?}"), "Json(Array(<1 values>))");
+            let mut values = Values::default();
+            values.push(nested(50_000));
+            values.push(J::Bool(true));
+            assert_eq!(format!("{values:?}"), "[Array(<1 values>), Bool(true)]");
+            let mut members = Members::default();
+            members.insert("a".into(), serde_json::json!({"b": 1, "c": 2}));
+            assert_eq!(format!("{members:?}"), r#"{"a": Object(<2 members>)}"#);
+        }).unwrap().join().unwrap();
     }
 
     /// Deep values a walk holds when it stops early drop a level at a time, on a thread with a
