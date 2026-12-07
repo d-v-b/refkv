@@ -1,0 +1,40 @@
+{
+  "about": "The inputs python/tests/ir/test_format_budgets.py and test_budget_errors.py read past a limit (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), each a fixture of this format's: `limits`, for a limit of the profile's (`<profile>.<name>`) or of refkv's own, an input and a value of the limit it passes; `tables`, the same for a limit of a table a parse result makes on request; `resource`, the tests of conformance/rejects.json whose input passes a limit a valid input can pass too, each a budget's refusal; `ir`, inputs read past each of the IR's own limits.",
+  "limits": {
+    "nd2.components": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.inflate": {
+      "input": "nd2_compressed_positions.nd2",
+      "value": 64
+    },
+    "nd2.lv_depth": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.position_channels": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.positions": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 0
+    },
+    "nd2.profile_records": {
+      "input": "nd2_float_uncalibrated.nd2",
+      "value": 1
+    }
+  },
+  "resource": [
+    "nd2_reject_inflate_limit",
+    "nd2_reject_profile_records",
+    "nd2_reject_too_many_components",
+    "nd2_reject_position_channels",
+    "nd2_reject_positions",
+    "nd2_reject_nesting_101"
+  ],
+  "ir": [
+    "nd2_compressed_positions.nd2"
+  ]
+}

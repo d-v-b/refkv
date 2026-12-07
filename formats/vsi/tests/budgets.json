@@ -1,0 +1,44 @@
+{
+  "about": "The inputs python/tests/ir/test_format_budgets.py and test_budget_errors.py read past a limit (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), each a fixture of this format's: `limits`, for a limit of the profile's (`<profile>.<name>`) or of refkv's own, an input and a value of the limit it passes; `tables`, the same for a limit of a table a parse result makes on request; `resource`, the tests of conformance/rejects.json whose input passes a limit a valid input can pass too, each a budget's refusal; `ir`, inputs read past each of the IR's own limits.",
+  "limits": {
+    "vsi.max_channels": {
+      "input": "vsi_raw_tzc.vsi",
+      "value": 1
+    },
+    "vsi.max_coordinates": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 2
+    },
+    "vsi.max_depth": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_fields": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_ifds": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_levels": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_tiles": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1
+    },
+    "vsi.max_vsi": {
+      "input": "vsi_raw_gray_pyramid.vsi",
+      "value": 1024
+    }
+  },
+  "resource": [
+    "reject_container_count",
+    "reject_container_depth",
+    "reject_ifd_count",
+    "reject_channels",
+    "reject_tile_level"
+  ]
+}

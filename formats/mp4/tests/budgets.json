@@ -1,0 +1,13 @@
+{
+  "about": "The inputs python/tests/ir/test_format_budgets.py and test_budget_errors.py read past a limit (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), each a fixture of this format's: `limits`, for a limit of the profile's (`<profile>.<name>`) or of refkv's own, an input and a value of the limit it passes; `tables`, the same for a limit of a table a parse result makes on request; `resource`, the tests of conformance/rejects.json whose input passes a limit a valid input can pass too, each a budget's refusal; `ir`, inputs read past each of the IR's own limits.",
+  "limits": {
+    "mp4.max_moov": {
+      "input": "mp4_hevc_gray12.mp4",
+      "value": 1024
+    },
+    "mp4.max_samples": {
+      "input": "mp4_hevc_gray12.mp4",
+      "value": 1
+    }
+  }
+}

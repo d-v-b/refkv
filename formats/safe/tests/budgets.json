@@ -1,0 +1,38 @@
+{
+  "about": "The inputs python/tests/ir/test_format_budgets.py and test_budget_errors.py read past a limit (spec/zarrify.md §1.10 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#110-limits>), each a fixture of this format's: `limits`, for a limit of the profile's (`<profile>.<name>`) or of refkv's own, an input and a value of the limit it passes; `tables`, the same for a limit of a table a parse result makes on request; `resource`, the tests of conformance/rejects.json whose input passes a limit a valid input can pass too, each a budget's refusal; `ir`, inputs read past each of the IR's own limits.",
+  "limits": {
+    "safe.max_boxes": {
+      "input": "safe_l1c.SAFE.zip",
+      "value": 2
+    },
+    "safe.max_deflated": {
+      "input": "safe_l2a_deflated_xml.SAFE.zip",
+      "value": 100
+    },
+    "safe.max_inflated": {
+      "input": "safe_l2a_deflated_xml.SAFE.zip",
+      "value": 100
+    },
+    "safe.max_rest": {
+      "input": "safe_l1c.SAFE.zip",
+      "value": 10
+    },
+    "safe.max_tail": {
+      "input": "safe_l1c.SAFE.zip",
+      "value": 16
+    },
+    "safe.max_xml": {
+      "input": "safe_l1c.SAFE.zip",
+      "value": 1000
+    },
+    "safe.max_xml_depth": {
+      "input": "safe_l1c.SAFE.zip",
+      "value": 2
+    }
+  },
+  "resource": [
+    "safe_reject_zip_deflated_too_large",
+    "safe_reject_zip_inflated_total",
+    "safe_reject_xml_too_deep"
+  ]
+}

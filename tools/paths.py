@@ -100,6 +100,7 @@ TEMPLATES: dict[str, str] = {
     "manifest": "formats/{p}/conformance/manifest.jsonl",  # {p}: a fixture directory (tools/digest.py)
     "tests": "formats/{p}/tests",  # its Python tests, test_<m>.py and test_<m>_*.py, and their helpers
     "cases": "formats/{p}/tests/cases.json",  # its inputs of the example layout's test (test_example_bare.py)
+    "budgets": "formats/{p}/tests/budgets.json",  # its inputs read past a limit (python/tests/ir/test_*budget*.py)
     "core": "rust/refkv-core/src/formats/{m}",  # mod.rs, project.rs and the format's other modules
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "source_model_doc": "formats/{p}/source-model.md",  # the source model's prose (not a page of the site)
@@ -167,6 +168,7 @@ class Format:
     manifest: Path
     tests: Path
     cases: Path
+    budgets: Path
     core: Path
     source_model: Path
     source_model_doc: Path
