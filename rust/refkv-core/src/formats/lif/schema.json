@@ -12,7 +12,8 @@
     "max_series": 65536,
     "max_document": 134217728,
     "max_documents": 268435456,
-    "max_depth": 16
+    "max_depth": 16,
+    "max_blocks": 1048576
   },
   "budgets": {
     "max_xml": "the bytes of the XML header, or of a LOF's XML, which the parser reads and holds whole",
@@ -21,7 +22,8 @@
     "max_series": "the fields of an image, and the series of the input, which the output lists",
     "max_document": "the bytes of a document an XLEF names, which the parser reads and holds whole",
     "max_documents": "the bytes of the documents an XLEF names, together",
-    "max_depth": "the levels of documents that name documents, the named file being level 1"
+    "max_depth": "the levels of documents that name documents, the named file being level 1",
+    "max_blocks": "the blocks of the file the parser walks and holds"
   },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},

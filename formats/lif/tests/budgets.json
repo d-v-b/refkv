@@ -1,6 +1,10 @@
 {
   "about": "This format's inputs read past a limit; python/tests/ir/test_format_budgets.py says the form.",
   "limits": {
+    "lif.max_blocks": {
+      "input": "lif_2d_uint8.lif",
+      "value": 0
+    },
     "lif.max_channels": {
       "input": "lif_2d_uint8.lif",
       "value": 0

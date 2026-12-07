@@ -55,9 +55,6 @@ const OBJECT_XML: u64 = 1 << 20;
 /// The block headers a walk round asks for, and the ID bytes it reads with a header it guesses.
 const PREDICT: usize = 4096;
 const ID_GUESS: u64 = 256;
-/// The blocks the walk reads at most (formats/lif/spec.md §7.3
-/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#73-rejection>).
-const MAX_BLOCKS: usize = 1 << 20;
 /// The longest value the mirror's view shows.
 const SHOWN: u64 = 1024;
 /// The largest integer JSON and binary64 hold exactly.
@@ -400,7 +397,7 @@ impl Lif {
                     return Ok(Step::Done);
                 }
                 Phase::Walk => {
-                    if let Some(ask) = self.walk() {
+                    if let Some(ask) = self.walk()? {
                         self.fed.clear();
                         return Ok(self.asked.ask(ask));
                     }
@@ -577,20 +574,22 @@ impl Lif {
 
     /// Walks the blocks from `at` while their headers are held (formats/lif/spec.md §7.2
     /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#72-reading>); the reads of the
-    /// next round when a header is not, or None when the walk is over.
-    fn walk(&mut self) -> Option<Vec<(u64, u64)>> {
+    /// next round when a header is not, or None when the walk is over. A block past the budget
+    /// `max_blocks` refuses the input.
+    fn walk(&mut self) -> crate::error::Res<Option<Vec<(u64, u64)>>> {
         let fixed = self.fixed();
+        let most = self.rules.limit_u64("max_blocks");
         loop {
             let at = self.at;
             if at == self.size {
-                return None;
+                return Ok(None);
             }
-            if self.blocks.len() >= MAX_BLOCKS || self.size - at < fixed {
+            if self.size - at < fixed {
                 self.tail = Some((at, self.size - at));
-                return None;
+                return Ok(None);
             }
             let Some(h) = self.fed.get(at, fixed).map(|h| h.to_vec()) else {
-                return Some(self.predict(at, None));
+                return Ok(Some(self.predict(at, None)));
             };
             let size = if self.narrow() { u32::le_at(&h, 9) as u64 } else { u64::le_at(&h, 9) };
             let w = if self.narrow() { 4 } else { 8 };
@@ -604,11 +603,14 @@ impl Lif {
                 && size <= self.size - id_end;
             if !ok {
                 self.tail = Some((at, self.size - at));
-                return None;
+                return Ok(None);
+            }
+            if self.blocks.len() as u64 >= most {
+                return Err(self.rules.over("max_blocks", format!("more than {most} blocks, the block at {at} past them")));
             }
             let Some(id) = self.fed.get(at + fixed, 2 * chars).map(|b| b.to_vec()) else {
                 // the whole header: the round's reads replace what the last one held
-                return Some(self.predict(at, Some(fixed + 2 * chars)));
+                return Ok(Some(self.predict(at, Some(fixed + 2 * chars))));
             };
             if let Some(k) = self.predicted[self.next_predicted..].iter().position(|p| p.id == id) {
                 self.next_predicted += k + 1;
@@ -746,10 +748,7 @@ impl Lif {
         for (a, (k, _)) in self.reached.iter().enumerate() {
             facts.images[*k].declared_by = Some((key, a));
         }
-        // the chunk map's limit, of the file (spec/stored-array.md §6
-        // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
-        let limit = (1u64 << 22).saturating_add(self.size.saturating_mul(4));
-        let stored = stored::described(&ir, key, &self.reached, limit)?;
+        let stored = stored::described(&ir, key, &self.reached)?;
         ir.describe(stored)?;
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
