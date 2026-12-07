@@ -63,3 +63,20 @@ def long_stream_header(directory: Path, before: int) -> Path:
     moved = bytearray(stream + bytes(at - len(stream)) + directory_bytes)
     struct.pack_into("<I", moved, 4, at)
     return _restripped(directory, "long_stream_header.ndpi", "ndpi_jpegxr_cy5.ndpi", bytes(moved))
+
+
+def long_fluorescence(directory: Path, length: int) -> Path:
+    """ndpi_jpegxr_cy5.ndpi with its Fluorescence (tag 65434) the text `length` bytes long, then a NUL,
+    appended to the file."""
+    data = bytearray(paths.fixture("ndpi/ndpi_jpegxr_cy5.ndpi").read_bytes())
+    text = bytes(65 + k % 26 for k in range(length))
+    at = len(data) + len(data) % 2
+    data += bytes(at - len(data)) + text + b"\0"
+    first = struct.unpack_from("<I", data, 4)[0]
+    for k in range(struct.unpack_from("<H", data, first)[0]):
+        entry = first + 2 + 12 * k
+        if struct.unpack_from("<H", data, entry)[0] == 65434:
+            struct.pack_into("<HII", data, entry + 2, 2, length + 1, at)
+    path = directory / "long_fluorescence.ndpi"
+    path.write_bytes(bytes(data))
+    return path

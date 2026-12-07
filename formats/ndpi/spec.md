@@ -114,8 +114,10 @@ The layout uses these tags, besides ImageWidth (256), ImageLength (257), BitsPer
 | 65324, 65325 | OffsetHighBytes, ByteCountHighBytes | array | integer | absent |
 
 The **acquisition tags** are read too, but are not checked like the table's: each is read
-only when its field type is the one given, its value lies within the file, and (for
-Fluorescence) its count is at most 1024. Otherwise it is treated as absent. They never
+only when its field type is the one given and its value lies within the file, whatever its
+length: its bytes count towards the run's `bytes_read`
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) like any other read. Otherwise it is
+treated as absent. They never
 reject the input. The names are tifffile's; the meanings are Bio-Formats'.
 
 | tag | name | field type | what |

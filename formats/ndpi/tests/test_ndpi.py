@@ -438,3 +438,15 @@ def test_a_header_past_its_default_budget_refuses_and_raised_is_read(tmp_path, m
         header = at(ifd, "jpeg_frame") if make == "long_frame_header" else at(ifd, "jpegxr", "header")
         assert header is not None
     assert shipped(str(path), limits={name: raised}).info["format"] == "ndpi"
+
+
+def test_a_fluorescence_longer_than_1024_bytes_is_kept_whole(tmp_path):
+    """§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>: level 0's
+    Fluorescence of 3000 bytes is in the root's source metadata whole; past 256 bytes it does not
+    label the channel, which is `C0`."""
+    path = budget_inputs().long_fluorescence(tmp_path, 3000)
+    _, out = built_in(str(path), "u")
+    root = json.loads(out.bytes_entries["zarr.json"])["attributes"]
+    want = "".join(chr(65 + k % 26) for k in range(3000))
+    assert root["refkv_zarrified"]["ndpi"]["Fluorescence"] == want
+    assert [c["label"] for c in root["ome"]["omero"]["channels"]] == ["C0"]

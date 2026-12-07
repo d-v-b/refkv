@@ -143,9 +143,9 @@ fn first_stream(t: &Tiff, k: usize, m: &NVals, tiled: bool) -> Option<(u64, u64)
 
 /// Level 0's acquisition tags (formats/ndpi/spec.md §5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>), as the
-/// root's source metadata. A tag of another field type, without a value, with a value outside the
-/// file, or a Fluorescence of more than `SMALL_VALUE` bytes, is left out; the bytes not read yet
-/// are added to `need`.
+/// root's source metadata. A tag of another field type, without a value, or with a value outside
+/// the file, is left out; a Fluorescence is kept whatever its length. The bytes not read yet are
+/// added to `need`.
 fn acquisition(t: &Tiff, k: usize, need: &mut Vec<(u64, u64)>) -> serde_json::Map<String, J> {
     let f = &t.ifds()[k];
     let mut own = serde_json::Map::new();
@@ -153,7 +153,7 @@ fn acquisition(t: &Tiff, k: usize, need: &mut Vec<(u64, u64)>) -> serde_json::Ma
         let Some(e) = f.field(tag).filter(|e| types.contains(&e.typ) && e.count > 0) else { continue };
         let z = type_size(e.typ).unwrap_or(1);
         let n = if e.typ == 2 { e.count } else { z };
-        if (e.typ == 2 && n > crate::ir::SMALL_VALUE) || !(e.inline || t.within(e.off, n)) {
+        if !(e.inline || t.within(e.off, n)) {
             continue;
         }
         let v = if e.typ == 2 {
