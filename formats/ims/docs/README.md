@@ -139,7 +139,7 @@ Rejected, with the message the command prints:
   (`ims.<name>`), which a caller raises to read the input in full: the budgets and their defaults
   are the source model's `budgets` and `limits`
   ([rust/refkv-core/src/formats/ims/schema.json](../../../rust/refkv-core/src/formats/ims/schema.json)),
-  and [ims §2.2](../spec.md#22-the-imaris-layout) and [§7.7](../spec.md#77-rejection) says what each bounds
+  and [ims §2.2](../spec.md#22-the-imaris-layout) and [§7.7](../spec.md#77-rejection) say what each bounds
   ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ### In the browser

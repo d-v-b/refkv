@@ -418,7 +418,9 @@ The parser reads headers and main tables only, in rounds
 2. for each HDU in turn: if the window at its offset holds no `END` within
    the header's blocks read so far, read on in 2^16-byte windows (a header
    ends within the budget `fits.max_header`, else the input is refused naming
-   it); when the header is parsed and the HDU is a compressed image, read its
+   it; a header that reaches the end of the file without `END` is a plain
+   rejection, not that budget's error, [fits §9.3](spec.md#93-checks)); when
+   the header is parsed and the HDU is a compressed image, read its
    main table (`NAXIS1 × NAXIS2` bytes, 98 KB for a DECam chip; within the
    budget `fits.max_table`, else refused naming it); then
    read the window at the next HDU's offset. The next header's window and
@@ -433,9 +435,12 @@ In this order, per HDU, every check applying whatever the other values are:
 
 - **Blocks:** the file's size is at least 2880; every HDU starts at a block
   boundary (by construction) and its header ends with an `END` card within
-  the budget `fits.max_header` of its start; a header card is 80 bytes of printable ASCII
-  (bytes 32–126): a byte outside that range rejects (a NUL in the header,
-  which happens in corrupted files).
+  the budget `fits.max_header` of its start, and within the file: a header
+  that reaches the end of the file without `END`, within the budget, is a
+  plain rejection, not the budget's error ([fits §9.3](spec.md#93-checks));
+  a header card is 80 bytes of printable ASCII (bytes 32–126): a byte
+  outside that range rejects (a NUL in the header, which happens in
+  corrupted files).
 - **Mandatory cards:** the primary begins `SIMPLE`, `BITPIX`, `NAXIS`,
   `NAXIS1..n`; an extension begins `XTENSION`, `BITPIX`, `NAXIS`,
   `NAXIS1..n`, `PCOUNT`, `GCOUNT`, with the fixed-format values the standard

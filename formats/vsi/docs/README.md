@@ -185,7 +185,7 @@ Rejected:
   (`vsi.<name>`), which a caller raises to read the input in full: the budgets and their defaults
   are the source model's `budgets` and `limits`
   ([rust/refkv-core/src/formats/vsi/schema.json](../../../rust/refkv-core/src/formats/vsi/schema.json)),
-  and [vsi §9.1](../spec.md#91-the-vsi-file) and [§9.3](../spec.md#93-tiles-and-levels) says what each bounds
+  and [vsi §9.1](../spec.md#91-the-vsi-file) and [§9.3](../spec.md#93-tiles-and-levels) say what each bounds
   ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ### In the browser
