@@ -5,7 +5,7 @@ What the Zarr v3 parser describes as stored arrays ([stored-array.md](../../spec
 Every candidate of the store
 ([zarr3.md §2](spec.md#2-nodes)) that is below no other described array, and
 whose `zarr.json` the parser reads, as a JSON object whose `node_type` is `array` and whose
-`shape` is a list of at most 32 nonnegative integers, is a stored array, whether or not the
+`shape` is a list of nonnegative integers (however many), is a stored array, whether or not the
 profile presents it ([zarr3.md §3.3](spec.md#33-nodes-that-are-not-presented)).
 Listed, it is keyed by the object of its `zarr.json`; in the zip form
 ([zarr3.md §7.4](spec.md#74-the-zip-form)) by the entry of its `zarr.json`

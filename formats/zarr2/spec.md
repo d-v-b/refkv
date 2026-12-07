@@ -696,8 +696,9 @@ with these members:
 
 A document is `key`, its key, and one of: `json`, its JSON as parsed, as text (its integers and
 strings as written, its members in order, a repeated key kept); `error`, why it does not parse;
-or `unread`, why it was not read: an array's document that is empty or too large, whose array is
-left out (a group's or the root's rejects the input before the description).
+or `unread`, why it was not read: an array's document that is empty, whose array is left out (a
+group's or the root's rejects the input before the description; any document past `json_bytes`
+refuses the store, naming it).
 
 ### 7.4 Summary
 

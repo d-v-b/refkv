@@ -23,8 +23,6 @@ use crate::infra::text::canonical_index;
 use serde_json::{json, Value as J};
 
 const MAX_SAFE: i64 = 9007199254740991;
-/// The most axes a document's shape is read with.
-const MAX_DIMS: usize = 32;
 
 /// How a store names an array's chunks: the `v2` chunk key encoding (Zarr v2's own keys) or the
 /// `default` one (`c`, then each index after the separator), the separator, and the chunks along
@@ -250,9 +248,10 @@ fn equal_chain(into: &mut Stored, chain: &Chain) -> u32 {
     }
 }
 
-/// A list of integers from `lo` to 2^53 − 1.
+/// A list of integers from `lo` to 2^53 − 1, however many: a document's length bounds it, within
+/// the budget `json_bytes`.
 fn ints(v: Option<&Jv>, lo: i64) -> Option<Vec<u64>> {
-    v?.items().filter(|a| a.len() <= MAX_DIMS)?.iter().map(|x| x.int(lo, MAX_SAFE).map(|i| i as u64)).collect()
+    v?.items()?.iter().map(|x| x.int(lo, MAX_SAFE).map(|i| i as u64)).collect()
 }
 
 /// A serde value of a document's value, where serde holds it (not a string with a lone

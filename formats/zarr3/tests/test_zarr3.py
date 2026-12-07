@@ -26,6 +26,7 @@ from zarr.storage import LocalStore
 
 import refkv.zarr
 from refkv._narrow import mapping, ndarray
+from refkv.build import read
 from refkv.policy import Policy
 
 FIXTURES = paths.of("zarr3").fixtures
@@ -89,3 +90,30 @@ def test_a_local_directory_is_named_by_its_own_file_url():
     fmt, out = zarrify(str(FIXTURES / "zarr3_hierarchy.zip"))
     assert fmt == "zarr3"
     assert out.url.endswith("zarr3_hierarchy.zip")
+
+
+def test_an_array_of_more_than_32_axes_is_a_stored_array(tmp_path):
+    """formats/zarr3/stored-arrays.md: an array of 40 axes is a stored array, as one of 2 is, and its
+    one chunk its unit; the profile presents neither more nor less for it."""
+
+    def array(name: str, n: int) -> None:
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "zarr.json").write_text(json.dumps({
+            "zarr_format": 3, "node_type": "array", "shape": [1] * n, "data_type": "uint8",
+            "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [1] * n}},
+            "chunk_key_encoding": {"name": "default"}, "fill_value": 0, "codecs": [{"name": "bytes"}]}))
+        chunk = tmp_path / name / "c" / Path(*["0"] * n)
+        chunk.parent.mkdir(parents=True)
+        chunk.write_bytes(b"\x07")
+
+    (tmp_path / "zarr.json").write_text(json.dumps({"zarr_format": 3, "node_type": "group"}))
+    array("wide", 40)
+    with read(tmp_path) as parsed:
+        stored = parsed.ir.stored_arrays()
+        assert [len(a.grid.axes) for a in stored.arrays if a.grid is not None] == [40]
+        assert len(parsed.ir.units(0)) == 1
+    _, alone = zarrify(str(tmp_path))
+    array("narrow", 2)
+    _, both = zarrify(str(tmp_path))
+    assert not any(k.startswith("wide/") for k in {**alone.refs, **alone.bytes_entries})
+    assert any(k.startswith("narrow/") for k in {**both.refs, **both.bytes_entries})
