@@ -49,9 +49,39 @@ const USER_BLOCK_MIN: u64 = 512;
 const SUPERBLOCK_PROOF: u64 = 36;
 pub const UNDEFINED: u64 = u64::MAX;
 pub const MAX_SAFE: u64 = (1 << 53) - 1;
-/// Blocks of one object header (§7.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>).
-pub const MAX_BLOCKS: usize = 1000;
-pub const MAX_BTREE2_DEPTH: u64 = 16;
+/// The budgets of the HDF5 reader, which every profile that reads HDF5 shares (formats/hdf5/spec.md
+/// §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>), each refusing
+/// the input past it, naming it: the blocks of one object header (§7.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>), a version 2
+/// B-tree's depth, and how deep datatypes nest (`types::parse`).
+pub const HEADER_BLOCKS: &str = "hdf5.max_header_blocks";
+pub const BTREE2_DEPTH: &str = "hdf5.max_btree2_depth";
+pub const DATATYPE_DEPTH: &str = "hdf5.max_datatype_depth";
+
+/// The values of the HDF5 reader's budgets under the caller's limits.
+#[derive(Clone, Copy, Debug)]
+pub struct Budgets {
+    pub header_blocks: u64,
+    pub btree2_depth: u64,
+    pub datatype_depth: u64,
+}
+
+impl Budgets {
+    /// The budgets under the caller's `limits`, the HDF5 profile's defaults where it sets none.
+    pub fn of(limits: &crate::limits::Limits) -> Budgets {
+        let r = crate::rules::bound("hdf5", limits);
+        Budgets {
+            header_blocks: r.limit_u64("max_header_blocks"),
+            btree2_depth: r.limit_u64("max_btree2_depth"),
+            datatype_depth: r.limit_u64("max_datatype_depth"),
+        }
+    }
+}
+
+/// The refusal of a structure past the reader's budget `name`.
+pub fn over<T>(name: &'static str, msg: String) -> R<T> {
+    Err(Fail::Bad(Error::over(name, msg)))
+}
 /// The version 1 B-tree K values HDF5 uses when a superblock does not give them: a symbol
 /// table node's (leaf), a group node's (internal) and a chunk node's (indexed storage).
 pub const DEFAULT_K: (u64, u64, u64) = (4, 16, 32);
@@ -737,6 +767,8 @@ pub struct H5 {
     pub symtab_soft: bool,
     /// the caller's limits (`crate::Parser::limits`), on the IR the parse emits
     pub limits: crate::limits::Limits,
+    /// the reader's budgets under them
+    pub budgets: Budgets,
 }
 
 impl H5 {
@@ -744,6 +776,7 @@ impl H5 {
         H5 {
             src: Src::new(size),
             limits: crate::limits::Limits::default(),
+            budgets: Budgets::of(&crate::limits::Limits::default()),
             sb: None,
             headers: HashMap::new(),
             links: HashMap::new(),
@@ -764,6 +797,12 @@ impl H5 {
 
     pub fn size(&self) -> u64 {
         self.src.size
+    }
+
+    /// The caller's limits, and the reader's budgets under them.
+    pub fn set_limits(&mut self, limits: &crate::limits::Limits) {
+        self.limits = limits.clone();
+        self.budgets = Budgets::of(limits);
     }
 
     /// The whole file's size, with what a user block adds to `size`.
@@ -927,8 +966,8 @@ impl H5 {
                 if !seen.insert(block.0) {
                     return bad(format!("object header block at {to} read twice"));
                 }
-                if blocks.len() >= MAX_BLOCKS {
-                    return bad("too many object header blocks");
+                if blocks.len() as u64 >= self.budgets.header_blocks {
+                    return over(HEADER_BLOCKS, format!("an object header of more than {} blocks", self.budgets.header_blocks));
                 }
                 blocks.push(block);
             }
@@ -1287,8 +1326,8 @@ impl H5 {
         }
         let (node_size, record_size, depth) = (le(&h, 6, 4)?, le(&h, 10, 2)?, le(&h, 12, 2)?);
         let (root, root_count) = (address(le(&h, 16, 8)?)?, le(&h, 24, 2)?);
-        if depth > MAX_BTREE2_DEPTH {
-            return bad(format!("version 2 B-tree depth {depth}"));
+        if depth > self.budgets.btree2_depth {
+            return over(BTREE2_DEPTH, format!("a version 2 B-tree more than {} levels deep", self.budgets.btree2_depth));
         }
         if !sizes.contains(&record_size) || node_size < 10 + record_size {
             return bad("invalid version 2 B-tree node or record size");

@@ -20,9 +20,12 @@ pub struct Visit {
     pub collections: Vec<Rc<hdf5::Collection>>,
 }
 
+/// What `r` read, or None where it rejects the input; a budget's refusal is still an error, which
+/// the caller fixes by raising the limit, not a structure left unread.
 pub fn lenient<T>(r: R<T>) -> R<Option<T>> {
     match r {
         Ok(v) => Ok(Some(v)),
+        Err(Fail::Bad(m)) if m.limit().is_some() => Err(Fail::Bad(m)),
         Err(Fail::Bad(_)) => Ok(None),
         Err(Fail::Miss) => Err(Fail::Miss),
     }

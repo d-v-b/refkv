@@ -586,7 +586,8 @@ impl Hdf5 {
                     return Ok(());
                 }
                 let ds = self.h.dataset(at, true)?;
-                let dt = types::parse(&self.h.datatype(&h)?.0)?;
+                let depth = self.h.budgets.datatype_depth;
+                let dt = types::parse(&self.h.datatype(&h)?.0, depth)?;
                 let p = decodable(h.has(EXTERNAL_FILES), &ds, &dt);
                 // every string dataset counts, in every round, whether it was read in an earlier
                 // one or not: the budget passes at the same dataset whatever the rounds
@@ -645,7 +646,7 @@ impl Hdf5 {
             let Some(attrs) = lenient(self.h.attributes(at))? else { continue };
             for a in &attrs.list {
                 let Ok((t, dims, data)) = super::attribute_parts(&a.data) else { continue };
-                let Ok(dt) = types::parse(&t) else { continue };
+                let Some(dt) = lenient(types::parse(&t, self.h.budgets.datatype_depth))? else { continue };
                 vlen_collections(&dt, super::product(&dims) as usize, &data, &mut wanted);
             }
         }
@@ -686,7 +687,7 @@ impl Hdf5 {
                 }
                 let d = &a.data;
                 let t = &d[parts.datatype.0 as usize..(parts.datatype.0 + parts.datatype.1) as usize];
-                let dt = types::parse(t)?;
+                let dt = types::parse(t, self.h.budgets.datatype_depth)?;
                 e.datatype = Some(describe(&dt));
                 e.type_hex = Some(hex(t));
                 let space = super::parse_dataspace(&d[parts.dataspace.0 as usize..(parts.dataspace.0 + parts.dataspace.1) as usize])?;
@@ -788,7 +789,7 @@ impl Hdf5 {
         let base = self.h.src.base;
         let ds = self.h.dataset(at, true)?;
         let (type_message, _) = self.h.datatype(h)?;
-        let dt = types::parse(&type_message)?;
+        let dt = types::parse(&type_message, self.h.budgets.datatype_depth)?;
         let layout = match ds.layout {
             Layout::Compact => dsc::Layout::Compact,
             Layout::Contiguous => dsc::Layout::Contiguous,
@@ -844,8 +845,8 @@ impl Hdf5 {
         // the dimension scale structures (HDF5's Dimension Scales): the dataset's `CLASS` and
         // `NAME` as fixed-length strings, and what its `DIMENSION_LIST` attaches to each axis
         let scale = DimensionScale {
-            class: fixed_attribute(attrs, b"CLASS").map(|t| utf8_or_latin1(&t)),
-            name: fixed_attribute(attrs, b"NAME").map(|t| utf8_or_latin1(&t)),
+            class: fixed_attribute(attrs, b"CLASS", self.h.budgets.datatype_depth).map(|t| utf8_or_latin1(&t)),
+            name: fixed_attribute(attrs, b"NAME", self.h.budgets.datatype_depth).map(|t| utf8_or_latin1(&t)),
         };
         let dimension_scale = (scale.class.is_some() || scale.name.is_some()).then_some(scale);
         let dimension_list = attrs.list.iter().find(|a| a.name == b"DIMENSION_LIST").map(|a| self.dimension_list(&a.data, ds.dims.len()));
@@ -887,7 +888,7 @@ impl Hdf5 {
     fn dimension_list(&self, data: &[u8], rank: usize) -> DimensionList {
         let Ok((t, dims, data)) = super::attribute_parts(data) else { return DimensionList::Unread { unread: true } };
         let counts = (data.len() % 16 == 0).then(|| data.chunks(16).map(|e| u32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect::<Vec<_>>());
-        let attached = types::parse(&t).is_ok_and(|dt| {
+        let attached = types::parse(&t, self.h.budgets.datatype_depth).is_ok_and(|dt| {
             dt.size == 16 && matches!(&dt.kind, Kind::Vlen { string: false, base, .. } if matches!(base.kind, Kind::Reference { kind: 0 }))
         });
         let scales = (attached && dims == [rank as u64] && data.len() == 16 * rank).then(|| {
@@ -1102,11 +1103,13 @@ fn vlen_collections(dt: &Dt, count: usize, data: &[u8], out: &mut BTreeSet<u64>)
     }
 }
 
-/// The bytes, to their first NUL, of the object's fixed-length string attribute `name`.
-fn fixed_attribute(attrs: &super::Attrs, name: &[u8]) -> Option<Vec<u8>> {
+/// The bytes, to their first NUL, of the object's fixed-length string attribute `name`, its
+/// datatype read within the budget `depth` (an attribute's datatype past it has refused the input
+/// where its attributes are described).
+fn fixed_attribute(attrs: &super::Attrs, name: &[u8], depth: u64) -> Option<Vec<u8>> {
     let a = attrs.list.iter().find(|a| a.name == name)?;
     let (t, _, data) = super::attribute_parts(&a.data).ok()?;
-    let dt = types::parse(&t).ok()?;
+    let dt = types::parse(&t, depth).ok()?;
     if !matches!(dt.kind, Kind::Str { .. }) {
         return None;
     }
@@ -1222,7 +1225,7 @@ impl crate::Parser for Hdf5 {
     }
     /// The caller's limits on the IR the parse emits, and on a refinement's, before it begins.
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
-        self.h.limits = limits.clone();
+        self.h.set_limits(limits);
         self.rules = rules::bound("hdf5", limits);
         Ok(())
     }

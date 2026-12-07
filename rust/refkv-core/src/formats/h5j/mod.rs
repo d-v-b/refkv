@@ -115,14 +115,25 @@ fn one_integer(o: &Object, name: &str) -> Option<crate::error::Res<u64>> {
 /// dimension of bytes; or why it is none (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). One whose data
 /// lies outside the file, or that refkv's hierarchy has no node of, is none.
-fn bytes_of(o: &Object) -> Result<(u64, u64), String> {
+fn bytes_of(o: &Object, depth: u64) -> crate::error::Res<Result<(u64, u64), String>> {
     let no_bytes = || "not a dataset of bytes".to_string();
     let d: &Dataset = match &o.dataset {
         Some(Ok(d)) => d,
-        Some(Err(m)) => return Err(m.clone()),
-        None => return Err(no_bytes()),
+        Some(Err(m)) => return Ok(Err(m.clone())),
+        None => return Ok(Err(no_bytes())),
     };
-    let dt = types::parse(&unhex(&d.type_hex)).map_err(|_| no_bytes())?;
+    // its datatype read within the HDF5 reader's budget, past which it refuses the input
+    let dt = match types::parse(&unhex(&d.type_hex), depth) {
+        Ok(dt) => dt,
+        Err(Fail::Bad(m)) if m.limit().is_some() => return Err(m),
+        Err(_) => return Ok(Err(no_bytes())),
+    };
+    Ok(bytes_within(o, d, &dt))
+}
+
+/// Where the dataset `d` of the object `o`, of the datatype `dt`, has its bytes ([`bytes_of`]).
+fn bytes_within(o: &Object, d: &Dataset, dt: &types::Dt) -> Result<(u64, u64), String> {
+    let no_bytes = || "not a dataset of bytes".to_string();
     let present = types::present(&dt).map_err(|_| no_bytes())?;
     let mut shape = d.dims.clone();
     let name = match &present {
@@ -202,6 +213,7 @@ impl Channels {
     /// reason ([`bytes_of`]).
     pub fn new(file: &File, limits: &crate::limits::Limits) -> crate::error::Res<Channels> {
         let rules = rules::bound("h5j", limits);
+        let depth = crate::formats::hdf5::Budgets::of(limits).datatype_depth;
         let pad = pad(file);
         // the channels, counted within the budget before a parser is made for any
         let mut found = Vec::new();
@@ -217,7 +229,7 @@ impl Channels {
         rules.check("channels", rules::env([("channels", num(found.len() as f64))]))?;
         let mut list = Vec::with_capacity(found.len());
         for (o, name, number) in found {
-            let (bytes, unread) = match bytes_of(o) {
+            let (bytes, unread) = match bytes_of(o, depth)? {
                 Ok(b) => (Some(b), None),
                 Err(m) => (None, Some(m)),
             };
@@ -518,7 +530,7 @@ mod tests {
         ];
         for (d, want) in cases {
             let o = object(&[GROUP, "Channel_0"], Vec::new(), d);
-            assert_eq!(bytes_of(&o), want.map_err(str::to_string), "{:?}", o.dataset);
+            assert_eq!(bytes_of(&o, 16).unwrap(), want.map_err(str::to_string), "{:?}", o.dataset);
         }
     }
 

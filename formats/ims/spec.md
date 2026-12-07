@@ -477,8 +477,11 @@ the `l` bytes at `o`. In version 2, `l` MUST be at least 8, the `l`
 bytes at `o` MUST lie within the file and start with `OCHK`, and the
 block is the `l − 8` bytes at `o + 4`. Blocks are read in the order they
 are added. A continuation message with flag bit 1 (0x02, shared), a block
-that starts where an earlier block of the same header starts, and a header of
-more than 1000 blocks reject the input.
+that starts where an earlier block of the same header starts reject the input; a header of
+more than 1000 blocks refuses it, the HDF5 reader's budget `hdf5.max_header_blocks`, which a caller
+raises ([hdf5.md §8.3](../hdf5/spec.md#83-checks); `budget: an object header of more than 1000 blocks
+(limit "hdf5.max_header_blocks")`), as does a version 2 B-tree more than 16 levels deep
+(`hdf5.max_btree2_depth`), wherever the walk reads it.
 
 The header's **messages** are the messages of all its blocks other than
 continuation messages, in order. Message types that [§7.3](#73-groups-and-links)–[§7.6](#76-attributes) do not read are

@@ -73,10 +73,14 @@ struct Ds<'a> {
 }
 
 impl<'a> Ds<'a> {
-    fn of(o: &'a Object) -> crate::error::Res<Ds<'a>> {
+    /// The dataset of `o`, its datatype read within the budget `depth`, as the parser read it.
+    fn of(o: &'a Object, depth: u64) -> crate::error::Res<Ds<'a>> {
         let again = || Error::internal("a dataset's datatype does not read again");
         let d = dataset_of(o).ok_or_else(again)?;
-        let dt = types::parse(&unhex(&d.type_hex)).map_err(|_| again())?;
+        let dt = types::parse(&unhex(&d.type_hex), depth).map_err(|f| match f {
+            crate::infra::replay::Fail::Bad(m) if m.limit().is_some() => m,
+            _ => again(),
+        })?;
         Ok(Ds {
             dt,
             dims: d.dims.clone(),
@@ -116,7 +120,7 @@ fn dimension_name(link: &Text) -> J {
 
 /// What the hierarchy holds of the object `o`, whose name is `name` (None for the root); an error
 /// where the dataset's description records one.
-fn decide<'a>(o: &'a Object, name: Option<&Text>) -> crate::error::Res<Decision<'a>> {
+fn decide<'a>(o: &'a Object, name: Option<&Text>, depth: u64) -> crate::error::Res<Decision<'a>> {
     if let Some(name) = name {
         let (t, utf8) = name.text();
         if !utf8 || !node_name(t) {
@@ -132,7 +136,7 @@ fn decide<'a>(o: &'a Object, name: Option<&Text>) -> crate::error::Res<Decision<
     if let Some(Err(m)) = &o.dataset {
         return Err(Error::rejected(m));
     }
-    let ds = Ds::of(o)?;
+    let ds = Ds::of(o, depth)?;
     if let Some(external) = &ds.d.external {
         let typed = matches!(present(&ds.dt), Ok(Present::Typed(t)) if presented(&t).is_some());
         let presentable = typed && ds.layout == Layout::Contiguous;
@@ -461,9 +465,10 @@ fn attributes_of(o: &Object, rules: &Bound) -> crate::error::Res<(Map<String, J>
 /// dataset the integer, exactly, whatever its magnitude (one the dataset's type does not have
 /// too: xarray reads the number, where it refuses the attribute's list); a float's the Base64 of
 /// its 8 little-endian bytes as a float64.
-fn xarray_fill(o: &Object, of: &Dt) -> Option<J> {
+fn xarray_fill(o: &Object, of: &Dt, depth: u64) -> Option<J> {
     let a = o.attributes.iter().find(|a| a.name == "_FillValue")?;
-    let dt = types::parse(&unhex(a.type_hex.as_deref()?)).ok()?;
+    // its datatype read within the budget `depth`, within which the parser read it
+    let dt = types::parse(&unhex(a.type_hex.as_deref()?), depth).ok()?;
     let data = unhex(a.data.as_deref()?);
     if data.len() as u64 != dt.size {
         return None;
@@ -554,10 +559,11 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
     // the datasets the hierarchy reads the elements of, each read and within the budget of strings
     // (formats/hdf5/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
     let rules = rules::bound("hdf5", limits);
+    let depth = rules.limit_u64("max_datatype_depth");
     let mut strings = 0u64;
     for o in objects {
         let at = |e: Error| e.context(|m| format!("{}: {m}", path(o)));
-        let Decision::Dataset(ds, p) = decide(o, o.segments.last()).map_err(at)? else { continue };
+        let Decision::Dataset(ds, p) = decide(o, o.segments.last(), depth).map_err(at)? else { continue };
         if let Some(m) = &o.unread {
             return Err(at(Error::rejected(m)));
         }
@@ -591,7 +597,7 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
             continue;
         }
         let at = o.address;
-        let mut d = decide(o, segs.last())?;
+        let mut d = decide(o, segs.last(), depth)?;
         if segs.len() == 1 && RESERVED_ROOT.contains(&key.as_str()) {
             d = Decision::Not("reserved");
         }
@@ -769,7 +775,7 @@ pub fn nodes(description: &File, limits: &Limits) -> crate::error::Res<Nodes> {
                         }
                     }
                 }
-                if let Some(fill) = xarray_fill(o, &ds.dt) {
+                if let Some(fill) = xarray_fill(o, &ds.dt, depth) {
                     attrs.insert("_FillValue".into(), fill);
                 }
                 let mut shape = ds.dims.clone();

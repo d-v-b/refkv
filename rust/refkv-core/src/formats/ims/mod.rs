@@ -236,7 +236,8 @@ impl Ims {
                     self.phase = if self.phase == Phase::Layout { Phase::Walk } else { Phase::Done };
                 }
                 Err(Fail::Bad(m)) => {
-                    if self.phase == Phase::Layout {
+                    // the walk never rejects: but past a budget it refuses, naming it
+                    if self.phase == Phase::Layout || m.limit().is_some() {
                         return Err(m);
                     }
                     return Err(Error::internal(format!("the walk rejected: {m}")));
@@ -824,7 +825,7 @@ impl crate::Parser for Ims {
         Ims::feed(self, offset, data)
     }
     fn limits(&mut self, limits: &crate::limits::Limits) -> crate::error::Res<()> {
-        self.h.limits = limits.clone();
+        self.h.set_limits(limits);
         self.rules = rules::bound("ims", limits);
         Ok(())
     }

@@ -540,7 +540,7 @@ The profile reads HDF5 by the subset of
 - **Data layouts** of classes 0 (compact) and 1 (contiguous) and 2 (chunked, with any fill
   value) are read for every dataset; class 3 (virtual) is recognized and not read further, and the
   external data files message (type 0x07) is read as [§8.6](#86-external-files) says.
-- **Datatypes** of every class (versions 1 to 5) are decoded whole, nested at most 16 levels deep: a
+- **Datatypes** of every class (versions 1 to 5) are decoded whole, however deep they nest: a
   compound's members, an enumeration's members and values, an array's dimensions, a sequence's
   base; the revised references of version 4 are recognized and not decoded. A datatype message
   that does not decode rejects the input ([§8.3](#83-checks)).
@@ -581,7 +581,7 @@ chunk index, and the storage of a presented dataset of strings, references or re
   decode: of a class 0 to 10 (`unsupported datatype class n`) and a version 1 to 5
   (`unsupported datatype message version n`), its fields within the message (`a datatype runs
   past its message`, `a datatype member's name runs past its message`), its members, bases and
-  elements nested at most 16 levels below it (`datatypes nested too deep`), and no member
+  elements nested at most `hdf5.max_datatype_depth` levels below it (below), and no member
   of a version 1 compound with dimensions (`a compound member with dimensions (datatype
   version 1)`).
 - **Attributes:** an attribute's data lies within its message (`attribute <name>: its data runs
@@ -596,7 +596,13 @@ chunk index, and the storage of a presented dataset of strings, references or re
   objects`); no object more than 64 links deep (`hdf5.walk_depth`; `budget: objects more than 64
   links deep`); at most 2^26 bytes of a dataset's chunks that deflate skipped, which the profile
   reads for their Adler-32s ([§3.2](#32-chunks); `hdf5.max_skipped_bytes`; `budget: the chunks
-  deflate skipped of a dataset are more than 67108864 bytes`); the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
+  deflate skipped of a dataset are more than 67108864 bytes`); and the HDF5 reader's, which bound
+  the structures it reads for every profile that reads HDF5 ([ims.md §7](../ims/spec.md#7-ims-profile)
+  among them): at most 1000 blocks of an object header (`hdf5.max_header_blocks`; `budget: an object
+  header of more than 1000 blocks`), no version 2 B-tree more than 16 levels deep
+  (`hdf5.max_btree2_depth`; `budget: a version 2 B-tree more than 16 levels deep`), and no datatype
+  nested more than 16 levels deep (`hdf5.max_datatype_depth`; `budget: datatypes nested more than 16
+  levels deep`); a structure past one refuses the input wherever the walk reads it; the references ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 - **Elements read:** the profile reads the elements of every dataset of strings, references or
   records whose elements it decodes, in canonical order, presented or not
   ([§8.7](#87-the-description)). A dataset of more than 2^26 bytes refuses the input

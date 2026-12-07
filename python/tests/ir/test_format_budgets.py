@@ -87,6 +87,10 @@ CASES: dict[str, tuple[str, int]] = {
     "hdf4.max_descriptors": ("hdf4/hdf4_methods.hdf", 1),
     "hdf4.max_linked_blocks": ("hdf4/hdf4_tables.hdf", 0),
     "hdf4.max_rounds": ("hdf4/hdf4_methods.hdf", 0),
+    # the HDF5 reader's, which an Imaris file's version 2 B-trees pass too
+    "hdf5.max_btree2_depth": ("ims/ims_latest_dense_links.ims", 0),
+    "hdf5.max_datatype_depth": ("hdf5/hdf5_compounds.h5", 0),
+    "hdf5.max_header_blocks": ("hdf5/hdf5_latest.h5", 1),
     "hdf5.max_objects": ("hdf5/hdf5_fill_out_of_range.h5", 1),
     "hdf5.max_rounds": ("hdf5/hdf5_fill_out_of_range.h5", 1),
     "hdf5.max_skipped_bytes": ("hdf5/hdf5_masks.h5", 15),

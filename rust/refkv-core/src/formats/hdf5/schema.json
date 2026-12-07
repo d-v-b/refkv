@@ -9,6 +9,9 @@
     "max_strings": 1048576,
     "max_storage_bytes": 67108864,
     "max_skipped_bytes": 67108864,
+    "max_header_blocks": 1000,
+    "max_btree2_depth": 16,
+    "max_datatype_depth": 16,
     "attribute_bytes": 65536,
     "max_rounds": 4096
   },
@@ -18,6 +21,9 @@
     "max_storage_bytes": "the bytes of a dataset of strings or references read to describe it",
     "max_strings": "the strings of a dataset of strings read to describe it",
     "max_skipped_bytes": "the bytes of a dataset's chunks that deflate skipped, which the parser reads for their Adler-32s",
+    "max_header_blocks": "the blocks of one object header, which the HDF5 reader reads (every profile that reads HDF5)",
+    "max_btree2_depth": "the depth of a version 2 B-tree, which the HDF5 reader reads (every profile that reads HDF5)",
+    "max_datatype_depth": "how deep a datatype's compounds, enumerations, arrays and sequences nest, which the HDF5 reader decodes",
     "max_rounds": "the rounds of dependent reads the parser asks for"
   },
   "fixed": {
