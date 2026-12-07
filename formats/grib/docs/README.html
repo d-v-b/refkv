@@ -596,9 +596,15 @@ predefined bitmaps.</p>
 <p>Rejected:</p>
 <ul class="simple">
 <li><p>GRIB edition 1, and files that do not parse as edition 2 messages: a truncated message, one
-without its <code class="docutils literal notranslate"><span class="pre">7777</span></code> end, sections out of order or over 1 MiB
+without its <code class="docutils literal notranslate"><span class="pre">7777</span></code> end, sections out of order
 (<a class="reference internal" href="../spec.html#checks-and-rejection"><span class="std std-ref">spec §8.4</span></a>).</p></li>
 <li><p>A file none of whose fields is presented.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">grib.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/grib/schema.json">rust/refkv-core/src/formats/grib/schema.json</a>),
+and <a class="reference internal" href="../spec.html#checks-and-rejection"><span class="std std-ref">grib §8.4</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 </section>
 <section id="measured">

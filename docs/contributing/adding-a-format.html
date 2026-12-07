@@ -1324,6 +1324,10 @@ against the unfixed parser, both tests fail.”</p></li>
 <li><p><strong>Add a case table for the example layout <code class="docutils literal notranslate"><span class="pre">bare</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/cases.json</span></code>:
 a fixture or two of the profile, each with the module its arrays need to decode, if any
 (<code class="docutils literal notranslate"><span class="pre">python/tests/test_example_bare.py</span></code> says the form, and fails for a profile with none).</p></li>
+<li><p><strong>Add a case for each budget</strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/budgets.json</span></code>: for each limit the source
+model declares under <code class="docutils literal notranslate"><span class="pre">budgets</span></code>, a fixture of the profile and a value of the limit it passes; and
+the tests of <code class="docutils literal notranslate"><span class="pre">conformance/rejects.json</span></code> whose input passes a resource’s limit
+(<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_format_budgets.py</span></code> says the form, and fails for a budget with no case).</p></li>
 <li><p><strong>A profile with a frozen reference that changes a fixture’s layout or verdict</strong> adds the fixture’s name to
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/revised.txt</span></code>, in sorted order, and says why in the file’s top comment. See
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/REVISED.md">REVISED.md</a>.</p></li>

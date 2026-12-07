@@ -754,7 +754,13 @@ is presented (<a class="reference internal" href="#arrays-that-are-not-presented
 <p>Every directory that is a proper ancestor of an array or an explicit
 group, and is not one itself, is an <strong>implicit group</strong>. No other directory
 is a node.</p>
-<p>A node’s documents are read as JSON (<a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>):</p>
+<p>A node’s documents are read as JSON (<a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>),
+within the caller’s limits <code class="docutils literal notranslate"><span class="pre">json_bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">json_depth</span></code> (2^24 bytes and 256 unless the caller sets
+them, <a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): a document past one is refused as past
+that budget, naming it, as in <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">.zarray:</span> <span class="pre">JSON</span> <span class="pre">nests</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">256</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;json_depth&quot;)</span></code>,
+except that the documents of an array below the root, which leave the array out where they cannot
+be read (<a class="reference internal" href="#arrays-that-are-not-presented">§3.4</a>), are read within 2^24 bytes and 256 levels whatever
+the caller’s limits, and refused only past a lower limit the caller set.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1337,7 +1343,7 @@ one), so a different one is not presented. Any other filter, among them <code cl
 <span id="34-arrays-that-are-not-presented"></span><h3>3.4 Arrays that are not presented<a class="headerlink" href="#arrays-that-are-not-presented" title="Link to this heading">¶</a></h3>
 <p>An array that fails a rule of <a class="reference internal" href="#arrays">§3</a>, whose <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> is not JSON
 (<a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>), or whose <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code> is too
-large or empty to read, or whose <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code> is not an object or not JSON, is <strong>not presented</strong>, when
+large (longer than 2^24 bytes, whatever the caller’s limits, <a class="reference internal" href="#nodes">§2</a>) or empty to read, or whose <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code> is not an object or not JSON, is <strong>not presented</strong>, when
 it is not the root: it has no <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, and its reason, the rule it failed first, is in the
 root’s source metadata (<a class="reference internal" href="#type-zarr2node"><code class="docutils literal notranslate"><span class="pre">Zarr2Node</span></code></a>’s <code class="docutils literal notranslate"><span class="pre">not_presented</span></code>), in order of the arrays’
 paths. It is still an array of <a class="reference internal" href="#nodes">§2</a>: a candidate inside it is not a node, and its

@@ -686,7 +686,7 @@ magic, such as ANALYZE 7.5's, matches no signature and is rejected.
 | probes | one batch, of the one key; required: `the image file "<key>" does not exist` |
 | identity | the format records nothing that says which files belong together. So the profile checks what it can: that the voxel data lies within the image file |
 | order | first use: the image file is source 0, and the zero data source, when a reference is padded, source 1 |
-| reads | the header file's first 552 bytes, then the whole of it when it is longer, of at most 2^24 bytes (`the header file "<key>" of <size> bytes is more than 16777216, which the profile reads whole`), and the image file only for the edge chunks [§7.2](#72-chunks) copies |
+| reads | the header file's first 552 bytes, then the whole of it when it is longer, of at most 2^24 bytes, the budget `nifti.max_header`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: the header file "<key>" of <size> bytes is more than 16777216, which the profile reads whole (limit "nifti.max_header")`, the limit's value in place of 16777216), and the image file only for the edge chunks [§7.2](#72-chunks) copies |
 
 **The checks** are those of [§7.1](#71-header), of the header file, with two differences. `v`, the voxel
 offset, is a position in the image file, so it is an integer from 0 to 2^53 − 1, and is usually 0. `v

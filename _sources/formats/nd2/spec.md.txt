@@ -131,10 +131,11 @@ a single **compressed** record, type 76: the type byte, a name-length byte
 inflates to the chunk's LV structure (which MUST NOT itself start with a
 compressed record).
 
-Levels MUST NOT be nested more than 100 deep: a chunk's top-level records
-are at depth 0, the records of a level at depth `d` are at depth `d + 1`,
-and a level record (type 11) at depth 100 or more rejects the input, even
-if it is empty.
+Levels are nested at most 100 deep, the budget `nd2.lv_depth`, which a caller
+raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a chunk's
+top-level records are at depth 0, the records of a level at depth `d` are at
+depth `d + 1`, and a level record (type 11) at the limit's depth (100) or more
+is past it, even if it is empty: the input is a budget error naming it.
 
 **Text.** A name or a string is **well-formed** when its code units hold
 no unpaired surrogate. As this section and [§3](#3-metadata) read them, a name or a string
@@ -183,7 +184,7 @@ required):
 | `uiWidth` | integer | required | at least 1 |
 | `uiHeight` | integer | required | at least 1 |
 | `uiWidthBytes` | integer | required | |
-| `uiComp` | integer | required | the components per pixel: at least 1, and at most 1024 for an output ([§7.2](#72-rejection)) |
+| `uiComp` | integer | required | the components per pixel: at least 1, and at most 1024 for an output ([§7.2](#72-rejection)), the budget `nd2.components`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits); past it, an output refuses the input with a budget error naming it, `budget: more than 1024 components (limit "nd2.components")` at the default; an image of no width, height or components is rejected as `image width, height and components must be at least 1`) |
 | `uiBpcInMemory` | integer | required | 8, 16, 32, which give `uint8`, `uint16`, `float32`; other values are rejected |
 | `uiBpcSignificant` | number | required | |
 | `eCompression` | integer | 2 | 2 is uncompressed and 0 is lossless (zlib); any other value (1 is lossy) is rejected |
@@ -462,7 +463,12 @@ whitespace: numbers in the form of ECMAScript's `Number::toString` (`1`,
 `\f`, `\n`, `\r`, `\t`, and `\u00XX` for the other code points below
 U+0020).
 
-A chunk that does not decode is in the file's bytes only.
+A chunk that does not decode is in the file's bytes only. A chunk decodes here within these
+bounds of the convention's own, whatever limits a caller set: its levels nested at most 100 deep
+([§2.2](#22-lite-variant)), so that a chunk of the profile read with the budget `nd2.lv_depth` raised
+past its levels does not decode here, and the budget below. A chunk that decodes within them,
+nested deeper than a caller's lower `nd2.lv_depth`, refuses the input with that budget's error
+(`budget: LV levels nested more than <limit> deep (limit "nd2.lv_depth")`).
 
 **Budget.** The chunks above share a budget of 2^26 bytes (64 MiB), in the
 order above. A chunk is **tried** when its `d`, added to the bytes charged
@@ -697,14 +703,18 @@ the file), not its data.
   only when that chunk is read.
 - **Inflation limit:** a chunk that the convention's [§3](#3-metadata) reads
   (`ImageAttributesLV!`, `ImageMetadataLV!`, `ImageMetadataSeqLV|0!`) and
-  that is a compressed record ([the convention §2.2](#22-lite-variant)) MUST inflate to at most
+  that is a compressed record ([the convention §2.2](#22-lite-variant)) inflates to at most
   2^26 bytes (64 MiB, the source metadata's budget, [the convention §5.1](#51-decoded-chunks)),
-  else the input is rejected; a zarrifier stops inflating there.
+  the budget `nd2.inflate`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): past it, the input is a
+  budget error naming it; a zarrifier stops inflating there.
 - **Record budget:** those three chunks, read in that order, hold at most
   2^20 LV records and byte-array bytes together: each record counts 1, at
   every depth (a level and each of its records), and a byte array (type 9)
-  counts its length too. A file whose three chunks hold more is rejected; a
-  zarrifier stops decoding there.
+  counts its length too. This is the budget `nd2.profile_records`, which a caller
+  raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a file
+  whose three chunks hold more is a budget error naming it; a zarrifier stops
+  decoding there.
 
 ### 7.2 Rejection
 
@@ -719,7 +729,10 @@ and it does not. The chunks that only the source metadata reads
 parser returned ([§7.5](#75-the-description)), for an output of refkv's: `uiComp` more than 1024
 ([§3](#3-metadata)); two loops of one kind in the flattened list ([§3](#3-metadata)); more than
 2^16 positions, or more than 2^20 positions × components ([§7.3](#73-frames)); and a scale or
-stage translation that is not finite ([§4.3](#43-output)). An input that only these reject has an IR and a description.
+stage translation that is not finite ([§4.3](#43-output)). The components, positions and positions
+× components are budgets a caller raises, and their rejections are budget errors naming them
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)). An input that only these reject has an
+IR and a description.
 
 ### 7.3 Frames
 
@@ -769,7 +782,12 @@ The output's source table is source 0 alone: the profile defines no data sources
 ([the convention §4.3](#43-output)), whether or not
 any frame is placed at it, and its `omero` lists every component. The number
 of positions `P` (the position loop's count, 1 without one) MUST be at most
-2^16, and `P × uiComp` at most 2^20, else an output rejects the input ([§7.2](#72-rejection)).
+2^16, and `P × uiComp` at most 2^20, else an output rejects the input ([§7.2](#72-rejection)):
+these are the budgets `nd2.positions` and `nd2.position_channels`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)), and the rejection is a budget error
+naming the one passed, which states the limit in force (`budget: more than 65536 positions (limit
+"nd2.positions")`, `budget: more than 1048576 positions x components (limit
+"nd2.position_channels")` at the defaults).
 
 ### 7.4 Chunk references
 

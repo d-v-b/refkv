@@ -876,8 +876,9 @@ objects.</p>
 <p><strong>Reading XML.</strong> The product metadata and the tile metadata (<a class="reference internal" href="#the-product-metadata">§2.2</a>, <a class="reference internal" href="#the-tile-geocoding">§2.4</a>)
 are read as the subset of XML 1.0 of
 <a class="reference internal" href="../../spec/zarrify.html#listing-a-store"><span class="std std-ref">spec/zarrify.md §1.5</span></a>. They MUST be
-at most 2^24 bytes, and the input is rejected if they are not in that
-subset. In this convention, an element is named by its <strong>local name</strong>: its
+at most 2^24 bytes, and their elements MUST NOT nest more than 256 deep (the
+budgets <code class="docutils literal notranslate"><span class="pre">safe.max_xml</span></code> and <code class="docutils literal notranslate"><span class="pre">safe.max_xml_depth</span></code>, <a class="reference internal" href="#rejection-and-limits">§8.5</a>), and the input is
+rejected if they are not in that subset. In this convention, an element is named by its <strong>local name</strong>: its
 name after the last <code class="docutils literal notranslate"><span class="pre">:</span></code> (so <code class="docutils literal notranslate"><span class="pre">n1:General_Info</span></code> is <code class="docutils literal notranslate"><span class="pre">General_Info</span></code>). A name
 below also matches its alias in the product specification (PSD) 14.2, which
 the Level-2A products of processing baselines 02.04–02.06 use:</p>
@@ -2147,7 +2148,8 @@ or reaching beyond <code class="docutils literal notranslate"><span class="pre">
 one after another (superboxes are not entered). The first MUST be
 <code class="docutils literal notranslate"><span class="pre">LBox</span> <span class="pre">=</span> <span class="pre">12</span></code>, <code class="docutils literal notranslate"><span class="pre">TBox</span> <span class="pre">=</span> <span class="pre">&quot;jP</span>&#160; <span class="pre">&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">6A</span> <span class="pre">50</span> <span class="pre">20</span> <span class="pre">20</span></code>), content <code class="docutils literal notranslate"><span class="pre">0D</span> <span class="pre">0A</span> <span class="pre">87</span> <span class="pre">0A</span></code>, and the
 second MUST have <code class="docutils literal notranslate"><span class="pre">TBox</span> <span class="pre">=</span> <span class="pre">&quot;ftyp&quot;</span></code>. The boxes are read until the first whose
-<code class="docutils literal notranslate"><span class="pre">TBox</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;jp2c&quot;</span></code>, which MUST be within the first 1024 boxes, MUST end at
+<code class="docutils literal notranslate"><span class="pre">TBox</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;jp2c&quot;</span></code>, which MUST be within the first 1024 boxes (the budget
+<code class="docutils literal notranslate"><span class="pre">safe.max_boxes</span></code>, <a class="reference internal" href="#rejection-and-limits">§8.5</a>), MUST end at
 <code class="docutils literal notranslate"><span class="pre">n</span></code>, and whose contents (after its header), <code class="docutils literal notranslate"><span class="pre">[c0,</span> <span class="pre">c1)</span></code> with <code class="docutils literal notranslate"><span class="pre">c1</span> <span class="pre">=</span> <span class="pre">n</span></code>, are
 the <strong>codestream</strong>. The bytes <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">c0)</span></code> are the band file’s <strong>JP2 header</strong>.</p>
 <p><strong>Main header.</strong> All markers below must lie within the codestream, or the
@@ -2174,8 +2176,9 @@ CPF <code class="docutils literal notranslate"><span class="pre">FF</span> <span
 PLM describe the file’s tile-parts and would be wrong in a chunk, and PPM
 moves the packet headers out of the tiles. The bytes from the end of the
 SIZ segment to the first SOT are the <strong>main header rest</strong> <code class="docutils literal notranslate"><span class="pre">R</span></code>, which is
-at least the COD and QCD segments, and MUST be at most 65536 bytes (it is
-a data source, <a class="reference internal" href="#chunks">§8.6</a>, copied into the output; Kakadu’s is 148 bytes).</p></li>
+at least the COD and QCD segments, and MUST be at most 65536 bytes (the
+budget <code class="docutils literal notranslate"><span class="pre">safe.max_rest</span></code>, <a class="reference internal" href="#rejection-and-limits">§8.5</a>; it is a data source, <a class="reference internal" href="#chunks">§8.6</a>,
+copied into the output; Kakadu’s is 148 bytes).</p></li>
 <li><p><strong>COD</strong>: <code class="docutils literal notranslate"><span class="pre">Scod</span></code> (<code class="docutils literal notranslate"><span class="pre">u8</span></code>), which MUST be 0 or 1 (no SOP or EPH markers, and
 default precinct anchors), the progression order (<code class="docutils literal notranslate"><span class="pre">u8</span></code>), the number of
 layers <code class="docutils literal notranslate"><span class="pre">Lay</span></code> (<code class="docutils literal notranslate"><span class="pre">u16</span></code>, at least 1), the multiple component transform
@@ -2253,7 +2256,8 @@ reference.
 An object with method 8 (deflate) MUST be an XML document
 (<a class="reference internal" href="#objects">the convention §2.1</a>), with
 <code class="docutils literal notranslate"><span class="pre">us</span></code> at most 2^26 (a datastrip metadata is 15–25 MB), and the <code class="docutils literal notranslate"><span class="pre">us</span></code> of all
-of them together MUST be at most 2^27; both are checked before anything is
+of them together MUST be at most 2^27 (the budgets <code class="docutils literal notranslate"><span class="pre">safe.max_deflated</span></code> and
+<code class="docutils literal notranslate"><span class="pre">safe.max_inflated</span></code>, <a class="reference internal" href="#rejection-and-limits">§8.5</a>); both are checked before anything is
 inflated. Each is read whole and inflated once, one at a time, not all at
 once (the product and tile metadata when they are parsed, the others
 after them). The raw deflate stream
@@ -2290,11 +2294,21 @@ compressed, entries whose bytes overlap, a deflated XML document of more
 than 2^26 bytes, or deflated XML documents of more than 2^27 bytes
 together.</p></li>
 </ul>
+<p><strong>Budgets.</strong> Six of these bounds and one of the output’s below are budgets, limits a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): past one, the input is a budget error naming it,
+<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">&lt;message&gt;</span> <span class="pre">(limit</span> <span class="pre">&quot;&lt;name&gt;&quot;)</span></code>, the message stating the limit in force, the caller’s or else
+the value below, in decimal (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">deflated</span> <span class="pre">XML</span> <span class="pre">documents</span> <span class="pre">are</span> <span class="pre">larger</span> <span class="pre">than</span> <span class="pre">134217728</span> <span class="pre">bytes</span> <span class="pre">together</span> <span class="pre">(limit</span> <span class="pre">&quot;safe.max_inflated&quot;)</span></code>), and raised, it reads on. They are the product and tile
+metadata’s bytes (<code class="docutils literal notranslate"><span class="pre">safe.max_xml</span></code>, 2^24) and how deep their elements nest (<code class="docutils literal notranslate"><span class="pre">safe.max_xml_depth</span></code>,
+256), a band file’s boxes before its <code class="docutils literal notranslate"><span class="pre">jp2c</span></code> box (<code class="docutils literal notranslate"><span class="pre">safe.max_boxes</span></code>, 1024), its main header rest
+(<code class="docutils literal notranslate"><span class="pre">safe.max_rest</span></code>, 65536 bytes), a chunk’s tail, which the output checks (<code class="docutils literal notranslate"><span class="pre">safe.max_tail</span></code>, 4096 bytes), and, in the zip form,
+a deflated XML document’s size (<code class="docutils literal notranslate"><span class="pre">safe.max_deflated</span></code>, 2^26 bytes) and the deflated XML documents’
+together (<code class="docutils literal notranslate"><span class="pre">safe.max_inflated</span></code>, 2^27 bytes). The other bounds are not: a component’s 16 bits, a
+codestream’s 65535 tiles and 32 decomposition levels, and the output’s bound of a band file’s tails to its size.</p>
 <p><strong>Rejected by the output.</strong> These rejections are refkv’s convention’s, of the description the
 parser returned (<a class="reference internal" href="#the-description">§8.11</a>), for an output of refkv’s, checked before any chunk
 is made: a band name that is not one or more ASCII letters and digits, or that an earlier band file
 of its resolution has (<a class="reference internal" href="#band-files">§2.5</a>); and a band file whose chunks would need empty tiles
-of more than 4096 bytes in one chunk, or more than the band file’s size in all, or whose chunk’s
+of more than 4096 bytes in one chunk (the budget <code class="docutils literal notranslate"><span class="pre">safe.max_tail</span></code>), or more than the band file’s size in all, or whose chunk’s
 image area reaches beyond 2^32 − 1 (<a class="reference internal" href="#chunks">§8.6</a>). An input that only these reject has an IR
 and a description.</p>
 <p><strong>Limits.</strong> Every reference entry’s payload MUST be at most 65519 bytes
@@ -2404,11 +2418,14 @@ restrictions on the tile size may not hold for the new tiles. The file’s own i
 segment <code class="docutils literal notranslate"><span class="pre">siz</span></code> of the source metadata.)</p>
 <p><strong>Bounds.</strong> A tail is <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">+</span> <span class="pre">Σ_k</span> <span class="pre">(14</span> <span class="pre">+</span> <span class="pre">e_k)</span></code> bytes. Before it is made, its
 length is computed (first <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">+</span> <span class="pre">14</span> <span class="pre">×</span> <span class="pre">(a</span> <span class="pre">×</span> <span class="pre">b</span> <span class="pre">−</span> <span class="pre">1)</span></code>, then with each <code class="docutils literal notranslate"><span class="pre">e_k</span></code>),
-and it MUST be at most 4096 bytes. The tails of all the chunks of a band
+and it MUST be at most 4096 bytes (the budget <code class="docutils literal notranslate"><span class="pre">safe.max_tail</span></code>,
+<a class="reference internal" href="#rejection-and-limits">§8.5</a>). The tails of all the chunks of a band
 file MUST be at most the band file’s size <code class="docutils literal notranslate"><span class="pre">n</span></code> in all, which is checked
-before any chunk of it is made. An output checks both (<a class="reference internal" href="#rejection-and-limits">§8.5</a>). (So an <code class="docutils literal notranslate"><span class="pre">e_k</span></code> above 2^32 − 15, whose <code class="docutils literal notranslate"><span class="pre">Psot</span></code>
-would not fit, is rejected, and the output’s literals and data sources stay
-within the input’s size.)</p>
+before any chunk of it is made. An output checks both (<a class="reference internal" href="#rejection-and-limits">§8.5</a>). (So the
+output’s literals and data sources stay within the input’s size.) With the budget raised past its
+tail, a chunk of more than 65535 tiles
+(<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">×</span> <span class="pre">b</span></code>), whose <code class="docutils literal notranslate"><span class="pre">Isot</span></code> would not fit, is rejected (<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">chunk</span> <span class="pre">of</span> <span class="pre">tile</span> <span class="pre">{t}</span> <span class="pre">would</span> <span class="pre">have</span> <span class="pre">{a</span> <span class="pre">×</span> <span class="pre">b}</span> <span class="pre">tiles,</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">65535</span></code>),
+and so is an empty tile whose <code class="docutils literal notranslate"><span class="pre">Psot</span></code> would not fit, an <code class="docutils literal notranslate"><span class="pre">e_k</span></code> above 2^32 − 15 (<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">empty</span> <span class="pre">tile</span> <span class="pre">{k}</span> <span class="pre">of</span> <span class="pre">a</span> <span class="pre">chunk</span> <span class="pre">of</span> <span class="pre">tile</span> <span class="pre">{t}</span> <span class="pre">would</span> <span class="pre">have</span> <span class="pre">a</span> <span class="pre">Psot</span> <span class="pre">above</span> <span class="pre">2^32</span> <span class="pre">−</span> <span class="pre">1</span></code>).</p>
 <p><strong>Empty tiles.</strong> The tile <code class="docutils literal notranslate"><span class="pre">k</span></code> covers <code class="docutils literal notranslate"><span class="pre">[ex0,</span> <span class="pre">ex1)</span> <span class="pre">×</span> <span class="pre">[ey0,</span> <span class="pre">ey1)</span></code>, with
 <code class="docutils literal notranslate"><span class="pre">ex0</span> <span class="pre">=</span> <span class="pre">x0</span> <span class="pre">+</span> <span class="pre">i</span> <span class="pre">×</span> <span class="pre">w</span></code>, <code class="docutils literal notranslate"><span class="pre">ex1</span> <span class="pre">=</span> <span class="pre">min(x0</span> <span class="pre">+</span> <span class="pre">(i</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">×</span> <span class="pre">w,</span> <span class="pre">x0</span> <span class="pre">+</span> <span class="pre">T)</span></code>, and <code class="docutils literal notranslate"><span class="pre">ey0</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ey1</span></code> likewise from <code class="docutils literal notranslate"><span class="pre">y0</span></code>, <code class="docutils literal notranslate"><span class="pre">j</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code> and <code class="docutils literal notranslate"><span class="pre">U</span></code>. Its <code class="docutils literal notranslate"><span class="pre">e_k</span></code> empty packets, each

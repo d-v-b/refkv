@@ -1005,7 +1005,8 @@ samples, and there is one plane per (z, t).</p></li>
 </ul>
 <p>Let <code class="docutils literal notranslate"><span class="pre">Cp</span></code> be 1 if <code class="docutils literal notranslate"><span class="pre">spp</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>, else <code class="docutils literal notranslate"><span class="pre">SizeC</span></code>. Planes have positions (z, c, t)
 with <code class="docutils literal notranslate"><span class="pre">z</span> <span class="pre">&lt;</span> <span class="pre">SizeZ</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">&lt;</span> <span class="pre">Cp</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">&lt;</span> <span class="pre">SizeT</span></code>; the plane count is
-<code class="docutils literal notranslate"><span class="pre">SizeZ</span> <span class="pre">×</span> <span class="pre">Cp</span> <span class="pre">×</span> <span class="pre">SizeT</span></code>, which MUST be at most 100000. Planes are mapped to main-chain IFDs (by their index
+<code class="docutils literal notranslate"><span class="pre">SizeZ</span> <span class="pre">×</span> <span class="pre">Cp</span> <span class="pre">×</span> <span class="pre">SizeT</span></code>, at most 100000: that is a budget, <code class="docutils literal notranslate"><span class="pre">tiff.max_planes</span></code>, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>), and past it the input is refused with a budget error naming it. Planes are mapped to main-chain IFDs (by their index
 in the main chain, IFD 0 being index 0) by the <code class="docutils literal notranslate"><span class="pre">TiffData</span></code> elements, in
 document order (with one implicit <code class="docutils literal notranslate"><span class="pre">TiffData</span></code> without attributes if there
 are none):</p>
@@ -1046,7 +1047,8 @@ planes (a Micro-Manager stack file, <a class="reference internal" href="#micro-m
 description says). The description’s lines <code class="docutils literal notranslate"><span class="pre">frames=</span></code>, <code class="docutils literal notranslate"><span class="pre">channels=</span></code> and <code class="docutils literal notranslate"><span class="pre">slices=</span></code> (each an integer; 1
 without its line, but <code class="docutils literal notranslate"><span class="pre">slices</span></code> is <code class="docutils literal notranslate"><span class="pre">N</span></code> when none of the three has a line) are <code class="docutils literal notranslate"><span class="pre">SizeT</span></code>, <code class="docutils literal notranslate"><span class="pre">SizeC</span></code> and
 <code class="docutils literal notranslate"><span class="pre">SizeZ</span></code>, and MUST multiply to <code class="docutils literal notranslate"><span class="pre">N</span></code>; with <code class="docutils literal notranslate"><span class="pre">spp</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> the channels are the samples, so <code class="docutils literal notranslate"><span class="pre">channels</span></code> MUST
-be 1 (an RGB stack ImageJ writes has no <code class="docutils literal notranslate"><span class="pre">channels</span></code> line). <code class="docutils literal notranslate"><span class="pre">N</span></code> MUST be at most 100000. ImageJ orders
+be 1 (an RGB stack ImageJ writes has no <code class="docutils literal notranslate"><span class="pre">channels</span></code> line). <code class="docutils literal notranslate"><span class="pre">N</span></code> is at most 100000, the budget
+<code class="docutils literal notranslate"><span class="pre">tiff.max_planes</span></code> of the OME-XML’s plane count above. ImageJ orders
 its planes channels first, then slices, then frames: the plane at (z, c, t) is ImageJ’s plane
 <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">=</span> <span class="pre">(t</span> <span class="pre">×</span> <span class="pre">SizeZ</span> <span class="pre">+</span> <span class="pre">z)</span> <span class="pre">×</span> <span class="pre">Cp</span> <span class="pre">+</span> <span class="pre">c</span></code>. The planes lie in one of two layouts, and any other main-chain
 length is rejected:</p>
@@ -1660,11 +1662,17 @@ short. A strip whose stream holds more than its rows does not decode, as a tile 
 its chunk does not; zarrifying reads no strip, so it cannot tell. The reader needs zarr-python’s <code class="docutils literal notranslate"><span class="pre">array.rectilinear_chunks</span></code>, as <a class="reference internal" href="../../docs/zarrify/README.html"><span class="std std-doc">docs/zarrify/README.md</span></a>
 says, and TensorStore refuses this grid.</p>
 <p>A strip padded with more than 2^22 (4194304) zero bytes
-rejects the input, so that no archive holds more zeros than that, and an LZW tail stays within
+refuses the input, so that no archive holds more zeros than that, and an LZW tail stays within
 one code table; so does a short last LZW strip whose tail would read more than 2^24
-(16777216) of its bytes (its byte count, read up to the bound of <a class="reference internal" href="#reading">§7.1</a>), and so do
-short last LZW strips whose distinct ranges read for their tails hold more bytes, together, than
-the file (which strips that do not overlap never do).</p>
+(16777216) of its bytes (its byte count, read up to the bound of <a class="reference internal" href="#reading">§7.1</a>). Each is a
+budget, <code class="docutils literal notranslate"><span class="pre">tiff.max_padding</span></code> and <code class="docutils literal notranslate"><span class="pre">tiff.max_tail_read</span></code> (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): past one, the
+input is refused with a budget error naming it (raised past one code table, an LZW tail’s
+zeros reject the input). An LZW tail is read within 2^22 zero bytes and 2^24 bytes whatever
+the budgets are: past either, a short last LZW strip rejects the input with the message above,
+without a budget’s prefix, and a budget raised past it reads no further; a lower budget refuses
+a strip past it when the file is parsed (<a class="reference internal" href="#the-description">§7.6</a>). Short last LZW strips whose distinct ranges read for their tails hold
+more bytes, together, than the file (which strips that do not overlap never do) reject the
+input.</p>
 </section>
 </section>
 <section id="source-metadata">
@@ -1762,7 +1770,10 @@ SubIFDs.</p></li>
 <li><p><strong>Limits:</strong> every IFD offset read (main chain or SubIFD) MUST be at least
 8 (16 for BigTIFF) and MUST differ from every other IFD offset read, so a
 cycle, or a SubIFD shared by two IFDs, rejects the input. At most 100000
-IFDs are read; reading the 100001st rejects the input. (The IFDs that
+IFDs are read, a budget, <code class="docutils literal notranslate"><span class="pre">tiff.max_ifds</span></code>, which a caller raises
+(<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>): reading the 100001st refuses the input with a budget error naming
+it, which states the limit in force (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">100000</span> <span class="pre">IFDs</span> <span class="pre">(limit</span> <span class="pre">&quot;tiff.max_ifds&quot;)</span></code> at
+the default). (The IFDs that
 other pointer tags lead to are read for the source metadata only, and
 never reject the input:
 <a class="reference internal" href="#source-metadata">the convention §5</a>.)</p></li>
@@ -2180,10 +2191,12 @@ chain’s IFDs), and <code class="docutils literal notranslate"><span class="pre
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements">formats/tiff/source-model.md</a>) as <code class="docutils literal notranslate"><span class="pre">element</span></code>, its <code class="docutils literal notranslate"><span class="pre">strips</span></code> struct, and its strips’ <code class="docutils literal notranslate"><span class="pre">data</span></code> elements in IFD 0’s
 order.</p>
 <p>A <strong>short last LZW strip</strong> is the last strip of a sample plane of an IFD in strips under compression
-5 whose rows are fewer than RowsPerStrip, at most <code class="docutils literal notranslate"><span class="pre">max_padding</span></code> bytes short of a strip of
+5 whose rows are fewer than RowsPerStrip, at most 2^22 (4194304) bytes short of a strip of
 RowsPerStrip rows, of at least a byte, within the file, and read to at most 3 × its decoded size +
-64 bytes, at most <code class="docutils literal notranslate"><span class="pre">eager_decode</span></code> (<a class="reference internal" href="#strips">§4.5</a>); with the strips past the file’s size in such
-reads left out, in tree order. Each is <code class="docutils literal notranslate"><span class="pre">ifd</span></code> (an index into <code class="docutils literal notranslate"><span class="pre">ifds</span></code>), <code class="docutils literal notranslate"><span class="pre">strip</span></code> (its index in the IFD’s
+64 bytes, at most 2^24 (16777216) (<a class="reference internal" href="#strips">§4.5</a>); with the strips past the file’s size in
+such reads left out, in tree order. Such a strip past the caller’s lower budget <code class="docutils literal notranslate"><span class="pre">tiff.max_padding</span></code>
+or <code class="docutils literal notranslate"><span class="pre">tiff.max_tail_read</span></code> (QPTIFF’s <code class="docutils literal notranslate"><span class="pre">qptiff.</span></code> ones in a QPTIFF file) refuses the input with a budget
+error naming it, <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">image</span> <span class="pre">at</span> <span class="pre">&lt;offset&gt;</span> <span class="pre">pads</span> <span class="pre">its</span> <span class="pre">last</span> <span class="pre">LZW</span> <span class="pre">strip</span> <span class="pre">with</span> <span class="pre">&lt;n&gt;</span> <span class="pre">zero</span> <span class="pre">bytes,</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">&lt;limit&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">image</span> <span class="pre">at</span> <span class="pre">&lt;offset&gt;'s</span> <span class="pre">last</span> <span class="pre">LZW</span> <span class="pre">strip</span> <span class="pre">would</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">&lt;n&gt;</span> <span class="pre">bytes</span> <span class="pre">for</span> <span class="pre">its</span> <span class="pre">tail,</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">&lt;limit&gt;</span></code>. Each is <code class="docutils literal notranslate"><span class="pre">ifd</span></code> (an index into <code class="docutils literal notranslate"><span class="pre">ifds</span></code>), <code class="docutils literal notranslate"><span class="pre">strip</span></code> (its index in the IFD’s
 strip tables), <code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">read</span></code> (the bytes read), and either <code class="docutils literal notranslate"><span class="pre">prefix</span></code> and <code class="docutils literal notranslate"><span class="pre">tail</span></code> or <code class="docutils literal notranslate"><span class="pre">problem</span></code>: its
 stream cut where its output reaches its rows, keeping its first <code class="docutils literal notranslate"><span class="pre">prefix</span></code> bytes, and the codes in
 base64 that then continue it with zero rows to RowsPerStrip rows; or why the stream does not reach

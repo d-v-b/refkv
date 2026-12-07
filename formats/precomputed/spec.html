@@ -744,7 +744,7 @@ says. These members hold for every volume, or the input is rejected:</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_channels</span></code></p></td>
 <td><p>integer</p></td>
-<td><p>from 1 to 65535</p></td>
+<td><p>from 1 to 65535, the budget <code class="docutils literal notranslate"><span class="pre">precomputed.max_channels</span></code>, which a caller raises (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scales</span></code></p></td>
 <td><p>array</p></td>
@@ -1486,14 +1486,14 @@ object, <code class="docutils literal notranslate"><span class="pre">info</span>
 <tr class="row-even"><td><p>the root has <code class="docutils literal notranslate"><span class="pre">info</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">a</span> <span class="pre">Neuroglancer</span> <span class="pre">precomputed</span> <span class="pre">store:</span> <span class="pre">the</span> <span class="pre">root</span> <span class="pre">has</span> <span class="pre">no</span> <span class="pre">info</span></code> (the host’s own message first, when the store was not named as precomputed)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code> is at most 2^24 bytes</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">JSON</span> <span class="pre">document</span> <span class="pre">of</span> <span class="pre">S</span> <span class="pre">bytes</span> <span class="pre">exceeds</span> <span class="pre">16777216</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code> is at most the caller’s limit <code class="docutils literal notranslate"><span class="pre">json_bytes</span></code>, 2^24 bytes unless it sets it (<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">info:</span> <span class="pre">JSON</span> <span class="pre">document</span> <span class="pre">of</span> <span class="pre">S</span> <span class="pre">bytes</span> <span class="pre">exceeds</span> <span class="pre">16777216</span> <span class="pre">(limit</span> <span class="pre">&quot;json_bytes&quot;)</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code> is not empty</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">invalid</span> <span class="pre">JSON:</span> <span class="pre">the</span> <span class="pre">document</span> <span class="pre">is</span> <span class="pre">empty</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code> is JSON, by <a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">invalid</span> <span class="pre">JSON...</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code> is JSON, by <a class="reference internal" href="../../spec/zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>, nesting at most the caller’s limit <code class="docutils literal notranslate"><span class="pre">json_depth</span></code> deep</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">invalid</span> <span class="pre">JSON...</span></code>; past <code class="docutils literal notranslate"><span class="pre">json_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">info:</span> <span class="pre">JSON</span> <span class="pre">nests</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">256</span> <span class="pre">deep</span> <span class="pre">(limit</span> <span class="pre">&quot;json_depth&quot;)</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>it is an object</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">info</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">JSON</span> <span class="pre">object</span></code></p></td>
@@ -1505,7 +1505,7 @@ object, <code class="docutils literal notranslate"><span class="pre">info</span>
 <td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">data_type</span> <span class="pre">T</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">num_channels</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">num_channels</span> <span class="pre">N</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">1</span> <span class="pre">to</span> <span class="pre">65535</span> <span class="pre">channels</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">num_channels</span> <span class="pre">N</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">1</span> <span class="pre">to</span> <span class="pre">65535</span> <span class="pre">channels</span></code>; past <code class="docutils literal notranslate"><span class="pre">precomputed.max_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">info:</span> <span class="pre">num_channels</span> <span class="pre">N</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">1</span> <span class="pre">to</span> <span class="pre">65535</span> <span class="pre">channels</span> <span class="pre">(limit</span> <span class="pre">&quot;precomputed.max_channels&quot;)</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">info:</span> <span class="pre">type</span> <span class="pre">T</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">string</span></code></p></td>

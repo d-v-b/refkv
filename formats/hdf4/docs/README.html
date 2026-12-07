@@ -644,8 +644,12 @@ file or in a loop, elements past the end, two descriptors of one tag and
 ref, a special element of an unknown code, link tables in a loop, a chunk
 outside its dataset’s grid, a compressed stream held in a special element other than linked
 blocks.</p></li>
-<li><p>More than 2^16 descriptor blocks, 2^20 descriptors, 2^20 chunks a dataset (or
-64 MiB of chunk table) or 2^20 blocks of a linked element.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">hdf4.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/hdf4/schema.json">rust/refkv-core/src/formats/hdf4/schema.json</a>),
+and <a class="reference internal" href="../spec.html#checks"><span class="std std-ref">hdf4 §9.3</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 <p><a class="reference internal" href="../spec.html#checks"><span class="std std-ref">formats/hdf4/spec.md §9.3</span></a> has
 the messages.</p>

@@ -327,7 +327,9 @@ A zarrifier MUST reject the input, with these messages, in this order:
 - **Magic:** a file of fewer than 4 bytes, or not starting with `CDF` and the version byte 1, 2 or 5
   (`not a netCDF3 file`).
 - **The header:** a header that runs past the file (`the header runs past the end of the file`), or
-  past 2^26 bytes (`budget: the header is more than 67108864 bytes`); a list whose tag and count are
+  past 2^26 bytes, the budget `netcdf3.header_bytes`, which a caller raises
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: the header is more than
+  67108864 bytes (limit "netcdf3.header_bytes")`); a list whose tag and count are
   neither its own tag nor both 0 (`the <list> has the tag <t> and <n> elements`, `<list>` the
   dimension list, the global attribute list, the variable list, or the attribute list of variable
   `<k>`); an attribute's type not among [§3.1](#31-data-types)'s (`the attribute <a> has the unknown

@@ -292,8 +292,9 @@ an earlier reference's, whatever structures or pieces of structures they are cut
 source that two others share. The references to the source's bytes
 ([conventions §8](conventions.md#8-the-sources-bytes)) are not counted. A zarrifier MUST reject an input
 whose output would have more than `2^22 + 4 × Z` references, `Z` the source's size (for a
-store, its objects' total size), with the message `budget: more than N refs`, or more than
-2^20 repeats, with the message `budget: more than 1048576 repeats` (`N` in decimal). The budget bounds the base a plugin layout is built from, not the plugin's
+store, its objects' total size), with the message `budget: more than N refs (limit "references")`,
+or more than 2^20 repeats, with the message `budget: more than 1048576 repeats (limit "repeats")`
+(`N` in decimal, the limit's value where the caller sets it, [§1.10](#110-limits)). The budget bounds the base a plugin layout is built from, not the plugin's
 output, which may put one reference at many keys and make references of its own. The
 budget applies to the CZI, DICOM, FITS, FLAC, HDF5, IMS, LIF, MP3, MP4, MRC, NDPI, NIfTI,
 NumPy, NRRD, QPTIFF, safetensors (both its forms), TIFF and VSI profiles; the GRIB, ND2 and
@@ -344,7 +345,8 @@ listed objects that are not ignored, each with its relative key and its
 is a key prefix that ends just before a `/`: the store's directories are
 the root (the empty path) and every `d` such that some key starts with
 `d/`. The path of a node of the output is a directory's path. A store of more than 2^24 objects
-is rejected, with the message `budget: more than 16777216 objects`.
+is rejected, with the message `budget: more than 16777216 objects (limit "objects")`, a limit the
+caller sets ([§1.10](#110-limits)).
 
 **Choosing the profile.** The keys at the root (keys without a `/`)
 decide, by the first row that matches:
@@ -672,12 +674,20 @@ instead of being followed forever.)
 The metadata documents of a store (N5's `attributes.json`, Zarr's
 `.zarray`, `.zgroup` and `.zattrs`) are read as JSON, with these rules:
 
-- The object MUST be at most 16777216 (2^24) bytes. Its bytes MUST be UTF-8
+- The object MUST be at most 16777216 (2^24) bytes, or the limit `json_bytes` a caller sets
+  ([§1.10](#110-limits)). Its bytes MUST be UTF-8
   and MUST NOT start with a byte order mark (`EF BB BF`).
 - The text MUST be one JSON value as RFC 8259 defines it (whitespace is
   space, tab, LF and CR). There are no other literals: `NaN`, `Infinity`,
   comments and trailing commas reject the input. Arrays and objects MUST
-  NOT nest more than 256 deep (a top-level object is depth 1).
+  NOT nest more than 256 deep (a top-level object is depth 1), or the limit `json_depth` a caller
+  sets. Past either limit, the input is refused as [§1.10](#110-limits) says, naming it. A document
+  that a profile leaves out where it cannot be read, in place of rejecting the input (a node's below
+  the root, say), is left out past 2^24 bytes or 256 levels whatever limits a caller sets, so that
+  raising them leaves out no other document; one within those but past a lower limit the caller set
+  is refused, naming it. These limits hold for the document as the store has it: refkv's own text
+  of a document it read within them (its numbers written again), read back to present it, is held
+  to no bound on its bytes, and to its levels only as the document was.
 - Every number is converted to binary64 by correct rounding ([§1.3](#13-arithmetic)), and a
   number whose value is then infinite rejects the input. A value that this
   document calls an **integer** is a number whose binary64 value is
@@ -895,11 +905,11 @@ lies within its object.
 read of what it named:
 
 - **Files:** a run probes at most 2^16 distinct keys, the named file not counted, else `budget: the
-  input names more than 65536 files`. A key already known is not probed or read again, so a file
+  input names more than 65536 files (limit "files")`, a limit the caller sets ([§1.10](#110-limits)). A key already known is not probed or read again, so a file
   that names itself or an earlier file adds nothing, and that also ends a cycle of documents.
 - **Depth:** documents that name documents (an XLEF that names an XLIF that names a LOF) go at most
   16 levels deep, the named file being level 1, else `budget: documents name documents more than 16
-  levels deep`.
+  levels deep (limit "lif.max_depth")`, a limit of the profile's that the caller sets.
 - **Reads:** the budget of a store run holds, each object found adding to it as a listed one does. A profile reads from a sibling only the ranges its
   document gives, and a document it reads whole has a size limit of its own.
 - **References** stay within their objects: every reference's `offset + length` is at most the
@@ -935,10 +945,20 @@ the ones its listing gives.
 
 ### 1.10 Limits
 
-Four limits of refkv's budget have names, and a caller may set any of them in place of its
-default, for a file or a store alike (Python's `limits={"rows": 2**30}` on `zarrify`,
-`zarrify_store`, `read`, `read_source`, `RefkvParser` and the runs; `refkv zarrify --limit rows=1073741824`). The Rust CLI and the
-browser binding read with the defaults for now.
+Every limit of refkv's budget has a name, and a caller may set any of them in place of its default,
+for a file or a store alike (Python's `limits={"rows": 2**30}` on `zarrify`, `zarrify_store`,
+`read`, `read_source`, `RefkvParser` and the runs; `refkv zarrify --limit rows=1073741824`). The
+Rust CLI and the browser binding read with the defaults for now.
+
+**What is a limit.** A bound is a limit of the budget when an input that its format's own
+specification allows can pass it: it bounds what refkv spends on the input, the bytes it reads or
+holds, the structures, records or documents it counts, how deep it recurses, how many rounds of
+reads it makes. A bound that the format's own specification or ecosystem sets (FITS's 999 axes, a
+JPEG 2000 codestream's 32 decomposition levels, a 32-bit field's range, CZI's int32 extents) is no
+limit: an input past it is invalid, a plain rejection that no caller raises. A setting that changes
+only how refkv reads (the bytes of a first read, a window's size) is neither.
+
+refkv's own limits have plain names:
 
 | name | what it counts | default, for a source of `Z` bytes (a store: `o` objects of `Z` bytes in all) |
 |---|---|---|
@@ -946,26 +966,62 @@ browser binding read with the defaults for now.
 | `elements` | the IR's structures, each repeat counted | `2^30 + Z` (a store: `2^30 + floor(Z / 4) + 4 × o`) |
 | `descriptions` | the stored arrays' descriptions' entries ([stored-array.md §6](stored-array.md#6-in-the-ir), **Limits**) | `2^22 + floor(Z / 4)` (`+ 4 × o`) |
 | `rows` | the chunk map's entries (the same section) | `2^22 + 4 × Z` (`+ 4 × o`) |
+| `objects` | a store's objects, listed or found | `2^24` |
+| `references` | the references an output's projection makes | `2^22 + 4 × Z` |
+| `repeats` | the references a projection makes as exact repeats of one | `2^20` |
+| `manifest` | the manifest's bytes beyond the chunk map's ([stored-array.md §4.3](stored-array.md#43-the-manifest)), which a host asks an IR for | `2^26 + 16 × Z` |
+| `arrays` | the arrays table's bytes ([stored-array.md §4.4](stored-array.md#44-the-arrays-table)), which a host asks an IR for | `2^26 + 16 × Z` |
+| `files` | the files a run probes beside the named one ([§1.9](#19-sources-beside-the-input), **Bounds**) | `2^16` |
+| `requests` | a run's requests | a file: `2^20 + floor(Z / 64)`; a store: `2^20 + 4 × o` |
+| `bytes_read` | the bytes a run's requests read | `2^24 + 2 × Z` |
+| `json_bytes` | the bytes of a JSON document a store's profile reads ([§1.6](#16-json-documents)) | `2^24` |
+| `json_depth` | how deep the arrays and objects of such a document nest | `256` |
 
-A format may raise a default for its own sources where its profile needs more (ND2's `records`
-by what its decode limits allow); a limit the caller sets is that value, raised by nothing.
+A format's limits have its profile's name before theirs, `<profile>.<name>` (`tiff.max_ifds`,
+`hdf5.walk_depth`, `lif.max_depth`). Each is a limit of the profile's source model that the model's
+`budgets` names, with what it bounds (`rust/refkv-core/src/formats/<m>/schema.json`), and each
+format's document gives its own, with their defaults, where it states its limits. Python's
+`refkv._core.LIMITS` lists every name, refkv's own first.
+
+A format may raise a default of refkv's for its own sources where its profile needs more (ND2's
+`records` by what its decode limits allow); a limit the caller sets is that value, raised by
+nothing.
 
 A limit is a whole number from 0 to 2^64 − 1; a name refkv has not is refused before anything is
-read (`no limit "x": refkv's limits are records, elements, descriptions, rows`). A store's limits
-the caller sets do not grow as it lists its objects; their defaults do.
+read, by refkv's own names and the rule a profile's follow (`no limit "x": refkv's own limits are
+records, elements, …, and a profile's are named after it, <profile>.<name>`), or for a name with a
+profile's before it, by that profile: that no profile of that name has limits, that the profile has
+none, or its own limits. The message ends with up to three of the limits closest to the name, the
+profile's own first (`; did you mean "rows"?`). A store's limits the caller sets do not grow as it
+lists its objects; their defaults do.
 
 An input that passes a limit is rejected, a budget error naming it: `budget: <what> (limit
-"<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). None of
-these four limits changes the output of an input within it: refkv describes an input in full or
-rejects it, and never leaves out an array, a row or an object to stay within one of them, so an
-input read with one raised past what it needs has the output it has with no limit in the way.
-Raising a limit lets refkv use the memory and time it bounds; a host that reads untrusted inputs
-keeps the defaults. Other limits (a format's own, a store's objects, a run's requests and bytes,
-and the bytes of the manifest and the arrays table a host may ask an IR for,
-[stored-array.md §4](stored-array.md#4-the-chunk-map)) are not set this way yet. Passing one is
-a rejection that names no limit, which a caller cannot raise; a few of a format's own mark a part
-of the description unread in place of refusing the source (an HDF5 dataset whose storage or strings
-pass theirs), which the output rejects only where it presents that part.
+"<name>")`, Python's `refkv.errors.BudgetExceeded` (a `Rejected`, its `limit` the name). `<what>` is
+the text the format's document gives; where it states the limit, it states the limit in force, in
+decimal and exactly, past 2^53 too: the caller's value, or else the default (`budget: more than 16777216 objects (limit
+"objects")` at the default, `budget: more than 1000 objects (limit "objects")` with `objects` set to
+1000). A limit set below what the run has already spent when the caller sets it (the IR's root is
+spent first) is passed at once. A limit is held to exactly: what an input counts is compared with
+the caller's value as it is, not rounded.
+
+No limit changes the output of an input within it: refkv describes an input in full or rejects it,
+and never leaves out an array, a row or an object to stay within one, so an input read with a limit
+raised past what it needs has the output it has with no limit in the way. Raising a limit lets refkv
+use the memory and time it bounds; a host that reads untrusted inputs keeps the defaults. A limit on
+how deep an input nests (`json_depth`, `vsi.max_depth`, `dicom.max_depth`, `nd2.lv_depth`,
+`safe.max_xml_depth`) bounds that depth alone in a native build: an input as deep as a raised one
+allows is read, described and written as a shallow one is, using memory as it deepens. The wasm32
+module reads within its own stack, which a raised limit does not grow.
+
+**Bounds read around.** A few bounds mark a part of the description unread, or leave a node out,
+in place of refusing the source (an HDF5 dataset of strings or references past 2^20 strings or
+2^26 bytes, a Zarr store's documents below its root that its format's document says it leaves
+out past 2^24 bytes or 256 levels, an HDF5 store's linked file whose hierarchy is not presented within
+the default limits, which is not followed, and the other bounds a format's document says it reads
+around); the output rejects such a part only where it presents it. Each is a fixed bound, the default of the limit beside it, whatever the caller's limits, so that
+no limit changes how a source within it is described: a limit raised past it reads no further
+there, and a part within it past a caller's lower limit refuses the source with that limit's budget
+error when it is read.
 
 ## 2. The Zarr layout
 
@@ -1170,7 +1226,7 @@ a store whose listing has more than 100000 objects (counting every listed
 1000 keys, so the limit bounds the archive at about 25 MB and the listing at
 100 sequential requests. The same limit applies to a SAFE zip file's
 entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
-rejects the store (`budget: more than 16777216 objects`);
+rejects the store (`budget: more than 16777216 objects (limit "objects")`);
 its run on a 470000-chunk OpenOrganelle level is recorded in
 [revision 12 of the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-12-store-inputs-n5-and-zarr-v2). Store profiles do not shard
 ([§2.1](#21-virtual-shards)): no store convention asks for shards.

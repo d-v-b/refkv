@@ -1389,7 +1389,9 @@ the file name of the shard that holds it; otherwise <code class="docutils litera
 <section id="reading-and-checks">
 <span id="93-reading-and-checks"></span><h3>9.3 Reading and checks<a class="headerlink" href="#reading-and-checks" title="Link to this heading">¶</a></h3>
 <p>The store form reads, in one batch, every shard’s first <code class="docutils literal notranslate"><span class="pre">min(size,</span> <span class="pre">65536)</span></code> bytes and every index
-and configuration whole (one longer than 16 MiB is not read, and has a <code class="docutils literal notranslate"><span class="pre">problem</span></code>); then, in a
+and configuration whole (one longer than 16 MiB, whatever the caller’s limits, is not read, and has a
+<code class="docutils literal notranslate"><span class="pre">problem</span></code>; one within it but past a lower <code class="docutils literal notranslate"><span class="pre">json_bytes</span></code> or <code class="docutils literal notranslate"><span class="pre">json_depth</span></code> the caller set,
+<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>, refuses the store, naming it); then, in a
 second batch, the rest of every header longer than the first read. Each shard’s header is checked
 as <a class="reference internal" href="#checks">§8.2</a> checks a file’s, each failure the shard’s reason. A shard’s tensors’ data is
 never read.</p>

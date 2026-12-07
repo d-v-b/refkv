@@ -781,10 +781,11 @@ much wall time it charges for a megabyte read beyond those asked (default
 <li><p><code class="docutils literal notranslate"><span class="pre">--workers</span> <span class="pre">N</span></code>: how many of a store’s metadata documents are read at a time
 (default 16);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--limit</span> <span class="pre">NAME=N</span></code>: a limit of refkv’s budget in place of its default, repeated
-for several (<code class="docutils literal notranslate"><span class="pre">records</span></code>, <code class="docutils literal notranslate"><span class="pre">elements</span></code>, <code class="docutils literal notranslate"><span class="pre">descriptions</span></code>, <code class="docutils literal notranslate"><span class="pre">rows</span></code>;
-<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>). An input past a
-limit is rejected with a message naming it, and raising that limit reads it
-in full: no limit changes the output of an input within it.</p></li>
+for several: refkv’s own (<code class="docutils literal notranslate"><span class="pre">records</span></code>, <code class="docutils literal notranslate"><span class="pre">rows</span></code>, <code class="docutils literal notranslate"><span class="pre">objects</span></code>, <code class="docutils literal notranslate"><span class="pre">files</span></code>, <code class="docutils literal notranslate"><span class="pre">requests</span></code>,
+<code class="docutils literal notranslate"><span class="pre">json_bytes</span></code>, …) or a format’s, named <code class="docutils literal notranslate"><span class="pre">&lt;profile&gt;.&lt;name&gt;</span></code> (<code class="docutils literal notranslate"><span class="pre">tiff.max_ifds</span></code>;
+<a class="reference internal" href="../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a> lists them). An
+input past a limit is rejected with a message naming it, and raising that
+limit reads it in full: no limit changes the output of an input within it.</p></li>
 </ul>
 <p>Every <code class="docutils literal notranslate"><span class="pre">url</span></code> source records the size of the object it names. The input
 file’s source also records its ETag when every response gave the same
