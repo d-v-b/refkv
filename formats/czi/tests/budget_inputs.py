@@ -36,14 +36,6 @@ def codec_header_past_2_16_bytes(directory: Path) -> Path:
     return path
 
 
-def series_of_65537_images(directory: Path) -> Path:
-    """65537 subblocks of 1 × 1 pixel, each of its own scene: 65537 series with an image, past
-    `czi.max_images`'s default, 65536 (the fixtures' writer's `too_many_series`)."""
-    path = directory / "series.czi"
-    path.write_bytes(_writer().too_many_series().build())
-    return path
-
-
 def attachments_65537(directory: Path) -> Path:
     """A subblock of 1 × 1 pixel and 65537 attachments of no data: past `czi.max_attachments`'s default,
     65536."""

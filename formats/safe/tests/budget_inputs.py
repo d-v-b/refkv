@@ -65,8 +65,8 @@ def many_boxes(directory: Path) -> Path:
 
 
 def long_main_header(directory: Path) -> Path:
-    """safe_big_header, its band file B01 with two COM segments of text after its SIZ segment, its
-    main header after the SIZ segment more than `safe.max_rest`' default of 2^16 bytes."""
+    """safe_big_header, its band file B01 with one COM segment of 65537 bytes of text after its SIZ
+    segment, its main header after the SIZ segment more than `safe.max_rest`' default of 2^16 bytes."""
 
     def change(band: bytes) -> bytes:
         siz = _jp2c(band) + 8 + SOC_SIZ

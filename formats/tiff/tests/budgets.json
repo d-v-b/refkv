@@ -5,7 +5,7 @@
       "input": "ome_set_c.ome.tif",
       "value": 0,
       "past": {
-        "exempt": "the only detectors that ask for reads, NDPI's and QPTIFF's, ask for at most 2 and 3 rounds: no file's choice takes more than 5 rounds, fewer than the default 16"
+        "exempt": "no detector of a file's profile asks for more than 3 rounds of reads (rust/refkv-core/src/run/choose.rs, `Claim::Need`), and the chooser asks each in turn, so no file's choice takes more rounds than the sum of theirs, fewer than the default 16"
       }
     },
     "tiff.max_depth": {
