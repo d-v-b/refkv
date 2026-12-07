@@ -543,8 +543,11 @@ top-level boxes' headers, then the whole `moov` box and each whole `moof` box (a
 box). It does not read the media data, though a read for a box's header may run into it (from the
 first read and, once the file has shown a `moof` box, 4 KiB from each box whose header is not yet
 read, which holds most `moof` boxes and the `mdat` header after them, so that a fragment takes one
-read), but for a Motion JPEG track's first sample, up to its frame header and of at most 1 MiB
-([§8.2](#82-tracks)): no other sample is read, so that the others' are taken to be the same.
+read), but for a Motion JPEG track's first sample, up to its frame header ([§8.2](#82-tracks)):
+no other sample is read, so that the others' are taken to be the same. A read of more than 1 MiB of
+that sample refuses the input, the budget `mp4.jpeg_head`, which a caller raises
+([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)) (`budget: track 1's first sample has no
+JPEG frame header in its first 1048576 bytes (limit "mp4.jpeg_head")`, the limit in force).
 
 **Checks.** A zarrifier MUST reject the input unless all of these hold. They are checked
 as the boxes are met, the top-level boxes first, in the file's order, then
@@ -626,8 +629,7 @@ and the track has no group:
   height is 0; or its `stts` box and track fragments do not give each of its samples a time (a
   description with no `pts`, [§8.5](#85-the-description)); or its first sample is not a sync
   sample; or its sync samples do not increase, or one is past its last
-  sample; or two samples share a presentation time; or two sync samples
-  (or the last one and the end) are more than 1024 samples apart; or a
+  sample; or two samples share a presentation time; or a
   sample before a sync sample in decode order is presented after it; or a
   sample after a sync sample in decode order is presented before the sync
   sample before it. So a sample after a sync sample in decode order may be
@@ -635,7 +637,7 @@ and the track has no group:
   before: a camera's B-frames after each IDR picture are, and an open
   group's, which may reference the group before ([§8.3](#83-chunks));
 - **Motion JPEG:** its sample entry is `jpeg`, `mjpa`, `dmb1`, or `mp4v` with an `esds` box of object
-  type indication 0x6C; and its first sample has no JPEG frame header in its first 1 MiB; or its
+  type indication 0x6C; and its first sample has no JPEG frame header ([§8.1](#81-boxes)); or its
   width or height is 0; or the frame header (ITU T.81 §B.2.2) is not baseline, extended sequential or
   progressive of 8 bits (marker 0xC0 to 0xC2); or has other than 1 or 3 components; or its size is
   not the sample entry's, as an interlaced picture's fields are, a JPEG stream each; or its `stts`
@@ -658,6 +660,12 @@ and the track has no group:
 - its track ID is an earlier zarrified track's (`its track ID n is an earlier zarrified
   track's`): a zarrified track's group is named by its ID, so of the tracks that share one,
   only the first that no other reason keeps from being zarrified is zarrified.
+
+A video track whose two sync samples (or the last one and the end) are more than 1024 samples apart,
+where the checks of its sample entry before the groups of pictures pass, refuses the input: the
+budget `mp4.max_group`, which a caller raises ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits))
+(`budget: a group of pictures of 1025 samples, more than 1024 (limit "mp4.max_group")`, the limit in
+force), as a chunk decodes from the sync sample of the group it starts in ([§8.3](#83-chunks)).
 
 **HEVC's random access pictures.** ISO/IEC 14496-15 marks an HEVC sample as a
 sync sample when its picture is an IRAP picture: an IDR, a CRA or a BLA

@@ -112,6 +112,8 @@ CASES: dict[str, tuple[str, int]] = {
     "lif.max_documents": ("lif/lif_xlef_tree.xlef", 1),
     "lif.max_series": ("lif/lif_2d_uint8.lif", 0),
     "lif.max_xml": ("lif/lif_2d_uint8.lif", 8),
+    "mp4.jpeg_head": ("mp4/mov_mjpeg_late_header.mov", 4096),
+    "mp4.max_group": ("mp4/mov_h264_aac.mov", 1),
     "mp4.max_moov": ("mp4/mp4_hevc_gray12.mp4", 1024),
     "mp4.max_samples": ("mp4/mp4_hevc_gray12.mp4", 1),
     "nd2.components": ("nd2/nd2_float_uncalibrated.nd2", 0),

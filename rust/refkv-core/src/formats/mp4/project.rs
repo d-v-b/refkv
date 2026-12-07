@@ -300,7 +300,7 @@ pub struct Plan {
 /// zarrifies no track.
 pub fn plan(description: &Description, chunking: &Chunking, limits: &Limits) -> crate::error::Res<Plan> {
     let rules = crate::rules::bound("mp4", limits);
-    let codings = codings(description, &rules);
+    let codings = codings(description, &rules)?;
     check_tracks(description, &codings, &rules)?;
     let tracks = codings.into_iter().map(|c| c.map_or_else(TrackPlan::Not, TrackPlan::Zarrified)).collect();
     Ok(Plan { tracks, chunk_frames: chunking.chunk_frames.max(1) as u64 })
@@ -596,7 +596,7 @@ mod plan_tests {
         ragged.sizes = vec![8, 6];
         let d = described(vec![track("vide", 1, avc1(1, 10)), track("text", 2, None), track("vide", 1, avc1(1, 8)),
                                track("vide", 3, avc1(3, 8)), track("soun", 4, sowt), ragged]);
-        let plans = codings(&d, &crate::rules::defaults("mp4"));
+        let plans = codings(&d, &crate::rules::defaults("mp4")).unwrap();
         let Ok(Coding::Video { format, width, height, planes, data_type, chroma, .. }) = &plans[0] else { panic!("{:?}", plans[0]) };
         assert_eq!((*format, *width, *height, *planes, *data_type, *chroma), ("h264", 64, 48, 3, "uint16", "4:2:0"));
         assert_eq!(plans[1].as_ref().err().map(String::as_str), Some("a text track"));
@@ -617,7 +617,7 @@ mod plan_tests {
                 let mut t = track("vide", 1, entry.clone());
                 t.pts = pts;
                 t.sync = sync;
-                assert_eq!(codings(&described(vec![t]), &crate::rules::defaults("mp4"))[0], Err(reason.to_string()), "{entry:?}");
+                assert_eq!(codings(&described(vec![t]), &crate::rules::defaults("mp4")).unwrap()[0], Err(reason.to_string()), "{entry:?}");
             }
         }
     }

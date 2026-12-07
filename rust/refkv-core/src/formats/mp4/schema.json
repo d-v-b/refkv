@@ -5,11 +5,14 @@
   "limits": {
     "max_moov": 67108864,
     "max_samples": 16777216,
-    "max_group": 1024
+    "max_group": 1024,
+    "jpeg_head": 1048576
   },
   "budgets": {
     "max_moov": "the bytes of the moov box, and of the moof boxes in all, that the parser reads and holds",
-    "max_samples": "the samples of a track, which the parser holds"
+    "max_samples": "the samples of a track, which the parser holds",
+    "max_group": "the samples of a group of pictures, which a chunk decodes from its sync sample",
+    "jpeg_head": "the bytes of a Motion JPEG track's first sample the parser reads for its frame header"
   },
   "tables": {},
   "elements": {

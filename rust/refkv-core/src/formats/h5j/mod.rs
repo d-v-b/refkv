@@ -179,14 +179,22 @@ fn bytes_within(o: &Object, d: &Dataset, dt: &types::Dt) -> Result<(u64, u64), S
 /// What a channel holds: its MP4 file's description, that file's one track and its coding, 4:0:0
 /// video larger than the padding `pad`; or why it holds none (formats/h5j/spec.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>). `mp4` are the MP4
-/// profile's rules, bound to the caller's limits.
-pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
-    let d = match (&c.unread, &c.mp4) {
+/// profile's rules, bound to the caller's limits; past one of their budgets, the file's error.
+#[allow(clippy::type_complexity)]
+pub fn coded<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound) -> crate::error::Res<Result<(&'a Mp4Description, &'a Track, Coding), String>> {
+    let Some(d) = c.mp4.as_ref().filter(|_| c.unread.is_none()) else { return Ok(coded_of(c, pad, mp4, None)) };
+    let codings = codings(d, mp4)?;
+    Ok(coded_of(c, pad, mp4, Some((d, codings))))
+}
+
+/// `coded`, of the channel's MP4 description and its tracks' codings, when it has one.
+#[allow(clippy::type_complexity)]
+fn coded_of<'a>(c: &'a description::Channel, pad: &crate::error::Res<(u64, u64)>, mp4: &Bound, read: Option<(&'a Mp4Description, Vec<Result<Coding, String>>)>) -> Result<(&'a Mp4Description, &'a Track, Coding), String> {
+    let (d, mut codings) = match (&c.unread, read) {
         (Some(r), _) => return Err(r.clone()),
-        (None, Some(d)) => d,
+        (None, Some(read)) => read,
         (None, None) => return Err("its MP4 file was not read".into()),
     };
-    let mut codings = codings(d, mp4);
     check_tracks(d, &codings, mp4).map_err(|e| format!("its MP4 file: {e}"))?;
     let [track] = d.tracks.as_slice() else {
         return Err(format!("its MP4 file has {} tracks, not one", d.tracks.len()));
@@ -347,7 +355,14 @@ impl Channels {
     pub fn none_presented(&self) -> Option<Error> {
         let described = self.described(|_, e| Ok(e)).ok()?;
         let mp4 = rules::bound("mp4", self.rules.limits());
-        let reasons: Vec<String> = described.iter().filter_map(|c| Some(format!("{}: {}", c.name, coded(c, &self.pad, &mp4).err()?))).collect();
+        let mut reasons = Vec::new();
+        for c in &described {
+            match coded(c, &self.pad, &mp4) {
+                Err(e) => return Some(e),
+                Ok(Err(r)) => reasons.push(format!("{}: {r}", c.name)),
+                Ok(Ok(_)) => {}
+            }
+        }
         let presented = described.len() - reasons.len();
         self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
     }
