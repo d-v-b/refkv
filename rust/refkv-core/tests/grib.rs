@@ -239,8 +239,9 @@ fn sections_and_padding_are_bounded_by_their_budgets() {
 
 /// Padding between two messages is looked through a window at a time: the next message is found
 /// wherever it starts, in the first window or a later one, or with its `GRIB` across the end of a
-/// window. Each file reads as the two messages with no padding between them do, every reference
-/// of the second message shifted by the padding.
+/// window, within the file's first read or past it (where the window's rest is asked for first).
+/// Each file reads as the two messages with no padding between them do, every reference of the
+/// second message shifted by the padding.
 #[test]
 fn the_message_after_padding_is_found_in_any_window() {
     let simple = std::fs::read(fixtures().join("grib_simple.grib2")).unwrap();
@@ -249,9 +250,10 @@ fn the_message_after_padding_is_found_in_any_window() {
     let limits = Limits::new(Some(("grib.max_padding", 1 << 20))).unwrap();
     let ran = |b: Vec<u8>| run_limited("f.grib2", BTreeMap::from([("f.grib2".to_string(), b)]), &limits).unwrap().0;
     let (docs, refs) = layout(&ran(joined));
-    // the windows end 4100, 8200, 16400 ... bytes past the padding's start: `GRIB` across the
-    // first's end and the second's, within the first, and in a later window
-    for pad in [4098u64, 8198, 100, 20000] {
+    // the windows end 4100, 8200, 16400 ... 65600, 131200 bytes past the padding's start: `GRIB`
+    // across the first's end and the second's, within the first, in a later window, and past the
+    // first read of 64 KiB, in a window and across the end of one
+    for pad in [4098u64, 8198, 100, 20000, 70000, 65598] {
         let padded = [simple.clone(), vec![0; pad as usize], simple.clone()].concat();
         let (got_docs, got_refs) = layout(&ran(padded));
         let shifted: Vec<(String, Vec<Part>)> = got_refs
