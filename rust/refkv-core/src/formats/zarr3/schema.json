@@ -5,10 +5,12 @@
   "limits": {
     "max_safe": 9007199254740991,
     "max_dims": 32,
-    "max_inflated": 134217728
+    "max_inflated": 134217728,
+    "max_shard_indexes": 16777216
   },
   "budgets": {
-    "max_inflated": "the bytes the deflated documents of a zipped store inflate to in all, which the parser holds"
+    "max_inflated": "the bytes the deflated documents of a zipped store inflate to in all, which the parser holds",
+    "max_shard_indexes": "the bytes of the shards' indexes a description in full reads, together, which the parser holds: 16 bytes an inner chunk, which the chunk map holds a row of"
   },
   "fixed": {
     "max_safe": {"kind": "output", "why": "2^53 − 1, the largest integer a JSON number holds exactly: a size, offset or count past it has no exact form in the output's documents"},

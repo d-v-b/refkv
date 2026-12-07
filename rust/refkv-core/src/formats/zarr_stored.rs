@@ -98,10 +98,6 @@ pub struct Layout {
     pub inner: Option<Inner>,
 }
 
-/// The most bytes of shard indexes a store's parse reads, together, and so of one shard's: about a
-/// million inner chunks, each of which the chunk map holds a row of.
-pub const MAX_SHARD_INDEXES: u64 = 1 << 24;
-
 /// A `sharding_indexed` codec's index, as the parser reads it (formats/zarr3/stored-arrays.md):
 /// one entry per inner chunk of the shard, in C order over the document's axes, each the chunk's
 /// offset and length in the shard, 8 bytes each in the index's byte order; both `2^64 − 1` for a
@@ -474,7 +470,7 @@ fn transposes(codecs: &[(String, Option<&Jv>)], n: usize) -> (Vec<u32>, usize) {
 /// the `sharding_indexed` codec's configuration `conf` (formats/zarr3/stored-arrays.md): where
 /// every axis of the grid is `Each` of a size its inner chunks' divide; whose `index_codecs` are
 /// `bytes` of an `endian`, then perhaps `crc32c`; whose `index_location` is `start` or `end`;
-/// whose index is at most [`MAX_SHARD_INDEXES`] bytes; and whose inner codecs are a nonempty list of
+/// whose index's size is less than 2^64 bytes; and whose inner codecs are a nonempty list of
 /// codecs each named, whose chain begins with `source` where the elements have no size.
 fn sharding(conf: Option<&Jv>, shape: &[u64], outer: &Storage, sized: bool) -> Option<Inner> {
     let conf = conf?;
@@ -512,9 +508,7 @@ fn sharding(conf: Option<&Jv>, shape: &[u64], outer: &Storage, sized: bool) -> O
     }
     let counts = shape.iter().zip(&chunk).map(|(&s, &c)| s.div_ceil(c)).collect();
     let entries = per.iter().try_fold(1u64, |a, &p| a.checked_mul(p))?;
-    if entries.checked_mul(16)?.checked_add(if crc { 4 } else { 0 })? > MAX_SHARD_INDEXES {
-        return None;
-    }
+    entries.checked_mul(16)?.checked_add(if crc { 4 } else { 0 })?;
     let shard = Shard { per, counts, little, crc, start };
     // the keys stay the shards': they name the objects, which hold the inner chunks
     let storage = Storage { axes: chunk.iter().map(|&c| AxisUnits::Each(c)).collect(), fill: outer.fill.clone(), chain, keys: outer.keys.clone() };

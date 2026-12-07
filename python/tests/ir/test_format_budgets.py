@@ -17,6 +17,9 @@ rejection table whose input passes a resource's limit. Its members, and no other
   fixture's name in the format's fixture directory>, "value": <a value of the limit it passes>}`, or
   with `"make": <a function of the format's tests/budget_inputs.py>` in place of `input`, which
   writes an input no fixture is into a directory it is given and returns its path;
+- `described`: the same, for a limit of what only a description in full reads (`refkv.build.read`,
+  which describes the stored arrays in full, where `zarrify` does not: a sharded array's shard
+  indexes);
 - `tables`: the same, for a limit of a table a parse result makes on request (`arrays`, `manifest`);
 - `layouts`: by a limit a Python layout enforces (a layout's, not the parse's), the same with
   `"layout": <the layout's name>`;
@@ -89,6 +92,9 @@ def cases(member: str) -> dict[tuple[str, str], dict]:
 
 # each budget: an input of a format and a value of the limit it passes
 CASES = cases("limits")
+
+# the budgets of what only a description in full reads, which no zarrified output reads
+DESCRIBED_CASES = cases("described")
 
 # refkv's limits of the tables a parse result makes on request (`Parsed.manifest()`,
 # `Parsed.arrays()`), which no zarrified output makes: an input and a value of the limit it passes
@@ -166,10 +172,11 @@ def test_every_format_limit_has_a_case():
     """Each budget of a format has an input of a format's table that passes it at a value of the
     limit."""
     limits, tables = {limit for _, limit in CASES}, {limit for _, limit in TABLE_CASES}
-    layouts = {limit for _, limit in LAYOUT_CASES}
-    assert limits | tables | layouts == set(_core.LIMITS) - IR
+    layouts, described = {limit for _, limit in LAYOUT_CASES}, {limit for _, limit in DESCRIBED_CASES}
+    assert limits | tables | layouts | described == set(_core.LIMITS) - IR
     assert not limits & tables
     assert not (limits | tables) & layouts
+    assert not (limits | tables | layouts) & described
     assert set(_core.LIMITS) - IR, "no format names a budget"
 
 
@@ -182,7 +189,7 @@ def test_a_format_table_names_its_own_profiles_limits():
         chosen_by = json.loads(paths.of(p).profile.read_text())["chosen_by"]
         return {paths.module(q) for q in (p, chosen_by) if q is not None}
 
-    others = {(p, limit) for p, limit in [*CASES, *TABLE_CASES, *LAYOUT_CASES]
+    others = {(p, limit) for p, limit in [*CASES, *DESCRIBED_CASES, *TABLE_CASES, *LAYOUT_CASES]
               if "." in limit and paths.module(limit.partition(".")[0]) not in own(p)}
     assert others == set()
 
@@ -199,6 +206,27 @@ def test_a_format_limit_passed_is_an_error_and_raised_reads_in_full(tmp_path, ca
     assert e.value.limit == limit
     assert states(e.value, low), str(e.value)
     assert output(path, limits={limit: 2**62}) == output(path)
+
+
+@pytest.mark.parametrize("case", sorted(DESCRIBED_CASES), ids="/".join)
+def test_a_limit_described_in_full_passed_is_an_error_and_raised_reads_in_full(tmp_path, case):
+    """At the case's value the description in full passes the limit, `BudgetExceeded` naming it and
+    stating that value; raised, its stored arrays and their units are those it has at the
+    defaults."""
+    p, limit = case
+    low = DESCRIBED_CASES[case]["value"]
+    path = case_input(p, DESCRIBED_CASES[case], tmp_path)
+
+    def described(**opts):
+        with read(path, **opts) as parsed:
+            stored = parsed.ir.stored_arrays()
+            return stored, [parsed.ir.units(i) for i in range(len(stored.arrays))]
+
+    with pytest.raises(BudgetExceeded) as e:
+        described(limits={limit: low})
+    assert e.value.limit == limit
+    assert states(e.value, low), str(e.value)
+    assert described(limits={limit: 2**62}) == described()
 
 
 @pytest.mark.parametrize("case", sorted(LAYOUT_CASES), ids="/".join)

@@ -18,6 +18,12 @@
       "value": 1
     }
   },
+  "described": {
+    "zarr3.max_shard_indexes": {
+      "input": "zarr3_hierarchy",
+      "value": 1
+    }
+  },
   "ir": [
     "zarr3_hierarchy"
   ]

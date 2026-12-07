@@ -184,10 +184,10 @@ struct ShardAt {
 /// (formats/zarr3/stored-arrays.md): of each array of `layouts` whose units may be its inner
 /// chunks, each of its shards among `objects` (key, size, and whether the object's bytes are as
 /// the store holds them: not compressed in a zip file) that is not empty. An array with a shard
-/// shorter than its index, or not as the store holds it, stays of its shards, and so does one
-/// whose indexes would take the store past [`MAX_SHARD_INDEXES`](crate::formats::zarr_stored::MAX_SHARD_INDEXES) bytes of them, the arrays
-/// counted in path order.
-fn shard_reads<'a>(layouts: &BTreeMap<String, Layout>, objects: impl Iterator<Item = (&'a str, u64, bool)>) -> (Vec<ShardAt>, HashSet<String>) {
+/// shorter than its index, or not as the store holds it, stays of its shards. The indexes read
+/// take at most the budget `zarr3.max_shard_indexes` of `rules` bytes together: past it, its
+/// refusal.
+fn shard_reads<'a>(layouts: &BTreeMap<String, Layout>, objects: impl Iterator<Item = (&'a str, u64, bool)>, rules: &Bound) -> Res<(Vec<ShardAt>, HashSet<String>)> {
     let mut by: BTreeMap<&str, Vec<ShardAt>> = BTreeMap::new();
     let mut shards = HashSet::new();
     for (key, size, held) in objects {
@@ -203,20 +203,19 @@ fn shard_reads<'a>(layouts: &BTreeMap<String, Layout>, objects: impl Iterator<It
             }
         }
     }
+    let most = rules.limit_u64("max_shard_indexes");
     let (mut total, mut reads) = (0u64, Vec::new());
     for (p, list) in by {
         if shards.contains(p) {
             continue;
         }
-        let n = list.iter().fold(0u64, |a, r| a.saturating_add(r.len));
-        if total.saturating_add(n) > crate::formats::zarr_stored::MAX_SHARD_INDEXES {
-            shards.insert(p.to_string());
-            continue;
+        total = list.iter().fold(total, |a, r| a.saturating_add(r.len));
+        if total > most {
+            return Err(Error::over("zarr3.max_shard_indexes", format!("the shards' indexes take more than {most} bytes")));
         }
-        total += n;
         reads.extend(list);
     }
-    (reads, shards)
+    Ok((reads, shards))
 }
 
 /// Makes each array of `layouts` whose units may be its inner chunks one of them, but those of
@@ -346,7 +345,7 @@ impl StoreParser for Zarr3Store {
             self.indexed = true;
             // then the index of each shard of an array whose units may be its inner chunks, in one batch
             let layouts = layouts(&self.cands, &self.documents()?, &json::Within::of(self.rules.limits()));
-            let (reads, _) = shard_reads(&layouts, self.keys.iter().map(|(k, n)| (k.as_str(), *n, true)));
+            let (reads, _) = shard_reads(&layouts, self.keys.iter().map(|(k, n)| (k.as_str(), *n, true)), &self.rules)?;
             if !reads.is_empty() {
                 let index: HashMap<&str, usize> = self.keys.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
                 return Ok(StoreStep::Read(reads.iter().filter_map(|r| Some((*index.get(r.key.as_str())?, r.at, r.len))).collect()));
@@ -378,7 +377,7 @@ impl StoreParser for Zarr3Store {
         let documents: Vec<String> = held.keys().map(|p| doc_key(p)).collect();
         let candidates = candidates_described(&self.cands, &docs, &within)?;
         let mut layouts = layouts(&self.cands, &docs, &within);
-        let Zarr3Store { mut ir, objects, keys, docs: read, ignored, indexes, described, .. } = *self;
+        let Zarr3Store { mut ir, rules, objects, keys, docs: read, ignored, indexes, described, .. } = *self;
         // the recorded ignored keys, when there are any
         let ignored = (!ignored.is_empty()).then_some(ignored);
         let description = Description {
@@ -402,7 +401,7 @@ impl StoreParser for Zarr3Store {
         // described in full, a sharded array's inner chunks, each a range of its shard, where every
         // shard's index reads
         if described {
-            let (reads, shards) = shard_reads(&layouts, keys.iter().map(|(k, n)| (k.as_str(), *n, true)));
+            let (reads, shards) = shard_reads(&layouts, keys.iter().map(|(k, n)| (k.as_str(), *n, true)), &rules)?;
             let at: HashMap<&str, usize> = keys.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
             let index = |r: &ShardAt| at.get(r.key.as_str()).and_then(|i| indexes.get(&(*i, r.at))).map(Vec::as_slice);
             let row = |r: &ShardAt, o: u64, n: u64| Row { ranges: Some(vec![(Some(r.key.clone()), o, n)]), ..Row::default() };
@@ -604,7 +603,7 @@ impl Zarr3Zip {
                     };
                     self.docs.insert(p, r);
                 }
-                self.indexes_step();
+                self.indexes_step()?;
             }
             // the shards' indexes read, which `finish` takes from `got`
             Phase::Indexes => self.phase = Phase::Done,
@@ -654,20 +653,21 @@ impl Zarr3Zip {
 
     /// Asks for the index of each shard of an array whose units may be its inner chunks, stored
     /// (method 0): the end or start of its entry's data.
-    fn indexes_step(&mut self) {
+    fn indexes_step(&mut self) -> Res<()> {
         if !self.described {
             self.phase = Phase::Done;
-            return;
+            return Ok(());
         }
         let layouts = layouts(&self.cands, &self.docs, &json::Within::of(&self.limits));
         let objects = self.objects.iter().map(|(k, &i)| (k.as_str(), self.entries[i].us, self.entries[i].method == 0));
-        let (reads, _) = shard_reads(&layouts, objects);
+        let (reads, _) = shard_reads(&layouts, objects, &rules::bound(PROFILE, &self.limits))?;
         for r in &reads {
             if let Some(at) = self.objects.get(&r.key).and_then(|&i| self.entries[i].ds.checked_add(r.at)) {
                 self.asked.push((at, r.len));
             }
         }
         self.phase = if self.asked.is_empty() { Phase::Done } else { Phase::Indexes };
+        Ok(())
     }
 
     pub fn step(&mut self) -> Res<Step> {
@@ -752,7 +752,7 @@ impl Zarr3Zip {
         // where every shard's index reads
         if self.described {
             let objects = self.objects.iter().map(|(k, &i)| (k.as_str(), self.entries[i].us, self.entries[i].method == 0));
-            let (reads, shards) = shard_reads(&layouts, objects);
+            let (reads, shards) = shard_reads(&layouts, objects, &rules)?;
             let index = |r: &ShardAt| {
                 let e = &self.entries[*self.objects.get(&r.key)?];
                 self.got.get(&(e.ds.checked_add(r.at)?, r.len)).map(Vec::as_slice)

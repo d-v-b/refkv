@@ -47,7 +47,7 @@ SOURCE_FILE = "refkv_source/file"
 
 # the members a format's table of budgets (formats/<p>/tests/budgets.json) may have, which
 # python/tests/ir/test_format_budgets.py describes
-BUDGET_MEMBERS = frozenset({"about", "limits", "tables", "layouts", "resource", "ir"})
+BUDGET_MEMBERS = frozenset({"about", "limits", "described", "tables", "layouts", "resource", "ir"})
 
 
 def budget_tables() -> dict[str, dict[str, Any]]:

@@ -63,8 +63,7 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   the shard's object; zipped, its row's `range` of the shard entry's `data` element.
   - **The configurations read**: every axis of the grid `Each` of a size its `chunk_shape`
     divides; `index_codecs` `bytes` with an `endian`, then perhaps `crc32c` (of no configuration
-    or an empty one); `index_location` absent, `end` or `start`; an index of at most 2^24 bytes;
-    and inner `codecs` a nonempty list of codecs each named, whose chain begins with `source`
+    or an empty one); `index_location` absent, `end` or `start`; and inner `codecs` a nonempty list of codecs each named, whose chain begins with `source`
     where the array has no `item_bits`. zarr-python reads a transpose before `sharding_indexed`
     differently from how it writes one, so the units of such an array stay its shards.
   - **A shard's index**, at its end or start, is an entry per inner chunk of the shard, in C order
@@ -76,9 +75,11 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
     as an empty object is a chunk the store does not; an entry of a chunk past the array's end is
     not read.
   - **The units stay the shards** for an array with a shard whose index does not read, or,
-    zipped, that the zip file compresses (which then has no grid, below), and for one whose
-    shards' indexes would take the store's past 2^24 bytes together (about a million inner
-    chunks), the arrays counted in path order.
+    zipped, that the zip file compresses (which then has no grid, below).
+  - **The indexes read** take at most the budget `zarr3.max_shard_indexes` (2^24 bytes, about a
+    million inner chunks) together: past it the store is refused, `budget: the shards' indexes take
+    more than <limit> bytes (limit "zarr3.max_shard_indexes")`, and with the budget raised each
+    array's units are its inner chunks.
 - **The fill value.** The grid is sparse: a store may leave a chunk out. Its fill is `given`, a
   value, the bytes of the document's `fill_value` for a core data type: a boolean; an integer in
   the type's range; a float as a number (rounded to the type, never past its largest), `NaN`,
