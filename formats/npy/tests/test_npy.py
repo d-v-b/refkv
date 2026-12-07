@@ -7,6 +7,7 @@ import io
 import json
 import struct
 import zipfile
+import zlib
 
 import numpy as np
 import paths
@@ -302,3 +303,33 @@ def test_a_deflated_members_header_is_read_within_its_budget(tmp_path):
     assert e.value.limit == "npy.max_inflated_header"
     out = zarrify.zarrify(str(path), limits={"npy.max_inflated_header": 1 << 21})
     assert "wide/zarr.json" in dict(out.mapping)
+
+
+def raw_zip(members: list[tuple[str, int, bytes, int]]) -> bytes:
+    """A ZIP archive of `members`, each its name, method, the bytes it stores and its uncompressed
+    size, written as given (CRCs of 0, which the parser does not check)."""
+    out, central = b"", b""
+    for name, method, data, us in members:
+        n = name.encode()
+        sizes = (0, len(data), us, len(n))  # the CRC, the sizes and the name's length
+        central += struct.pack("<I6H3I5H2I", 0x02014B50, 20, 20, 0, method, 0, 0, *sizes, 0, 0, 0, 0, 0, len(out)) + n
+        out += struct.pack("<I5H3I2H", 0x04034B50, 20, 0, method, 0, 0, *sizes, 0) + n + data
+    count = len(members)
+    return out + central + struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, count, count, len(central), len(out), 0)
+
+
+def test_a_deflated_member_that_ends_before_its_long_header_is_not_presented(tmp_path):
+    """§8.3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>: a deflated
+    member whose preamble declares a header past the default `npy.max_inflated_header` but whose
+    deflate data ends 100 bytes into its stream, beside a stored member. The stream ends before the
+    budget, so the member is not presented (`header`) and the archive is read, not refused."""
+    head = b"\x93NUMPY\x02\x00" + struct.pack("<I", 1 << 21) + b"{'descr': '<u2', " + b" " * 70
+    short = zlib.compressobj(wbits=-15)
+    stream = short.compress(head[:100]) + short.flush(zlib.Z_SYNC_FLUSH)
+    ok = io.BytesIO()
+    np.save(ok, np.arange(3, dtype="<u2"))
+    path = tmp_path / "t.npz"
+    path.write_bytes(raw_zip([("wide.npy", 8, stream, 1 << 22), ("ok.npy", 0, ok.getvalue(), len(ok.getvalue()))]))
+    keys = dict(zarrify.zarrify(str(path)).mapping)
+    assert "ok/zarr.json" in keys
+    assert "wide/zarr.json" not in keys

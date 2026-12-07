@@ -93,11 +93,13 @@ enum Read {
 /// compressed bytes fed from `e.ds` (formats/npy/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the array,
 /// its offsets those of the inflated stream, whose data must end it; or the compressed bytes it
-/// needs next. A stream that ends or breaks before its header does is the reason `header`; one
-/// whose header ends past the budget `npy.max_inflated_header` refuses the input, naming it.
+/// needs next. The stream is inflated as far as its header ends, and at most as far as the budget
+/// `npy.max_inflated_header`: a stream that ends or breaks first is the reason `header`; one that
+/// inflates to the budget with its header ending past it refuses the input, naming it.
 fn read_deflated(rules: &Bound, fed: &Fed, e: &zip::Entry) -> crate::error::Res<Read> {
     let have = fed.reach(e.ds).min(e.ds + e.cs) - e.ds;
     let compressed = fed.get(e.ds, have).unwrap_or(&[]);
+    let most = rules.limit_u64("max_inflated_header");
     let mut want = 12;
     loop {
         let (bytes, more) = inflate_prefix(compressed, want.min(e.us));
@@ -106,10 +108,12 @@ fn read_deflated(rules: &Bound, fed: &Fed, e: &zip::Entry) -> crate::error::Res<
         inflated.feed(0, bytes);
         let r = read(rules, &inflated, 0, e.us, false)?;
         if let Read::Need(o, len) = r {
-            rules.check("inflated_header", rules::env([("end", num((o + len) as f64))]))?;
+            if got >= most {
+                rules.check("inflated_header", rules::env([("end", num((o + len) as f64))]))?;
+            }
         }
         match r {
-            Read::Need(o, len) if got >= want.min(e.us) && o + len > want => want = o + len,
+            Read::Need(o, len) if got >= want.min(e.us) && (o + len).min(most) > want => want = (o + len).min(most),
             Read::Need(..) if more && have < e.cs => return Ok(Read::Need(e.ds + have, (e.cs - have).min(have.max(WINDOW)))),
             Read::Need(..) => return Ok(Read::Done(Array { reason: Some("header"), ..Array::default() })),
             Read::Done(mut a) => {

@@ -442,8 +442,9 @@ whatever its size. Besides:
   that does not end its stream, `p + n + B = us` (`size`). A member that is neither stored nor deflated is not read (`method`).
   A deflated member's stream is inflated to read its header within the budget
   `npy.max_inflated_header`, 2^20 bytes, a limit a caller raises
-  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a header that ends past it,
-  `p + n > 2^20`, refuses the input, `budget: a deflated member's NPY header ends at byte <p + n>
+  ([spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): it is inflated at most that far,
+  and a stream that inflates that far with a header that ends past it, `p + n > 2^20`, refuses
+  the input (one whose deflate data ends or is invalid first is the reason `header`), `budget: a deflated member's NPY header ends at byte <p + n>
   of its stream, past <limit> (limit "npy.max_inflated_header")`.
 - **Arrays:** at least one member is presented; otherwise the input is rejected, with each
   member's reason: `no member can be presented: a.npy (method), b.txt (not_npy)`. The parser
