@@ -1080,12 +1080,12 @@ fn vlen_collections(dt: &Dt, count: usize, data: &[u8], out: &mut BTreeSet<u64>)
     let w = dt.size as usize;
     let mut offsets = Vec::new();
     fn find(dt: &Dt, base: usize, offsets: &mut Vec<usize>) {
-        match &dt.kind {
+        crate::infra::deep::grow(|| match &dt.kind {
             Kind::Vlen { string: true, .. } => offsets.push(base),
             Kind::Vlen { base: of, .. } if matches!(of.kind, Kind::Reference { kind: 0 }) => offsets.push(base),
             Kind::Compound(m) => m.iter().for_each(|m| find(&m.dt, base + m.offset as usize, offsets)),
             _ => {}
-        }
+        })
     }
     find(dt, 0, &mut offsets);
     if offsets.is_empty() {

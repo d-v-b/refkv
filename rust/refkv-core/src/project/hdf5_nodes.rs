@@ -259,7 +259,7 @@ fn chunk_parts_of<'a>(ds: &Ds, storage: &'a Storage) -> Option<Vec<(&'a Masked, 
 /// The fill value 0 of a Zarr data type: `false`, `0.0`, `""`, or a struct's object of its
 /// fields' zeros.
 fn zero_of(t: &J) -> J {
-    match t {
+    crate::infra::deep::grow(|| match t {
         J::String(s) if s == "bool" => json!(false),
         J::String(s) if s.starts_with("float") => json!(0.0),
         J::String(s) if s == "string" => json!(""),
@@ -272,7 +272,7 @@ fn zero_of(t: &J) -> J {
             J::Object(m)
         }
         _ => json!(0),
-    }
+    })
 }
 
 /// The codec of a filter in a pipeline of elements of `size` bytes, from its client data values;

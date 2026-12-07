@@ -1385,7 +1385,7 @@ impl H5 {
                     return bad("B-tree child with an undefined address");
                 };
                 let c = le(&data, p as usize + 8, cs as usize)?;
-                self.node2(child, c, d - 1, typ, rs, cs, pointer, seen, out)
+                crate::infra::deep::grow(|| self.node2(child, c, d - 1, typ, rs, cs, pointer, seen, out))
             })();
             acc.take(r);
             if acc.stopped() {

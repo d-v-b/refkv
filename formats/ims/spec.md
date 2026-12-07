@@ -577,7 +577,10 @@ start with `BTHD`, then version 0 and type `T` (byte 5). Its fields:
 | the root's number of records | 2 | 24 |
 
 `R` MUST be 24, 11 or 17 for type 1, 5 or 8 ([§7.5](#75-datasets-and-chunks) gives the record sizes
-of types 10 and 11), `N` MUST be at least `10 + R`, and `D` at most 16.
+of types 10 and 11), and `N` MUST be at least `10 + R`. A `D` of more than 16 refuses the input,
+the HDF5 reader's budget `hdf5.max_btree2_depth`, which a caller raises
+([hdf5.md §8.3](../hdf5/spec.md#83-checks); `budget: a version 2 B-tree more than 16 levels deep
+(limit "hdf5.max_btree2_depth")`), wherever the walk reads the tree ([§7.2](#72-object-headers)).
 
 - **Sizes** (exact integer arithmetic): a leaf holds at most
   `M(0) = floor((N − 10) / R)` records, and a record count takes
