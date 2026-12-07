@@ -44,8 +44,6 @@ pub enum Choice {
 pub struct Chooser {
     /// the file's first bytes, as many as are held
     head: Vec<u8>,
-    /// the end of the first bytes the chooser last asked for
-    asked: usize,
     size: u64,
     fed: Fed,
     /// the bytes the chooser asked for, in the order read, each with the seconds its request took
@@ -77,20 +75,17 @@ impl Chooser {
             fed.feed(0, held.clone());
         }
         let reader = Reader::file(size, limits);
-        Chooser { head: held, asked: 0, size, fed, read: Vec::new(), at: 0, rounds: 0, reader, chosen: None, pending: Vec::new() }
+        Chooser { head: held, size, fed, read: Vec::new(), at: 0, rounds: 0, reader, chosen: None, pending: Vec::new() }
     }
 
     /// The read of the file's first `n` bytes (at most its size) past those held, if any are not.
+    /// (`feed` takes only the whole range, so a second read of the same bytes is never asked.)
     fn head_to(&mut self, n: usize) -> Res<Option<Choice>> {
         let n = n.min(usize::try_from(self.size).unwrap_or(usize::MAX));
         let have = self.head.len();
         if have >= n {
             return Ok(None);
         }
-        if self.asked >= n {
-            return Err(Error::internal(format!("the host gave {have} of the file's first {n} bytes")));
-        }
-        self.asked = n;
         Ok(Some(Choice::Read(vec![(have as u64, (n - have) as u64)])))
     }
 
@@ -158,15 +153,16 @@ impl Chooser {
     }
 
     /// The bytes of a range the last step asked for, read by a request of `seconds`, held for the
-    /// chosen profile's run; an error for bytes of no range asked.
+    /// chosen profile's run: an internal error for bytes at no range's offset, and a failure for
+    /// fewer or more bytes than a range asked there (the file changed as it was read).
     pub fn feed(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> Res<()> {
-        let Some(k) = self.pending.iter().position(|&(o, _)| o == offset) else {
-            return Err(Error::internal(format!("the host gave bytes at {offset}, which the chooser did not ask for")));
+        let len = data.len() as u64;
+        let Some(k) = self.pending.iter().position(|&r| r == (offset, len)) else {
+            return Err(match self.pending.iter().find(|&&(o, _)| o == offset) {
+                Some(&(_, n)) => Error::Failed(format!("the host gave {len} of the {n} bytes asked at {offset}")),
+                None => Error::internal(format!("the host gave bytes at {offset}, which the chooser did not ask for")),
+            });
         };
-        let (_, n) = self.pending[k];
-        if data.len() as u64 != n {
-            return Err(Error::internal(format!("the host gave {} of the {n} bytes asked at {offset}", data.len())));
-        }
         self.pending.remove(k);
         // the first bytes, when these continue them
         let have = self.head.len() as u64;

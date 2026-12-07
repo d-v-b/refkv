@@ -433,10 +433,12 @@ class Chooser:
     are within the caller's `limits`, and the chosen profile's run takes it (`Run.chosen`),
     counting them as its own."""
     def __init__(self, held: bytes, size: int, limits: Mapping[str, int] | None = None) -> None: ...
-    def step(self) -> tuple[list[tuple[int, int]] | None, str | None]: ...
+    def step(self) -> tuple[list[tuple[int, int]] | None, str | None]:
+        """The ranges to read, counted toward the caller's limits before they are read (`Rejected`,
+        a budget error, past them), or the choice."""
     def feed(self, offset: int, data: bytes, seconds: float) -> None:
-        """The bytes of a range the chooser asked for, read by a request of `seconds`: counted
-        toward the caller's limits (`Rejected`, a budget error, past them)."""
+        """The bytes of a range the last `step` asked for, read by a request of `seconds`: `Failed`
+        for bytes of no range asked, or not its length."""
     def chosen(self) -> str | None:
         """The profile chosen, once it is (None before)."""
     def limits(self) -> dict[str, int]:
@@ -454,8 +456,12 @@ class StoreChooser:
     it (`StoreRun.chosen`), counting its reads as its own."""
     def __init__(self, keys: Sequence[tuple[str, int]], limits: Mapping[str, int] | None = None) -> None: ...
     def format(self) -> str | None: ...
-    def step(self) -> tuple[list[str] | None, str | None]: ...
-    def feed(self, key: str, data: bytes) -> None: ...
+    def step(self) -> tuple[list[str] | None, str | None]:
+        """The documents to read whole, counted toward the caller's limits before they are read
+        (`Rejected`, a budget error, past them), or the choice."""
+    def feed(self, key: str, data: bytes) -> None:
+        """The bytes of the document the last `step` asked for, whole: `Failed` for another's, or
+        for bytes not its listed size."""
     def chosen(self) -> str | None:
         """The profile chosen, once it is (None before)."""
     def limits(self) -> dict[str, int]:

@@ -106,12 +106,12 @@ fn the_chooser_reads_the_first_bytes_it_needs_past_those_held() {
 }
 
 #[test]
-fn a_host_that_gives_fewer_bytes_than_asked_is_an_internal_error() {
+fn a_host_that_gives_fewer_bytes_than_asked_is_a_failure() {
     use refkv_core::run::choose::{Choice, Chooser};
     let mut c = Chooser::new(Vec::new(), 100_000);
     assert_eq!(c.step().unwrap(), Choice::Read(vec![(0, 552)]));
     let e = c.feed(0, vec![0; 100], 0.0).unwrap_err();
-    assert!(matches!(e, refkv_core::error::Error::Internal(_)) && e.to_string().contains("the host gave 100 of the 552 bytes asked at 0"), "{e}");
+    assert!(matches!(e, refkv_core::error::Error::Failed(_)) && e.to_string().contains("the host gave 100 of the 552 bytes asked at 0"), "{e}");
 }
 
 #[test]

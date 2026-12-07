@@ -1117,8 +1117,8 @@ impl PyChooser {
             Choice::None => (None, None),
         })
     }
-    /// The bytes of a range the chooser asked for, read by a request of `seconds`: counted toward
-    /// the caller's limits (`Rejected`, a budget error, past them).
+    /// The bytes of a range the last `step` asked for (which counted it toward the caller's limits),
+    /// read by a request of `seconds`: `Failed` for bytes of no range asked, or not its length.
     fn feed(&mut self, offset: u64, data: Vec<u8>, seconds: f64) -> PyResult<()> {
         self.get()?.feed(offset, data, seconds).map_err(refused)
     }
