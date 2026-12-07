@@ -271,17 +271,18 @@ fn path(t: &[Token], at: &mut usize, prefix: Vec<String>, out: &mut Vec<Vec<Stri
 /// What the source `text` of the module `module` names: the paths, from the crate's root, that
 /// start at `crate`, `super`, `self`, a root (in inline `mod` blocks, from the block's module), a
 /// module the source declares or one of `bare` (the modules in scope by name, such as the formats
-/// a root mounts), and the modules it declares from other files (`mod x;`), and whether it has a
-/// `#[path]`.
+/// a root mounts), the modules it declares from other files (`mod x;`), whether it has a `#[path]`,
+/// and whether its braces balance (a source that compiles does, so one that does not is misread).
 struct Read {
     paths: Vec<Vec<String>>,
     declared: Vec<String>,
     attributed: bool,
+    balanced: bool,
 }
 
 fn read(text: &str, module: &[String], bare: &BTreeSet<String>) -> Read {
     let t = tokens(text);
-    let mut r = Read { paths: Vec::new(), declared: Vec::new(), attributed: false };
+    let mut r = Read { paths: Vec::new(), declared: Vec::new(), attributed: false, balanced: true };
     let mut inline: Vec<(String, usize)> = Vec::new();
     let mut depth = 0;
     let mut at = 0;
@@ -323,7 +324,10 @@ fn read(text: &str, module: &[String], bare: &BTreeSet<String>) -> Read {
                 if inline.last().is_some_and(|(_, d)| *d == depth) {
                     inline.pop();
                 }
-                depth = depth.saturating_sub(1);
+                match depth.checked_sub(1) {
+                    Some(d) => depth = d,
+                    None => r.balanced = false,
+                }
             }
             _ => {}
         }
@@ -355,6 +359,7 @@ fn read(text: &str, module: &[String], bare: &BTreeSet<String>) -> Read {
             None => at += 1,
         }
     }
+    r.balanced &= depth == 0;
     r
 }
 
@@ -379,6 +384,7 @@ fn mounts(registry: &[Entry]) -> BTreeMap<PathBuf, Vec<String>> {
     while let Some((file, module, owns_dir)) = queue.pop_front() {
         let text = std::fs::read_to_string(src().join(&file)).unwrap();
         let r = read(&text, &module, &BTreeSet::new());
+        assert!(r.balanced, "{}: the scan misread it (its braces do not balance)", file.display());
         assert!(!r.attributed, "{}: the scan does not follow #[path]", file.display());
         // a mod.rs, or a file mounted with #[path], declares the modules of its own directory
         let dir = if owns_dir { file.parent().unwrap().to_path_buf() } else { file.with_extension("") };
@@ -455,7 +461,9 @@ fn scan(registry: &[Entry]) -> Scan {
             .filter(|k| module.len() == 1 && k.len() == 2 && k[0] == module[0] && modules.contains(&k[1]))
             .map(|k| k[1].clone())
             .collect();
-        let paths = read(&text, module, &bare).paths;
+        let r = read(&text, module, &bare);
+        assert!(r.balanced, "{}: the scan misread it (its braces do not balance)", rel.display());
+        let paths = r.paths;
         for p in &paths {
             let Some(used) = unit_of(p, &modules, &known) else { continue };
             if (modules.contains(&used) || is_shared(&used)) && used != user {
@@ -547,7 +555,9 @@ fn hooks_anywhere() -> Vec<String> {
     let mut found = Vec::new();
     for path in files(&src()) {
         let text = std::fs::read_to_string(&path).unwrap();
-        if hooks(&tokens(&text), &read(&text, &[], &BTreeSet::new()).paths) {
+        let r = read(&text, &[], &BTreeSet::new());
+        assert!(r.balanced, "{}: the scan misread it (its braces do not balance)", path.display());
+        if hooks(&tokens(&text), &r.paths) {
             found.push(path.strip_prefix(src()).unwrap().display().to_string());
         }
     }
@@ -790,7 +800,12 @@ fn the_scan_resolves_paths_mounts_sources_and_names_units() {
         "formats::hdf5::read::X", "formats::caught::E", "formats::raw::H", "formats::ndpi::describe::plan::P",
         "formats::ndpi::describe::tiff::T",
     ].iter().map(|s| p(s)).collect();
-    assert_eq!(read(text, &p("formats::ndpi::describe"), &["tiff".to_string()].into()).paths, want);
+    let r = read(text, &p("formats::ndpi::describe"), &["tiff".to_string()].into());
+    assert_eq!(r.paths, want);
+    assert!(r.balanced);
+    for unbalanced in ["fn f() { } }", "fn f() {", "let s = \"{\"; }"] {
+        assert!(!read(unbalanced, &[], &BTreeSet::new()).balanced, "{unbalanced}");
+    }
 
     let registry = registry();
     let mounted = mounts(&registry);
