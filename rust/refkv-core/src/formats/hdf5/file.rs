@@ -23,8 +23,8 @@
 //!    the refinement's after all.
 //!
 //! `finish` emits the IR as the IMS walk does (formats/ims/spec.md §5
-//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>), every
-//! dataset's storage described whatever the room.
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>): every
+//! structure the walk read, within the IR's own limits (`records`, `elements`).
 
 use crate::error::Error;
 
@@ -113,8 +113,6 @@ pub struct Hdf5 {
     unread: HashMap<u64, String>,
     /// the description, once made
     facts: Option<dsc::File>,
-    /// the walk's room in elements, when a test sets it (else the schema's)
-    pub room: Option<u64>,
     /// the strings counted toward the budget before the file's, when a test sets it (so that a
     /// small file reaches the budget); else none
     pub strings_before: u128,
@@ -153,7 +151,6 @@ impl Hdf5 {
             adlers: HashMap::new(),
             unread: HashMap::new(),
             facts: None,
-            room: None,
             strings_before: 0,
             names: BTreeSet::new(),
             link_keys: BTreeSet::new(),
@@ -353,14 +350,13 @@ impl Hdf5 {
                 self.extension = Some(Visit::default());
             }
         }
-        let collections = self.limit("walk_collections") as usize;
         loop {
             let mut acc = Acc::default();
             for at in self.level.clone() {
                 if self.visited.contains_key(&at) {
                     continue;
                 }
-                if let Some(v) = acc.take(visit(&mut self.h, at, collections)) {
+                if let Some(v) = acc.take(visit(&mut self.h, at)) {
                     self.visited.insert(at, v);
                 }
             }
@@ -1000,13 +996,11 @@ impl Hdf5 {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let size = self.h.size();
         let mut facts = self.facts.take().ok_or_else(|| Error::internal("no description"))?;
-        // every dataset's storage is described, whatever the room: an output may present any of them
+        // every dataset's chunks are each an element: an output may present any of them
         let must: HashSet<u64> = facts.objects.iter().filter(|o| o.kind == dsc::Kind::Dataset).map(|o| o.address).collect();
-        let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
         let inner = self.extended.as_ref().map(|(_, x)| x.inner()).unwrap_or_default();
-        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner, grafted: HashMap::new() };
+        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), must, rec: Default::default(), inner, grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
         if let Some(ext) = self.extension.take() {
@@ -1026,24 +1020,18 @@ impl Hdf5 {
         for i in 0..order.len() {
             structs.push(e.ir.struct_(objects, "", i as u64, 0, None)?);
         }
-        // the datasets first, whatever the room, then the other objects while it lasts
+        // the datasets first, then the other objects
         let (first, rest): (Vec<usize>, Vec<usize>) = (0..order.len()).partition(|&i| e.must.contains(&order[i]));
         for i in first.into_iter().chain(rest) {
-            if e.full() && !e.must.contains(&order[i]) {
-                continue;
-            }
             let v = &self.visited[&order[i]];
             e.object(structs[i], order[i], v)?;
             for c in &v.collections {
                 collections.insert(c.at, c.clone());
             }
         }
-        if !collections.is_empty() && !e.full() {
+        if !collections.is_empty() {
             let g = e.ir.struct_(0, "global_heaps", NO_INDEX, 0, None)?;
             for (k, c) in collections.values().enumerate() {
-                if e.full() {
-                    break;
-                }
                 e.collection(g, k as u64, c)?;
             }
         }

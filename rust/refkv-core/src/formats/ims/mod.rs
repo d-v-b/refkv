@@ -14,7 +14,8 @@
 //!    links (by level, at most `walk_objects` + `walk_per_image` × the Data datasets, to
 //!    `walk_depth` levels), its header, the structures that hold its links and attributes, its
 //!    chunk index and chunks, and the global heap collections its attributes name. A structure
-//!    outside the reader's subset is not described: its bytes are gaps.
+//!    outside the reader's subset is not described: its bytes are gaps. Every structure the walk
+//!    read is described, within the IR's own limits (`records`, `elements`).
 //!
 //! `finish` emits the IR from what the two phases read: the superblock, then the objects,
 //! numbered depth first from the root group (a group's hard links in ascending byte order of
@@ -88,8 +89,6 @@ pub struct Ims {
     level: Vec<u64>,
     depth: u64,
     extension: Option<Visit>,
-    /// the walk's room in elements, when a test sets it (else the schema's)
-    pub room: Option<u64>,
 }
 
 
@@ -208,7 +207,6 @@ impl Ims {
             level: Vec::new(),
             depth: 0,
             extension: None,
-            room: None,
         }
     }
 
@@ -660,14 +658,13 @@ impl Ims {
         }
         let budget = self.limit("walk_objects").saturating_add(self.limit("walk_per_image").saturating_mul(self.images));
         let max_depth = self.limit("walk_depth");
-        let collections = self.limit("walk_collections") as usize;
         loop {
             let mut acc = Acc::default();
             for at in self.level.clone() {
                 if self.visited.contains_key(&at) {
                     continue;
                 }
-                if let Some(v) = acc.take(visit(&mut self.h, at, collections)) {
+                if let Some(v) = acc.take(visit(&mut self.h, at)) {
                     self.visited.insert(at, v);
                 }
             }
@@ -703,10 +700,8 @@ impl Ims {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        let size = self.h.size();
         let must: HashSet<u64> = self.image_sets.iter().map(|im| im.at).collect();
-        let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
-        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
+        let mut e = Emit { ir: Ir::new(self.h.file_size()).limited(&self.h.limits)?, h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), must, rec: Default::default(), inner: HashMap::new(), grafted: HashMap::new() };
         let sb = self.h.sb.clone().ok_or_else(|| Error::internal("no superblock"))?;
         e.superblock(&sb)?;
         if let Some(ext) = self.extension.take() {
@@ -744,24 +739,18 @@ impl Ims {
         for i in 0..order.len() {
             structs.push(e.ir.struct_(objects, "", i as u64, 0, None)?);
         }
-        // the objects the layout reads first, then the others while the IR has room
+        // the objects the layout reads first, then the others
         let (first, rest): (Vec<usize>, Vec<usize>) = (0..order.len()).partition(|&i| self.core.contains(&order[i]));
         for i in first.into_iter().chain(rest) {
-            if e.full() && !e.must.contains(&order[i]) {
-                continue;
-            }
             let v = &self.visited[&order[i]];
             e.object(structs[i], order[i], v)?;
             for c in &v.collections {
                 collections.insert(c.at, c.clone());
             }
         }
-        if !collections.is_empty() && !e.full() {
+        if !collections.is_empty() {
             let g = e.ir.struct_(0, "global_heaps", NO_INDEX, 0, None)?;
             for (k, c) in collections.values().enumerate() {
-                if e.full() {
-                    break;
-                }
                 e.collection(g, k as u64, c)?;
             }
         }

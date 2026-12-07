@@ -604,9 +604,7 @@ chunk index, and the storage of a presented dataset of strings, references or re
   bytes`), as do more than 2^20 strings in the string datasets read so far (`hdf5.max_strings`;
   `budget: more than 1048576 strings`) or presented in all; raised, the dataset is read.
 
-These limits bound what is read without rejecting: the walk reads at most 4096 of the global
-heap collections that one object's attributes name; and a node's attributes
-take at most 2^16 bytes ([§6](#6-attributes), **Budget**).
+A node's attributes take at most 2^16 bytes ([§6](#6-attributes), **Budget**), an output rule.
 
 No datatype that decodes, and no filter or layout, rejects the input: [§7.4](#74-what-is-not-presented)
 records those the profile does not present.

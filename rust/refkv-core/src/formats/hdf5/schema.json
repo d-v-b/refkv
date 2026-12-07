@@ -10,9 +10,6 @@
     "max_storage_bytes": 67108864,
     "max_skipped_bytes": 67108864,
     "attribute_bytes": 65536,
-    "walk_elements": 2097152,
-    "walk_bytes_per_element": 8,
-    "walk_collections": 4096,
     "max_rounds": 4096
   },
   "budgets": {

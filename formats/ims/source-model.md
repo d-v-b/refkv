@@ -101,17 +101,14 @@ messages, its chunk index or a global heap collection) is not described.
   [ims §7.5](../../formats/ims/spec.md#75-datasets-and-chunks)) and, when chunked, its
   chunk index and allocated chunks (any filters, any filter masks); and the
   global heap collections that its attributes' variable-length (16-byte) or
-  region reference (12-byte) elements name, at most 4,096 per object.
+  region reference (12-byte) elements name.
 
-The walk's **room** is `2^21 + floor(size / 8)` elements (the source
-model's limits `walk_elements` and `walk_bytes_per_element`), so that the
-IR's records leave room for the gaps between them. The objects of level 0 are described
-first, then the others in the order below; within an object its messages,
-link and attribute structures, heap blocks, B-tree nodes, chunk index
-structures and chunks, and then the global heap collections and their
-objects, each in order, are described only while the IR holds fewer
-elements than the room. The image's `Data` datasets are described in full
-whatever the count. What is not described is a gap.
+Every structure the walk read is described: the objects of level 0 first, then the others in the
+order below; within an object its messages, link and attribute structures, heap blocks, B-tree
+nodes, chunk index structures and chunks, and then the global heap collections and their objects,
+each in order. The IR's own limits bound them (`records`, `elements`,
+[spec/zarrify.md §1.10](../../spec/zarrify.md#110-limits)): a file whose description passes one is
+refused, naming it. What is not described is a gap.
 
 The objects are numbered (`objects/<i>`) depth first from the root group,
 each group's hard links taken in ascending byte order of their names, each

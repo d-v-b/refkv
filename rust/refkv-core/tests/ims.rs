@@ -1,5 +1,5 @@
 //! The IMS parser (src/formats/ims/mod.rs; formats/ims/spec.md): one test per rejected fixture, and the
-//! walk's room.
+//! walk.
 
 mod common;
 
@@ -33,12 +33,12 @@ fn rejection(key: &str) -> String {
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_ims.rs"));
 
-/// Runs the IMS parser over bytes in memory, the walk's room in elements set to `room`.
-fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, Description) {
+/// Runs the IMS parser over bytes in memory under the caller's limits `set`.
+fn ims_within(data: &[u8], set: &[(&str, u64)]) -> refkv_core::error::Res<(refkv_core::ir::Ir, Description)> {
     let mut p = Ims::new(data.len() as u64);
-    p.room = room;
+    refkv_core::Parser::limits(&mut p, &refkv_core::limits::Limits::new(set.iter().copied()).unwrap())?;
     loop {
-        match p.step().unwrap() {
+        match p.step()? {
             refkv_core::parse::step::Step::Read(r) => {
                 for (o, n) in r {
                     p.feed(o, data[o as usize..(o + n) as usize].to_vec());
@@ -48,136 +48,39 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, Descrip
             refkv_core::parse::step::Step::Done => break,
         }
     }
-    let p = p.finish().unwrap();
-    (p.ir, Description::Refined(Refined::new(p.description)))
+    let p = p.finish()?;
+    Ok((p.ir, Description::Refined(Refined::new(p.description))))
 }
 
+/// Runs the IMS parser over bytes in memory at refkv's own limits.
+fn ims(data: &[u8]) -> (refkv_core::ir::Ir, Description) {
+    ims_within(data, &[]).unwrap()
+}
+
+/// The walk describes every structure it reads, heaps, B-trees and global heap collections of
+/// objects outside the image among them: a file whose IR passes the caller's `records` is refused
+/// naming it, and with the limit raised its IR is the one at the defaults.
 #[test]
-fn past_the_walks_room_the_image_is_described_and_the_rest_is_gaps() {
-    let project = |ir: &refkv_core::ir::Ir, facts: &Description| {
-        let parse = refkv_core::layouts::Input { origin: refkv_core::layouts::Origin::File(refkv_core::run::Format::Ims), ir, description: facts };
-        let options = refkv_core::layouts::Options { url: "u", copied: &Default::default(), chunking: Default::default() };
-        let out = refkv_core::layouts::write(&parse, &options, None).unwrap();
-        out.refs.iter().map(|(k, p)| format!("{k}{p:?}")).collect::<Vec<_>>()
-    };
+fn the_walk_describes_every_structure_within_the_irs_records() {
     // dense links and attributes (fractal heaps, version 2 B-trees), huge attributes, and
     // variable-length attributes (global heap collections)
-    for name in ["ims_latest_many_channels", "ims_latest_dense_links", "ims_latest_huge_attribute", "ims_latest_review2",
-                 "ims_earliest_review2"] {
-        let data = std::fs::read(fixture(&format!("ims/{name}.ims"))).unwrap();
-        let (all, facts) = ims_with_room(&data, None);
-        let n = all.len() as u64;
-        for room in [0, n / 8, n / 4, n / 2, 3 * n / 4] {
-            let (ir, f) = ims_with_room(&data, Some(room));
-            check::check(&ir).unwrap();
-            assert!(rebuilt(&ir, &data) == data);
-            assert!(ir.len() < all.len(), "{name} room {room}");
-            assert_eq!(project(&ir, &f), project(&all, &facts), "{name} room {room}");
-            // the elements outside the image's datasets and the objects' structs: at most the
-            // room, and a few more (each loop stops at the room, within one structure)
-            let paths: Vec<String> = (0..ir.len() as u32).filter(|&i| ir.kind[i as usize] != refkv_core::ir::GAP).map(|i| ir.path(i)).collect();
-            let images: std::collections::HashSet<String> =
-                paths.iter().filter_map(|p| p.strip_suffix("/chunks")).map(|p| p.to_string()).collect();
-            let outside = |p: &String| {
-                let parts: Vec<&str> = p.splitn(3, '/').collect();
-                !(parts[0] == "objects" && parts.len() >= 2 && (parts.len() == 2 || images.contains(&format!("objects/{}", parts[1]))))
-            };
-            let rest: Vec<&String> = paths.iter().filter(|p| outside(p)).collect();
-            assert!(rest.len() <= room as usize + 30, "{name} room {room}: {} elements outside the image", rest.len());
-            if room == 0 {
-                // nothing of a non-image object but its struct
-                assert!(rest.iter().all(|p| !p.starts_with("objects/")), "{name}: {rest:?}");
-            }
-        }
-    }
-}
-
-#[test]
-fn the_walk_stops_inside_heaps_b_trees_and_global_heaps() {
-    // (fixture, a structure whose children the room cuts: its path's start, and a child's)
     for (name, under) in [
         ("ims_latest_review2", "global_heaps/0/objects/"),
         ("ims_latest_dense_links", "/links/heap/blocks/"),
         ("ims_latest_dense_links", "/links/index/nodes/"),
         ("ims_latest_review2", "/attributes/heap/blocks/"),
+        ("ims_latest_global_heaps", "global_heaps/2/"),
     ] {
         let data = std::fs::read(fixture(&format!("ims/{name}.ims"))).unwrap();
-        let (all, _) = ims_with_room(&data, None);
-        let paths = |ir: &refkv_core::ir::Ir| (0..ir.len() as u32).map(|i| ir.path(i)).collect::<Vec<_>>();
-        let full = paths(&all);
-        // the room is spent right after the structure's first child: the walk is in it
-        let first = full.iter().position(|p| p.contains(under)).unwrap_or_else(|| panic!("{name}: no {under}"));
-        let parent = &full[first][..full[first].find(under).unwrap() + under.len()];
-        let total = full.iter().filter(|p| p.starts_with(parent)).count();
-        assert!(total > 1, "{name}: {parent} has one child");
-        let (ir, _) = ims_with_room(&data, Some(first as u64 + 1));
-        check::check(&ir).unwrap();
-        assert!(rebuilt(&ir, &data) == data);
-        let kept = paths(&ir).iter().filter(|p| p.starts_with(parent)).count();
-        assert!(kept >= 1 && kept < total, "{name}: {kept} of {total} under {parent}");
+        let (all, _) = ims(&data);
+        check::check(&all).unwrap();
+        assert!(rebuilt(&all, &data) == data);
+        assert!((0..all.len() as u32).any(|i| all.path(i).contains(under)), "{name}: no {under}");
+        let refused = ims_within(&data, &[("records", all.len() as u64 / 2)]).err().unwrap();
+        assert_eq!(refused.limit(), Some("records"), "{name}: {refused}");
+        let (raised, _) = ims_within(&data, &[("records", 1 << 62)]).unwrap();
+        assert_eq!(raised.digest(), all.digest(), "{name}");
     }
-    // the room spent right after the first collection: no later collection is described
-    let data = std::fs::read(fixture("ims/ims_latest_global_heaps.ims")).unwrap();
-    let (all, _) = ims_with_room(&data, None);
-    let full: Vec<String> = (0..all.len() as u32).map(|i| all.path(i)).collect();
-    assert!(full.iter().any(|p| p.starts_with("global_heaps/2")), "fewer than three collections");
-    let last = full.iter().rposition(|p| p.starts_with("global_heaps/0")).unwrap();
-    let (ir, _) = ims_with_room(&data, Some(last as u64 + 1));
-    check::check(&ir).unwrap();
-    assert!(rebuilt(&ir, &data) == data);
-    let paths: Vec<String> = (0..ir.len() as u32).map(|i| ir.path(i)).collect();
-    for p in full.iter().filter(|p| p.starts_with("global_heaps/0")) {
-        assert!(paths.contains(p), "{p} of collection 0 is not described");
-    }
-    assert!(!paths.iter().any(|p| p.starts_with("global_heaps/1")), "a later collection is described");
-}
-
-/// A row's unit (its array and coordinates), its (offset, length) parts, and whether they are
-/// ranges of the source.
-type RowExtents = ((u32, Vec<u64>), Vec<(u64, u64)>, bool);
-
-/// Each row of the stored arrays as the bytes of the file it names: its array (by position: the
-/// descriptions are in the order of the objects, which the room does not change) and coordinates,
-/// its (offset, length) parts, and whether it names them as ranges of the source.
-fn row_extents(ir: &refkv_core::ir::Ir) -> Vec<RowExtents> {
-    let m = &ir.stored.map;
-    (0..m.len())
-        .map(|r| {
-            let unit = (m.array[r], m.coords_of(r).to_vec());
-            match m.ranges_of(r) {
-                Some(parts) => {
-                    assert!(parts.clone().all(|p| m.range_object[p].is_none()));
-                    (unit, parts.map(|p| (m.range_offset[p], m.range_length[p])).collect(), true)
-                }
-                None => {
-                    let e = m.element[r].unwrap() as usize;
-                    let (o, n) = m.range[r].unwrap_or((0, ir.len[e]));
-                    (unit, vec![(ir.start[e] + o, n)], false)
-                }
-            }
-        })
-        .collect()
-}
-
-#[test]
-fn past_the_walks_room_a_row_names_the_same_bytes_as_a_range_of_the_source() {
-    let mut as_ranges = 0;
-    for name in ["ims_latest_many_channels", "ims_latest_dense_links", "ims_latest_indexes", "ims_latest_review2", "ims_earliest_review2"] {
-        let data = std::fs::read(fixture(&format!("ims/{name}.ims"))).unwrap();
-        let (all, _) = ims_with_room(&data, None);
-        let mut whole: Vec<_> = row_extents(&all).into_iter().map(|(c, parts, _)| (c, parts)).collect();
-        whole.sort();
-        for room in [0, all.len() as u64 / 4, all.len() as u64 / 2] {
-            let (ir, _) = ims_with_room(&data, Some(room));
-            refkv_core::array::check(&ir).unwrap();
-            let rows = row_extents(&ir);
-            as_ranges += rows.iter().filter(|r| r.2).count();
-            let mut short: Vec<_> = rows.into_iter().map(|(c, parts, _)| (c, parts)).collect();
-            short.sort();
-            assert!(short == whole, "{name} room {room}: {} rows, {} with room for all", short.len(), whole.len());
-        }
-    }
-    assert!(as_ranges > 100, "{as_ranges} rows of ranges");
 }
 
 /// Every image dataset of an accepted fixture's facts names its description by the description's
@@ -191,7 +94,7 @@ fn every_accepted_fixtures_images_name_their_descriptions() {
         if name.contains("reject") || !name.ends_with(".ims") {
             continue;
         }
-        let (ir, facts) = ims_with_room(&std::fs::read(&p).unwrap(), None);
+        let (ir, facts) = ims(&std::fs::read(&p).unwrap());
         let facts = serde_json::to_value(&facts).unwrap();
         let s = &ir.stored;
         let mut keys = std::collections::HashSet::new();

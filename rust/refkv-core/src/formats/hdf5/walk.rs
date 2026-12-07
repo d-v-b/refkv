@@ -30,7 +30,7 @@ pub fn lenient<T>(r: R<T>) -> R<Option<T>> {
 
 /// An object as far as the reader can read it: its header, links, attributes, dataset,
 /// chunks and the global heap collections its attributes name (never rejecting).
-pub fn visit(h: &mut H5, at: u64, max_collections: usize) -> R<Visit> {
+pub fn visit(h: &mut H5, at: u64) -> R<Visit> {
     let Some(header) = lenient(h.header(at))? else { return Ok(Visit::default()) };
     let mut acc = Acc::default();
     let is_group = header.has(hdf5::SYMBOL_TABLE) || header.has(hdf5::LINK_INFO);
@@ -84,7 +84,7 @@ pub fn visit(h: &mut H5, at: u64, max_collections: usize) -> R<Visit> {
             for k in 0..count as u64 {
                 let o = (p.data + k * step + off) as usize;
                 if let Ok(Some(a)) = address(le(d, o, 8).unwrap_or(hdf5::UNDEFINED)) {
-                    if a != 0 && addrs.len() < max_collections {
+                    if a != 0 {
                         addrs.insert(a);
                     }
                 }
@@ -109,10 +109,8 @@ pub struct Emit<'a> {
     pub chunks_of: HashMap<u64, u32>,
     /// dataset header -> the element of its contiguous data
     pub data_of: HashMap<u64, u32>,
-    /// the elements the walk describes, at most (the IR's records and the mirror's rows
-    /// leave room for the gaps between them): past it, structures are not described
-    pub room: u64,
-    /// the image's datasets, whose chunks are described whatever the room
+    /// the datasets each of whose chunks is an element: of another, an implicit index's chunks
+    /// are one element
     pub must: HashSet<u64>,
     /// the elements emitted that the stored arrays' descriptions name (`super::stored`)
     pub rec: Recorded,
@@ -144,16 +142,6 @@ pub fn num_type(code: char, size: u64, big: bool) -> String {
 }
 
 impl Emit<'_> {
-    pub fn full(&self) -> bool {
-        self.ir.len() as u64 >= self.room
-    }
-
-    /// The object at `at` has no more room: it is not one of the image's datasets, and the
-    /// IR is full.
-    pub fn spent(&self, at: u64) -> bool {
-        !self.must.contains(&at) && self.full()
-    }
-
     /// A value of `ty` over `[o, o + n)`, with its bytes when the view may show it.
     pub fn val(&mut self, parent: u32, name: &str, nidx: u64, ty: &str, o: u64, n: u64) -> Res<Option<u32>> {
         if n == 0 || !self.h.src.within(o, n) {
@@ -218,9 +206,6 @@ impl Emit<'_> {
             _ => "{type:u1,size:<u2,flags:u1}",
         };
         for (k, m) in h.msgs.iter().enumerate() {
-            if self.spent(h.at) {
-                break;
-            }
             let s = self.ir.struct_(ms, "", k as u64, 0, None)?;
             self.val(s, "header", NO_INDEX, mty, m.head, h.mh)?;
             let n = m.data.len() as u64;
@@ -355,7 +340,7 @@ impl Emit<'_> {
         Ok(())
     }
 
-    pub fn btree2(&mut self, owner: u64, parent: u32, name: &str, t: &hdf5::Bt2) -> Res<()> {
+    pub fn btree2(&mut self, parent: u32, name: &str, t: &hdf5::Bt2) -> Res<()> {
         let s = self.ir.struct_(parent, name, NO_INDEX, 0, None)?;
         self.val(
             s,
@@ -368,16 +353,13 @@ impl Emit<'_> {
         if !t.nodes.is_empty() {
             let ns = self.ir.struct_(s, "nodes", NO_INDEX, 0, None)?;
             for (k, &(o, n)) in t.nodes.iter().enumerate() {
-                if self.spent(owner) {
-                    break;
-                }
                 self.bytes(ns, "", k as u64, o, n)?;
             }
         }
         Ok(())
     }
 
-    pub fn fheap(&mut self, owner: u64, parent: u32, heap: u64) -> Res<()> {
+    pub fn fheap(&mut self, parent: u32, heap: u64) -> Res<()> {
         let s = self.ir.struct_(parent, "heap", NO_INDEX, 0, None)?;
         self.val(
             s,
@@ -391,15 +373,12 @@ impl Emit<'_> {
             let blocks: Vec<(u64, (bool, u64))> = blocks.iter().map(|(a, b)| (*a, *b)).collect();
             let bs = self.ir.struct_(s, "blocks", NO_INDEX, 0, None)?;
             for (k, (a, (_, n))) in blocks.into_iter().enumerate() {
-                if self.spent(owner) {
-                    break;
-                }
                 self.bytes(bs, "", k as u64, a, n)?;
             }
         }
         if let Some(huge) = self.h.huge_tree(heap) {
             let t = huge.1.clone();
-            self.btree2(owner, s, "huge_index", &t)?;
+            self.btree2(s, "huge_index", &t)?;
         }
         Ok(())
     }
@@ -417,9 +396,6 @@ impl Emit<'_> {
                     if !nodes.is_empty() {
                         let ns = self.ir.struct_(s, "nodes", NO_INDEX, 0, None)?;
                         for (k, &(a, n)) in nodes.iter().enumerate() {
-                            if self.spent(at) {
-                                break;
-                            }
                             let x = self.ir.struct_(ns, "", k as u64, 0, None)?;
                             self.val(x, "header", NO_INDEX, "{signature:ascii[4],type:u1,level:u1,entries:<u2,left:<u8,right:<u8}", a, 24)?;
                             self.bytes(x, "entries", NO_INDEX, a + 24, n - 24)?;
@@ -428,9 +404,6 @@ impl Emit<'_> {
                     if !snods.is_empty() {
                         let ss = self.ir.struct_(s, "snods", NO_INDEX, 0, None)?;
                         for (k, &(a, n)) in snods.iter().enumerate() {
-                            if self.spent(at) {
-                                break;
-                            }
                             let x = self.ir.struct_(ss, "", k as u64, 0, None)?;
                             self.val(x, "header", NO_INDEX, "{signature:ascii[4],version:u1,reserved:u1,entries:<u2}", a, 8)?;
                             let c = (n - 8) / 40;
@@ -443,13 +416,10 @@ impl Emit<'_> {
                 hdf5::LinkStorage::Compact => {}
                 hdf5::LinkStorage::Dense { heap, index, objects } => {
                     let s = self.ir.struct_(o, "links", NO_INDEX, 0, None)?;
-                    self.fheap(at, s, *heap)?;
-                    self.btree2(at, s, "index", index)?;
+                    self.fheap(s, *heap)?;
+                    self.btree2(s, "index", index)?;
                     let items = self.ir.struct_(s, "items", NO_INDEX, 0, None)?;
                     for (k, &(a, n)) in objects.iter().enumerate() {
-                        if self.spent(at) {
-                            break;
-                        }
                         if let Some(d) = self.h.src.get(a, n).map(|b| b.to_vec()) {
                             self.link(items, "", k as u64, a, &d)?;
                         } else {
@@ -462,13 +432,10 @@ impl Emit<'_> {
         if let Some(a) = &v.attrs {
             if let Some((heap, index)) = &a.dense {
                 let s = self.ir.struct_(o, "attributes", NO_INDEX, 0, None)?;
-                self.fheap(at, s, *heap)?;
-                self.btree2(at, s, "index", index)?;
+                self.fheap(s, *heap)?;
+                self.btree2(s, "index", index)?;
                 let items = self.ir.struct_(s, "items", NO_INDEX, 0, None)?;
                 for (k, attr) in a.list.iter().filter(|x| x.dense).enumerate() {
-                    if self.spent(at) {
-                        break;
-                    }
                     self.attribute(items, "", k as u64, attr.at, &attr.data)?;
                 }
             }
@@ -479,9 +446,6 @@ impl Emit<'_> {
                     let s = self.ir.struct_(o, "index", NO_INDEX, 0, None)?;
                     let mut groups: BTreeMap<&str, (u32, u64)> = BTreeMap::new();
                     for &(what, a, n) in &ch.parts {
-                        if self.spent(at) {
-                            break;
-                        }
                         let key = match what {
                             "header" => "headers",
                             "node" => "nodes",
@@ -518,7 +482,7 @@ impl Emit<'_> {
                         let id = self.ir.data(o, "data", NO_INDEX, 0, (first + self.h.src.base, end - first), &form)?;
                         self.rec.implicit.insert(at, (id, first));
                     }
-                } else if !ch.list.is_empty() && (image || !self.full()) {
+                } else if !ch.list.is_empty() {
                     let s = self.ir.struct_(o, "chunks", NO_INDEX, 0, None)?;
                     self.chunks_of.insert(at, s);
                     let form = |codec: J| Form::whole(Some(json!({"chunk": ds.chunk, "size": ds.datatype.size})), Some(codec));
@@ -527,9 +491,6 @@ impl Emit<'_> {
                         ch.list.iter().map(|c| (hdf5::ravel(&c.0, &ds.grid), c)).collect();
                     sorted.sort_by_key(|x| x.0);
                     for (idx, (_, a, n, mask)) in sorted {
-                        if self.spent(at) {
-                            break;
-                        }
                         let masked = (*mask != 0).then(|| form(json!({"filters": ds.filters, "mask": mask})));
                         let id = self.ir.data(s, "", idx as u64, 0, (*a + self.h.src.base, *n), masked.as_ref().unwrap_or(&plain))?;
                         self.rec.chunk.insert((at, idx), id);
@@ -561,9 +522,6 @@ impl Emit<'_> {
         let mut objs = None;
         let oty = "{index:<u2,references:<u2,reserved:bytes[4],size:<u8}";
         for (p, &(i, a, n)) in c.order.iter().enumerate() {
-            if self.full() {
-                break;
-            }
             if i == 0 {
                 let f = self.ir.struct_(s, "free", NO_INDEX, 0, None)?;
                 self.val(f, "header", NO_INDEX, oty, a, 16.min(c.at + c.size - a))?;
