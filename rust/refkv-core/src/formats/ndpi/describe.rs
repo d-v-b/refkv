@@ -79,17 +79,23 @@ fn ent_facts(t: &Tiff, k: usize, tag: u16) -> Option<EntryElements> {
 
 /// The frame header of the strip at `s0` of `n` bytes, of a level without McuStarts
 /// (`ndpi::frame`), from its first bytes read so far: `FRAME_READ` of them, then, while the header
-/// continues past them, at least twice as many, up to `MAX_FRAME_READ` and the strip's end (past
-/// which it has none). Err: the first bytes to read next.
-fn frame(t: &Tiff, s0: u64, n: u64) -> Result<Option<super::Frame>, (u64, u64)> {
-    let cap = n.min(super::MAX_FRAME_READ);
-    let mut have = n.min(super::FRAME_READ);
+/// continues past them, at least twice as many, up to the budget `max_frame_read` and the strip's
+/// end (past which it has none); a header that continues past the budget, within the strip,
+/// refuses the input with a budget error. Err: the first bytes to read next.
+fn frame(t: &Tiff, s0: u64, n: u64) -> Result<Res<Option<super::Frame>>, (u64, u64)> {
+    let most = t.rules().limit_u64("max_frame_read");
+    let mut have = n.min(super::FRAME_READ).min(most);
     loop {
         let Some(b) = t.head(s0, have) else { return Err((s0, have)) };
         match super::frame(b) {
-            super::Scan::Frame(f) => return Ok(Some(f)),
-            super::Scan::Need(k) if k <= cap => have = cap.min(k.max(2 * have)),
-            _ => return Ok(None),
+            super::Scan::Frame(f) => return Ok(Ok(Some(f))),
+            super::Scan::Need(k) if k > n => return Ok(Ok(None)),
+            super::Scan::Need(k) if k > most => {
+                let what = format!("the JPEG frame header of the NDPI strip at {s0} continues past the {most} bytes read for it");
+                return Ok(Err(t.rules().over("max_frame_read", what)));
+            }
+            super::Scan::Need(k) => have = n.min(most).min(k.max(2 * have)),
+            _ => return Ok(Ok(None)),
         }
     }
 }
@@ -111,18 +117,17 @@ pub(super) fn stream_within(t: &Tiff, s0: u64, n: u64, most: u64) -> Result<(Opt
     }
 }
 
-/// The header of a JPEG XR level's first stream at `s0` of `n` bytes, read within
-/// `MAX_STREAM_READ` bytes (`stream_within`), or within the budget `max_stream_read` where the
-/// caller's is lower, past which a header refuses the input with a budget error. Err: the first
-/// bytes to read next.
-fn stream(t: &Tiff, s0: u64, n: u64) -> Result<Res<(Option<super::Stream>, bool)>, (u64, u64)> {
-    let budget = t.rules().limit_u64("max_stream_read");
-    Ok(match stream_within(t, s0, n, budget.min(super::MAX_STREAM_READ))? {
-        (None, true) if budget < super::MAX_STREAM_READ => Err(Error::over(
-            "ndpi.max_stream_read",
-            format!("an NDPI level's JPEG XR stream's container header continues past the {budget} bytes read for it"),
+/// The header of a JPEG XR level's first stream at `s0` of `n` bytes, read within the budget
+/// `max_stream_read` (`stream_within`), past which a header refuses the input with a budget error.
+/// Err: the first bytes to read next.
+fn stream(t: &Tiff, s0: u64, n: u64) -> Result<Res<Option<super::Stream>>, (u64, u64)> {
+    let most = t.rules().limit_u64("max_stream_read");
+    Ok(match stream_within(t, s0, n, most)? {
+        (None, true) => Err(t.rules().over(
+            "max_stream_read",
+            format!("an NDPI level's JPEG XR stream's container header continues past the {most} bytes read for it"),
         )),
-        h => Ok(h),
+        (h, _) => Ok(h),
     })
 }
 
@@ -239,20 +244,19 @@ pub(super) fn describe(t: &Tiff) -> Res<Described> {
             if nint(&m, 259) == Some(super::JPEGXR) {
                 let tiled = [322u16, 323].iter().all(|&g| nint(&m, g).is_some_and(|v| v >= 1)) && f.has(324) && f.has(325);
                 let first = first_stream(t, k, &m, tiled).filter(|x| x.1 > 0);
-                let (header, past_limit) = match first.filter(|&(o, c)| t.within(o, c)) {
+                let header = match first.filter(|&(o, c)| t.within(o, c)) {
                     Some((o, c)) => match self::stream(t, o, c) {
                         Ok(h) => h?,
                         Err(r) => {
                             need.push(r);
-                            (None, false)
+                            None
                         }
                     },
-                    None => (None, false),
+                    None => None,
                 };
                 stream = Some(Stream::Jpegxr {
                     first: first.map(|(o, c)| [o, c]),
                     header: header.map(|(pixel_format, width, height)| XrHeader { pixel_format, width, height }),
-                    past_limit,
                 });
             } else if let Some(x) = starts.as_ref().filter(|x| x.same_length && x.high_word) {
                 let first = x.starts.first().copied().filter(|&f| f >= 2 && f <= n);
@@ -268,7 +272,7 @@ pub(super) fn describe(t: &Tiff) -> Res<Described> {
                 }));
             } else if starts.is_none() && fits && n >= 4 {
                 stream = Some(Stream::JpegFrame(match frame(t, s0, n) {
-                    Ok(f) => f.map(Frame),
+                    Ok(f) => f?.map(Frame),
                     Err(r) => {
                         need.push(r);
                         None

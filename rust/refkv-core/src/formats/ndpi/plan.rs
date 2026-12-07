@@ -499,7 +499,6 @@ impl Planner<'_> {
                 };
                 let first = self.ndpi_first(k).filter(|x| x.1 > 0);
                 let header = if first.is_some() { self.ndpi_stream(k) } else { None };
-                let past = matches!(self.stream(k), Some(Stream::Jpegxr { past_limit: true, .. }));
                 let format = header.map(|x| x.0);
                 if li == 0 {
                     format0 = format;
@@ -509,7 +508,6 @@ impl Planner<'_> {
                     "jpegxr",
                     rules::env([
                         ("stream", flag(first.is_some())),
-                        ("past", flag(first.is_some() && past)),
                         ("header", flag(header.is_some())),
                         ("format", text(&format.as_ref().map(crate::formats::ndpi::hex).unwrap_or_default())),
                         ("supported", flag(format.as_ref().and_then(crate::formats::ndpi::pixel_format).is_some())),

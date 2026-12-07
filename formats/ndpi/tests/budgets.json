@@ -5,6 +5,10 @@
       "input": "ndpi_pointers.ndpi",
       "value": 0
     },
+    "ndpi.max_frame_read": {
+      "input": "edge_ndpi_frames.ndpi",
+      "value": 8
+    },
     "ndpi.max_ifds": {
       "input": "edge_ndpi_focal_coarse.ndpi",
       "value": 1

@@ -96,8 +96,7 @@
                   "additionalProperties": false
                 }
               ]
-            },
-            "past_limit": {"const": true}
+            }
           },
           "required": ["first", "header"],
           "additionalProperties": false

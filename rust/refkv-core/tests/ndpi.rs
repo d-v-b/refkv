@@ -51,12 +51,12 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
     assert!(planes >= 30 && cut >= 10, "{planes} planes, {cut} cut into intervals");
 }
 
-/// A JPEG XR level's stream header is read within 2^16 bytes whatever `ndpi.max_stream_read` is
+/// A JPEG XR level's stream header is read within the budget `ndpi.max_stream_read`
 /// (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>):
 /// a raised budget reads the same output and description, and a header past a lowered one
 /// refuses the input with a budget error naming it.
 #[test]
-fn a_stream_header_is_read_within_its_fixed_bytes_and_a_lower_budget_refuses() {
+fn a_stream_header_is_read_within_its_budget_and_a_lower_one_refuses() {
     let data = std::fs::read(common::fixture("ndpi/ndpi_jpegxr_cy5.ndpi")).unwrap();
     let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::from_name("ndpi").unwrap(), &data, set);
     let default = read(&[]).unwrap();
@@ -70,6 +70,27 @@ fn a_stream_header_is_read_within_its_fixed_bytes_and_a_lower_budget_refuses() {
         e.to_string(),
         "budget: an NDPI level's JPEG XR stream's container header continues past the 8 bytes read for it (limit \"ndpi.max_stream_read\")"
     );
+}
+
+/// A JPEG strip's frame header, of a level without McuStarts, is read within the budget
+/// `ndpi.max_frame_read` (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): a raised budget
+/// reads the same output and description, and a header past a lowered one refuses the input with a
+/// budget error naming it.
+#[test]
+fn a_frame_header_is_read_within_its_budget_and_a_lower_one_refuses() {
+    let data = std::fs::read(common::fixture("ndpi/edge_ndpi_frames.ndpi")).unwrap();
+    let read = |set: &[(&str, u64)]| common::file_read(refkv_core::run::Format::from_name("ndpi").unwrap(), &data, set);
+    let default = read(&[]).unwrap();
+    for most in [1 << 21, 1 << 62] {
+        let raised = read(&[("ndpi.max_frame_read", most)]).unwrap();
+        assert_eq!((&raised.0.entries, &raised.1), (&default.0.entries, &default.1), "{most}");
+    }
+    let e = read(&[("ndpi.max_frame_read", 8)]).err().unwrap();
+    assert_eq!(e.limit(), Some("ndpi.max_frame_read"));
+    let text = e.to_string();
+    assert!(text.starts_with("budget: the JPEG frame header of the NDPI strip at "), "{text}");
+    assert!(text.ends_with(" continues past the 8 bytes read for it (limit \"ndpi.max_frame_read\")"), "{text}");
 }
 
 /// A run that names NDPI rejects a file the NDPI test does not claim (formats/ndpi/spec.md §7
