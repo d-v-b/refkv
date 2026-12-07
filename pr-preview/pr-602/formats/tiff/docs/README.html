@@ -739,9 +739,9 @@ codec undoes it, in the place of <code class="docutils literal notranslate"><spa
 </ul>
 <p>Rejected:</p>
 <ul class="simple">
-<li><p>Images in strips whose last strip is shorter than the others, when they would need more than
-4 MiB (2^22 bytes) of zeros, or a short last LZW strip of more than 16 MiB (2^24 bytes), which is
-read to pad it.</p></li>
+<li><p>Images in strips whose last strip is shorter than the others, when they would need more zeros
+than the budget <code class="docutils literal notranslate"><span class="pre">tiff.max_padding</span></code>, or a short last LZW strip longer than the budget
+<code class="docutils literal notranslate"><span class="pre">tiff.max_tail_read</span></code>, which is read to pad it.</p></li>
 <li><p>Old-style JPEG (compression 6).</p></li>
 <li><p>Predictor 2 of float samples (whose bits are differenced as integers), Predictor 3 of
 integer samples, either without compression (libtiff stores such a file undifferenced) or with
@@ -750,7 +750,13 @@ JPEG: no codec of refkv’s conventions undoes these.</p></li>
 (<a class="reference internal" href="../spec.html#several-files"><span class="std std-ref">§7.4</span></a>).</p></li>
 <li><p>An OME-TIFF with several RGB channels (<code class="docutils literal notranslate"><span class="pre">SizeC</span></code> other than 1 or the
 samples per pixel).</p></li>
-<li><p>More than 100000 IFDs or planes.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">tiff.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/tiff/schema.json">rust/refkv-core/src/formats/tiff/schema.json</a>),
+and <a class="reference internal" href="../spec.html#planes"><span class="std std-ref">tiff §4.1</span></a>, <a class="reference internal" href="../spec.html#strips"><span class="std std-ref">§4.5</span></a> and
+<a class="reference internal" href="../spec.html#reading"><span class="std std-ref">§7.1</span></a> say what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 <li><p>An ImageJ hyperstack whose description’s frames, channels and slices do not multiply to its
 images, or whose IFD count is neither 1 nor its images; one in one IFD that is tiled, compressed,
 or whose strips are not contiguous; and one whose channels have several samples each.</p></li>

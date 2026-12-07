@@ -664,17 +664,20 @@ gzip fallbacks, absent tiles, unused heap bytes between tiles, <code class="docu
 <ul class="simple">
 <li><p>A tile-compressed image inside a whole-file gzip or bzip2: its tiles have
 no byte ranges to reference; decompress the file first, which leaves a <code class="docutils literal notranslate"><span class="pre">.fz</span></code>.</p></li>
-<li><p>Whole-file compressed files over 2 GiB: zarrifying holds the file in memory
-to decode it twice, and a reader would hold it, and all it decodes to, to
-read any of it.</p></li>
+<li><p>Whole-file compressed files past the budget <code class="docutils literal notranslate"><span class="pre">fits.max_stream</span></code>: zarrifying holds the file in
+memory to decode it twice, and a reader would hold it, and all it decodes to, to read any of it.</p></li>
 <li><p>Non-conforming files (<code class="docutils literal notranslate"><span class="pre">SIMPLE</span> <span class="pre">=</span> <span class="pre">F</span></code>), files whose first card is
 <code class="docutils literal notranslate"><span class="pre">XTENSION</span></code>, random groups (<code class="docutils literal notranslate"><span class="pre">GROUPS</span> <span class="pre">=</span> <span class="pre">T</span></code>), tile-compressed tables
 (<code class="docutils literal notranslate"><span class="pre">ZTABLE</span> <span class="pre">=</span> <span class="pre">T</span></code>), <code class="docutils literal notranslate"><span class="pre">HCOMPRESS_1</span></code> and <code class="docutils literal notranslate"><span class="pre">PLIO_1</span></code> compression, the deprecated
 <code class="docutils literal notranslate"><span class="pre">UNCOMPRESSED_DATA</span></code> column and <code class="docutils literal notranslate"><span class="pre">NULL_PIXEL_MASK</span></code>.</p></li>
-<li><p>Headers without <code class="docutils literal notranslate"><span class="pre">END</span></code> within 16 MiB, cards with bytes outside printable
-ASCII, mandatory cards out of order or not integers, data past the end
-of the file, tiles stored out of order in the heap, more than 65536
-HDUs, a tile table over 64 MiB.</p></li>
+<li><p>Cards with bytes outside printable ASCII, mandatory cards out of order or not integers, data
+past the end of the file, tiles stored out of order in the heap.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">fits.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/fits/schema.json">rust/refkv-core/src/formats/fits/schema.json</a>),
+and <a class="reference internal" href="../spec.html#checks"><span class="std std-ref">fits §9.3</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 </section>
 <section id="performance">

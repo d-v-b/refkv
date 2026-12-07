@@ -161,17 +161,20 @@ Rejected:
 
 - A tile-compressed image inside a whole-file gzip or bzip2: its tiles have
   no byte ranges to reference; decompress the file first, which leaves a `.fz`.
-- Whole-file compressed files over 2 GiB: zarrifying holds the file in memory
-  to decode it twice, and a reader would hold it, and all it decodes to, to
-  read any of it.
+- Whole-file compressed files past the budget `fits.max_stream`: zarrifying holds the file in
+  memory to decode it twice, and a reader would hold it, and all it decodes to, to read any of it.
 - Non-conforming files (`SIMPLE = F`), files whose first card is
   `XTENSION`, random groups (`GROUPS = T`), tile-compressed tables
   (`ZTABLE = T`), `HCOMPRESS_1` and `PLIO_1` compression, the deprecated
   `UNCOMPRESSED_DATA` column and `NULL_PIXEL_MASK`.
-- Headers without `END` within 16 MiB, cards with bytes outside printable
-  ASCII, mandatory cards out of order or not integers, data past the end
-  of the file, tiles stored out of order in the heap, more than 65536
-  HDUs, a tile table over 64 MiB.
+- Cards with bytes outside printable ASCII, mandatory cards out of order or not integers, data
+  past the end of the file, tiles stored out of order in the heap.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`fits.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/fits/schema.json](../../../rust/refkv-core/src/formats/fits/schema.json)),
+  and [fits §9.3](../spec.md#93-checks) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ## Performance
 

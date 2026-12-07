@@ -160,8 +160,12 @@ Rejected:
   the superblock is.
 - Structures that do not read: truncated files, chunks outside the file, a
   string that names no global heap object or one of another length.
-- More than 131,072 objects, objects more than 64 links deep, more than
-  2^20 strings, a dataset of strings, references or records over 64 MiB.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`hdf5.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/hdf5/schema.json](../../../rust/refkv-core/src/formats/hdf5/schema.json)),
+  and [hdf5 §8.3](../spec.md#83-checks) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ## Performance
 

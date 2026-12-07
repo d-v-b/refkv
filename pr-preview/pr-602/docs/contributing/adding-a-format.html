@@ -724,7 +724,12 @@ defines in <code class="docutils literal notranslate"><span class="pre">refine.r
 refinement; TIFF asks only the one a run names), and
 the refinement’s module implements it as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>. The core’s build script lists each
 container’s refinements from the registry, so the container’s module imports none of
-them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>. Where a refinement adds to
+them, and the build fails for a container without a <code class="docutils literal notranslate"><span class="pre">refine.rs</span></code>. A run that names the
+container reads the input as the container’s alone
+(<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">zarrify §1.7</span></a>). A container whose parser
+tests its refinements unasked (HDF5, Zarr v2) turns them off in <code class="docutils literal notranslate"><span class="pre">Parser::named</span></code>
+(<code class="docutils literal notranslate"><span class="pre">StoreParser::named</span></code> for a store parser), which the host calls before the first step of a run
+whose profile its caller named; TIFF’s asks only the one a run names. Where a refinement adds to
 the container’s convention, as OME-Zarr adds its layer to Zarr v2’s, those hooks are the
 container’s <code class="docutils literal notranslate"><span class="pre">layer.rs</span></code>, declared by its <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>, and the refinement’s <code class="docutils literal notranslate"><span class="pre">project.rs</span></code>
 implements them as its <code class="docutils literal notranslate"><span class="pre">Refinement</span></code>: the refinement’s <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code> keeps only what its parser
@@ -1319,6 +1324,10 @@ against the unfixed parser, both tests fail.”</p></li>
 <li><p><strong>Add a case table for the example layout <code class="docutils literal notranslate"><span class="pre">bare</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/cases.json</span></code>:
 a fixture or two of the profile, each with the module its arrays need to decode, if any
 (<code class="docutils literal notranslate"><span class="pre">python/tests/test_example_bare.py</span></code> says the form, and fails for a profile with none).</p></li>
+<li><p><strong>Add a case for each budget</strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/budgets.json</span></code>: for each limit the source
+model declares under <code class="docutils literal notranslate"><span class="pre">budgets</span></code>, a fixture of the profile and a value of the limit it passes; and
+the tests of <code class="docutils literal notranslate"><span class="pre">conformance/rejects.json</span></code> whose input passes a resource’s limit
+(<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_format_budgets.py</span></code> says the form, and fails for a budget with no case).</p></li>
 <li><p><strong>A profile with a frozen reference that changes a fixture’s layout or verdict</strong> adds the fixture’s name to
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/revised.txt</span></code>, in sorted order, and says why in the file’s top comment. See
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/REVISED.md">REVISED.md</a>.</p></li>

@@ -85,9 +85,15 @@ predefined bitmaps.
 Rejected:
 
 - GRIB edition 1, and files that do not parse as edition 2 messages: a truncated message, one
-  without its `7777` end, sections out of order or over 1 MiB
+  without its `7777` end, sections out of order
   ([spec §8.4](../../../formats/grib/spec.md#84-checks-and-rejection)).
 - A file none of whose fields is presented.
+- An input past a budget of the profile's, refused with `BudgetExceeded` naming its limit
+  (`grib.<name>`), which a caller raises to read the input in full: the budgets and their defaults
+  are the source model's `budgets` and `limits`
+  ([rust/refkv-core/src/formats/grib/schema.json](../../../rust/refkv-core/src/formats/grib/schema.json)),
+  and [grib §8.4](../spec.md#84-checks-and-rejection) says what each bounds
+  ([spec/zarrify.md §1.10](../../../spec/zarrify.md#110-limits)).
 
 ## Measured
 

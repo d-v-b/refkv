@@ -640,7 +640,12 @@ not (which stays in the source).</p></li>
 without image data: <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">an</span> <span class="pre">Imaris</span> <span class="pre">file</span> <span class="pre">(no</span> <span class="pre">DataSet</span> <span class="pre">group)</span></code>.</p></li>
 <li><p>Image datasets that are compact or contiguous, and data types other than
 those above.</p></li>
-<li><p>More than 64 resolution levels, or more than 100000 datasets.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">ims.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ims/schema.json">rust/refkv-core/src/formats/ims/schema.json</a>),
+and <a class="reference internal" href="../spec.html#the-imaris-layout"><span class="std std-ref">ims §2.2</span></a> and <a class="reference internal" href="../spec.html#rejection"><span class="std std-ref">§7.7</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 <section id="in-the-browser">
 <h3>In the browser<a class="headerlink" href="#in-the-browser" title="Link to this heading">¶</a></h3>

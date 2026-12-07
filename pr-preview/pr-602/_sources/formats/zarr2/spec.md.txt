@@ -625,7 +625,9 @@ The Zarr v2 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-zarr
 The profile was chosen because the store's root has a `.zarray` or a
 `.zgroup` and the store does not declare OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)); a store that
 does is read by the OME-Zarr profile ([ome-zarr.md §11](../ome-zarr/spec.md#11-ome-zarr-profile), [ome-zarr.md](../ome-zarr/spec.md#part-2-the-profile)),
-which builds on this one. The store is listed ([§1.5](../../spec/zarrify.md#15-listing-a-store)), and the documents
+which builds on this one. A store named as this profile's input is read by this profile, whether
+or not it declares OME-NGFF 0.4 ([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)).
+The store is listed ([§1.5](../../spec/zarrify.md#15-listing-a-store)), and the documents
 that [the convention §2](#2-nodes) reads are
 read as JSON ([§1.6](../../spec/zarrify.md#16-json-documents)).
 

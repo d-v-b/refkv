@@ -1317,7 +1317,8 @@ profile reads its channels and the output is that profile’s, unless the file f
 profile’s checks (<a class="reference internal" href="../h5j/spec.html#choosing-the-profile"><span class="std std-ref">h5j.md §8.1</span></a>, <a class="reference internal" href="../h5j/spec.html#checks"><span class="std std-ref">§8.3</span></a>; its
 <code class="docutils literal notranslate"><span class="pre">chosen_by</span></code> is <code class="docutils literal notranslate"><span class="pre">hdf5</span></code> too). Otherwise this
 profile reads it. A store run (<a class="reference internal" href="#external-files">§8.6</a>) takes no file for an H5J file. A file named as the IMS or H5J
-profile’s input is read by that profile alone
+profile’s input is read by that profile alone, and one named as this profile’s by this profile
+alone, an Imaris or H5J file too: the root group’s links are then not tested
 (<a class="reference internal" href="../../spec/zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>).</p>
 </section>
 <section id="reading">

@@ -666,8 +666,12 @@ slots say, leave the link or dataset recorded rather than rejected.</p></li>
 the superblock is.</p></li>
 <li><p>Structures that do not read: truncated files, chunks outside the file, a
 string that names no global heap object or one of another length.</p></li>
-<li><p>More than 131,072 objects, objects more than 64 links deep, more than
-2^20 strings, a dataset of strings, references or records over 64 MiB.</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">hdf5.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/hdf5/schema.json">rust/refkv-core/src/formats/hdf5/schema.json</a>),
+and <a class="reference internal" href="../spec.html#checks"><span class="std std-ref">hdf5 §8.3</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 </section>
 <section id="performance">

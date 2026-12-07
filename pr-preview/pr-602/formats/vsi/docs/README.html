@@ -716,8 +716,14 @@ dimension, or a tile coordinate no dimension describes) with more than one
 value.</p></li>
 <li><p>A tile file that sets <code class="docutils literal notranslate"><span class="pre">use_pyramid</span></code> with only the column and the row as
 coordinates.</p></li>
-<li><p>A <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file over 256 MB, and any file whose containers, fields, IFDs or
-tile directories are inconsistent (the profile lists every check).</p></li>
+<li><p>Any file whose containers, fields, IFDs or tile directories are inconsistent (the profile lists
+every check).</p></li>
+<li><p>An input past a budget of the profile’s, refused with <code class="docutils literal notranslate"><span class="pre">BudgetExceeded</span></code> naming its limit
+(<code class="docutils literal notranslate"><span class="pre">vsi.&lt;name&gt;</span></code>), which a caller raises to read the input in full: the budgets and their defaults
+are the source model’s <code class="docutils literal notranslate"><span class="pre">budgets</span></code> and <code class="docutils literal notranslate"><span class="pre">limits</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/vsi/schema.json">rust/refkv-core/src/formats/vsi/schema.json</a>),
+and <a class="reference internal" href="../spec.html#id1"><span class="std std-ref">vsi §9.1</span></a> and <a class="reference internal" href="../spec.html#tiles-and-levels"><span class="std std-ref">§9.3</span></a> says what each bounds
+(<a class="reference internal" href="../../../spec/zarrify.html#limits"><span class="std std-ref">spec/zarrify.md §1.10</span></a>).</p></li>
 </ul>
 <section id="in-the-browser">
 <h3>In the browser<a class="headerlink" href="#in-the-browser" title="Link to this heading">¶</a></h3>
