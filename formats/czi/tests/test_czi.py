@@ -3,8 +3,11 @@ today's profile, the references to the file, the streaming XML values, and round
 review findings, each closed and probed."""
 
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.util import module_from_spec, spec_from_file_location
+from types import ModuleType
 from typing import override
 
 import numpy as np
@@ -17,9 +20,10 @@ from refkv_reference.czi.xml import read_xml_values
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, number, sequence, string
+from refkv.errors import BudgetExceeded
 from refkv.host.planner import HttpTransport
 from refkv.policy import Policy
-from refkv.zarrify import Rejected
+from refkv.zarrify import Rejected, zarrify
 
 CZIS = sorted(p for p in paths.of("czi").fixtures.iterdir() if p.name not in REVISED)
 
@@ -274,3 +278,51 @@ def test_the_planner_reads_headers_not_the_whole_file(probes):
         assert number(mapping(st["parser"])["rounds"]) < 12
     finally:
         server.close()
+
+
+def test_long_time_stamps_and_event_lists_are_held(tmp_path):
+    """§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#73-rejection>: TimeStamps of
+    10000 values, 80000 bytes of them, and an EventList of 4000 events, 80000 bytes, are read whole
+    and their values and events held, whatever their number."""
+    w = czi_generator()
+    stamps = [0.5 * k for k in range(10000)]
+    events = [(0.25 * k, 1, b"") for k in range(4000)]
+    path = tmp_path / "long.czi"
+    attachments = [w.Att("TimeStamps", "CZTIMS", w.time_stamps(stamps)),
+                   w.Att("EventList", "CZEVL", w.event_list(events))]
+    path.write_bytes(w.Czi([w.plane(0, 0, 0, 0, 4, 4)], attachments=attachments).build())
+    ir = ir_of(built_in(str(path), "u")[1])
+    times = integer(ir.child(integer(ir.child(0, "attachments/0")), "data"))
+    assert np.array_equal(np.asarray(ir.value(integer(ir.child(times, "values")))), stamps)
+    held = ir.value(integer(ir.child(integer(ir.child(integer(ir.child(0, "attachments/1")), "data")), "events")))
+    assert len(sequence(held)) == 4000
+
+
+def czi_generator() -> ModuleType:
+    """The CZI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
+    spec = spec_from_file_location("czi_write_fixtures", paths.of("czi").generators / "write_fixtures.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = module_from_spec(spec)
+    sys.modules[spec.name] = module  # its dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_codec_header_past_the_default_budget_refuses_and_raised_is_read(tmp_path):
+    """§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>: a JPEG
+    subblock whose frame header follows comment segments of more than 2^16 bytes refuses the input
+    naming `czi.max_header`; with the budget raised its header is read and the subblock placed."""
+    w = czi_generator()
+    a = w.pixels(0, 16, 8)
+    coded = w.jpeg(a)
+    comment = b"\xff\xfe" + (65535).to_bytes(2, "big") + bytes(65533)
+    coded = coded[:2] + 2 * comment + coded[2:]
+    path = tmp_path / "long_header.czi"
+    path.write_bytes(w.Czi([w.plane(0, 1, 0, 0, 16, 8, stored=a, coded=coded)]).build())
+    with pytest.raises(BudgetExceeded) as e:
+        zarrify(str(path))
+    assert e.value.limit == "czi.max_header"
+    store = zarrify(str(path), limits={"czi.max_header": 2**20})
+    assert store.info["format"] == "czi"
+    assert "0/0/c/0/0" in store.list()  # the subblock placed, a chunk of level 0
